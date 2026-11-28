@@ -63,6 +63,10 @@ export function withTestData(project: Project, data: Readonly<Record<string, str
       const { type: _, env: _env, table: _table, query: _query, max_age: _age, ...rest } = source;
       const type = file.endsWith(".parquet") ? "parquet" : file.endsWith(".json") ? "json" : "csv";
       sources[name] = { ...rest, type, path: file };
+    } else if (source.type === "duckdb" && !file.endsWith(".duckdb")) {
+      const { type: _, table: _table, ...rest } = source;
+      const type = file.endsWith(".parquet") ? "parquet" : file.endsWith(".json") ? "json" : "csv";
+      sources[name] = { ...rest, type, path: file };
     } else {
       sources[name] = { ...source, path: file };
     }
