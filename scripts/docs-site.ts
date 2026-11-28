@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE = "packages/hatchmark/docs";
-const SITE = "docs";
-const IGNORED = new Set(["rfcs", "snippets", "node_modules"]);
+const CONFIG = "docs/docs.json";
+const OUT = "dist/docs-site";
 const REPO_BLOB = "https://github.com/superheavy-dev/hatchmark/blob/main/";
 const PREVIEW = "https://hatchmark-preview.hatchmark.workers.dev";
 const ASSETS: Record<string, string> = {
@@ -91,7 +91,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "quickstart.md": {
     description:
-      "Build the Hatchmark CLI, create the sample project, check it and build your first dashboard page, then preview it in the browser while you edit.",
+      "Hatchmark turns short YAML files into checked dashboard pages, and every command runs without prompts so an agent can follow along.",
   },
   "theme.md": {
     description:
@@ -125,7 +125,7 @@ function listFiles(dir: string, keep: (file: string) => boolean): string[] {
   if (!existsSync(path.join(ROOT, dir))) return [];
   return readdirSync(path.join(ROOT, dir), { recursive: true })
     .map((f) => String(f).split(path.sep).join("/"))
-    .filter((f) => !IGNORED.has(f.split("/")[0] ?? "") && keep(f))
+    .filter(keep)
     .sort();
 }
 
@@ -139,7 +139,18 @@ function load(source: string, route: string): Doc {
   const fields = Object.entries({ title, ...meta }).filter(
     (field): field is [string, string] => field[1] !== undefined,
   );
-  return { source, route, title: meta.sidebarTitle ?? title, fields, lines: lines.slice(1) };
+  const body = lines.slice(1);
+  const lead = body.join("\n").replace(/^\n+/, "").split("\n\n")[0] ?? "";
+  const repeatsDescription = lead.replace(/\s+/g, " ").trim() === meta.description;
+  return {
+    source,
+    route,
+    title: meta.sidebarTitle ?? title,
+    fields,
+    lines: repeatsDescription
+      ? body.join("\n").replace(/^\n+/, "").slice(lead.length).split("\n")
+      : body,
+  };
 }
 
 function catalogue(pages: string[]): Map<string, Doc> {
@@ -240,41 +251,22 @@ function page(doc: Doc, docs: Map<string, Doc>): string {
   return `---\n${head}\n---\n\n${out.join("\n").replace(/^\n+/, "")}`;
 }
 
-const pages = navigationPages(
-  (JSON.parse(read(posix.join(SITE, "docs.json"))) as { navigation: unknown }).navigation,
-);
+const config = read(CONFIG);
+const pages = navigationPages((JSON.parse(config) as { navigation: unknown }).navigation);
 const docs = catalogue(pages);
-const files = new Map<string, string>();
+const files = new Map<string, string>([["docs.json", config]]);
 for (const doc of docs.values()) files.set(`${doc.route.slice(1)}.mdx`, page(doc, docs));
 for (const [from, to] of Object.entries(ASSETS)) files.set(to, read(from));
 
 const unsourced = pages.filter((p) => !files.has(`${p}.mdx`));
 if (unsourced.length > 0) {
-  console.error(`docs.json lists pages with no package doc: ${unsourced.join(", ")}`);
+  console.error(`${CONFIG} lists pages with no package doc: ${unsourced.join(", ")}`);
   process.exit(1);
 }
-const stale = listFiles(SITE, (f) => /\.mdx?$/.test(f)).filter((f) => !files.has(f));
-
-if (process.argv.includes("--check")) {
-  const drift = [...files.keys()].filter((file) => {
-    const target = path.join(ROOT, SITE, file);
-    return !existsSync(target) || readFileSync(target, "utf8") !== files.get(file);
-  });
-  for (const file of drift) console.error(`out of date: ${SITE}/${file}`);
-  for (const file of stale) console.error(`not generated from a package doc: ${SITE}/${file}`);
-  if (drift.length > 0 || stale.length > 0) {
-    console.error("Edit packages/hatchmark/docs/ or docs/docs.json, then run pnpm docs:gen.");
-    process.exit(1);
-  }
-} else {
-  if (stale.length > 0) {
-    console.error(`remove pages that no package doc generates: ${stale.join(", ")}`);
-    process.exit(1);
-  }
-  for (const [file, content] of files) {
-    const target = path.join(ROOT, SITE, file);
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, content);
-  }
-  console.log(`wrote ${files.size} files to ${SITE}/`);
+rmSync(path.join(ROOT, OUT), { recursive: true, force: true });
+for (const [file, content] of files) {
+  const target = path.join(ROOT, OUT, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, content);
 }
+console.log(`wrote ${files.size} files to ${OUT}/`);

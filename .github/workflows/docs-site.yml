@@ -1,0 +1,40 @@
+name: Docs site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/hatchmark/docs/**
+      - docs/docs.json
+      - scripts/docs-site.ts
+      - assets/brand/**
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: docs-site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: node scripts/docs-site.ts
+      - name: Push dist/docs-site to the docs-site branch
+        working-directory: dist/docs-site
+        run: |
+          git init -q -b docs-site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "docs: build the site from ${GITHUB_SHA}"
+          git -c "http.https://github.com/.extraheader=$(git -C "$GITHUB_WORKSPACE" config --get http.https://github.com/.extraheader)" \
+            push --force "https://github.com/${GITHUB_REPOSITORY}.git" docs-site

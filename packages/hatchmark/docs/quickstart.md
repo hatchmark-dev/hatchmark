@@ -1,12 +1,11 @@
 # Quickstart
 
-Hatchmark turns short YAML files into checked, static dashboard pages. Every command runs without
-prompts, so an AI coding agent can follow these steps as you would.
+Hatchmark turns short YAML files into checked dashboard pages, and every command runs without
+prompts so an agent can follow along.
 
 ## Install
 
-Hatchmark is not published to npm yet. Build the CLI from the repository; it needs Node.js 22.18 or
-later on the 22 line, or 23.6 or later, and pnpm:
+Hatchmark is not on npm yet. Build it from the repository (Node.js 22.18+ or 23.6+, pnpm):
 
 ```sh
 git clone https://github.com/superheavy-dev/hatchmark.git
@@ -16,18 +15,14 @@ pnpm build
 alias hatchmark="node '$PWD/packages/hatchmark/dist/cli/bin.js'"
 ```
 
-`hatchmark doctor` checks that this machine can run Hatchmark.
-
 ## Create a project
 
 ```sh
 hatchmark init shop && cd shop
 ```
 
-`init` writes a complete sample project: `hatchmark.yaml`, US orders data in `data/orders.csv`, four
-metrics under `metrics/`, the `sales` dashboard in `dashboards/sales.yaml`, and a Hatchmark block in
-`AGENTS.md`. `hatchmark init --template minimal` writes an empty project instead; see
-[project.md](project.md#starting-from-init---template-minimal) for the steps from there.
+This writes a sample project: US orders data, four metrics and a `sales` dashboard. For an empty
+project, see [project.md](project.md#starting-from-init---template-minimal).
 
 ## Check it
 
@@ -35,8 +30,7 @@ metrics under `metrics/`, the `sales` dashboard in `dashboards/sales.yaml`, and 
 hatchmark check
 ```
 
-`check` reads every YAML file and reports problems as diagnostics with a code, the place and a fix
-([diagnostics.md](diagnostics.md)). `hatchmark explain <code>` explains one code.
+Each problem comes with a code and a fix ([diagnostics.md](diagnostics.md)).
 
 ## Build it
 
@@ -44,9 +38,7 @@ hatchmark check
 hatchmark build
 ```
 
-`build` runs every dashboard's queries in DuckDB and writes one static HTML page per dashboard to
-`dist/`. Open `dist/sales/index.html` in a browser, or put `dist/` on any static host. See
-[build.md](build.md).
+Open `dist/sales/index.html`, or put `dist/` on any static host ([build.md](build.md)).
 
 ## Preview while you edit
 
@@ -54,11 +46,7 @@ hatchmark build
 hatchmark dev --open
 ```
 
-`dev` serves every dashboard locally and updates the page on every save. See [cli.md](cli.md#dev).
-
 ## Next
 
-- Define your own numbers in [metrics.md](metrics.md).
-- Lay out pages in [dashboards.md](dashboards.md) with the [components](components/kpi.md).
-- `hatchmark docs` prints these pages from the installed version, and
-  `hatchmark docs --search "<words>"` searches them.
+- [metrics.md](metrics.md): define your own numbers.
+- [dashboards.md](dashboards.md) and [components](components/kpi.md): lay out pages.

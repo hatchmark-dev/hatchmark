@@ -17,8 +17,7 @@
     "test:workerd": "node scripts/workerd-smoke.ts",
     "test:update-goldens": "HATCHMARK_UPDATE_GOLDENS=1 vitest run packages/hatchmark/test/render/golden.test.ts",
     "test:browser": "vitest run --config vitest.browser.config.ts",
-    "docs:gen": "node scripts/docs-site.ts",
-    "docs:check": "node scripts/docs-site.ts --check"
+    "docs:gen": "node scripts/docs-site.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
