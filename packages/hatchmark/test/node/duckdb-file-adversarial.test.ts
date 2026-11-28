@@ -415,3 +415,246 @@ describe("duckdb file sources: same data as Parquet", () => {
     expect(Number(total)).toBeGreaterThan(0);
   });
 });
+
+describe("duckdb file sources: round 2 isolation", () => {
+  const tmp = tmpdir();
+  it("never lets a view climb out of the private load directory", async () => {
+    const secret = path.join(tmp, "hm162-secret-" + process.pid + ".csv");
+    const decoy = await mkdtemp(path.join(tmp, "hatchmark-duckdb-"));
+    roots.push(decoy);
+    await writeFile(secret, "v,at\n999,2025-01-10T12:00:00\n");
+    try {
+      const root = await project(
+        { type: "duckdb", path: "data/shop.duckdb", table: "v" },
+        SUM,
+        KPI,
+        async (r) => {
+          await sql(path.join(r, "data", "shop.duckdb"), [
+            "CREATE VIEW v AS SELECT * FROM read_csv('" +
+              path.join(tmp, "hatchmark-duckdb-*") +
+              "/../" +
+              path.basename(secret) +
+              "')",
+          ]);
+        },
+      );
+      const built = await kpis(root);
+      expect({ code: built.code, value: built.values[0] }).not.toEqual({ code: 0, value: "999" });
+      expect(built.out).not.toContain("999");
+    } finally {
+      await rm(secret, { force: true });
+    }
+  });
+
+  for (const [label, view] of [
+    [
+      "a directory listing",
+      "SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at, (SELECT string_agg(file, ',') FROM glob('/Users/*')) AS leak",
+    ],
+    [
+      "a setting",
+      "SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at, current_setting('home_directory') || current_setting('temp_directory') AS leak",
+    ],
+  ] as const) {
+    it("never puts " + label + " read by a view into the page", async () => {
+      process.env.HM162_SECRET = "hm162-env-secret";
+      try {
+        const root = await project(
+          { type: "duckdb", path: "data/shop.duckdb", table: "v" },
+          SUM,
+          [...KPI, { type: "bar", id: "b", metrics: ["rev"], by: "leak" }],
+          async (r) => {
+            await sql(path.join(r, "data", "shop.duckdb"), ["CREATE VIEW v AS " + view]).catch(
+              async () => {
+                await sql(path.join(r, "data", "shop.duckdb"), [
+                  "CREATE VIEW v AS SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at, 'n/a' AS leak",
+                ]);
+              },
+            );
+          },
+        );
+        const built = await kpis(root);
+        const html = built.html ?? "";
+        expect(html).not.toContain("hm162-env-secret");
+        expect(html).not.toMatch(/\/Users\/[^"<]*,/);
+        expect(html).not.toContain(process.env.HOME ?? "\u0000");
+      } finally {
+        delete process.env.HM162_SECRET;
+      }
+    });
+  }
+
+  it("leaves no load directory behind, after a build and after a refused view", async () => {
+    const before = new Set((await readdir(tmp)).filter((f) => f.startsWith("hatchmark-duckdb-")));
+    const ok = await project(
+      { type: "duckdb", path: "data/shop.duckdb", table: "t" },
+      SUM,
+      KPI,
+      async (r) => {
+        await sql(path.join(r, "data", "shop.duckdb"), [
+          "CREATE TABLE t AS SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at",
+        ]);
+      },
+    );
+    expect((await kpis(ok)).code).toBe(0);
+    const bad = await project(
+      { type: "duckdb", path: "data/shop.duckdb", table: "v" },
+      SUM,
+      KPI,
+      async (r) => {
+        await writeFile(path.join(r, "data", "rows.csv"), "v,at\n1,2025-01-10T12:00:00\n");
+        await sql(path.join(r, "data", "shop.duckdb"), [
+          "CREATE VIEW v AS SELECT * FROM read_csv('" + path.join(r, "data", "rows.csv") + "')",
+        ]);
+      },
+    );
+    expect((await kpis(bad)).code).not.toBe(0);
+    const after = (await readdir(tmp)).filter(
+      (f) => f.startsWith("hatchmark-duckdb-") && !before.has(f),
+    );
+    expect(after).toEqual([]);
+  });
+
+  it("keeps float row order through the isolated copy, like its Parquet export", async () => {
+    const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+    const seed = async (r: string) => {
+      await sql(path.join(r, "data", "shop.duckdb"), [
+        'CREATE TABLE t (v DOUBLE, "at" TIMESTAMP)',
+        "INSERT INTO t VALUES " +
+          values
+            .map((v, i) => "(" + v + ", TIMESTAMP '2025-01-0" + (i + 1) + " 12:00:00')")
+            .join(", "),
+        "COPY t TO '" + path.join(r, "data", "t.parquet") + "' (FORMAT parquet)",
+      ]);
+    };
+    const duck = await project(
+      { type: "duckdb", path: "data/shop.duckdb", table: "t" },
+      SUM,
+      KPI,
+      seed,
+    );
+    const pq = await project({ type: "parquet", path: "data/t.parquet" }, SUM, KPI, seed);
+    const [d, p] = [await kpis(duck), await kpis(pq)];
+    expect(d.values).toEqual(p.values);
+    expect(d.html?.replace("Source: shop.duckdb", "Source: t.parquet")).toBe(p.html);
+  });
+
+  it("equals DuckDB's own read with a WAL that appears, grows and is checkpointed between warm builds", async () => {
+    const root = await project(
+      { type: "duckdb", path: "data/shop.duckdb", table: "t" },
+      SUM,
+      KPI,
+      async (r) => {
+        await sql(path.join(r, "data", "shop.duckdb"), [
+          "CREATE TABLE t AS SELECT 1::INTEGER AS v, TIMESTAMP '2025-01-10 12:00:00' AS at",
+          "CHECKPOINT",
+        ]);
+      },
+    );
+    const db = path.join(root, "data", "shop.duckdb");
+    const truth = async () =>
+      String(
+        (
+          (
+            await sql(":memory:", [
+              "ATTACH '" + db + "' AS x (TYPE duckdb, READ_ONLY)",
+              "SELECT sum(v) FROM x.t",
+            ])
+          )[1] as unknown[][]
+        )[0]?.[0],
+      );
+    const steps: Record<string, unknown>[] = [];
+    const check = async (step: string) => {
+      const cached = await kpis(root);
+      const uncached = await kpis(root, ["--no-cache"]);
+      const plain = (v?: string) => v?.replaceAll(",", "");
+      const seen = {
+        step,
+        truth: await truth(),
+        cached: plain(cached.values[0]),
+        uncached: plain(uncached.values[0]),
+      };
+      steps.push(seen);
+      expect(seen.cached, JSON.stringify(steps)).toBe(seen.truth);
+      expect(seen.uncached, JSON.stringify(steps)).toBe(seen.truth);
+    };
+    await check("checkpointed");
+    await leaveWal(db, ["INSERT INTO t VALUES (100, TIMESTAMP '2025-01-11 12:00:00')"]);
+    await check("wal appears");
+    await leaveWal(db, ["INSERT INTO t VALUES (1000, TIMESTAMP '2025-01-12 12:00:00')"]);
+    await check("wal grows");
+    await sql(db, ["CHECKPOINT"]);
+    await check("checkpointed again");
+    await leaveWal(db, ["UPDATE t SET v = v + 1 WHERE v = 1"]);
+    await check("same-size wal edit");
+  });
+});
+
+describe("duckdb file sources: round 2 extensions", () => {
+  it("never loads an installed extension for a view, in build, and leaves the file untouched", async () => {
+    const root = await project(
+      { type: "duckdb", path: "data/shop.duckdb", table: "v" },
+      SUM,
+      KPI,
+      async (r) => {
+        const lite = path.join(r, "data", "rows.sqlite");
+        await sql(":memory:", [
+          "INSTALL sqlite",
+          "LOAD sqlite",
+          "ATTACH '" + lite + "' AS l (TYPE sqlite)",
+          "CREATE TABLE l.t AS SELECT 4242 AS v, '2025-01-10 12:00:00' AS ts",
+          "DETACH l",
+        ]);
+        await sql(path.join(r, "data", "shop.duckdb"), [
+          "LOAD sqlite",
+          "CREATE VIEW v AS SELECT v, CAST(ts AS TIMESTAMP) AS at FROM sqlite_scan('" +
+            lite +
+            "', 't')",
+          "CHECKPOINT",
+        ]);
+      },
+    );
+    const db = path.join(root, "data", "shop.duckdb");
+    const [[[truth]]] = (
+      await sql(":memory:", [
+        "LOAD sqlite",
+        "ATTACH '" + db + "' AS x (READ_ONLY)",
+        "SELECT sum(v)::VARCHAR FROM x.v",
+      ])
+    ).slice(2) as [[[string]]];
+    expect(truth).toBe("4242");
+    const before = await digest(path.join(root, "data"));
+    const checked = await cliRun(root, ["check", "--json"]);
+    const built = await kpis(root);
+    const uncached = await kpis(root, ["--no-cache"]);
+    expect(await digest(path.join(root, "data"))).toEqual(before);
+    expect(built.code, built.out).not.toBe(0);
+    expect(uncached.code, uncached.out).not.toBe(0);
+    expect(built.out + uncached.out + checked.out).not.toContain("4242");
+    expect(built.out).toContain("HM2015");
+    expect(built.out).toContain("sqlite_scanner extension");
+    expect(built.out).not.toContain("autoinstall");
+    expect(checked.code).not.toBe(0);
+    expect(JSON.parse(checked.out).diagnostics).toContainEqual(
+      expect.objectContaining({ code: "HM2015", pointer: "/sources/s/table" }),
+    );
+  });
+
+  it("names the view when it lists DuckDB's extensions", async () => {
+    const root = await project(
+      { type: "duckdb", path: "data/shop.duckdb", table: "v" },
+      SUM,
+      KPI,
+      async (r) => {
+        await sql(path.join(r, "data", "shop.duckdb"), [
+          "CREATE VIEW v AS SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at FROM duckdb_extensions() LIMIT 1",
+        ]);
+      },
+    );
+    const built = await kpis(root);
+    expect(built.code).not.toBe(0);
+    expect(built.out).toContain("HM2015");
+    expect(built.out).toContain("DuckDB's extensions");
+    expect(built.out).not.toContain("reads a file or URL");
+  });
+});

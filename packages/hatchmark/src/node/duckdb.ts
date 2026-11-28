@@ -472,6 +472,21 @@ function fileDatabaseError(name: string, source: FileSource, error: unknown): un
       },
     );
   }
+  const extension = /exists in the (\w+) extension/.exec(text)?.[1];
+  if (
+    extension !== undefined ||
+    /^Permission Error: Cannot access directory .*extensions/.test(text)
+  ) {
+    return Object.assign(
+      new Error(
+        `"${source.table}" ${of} needs ${extension !== undefined ? `DuckDB's ${extension} extension` : "DuckDB's extensions"}, which Hatchmark does not load for a database file`,
+      ),
+      {
+        code: "HM2015",
+        help: "store the rows in a table of the file, or declare the data the view reads as its own source in hatchmark.yaml",
+      },
+    );
+  }
   if (/^Permission Error:/.test(text)) {
     return Object.assign(
       new Error(
