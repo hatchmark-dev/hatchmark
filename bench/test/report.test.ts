@@ -10,13 +10,13 @@ const bytes = (unreadBodies = 0): Bytes => ({
   jsBrotli: 900,
   jsEncoded: 1024,
   inlineJs: 0,
-  wasmDecoded: 0,
   wasmEncoded: 0,
   dataEncoded: 0,
   totalEncoded: 1024,
   unreadBodies,
   pendingRequests: 0,
   failedRequests: 0,
+  abortedRequests: 0,
 });
 const load = { at: "", load1: 1, load5: 1, load15: 1 };
 const run = (ms: number, extra: Partial<RunResult> = {}): RunResult => ({

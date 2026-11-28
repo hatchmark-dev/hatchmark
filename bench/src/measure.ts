@@ -17,13 +17,13 @@ export interface Bytes {
   jsBrotli: number;
   jsEncoded: number;
   inlineJs: number;
-  wasmDecoded: number;
   wasmEncoded: number;
   dataEncoded: number;
   totalEncoded: number;
   unreadBodies: number;
   pendingRequests: number;
   failedRequests: number;
+  abortedRequests: number;
 }
 
 export interface RunResult {
@@ -66,26 +66,32 @@ function classify(response: Response): Measured["kind"] {
   return "other";
 }
 
-async function measureResponse(response: Response): Promise<Measured> {
+async function measureResponse(
+  response: Response,
+  receivedByUrl: Map<string, number>,
+): Promise<Measured> {
   const kind = classify(response);
   let unread = false;
-  const sizes = await response
-    .request()
-    .sizes()
-    .catch(() => {
-      unread = true;
-      return { responseBodySize: 0 };
-    });
+  const aborted = response.request().failure() !== null;
+  const sizes = aborted
+    ? { responseBodySize: receivedByUrl.get(response.url()) ?? 0 }
+    : await response
+        .request()
+        .sizes()
+        .catch(() => {
+          unread = true;
+          return { responseBodySize: 0 };
+        });
   let decoded = 0;
   let gzip = 0;
   let brotli = 0;
-  if (kind === "js" || kind === "wasm") {
+  if (kind === "js") {
     const body = await response.body().catch(() => {
       unread = true;
       return Buffer.alloc(0);
     });
     decoded = body.length;
-    if (kind === "js" && body.length > 0) {
+    if (body.length > 0) {
       gzip = gzipSync(body, { level: 9 }).length;
       brotli = brotliCompressSync(body).length;
     }
@@ -96,7 +102,7 @@ async function measureResponse(response: Response): Promise<Measured> {
 function tally(
   measured: Measured[],
   inlineScripts: string,
-  cutoff: { pending: number; failed: number },
+  cutoff: { pending: number; failed: number; aborted: number },
 ): Bytes {
   const sum = (kind: Measured["kind"] | null, pick: (m: Measured) => number) =>
     measured
@@ -113,13 +119,13 @@ function tally(
     jsBrotli: sum("js", (m) => m.brotli) + inlineBrotli,
     jsEncoded: sum("js", (m) => m.encoded),
     inlineJs: inline.length,
-    wasmDecoded: sum("wasm", (m) => m.decoded),
     wasmEncoded: sum("wasm", (m) => m.encoded),
     dataEncoded: sum("data", (m) => m.encoded),
     totalEncoded: sum(null, (m) => m.encoded),
     unreadBodies: measured.filter((m) => m.unread).length,
     pendingRequests: cutoff.pending,
     failedRequests: cutoff.failed,
+    abortedRequests: cutoff.aborted,
   };
 }
 
@@ -179,8 +185,8 @@ export async function measureOnce(
     await page.addInitScript(installProbe, probeInput(target, options.oracle));
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuThrottle });
+    await cdp.send("Network.enable");
     if (profile.network) {
-      await cdp.send("Network.enable");
       await cdp.send("Network.emulateNetworkConditions", {
         offline: false,
         latency: profile.network.latencyMs,
@@ -190,6 +196,8 @@ export async function measureOnce(
     }
     const pending = new Set<Request>();
     let failed = 0;
+    let aborted = 0;
+    const receivedByUrl = new Map<string, number>();
     const responses: Response[] = [];
     let lastActivity = Date.now();
     context.on("request", (request) => {
@@ -202,8 +210,15 @@ export async function measureOnce(
     };
     context.on("requestfinished", settle);
     context.on("requestfailed", (request) => {
-      if (["script", "fetch", "xhr"].includes(request.resourceType())) failed++;
+      if (request.failure()?.errorText === "net::ERR_ABORTED") aborted++;
+      else if (["script", "fetch", "xhr"].includes(request.resourceType())) failed++;
       settle(request);
+    });
+    const urls = new Map<string, string>();
+    cdp.on("Network.requestWillBeSent", (event) => urls.set(event.requestId, event.request.url));
+    cdp.on("Network.dataReceived", (event) => {
+      const url = urls.get(event.requestId);
+      if (url) receivedByUrl.set(url, (receivedByUrl.get(url) ?? 0) + event.encodedDataLength);
     });
     context.on("response", (response) => {
       responses.push(response);
@@ -216,13 +231,13 @@ export async function measureOnce(
       ) {
         await sleep(100);
       }
-      return { responses: [...responses], pending: pending.size, failed };
+      return { responses: [...responses], pending: pending.size, failed, aborted };
     };
     const shot = async (state: string) => {
       if (!options.screenshots) return;
       mkdirSync(options.screenshots, { recursive: true });
       await page.screenshot({
-        path: join(options.screenshots, `${target.name}-${state}.png`),
+        path: join(options.screenshots, `${target.name}-${run}-${state}.png`),
         fullPage: true,
       });
     };
@@ -250,7 +265,8 @@ export async function measureOnce(
     await shot("filtered");
 
     const measured: Measured[] = [];
-    for (const response of final.responses) measured.push(await measureResponse(response));
+    for (const response of final.responses)
+      measured.push(await measureResponse(response, receivedByUrl));
 
     const charts = new Set(
       target.visuals.filter((v) => v.kind === "line" || v.kind === "bars").map((v) => v.name),
@@ -285,6 +301,15 @@ export async function measureOnce(
     };
   } catch (error) {
     const loadAfter = sampleLoad();
+    if (options.screenshots && opened) {
+      mkdirSync(options.screenshots, { recursive: true });
+      await opened
+        .screenshot({
+          path: join(options.screenshots, `${target.name}-error-${run}.png`),
+          fullPage: true,
+        })
+        .catch(() => {});
+    }
     return {
       run,
       warmup,

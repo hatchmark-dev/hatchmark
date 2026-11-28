@@ -104,7 +104,8 @@ the canvas (Superset). A canvas is analysed once its pixels stop changing betwee
 visual counts from the first frame that showed them.
 
 A chart is _visible_ when its data marks (or, on a canvas, its plot area) intersect the layout
-viewport. `--screenshots` saves every dashboard before and after the filter.
+viewport. `--screenshots` saves every run's dashboard before and after the filter, and the page at a failure, so
+the timed samples can be checked by eye.
 
 The selectors for each tool are in its file under [`src/targets/`](src/targets/).
 
@@ -113,7 +114,7 @@ The selectors for each tool are in its file under [`src/targets/`](src/targets/)
 | JS gzip, load           | every JavaScript response plus inline `<script>` text received until the dashboard is drawn and the network is quiet, each recompressed with gzip level 9 so that server compression settings don't matter        |
 | JS gzip, after filter   | the same, also counting scripts the filter loads                                                                                                                                                                  |
 | JS raw                  | the same bytes, uncompressed                                                                                                                                                                                      |
-| WASM                    | WebAssembly bytes, uncompressed, counted apart from JS                                                                                                                                                            |
+| WASM, encoded           | WebAssembly response body bytes as served, counted apart from JS. Bodies fetched from inside a Web Worker cannot be read back from the page, so WASM is measured as transferred, not decompressed                 |
 | Encoded bodies, load    | response body bytes for every response until the dashboard is drawn, as served (the static server gzips text); headers are not counted. Inline JSON data, such as Hatchmark's, is part of the HTML, not JS        |
 | First chart             | navigation start to the first frame in which the line or the bar chart counts and is visible                                                                                                                      |
 | Whole dashboard         | navigation start to the first frame in which all seven visuals count, wherever they are laid out. The viewport is tall enough to hold the whole dashboard, so this is not what a phone reader sees above the fold |
@@ -129,10 +130,11 @@ chart) animate their updates, and the animation counts because the reader waits 
 
 Response bodies are read and recompressed only after the run's timings are taken, so the measurement
 does not slow the page it measures. The responses counted for each phase are those received by its
-network cutoff: the point where the network has been quiet for 2 s, or 15 s after the phase ended if
+network cutoff: the point where the network has been quiet for 2 s, or 120 s after the phase ended if
 it never goes quiet. A run keeps its timings but is left out of the byte columns when, at either cutoff,
-a request was still pending, a script, fetch or XHR request had failed, or a response body could not
-be read.
+a request was still pending, a script, fetch or XHR request had failed, or a JavaScript body could not
+be read. A request the page cancels itself (`net::ERR_ABORTED`) does not make the bytes incomplete: its
+body bytes received before the cancel are counted from the DevTools network events.
 
 ## Runs and load control
 

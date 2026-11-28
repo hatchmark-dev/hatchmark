@@ -54,6 +54,7 @@ describe("measureOnce", () => {
     const response = (body: string | null) => {
       const request = {
         resourceType: () => "script",
+        failure: () => null,
         sizes: async () => {
           if (body === null) throw new Error("gone");
           return { responseBodySize: 200 };
@@ -83,7 +84,7 @@ describe("measureOnce", () => {
         },
         evaluate: async () => probe,
       }),
-      newCDPSession: async () => ({ send: async () => {} }),
+      newCDPSession: async () => ({ send: async () => {}, on: () => {} }),
       close: async () => {},
     });
     const browser = { newContext: async () => context } as unknown as Browser;
@@ -118,7 +119,7 @@ describe("measureOnce", () => {
         waitForFunction: async () => {},
         evaluate: async () => probe,
       }),
-      newCDPSession: async () => ({ send: async () => {} }),
+      newCDPSession: async () => ({ send: async () => {}, on: () => {} }),
       close: async () => {},
     });
     const browser = { newContext: async () => context } as unknown as Browser;
@@ -147,5 +148,56 @@ describe("measureOnce", () => {
     });
     expect(report).toContain("1 runs had incomplete bytes");
     expect(report).toMatch(/\| fixture \| x \| 1 \(0, 0\) \| – \| – \|/);
+  });
+  it("counts a request the page cancels itself as complete, with the bytes it received", async () => {
+    const context = new EventEmitter();
+    const cdp = new EventEmitter();
+    const request = {
+      resourceType: () => "fetch",
+      failure: () => ({ errorText: "net::ERR_ABORTED" }),
+      sizes: async () => ({ responseBodySize: 0 }),
+    };
+    Object.assign(context, {
+      newPage: async () => ({
+        addInitScript: async () => {},
+        goto: async () => {
+          context.emit("request", request);
+          cdp.emit("Network.requestWillBeSent", {
+            requestId: "1",
+            request: { url: "http://localhost/data.arrow" },
+          });
+          cdp.emit("Network.dataReceived", {
+            requestId: "1",
+            dataLength: 4000,
+            encodedDataLength: 1500,
+          });
+          context.emit("response", {
+            headers: () => ({ "content-type": "application/octet-stream" }),
+            url: () => "http://localhost/data.arrow",
+            request: () => request,
+          });
+          context.emit("requestfailed", request);
+        },
+        waitForFunction: async () => {},
+        evaluate: async () => probe,
+      }),
+      newCDPSession: async () => Object.assign(cdp, { send: async () => {} }),
+      close: async () => {},
+    });
+    const browser = { newContext: async () => context } as unknown as Browser;
+    const result = await measureOnce(browser, target, session, 0, false, {
+      profile: PROFILES.phone ?? (undefined as never),
+      threshold: Number.POSITIVE_INFINITY,
+      timeoutMs: 5000,
+      quietMs: 0,
+      quietCapMs: 50,
+      oracle,
+    });
+    expect(result.initialBytes).toMatchObject({
+      pendingRequests: 0,
+      failedRequests: 0,
+      abortedRequests: 1,
+      dataEncoded: 1500,
+    });
   });
 });
