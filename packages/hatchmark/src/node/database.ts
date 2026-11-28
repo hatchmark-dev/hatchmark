@@ -40,6 +40,8 @@ export interface DatabaseCopy extends DatabaseSchema {
   /** Project-relative POSIX path of the copy. */
   file: string;
   stored_at: string;
+  /** The columns the copy holds, when it holds fewer than the source has. */
+  copied?: string[];
 }
 
 interface Header {
@@ -54,6 +56,8 @@ interface Header {
   texts: string[];
   /** Date-times of a MySQL query that are DATETIME or TIMESTAMP, which is unknown (HM2045). */
   ambiguous: string[];
+  base: string;
+  copied?: string[];
 }
 
 /** The text columns a query compares, and how, for checking a MySQL collation (HM2046). */
@@ -69,9 +73,17 @@ interface Select {
   query_sha256?: string;
 }
 
+/**
+ * The columns a copy must hold, as the project's queries name them; null or absent for every column.
+ * A source with read: copy always gets every column.
+ */
+export type Projection = readonly string[] | null;
+
 export interface DatabaseStore {
   /** The copy of the source's rows, fetched when no copy is young enough. */
   copy(name: string, source: DatabaseSource): Promise<DatabaseCopy>;
+  /** Sets the columns each later copy holds, by source; a source left out gets every column. */
+  project(columns: Readonly<Record<string, Projection>>): void;
   /**
    * The source's columns without fetching rows: from the database when its variable is set, else
    * from the newest local copy of the same table or query. Throws DatabaseError.
@@ -83,6 +95,18 @@ export interface DatabaseStore {
    */
   verify(name: string, source: DatabaseSource, use: TextUse): Promise<void>;
   close(): Promise<void>;
+}
+
+/** The source's column names a projection keeps, in the source's order; undefined for all. */
+function projected(
+  columns: Projection | undefined,
+  remote: readonly { name: string }[],
+): string[] | undefined {
+  if (columns === null || columns === undefined) return undefined;
+  const wanted = new Set(columns.map((c) => c.toLowerCase()));
+  const kept = remote.filter((c) => wanted.has(c.name.toLowerCase())).map((c) => c.name);
+  if (kept.length === remote.length) return undefined;
+  return kept.length > 0 ? kept : remote.slice(0, 1).map((c) => c.name);
 }
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -360,6 +384,18 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
   return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
 }
 
+function primaryKeyQuery(source: DatabaseSource, relation: Relation): string | undefined {
+  if (relation.table === undefined) return undefined;
+  const table = stringLiteral(relation.table);
+  const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
+  if (source.type === "postgres") {
+    const inner = `SELECT a.attname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND i.indrelid = to_regclass(quote_ident(${schema ?? "current_schema()"}) || '.' || quote_ident(${table})) ORDER BY array_position(i.indkey::int2[], a.attnum)`;
+    return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
+  }
+  const inner = `SELECT CAST(column_name AS CHAR) FROM information_schema.key_column_usage WHERE constraint_name = 'PRIMARY' AND table_name = ${table} AND table_schema = ${schema ?? "DATABASE()"} ORDER BY ordinal_position`;
+  return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
+}
+
 const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$/;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -461,7 +497,7 @@ interface Described {
   texts: string[];
   ambiguous: string[];
   relation: Relation;
-  select: string;
+  select: (only?: readonly string[]) => string;
 }
 
 async function describeRemote(
@@ -480,6 +516,11 @@ async function describeRemote(
       remote.set(String(row[0]), String(row[1]).toLowerCase());
     }
   }
+  const keyQuery = primaryKeyQuery(source, relation);
+  const primary =
+    keyQuery === undefined
+      ? []
+      : (await connection.runAndReadAll(keyQuery)).getRows().map((row) => String(row[0]));
   const decimals: string[] = [];
   const texts: string[] = [];
   const ambiguous: string[] = [];
@@ -529,7 +570,12 @@ async function describeRemote(
     texts,
     ambiguous,
     relation,
-    select: `SELECT ${select.length > 0 ? select.join(", ") : "*"} FROM ${relation.sql}`,
+    select: (only?: readonly string[]) => {
+      const picked =
+        only === undefined ? select : select.filter((_, i) => only.includes(read[i]?.name ?? ""));
+      const order = primary.length > 0 ? primary : read.map((c) => c.name);
+      return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} AS hm_src ORDER BY ${order.map((n) => `hm_src.${quote(n)} NULLS LAST`).join(", ")}`;
+    },
   };
 }
 
@@ -721,6 +767,7 @@ export function createDatabaseStore(options: {
       columns: header.columns,
       decimals: header.decimals,
       origin,
+      ...(header.copied !== undefined ? { copied: header.copied } : {}),
     };
   };
 
@@ -757,17 +804,33 @@ export function createDatabaseStore(options: {
         await rm(staged, { force: true });
       }
     })());
-  const keyOf = async (source: DatabaseSource) =>
+  const hmac = async (value: unknown) =>
     createHmac("sha256", await keySecret())
-      .update(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }))
+      .update(canonicalJson(value))
       .digest("hex");
+  const baseOf = (source: DatabaseSource) =>
+    hmac({ format: FORMAT, source, connection: env[source.env] ?? null });
+  const keyOf = async (source: DatabaseSource, columns: Projection | undefined) => {
+    const base = await baseOf(source);
+    const kept =
+      source.read === "copy" || columns === undefined || columns === null
+        ? null
+        : [...new Set(columns.map((c) => c.toLowerCase()))].sort();
+    return { base, key: kept === null ? base : await hmac({ base, columns: kept }), kept };
+  };
 
+  let projection: Readonly<Record<string, Projection>> = {};
   const described = new Map<string, string>();
   const pinned = new Set<string>();
 
-  const fetch = (name: string, source: DatabaseSource, key: string): Promise<DatabaseCopy> =>
+  const fetch = (
+    name: string,
+    source: DatabaseSource,
+    { base, key, kept }: { base: string; key: string; kept: string[] | null },
+  ): Promise<DatabaseCopy> =>
     withDatabase(env, name, source, async (connection) => {
       const remote = await describeRemote(connection, name, source);
+      const copied = projected(kept, remote.columns);
       const seen = described.get(name);
       if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
         throw new DatabaseError(
@@ -786,6 +849,8 @@ export function createDatabaseStore(options: {
         decimals: remote.decimals,
         texts: remote.texts,
         ambiguous: remote.ambiguous,
+        base,
+        ...(copied !== undefined ? { copied } : {}),
       };
       const relative = options.readOnly
         ? `${temporary}/${name}.parquet`
@@ -797,7 +862,7 @@ export function createDatabaseStore(options: {
       const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
       try {
         await connection.run(
-          `COPY (${remote.select}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
+          `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
         );
         await rm(`${final}${CHECKS}`, { force: true });
         await rename(fresh, final);
@@ -833,6 +898,8 @@ export function createDatabaseStore(options: {
     if (!info?.isFile()) return undefined;
     const header = await readHeader(absolute(relative));
     if (header?.key !== key) return undefined;
+    const seen = described.get(name);
+    if (seen !== undefined && seen !== JSON.stringify(header.columns)) return undefined;
     const age = now().getTime() - Date.parse(header.stored_at);
     return age >= 0 && age < limit
       ? usable(name, source, toCopy(relative, header, "cached"))
@@ -850,32 +917,44 @@ export function createDatabaseStore(options: {
   };
 
   const store: DatabaseStore = {
+    project(columns) {
+      projection = columns;
+    },
     async copy(name, source) {
-      const key = await keyOf(source);
-      const memo = `${name}\n${key}`;
+      const keys = await keyOf(source, projection[name]);
+      const memo = `${name}\n${keys.key}`;
       const limit = maxAgeMs(source);
       const existing = fetched.get(memo);
       const loading = (async () => {
         const previous = await existing?.catch(() => undefined);
         if (previous !== undefined) {
           const age = now().getTime() - Date.parse(previous.stored_at);
-          if (pinned.has(memo) || limit === undefined || age < limit) return previous;
+          if (pinned.has(name) || limit === undefined || age < limit) return previous;
         }
-        return (await reusable(name, source, key)) ?? fetch(name, source, key);
+        return (await reusable(name, source, keys.key)) ?? fetch(name, source, keys);
       })();
       fetched.set(memo, loading);
       return loading;
     },
     async describe(name, source) {
-      const key = await keyOf(source);
-      const memo = `${name}\n${key}`;
-      const young = await reusable(name, source, key);
-      if (young !== undefined) {
-        fetched.set(memo, Promise.resolve(young));
-        pinned.add(memo);
-        return young;
+      const base = await baseOf(source);
+      const limit = maxAgeMs(source);
+      let young: DatabaseCopy | undefined;
+      for (const file of limit === undefined ? [] : await copiesOf(name)) {
+        const header = await readHeader(path.join(dir, file));
+        if (header?.base !== base) continue;
+        const age = now().getTime() - Date.parse(header.stored_at);
+        if (age < 0 || age >= (limit ?? 0)) continue;
+        if (young !== undefined && header.stored_at <= young.stored_at) continue;
+        young = toCopy(`${DATABASE_DIR}/${file}`, header, "cached");
       }
-      pinned.delete(memo);
+      if (young !== undefined) {
+        fetched.set(`${name}\n${headers.get(young.file)?.key}`, Promise.resolve(young));
+        described.set(name, JSON.stringify(young.columns));
+        pinned.add(name);
+        return usable(name, source, young);
+      }
+      pinned.delete(name);
       const secret = env[source.env];
       if (secret === undefined || secret === "") {
         const select = canonicalJson(selectOf(source));

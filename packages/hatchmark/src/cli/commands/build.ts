@@ -19,6 +19,7 @@ import {
   matchReports,
   type PeriodData,
   pageWeight,
+  projectColumns,
   runDashboard,
   runPeriodData,
   runSegmentData,
@@ -241,6 +242,7 @@ export async function build(
     return { exitCode: EXIT.usage, json: report, human: renderHuman(report, { color: ctx.color }) };
   }
   const config = project.config.spec;
+  databases.project(projectColumns(project));
   const outDir = path.resolve(ctx.root, flags.out ?? config.outDir);
   const pending = await checkOutDir(ctx.root, outDir, new Set());
   if ("refused" in pending) return usageError("HM0004", pending.refused);

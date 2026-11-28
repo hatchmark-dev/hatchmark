@@ -97,16 +97,13 @@ export async function explainDashboard(
 const CANONICAL = "explain";
 
 /**
- * The queries of one metric's canonical reading: no dashboard filters, the metric's own filters
- * and segments, by month over last_12_months as of latest_data. A metric without a time column is
- * read once over all rows, as a KPI, and has no asOf. The metric must exist in the project.
+ * The project with one dashboard that charts the metric by month, or as a KPI over all time when it
+ * has no time column: the dashboard explainMetric explains.
  */
-export async function explainMetric(
+export function metricProject(
   project: Project,
   metric: string,
-  executor: SqlExecutor,
-  now?: Date,
-): Promise<{ queries?: ExplainedQuery[]; asOf?: string; diagnostics: Diagnostic[] }> {
+): { project: Project; timeless: boolean } {
   const file = `dashboards/${CANONICAL}.yaml`;
   const withBlock = (block: Record<string, unknown>, period: Record<string, unknown>): Project => {
     const spec = { title: metric, period, blocks: [{ id: "metric", ...block }] };
@@ -124,6 +121,22 @@ export async function explainMetric(
       { asOf: SUPPORTED_DATES.last, range: "all_time", compare: "none" },
     );
   }
+  return { project: canonical, timeless };
+}
+
+/**
+ * The queries of one metric's canonical reading: no dashboard filters, the metric's own filters
+ * and segments, by month over last_12_months as of latest_data. A metric without a time column is
+ * read once over all rows, as a KPI, and has no asOf. The metric must exist in the project.
+ */
+export async function explainMetric(
+  project: Project,
+  metric: string,
+  executor: SqlExecutor,
+  now?: Date,
+): Promise<{ queries?: ExplainedQuery[]; asOf?: string; diagnostics: Diagnostic[] }> {
+  const file = `dashboards/${CANONICAL}.yaml`;
+  const { project: canonical, timeless } = metricProject(project, metric);
   const { blocks, asOf, diagnostics } = await explainDashboard(
     canonical,
     CANONICAL,
