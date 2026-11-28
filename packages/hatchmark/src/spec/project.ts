@@ -366,10 +366,16 @@ export async function loadProject(
           project.columns.set(name, header);
         }
       } else if (source.type !== "csv" && host.columns) {
-        let missing: Partial<DatabaseProblem> | undefined;
+        let missing: { code: "HM2042" | "HM2015"; message?: string; help?: string } | undefined;
         const columns = await host.columns(file, source).catch((error: unknown) => {
-          if ((error as Partial<DatabaseProblem>).code === "HM2042")
-            missing = error as DatabaseProblem;
+          const { code, message, help } = error as Partial<DatabaseProblem>;
+          if (code === "HM2042" || code === "HM2015") {
+            missing = {
+              code,
+              ...(message !== undefined ? { message } : {}),
+              ...(help !== undefined ? { help } : {}),
+            };
+          }
           return undefined;
         });
         if (columns !== undefined) project.columns.set(name, columns);
@@ -377,14 +383,14 @@ export async function loadProject(
           project.missingData.add(name);
           const pointer = `/sources/${name}/table`;
           diagnostics.push({
-            code: "HM2042",
+            code: missing.code,
             severity: "error",
             message: missing.message ?? `table of source "${name}" not found`,
             file: CONFIG_FILE,
             pointer,
             ...config.document.locationOf(pointer),
             ...(missing.help !== undefined ? { help: missing.help } : {}),
-            docs: docsCommand("HM2042"),
+            docs: docsCommand(missing.code),
           });
           continue;
         }

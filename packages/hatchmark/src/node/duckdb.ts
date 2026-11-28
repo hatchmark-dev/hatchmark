@@ -1,3 +1,5 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   BIGINT,
@@ -271,15 +273,15 @@ export async function describeColumnTypes(
   file: string,
   source: FileSource,
 ): Promise<{ name: string; type: string }[] | undefined> {
-  const instance = await DuckDBInstance.create(":memory:");
-  const connection = await instance.connect();
+  const { instance, connection } = await openReader(source, file).catch((error: unknown) => {
+    throw fileDatabaseError("", source, error);
+  });
   try {
-    await attachDuckDb(connection, source, file);
     const { sql, values } = readerSql(source, [file], false);
     const reader = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${sql}`, values);
     return reader.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
   } catch (error) {
-    const coded = missingTable("", source, error);
+    const coded = fileDatabaseError("", source, error);
     if (coded !== error) throw coded;
     return undefined;
   } finally {
@@ -296,15 +298,15 @@ export async function describeColumns(
   file: string,
   source: FileSource,
 ): Promise<string[] | undefined> {
-  const instance = await DuckDBInstance.create(":memory:");
-  const connection = await instance.connect();
+  const { instance, connection } = await openReader(source, file).catch((error: unknown) => {
+    throw fileDatabaseError("", source, error);
+  });
   try {
-    await attachDuckDb(connection, source, file);
     const { sql, values } = readerSql(source, [file], false);
     const reader = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${sql}`, values);
     return reader.getRows().map((row) => String(row[0]));
   } catch (error) {
-    const coded = missingTable("", source, error);
+    const coded = fileDatabaseError("", source, error);
     if (coded !== error) throw coded;
     return undefined;
   } finally {
@@ -377,29 +379,69 @@ const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffe
 
 const DUCKDB_CATALOG = "__hm_duckdb";
 
-async function attachDuckDb(
-  connection: DuckDBConnection,
+const sqlText = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+// DuckDB loads persistent secrets and autoloads extensions when an instance starts, so a view in
+// the file could otherwise read the network with the user's credentials; those settings must be
+// given at creation, and lock_configuration keeps a view from turning them back on.
+async function openReader(
   source: FileSource,
   file: string,
-  catalog = DUCKDB_CATALOG,
-): Promise<void> {
-  if (source.type !== "duckdb") return;
-  await connection.run(
-    `ATTACH '${file.replaceAll("'", "''")}' AS ${quote(catalog)} (TYPE duckdb, READ_ONLY)`,
-  );
+  writable?: string,
+): Promise<{ instance: DuckDBInstance; connection: DuckDBConnection }> {
+  if (source.type !== "duckdb") {
+    const instance = await DuckDBInstance.create(":memory:");
+    return { instance, connection: await instance.connect() };
+  }
+  const instance = await DuckDBInstance.create(":memory:", {
+    allow_persistent_secrets: "false",
+    autoload_known_extensions: "false",
+    autoinstall_known_extensions: "false",
+  });
+  const connection = await instance.connect();
+  try {
+    await connection.run(`SET allowed_paths = [${[file, `${file}.wal`].map(sqlText).join(", ")}]`);
+    if (writable !== undefined) {
+      await connection.run(`SET allowed_directories = [${sqlText(`${writable}${path.sep}`)}]`);
+    }
+    await connection.run("SET enable_external_access = false");
+    await connection.run(
+      `ATTACH ${sqlText(file)} AS ${quote(DUCKDB_CATALOG)} (TYPE duckdb, READ_ONLY)`,
+    );
+    if (writable !== undefined) {
+      await connection.run(`ATTACH ${sqlText(path.join(writable, "copy.duckdb"))} AS "__hm_out"`);
+    }
+    await connection.run("SET lock_configuration = true");
+    return { instance, connection };
+  } catch (error) {
+    connection.closeSync();
+    instance.closeSync();
+    throw error;
+  }
 }
 
-function missingTable(name: string, source: FileSource, error: unknown): unknown {
+function fileDatabaseError(name: string, source: FileSource, error: unknown): unknown {
   if (source.type !== "duckdb") return error;
   const text = error instanceof Error ? error.message : String(error);
-  if (!/^Catalog Error: (Table|Table or view) with name/.test(text)) return error;
-  return Object.assign(
-    new Error(`table "${source.table}" of DuckDB source "${name}" is not in ${source.path}`),
-    {
+  const of = name === "" ? `of DuckDB source ${source.path}` : `of DuckDB source "${name}"`;
+  if (/^Catalog Error: (Table|Table or view) with name/.test(text)) {
+    return Object.assign(new Error(`table "${source.table}" ${of} is not in ${source.path}`), {
       code: "HM2042",
       help: "check the table name and its schema; a table without a schema is looked up in main",
-    },
-  );
+    });
+  }
+  if (/^Permission Error:/.test(text)) {
+    return Object.assign(
+      new Error(
+        `"${source.table}" ${of} reads a file or URL outside ${source.path}, which Hatchmark does not open: ${text.split("\n")[0]}`,
+      ),
+      {
+        code: "HM2015",
+        help: "declare that file as its own source in hatchmark.yaml and join it in a metric, or store the rows in a table of the DuckDB file",
+      },
+    );
+  }
+  return error;
 }
 
 // DuckDB's CREATE TABLE AS keeps each file's rows in order only with preserve_insertion_order,
@@ -418,13 +460,56 @@ export async function loadSource(
     .map((row) => String(row[0]))
     .sort(utf8Order);
   const catalog = `__hm_duckdb_${name}`;
-  await attachDuckDb(connection, source, file, catalog);
-  const reader = readerSql(source, files.length > 0 ? files : [file], true, catalog);
-  const described = await connection
-    .runAndReadAll(`DESCRIBE SELECT * FROM ${reader.sql}`, reader.values)
-    .catch((error: unknown) => {
-      throw missingTable(name, source, error);
-    });
+  const copied = source.type === "duckdb" ? await isolatedCopy(name, source, file) : undefined;
+  try {
+    return await loadRows(connection, name, source, file, files, catalog, copied);
+  } finally {
+    if (copied !== undefined) await rm(copied, { recursive: true, force: true });
+  }
+}
+
+async function isolatedCopy(name: string, source: FileSource, file: string): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-duckdb-"));
+  try {
+    const { instance, connection } = await openReader(source, file, dir);
+    try {
+      const { sql } = readerSql(source, [file], false);
+      await connection.run(`CREATE TABLE "__hm_out"."data" AS SELECT * FROM ${sql}`);
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+    return dir;
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw fileDatabaseError(name, source, error);
+  }
+}
+
+async function loadRows(
+  connection: DuckDBConnection,
+  name: string,
+  source: FileSource,
+  file: string,
+  files: string[],
+  catalog: string,
+  copied: string | undefined,
+): Promise<LoadedSource> {
+  if (copied !== undefined) {
+    await connection.run(
+      `ATTACH ${sqlText(path.join(copied, "copy.duckdb"))} AS ${quote(catalog)} (TYPE duckdb, READ_ONLY)`,
+    );
+  }
+  const reader = readerSql(
+    copied !== undefined && source.type === "duckdb" ? { ...source, table: "data" } : source,
+    files.length > 0 ? files : [file],
+    true,
+    catalog,
+  );
+  const described = await connection.runAndReadAll(
+    `DESCRIBE SELECT * FROM ${reader.sql}`,
+    reader.values,
+  );
   const names = described.getRows().map((row) => String(row[0]));
   const reserved = names.find((n) => n !== "__hm_file" && n.toLowerCase().startsWith("__hm_"));
   if (reserved !== undefined) {
@@ -445,7 +530,7 @@ export async function loadSource(
     files.length > 1 ? Object.fromEntries(files.map((f, i) => [`hm_f${i}`, f])) : {},
   );
   await connection.run(`DROP TABLE ${load}`);
-  if (source.type === "duckdb") await connection.run(`DETACH ${quote(catalog)}`);
+  if (copied !== undefined) await connection.run(`DETACH ${quote(catalog)}`);
   const columns = (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${table}`))
     .getRows()
     .map((row) => ({ name: String(row[0]), type: String(row[1]) }))

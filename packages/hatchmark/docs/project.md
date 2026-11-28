@@ -173,11 +173,15 @@ sources:
 ```
 
 `table` is `name` or `schema.name` (`main` without a schema). `timezone`, `freshness` and
-`snapshot` work as for other files. The build cache keys the source by the file's contents like any
-other file, so close the writing process before building: DuckDB writes recent changes to a
-`.wal` file next to the database until it checkpoints, and Hatchmark reads only the database file.
-A view that reads other files (`read_csv`, `read_parquet`) works, but the cache does not see those
-files; build with `--no-cache` when they change.
+`snapshot` work as for other files. DuckDB keeps recent changes in a `.wal` file next to the
+database until it checkpoints; Hatchmark reads that file with the database, read-only, and the build
+cache keys the source by the contents of both. Close the writing process before building, so the
+two files are read in one state.
+
+The file is opened in its own DuckDB instance that can reach nothing but the file and its `.wal`:
+no other files, no network, no stored DuckDB secrets and no extensions. A view that reads another
+file or a URL (`read_csv`, `read_parquet`, `s3://`) stops with `HM2015` naming the view; declare
+that file as its own source instead.
 
 ## Database sources
 

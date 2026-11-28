@@ -301,6 +301,17 @@ export async function createCachedExecutor(options: {
           continue;
         }
         out.push(await fingerprint(name, normalizePath(s.path)));
+        const wal = `${normalizePath(s.path)}.wal`;
+        const walFile = path.join(root, ...wal.split("/"));
+        if (
+          s.type === "duckdb" &&
+          (await stat(walFile).then(
+            () => true,
+            () => false,
+          ))
+        ) {
+          out.push(await fingerprint(name, wal));
+        }
       }
       return out;
     } catch {
