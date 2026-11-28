@@ -1,26 +1,32 @@
 ---
-const ARR = [3.71, 3.8, 3.86, 3.95, 4.02, 4.1, 4.21, 4.3, 4.38, 4.52, 4.67, 4.823];
-const LOW = 3.5;
-const HIGH = 5;
+const ARR = [
+  3712480.15, 3798215.4, 3861902.77, 3950144.3, 4019867.92, 4101533.08, 4209771.64, 4298310.5,
+  4381046.19, 4519338.71, 4673854.22, 4823417.56,
+];
+const MONTHS = ["Nov 2025", "Oct 2026"];
+const LOW = 3.5e6;
+const HIGH = 5e6;
+const millions = (v: number) => `$${(v / 1e6).toFixed(2)}M`;
+const first = ARR[0] ?? 0;
+const previous = ARR[ARR.length - 2] ?? 0;
+const last = ARR[ARR.length - 1] ?? 0;
+const change = `${((last / previous - 1) * 100).toFixed(1)}%`;
 const yAt = (v: number) => ((HIGH - v) / (HIGH - LOW)) * 100;
 const xAt = (i: number) => (i / (ARR.length - 1)) * 100;
 const arrPath = ARR.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i)} ${yAt(v)}`).join("");
-const arrTicks = [4, 4.5];
-const last = ARR[ARR.length - 1] ?? 0;
+const arrTicks = [4e6, 4.5e6];
+const summary = `Annual run rate is defined once, and an agent, a dashboard and the API all report the same ${millions(last)} for October, up ${change} from ${millions(previous)} in September. Over the last 12 months it rose from ${millions(first)} in ${MONTHS[0]} to ${millions(last)} in ${MONTHS[1]}.`;
 
 const json = [
   ["metric", '"arr"'],
   ["period", '"2026-10"'],
-  ["value", "4823417.56"],
-  ["formatted", '"$4.82M"'],
+  ["value", String(last)],
+  ["formatted", `"${millions(last)}"`],
 ];
 ---
 
 <div class="truth">
-  <p class="sr">
-    Annual run rate is defined once, and an agent, a dashboard and the API all report the same
-    $4.82M for October.
-  </p>
+  <p class="sr">{summary}</p>
   <div class="grid" aria-hidden="true">
     <div class="card chat">
       <div class="head">Assistant<span>MCP</span></div>
@@ -30,11 +36,11 @@ const json = [
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
           Checked the Hatchmark metric “arr”
         </p>
-        <p class="reply">ARR was <b>$4.82M</b> at the end of October, up 3.2% from September.</p>
+        <p class="reply">ARR was <b>{millions(last)}</b> at the end of October, up {change} from September.</p>
         <div class="spark">
           <div class="spark-chart">
             <div class="spark-y">
-              {arrTicks.map((v) => <span style={`top:${yAt(v)}%`}>${v}M</span>)}
+              {arrTicks.map((v) => <span style={`top:${yAt(v)}%`}>${v / 1e6}M</span>)}
             </div>
             <div class="spark-plot">
               {arrTicks.map((v) => <i style={`top:${yAt(v)}%`} />)}
@@ -42,9 +48,9 @@ const json = [
                 <path d={arrPath} />
               </svg>
               <b style={`left:100%;top:${yAt(last)}%`} />
-              <span class="spark-end" style={`top:${yAt(last)}%`}>$4.82M</span>
+              <span class="spark-end" style={`top:${yAt(last)}%`}>{millions(last)}</span>
             </div>
-            <div class="spark-x"><span>Nov 2025</span><span>Oct 2026</span></div>
+            <div class="spark-x">{MONTHS.map((m) => <span>{m}</span>)}</div>
           </div>
         </div>
         <div class="composer">
@@ -58,8 +64,8 @@ const json = [
         <div class="head">Dashboard<span>dashboards/finance.yaml</span></div>
         <div class="kpi">
           <p class="kpi-label">Annual run rate</p>
-          <p class="kpi-figure"><b>$4.82M</b><span class="good">▲ +3.2%</span></p>
-          <p class="kpi-note">vs $4.67M in September</p>
+          <p class="kpi-figure"><b>{millions(last)}</b><span class="good">▲ +{change}</span></p>
+          <p class="kpi-note">vs {millions(previous)} in September</p>
         </div>
       </div>
       <div class="card">
