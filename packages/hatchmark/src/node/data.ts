@@ -3,9 +3,14 @@ import {
   type DuckDBConnection,
   DuckDBInstance,
   type DuckDBResultReader,
+  DuckDBTimestampNanosecondsValue,
+  DuckDBTimestampTZNanosecondsValue,
   DuckDBTimestampTZValue,
   DuckDBTimestampValue,
   DuckDBTypeId,
+  type DuckDBValueConverter,
+  type Json,
+  JsonDuckDBValueConverter,
   StatementType,
 } from "@duckdb/node-api";
 import { quote } from "../compiler/index.js";
@@ -76,19 +81,27 @@ function toNumber(value: JsonValue, integer: boolean): JsonValue {
   return String(n) === written.replace(/^(-?)0+(?=\d)/, "$1") ? n : value;
 }
 
+// @duckdb/node-api writes TIMESTAMPTZ values in the host's offset, not the session time zone.
+const utcJson: DuckDBValueConverter<Json> = (value, type, converter) => {
+  if (value instanceof DuckDBTimestampTZValue) {
+    return value.isFinite
+      ? `${new DuckDBTimestampValue(value.micros).toString()}+00`
+      : new DuckDBTimestampValue(value.micros).toString();
+  }
+  if (value instanceof DuckDBTimestampTZNanosecondsValue) {
+    return value.isFinite
+      ? `${new DuckDBTimestampNanosecondsValue(value.nanos).toString()}+00`
+      : new DuckDBTimestampNanosecondsValue(value.nanos).toString();
+  }
+  return JsonDuckDBValueConverter(value, type, converter);
+};
+
 function jsonRows(reader: DuckDBResultReader, limit = Number.POSITIVE_INFINITY): JsonValue[][] {
   const types = reader.columnTypes();
-  return (reader.getRowsJson() as JsonValue[][]).slice(0, limit).map((row, r) =>
+  return (reader.convertRows(utcJson) as JsonValue[][]).slice(0, limit).map((row) =>
     row.map((value, i) => {
       const id = types[i]?.typeId;
       if (id === undefined) return value;
-      if (id === DuckDBTypeId.TIMESTAMP_TZ) {
-        // @duckdb/node-api writes TIMESTAMPTZ in the host's offset, not the session time zone.
-        const at = reader.value(i, r);
-        return at instanceof DuckDBTimestampTZValue
-          ? `${new DuckDBTimestampValue(at.micros).toString()}+00`
-          : value;
-      }
       if (INTEGERS.has(id)) return toNumber(value, true);
       if (id === DuckDBTypeId.DECIMAL) return toNumber(value, false);
       return value;

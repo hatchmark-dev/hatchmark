@@ -132,6 +132,27 @@ describe("hatchmark data describe", () => {
           await cli(["data", "query", "SELECT max(ordered_at) AS latest FROM orders"], p)
         ).json();
         expect(queried.rows).toEqual([["2026-01-03 00:00:00+00"]]);
+        const nested = (
+          await cli(
+            [
+              "data",
+              "query",
+              "SELECT [t, NULL] AS list, {'t': t} AS object, MAP {t: t} AS map, TIMESTAMPTZ_NS '2026-01-01 00:00:00.123456789+00' AS ns, 'infinity'::TIMESTAMPTZ AS late, '-infinity'::TIMESTAMPTZ AS early FROM (SELECT TIMESTAMPTZ '2026-01-01 00:00:00.123456+00' AS t)",
+            ],
+            p,
+          )
+        ).json();
+        const t = "2026-01-01 00:00:00.123456+00";
+        expect(nested.rows).toEqual([
+          [
+            [t, null],
+            { t },
+            [{ key: t, value: t }],
+            "2026-01-01 00:00:00.123456789+00",
+            "infinity",
+            "-infinity",
+          ],
+        ]);
       });
     } finally {
       DuckDBTimestampTZValue.timezoneOffsetInMinutes = host;
