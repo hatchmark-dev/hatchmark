@@ -1,11 +1,17 @@
 import type { BrowserContext, Page } from "playwright";
 import type { Visual } from "./probe.ts";
 
+export interface Dataset {
+  rows: number;
+  sha256: string;
+  amountTotal: number;
+}
+
 export interface BenchContext {
   root: string;
   work: string;
   dataFile: string;
-  rows: number;
+  dataset: Dataset;
   log(line: string): void;
 }
 
@@ -21,6 +27,7 @@ export interface Target {
   version(ctx: BenchContext): string;
   visuals: Visual[];
   setup(ctx: BenchContext): Promise<void>;
+  verify(ctx: BenchContext): Promise<void>;
   build?(ctx: BenchContext): Promise<number>;
   start(ctx: BenchContext): Promise<Session>;
   prepareInteraction(page: Page): Promise<void>;

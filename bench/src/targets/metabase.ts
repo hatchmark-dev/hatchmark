@@ -4,9 +4,10 @@ import {
   containerRunning,
   POSTGRES,
   pauseOthers,
-  removeContainer,
+  removeServer,
   startContainer,
   startPostgres,
+  verifyPostgres,
 } from "../docker.ts";
 import { KPI_SQL, PERIOD } from "../sql.ts";
 import type { BenchContext, Target } from "../target.ts";
@@ -250,32 +251,27 @@ export const metabase: Target = {
   name: "metabase",
   version: () => METABASE_IMAGE,
   visuals: [
-    { name: "kpi_revenue", kind: "text", selector: SCALAR, index: 0 },
-    { name: "kpi_orders", kind: "text", selector: SCALAR, index: 1 },
-    { name: "kpi_aov", kind: "text", selector: SCALAR, index: 2 },
-    { name: "kpi_refund_rate", kind: "text", selector: SCALAR, index: 3 },
+    { name: "kpi_revenue", kind: "number", selector: SCALAR, index: 0 },
+    { name: "kpi_orders", kind: "number", selector: SCALAR, index: 1 },
+    { name: "kpi_aov", kind: "number", selector: SCALAR, index: 2 },
+    { name: "kpi_refund_rate", kind: "number", selector: SCALAR, index: 3 },
     {
       name: "line_revenue_by_region",
-      kind: "svg",
+      kind: "line",
       chart: true,
       selector: '[data-testid="chart-container"] svg',
-      marks: "path",
-      minMarks: 3,
     },
     {
       name: "bar_revenue_by_channel",
-      kind: "svg",
+      kind: "bars",
       chart: true,
       selector: '[data-testid="row-chart-container"] svg',
-      marks: "rect",
-      minMarks: 6,
     },
     {
       name: "table_by_country",
       kind: "table",
       selector: '[data-testid="table-root"]',
-      marks: '[data-testid="table-body"] [role="row"]',
-      minMarks: 5,
+      rows: '[data-testid="table-body"] [role="row"]',
     },
   ],
   async setup(ctx) {
@@ -301,6 +297,9 @@ export const metabase: Target = {
     if (fresh || !existsSync(statePath(ctx))) {
       writeFileSync(statePath(ctx), JSON.stringify(await provision(), null, 2));
     }
+  },
+  async verify(ctx) {
+    verifyPostgres(ctx);
   },
   async start(ctx) {
     const resume = pauseOthers(CONTAINER);
@@ -341,6 +340,6 @@ export const metabase: Target = {
     await page.getByRole("button", { name: /Add filter|Update filter|Apply/ }).click();
   },
   async teardown() {
-    removeContainer(CONTAINER);
+    removeServer(CONTAINER);
   },
 };

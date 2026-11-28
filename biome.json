@@ -18,7 +18,8 @@
       "!packages/hatchmark/src/render/text-metrics.ts",
       "!packages/hatchmark/src/render/themes",
       "!packages/hatchmark/test/render/goldens",
-      "!site/src/landing"
+      "!site/src/landing",
+      "!bench/dashboards/evidence/pages"
     ]
   },
   "formatter": {

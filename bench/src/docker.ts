@@ -33,8 +33,8 @@ export function containerPaused(name: string): boolean {
   }
 }
 
-export function pauseOthers(keep: string): () => void {
-  if (containerPaused(keep)) docker("unpause", keep);
+export function pauseOthers(keep: string | null): () => void {
+  if (keep && containerPaused(keep)) docker("unpause", keep);
   const paused = SERVER_CONTAINERS.filter((name) => name !== keep && containerRunning(name));
   for (const name of paused) docker("pause", name);
   return () => {
@@ -89,9 +89,8 @@ export async function startPostgres(ctx: BenchContext): Promise<void> {
     POSTGRES_IMAGE,
   ]);
   await waitUntil("postgres", async () => psql("select 1") === "1", 60_000);
-  const exists = psql("select to_regclass('public.orders') is not null") === "t";
-  if (exists && Number(psql("select count(*) from orders")) === ctx.rows) return;
-  ctx.log(`postgres: loading ${ctx.rows} rows`);
+  if (postgresMatches(ctx)) return;
+  ctx.log(`postgres: loading ${ctx.dataset.rows} rows`);
   psql(`drop table if exists orders;
 create table orders (
   order_id bigint primary key,
@@ -106,4 +105,34 @@ create table orders (
 );
 copy orders from '/bench-data/orders.csv' with (format csv, header true);
 analyze orders;`);
+}
+
+function postgresMatches(ctx: BenchContext): boolean {
+  if (psql("select to_regclass('public.orders') is not null") !== "t") return false;
+  const [rows = "", amount = ""] = psql("select count(*), sum(amount) from orders").split("|");
+  return Number(rows) === ctx.dataset.rows && Number(amount) === ctx.dataset.amountTotal;
+}
+
+export function verifyPostgres(ctx: BenchContext): void {
+  if (!containerRunning(POSTGRES) || !postgresMatches(ctx)) {
+    throw new Error("postgres does not hold the current dataset; run setup again");
+  }
+}
+
+export function removeServer(name: string): void {
+  removeContainer(name);
+  if (SERVER_CONTAINERS.some((server) => containerExists(server))) return;
+  removeContainer(POSTGRES);
+  try {
+    docker("network", "rm", NETWORK);
+  } catch {}
+}
+
+function containerExists(name: string): boolean {
+  try {
+    docker("inspect", name);
+    return true;
+  } catch {
+    return false;
+  }
 }

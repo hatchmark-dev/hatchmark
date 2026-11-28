@@ -1,6 +1,6 @@
 ---
-
-## title: Global sales
+title: Global sales
+---
 
 Orders from every market over the last 12 months.
 

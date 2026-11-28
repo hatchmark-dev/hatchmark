@@ -5,9 +5,10 @@ import {
   containerRunning,
   POSTGRES,
   pauseOthers,
-  removeContainer,
+  removeServer,
   startContainer,
   startPostgres,
+  verifyPostgres,
 } from "../docker.ts";
 import { KPI_SQL, PERIOD } from "../sql.ts";
 import type { BenchContext, Target } from "../target.ts";
@@ -325,18 +326,17 @@ export const superset: Target = {
   name: "superset",
   version: () => "apache/superset:6.1.0 with psycopg2-binary",
   visuals: [
-    { name: "kpi_revenue", kind: "text", selector: ".header-line", index: 0 },
-    { name: "kpi_orders", kind: "text", selector: ".header-line", index: 1 },
-    { name: "kpi_aov", kind: "text", selector: ".header-line", index: 2 },
-    { name: "kpi_refund_rate", kind: "text", selector: ".header-line", index: 3 },
+    { name: "kpi_revenue", kind: "number", selector: ".header-line", index: 0 },
+    { name: "kpi_orders", kind: "number", selector: ".header-line", index: 1 },
+    { name: "kpi_aov", kind: "number", selector: ".header-line", index: 2 },
+    { name: "kpi_refund_rate", kind: "number", selector: ".header-line", index: 3 },
     { name: "line_revenue_by_region", kind: "canvas", chart: true, selector: CHART, index: 0 },
     { name: "bar_revenue_by_channel", kind: "canvas", chart: true, selector: CHART, index: 1 },
     {
       name: "table_by_country",
       kind: "table",
       selector: ".dashboard-component-chart-holder tbody",
-      marks: "tr",
-      minMarks: 10,
+      rows: "tr",
     },
   ],
   async setup(ctx) {
@@ -380,6 +380,9 @@ export const superset: Target = {
       writeFileSync(statePath(ctx), JSON.stringify(await provision(), null, 2));
     }
   },
+  async verify(ctx) {
+    verifyPostgres(ctx);
+  },
   async start(ctx) {
     const resume = pauseOthers(CONTAINER);
     if (!containerRunning(CONTAINER))
@@ -414,6 +417,6 @@ export const superset: Target = {
     await page.locator('[data-test="filter-bar__apply-button"]').click();
   },
   async teardown() {
-    removeContainer(CONTAINER);
+    removeServer(CONTAINER);
   },
 };

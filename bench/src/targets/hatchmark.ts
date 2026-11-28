@@ -1,8 +1,10 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { serveStatic } from "../static-server.ts";
+import { pauseOthers } from "../docker.ts";
+import { serveStaticProcess } from "../static-server.ts";
 import type { BenchContext, Target } from "../target.ts";
 import { run, timed } from "../util.ts";
+import { verifyStaticBuild } from "../verify.ts";
 
 const dir = (ctx: BenchContext) => join(ctx.work, "hatchmark");
 const cli = (ctx: BenchContext) => join(ctx.root, "packages/hatchmark/dist/cli/bin.js");
@@ -17,42 +19,37 @@ export const hatchmark: Target = {
   visuals: [
     {
       name: "kpi_revenue",
-      kind: "text",
+      kind: "number",
       selector: ".hm-strip > .hm-kpi:nth-child(1) .hm-kpi-value",
     },
     {
       name: "kpi_orders",
-      kind: "text",
+      kind: "number",
       selector: ".hm-strip > .hm-kpi:nth-child(2) .hm-kpi-value",
     },
-    { name: "kpi_aov", kind: "text", selector: ".hm-strip > .hm-kpi:nth-child(3) .hm-kpi-value" },
+    { name: "kpi_aov", kind: "number", selector: ".hm-strip > .hm-kpi:nth-child(3) .hm-kpi-value" },
     {
       name: "kpi_refund_rate",
-      kind: "text",
+      kind: "number",
       selector: ".hm-strip > .hm-kpi:nth-child(4) .hm-kpi-value",
     },
     {
       name: "line_revenue_by_region",
-      kind: "svg",
+      kind: "line",
       chart: true,
       selector: 'figure[data-hm-chart="revenue_by_region"] svg',
-      marks: "path",
-      minMarks: 3,
     },
     {
       name: "bar_revenue_by_channel",
-      kind: "svg",
+      kind: "bars",
       chart: true,
       selector: 'figure[data-hm-chart="revenue_by_channel"] svg',
-      marks: "rect",
-      minMarks: 6,
     },
     {
       name: "table_by_country",
       kind: "table",
       selector: "table.hm-table",
-      marks: "tbody tr",
-      minMarks: 10,
+      rows: "tbody tr",
     },
   ],
   async setup(ctx) {
@@ -65,14 +62,28 @@ export const hatchmark: Target = {
     cpSync(ctx.dataFile, join(dir(ctx), "data/orders.csv"));
     run("node", [cli(ctx), "build", "--json"], { cwd: dir(ctx) });
   },
+  async verify(ctx) {
+    await verifyStaticBuild(
+      ctx,
+      join(dir(ctx), "data/orders.csv"),
+      join(dir(ctx), "dist/bench/index.html"),
+    );
+  },
   async build(ctx) {
     rmSync(join(dir(ctx), "dist"), { recursive: true, force: true });
     rmSync(join(dir(ctx), ".hatchmark"), { recursive: true, force: true });
     return timed("node", [cli(ctx), "build", "--no-cache", "--json"], { cwd: dir(ctx) });
   },
   async start(ctx) {
-    const server = await serveStatic(join(dir(ctx), "dist"));
-    return { url: `${server.url}/bench/`, close: server.close };
+    const resume = pauseOthers(null);
+    const server = await serveStaticProcess(join(dir(ctx), "dist"));
+    return {
+      url: `${server.url}/bench/`,
+      async close() {
+        await server.close();
+        resume();
+      },
+    };
   },
   async prepareInteraction() {},
   async commitInteraction(page) {

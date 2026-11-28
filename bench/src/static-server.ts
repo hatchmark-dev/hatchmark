@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createGzip } from "node:zlib";
 
 const TYPES: Record<string, string> = {
@@ -71,6 +73,25 @@ export function serveStatic(root: string, port = 0): Promise<StaticServer> {
       resolve({
         url: `http://127.0.0.1:${actual}`,
         close: () => new Promise((done) => server.close(() => done())),
+      });
+    });
+  });
+}
+
+export function serveStaticProcess(root: string): Promise<StaticServer> {
+  const script = join(dirname(fileURLToPath(import.meta.url)), "serve.ts");
+  const child = spawn(process.execPath, [script, root], { stdio: ["ignore", "pipe", "inherit"] });
+  return new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (code) => reject(new Error(`static server exited ${code}`)));
+    child.stdout.once("data", (chunk) => {
+      resolve({
+        url: String(chunk).trim(),
+        close: () =>
+          new Promise((done) => {
+            child.once("exit", () => done());
+            child.kill();
+          }),
       });
     });
   });

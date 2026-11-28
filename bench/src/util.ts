@@ -1,4 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -58,4 +60,14 @@ export async function waitUntil<T>(
     await sleep(intervalMs);
   }
   throw new Error(`timed out waiting for ${label}${lastError ? `: ${String(lastError)}` : ""}`);
+}
+
+export function sha256File(path: string): Promise<string> {
+  return new Promise((done, fail) => {
+    const hash = createHash("sha256");
+    createReadStream(path)
+      .on("data", (chunk) => hash.update(chunk))
+      .on("end", () => done(hash.digest("hex")))
+      .on("error", fail);
+  });
 }
