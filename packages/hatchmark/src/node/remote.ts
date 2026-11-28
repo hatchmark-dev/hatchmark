@@ -1,5 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBBlobValue, type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 import { canonicalJson, ORDINAL, quote } from "../compiler/index.js";
@@ -191,16 +201,72 @@ async function list(connection: DuckDBConnection, file: string): Promise<Listing
     .sort((a, b) => utf8Order(a.key, b.key));
 }
 
-// DuckDB reads hive partitions such as region=US/ from the folder names, so the key's folders are kept.
-function localPath(index: number, key: string): string {
-  const parts = key.replace(/^[a-z0-9]+:\/\/[^/]+\//i, "").split("/");
-  const base = parts.pop() ?? "";
+const localName = (index: number, key: string) => {
+  const base = key.slice(key.lastIndexOf("/") + 1);
   const dot = base.indexOf(".");
-  const folders = parts.map((p) => (p === "" || p === "." || p === ".." ? "_" : p));
-  return [
-    ...folders,
-    `${String(index + 1).padStart(6, "0")}${dot < 0 ? "" : base.slice(dot)}`,
-  ].join("/");
+  return `${String(index + 1).padStart(6, "0")}${dot < 0 ? "" : base.slice(dot)}`;
+};
+
+const HIVE_FILE = "__hm_hive_file";
+
+// DuckDB reads hive partitions from the whole path of each file, its folders above the download included,
+// so it detects the partitions of placeholder files laid out as the objects' keys, one folder per object.
+async function hiveColumns(
+  connection: DuckDBConnection,
+  relation: string,
+  listing: Listing[],
+): Promise<{ columns: string; join: string }> {
+  const columns = (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation}`))
+    .getRows()
+    .map((row) => String(row[0]))
+    .filter((column) => column !== HIVE_FILE && quote(column) !== ORDINAL);
+  const root = await mkdtemp(path.join(tmpdir(), "hatchmark-hive-"));
+  try {
+    if (root.includes("=")) throw new Error(`the temporary directory ${root} has = in its path`);
+    const probe = path.join(root, "probe.parquet");
+    await connection.run(`COPY (SELECT 1 AS "__hm_probe") TO ${sqlText(probe)} (FORMAT parquet)`);
+    const files: string[] = [];
+    for (const [i, object] of listing.entries()) {
+      const folders = object.key
+        .replace(/^[a-z0-9]+:\/\/[^/]*\//i, "")
+        .split("/")
+        .slice(0, -1)
+        .map((folder) => (folder === "." || folder === ".." ? "_" : folder));
+      const file = path.join(root, String(i + 1), ...folders, "p.parquet");
+      await mkdir(path.dirname(file), { recursive: true });
+      await copyFile(probe, file);
+      files.push(file);
+    }
+    const list = `[${files.map(sqlText).join(", ")}]`;
+    const partitions = (
+      await connection.runAndReadAll(
+        `DESCRIBE SELECT * FROM read_parquet(${list}, filename = '__hm_probe_file')`,
+      )
+    )
+      .getRows()
+      .map((row) => String(row[0]))
+      .filter((name) => name !== "__hm_probe" && name !== "__hm_probe_file");
+    if (partitions.length === 0) return { columns: columns.map(quote).join(", "), join: "" };
+    await connection.run(
+      `CREATE TEMP TABLE "__hm_hive" AS SELECT list_position(${list}, "__hm_probe_file") AS ${quote(HIVE_FILE)}, * EXCLUDE ("__hm_probe", "__hm_probe_file") FROM read_parquet(${list}, filename = '__hm_probe_file')`,
+    );
+    const overridden = new Set<string>();
+    const selected = columns.map((column) => {
+      const partition = partitions.find((p) => p.toLowerCase() === column.toLowerCase());
+      if (partition === undefined) return `"__hm_data".${quote(column)}`;
+      overridden.add(partition);
+      return `"__hm_hive".${quote(partition)} AS ${quote(column)}`;
+    });
+    const added = partitions
+      .filter((p) => !overridden.has(p))
+      .map((p) => `"__hm_hive".${quote(p)}`);
+    return {
+      columns: [...selected, ...added].join(", "),
+      join: ` JOIN "__hm_hive" USING (${quote(HIVE_FILE)})`,
+    };
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 export function createRemoteStore(options: {
@@ -239,7 +305,13 @@ export function createRemoteStore(options: {
     origin,
   });
 
-  const convert = async (name: string, source: RemoteSource, dir: string, target: string) => {
+  const convert = async (
+    name: string,
+    source: RemoteSource,
+    dir: string,
+    target: string,
+    listing: Listing[],
+  ) => {
     const instance = await DuckDBInstance.create(":memory:", isolated);
     const connection = await instance.connect();
     try {
@@ -248,11 +320,13 @@ export function createRemoteStore(options: {
       const loaded = await loadSource(
         connection,
         name,
-        { ...local, path: `${dir}/**` },
-        path.join(dir, "**"),
+        { ...local, path: `${dir}/*` },
+        path.join(dir, "*"),
+        HIVE_FILE,
       );
+      const hive = await hiveColumns(connection, loaded.relation, listing);
       await connection.run(
-        `COPY (SELECT * EXCLUDE (${ORDINAL}) FROM ${loaded.relation} ORDER BY ${ORDINAL}) TO ${sqlText(target)} (FORMAT parquet)`,
+        `COPY (SELECT ${hive.columns} FROM ${loaded.relation} AS "__hm_data"${hive.join} ORDER BY "__hm_data".${ORDINAL}) TO ${sqlText(target)} (FORMAT parquet)`,
       );
     } finally {
       connection.closeSync();
@@ -304,9 +378,7 @@ export function createRemoteStore(options: {
             "run the command again once the writer has finished",
           );
         }
-        const local = path.join(scratch, ...localPath(i, object.key).split("/"));
-        await mkdir(path.dirname(local), { recursive: true });
-        await writeFile(local, bytes);
+        await writeFile(path.join(scratch, localName(i, object.key)), bytes);
       }
       if (!sameListing(listing, await list(storage.connection, source.path))) {
         throw new DatabaseError(
@@ -320,7 +392,7 @@ export function createRemoteStore(options: {
       await mkdir(path.dirname(final), { recursive: true });
       const fresh = `${final}.${randomUUID()}.tmp`;
       try {
-        await convert(name, source, scratch, fresh);
+        await convert(name, source, scratch, fresh, listing);
         await rename(fresh, final);
       } catch (error) {
         await rm(fresh, { force: true });
