@@ -1,0 +1,209 @@
+# Performance benchmark
+
+This directory builds the same sales dashboard in Hatchmark, [Evidence](https://evidence.dev),
+[Metabase](https://www.metabase.com) and [Apache Superset](https://superset.apache.org) from the
+same generated dataset, then measures what a reader on a mid-range phone gets: JavaScript shipped,
+time to the first chart, time until the region filter has updated every chart, and how long each
+tool takes to turn raw data into a dashboard.
+
+Every number comes from the scripts in this directory. Nothing is measured by hand.
+
+## The dashboard
+
+One page with seven visuals over orders from Nov 1, 2025 up to (not including) Nov 1, 2026, in UTC:
+
+| Visual                      | Definition                                                                         |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| Revenue                     | sum of `amount` where `status = 'paid'`                                            |
+| Orders                      | count of paid orders                                                               |
+| Average order value         | revenue / orders                                                                   |
+| Refund rate                 | refunded orders / all orders                                                       |
+| Revenue by month, by region | line chart, one series per region                                                  |
+| Revenue by channel          | horizontal bars, largest first                                                     |
+| Top countries by revenue    | the 15 largest countries: revenue, orders, average order value, distinct customers |
+
+The page has one control, a region filter. The interaction measured is "show EMEA only".
+
+| Tool      | Definition                                                                                                                        | Filter control                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Hatchmark | [`dashboards/hatchmark/`](dashboards/hatchmark/): metrics in YAML and one dashboard spec                                          | segment toggle `EMEA` (this version does not draw `select` controls yet) |
+| Evidence  | [`dashboards/evidence/pages/index.md`](dashboards/evidence/pages/index.md): SQL blocks and components                             | `Dropdown` bound to a query input                                        |
+| Metabase  | [`src/targets/metabase.ts`](src/targets/metabase.ts) creates seven native SQL questions and a dashboard through the REST API      | dashboard filter wired to a `{{region}}` variable                        |
+| Superset  | [`src/targets/superset.ts`](src/targets/superset.ts) creates a virtual dataset, seven charts and a dashboard through the REST API | native Select filter on `region`                                         |
+
+The KPI expressions Metabase and Superset share are in [`src/sql.ts`](src/sql.ts).
+
+## Versions
+
+| Tool      | Version                                                                                                                      | How it runs                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Hatchmark | this checkout                                                                                                                | `hatchmark build`; the static output is served by [`src/static-server.ts`](src/static-server.ts) |
+| Evidence  | `@evidence-dev/evidence` 40.1.8, from the official template at commit `ec9e0f5`, installed from its lockfile                 | `evidence sources` and `evidence build`; the static output is served by the same server          |
+| Metabase  | `metabase/metabase:v0.65.7.4`, heap `-Xmx2g`, H2 application database                                                        | Docker, reading Postgres 17                                                                      |
+| Superset  | `apache/superset:6.1.0` plus `psycopg2-binary` ([`docker/superset/`](docker/superset/)), SQLite metadata, 2 Gunicorn workers | Docker, reading Postgres 17                                                                      |
+
+Evidence's newer CLI (Evidence Core) has no static export and reads local CSV files only through its
+hosted service, so the benchmark uses the last open-source release that builds a static site.
+
+Every tool keeps its default settings apart from the ones in the table. Metabase and Superset cache
+no query results by default, so every page view runs its queries. The Postgres table has a primary
+key on `order_id` and no other index.
+
+## Dataset
+
+[`src/dataset.ts`](src/dataset.ts) writes `orders.csv` from a fixed seed: 500,000 orders by
+default (`--rows`), Nov 1, 2024 to Oct 31, 2026, 21 countries in three regions, six channels whose
+mix differs by region (so the filter visibly changes the bar chart), five categories, with seasonality
+and growth. The same file feeds every tool: Hatchmark and Evidence read
+the CSV, and Postgres loads it with `COPY`. The results record the file's SHA-256.
+
+## Device profile
+
+[`src/profiles.ts`](src/profiles.ts) defines `phone`, the default:
+
+- Chromium from Playwright, headless, with a fresh browser context per run (cold HTTP cache, no
+  service workers).
+- A viewport 412 CSS px wide at 1.75x, with a mobile user agent and touch. The viewport is 2,400 px
+  tall so the whole dashboard is on screen; a tool that renders only visible charts would otherwise
+  never finish "all visuals". Every tool's first chart sits near the top, so this does not change
+  "first chart".
+- CPU slowed 4x with `Emulation.setCPUThrottlingRate`. The slowdown is relative to the machine
+  running the benchmark, so results compare only within one machine.
+- Network shaped with `Network.emulateNetworkConditions`: 150 ms latency, 1,638.4 Kbps down and
+  750 Kbps up (the reference throughput of Lighthouse's mobile profile).
+
+`desktop` turns both throttles off at 1,440 px wide.
+
+## Metrics
+
+Each run loads the dashboard, waits until every visual shows the expected data, waits for the network
+to be quiet for 2 s, applies the filter, and waits until every visual shows the filtered data and has
+then stayed unchanged for 500 ms. [`src/probe.ts`](src/probe.ts) runs in the page before the page's
+own scripts and reads every visual on every animation frame. Every visual is compared with values
+from [`src/oracle.ts`](src/oracle.ts), which reads the CSV directly and shares no code with any tool.
+A visual counts only while it is laid out, visible and showing the oracle's values for the current
+state (all regions before the filter, EMEA after it), so one that disappears or goes stale stops
+counting:
+
+- a KPI counts when the number it shows, parsed with its K/M/B or % suffix, matches the expected
+  value within the precision it is displayed at;
+- a table counts when it shows at least 5 rows with numbers and its first row names the expected top
+  country and shows that country's revenue and orders;
+- a line chart counts when it draws one line per expected region whose 12 monthly points fit the
+  oracle's monthly revenue under a single linear axis, within 6% of the plotted height. In SVG the
+  lines are painted, unfilled paths or polylines with at least 8 points; on a canvas they are the
+  saturated colours inside the plot area, one line per colour, read column by column;
+- a bar chart counts when its bars' lengths, longest first, are within 4% of the oracle's revenue by
+  channel relative to the largest channel. In SVG the bars are painted, coloured `rect` and `path`
+  marks of nonzero size; on a canvas they are runs of saturated pixels inside the plot area.
+
+Marks inside `defs`, `clipPath`, `mask`, `marker`, `pattern` or `symbol`, and marks in neutral
+greys, are ignored, so gridlines, axes and backgrounds never count as data. On a canvas the plot area
+is bounded by its gridlines, and a fixed legend band is left out where a tool draws its legend inside
+the canvas (Superset). A canvas is analysed once its pixels stop changing between frames, and the
+visual counts from the first frame that showed them.
+
+A chart is _visible_ when its data marks (or, on a canvas, its plot area) intersect the layout
+viewport. `--screenshots` saves every dashboard before and after the filter.
+
+The selectors for each tool are in its file under [`src/targets/`](src/targets/).
+
+| Metric                  | Definition                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JS gzip, load           | every JavaScript response plus inline `<script>` text received until the dashboard is drawn and the network is quiet, each recompressed with gzip level 9 so that server compression settings don't matter        |
+| JS gzip, after filter   | the same, also counting scripts the filter loads                                                                                                                                                                  |
+| JS raw                  | the same bytes, uncompressed                                                                                                                                                                                      |
+| WASM                    | WebAssembly bytes, uncompressed, counted apart from JS                                                                                                                                                            |
+| Encoded bodies, load    | response body bytes for every response until the dashboard is drawn, as served (the static server gzips text); headers are not counted. Inline JSON data, such as Hatchmark's, is part of the HTML, not JS        |
+| First chart             | navigation start to the first frame in which the line or the bar chart counts and is visible                                                                                                                      |
+| Whole dashboard         | navigation start to the first frame in which all seven visuals count, wherever they are laid out. The viewport is tall enough to hold the whole dashboard, so this is not what a phone reader sees above the fold |
+| Apply to settled        | the trusted commit event (the click on the toggle, the option or the Apply button) to the last frame in which any visual changed, once all seven show the filtered data                                           |
+| Longest event           | the longest Event Timing entry from the commit on                                                                                                                                                                 |
+| Build from raw data     | Hatchmark: `hatchmark build --no-cache` from the CSV. Evidence: `evidence sources` and `evidence build` from a clean output. Wall time under `nice -n 10`                                                         |
+| Server queries per view | Metabase and Superset: the dashboard's seven queries sent in parallel to the server's API, from the first request to the last response. This work repeats on every view                                           |
+
+"Apply to settled" times only the step that commits the filter, not the whole interaction: Evidence's
+dropdown is opened, and Metabase's and Superset's EMEA value is chosen, before the timer starts, while
+Hatchmark's toggle is a single click. Charts drawn with ECharts (Evidence, Superset, and Metabase's line
+chart) animate their updates, and the animation counts because the reader waits for it too.
+
+Response bodies are read and recompressed only after the run's timings are taken, so the measurement
+does not slow the page it measures. The responses counted for each phase are those received by its
+network cutoff: the point where the network has been quiet for 2 s, or 15 s after the phase ended if
+it never goes quiet. A run keeps its timings but is left out of the byte columns when, at either cutoff,
+a request was still pending, a script, fetch or XHR request had failed, or a response body could not
+be read.
+
+## Runs and load control
+
+Timings mean something only on a quiet machine. Before each run the harness reads the 1-minute load
+average; above the threshold (a quarter of the logical cores by default, `--threshold`) it waits, for
+at most `--max-wait` seconds, then runs anyway. Every run records the load averages before and after
+it and is marked `underLoad` when either was above the threshold.
+
+`--runs` is the number of quiet runs wanted per tool. Warm-up runs (`--warmup`, which `--warmup 0`
+turns off) come first and are never counted. Runs under load and runs that failed are kept in the
+results file but left out of every median, and the harness keeps trying until it has enough quiet runs
+or reaches `--max-attempts` (4 × `--runs` by default). The report shows how many quiet runs each
+median rests on and how many were excluded.
+
+One results file holds one set of conditions: the commit and whether `bench/` or `packages/` had
+uncommitted changes, the dataset's row count, SHA-256 and amount total, the CPU model, core count and
+memory, the load threshold, and for `measure` the device profile and browser version. A command whose
+conditions differ from the file's refuses to write to it; use `--out` with a new file for each set of
+conditions.
+
+`setup` and `build-time` write a manifest for each tool under `<work>/manifests/`: the dataset's
+SHA-256, a hash of the tool's spec (Hatchmark's and Evidence's dashboard files; for Metabase and
+Superset the code that provisions their dashboards and its saved state), a hash of what builds or
+serves it (Hatchmark's built CLI in `packages/hatchmark/dist`, Evidence's lockfile, or the server's
+Docker image id) and a hash of the produced output (the static site). Before building or measuring,
+each tool's manifest is recomputed from the current checkout and output and must match the stored one,
+the static tools' copied CSV must match the dataset, and Postgres must hold the dataset's SHA-256 as the
+table comment along with its row count and amount total. The manifest is also stored with the tool's
+results, and a results file refuses runs from a different manifest.
+
+## Running it
+
+Requirements: Node 22.18 or later, pnpm, Docker with at least 4 CPUs and 6 GB of memory for
+Metabase and Superset, and about 2 GB of disk for the Evidence install and the images.
+
+```sh
+pnpm install --frozen-lockfile && pnpm build
+pnpm --filter hatchmark-bench exec playwright install chromium
+cd bench
+node src/cli.ts dataset                      # bench/.work/data/orders.csv
+node src/cli.ts setup hatchmark evidence metabase superset
+node src/cli.ts build-time hatchmark evidence --runs 5
+node src/cli.ts measure hatchmark evidence metabase superset --runs 7 --warmup 1 --screenshots
+node src/cli.ts report                       # Markdown summary of bench/.work/results.json
+node src/cli.ts teardown metabase superset
+```
+
+Set `DOCKER_CONTEXT` to run the servers on another Docker context. The harness creates and removes
+only containers named `hatchmark-bench-*` and the `hatchmark-bench` network; tearing down the last
+server also removes Postgres and the network. While one tool is measured, the Metabase and Superset
+containers it does not use are paused. Start each set of conditions from a new `--work` directory or
+`--out` file.
+
+The passwords and the Superset secret key in [`src/targets/`](src/targets/) are fixed values for
+these throwaway containers, which listen on `127.0.0.1` only. Don't publish the containers' ports.
+
+`results.json` keeps every run with its load samples, per-visual timings and byte counts, so the
+summary can be recomputed or audited.
+
+## Known asymmetries
+
+- Hatchmark and Evidence compute at build time and serve static files; Metabase and Superset query
+  the database on every view. That difference is part of what is measured, and "server queries per
+  view" shows its server side. Server timings depend on the Docker VM's CPUs, which are not
+  throttled.
+- Evidence runs filter-dependent queries in the browser with DuckDB-WASM in a Web Worker. The CPU
+  throttle is applied to the page; whether Chromium also slows dedicated workers is not verified
+  here, so Evidence's filter time may be favoured.
+- Hatchmark's filter is a segment toggle and the others use a dropdown; the rows kept are the same.
+- Each tool keeps its own number formatting and chart styling.
+- Superset's dashboard grid does not adapt to a phone: at 412 px it lays out the desktop grid and
+  scrolls sideways.
+- Evidence ships the source table that filter-dependent queries read (about 6 MB of Parquet at the
+  default 500,000 rows) and DuckDB-WASM, so its load numbers grow with the dataset.
