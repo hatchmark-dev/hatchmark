@@ -8,7 +8,12 @@ import type {
 } from "../../src/compiler/dashboard-data.js";
 import { chartRuntimeData, chartTable, describeChart } from "../../src/render/describe.js";
 import { pageStyles, renderFragment, usesTargets } from "../../src/render/page.js";
-import { chartTargets, kpiJudgement, kpiMeter } from "../../src/render/target.js";
+import {
+  attainmentPercent,
+  chartTargets,
+  kpiJudgement,
+  kpiMeter,
+} from "../../src/render/target.js";
 import { DEFAULT_THEME } from "../../src/render/theme.js";
 
 function variant(name: string): DashboardData {
@@ -103,7 +108,7 @@ describe("chart targets", () => {
         id: "plan",
         label: "FY plan",
         metric: "revenue",
-        window: { ...window, attainment: 0.5 },
+        window: { ...window, actual: ((window.pace ?? window.value) as number) / 2 },
       },
     };
     const runtime = chartRuntimeData(moved, ctx(data));
@@ -381,6 +386,22 @@ describe("KPI target labels", () => {
     ]);
   });
 
+  it("rounds half-percent ties away from zero in the label and the sentence alike", () => {
+    const cards = read(
+      withKpis([
+        { metric: "orders", value: 29, target: plan(200, 29 / 200) },
+        { metric: "orders", value: 201, target: plan(200, 201 / 200) },
+        { metric: "orders", value: 141, target: plan(200, 141 / 200) },
+      ]),
+    );
+    expect(cards.map((c) => c.lead)).toEqual(["15% of target", "101% of target", "71% of target"]);
+    expect(cards.map((c) => c.spoken)).toEqual([
+      "Orders is 85% behind its 200 Plan",
+      "Orders is 1% ahead of its 200 Plan",
+      "Orders is 29% behind its 200 Plan",
+    ]);
+  });
+
   it("never says 0% ahead or behind, and says level with only when the value equals the target", () => {
     const cards = read(
       withKpis([
@@ -421,6 +442,63 @@ describe("KPI target labels", () => {
     for (const name of ["target-kpi-share", "target-kpi-states", "target-kpi-edges"]) {
       const visible = renderFragment(variant(name)).replace(/<div class="hm-sr">.*?<\/div>/g, "");
       expect(visible).not.toMatch(/>(Ahead|Behind|On track)</);
+    }
+  });
+});
+
+describe("attainment percent", () => {
+  const oracle = (a: bigint, ka: number, b: bigint, kb: number): number => {
+    const num = 100n * a * 10n ** BigInt(kb);
+    const den = b * 10n ** BigInt(ka);
+    let q = num / den;
+    const rest = num - q * den;
+    if (2n * (rest < 0n ? -rest : rest) >= den) q += num < 0n ? -1n : 1n;
+    return Number(q);
+  };
+  const number = (n: bigint, k: number) => Number(n) / 10 ** k;
+
+  it.each([
+    [29, 200, 15],
+    [201, 200, 101],
+    [0.705, 1, 71],
+    [-0.145, 1, -15],
+    [-29, 200, -15],
+    [0.145, 1, 15],
+    [1.005, 1, 101],
+    [0, 5, 0],
+  ])("%s against %s is %s%%", (value, against, percent) => {
+    expect(attainmentPercent(value, against)).toBe(percent);
+  });
+
+  it("is null without both numbers or against a target of zero or below", () => {
+    expect(attainmentPercent(null, 100)).toBeNull();
+    expect(attainmentPercent(5, null)).toBeNull();
+    expect(attainmentPercent(5, undefined)).toBeNull();
+    expect(attainmentPercent(5, 0)).toBeNull();
+    expect(attainmentPercent(5, -1)).toBeNull();
+  });
+
+  it("matches an exact rational oracle on random values and half-percent ties", () => {
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    for (let i = 0; i < 2000; i += 1) {
+      const tie = i % 2 === 0;
+      const kb = next(4);
+      const ka = tie ? kb + next(3) : next(5);
+      const c = BigInt(1 + next(5000));
+      const b = tie ? 200n * c : BigInt(1 + next(1_000_000));
+      const a = tie
+        ? (2n * BigInt(next(400)) + 1n) * c * 10n ** BigInt(ka - kb)
+        : BigInt(next(2_000_000));
+      const signed = next(3) === 0 ? -a : a;
+      const value = number(signed, ka);
+      const against = number(b, kb);
+      expect(attainmentPercent(value, against), `${value} / ${against}`).toBe(
+        oracle(signed, ka, b, kb),
+      );
     }
   });
 });

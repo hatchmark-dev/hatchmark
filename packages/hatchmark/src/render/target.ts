@@ -18,8 +18,8 @@ export interface TargetTrack {
   series?: number;
   values: Value[];
   pace?: Value[];
-  /** Attainment at each position, as the chart's data gives it. */
-  attainment: Value[];
+  /** Attainment at each position as a whole percent (see attainmentPercent), null where none. */
+  percent: (number | null)[];
   /** Whether the chart draws the track; a total on an unstacked split chart is only listed. */
   drawn: boolean;
 }
@@ -29,7 +29,7 @@ export interface ChartTargets {
   metric: MetricInfo;
   hidden?: TargetHidden;
   tracks: TargetTrack[];
-  window?: { value: Value; pace?: number; attainment: Value; drawn: boolean };
+  window?: { value: Value; pace?: number; percent: number | null; drawn: boolean };
 }
 
 const HIDDEN: Record<TargetHidden, { state: string; reason: string }> = {
@@ -88,7 +88,7 @@ export function chartTargets(
     series: k,
     values: s.target?.values ?? [],
     ...(s.target?.pace ? { pace: s.target.pace } : {}),
-    attainment: s.target?.attainment ?? [],
+    percent: percents(s.target?.values ?? [], s.target?.pace, s.target?.actual),
     drawn: ownDrawn,
   }));
   if (target.values) {
@@ -96,7 +96,7 @@ export function chartTargets(
       label: own.length > 0 ? `Total ${target.label}` : target.label,
       values: target.values,
       ...(target.pace ? { pace: target.pace } : {}),
-      attainment: target.attainment ?? [],
+      percent: percents(target.values, target.pace, target.actual),
       drawn: totalDrawn,
     });
   }
@@ -107,7 +107,10 @@ export function chartTargets(
     window: {
       value: target.window.value,
       ...(target.window.pace === undefined ? {} : { pace: target.window.pace }),
-      attainment: target.window.attainment ?? null,
+      percent: attainmentPercent(
+        target.window.actual ?? null,
+        target.window.pace ?? target.window.value,
+      ),
       drawn: absolute,
     },
   };
@@ -121,18 +124,34 @@ export function targetExtent(targets: ChartTargets | undefined): number[] {
   return [...drawn.flatMap((t) => [...t.values, ...(t.pace ?? [])]), ...window].filter(isNumber);
 }
 
-/** A share as the whole percent every label prints: 0.705 is 71, and -0.705 is -71. */
-export function attainmentPercent(share: number): number {
-  return Math.sign(share) * Math.round(Math.abs(share) * 100) || 0;
+export function percentText(share: number, locale: string): string {
+  return formatValue(share, { format: { ...SHARE.format, decimals: 0 } }, locale, "full");
 }
 
-export function percentText(share: number, locale: string): string {
-  return formatValue(
-    attainmentPercent(share) / 100,
-    { format: { ...SHARE.format, decimals: 0 } },
-    locale,
-    "full",
-  );
+function decimal(x: number): { digits: bigint; scale: number } {
+  const [mantissa = "", exponent = "0"] = String(x).split("e");
+  const [whole = "", fraction = ""] = mantissa.split(".");
+  return { digits: BigInt(whole + fraction), scale: fraction.length - Number(exponent) };
+}
+
+/**
+ * Attainment as the whole percent every label, sentence, tooltip and table shows: 100 x value /
+ * against, computed exactly from each number's shortest decimal and rounded half away from zero,
+ * so 29 / 200 is 15 and 201 / 200 is 101. Null without both numbers, or when against is 0 or below.
+ */
+export function attainmentPercent(value: Value, against: Value | undefined): number | null {
+  if (!isNumber(value) || against === undefined || !isNumber(against) || against <= 0) return null;
+  const v = decimal(value);
+  const t = decimal(against);
+  const num = 100n * v.digits * 10n ** BigInt(Math.max(0, t.scale - v.scale));
+  const den = t.digits * 10n ** BigInt(Math.max(0, v.scale - t.scale));
+  const magnitude = num < 0n ? -num : num;
+  const rounded = (2n * magnitude + den) / (2n * den);
+  return Number(num < 0n ? -rounded : rounded);
+}
+
+function percents(values: Value[], pace?: Value[], actual?: Value[]): (number | null)[] {
+  return values.map((t, i) => attainmentPercent(actual?.[i] ?? null, pace?.[i] ?? t));
 }
 
 /** A hollow diamond: the pace a partial bucket is compared with. */
@@ -215,16 +234,17 @@ export function targetRuntime(
   const value = (v: Value | undefined) =>
     isNumber(v) ? formatValue(v, targets.metric, locale, "full") : "";
   const each = <T>(f: (i: number) => T) => Array.from({ length: positions }, (_, i) => f(i));
-  const share = (a: Value) => (isNumber(a) ? percentText(a, locale) : "");
+  const share = (a: number | null | undefined) =>
+    isNumber(a ?? null) ? percentText((a as number) / 100, locale) : "";
   const rows: TargetRuntime[] = targets.tracks.map((t) => ({
     label: t.label,
     text: each((i) => value(t.values[i])),
     ...(t.pace?.some(isNumber) ? { pace: each((i) => value(t.pace?.[i])) } : {}),
-    att: each((i) => share(t.attainment[i] ?? null)),
+    att: each((i) => share(t.percent[i])),
   }));
   const w = targets.window;
   if (w) {
-    const a = share(w.attainment);
+    const a = share(w.percent);
     rows.push({
       label: `${targets.label} for the period`,
       text: each(() => value(w.value)),
@@ -245,18 +265,19 @@ export function describeTargets(
   if (targets.hidden !== undefined) return `${hiddenText(targets.label, targets.hidden)}.`;
   const locale = ctx.data.locale;
   const value = (v: Value | undefined) => formatValue(v ?? null, targets.metric, locale, "full");
-  const attained = (a: Value) => (isNumber(a) ? `, ${percentText(a, locale)} attained` : "");
+  const attained = (a: number | null | undefined) =>
+    isNumber(a ?? null) ? `, ${percentText((a as number) / 100, locale)} attained` : "";
   const parts = targets.tracks
     .filter((t) => t.values.some(isNumber))
     .map((t) => {
       const i = t.values.findLastIndex(isNumber);
       const pace = t.pace?.[i];
-      const a = t.attainment[i] ?? null;
+      const a = t.percent[i];
       return `${t.label} ${value(t.values[i])} in ${names[i] ?? ""}${isNumber(pace) ? `, pace ${value(pace)}` : ""}${attained(a)}`;
     });
   const w = targets.window;
   if (w && isNumber(w.value)) {
-    const a = w.attainment;
+    const a = w.percent;
     parts.push(
       `${targets.label} for the period ${value(w.value)}${isNumber(w.pace ?? null) ? `, pace ${value(w.pace)}` : ""}${attained(a)}`,
     );

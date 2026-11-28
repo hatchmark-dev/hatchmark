@@ -241,11 +241,13 @@ describe("target series", () => {
       values: [155, 155],
       pace: [75, 75],
       attainment: per.series[0]?.values.map((v) => (v as number) / 75),
+      actual: per.series[0]?.values,
     });
     expect(chart<BarData>(data, "total").target?.window).toEqual({
       value: 310,
       pace: 150,
       attainment: 1,
+      actual: 150,
     });
   });
 

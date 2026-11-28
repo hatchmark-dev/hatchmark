@@ -78,12 +78,13 @@ export type TargetHidden = "filter" | "segment" | "grain";
  * as the axis, null where it has none. pace is set when a position is partial: the target times the
  * elapsed share the series' partial bucket gives (flow targets only), null at the other positions.
  * attainment is the series' own value over the pace, or over the value without pace; null when
- * either is null or the divisor is 0 or below.
+ * either is null or the divisor is 0 or below. actual is that value at each position.
  */
 export interface SeriesTarget {
   values: Value[];
   pace?: Value[];
   attainment?: Value[];
+  actual?: Value[];
 }
 
 /**
@@ -93,7 +94,8 @@ export interface SeriesTarget {
  * attainment the metric's value over every split value at each position against it; window is the
  * target over the block's window, set on category bars whose target's table has no by column, and
  * window.attainment the metric's value over the whole window (every category, not only those shown)
- * against it. Attainment always pairs the target with the value of the metric that owns it.
+ * against it. Attainment always pairs the target with the value of the metric that owns it, and
+ * actual (and window.actual) is that value.
  */
 export interface BlockTarget {
   id: string;
@@ -105,7 +107,8 @@ export interface BlockTarget {
   values?: Value[];
   pace?: Value[];
   attainment?: Value[];
-  window?: { value: Value; pace?: number; attainment?: Value };
+  actual?: Value[];
+  window?: { value: Value; pace?: number; attainment?: Value; actual?: Value };
 }
 
 /**

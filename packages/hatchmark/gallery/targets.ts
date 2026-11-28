@@ -36,13 +36,14 @@ const attained = (actual: readonly Value[], target: SeriesTarget): Value[] =>
 
 const withTarget = (s: Series, target: SeriesTarget): Series => ({
   ...s,
-  target: { ...target, attainment: attained(s.values, target) },
+  target: { ...target, attainment: attained(s.values, target), actual: [...s.values] },
 });
 
 const totalTarget = (actual: readonly Value[], values: Value[]) => ({
   ...PLAN,
   values,
   attainment: attained(actual, { values }),
+  actual: [...actual],
 });
 
 function wholeBuckets(s: Series): Value[] {
@@ -182,6 +183,7 @@ const TARGET_WINDOW: BarData = {
       value: round(channelTotal * 1.08),
       pace: round(channelTotal * 0.98),
       attainment: channelTotal / round(channelTotal * 0.98),
+      actual: channelTotal,
     },
   },
 };

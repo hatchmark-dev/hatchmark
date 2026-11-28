@@ -188,7 +188,7 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
   const against = pace ?? target.value;
   const named = isNumber(pace ?? null) ? "pace" : "target";
   const tone = judged === "behind" ? " hm-bad" : judged === "neutral" ? "" : " hm-good";
-  const share = target.attainment;
+  const percent = attainmentPercent(actual, against);
   const gap = actual - against;
   const meter = kpiMeter(actual, against);
   const fill =
@@ -202,13 +202,13 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
           `<span class="hm-kt-tick" style="left:${r(meter.tick * 100)}%"></span>`,
         ].join("");
   const amount =
-    share === null
+    percent === null
       ? metric.format.type === "percent"
         ? (formatChange(Math.abs(gap), "points", locale) ?? "").replace(/^\+/, "")
         : value(Math.abs(gap))
-      : attainmentPercent(share) === 100
+      : percent === 100
         ? "less than 1%"
-        : percentText(Math.abs(attainmentPercent(share) - 100) / 100, locale);
+        : percentText(Math.abs(percent - 100) / 100, locale);
   const phrase = `its ${value(against)} ${isNumber(pace ?? null) ? "pace" : target.label}`;
   const relation =
     gap === 0
@@ -217,7 +217,7 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
         ? `${amount} ${gap > 0 ? "ahead of" : "behind"} ${phrase}`
         : `${amount} ${gap > 0 ? "above" : "below"} ${phrase}${metric.better === "down" ? ", lower is better" : ""}`;
   const spoken = `${metric.label} is ${relation}${isNumber(pace ?? null) ? `; ${target.label} ${value(target.value)}` : ""}`;
-  if (share === null) {
+  if (percent === null) {
     return shell(judged, muted(against <= 0 ? "Target is zero or below" : "No attainment"), goal, {
       fill,
       spoken,
@@ -225,7 +225,7 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
   }
   return shell(
     judged,
-    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(share, locale))}</span> <span class="hm-kt-muted hm-kt-of">of ${named}</span>`,
+    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(percent / 100, locale))}</span> <span class="hm-kt-muted hm-kt-of">of ${named}</span>`,
     goal,
     { fill, spoken },
   );

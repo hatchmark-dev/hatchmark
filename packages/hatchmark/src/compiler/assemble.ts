@@ -902,6 +902,7 @@ class Assembler {
     const attained = (target: SeriesTarget, value: (i: number) => Value): SeriesTarget => ({
       ...target,
       attainment: target.values.map((t, i) => attainment(value(i), target.pace?.[i] ?? t)),
+      actual: target.values.map((_, i) => value(i)),
     });
     const at = (select: Record<string, Key>): SeriesTarget => {
       const found =
@@ -935,6 +936,7 @@ class Assembler {
       target.values = total.values;
       if (total.pace) target.pace = total.pace;
       if (total.attainment) target.attainment = total.attainment;
+      if (total.actual) target.actual = total.actual;
     }
     if (!positional) {
       const window = this.windowTarget(planned, expression, {});
@@ -944,6 +946,7 @@ class Assembler {
         value: window.value,
         ...(window.pace === undefined ? {} : { pace: window.pace }),
         attainment: attainment(actual.window?.(metric) ?? null, window.pace ?? window.value),
+        actual: actual.window?.(metric) ?? null,
       };
     }
     this.targetNotes(plan, planned, metric, prorated, cells, axis.kind === "time");

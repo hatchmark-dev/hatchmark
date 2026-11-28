@@ -223,8 +223,8 @@ function targetTable(
     {
       head: `${t.label} attained`,
       cell: (i: number) => {
-        const a = t.attainment[i];
-        return isNumber(a) ? percentText(a, locale) : "\u2014";
+        const a = t.percent[i];
+        return isNumber(a ?? null) ? percentText((a as number) / 100, locale) : "\u2014";
       },
     },
   ]);
@@ -247,11 +247,11 @@ function targetWindowTable(targets: ChartTargets, caption: string, ctx: RenderCo
   const locale = ctx.data.locale;
   const value = (v: Value | undefined) =>
     isNumber(v) ? formatValue(v, targets.metric, locale, "full") : "\u2014";
-  const a = w.attainment;
+  const a = w.percent;
   const cells = [
     ["Target", value(w.value)],
     ...(isNumber(w.pace ?? null) ? [["Pace to date", value(w.pace)]] : []),
-    ["Attained", isNumber(a) ? percentText(a, locale) : "\u2014"],
+    ["Attained", isNumber(a) ? percentText(a / 100, locale) : "\u2014"],
   ] as const;
   const lang = langAttr(locale);
   return `<div class="hm-sr"><table><caption>${esc(`${caption}: ${targets.label} for the period`)}</caption><thead><tr>${cells.map(([h]) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody><tr>${cells.map(([, c]) => `<td${lang}>${esc(c)}</td>`).join("")}</tr></tbody></table></div>`;
