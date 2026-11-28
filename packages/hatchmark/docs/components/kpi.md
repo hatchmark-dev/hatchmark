@@ -43,11 +43,10 @@ note show it, the same three in every state so cards in a row line up and a card
 when a filter changes:
 
 - The attainment, the value as a share of the pace while the period is in progress, else of the
-  target: "103% of $1.14M pace" or "112% of $5.5M target", in the good or bad colour for a metric
+  target: "103% of pace" or "112% of target", in the good or bad colour for a metric
   whose `better` is `up` or `down`. Good or bad compares the value with the pace or target
   directly, so a loss of $50 beats a loss ceiling of $100, and a value equal to its target counts as
-  good whichever way is better. On a narrow card "of $1.14M pace" drops and the note keeps the
-  reference.
+  good whichever way is better. On a narrow card "of pace" drops; the note below names the numbers.
 - A progress bar as wide as the larger of the value and the pace or target, with the pace or target
   as a tick. Short of it, the fill runs to the value and the rest of the bar up to the tick is the
   empty track. Past it, the fill spans the bar, the tick sits at target / value, and the fill past
@@ -61,6 +60,8 @@ when a filter changes:
 With no attainment the first row says why: "Target is zero or below", "No value to compare with the
 target", "No FY plan for this period", or "FY plan hidden" with the reason on the note ("A segment
 is on that the target can't follow"). Screen readers hear one sentence that says how far the value
-is from the pace or target and which way: "Revenue is 3% ahead of its $1.14M pace; FY plan $1.86M",
+is from the pace or target and which way, "less than 1%" when it is close but not level: "Revenue
+is 3% ahead of its $1.14M pace; FY plan $1.86M",
 "Refund rate is 18% above its 3.5% Refund ceiling, lower is better", or, with a zero or negative
-target, the difference itself: "Revenue is $7,400 behind its −$5,000 Loss ceiling".
+target, the difference itself, in percentage points for a percent metric: "Revenue is $7,400 behind
+its −$5,000 Loss ceiling".
