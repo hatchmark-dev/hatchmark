@@ -55,10 +55,10 @@ export function hiddenText(label: string, hidden: TargetHidden): string {
 /**
  * The targets a chart shows (RFC 0001 section 7): a track on each series that carries one, the
  * total over every split value, and the window target of a category bar whose target has no by
- * column. A stacked chart draws the total, not a track per series; a chart of one series draws its
- * total, or its own track when it has no total; a chart stacked to 100%, whose axis is a share,
- * draws none. Attainment comes from the chart's data, which pairs each target with the value of the
- * metric that owns it.
+ * column. A stacked chart of several series draws the total, not a track per series; any other
+ * chart draws each series' own track, and the total only when it plots one series that has no
+ * track of its own; a chart stacked to 100%, whose axis is a share, draws none. Attainment comes
+ * from the chart's data, which pairs each target with the value of the metric that owns it.
  */
 export function chartTargets(
   block: LineData | BarData,
@@ -76,18 +76,20 @@ export function chartTargets(
   if (target.hidden !== undefined) return { ...head, hidden: target.hidden, tracks: [] };
   const absolute = block.percent !== true;
   const single = block.series.length <= 1;
-  const stacked = block.stack === true && !single;
-  const total = target.values !== undefined;
   const own = block.series
     .map((s, k) => ({ s, k }))
     .filter(({ s }) => s.target !== undefined && s.metric === target.metric);
+  const stacked = block.stack === true && !single;
+  const totalDrawn =
+    absolute && target.values !== undefined && (stacked || (single && own.length === 0));
+  const ownDrawn = absolute && !stacked;
   const tracks: TargetTrack[] = own.map(({ s, k }) => ({
     label: own.length > 1 ? `${s.label} ${target.label}` : target.label,
     series: k,
     values: s.target?.values ?? [],
     ...(s.target?.pace ? { pace: s.target.pace } : {}),
     attainment: s.target?.attainment ?? [],
-    drawn: absolute && !stacked && !(single && total),
+    drawn: ownDrawn,
   }));
   if (target.values) {
     tracks.push({
@@ -95,7 +97,7 @@ export function chartTargets(
       values: target.values,
       ...(target.pace ? { pace: target.pace } : {}),
       attainment: target.attainment ?? [],
-      drawn: absolute && (stacked || single),
+      drawn: totalDrawn,
     });
   }
   if (target.window === undefined) return { ...head, tracks };

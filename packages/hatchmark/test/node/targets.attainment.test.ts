@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { BarData, DashboardData, KpiData, LineData } from "../../src/compiler/index.js";
+import { chartTargets } from "../../src/render/target.js";
+import { DEFAULT_THEME } from "../../src/render/theme.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -104,5 +106,119 @@ describe("attainment pairs each target with the value of the metric that owns it
     expect(find<KpiData>(data, "avg_kpi").target?.attainment).toBeCloseTo(expected, 12);
     expect(find<BarData>(data, "avg_bar").target?.window?.attainment).toBeCloseTo(expected, 12);
     expect(find<LineData>(data, "avg_split").target?.attainment?.[0]).toBeCloseTo(expected, 12);
+  });
+});
+
+const SPLIT_ORDERS = [
+  "day,region,channel,amount",
+  "2026-01-05,East,Store,60",
+  "2026-01-06,East,Web,40",
+  "2026-01-07,West,Store,50",
+  "2026-01-08,West,Web,30",
+  "2026-02-03,North,Store,1",
+].join("\n");
+
+const SPLIT_ORACLE = {
+  east: 60 + 40,
+  west: 50 + 30,
+  eastPlan: 80,
+  westPlan: 100,
+  storePlan: [50, 50],
+};
+
+async function buildSplit(orders: string, blocks: unknown[]): Promise<DashboardData> {
+  const { root, project } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "split",
+      sources: {
+        orders: { type: "csv", path: "data/orders.csv" },
+        plan: { type: "csv", path: "data/plan.csv" },
+        channel_plan: { type: "csv", path: "data/channel_plan.csv" },
+      },
+    },
+    "data/orders.csv": orders,
+    "data/plan.csv": [
+      "month,region,amount",
+      `2026-01-01,East,${SPLIT_ORACLE.eastPlan}`,
+      `2026-01-01,West,${SPLIT_ORACLE.westPlan}`,
+    ].join("\n"),
+    "data/channel_plan.csv": [
+      "month,region,channel,amount",
+      "2026-01-01,East,Store,50",
+      "2026-01-01,East,Web,30",
+      "2026-01-01,West,Store,50",
+      "2026-01-01,West,Web,50",
+    ].join("\n"),
+    "metrics/revenue.yaml": metric({
+      type: "aggregate",
+      table: "orders",
+      aggregate: "sum",
+      column: "amount",
+      time: "day",
+      targets: [
+        { id: "plan", grain: "month", table: "plan", date: "month", value: "amount" },
+        { id: "channels", grain: "month", table: "channel_plan", date: "month", value: "amount" },
+      ],
+    }),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: {
+        asOf: "2026-02-15",
+        range: { start: "2026-01-01", end: "2026-02-01" },
+        compare: "none",
+      },
+      blocks,
+    },
+  });
+  return (await run(root, project, "d")).data as DashboardData;
+}
+
+const ctx = (data: DashboardData) => ({ data, theme: DEFAULT_THEME, paint: { attrs: () => "" } });
+
+describe("split category bars", () => {
+  it("gives a stacked bar's per-category total target the category's actual total", async () => {
+    const data = await buildSplit(SPLIT_ORDERS, [
+      block("bar", "stacked", {
+        metrics: ["revenue"],
+        by: "region",
+        split: "channel",
+        stack: true,
+        target: "plan",
+        sort: { by: "region", order: "asc" },
+      }),
+    ]);
+    const bar = find<BarData>(data, "stacked");
+    expect(bar.axis.kind === "category" && bar.axis.categories).toEqual(["East", "West"]);
+    expect(bar.target?.values).toEqual([SPLIT_ORACLE.eastPlan, SPLIT_ORACLE.westPlan]);
+    const [east, west] = bar.target?.attainment ?? [];
+    expect(east).toBeCloseTo(SPLIT_ORACLE.east / SPLIT_ORACLE.eastPlan, 12);
+    expect(west).toBeCloseTo(SPLIT_ORACLE.west / SPLIT_ORACLE.westPlan, 12);
+    const drawn = chartTargets(bar, ctx(data))?.tracks.filter((t) => t.drawn);
+    expect(drawn?.map((t) => t.series)).toEqual([undefined]);
+  });
+
+  it("draws an unstacked split's own target, not the total, when one series is plotted", async () => {
+    const storeOnly = SPLIT_ORDERS.split("\n")
+      .filter((row) => !row.includes(",Web,"))
+      .join("\n");
+    const data = await buildSplit(storeOnly, [
+      block("bar", "unstacked", {
+        metrics: ["revenue"],
+        by: "region",
+        split: "channel",
+        stack: false,
+        target: "channels",
+        sort: { by: "region", order: "asc" },
+      }),
+    ]);
+    const bar = find<BarData>(data, "unstacked");
+    expect(bar.series.map((s) => s.label)).toEqual(["Store"]);
+    expect(bar.series[0]?.target?.values).toEqual(SPLIT_ORACLE.storePlan);
+    const tracks = chartTargets(bar, ctx(data))?.tracks ?? [];
+    expect(tracks.map((t) => [t.series, t.drawn])).toEqual([
+      [0, true],
+      [undefined, false],
+    ]);
   });
 });

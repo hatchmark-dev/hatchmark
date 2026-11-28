@@ -1197,6 +1197,7 @@ class Assembler {
       axis,
       undefined,
       {
+        total: (metric, i) => this.evaluate(plan.measures[metric], 1, [shown[i] ?? null, null]),
         window: (metric) =>
           this.evaluate(plan.measures[metric], split ? 3 : 1, split ? [null, null] : [null]),
       },
