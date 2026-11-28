@@ -492,29 +492,35 @@ async function sqliteRelation(
   name: string,
   source: FileSource & { type: "sqlite" },
 ): Promise<string> {
-  const [schema, ...rest] = source.table.split(".");
-  const tableName = rest.length > 0 ? rest.join(".") : (schema ?? "");
-  const table = rest.length > 0 ? `${quote(schema ?? "")}.${quote(tableName)}` : quote(tableName);
-  const info =
-    rest.length > 0
-      ? `pragma_table_info(${sqlText(tableName)}, ${sqlText(schema ?? "")})`
-      : `pragma_table_info(${sqlText(tableName)})`;
-  const columns = (await sqliteRows(connection, `SELECT name, type FROM ${info}`)).map(
-    ([column, declared]) => {
-      const type = (declared ?? "").trim();
-      const affinity = sqliteAffinity(type);
-      const upper = type.toUpperCase();
-      const time =
-        affinity === "NUMERIC" && /DATE|TIME/.test(upper)
-          ? upper.includes("TIME")
-            ? "TIMESTAMP"
-            : "DATE"
-          : undefined;
-      const id = quote(column ?? "");
-      const text = time === "DATE" ? `date(${id})` : `strftime('%Y-%m-%d %H:%M:%f', ${id})`;
-      return { name: column ?? "", declared: type, affinity, time, id, text };
-    },
-  );
+  const locate = async (schema: string | undefined, relation: string) => ({
+    table: schema === undefined ? quote(relation) : `${quote(schema)}.${quote(relation)}`,
+    rows: await sqliteRows(
+      connection,
+      `SELECT name, type FROM pragma_table_info(${sqlText(relation)}${schema === undefined ? "" : `, ${sqlText(schema)}`})`,
+    ),
+  });
+  const dot = source.table.indexOf(".");
+  let found = await locate(undefined, source.table);
+  if (found.rows.length === 0 && dot > 0) {
+    found = await locate(source.table.slice(0, dot), source.table.slice(dot + 1)).catch(
+      () => found,
+    );
+  }
+  const { table } = found;
+  const columns = found.rows.map(([column, declared]) => {
+    const type = (declared ?? "").trim();
+    const affinity = sqliteAffinity(type);
+    const upper = type.toUpperCase();
+    const time =
+      affinity === "NUMERIC" && /DATE|TIME/.test(upper)
+        ? upper.includes("TIME")
+          ? "TIMESTAMP"
+          : "DATE"
+        : undefined;
+    const id = quote(column ?? "");
+    const text = time === "DATE" ? `date(${id})` : `strftime('%Y-%m-%d %H:%M:%f', ${id})`;
+    return { name: column ?? "", declared: type, affinity, time, id, text };
+  });
   if (columns.length === 0) throw missingTable(name, source);
   const flags = columns.flatMap((c) => [
     `max(typeof(${c.id}) = 'integer')`,
@@ -580,7 +586,7 @@ async function sqliteRelation(
     }
     if (blob) kept(`hex(${id})`, `unhex(${c})`);
     else if (text) kept(id, c);
-    else if (real || (!integer && affinity !== "INTEGER" && numeric)) {
+    else if (real || (!integer && affinity !== "INTEGER" && affinity !== "TEXT")) {
       kept(
         `CASE typeof(${id}) WHEN 'real' THEN printf('%.17g', ${id}) ELSE CAST(${id} AS TEXT) END`,
         `CAST(${c} AS DOUBLE)`,
