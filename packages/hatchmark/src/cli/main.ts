@@ -11,6 +11,7 @@ import { explain, explainHelp } from "./commands/explain.js";
 import { init, initHelp } from "./commands/init.js";
 import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
+import { test, testHelp } from "./commands/test.js";
 import { version, versionHelp } from "./commands/version.js";
 import { type CommandHelp, GLOBAL_OPTIONS, renderCommandHelp, renderTopHelp } from "./help.js";
 import {
@@ -139,6 +140,7 @@ const COMMANDS: Record<string, Command> = {
         force: flags.force === true,
       }),
   },
+  test: { help: testHelp, options: {}, run: (ctx, positionals) => test(ctx, positionals) },
   version: { help: versionHelp, options: {}, run: (ctx) => version(ctx) },
   doctor: { help: doctorHelp, options: {}, run: (ctx) => doctor(ctx) },
 };

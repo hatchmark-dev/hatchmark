@@ -20,6 +20,7 @@ example. [README.md](README.md) lists every docs page; the files a project holds
 | `explain --dashboard <name> --block <id>` | Prints the SQL of one block. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                                  |
 | `skills install`                          | Installs or refreshes the Hatchmark agent skill for Claude Code and Codex. See [skills](#skills).                                                                                                                                                                                                        |
 | `skills status`                           | Shows each agent skill directory, project and user, and the version of the Hatchmark skill in it. See [skills](#skills).                                                                                                                                                                                 |
+| `test [metric                             | source ...]`                                                                                                                                                                                                                                                                                             | Runs the tests pinned in metric files and the row-count tests of sources against the data. Exits 1 when one fails. See [test](#test). |
 | `version`                                 | Prints the Hatchmark and Node.js versions.                                                                                                                                                                                                                                                               |
 | `doctor`                                  | Checks that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, and whether an installed agent skill matches this version.                                                                                                                                                |
 
@@ -269,6 +270,21 @@ every `stale` copy, project or user, and prints the `hatchmark skills install --
 --scope <scope>` command that refreshes it, shell-quoted so it can be pasted as is; for a
 `modified` copy it prints the same command with `--force`. It never suggests an install for a
 `blocked` or `unreadable` path, and no copy is not a warning.
+
+## test
+
+`hatchmark test` runs every test in the project, or those of the metrics and sources it names, and
+exits 1 when one fails, so it fits a CI step. Metric tests are described in
+[metrics.md](metrics.md#tests) and row-count tests in [project.md](project.md#row-count-tests). Each
+test reads the data through the same queries as `build`, so a pinned number is the number a
+dashboard shows.
+
+JSON gives `passed`, `failed`, `errors` (tests that could not run, such as a missing fixture file),
+one entry per test in `results` (`kind`, `target`, `index`, `name`, `file`, `pointer`, `status`,
+`expected`, `actual`, `difference`), and the diagnostics: `HM4030` for each failure, `HM4031` for a
+test that reads past the data. A test with `by` gives `actual` and `difference` per group. Exit
+codes: 0 every test passed, 1 a test failed or could not run, 2 an error in `hatchmark.yaml` or a
+name that is no metric or source, 3 a missing data or fixture file.
 
 ## dev
 

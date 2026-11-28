@@ -512,6 +512,7 @@ describe("help", () => {
       "docs",
       "schema",
       "explain",
+      "test",
       "version",
       "doctor",
     ]) {
