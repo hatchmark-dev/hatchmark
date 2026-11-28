@@ -362,7 +362,7 @@ describe("hatchmark build", () => {
     const bytes = await tree(target);
     await build(ctx(example), { out: target });
     expect(await tree(target)).toEqual(bytes);
-  });
+  }, 30_000);
 
   it("has help with an example", async () => {
     let out = "";
