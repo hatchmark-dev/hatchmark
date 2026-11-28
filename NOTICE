@@ -11,5 +11,6 @@ Country boundaries: Natural Earth 5.1.2 (https://www.naturalearthdata.com/), pub
 Data source marks
 
 The PostgreSQL, MySQL, MariaDB, SQLite, DuckDB, Google BigQuery and Apache Parquet marks in
-site/src/sources/ are from Simple Icons 16.38.1 (https://simpleicons.org/), CC0 1.0. The marks
-are trademarks of their respective owners.
+site/src/sources/ are from Simple Icons 16.38.1 (https://simpleicons.org/), CC0 1.0. The MySQL
+mark is trimmed to the dolphin, without the wordmark. The marks are trademarks of their
+respective owners.
