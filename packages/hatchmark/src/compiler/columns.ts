@@ -54,13 +54,19 @@ export function queryColumns(queries: readonly PlannedQuery[]): Record<string, s
 
 /**
  * The columns every dashboard of the project reads, by source (queryColumns), with the columns its
- * horizons measure and each source's snapshot and freshness columns.
+ * horizons measure and each source's snapshot and freshness columns. Dashboards of the extra
+ * projects, which share the project's sources, count too.
  */
-export function projectColumns(project: Project): Record<string, string[] | null> {
-  const plans = [...project.dashboards.keys()].flatMap((name) => {
-    const { plan } = planDashboard(project, name);
-    return plan === undefined ? [] : [plan];
-  });
+export function projectColumns(
+  project: Project,
+  ...extra: readonly Project[]
+): Record<string, string[] | null> {
+  const plans = [project, ...extra].flatMap((p) =>
+    [...p.dashboards.keys()].flatMap((name) => {
+      const { plan } = planDashboard(p, name);
+      return plan === undefined ? [] : [plan];
+    }),
+  );
   const out = queryColumns(plans.flatMap((p) => p.queries));
   const add = (source: string, column: string | undefined) => {
     const set = out[source];

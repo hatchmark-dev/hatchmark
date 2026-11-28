@@ -1583,4 +1583,103 @@ describe.skipIf(PG === undefined)("window copies", () => {
     expect(built.code, built.out).toBe(0);
     expect(await parquetColumns(root)).toEqual(["amount", "at", "note", "region"]);
   });
+  it("explains a metric that no dashboard shows from a window copy", async () => {
+    const root = await project(
+      { s: { type: "postgres", env: "DB", table, freshness: { through: "as_of" } } },
+      {
+        ...metrics,
+        notes: metric({
+          type: "aggregate",
+          table: "s",
+          aggregate: "sum",
+          column: "id",
+        }),
+      },
+      dashboards,
+    );
+    expect(
+      (await cliRun(root, ["build", "--out", path.join(root, "dist")], { DB: url })).code,
+    ).toBe(0);
+    const explained = await cliRun(root, ["explain", "notes", "--json"], { DB: url });
+    expect(explained.code, explained.out).toBe(0);
+    const sql = JSON.parse(explained.out)
+      .queries.map((q: { sql: string }) => q.sql)
+      .join("\n");
+    expect(sql).toContain('sum("id")');
+  });
+});
+
+describe.skipIf(MY === undefined)("window copies on MySQL", () => {
+  const url = MY as string;
+  const table = "adv_window_order";
+  const values = [1e15, 0.0625, -0.0625, -1e15, 1e-18];
+  beforeAll(async () => {
+    await remote("mysql", url, "DROP TABLE IF EXISTS " + table);
+    await remote(
+      "mysql",
+      url,
+      "CREATE TABLE " +
+        table +
+        " (id INT PRIMARY KEY, amount DOUBLE, at DATE NOT NULL, payload VARCHAR(300), INDEX by_amount (amount, at))",
+    );
+    await remote(
+      "mysql",
+      url,
+      "INSERT INTO " +
+        table +
+        " VALUES " +
+        values
+          .map((v, i) => "(" + (i + 1) + ", " + v + ", '2025-01-01', REPEAT('x', 200))")
+          .join(", "),
+    );
+  });
+  afterAll(async () => {
+    await remote("mysql", url, "DROP TABLE IF EXISTS " + table);
+  });
+  it("keeps the row order of a full copy when a covering index serves the narrower select", async () => {
+    const [[byKey]] = (await remote(
+      "mysql",
+      url,
+      "SELECT SUM(amount) FROM " + table + " FORCE INDEX (PRIMARY)",
+      true,
+    )) as [[number]];
+    const pages: string[] = [];
+    for (const read of ["window", "copy"] as const) {
+      const root = await project(
+        { s: { type: "mysql", env: "DB", table, read, freshness: { through: "as_of" } } },
+        {
+          rev: metric({
+            type: "aggregate",
+            table: "s",
+            aggregate: "sum",
+            column: "amount",
+            time: "at",
+          }),
+        },
+        {
+          t: {
+            title: "T",
+            period: { asOf: "2025-02-01", range: "all_time", compare: "none" },
+            blocks: [
+              { type: "kpi", id: "k", metric: "rev" },
+              { type: "line", id: "m", metrics: ["rev"], grain: "month" },
+            ],
+          },
+        },
+      );
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      expect(built.code, built.out).toBe(0);
+      pages.push(
+        await readFile(path.join(out, "t", "index.html"), "utf8").catch(() =>
+          readFile(path.join(out, "t.html"), "utf8"),
+        ),
+      );
+      if (read === "window") {
+        const built = await dash(root, { DB: url });
+        expect(built.data.blocks[0].value).toBe(byKey);
+      }
+    }
+    expect(pages[0]).toBe(pages[1]);
+  });
 });

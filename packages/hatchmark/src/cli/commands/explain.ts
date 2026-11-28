@@ -2,6 +2,7 @@ import {
   type ExplainedQuery,
   explainDashboard,
   explainMetric,
+  metricProject,
   printSql,
   projectColumns,
   type SqlExecutor,
@@ -156,7 +157,11 @@ export async function explain(
     }
   }
   const config = project.config.spec;
-  databases.project(projectColumns(project));
+  databases.project(
+    input !== undefined
+      ? projectColumns(project, metricProject(project, input).project)
+      : projectColumns(project),
+  );
   const executor = await createCachedExecutor({
     root: ctx.root,
     config,

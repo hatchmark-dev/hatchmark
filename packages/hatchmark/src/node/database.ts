@@ -384,6 +384,18 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
   return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
 }
 
+function primaryKeyQuery(source: DatabaseSource, relation: Relation): string | undefined {
+  if (relation.table === undefined) return undefined;
+  const table = stringLiteral(relation.table);
+  const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
+  if (source.type === "postgres") {
+    const inner = `SELECT a.attname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND i.indrelid = to_regclass(quote_ident(${schema ?? "current_schema()"}) || '.' || quote_ident(${table})) ORDER BY array_position(i.indkey::int2[], a.attnum)`;
+    return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
+  }
+  const inner = `SELECT CAST(column_name AS CHAR) FROM information_schema.key_column_usage WHERE constraint_name = 'PRIMARY' AND table_name = ${table} AND table_schema = ${schema ?? "DATABASE()"} ORDER BY ordinal_position`;
+  return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
+}
+
 const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$/;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -485,7 +497,7 @@ interface Described {
   texts: string[];
   ambiguous: string[];
   relation: Relation;
-  select: (only?: readonly string[]) => string;
+  select: (only?: readonly string[], first?: readonly string[]) => string;
 }
 
 async function describeRemote(
@@ -504,6 +516,11 @@ async function describeRemote(
       remote.set(String(row[0]), String(row[1]).toLowerCase());
     }
   }
+  const keyQuery = primaryKeyQuery(source, relation);
+  const primary =
+    keyQuery === undefined
+      ? []
+      : (await connection.runAndReadAll(keyQuery)).getRows().map((row) => String(row[0]));
   const decimals: string[] = [];
   const texts: string[] = [];
   const ambiguous: string[] = [];
@@ -553,10 +570,16 @@ async function describeRemote(
     texts,
     ambiguous,
     relation,
-    select: (only?: readonly string[]) => {
+    select: (only?: readonly string[], first: readonly string[] = []) => {
       const picked =
         only === undefined ? select : select.filter((_, i) => only.includes(read[i]?.name ?? ""));
-      return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql}`;
+      const names = read.map((c) => c.name);
+      const leading = names.filter((n) => first.some((f) => f.toLowerCase() === n.toLowerCase()));
+      const order =
+        primary.length > 0
+          ? primary
+          : [...leading, ...(only ?? names).filter((n) => !leading.includes(n))];
+      return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} ORDER BY ${order.map((n) => `${quote(n)} NULLS LAST`).join(", ")}`;
     },
   };
 }
@@ -844,7 +867,7 @@ export function createDatabaseStore(options: {
       const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
       try {
         await connection.run(
-          `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
+          `COPY (${remote.select(copied, projection[name] ?? [])}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
         );
         await rm(`${final}${CHECKS}`, { force: true });
         await rename(fresh, final);
