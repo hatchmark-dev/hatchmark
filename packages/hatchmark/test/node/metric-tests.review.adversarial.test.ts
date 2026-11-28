@@ -41,6 +41,8 @@ const FILES = {
   "data/labels.csv": LABELS,
   "tests/fixture.csv": FIXTURE,
   "tests/channels.csv": "id,sold,channel,status,amount\nc1,2026-03-08,direct,paid,20\n",
+  "tests/decimal.csv":
+    "id,sold,region,status,amount\nd1,2026-03-08,West,paid,1.0000001\nd2,2026-03-09,West,paid,10.1\n",
   "tests/huge.csv": "id,sold,region,status,amount\nh1,2026-03-08,West,paid,1000000000000000\n",
   "tests/round.csv":
     "id,sold,region,status,amount\nr1,2026-03-08,West,paid,1.00000049\nr2,2026-03-09,West,paid,1.0000005\n",
@@ -294,6 +296,31 @@ describe("hatchmark test: review cases", () => {
       ]),
     });
     expect(out.results.map((r: { status: string }) => r.status)).toEqual(["fail", "fail", "pass"]);
+  });
+
+  it("holds a tolerance exactly at its decimal boundary", async () => {
+    const data = { sales: "tests/decimal.csv" };
+    const day = ["2026-03-09", "2026-03-09"];
+    const { out } = await hm("test", {
+      revenue: revenue([
+        { window: WINDOW, data, expect: 1, tolerance: 0.0000001 },
+        { window: WINDOW, data, expect: 1.0000002, tolerance: 0.0000001 },
+        { window: WINDOW, data, expect: 0.9999999, tolerance: 0.0000001 },
+        { window: day, data, expect: 10.0999, tolerance: 0.0001 },
+        { window: day, data, expect: 10.1001, tolerance: 0.0001 },
+        { window: day, data, expect: 10.1002, tolerance: 0.0001 },
+        { window: day, data, expect: 10.0998, tolerance: 0.0001 },
+      ]),
+    });
+    expect(out.results.map((r: { status: string }) => r.status)).toEqual([
+      "pass",
+      "pass",
+      "fail",
+      "pass",
+      "pass",
+      "fail",
+      "fail",
+    ]);
   });
 
   it("compares both sides rounded half away from zero to 6 decimals without a tolerance", async () => {

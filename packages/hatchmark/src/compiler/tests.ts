@@ -151,28 +151,40 @@ function groupKey(key: string | number | boolean | null | undefined): string {
   return key === null || key === undefined ? EMPTY_KEY : String(key);
 }
 
-/** n rounded half away from zero to 6 decimals, in millionths, from its shortest decimal form. */
-function millionths(n: number): bigint | undefined {
+/** n's shortest decimal form as units × 10^-scale, with scale ≥ 0. */
+function decimal(n: number): { units: bigint; scale: number } | undefined {
   if (!Number.isFinite(n)) return undefined;
   const [mantissa = "0", exponent = "0"] = String(Math.abs(n)).split("e");
   const [whole = "0", fraction = ""] = mantissa.split(".");
-  let digits = whole + fraction;
-  let point = whole.length + Number(exponent);
-  if (point < 0) {
-    digits = "0".repeat(-point) + digits;
-    point = 0;
-  }
-  digits = digits.padEnd(point + 7, "0");
-  const kept = BigInt(digits.slice(0, point + 6)) + ((digits[point + 6] ?? "0") >= "5" ? 1n : 0n);
-  return n < 0 ? -kept : kept;
+  const scale = fraction.length - Number(exponent);
+  const magnitude = BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale));
+  return { units: n < 0 ? -magnitude : magnitude, scale: Math.max(0, scale) };
+}
+
+function at(d: { units: bigint; scale: number }, scale: number): bigint {
+  return d.units * 10n ** BigInt(scale - d.scale);
+}
+
+const abs = (n: bigint) => (n < 0n ? -n : n);
+
+/** n rounded half away from zero to 6 decimals, in millionths. */
+function millionths(d: { units: bigint; scale: number }): bigint {
+  if (d.scale <= 6) return at(d, 6);
+  const step = 10n ** BigInt(d.scale - 6);
+  const rounded = (abs(d.units) + step / 2n) / step;
+  return d.units < 0n ? -rounded : rounded;
 }
 
 function compare(actual: Value, expected: number, tolerance: number | undefined) {
   if (actual === null) return { pass: false, difference: null };
   const difference = actual - expected;
-  if (tolerance !== undefined) return { pass: Math.abs(difference) <= tolerance, difference };
-  const a = millionths(actual);
-  return { pass: a === undefined ? actual === expected : a === millionths(expected), difference };
+  const a = decimal(actual);
+  const e = decimal(expected);
+  if (a === undefined || e === undefined) return { pass: actual === expected, difference };
+  if (tolerance === undefined) return { pass: millionths(a) === millionths(e), difference };
+  const t = decimal(tolerance) as { units: bigint; scale: number };
+  const scale = Math.max(a.scale, e.scale, t.scale);
+  return { pass: abs(at(a, scale) - at(e, scale)) <= at(t, scale), difference };
 }
 
 function unreadable(
