@@ -88,14 +88,19 @@ jobs:
 
   docs:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "24"
           package-manager-cache: false
       - run: node scripts/docs-site.ts --check
-      - run: npx --yes mint@4.3.97 validate
+      - run: npm ci --prefix scripts/mint --ignore-scripts --no-audit --no-fund
+      - run: ../scripts/mint/node_modules/.bin/mint validate
         working-directory: docs
-      - run: npx --yes mint@4.3.97 broken-links --check-anchors
+      - run: ../scripts/mint/node_modules/.bin/mint broken-links --check-anchors
         working-directory: docs

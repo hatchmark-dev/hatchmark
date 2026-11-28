@@ -248,15 +248,12 @@ const files = new Map<string, string>();
 for (const doc of docs.values()) files.set(`${doc.route.slice(1)}.mdx`, page(doc, docs));
 for (const [from, to] of Object.entries(ASSETS)) files.set(to, read(from));
 
-const handWritten = pages.map((p) => `${p}.mdx`).filter((f) => !files.has(f));
-const missing = handWritten.filter((f) => !existsSync(path.join(ROOT, SITE, f)));
-if (missing.length > 0) {
-  console.error(`docs.json lists pages with no package doc and no file: ${missing.join(", ")}`);
+const unsourced = pages.filter((p) => !files.has(`${p}.mdx`));
+if (unsourced.length > 0) {
+  console.error(`docs.json lists pages with no package doc: ${unsourced.join(", ")}`);
   process.exit(1);
 }
-const stale = listFiles(SITE, (f) => /\.mdx?$/.test(f)).filter(
-  (f) => !files.has(f) && !handWritten.includes(f),
-);
+const stale = listFiles(SITE, (f) => /\.mdx?$/.test(f)).filter((f) => !files.has(f));
 
 if (process.argv.includes("--check")) {
   const drift = [...files.keys()].filter((file) => {
@@ -264,14 +261,14 @@ if (process.argv.includes("--check")) {
     return !existsSync(target) || readFileSync(target, "utf8") !== files.get(file);
   });
   for (const file of drift) console.error(`out of date: ${SITE}/${file}`);
-  for (const file of stale) console.error(`not in docs.json navigation: ${SITE}/${file}`);
+  for (const file of stale) console.error(`not generated from a package doc: ${SITE}/${file}`);
   if (drift.length > 0 || stale.length > 0) {
     console.error("Edit packages/hatchmark/docs/ or docs/docs.json, then run pnpm docs:gen.");
     process.exit(1);
   }
 } else {
   if (stale.length > 0) {
-    console.error(`remove pages that are not in docs.json navigation: ${stale.join(", ")}`);
+    console.error(`remove pages that no package doc generates: ${stale.join(", ")}`);
     process.exit(1);
   }
   for (const [file, content] of files) {

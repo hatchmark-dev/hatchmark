@@ -13,7 +13,7 @@ git clone https://github.com/superheavy-dev/hatchmark.git
 cd hatchmark
 pnpm install
 pnpm build
-alias hatchmark="node $PWD/packages/hatchmark/dist/cli/bin.js"
+alias hatchmark="node '$PWD/packages/hatchmark/dist/cli/bin.js'"
 ```
 
 `hatchmark doctor` checks that this machine can run Hatchmark.
