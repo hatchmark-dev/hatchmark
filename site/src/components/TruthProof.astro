@@ -4,6 +4,12 @@ const ARR = [
   4381046.19, 4519338.71, 4673854.22, 4823417.56,
 ];
 const MONTHS = ["Nov 2025", "Oct 2026"];
+const TICKS_X = [
+  { i: 0, label: "Nov 2025" },
+  { i: 3, label: "Feb", thin: true },
+  { i: 6, label: "May" },
+  { i: 9, label: "Aug" },
+];
 const LOW = 3.5e6;
 const HIGH = 5e6;
 const millions = (v: number) => `$${(v / 1e6).toFixed(2)}M`;
@@ -12,9 +18,10 @@ const previous = ARR[ARR.length - 2] ?? 0;
 const last = ARR[ARR.length - 1] ?? 0;
 const change = `${((last / previous - 1) * 100).toFixed(1)}%`;
 const yAt = (v: number) => ((HIGH - v) / (HIGH - LOW)) * 100;
+const tick = (v: number) => `$${v / 1e6}M`;
 const xAt = (i: number) => (i / (ARR.length - 1)) * 100;
 const arrPath = ARR.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i)} ${yAt(v)}`).join("");
-const arrTicks = [4e6, 4.5e6];
+const arrTicks = [3.5e6, 4e6, 4.5e6, 5e6];
 const summary = `Annual run rate is defined once, and an agent, a dashboard and the API all report the same ${millions(last)} for October, up ${change} from ${millions(previous)} in September. Over the last 12 months it rose from ${millions(first)} in ${MONTHS[0]} to ${millions(last)} in ${MONTHS[1]}.`;
 
 const json = [
@@ -37,20 +44,24 @@ const json = [
           Checked the Hatchmark metric “arr”
         </p>
         <p class="reply">ARR was <b>{millions(last)}</b> at the end of October, up {change} from September.</p>
-        <div class="spark">
-          <div class="spark-chart">
-            <div class="spark-y">
-              {arrTicks.map((v) => <span style={`top:${yAt(v)}%`}>${v / 1e6}M</span>)}
+        <div class="figure">
+          <p class="figure-title">Annual run rate</p>
+          <p class="figure-sub">Last 12 months · USD</p>
+          <div class="figure-chart">
+            <div class="figure-y">
+              {arrTicks.map((v) => <span style={`top:${yAt(v)}%`}>{tick(v)}</span>)}
             </div>
-            <div class="spark-plot">
+            <div class="figure-plot">
               {arrTicks.map((v) => <i style={`top:${yAt(v)}%`} />)}
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 <path d={arrPath} />
               </svg>
-              <b style={`left:100%;top:${yAt(last)}%`} />
-              <span class="spark-end" style={`top:${yAt(last)}%`}>{millions(last)}</span>
+              <b style={`top:${yAt(last)}%`} />
+              <span class="figure-end" style={`top:${yAt(last)}%`}>{millions(last)}</span>
             </div>
-            <div class="spark-x">{MONTHS.map((m) => <span>{m}</span>)}</div>
+            <div class="figure-x">
+              {TICKS_X.map((x) => <span class:list={{ thin: x.thin }} style={`left:${xAt(x.i)}%`}>{x.label}</span>)}
+            </div>
           </div>
         </div>
         <div class="composer">
@@ -105,20 +116,24 @@ const json = [
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
     max-width: 520px;
     font-size: var(--text-12);
     line-height: 16px;
   }
   .consumers {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     min-width: 0;
   }
-  .consumers > :last-child {
+  .consumers .card {
+    display: flex;
+    flex-direction: column;
+  }
+  .consumers .kpi {
     flex: 1;
+    justify-content: center;
   }
   .card {
     min-width: 0;
@@ -184,83 +199,102 @@ const json = [
     font-feature-settings: "tnum";
     font-weight: 600;
   }
-  .spark {
+  .figure {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    min-height: 96px;
-    padding: 12px 10px 6px;
+    padding: 16px;
     border: 1px solid var(--color-border);
-    border-radius: 8px;
+    border-radius: var(--radius-card);
   }
-  .spark-chart {
+  .figure-title {
+    font-size: var(--text-14);
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .figure-sub {
+    color: var(--color-text-muted);
+    font-size: var(--text-12);
+    line-height: 16px;
+  }
+  .figure-chart {
     display: grid;
-    flex: 1;
-    grid-template-columns: 32px minmax(0, 1fr);
-    grid-template-rows: minmax(36px, 1fr) 16px;
-    column-gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 150px 22px;
+    column-gap: 10px;
+    margin-top: 16px;
     color: var(--color-text-subtle);
     font-family: var(--font-num);
     font-feature-settings: "tnum";
     font-size: var(--text-12);
     line-height: 16px;
   }
-  .spark-y,
-  .spark-plot {
+  .figure-y {
     position: relative;
+    min-width: 36px;
   }
-  .spark-y span {
+  .figure-y span {
     position: absolute;
     right: 0;
     transform: translateY(-50%);
+    white-space: nowrap;
   }
-  .spark-plot {
-    margin-right: 6px;
+  .figure-plot {
+    position: relative;
+    margin-right: 56px;
   }
-  .spark-plot i {
+  .figure-plot i {
     position: absolute;
     left: 0;
-    right: -6px;
+    right: -56px;
     height: 1px;
     background: var(--color-grid);
   }
-  .spark-plot svg {
+  .figure-plot svg {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     overflow: visible;
   }
-  .spark-plot path {
+  .figure-plot path {
     fill: none;
     stroke: var(--color-c1);
-    stroke-width: 2;
+    stroke-width: 1.75;
     stroke-linejoin: round;
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
   }
-  .spark-plot b {
+  .figure-plot b {
     position: absolute;
-    width: 8px;
-    height: 8px;
+    left: 100%;
+    width: 11px;
+    height: 11px;
     background: var(--color-c1);
     border: 2px solid var(--color-card);
     border-radius: 50%;
-    box-sizing: content-box;
     transform: translate(-50%, -50%);
   }
-  .spark-end {
+  .figure-end {
     position: absolute;
-    right: 10px;
+    left: calc(100% + 10px);
     color: var(--color-text);
     font-weight: 500;
-    transform: translateY(-115%);
+    transform: translateY(-50%);
+    white-space: nowrap;
   }
-  .spark-x {
-    display: flex;
+  .figure-x {
+    position: relative;
     grid-column: 2;
-    justify-content: space-between;
-    padding-top: 2px;
+    margin-right: 56px;
+  }
+  .figure-x span {
+    position: absolute;
+    top: 6px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  .figure-x span:first-child {
+    transform: none;
   }
   .composer {
     display: flex;
@@ -349,10 +383,14 @@ const json = [
     .truth {
       padding-top: 12px;
     }
-    .spark {
-      flex: none;
-      min-height: 0;
-      height: 132px;
+    .figure-chart {
+      grid-template-rows: 132px 22px;
+    }
+    .figure-x .thin {
+      display: none;
+    }
+    .consumers {
+      grid-template-columns: minmax(0, 1fr);
     }
     .grid {
       grid-template-columns: minmax(0, 1fr);
