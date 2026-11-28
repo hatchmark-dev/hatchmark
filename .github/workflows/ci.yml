@@ -92,7 +92,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: lts/*
+          node-version: "24"
+          package-manager-cache: false
       - run: node scripts/docs-site.ts --check
       - run: npx --yes mint@4.3.97 validate
         working-directory: docs
