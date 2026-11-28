@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import type { Browser, Request, Response } from "playwright";
+import type { Browser, Page, Request, Response } from "playwright";
 import { type LoadSample, sampleLoad } from "./machine.ts";
 import type { Oracle } from "./oracle.ts";
 import { type Expectation, installProbe, type ProbeInput, type ProbeResult } from "./probe.ts";
@@ -22,6 +22,8 @@ export interface Bytes {
   dataEncoded: number;
   totalEncoded: number;
   unreadBodies: number;
+  pendingRequests: number;
+  failedRequests: number;
 }
 
 export interface RunResult {
@@ -91,7 +93,11 @@ async function measureResponse(response: Response): Promise<Measured> {
   return { kind, decoded, gzip, brotli, encoded: sizes.responseBodySize, unread };
 }
 
-function tally(measured: Measured[], inlineScripts: string): Bytes {
+function tally(
+  measured: Measured[],
+  inlineScripts: string,
+  cutoff: { pending: number; failed: number },
+): Bytes {
   const sum = (kind: Measured["kind"] | null, pick: (m: Measured) => number) =>
     measured
       .filter((m) => kind === null || m.kind === kind)
@@ -112,6 +118,8 @@ function tally(measured: Measured[], inlineScripts: string): Bytes {
     dataEncoded: sum("data", (m) => m.encoded),
     totalEncoded: sum(null, (m) => m.encoded),
     unreadBodies: measured.filter((m) => m.unread).length,
+    pendingRequests: cutoff.pending,
+    failedRequests: cutoff.failed,
   };
 }
 
@@ -121,7 +129,14 @@ export function probeInput(target: Target, oracle: Oracle): ProbeInput {
     kpi_orders: { number: state.orders },
     kpi_aov: { number: state.aov },
     kpi_refund_rate: { number: state.refundRate },
-    table_by_country: { firstRow: state.topCountry },
+    line_revenue_by_region: { series: state.monthlyRevenueByRegion },
+    bar_revenue_by_channel: { bars: state.channelRevenue },
+    table_by_country: {
+      firstRow: {
+        label: state.topCountry.name,
+        numbers: [state.topCountry.revenue, state.topCountry.orders],
+      },
+    },
   });
   return { visuals: target.visuals, load: expect(oracle.all), filtered: expect(oracle.emea) };
 }
@@ -131,6 +146,7 @@ export interface MeasureOptions {
   threshold: number;
   timeoutMs: number;
   quietMs: number;
+  quietCapMs: number;
   oracle: Oracle;
   screenshots?: string;
 }
@@ -155,9 +171,11 @@ export async function measureOnce(
     serviceWorkers: "block",
     ...(profile.userAgent ? { userAgent: profile.userAgent } : {}),
   });
+  let opened: Page | null = null;
   try {
     await session.authenticate?.(context);
     const page = await context.newPage();
+    opened = page;
     await page.addInitScript(installProbe, probeInput(target, options.oracle));
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuThrottle });
@@ -171,6 +189,7 @@ export async function measureOnce(
       });
     }
     const pending = new Set<Request>();
+    let failed = 0;
     const responses: Response[] = [];
     let lastActivity = Date.now();
     context.on("request", (request) => {
@@ -182,18 +201,22 @@ export async function measureOnce(
       lastActivity = Date.now();
     };
     context.on("requestfinished", settle);
-    context.on("requestfailed", settle);
+    context.on("requestfailed", (request) => {
+      if (["script", "fetch", "xhr"].includes(request.resourceType())) failed++;
+      settle(request);
+    });
     context.on("response", (response) => {
       responses.push(response);
     });
     const quiet = async () => {
-      const deadline = Date.now() + 15_000;
+      const deadline = Date.now() + options.quietCapMs;
       while (
         Date.now() < deadline &&
         (pending.size > 0 || Date.now() - lastActivity < options.quietMs)
       ) {
         await sleep(100);
       }
+      return { responses: [...responses], pending: pending.size, failed };
     };
     const shot = async (state: string) => {
       if (!options.screenshots) return;
@@ -209,8 +232,7 @@ export async function measureOnce(
       timeout: options.timeoutMs,
       polling: 200,
     });
-    await quiet();
-    const initialCount = responses.length;
+    const initial = await quiet();
     const initialProbe = await page.evaluate(() => window.__bench.result());
     await shot("load");
 
@@ -222,19 +244,21 @@ export async function measureOnce(
       timeout: options.timeoutMs,
       polling: 100,
     });
-    await quiet();
+    const final = await quiet();
     const probe = await page.evaluate(() => window.__bench.result());
     const loadAfter = sampleLoad();
     await shot("filtered");
 
     const measured: Measured[] = [];
-    for (const response of responses) measured.push(await measureResponse(response));
+    for (const response of final.responses) measured.push(await measureResponse(response));
 
-    const charts = new Set(target.visuals.filter((v) => v.chart).map((v) => v.name));
+    const charts = new Set(
+      target.visuals.filter((v) => v.kind === "line" || v.kind === "bars").map((v) => v.name),
+    );
     const ready = initialProbe.visuals.map((v) => v.readyAt);
     const chartReady = initialProbe.visuals
       .filter((v) => charts.has(v.name))
-      .map((v) => v.readyAt)
+      .map((v) => v.visibleAt)
       .filter((t): t is number => t !== null);
     const { startedAt, settledAt } = probe.interaction;
     return {
@@ -252,8 +276,12 @@ export async function measureOnce(
       interactionMaxEventMs: probe.interaction.maxEventDuration,
       interactionLongTaskMs: probe.interaction.longTaskMs,
       visuals: probe.visuals,
-      initialBytes: tally(measured.slice(0, initialCount), initialProbe.inlineScripts),
-      totalBytes: tally(measured, probe.inlineScripts),
+      initialBytes: tally(
+        measured.slice(0, initial.responses.length),
+        initialProbe.inlineScripts,
+        initial,
+      ),
+      totalBytes: tally(measured, probe.inlineScripts, final),
     };
   } catch (error) {
     const loadAfter = sampleLoad();
@@ -271,7 +299,8 @@ export async function measureOnce(
       applyToSettledMs: null,
       interactionMaxEventMs: null,
       interactionLongTaskMs: 0,
-      visuals: [],
+      visuals:
+        (await opened?.evaluate(() => window.__bench.result().visuals).catch(() => null)) ?? [],
       initialBytes: null,
       totalBytes: null,
       error: String(error).slice(0, 2000),

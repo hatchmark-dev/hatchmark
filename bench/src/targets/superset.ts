@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import {
   containerRunning,
@@ -13,6 +14,7 @@ import {
 import { KPI_SQL, PERIOD } from "../sql.ts";
 import type { BenchContext, Target } from "../target.ts";
 import { run, waitUntil } from "../util.ts";
+import { hashTree } from "../verify.ts";
 
 export const SUPERSET_IMAGE = "hatchmark-bench-superset:6.1.0";
 const CONTAINER = "hatchmark-bench-superset";
@@ -330,8 +332,22 @@ export const superset: Target = {
     { name: "kpi_orders", kind: "number", selector: ".header-line", index: 1 },
     { name: "kpi_aov", kind: "number", selector: ".header-line", index: 2 },
     { name: "kpi_refund_rate", kind: "number", selector: ".header-line", index: 3 },
-    { name: "line_revenue_by_region", kind: "canvas", chart: true, selector: CHART, index: 0 },
-    { name: "bar_revenue_by_channel", kind: "canvas", chart: true, selector: CHART, index: 1 },
+    {
+      name: "line_revenue_by_region",
+      kind: "line",
+      canvas: true,
+      legendHeight: 40,
+      selector: CHART,
+      index: 0,
+    },
+    {
+      name: "bar_revenue_by_channel",
+      kind: "bars",
+      canvas: true,
+      legendHeight: 40,
+      selector: CHART,
+      index: 1,
+    },
     {
       name: "table_by_country",
       kind: "table",
@@ -382,6 +398,18 @@ export const superset: Target = {
   },
   async verify(ctx) {
     verifyPostgres(ctx);
+  },
+  async artifact(ctx) {
+    return {
+      dataset: ctx.dataset.sha256,
+      spec: await hashTree([
+        fileURLToPath(import.meta.url),
+        join(ctx.root, "bench/src/sql.ts"),
+        statePath(ctx),
+      ]),
+      build: run("docker", ["image", "inspect", "--format", "{{.Id}}", SUPERSET_IMAGE]).trim(),
+      output: null,
+    };
   },
   async start(ctx) {
     const resume = pauseOthers(CONTAINER);

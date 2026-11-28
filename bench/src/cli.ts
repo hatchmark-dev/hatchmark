@@ -16,6 +16,7 @@ import { hatchmark } from "./targets/hatchmark.ts";
 import { metabase } from "./targets/metabase.ts";
 import { superset } from "./targets/superset.ts";
 import { run, sha256File } from "./util.ts";
+import { checkArtifact, saveArtifact } from "./verify.ts";
 
 const TARGETS: Record<string, Target> = { hatchmark, evidence, metabase, superset };
 const USAGE = `Usage: node bench/src/cli.ts <command> [targets...] [options]
@@ -120,6 +121,19 @@ function loadResults(conditions: Conditions): Results {
   return results;
 }
 
+async function certify(ctx: BenchContext, target: Target, results?: Results) {
+  await target.verify(ctx);
+  const artifact = await target.artifact(ctx);
+  checkArtifact(ctx, target.name, artifact);
+  const difference = mismatch(results?.targets[target.name]?.artifact, artifact);
+  if (difference) {
+    fail(
+      `${out} holds ${target.name} results from another build of its spec, CLI or output; use --out with a new file.\n${difference}`,
+    );
+  }
+  return artifact;
+}
+
 function saveResults(results: Results) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(results, null, 2)}\n`);
@@ -141,7 +155,8 @@ if (command === "dataset") {
   for (const target of targets) {
     log(`setup ${target.name}`);
     await target.setup(ctx);
-    await target.verify(ctx);
+    saveArtifact(ctx, target.name, await target.artifact(ctx));
+    await certify(ctx, target);
     log(`${target.name} ready: ${target.version(ctx)}`);
   }
 } else if (command === "build-time") {
@@ -155,6 +170,7 @@ if (command === "dataset") {
       log(`${target.name} has no build step; skipping`);
       continue;
     }
+    await certify(ctx, target);
     const samples = await collectRuns<BuildSample>({
       wanted,
       warmups,
@@ -171,9 +187,11 @@ if (command === "dataset") {
         return { run, warmup, ms, loadBefore, loadAfter, underLoad };
       },
     });
-    await target.verify(ctx);
+    saveArtifact(ctx, target.name, await target.artifact(ctx));
+    const artifact = await certify(ctx, target, results);
     const entry = results.targets[target.name] ?? { version: target.version(ctx) };
     entry.version = target.version(ctx);
+    entry.artifact = artifact;
     entry.buildWanted = wanted;
     entry.build = samples;
     results.targets[target.name] = entry;
@@ -202,7 +220,7 @@ if (command === "dataset") {
   results.measure = measureConditions;
   try {
     for (const target of targets) {
-      await target.verify(ctx);
+      const artifact = await certify(ctx, target, results);
       const session = await target.start(ctx);
       const queries: number[] = [];
       let samples: RunResult[];
@@ -219,6 +237,7 @@ if (command === "dataset") {
               threshold,
               timeoutMs: 180_000,
               quietMs: 2000,
+              quietCapMs: 15_000,
               oracle,
               ...(values.screenshots && run === warmups
                 ? { screenshots: join(work, "screens") }
@@ -242,6 +261,7 @@ if (command === "dataset") {
         await session.close();
       }
       const entry = results.targets[target.name] ?? { version: target.version(ctx) };
+      entry.artifact = artifact;
       entry.version = target.version(ctx);
       entry.wanted = wanted;
       entry.runs = samples;

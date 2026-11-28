@@ -15,6 +15,8 @@ const bytes = (unreadBodies = 0): Bytes => ({
   dataEncoded: 0,
   totalEncoded: 1024,
   unreadBodies,
+  pendingRequests: 0,
+  failedRequests: 0,
 });
 const load = { at: "", load1: 1, load5: 1, load15: 1 };
 const run = (ms: number, extra: Partial<RunResult> = {}): RunResult => ({
@@ -67,6 +69,6 @@ describe("renderReport", () => {
 
   it("leaves runs with unread bodies out of the byte columns", () => {
     const report = renderReport(results([run(100, { totalBytes: bytes(1) }), run(120)]));
-    expect(report).toContain("1 runs had unread bodies");
+    expect(report).toContain("1 runs had incomplete bytes");
   });
 });

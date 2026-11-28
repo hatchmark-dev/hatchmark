@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { pauseOthers } from "../docker.ts";
 import { serveStaticProcess } from "../static-server.ts";
 import type { BenchContext, Target } from "../target.ts";
-import { run, timed } from "../util.ts";
-import { verifyStaticBuild } from "../verify.ts";
+import { run, sha256File, timed } from "../util.ts";
+import { hashTree, verifyStaticBuild } from "../verify.ts";
 
 export const EVIDENCE_TEMPLATE = "https://github.com/evidence-dev/template";
 export const EVIDENCE_TEMPLATE_COMMIT = "ec9e0f5";
@@ -27,8 +27,8 @@ export const evidence: Target = {
     { name: "kpi_orders", kind: "number", selector: KPI, index: 1 },
     { name: "kpi_aov", kind: "number", selector: KPI, index: 2 },
     { name: "kpi_refund_rate", kind: "number", selector: KPI, index: 3 },
-    { name: "line_revenue_by_region", kind: "canvas", chart: true, selector: CHART, index: 0 },
-    { name: "bar_revenue_by_channel", kind: "canvas", chart: true, selector: CHART, index: 1 },
+    { name: "line_revenue_by_region", kind: "line", canvas: true, selector: CHART, index: 0 },
+    { name: "bar_revenue_by_channel", kind: "bars", canvas: true, selector: CHART, index: 1 },
     {
       name: "table_by_country",
       kind: "table",
@@ -53,11 +53,15 @@ export const evidence: Target = {
     await this.build?.(ctx);
   },
   async verify(ctx) {
-    await verifyStaticBuild(
-      ctx,
-      join(dir(ctx), "sources/orders/orders.csv"),
-      join(dir(ctx), "build/index.html"),
-    );
+    await verifyStaticBuild(ctx, join(dir(ctx), "sources/orders/orders.csv"));
+  },
+  async artifact(ctx) {
+    return {
+      dataset: await sha256File(join(dir(ctx), "sources/orders/orders.csv")),
+      spec: await hashTree([join(ctx.root, "bench/dashboards/evidence")]),
+      build: await hashTree([join(dir(ctx), "package-lock.json")]),
+      output: await hashTree([join(dir(ctx), "build")]),
+    };
   },
   async build(ctx) {
     const target = dir(ctx);

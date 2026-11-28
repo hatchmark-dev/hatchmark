@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { pauseOthers } from "../docker.ts";
 import { serveStaticProcess } from "../static-server.ts";
 import type { BenchContext, Target } from "../target.ts";
-import { run, timed } from "../util.ts";
-import { verifyStaticBuild } from "../verify.ts";
+import { run, sha256File, timed } from "../util.ts";
+import { hashTree, verifyStaticBuild } from "../verify.ts";
 
 const dir = (ctx: BenchContext) => join(ctx.work, "hatchmark");
 const cli = (ctx: BenchContext) => join(ctx.root, "packages/hatchmark/dist/cli/bin.js");
@@ -36,13 +36,11 @@ export const hatchmark: Target = {
     {
       name: "line_revenue_by_region",
       kind: "line",
-      chart: true,
       selector: 'figure[data-hm-chart="revenue_by_region"] svg',
     },
     {
       name: "bar_revenue_by_channel",
       kind: "bars",
-      chart: true,
       selector: 'figure[data-hm-chart="revenue_by_channel"] svg',
     },
     {
@@ -63,11 +61,15 @@ export const hatchmark: Target = {
     run("node", [cli(ctx), "build", "--json"], { cwd: dir(ctx) });
   },
   async verify(ctx) {
-    await verifyStaticBuild(
-      ctx,
-      join(dir(ctx), "data/orders.csv"),
-      join(dir(ctx), "dist/bench/index.html"),
-    );
+    await verifyStaticBuild(ctx, join(dir(ctx), "data/orders.csv"));
+  },
+  async artifact(ctx) {
+    return {
+      dataset: await sha256File(join(dir(ctx), "data/orders.csv")),
+      spec: await hashTree([join(ctx.root, "bench/dashboards/hatchmark")]),
+      build: await hashTree([join(ctx.root, "packages/hatchmark/dist")]),
+      output: await hashTree([join(dir(ctx), "dist")]),
+    };
   },
   async build(ctx) {
     rmSync(join(dir(ctx), "dist"), { recursive: true, force: true });

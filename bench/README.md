@@ -52,8 +52,9 @@ key on `order_id` and no other index.
 ## Dataset
 
 [`src/dataset.ts`](src/dataset.ts) writes `orders.csv` from a fixed seed: 500,000 orders by
-default (`--rows`), Nov 1, 2024 to Oct 31, 2026, 21 countries in three regions, six channels, five
-categories, with seasonality and growth. The same file feeds every tool: Hatchmark and Evidence read
+default (`--rows`), Nov 1, 2024 to Oct 31, 2026, 21 countries in three regions, six channels whose
+mix differs by region (so the filter visibly changes the bar chart), five categories, with seasonality
+and growth. The same file feeds every tool: Hatchmark and Evidence read
 the CSV, and Postgres loads it with `COPY`. The results record the file's SHA-256.
 
 ## Device profile
@@ -78,39 +79,48 @@ the CSV, and Postgres loads it with `COPY`. The results record the file's SHA-25
 Each run loads the dashboard, waits until every visual shows the expected data, waits for the network
 to be quiet for 2 s, applies the filter, and waits until every visual shows the filtered data and has
 then stayed unchanged for 500 ms. [`src/probe.ts`](src/probe.ts) runs in the page before the page's
-own scripts and reads every visual on every animation frame. A visual counts only while it is laid
-out and visible, so one that disappears stops counting:
+own scripts and reads every visual on every animation frame. Every visual is compared with values
+from [`src/oracle.ts`](src/oracle.ts), which reads the CSV directly and shares no code with any tool.
+A visual counts only while it is laid out, visible and showing the oracle's values for the current
+state (all regions before the filter, EMEA after it), so one that disappears or goes stale stops
+counting:
 
 - a KPI counts when the number it shows, parsed with its K/M/B or % suffix, matches the expected
   value within the precision it is displayed at;
-- a line chart counts when it has a painted path or polyline with at least 8 points, and a bar
-  chart when it has at least 6 painted bar marks; marks inside `defs`, `clipPath`, `mask`,
-  `marker`, `pattern` or `symbol`, and marks with no fill and no stroke, are ignored;
-- a canvas chart counts when a 32×32 downsample has enough pixels that differ from its most common
-  colour, so a canvas filled with background ink does not count;
-- a table counts when its first 5 visible rows hold numbers and its first row is the expected
-  country.
+- a table counts when it shows at least 5 rows with numbers and its first row names the expected top
+  country and shows that country's revenue and orders;
+- a line chart counts when it draws one line per expected region whose 12 monthly points fit the
+  oracle's monthly revenue under a single linear axis, within 6% of the plotted height. In SVG the
+  lines are painted, unfilled paths or polylines with at least 8 points; on a canvas they are the
+  saturated colours inside the plot area, one line per colour, read column by column;
+- a bar chart counts when its bars' lengths, longest first, are within 4% of the oracle's revenue by
+  channel relative to the largest channel. In SVG the bars are painted, coloured `rect` and `path`
+  marks of nonzero size; on a canvas they are runs of saturated pixels inside the plot area.
 
-The expected values come from [`src/oracle.ts`](src/oracle.ts), which reads the CSV directly and
-computes revenue, orders, average order value, refund rate and the top country for all regions and for
-EMEA. It shares no code with any tool. The chart shapes are not compared with the oracle;
-`--screenshots` saves every dashboard before and after the filter so they can be checked by eye.
+Marks inside `defs`, `clipPath`, `mask`, `marker`, `pattern` or `symbol`, and marks in neutral
+greys, are ignored, so gridlines, axes and backgrounds never count as data. On a canvas the plot area
+is bounded by its gridlines, and a fixed legend band is left out where a tool draws its legend inside
+the canvas (Superset). A canvas is analysed once its pixels stop changing between frames, and the
+visual counts from the first frame that showed them.
+
+A chart is _visible_ when its data marks (or, on a canvas, its plot area) intersect the layout
+viewport. `--screenshots` saves every dashboard before and after the filter.
 
 The selectors for each tool are in its file under [`src/targets/`](src/targets/).
 
-| Metric                  | Definition                                                                                                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JS gzip, load           | every JavaScript response plus inline `<script>` text received until the dashboard is drawn and the network is quiet, each recompressed with gzip level 9 so that server compression settings don't matter |
-| JS gzip, after filter   | the same, also counting scripts the filter loads                                                                                                                                                           |
-| JS raw                  | the same bytes, uncompressed                                                                                                                                                                               |
-| WASM                    | WebAssembly bytes, uncompressed, counted apart from JS                                                                                                                                                     |
-| Encoded bodies, load    | response body bytes for every response until the dashboard is drawn, as served (the static server gzips text); headers are not counted. Inline JSON data, such as Hatchmark's, is part of the HTML, not JS |
-| First chart             | navigation start to the first frame in which the line or the bar chart counts                                                                                                                              |
-| Whole dashboard         | navigation start to the first frame in which all seven visuals count. The viewport is tall enough to hold the whole dashboard, so this is not what a phone reader sees above the fold                      |
-| Apply to settled        | the trusted commit event (the click on the toggle, the option or the Apply button) to the last frame in which any visual changed, once all seven show the filtered data                                    |
-| Longest event           | the longest Event Timing entry from the commit on                                                                                                                                                          |
-| Build from raw data     | Hatchmark: `hatchmark build --no-cache` from the CSV. Evidence: `evidence sources` and `evidence build` from a clean output. Wall time under `nice -n 10`                                                  |
-| Server queries per view | Metabase and Superset: the dashboard's seven queries sent in parallel to the server's API, from the first request to the last response. This work repeats on every view                                    |
+| Metric                  | Definition                                                                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JS gzip, load           | every JavaScript response plus inline `<script>` text received until the dashboard is drawn and the network is quiet, each recompressed with gzip level 9 so that server compression settings don't matter        |
+| JS gzip, after filter   | the same, also counting scripts the filter loads                                                                                                                                                                  |
+| JS raw                  | the same bytes, uncompressed                                                                                                                                                                                      |
+| WASM                    | WebAssembly bytes, uncompressed, counted apart from JS                                                                                                                                                            |
+| Encoded bodies, load    | response body bytes for every response until the dashboard is drawn, as served (the static server gzips text); headers are not counted. Inline JSON data, such as Hatchmark's, is part of the HTML, not JS        |
+| First chart             | navigation start to the first frame in which the line or the bar chart counts and is visible                                                                                                                      |
+| Whole dashboard         | navigation start to the first frame in which all seven visuals count, wherever they are laid out. The viewport is tall enough to hold the whole dashboard, so this is not what a phone reader sees above the fold |
+| Apply to settled        | the trusted commit event (the click on the toggle, the option or the Apply button) to the last frame in which any visual changed, once all seven show the filtered data                                           |
+| Longest event           | the longest Event Timing entry from the commit on                                                                                                                                                                 |
+| Build from raw data     | Hatchmark: `hatchmark build --no-cache` from the CSV. Evidence: `evidence sources` and `evidence build` from a clean output. Wall time under `nice -n 10`                                                         |
+| Server queries per view | Metabase and Superset: the dashboard's seven queries sent in parallel to the server's API, from the first request to the last response. This work repeats on every view                                           |
 
 "Apply to settled" times only the step that commits the filter, not the whole interaction: Evidence's
 dropdown is opened, and Metabase's and Superset's EMEA value is chosen, before the timer starts, while
@@ -118,8 +128,11 @@ Hatchmark's toggle is a single click. Charts drawn with ECharts (Evidence, Super
 chart) animate their updates, and the animation counts because the reader waits for it too.
 
 Response bodies are read and recompressed only after the run's timings are taken, so the measurement
-does not slow the page it measures. A run where any body could not be read keeps its timings but is
-left out of the byte columns.
+does not slow the page it measures. The responses counted for each phase are those received by its
+network cutoff: the point where the network has been quiet for 2 s, or 15 s after the phase ended if
+it never goes quiet. A run keeps its timings but is left out of the byte columns when, at either cutoff,
+a request was still pending, a script, fetch or XHR request had failed, or a response body could not
+be read.
 
 ## Runs and load control
 
@@ -138,9 +151,17 @@ One results file holds one set of conditions: the commit and whether `bench/` or
 uncommitted changes, the dataset's row count, SHA-256 and amount total, the CPU model, core count and
 memory, the load threshold, and for `measure` the device profile and browser version. A command whose
 conditions differ from the file's refuses to write to it; use `--out` with a new file for each set of
-conditions. Before building or measuring, each tool is checked against the current dataset: the static
-tools' copied CSV must match its SHA-256 and their output must be newer than it, and Postgres must hold
-the same row count and amount total.
+conditions.
+
+`setup` and `build-time` write a manifest for each tool under `<work>/manifests/`: the dataset's
+SHA-256, a hash of the tool's spec (Hatchmark's and Evidence's dashboard files; for Metabase and
+Superset the code that provisions their dashboards and its saved state), a hash of what builds or
+serves it (Hatchmark's built CLI in `packages/hatchmark/dist`, Evidence's lockfile, or the server's
+Docker image id) and a hash of the produced output (the static site). Before building or measuring,
+each tool's manifest is recomputed from the current checkout and output and must match the stored one,
+the static tools' copied CSV must match the dataset, and Postgres must hold the dataset's SHA-256 as the
+table comment along with its row count and amount total. The manifest is also stored with the tool's
+results, and a results file refuses runs from a different manifest.
 
 ## Running it
 

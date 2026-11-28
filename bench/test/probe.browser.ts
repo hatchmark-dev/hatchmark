@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { installProbe, type ProbeInput, type Visual } from "../src/probe.ts";
+import { type Expectation, installProbe, type ProbeInput, type Visual } from "../src/probe.ts";
 
 let browser: Browser;
 beforeAll(async () => {
@@ -11,10 +11,33 @@ afterAll(async () => {
   await browser.close();
 });
 
-const LINE = `<svg width="300" height="100"><path fill="none" stroke="#06c" stroke-width="2" d="M0,90${Array.from({ length: 11 }, (_, i) => `L${(i + 1) * 25},${80 - i * 6}`).join("")}"/></svg>`;
-const BARS = `<svg width="300" height="120">${Array.from({ length: 6 }, (_, i) => `<rect x="0" y="${i * 20}" width="${250 - i * 30}" height="12" fill="#06c"/>`).join("")}</svg>`;
-const ROWS = (first: string) =>
-  `<table><tbody><tr><td>${first}</td><td>10</td></tr>${"<tr><td>Other</td><td>5</td></tr>".repeat(5)}</tbody></table>`;
+const ALL_SERIES = [10, 14, 12, 18, 16, 20, 19, 24, 22, 26, 30, 28];
+const EMEA_SERIES = [30, 22, 26, 12, 18, 10, 16, 8, 14, 20, 6, 9];
+const ALL_BARS = [100, 80, 60, 40, 30, 10];
+const EMEA_BARS = [100, 95, 50, 45, 20, 15];
+
+const lineSvg = (values: number[]) => {
+  const max = Math.max(...values);
+  const d = values
+    .map((v, i) => `${i === 0 ? "M" : "L"}${10 + i * 25},${95 - (v / max) * 80}`)
+    .join("");
+  return `<svg width="300" height="100"><path d="M0,95L300,95" stroke="#ccc" fill="none"/><path fill="none" stroke="#06c" stroke-width="2" d="${d}"/></svg>`;
+};
+const barsSvg = (values: number[]) =>
+  `<svg width="300" height="130">${values
+    .map(
+      (v, i) =>
+        `<rect x="0" y="${i * 20}" width="${(v / (values[0] ?? 1)) * 250}" height="12" fill="#06c"/>`,
+    )
+    .join("")}</svg>`;
+const rows = (label: string, revenue: string, orders: string) =>
+  `<table><tbody><tr><th>${label}</th><td>${revenue}</td><td>${orders}</td></tr>${"<tr><td>Other</td><td>5</td><td>1</td></tr>".repeat(5)}</tbody></table>`;
+const canvasScript = (id: string, bars: number[] | null) => `<script>{
+  const g = document.getElementById("${id}").getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 300, 160);
+  g.fillStyle = "#ccc"; for (let i = 0; i < 6; i++) g.fillRect(10, 10 + i * 28, 280, 1);
+  ${bars === null ? "" : `g.fillStyle = "#06c"; ${JSON.stringify(bars)}.forEach((v, i) => g.fillRect(10, 14 + i * 24, (v / ${bars[0]}) * 260, 14));`}
+}</script>`;
 
 async function open(html: string, input: ProbeInput): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: 412, height: 900 } });
@@ -23,64 +46,81 @@ async function open(html: string, input: ProbeInput): Promise<Page> {
   return page;
 }
 
-const ready = (page: Page) =>
-  page.evaluate(() => window.__bench.result().visuals.map((v) => v.readyAt !== null));
-const input = (visuals: Visual[], load = {}, filtered = {}): ProbeInput => ({
-  visuals,
-  load,
-  filtered,
-});
+const timings = (page: Page) =>
+  page.evaluate(() =>
+    window.__bench.result().visuals.map((v) => [v.readyAt !== null, v.visibleAt !== null]),
+  );
+const input = (
+  visuals: Visual[],
+  load: Record<string, Expectation> = {},
+  filtered: Record<string, Expectation> = {},
+): ProbeInput => ({ visuals, load, filtered });
 
 describe("probe readiness", () => {
-  it("does not count an SVG with only <defs> paths or a canvas filled with one colour as a chart", async () => {
+  it("counts a chart as ready only when its data marks match the oracle, and as visible only in the viewport", async () => {
     const page = await open(
-      `<figure id="svg" style="position:absolute;left:500px"><svg width="100" height="100"><defs><path d="M0 0L20 20L30 30L40 40L50 50L60 60L70 70L80 80L90 90"/></defs></svg></figure>
-       <div id="canvas"><canvas width="300" height="150"></canvas></div>
-       <script>const c = document.querySelector("canvas"); c.getContext("2d").fillRect(0, 0, c.width, c.height);</script>`,
-      input([
-        { name: "svg", kind: "line", selector: "#svg svg" },
-        { name: "canvas", kind: "canvas", selector: "#canvas canvas" },
-      ]),
-    );
-    await page.waitForTimeout(300);
-    expect(await ready(page)).toEqual([false, false]);
-    await page.close();
-  });
-
-  it("counts drawn lines, bars, canvas ink, matching numbers and table rows", async () => {
-    const page = await open(
-      `<div id="line">${LINE}</div><div id="bars">${BARS}</div><canvas id="c" width="300" height="150"></canvas>
-       <p id="kpi">$24.7M</p><p id="wrong">$30.0M</p><div id="table">${ROWS("United States")}</div>
-       <script>
-         const g = document.getElementById("c").getContext("2d");
-         g.fillStyle = "#fff"; g.fillRect(0, 0, 300, 150);
-         g.fillStyle = "#06c"; for (let i = 0; i < 6; i++) g.fillRect(10, 10 + i * 22, 260 - i * 30, 14);
-       </script>`,
+      `<div id="line">${lineSvg(ALL_SERIES)}</div>
+       <div id="offscreen" style="position:absolute;left:600px;top:0">${lineSvg(ALL_SERIES)}</div>
+       <div id="wrongline">${lineSvg(EMEA_SERIES)}</div>
+       <div id="bars">${barsSvg(ALL_BARS)}</div>
+       <div id="wrongbars">${barsSvg(EMEA_BARS)}</div>
+       <canvas id="grid" width="300" height="160"></canvas>${canvasScript("grid", null)}
+       <canvas id="ink" width="300" height="160"></canvas>${canvasScript("ink", ALL_BARS)}
+       <p id="kpi">$24.7M</p><p id="wrongkpi">$30.0M</p>
+       <div id="table">${rows("United States", "$10.6M", "114,540")}</div>
+       <div id="staletable">${rows("United States", "$2.26M", "24,433")}</div>`,
       input(
         [
           { name: "line", kind: "line", selector: "#line svg" },
+          { name: "offscreen", kind: "line", selector: "#offscreen svg" },
+          { name: "wrongline", kind: "line", selector: "#wrongline svg" },
           { name: "bars", kind: "bars", selector: "#bars svg" },
-          { name: "canvas", kind: "canvas", selector: "#c" },
+          { name: "wrongbars", kind: "bars", selector: "#wrongbars svg" },
+          { name: "grid", kind: "bars", canvas: true, selector: "#grid" },
+          { name: "ink", kind: "bars", canvas: true, selector: "#ink" },
           { name: "kpi", kind: "number", selector: "#kpi" },
-          { name: "wrong", kind: "number", selector: "#wrong" },
+          { name: "wrongkpi", kind: "number", selector: "#wrongkpi" },
           { name: "table", kind: "table", selector: "#table table" },
+          { name: "staletable", kind: "table", selector: "#staletable table" },
         ],
         {
+          line: { series: [ALL_SERIES] },
+          offscreen: { series: [ALL_SERIES] },
+          wrongline: { series: [ALL_SERIES] },
+          bars: { bars: ALL_BARS },
+          wrongbars: { bars: ALL_BARS },
+          grid: { bars: ALL_BARS },
+          ink: { bars: ALL_BARS },
           kpi: { number: 24_719_033.37 },
-          wrong: { number: 24_719_033.37 },
-          table: { firstRow: "United States" },
+          wrongkpi: { number: 24_719_033.37 },
+          table: { firstRow: { label: "United States", numbers: [10_634_845.81, 114_540] } },
+          staletable: { firstRow: { label: "United States", numbers: [10_634_845.81, 114_540] } },
         },
       ),
     );
-    await page.waitForTimeout(300);
-    expect(await ready(page)).toEqual([true, true, true, true, false, true]);
+    await page.waitForTimeout(400);
+    expect(await timings(page)).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+      [true, true],
+      [false, false],
+      [false, false],
+      [true, true],
+      [true, true],
+      [false, false],
+      [true, true],
+      [false, false],
+    ]);
     await page.close();
   });
 
   it("forgets readiness when a visual disappears", async () => {
     const page = await open(
-      `<div id="line">${LINE}</div>`,
-      input([{ name: "line", kind: "line", selector: "#line svg" }]),
+      `<div id="line">${lineSvg(ALL_SERIES)}</div>`,
+      input([{ name: "line", kind: "line", selector: "#line svg" }], {
+        line: { series: [ALL_SERIES] },
+      }),
     );
     await page.waitForFunction(() => window.__bench.allReady());
     await page.evaluate(() => document.querySelector("#line svg")?.remove());
@@ -91,47 +131,57 @@ describe("probe readiness", () => {
 });
 
 describe("probe filter settlement", () => {
-  const visuals: Visual[] = [
-    { name: "kpi", kind: "number", selector: "#kpi" },
-    { name: "line", kind: "line", selector: "#line svg" },
-  ];
-  const html = `<button id="noop">Apply</button><button id="apply">Apply</button><p id="kpi">266,407</p><div id="line">${LINE}</div>
-    <script>
-      document.getElementById("apply").addEventListener("click", () => setTimeout(() => {
-        document.getElementById("kpi").textContent = "78,682";
-        document.querySelector("#line path").setAttribute("stroke-width", "3");
-      }, 50));
-    </script>`;
-  const expectations = input(visuals, { kpi: { number: 266_407 } }, { kpi: { number: 78_682 } });
-
-  it("never settles when nothing but inert attributes change and the click does nothing", async () => {
-    const page = await open(html, expectations);
-    await page.waitForFunction(() => window.__bench.allReady());
-    await page.evaluate(() => {
-      window.__bench.arm();
-      for (const p of document.querySelectorAll("p, path")) p.setAttribute("data-noise", "1");
-    });
-    await page.click("#noop");
-    await page.waitForTimeout(800);
-    const result = await page.evaluate(() => window.__bench.result().interaction);
-    expect(result.startedAt).not.toBeNull();
-    expect(result.settledAt).toBeNull();
-    expect(await page.evaluate(() => window.__bench.settled(500))).toBe(false);
-    await page.close();
-  });
-
-  it("settles after the filtered values are shown, never before the commit", async () => {
-    const page = await open(html, expectations);
+  it("settles only when every visual shows the filtered values, not when labels or attributes change", async () => {
+    const visuals: Visual[] = [
+      { name: "kpi", kind: "number", selector: "#kpi" },
+      { name: "line", kind: "line", selector: "#line svg" },
+      { name: "bars", kind: "bars", selector: "#bars svg" },
+      { name: "table", kind: "table", selector: "#table table" },
+    ];
+    const page = await open(
+      `<button id="partial">Apply</button><button id="full">Apply</button><p id="kpi">266,407</p>
+       <div id="line">${lineSvg(ALL_SERIES)}</div><div id="bars">${barsSvg(ALL_BARS)}</div>
+       <div id="table">${rows("United States", "$10.6M", "114,540")}</div>
+       <script>
+         document.getElementById("partial").addEventListener("click", () => {
+           document.getElementById("kpi").textContent = "78,682";
+           document.querySelector("#table th").textContent = "United Kingdom";
+           for (const svg of document.querySelectorAll("svg")) svg.setAttribute("data-region", "EMEA");
+         });
+         document.getElementById("full").addEventListener("click", () => setTimeout(() => {
+           document.getElementById("line").innerHTML = ${JSON.stringify(lineSvg(EMEA_SERIES))};
+           document.getElementById("bars").innerHTML = ${JSON.stringify(barsSvg(EMEA_BARS))};
+           document.getElementById("table").innerHTML = ${JSON.stringify(rows("United Kingdom", "$2.26M", "24,433"))};
+         }, 50));
+       </script>`,
+      input(
+        visuals,
+        {
+          kpi: { number: 266_407 },
+          line: { series: [ALL_SERIES] },
+          bars: { bars: ALL_BARS },
+          table: { firstRow: { label: "United States", numbers: [10_634_845.81, 114_540] } },
+        },
+        {
+          kpi: { number: 78_682 },
+          line: { series: [EMEA_SERIES] },
+          bars: { bars: EMEA_BARS },
+          table: { firstRow: { label: "United Kingdom", numbers: [2_256_714.35, 24_433] } },
+        },
+      ),
+    );
     await page.waitForFunction(() => window.__bench.allReady());
     await page.evaluate(() => window.__bench.arm());
-    await page.waitForTimeout(600);
+    await page.click("#partial");
+    await page.waitForTimeout(800);
     expect(await page.evaluate(() => window.__bench.settled(500))).toBe(false);
-    await page.click("#apply");
+    expect(await page.evaluate(() => window.__bench.result().interaction.settledAt)).toBeNull();
+
+    await page.click("#full");
     await page.waitForFunction(() => window.__bench.settled(300), undefined, { timeout: 5000 });
     const { startedAt, settledAt } = await page.evaluate(() => window.__bench.result().interaction);
     expect(startedAt).not.toBeNull();
-    expect(settledAt).not.toBeNull();
-    expect((settledAt ?? 0) - (startedAt ?? 0)).toBeGreaterThanOrEqual(40);
+    expect((settledAt ?? 0) - (startedAt ?? 0)).toBeGreaterThan(0);
     await page.close();
   });
 });

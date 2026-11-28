@@ -104,13 +104,20 @@ create table orders (
   amount numeric(12, 2) not null
 );
 copy orders from '/bench-data/orders.csv' with (format csv, header true);
+comment on table orders is '${ctx.dataset.sha256}';
 analyze orders;`);
 }
 
 function postgresMatches(ctx: BenchContext): boolean {
   if (psql("select to_regclass('public.orders') is not null") !== "t") return false;
-  const [rows = "", amount = ""] = psql("select count(*), sum(amount) from orders").split("|");
-  return Number(rows) === ctx.dataset.rows && Number(amount) === ctx.dataset.amountTotal;
+  const [rows = "", amount = "", sha256 = ""] = psql(
+    "select count(*), sum(amount), obj_description('public.orders'::regclass) from orders",
+  ).split("|");
+  return (
+    sha256 === ctx.dataset.sha256 &&
+    Number(rows) === ctx.dataset.rows &&
+    Number(amount) === ctx.dataset.amountTotal
+  );
 }
 
 export function verifyPostgres(ctx: BenchContext): void {

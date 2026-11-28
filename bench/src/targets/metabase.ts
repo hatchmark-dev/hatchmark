@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   containerRunning,
   POSTGRES,
@@ -11,7 +12,8 @@ import {
 } from "../docker.ts";
 import { KPI_SQL, PERIOD } from "../sql.ts";
 import type { BenchContext, Target } from "../target.ts";
-import { waitUntil } from "../util.ts";
+import { run, waitUntil } from "../util.ts";
+import { hashTree } from "../verify.ts";
 
 export const METABASE_IMAGE = "metabase/metabase:v0.65.7.4";
 const CONTAINER = "hatchmark-bench-metabase";
@@ -258,13 +260,11 @@ export const metabase: Target = {
     {
       name: "line_revenue_by_region",
       kind: "line",
-      chart: true,
       selector: '[data-testid="chart-container"] svg',
     },
     {
       name: "bar_revenue_by_channel",
       kind: "bars",
-      chart: true,
       selector: '[data-testid="row-chart-container"] svg',
     },
     {
@@ -301,13 +301,25 @@ export const metabase: Target = {
   async verify(ctx) {
     verifyPostgres(ctx);
   },
+  async artifact(ctx) {
+    return {
+      dataset: ctx.dataset.sha256,
+      spec: await hashTree([
+        fileURLToPath(import.meta.url),
+        join(ctx.root, "bench/src/sql.ts"),
+        statePath(ctx),
+      ]),
+      build: run("docker", ["image", "inspect", "--format", "{{.Id}}", METABASE_IMAGE]).trim(),
+      output: null,
+    };
+  },
   async start(ctx) {
     const resume = pauseOthers(CONTAINER);
     if (!containerRunning(CONTAINER))
       throw new Error("metabase is not running; run setup metabase first");
     const state: State = JSON.parse(readFileSync(statePath(ctx), "utf8"));
     return {
-      url: `${BASE}/dashboard/${state.dashboardId}`,
+      url: `${BASE}/dashboard/${state.dashboardId}?region=`,
       async authenticate(context) {
         await context.addCookies([
           { name: "metabase.SESSION", value: await login(), url: BASE },

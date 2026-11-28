@@ -32,14 +32,21 @@ describe("computeOracle", () => {
       orders: 2,
       aov: 15.15,
       refundRate: 0.5,
-      topCountry: "United States",
+      topCountry: { name: "United States", revenue: 20.2, orders: 1 },
+      channelRevenue: [20.2, 10.1],
+      monthlyRevenueByRegion: [
+        [0, 0, 0, 0, 20.2, 0, 0, 0, 0, 0, 0, 0],
+        [10.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      ],
     });
     expect(oracle.emea).toEqual({
       revenue: 10.1,
       orders: 1,
       aov: 10.1,
       refundRate: 0.5,
-      topCountry: "France",
+      topCountry: { name: "France", revenue: 10.1, orders: 1 },
+      channelRevenue: [10.1],
+      monthlyRevenueByRegion: [[10.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
     });
   });
 });

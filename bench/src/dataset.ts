@@ -45,12 +45,12 @@ const COUNTRIES = [
 ] as const;
 
 const CHANNELS = [
-  ["Organic search", 30],
-  ["Paid search", 22],
-  ["Direct", 14],
-  ["Social", 14],
-  ["Email", 12],
-  ["Affiliate", 6],
+  ["Organic search", { Americas: 30, EMEA: 24, APAC: 26 }],
+  ["Paid search", { Americas: 22, EMEA: 16, APAC: 30 }],
+  ["Direct", { Americas: 14, EMEA: 22, APAC: 10 }],
+  ["Social", { Americas: 14, EMEA: 8, APAC: 20 }],
+  ["Email", { Americas: 12, EMEA: 20, APAC: 8 }],
+  ["Affiliate", { Americas: 6, EMEA: 10, APAC: 6 }],
 ] as const;
 
 const CATEGORIES = [
@@ -93,7 +93,11 @@ export function generateOrders(rows: number, seed = 20261128): string {
   const random = mulberry32(seed);
   const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
   const country = weightedPicker(COUNTRIES, (c) => c[2]);
-  const channel = weightedPicker(CHANNELS, (c) => c[1]);
+  const channel = {
+    Americas: weightedPicker(CHANNELS, (c) => c[1].Americas),
+    EMEA: weightedPicker(CHANNELS, (c) => c[1].EMEA),
+    APAC: weightedPicker(CHANNELS, (c) => c[1].APAC),
+  };
   const category = weightedPicker(CATEGORIES, (c) => c[3]);
   const days: number[] = [];
   for (let t = DATASET_START; t <= DATASET_END; t += DAY) days.push(t);
@@ -130,7 +134,7 @@ export function generateOrders(rows: number, seed = 20261128): string {
           `C${pad(customer, 7)}`,
           countryName,
           region,
-          channel(random())[0],
+          channel[region](random())[0],
           categoryName,
           status,
           amount.toFixed(2),

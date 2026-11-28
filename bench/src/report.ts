@@ -2,7 +2,7 @@ import type { LoadSample } from "./machine.ts";
 import type { Bytes, RunResult } from "./measure.ts";
 import type { Profile } from "./profiles.ts";
 import { type Summary, summarize } from "./stats.ts";
-import type { Dataset } from "./target.ts";
+import type { Artifact, Dataset } from "./target.ts";
 
 export interface BuildSample {
   run: number;
@@ -25,6 +25,7 @@ export interface Conditions {
 
 export interface TargetResults {
   version: string;
+  artifact?: Artifact;
   wanted?: number;
   runs?: RunResult[];
   buildWanted?: number;
@@ -40,6 +41,12 @@ export interface Results {
 
 export const eligible = (runs: RunResult[]) =>
   runs.filter((r) => !r.warmup && !r.underLoad && !r.error);
+
+const complete = (bytes: Bytes | null) =>
+  bytes !== null &&
+  bytes.unreadBodies === 0 &&
+  bytes.pendingRequests === 0 &&
+  bytes.failedRequests === 0;
 
 const kb = (bytes: number | null | undefined) =>
   bytes === null || bytes === undefined
@@ -77,9 +84,7 @@ export function renderReport(results: Results): string {
     const all = (target.runs ?? []).filter((r) => !r.warmup);
     if (all.length === 0) continue;
     const runs = eligible(all);
-    const withBytes = runs.filter(
-      (r) => r.initialBytes?.unreadBodies === 0 && r.totalBytes?.unreadBodies === 0,
-    );
+    const withBytes = runs.filter((r) => complete(r.initialBytes) && complete(r.totalBytes));
     const bytes = (pick: (b: Bytes) => number, phase: "initialBytes" | "totalBytes") =>
       kb(summarize(withBytes.map((r) => (r[phase] ? pick(r[phase]) : null)))?.median);
     const loaded = all.filter((r) => r.underLoad && !r.error).length;
@@ -89,7 +94,7 @@ export function renderReport(results: Results): string {
     }
     if (withBytes.length < runs.length)
       notes.push(
-        `${name}: ${runs.length - withBytes.length} runs had unread bodies and are left out of byte columns.`,
+        `${name}: ${runs.length - withBytes.length} runs had incomplete bytes (a request pending at the network cutoff, a failed request or an unread body) and are left out of byte columns.`,
       );
     lines.push(
       `| ${name} | ${target.version} | ${runs.length} (${loaded}, ${failed}) | ${bytes((b) => b.jsGzip, "initialBytes")} | ${bytes((b) => b.jsGzip, "totalBytes")} | ${bytes((b) => b.jsDecoded, "totalBytes")} | ${bytes((b) => b.wasmDecoded, "totalBytes")} | ${bytes((b) => b.totalEncoded, "initialBytes")} | ${ms(summarize(runs.map((r) => r.firstChartMs)))} | ${ms(summarize(runs.map((r) => r.allVisualsMs)))} | ${ms(summarize(runs.map((r) => r.applyToSettledMs)))} | ${ms(summarize(runs.map((r) => r.interactionMaxEventMs)))} |`,

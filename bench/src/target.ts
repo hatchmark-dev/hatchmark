@@ -7,6 +7,13 @@ export interface Dataset {
   amountTotal: number;
 }
 
+export interface Artifact {
+  dataset: string;
+  spec: string;
+  build: string;
+  output: string | null;
+}
+
 export interface BenchContext {
   root: string;
   work: string;
@@ -28,6 +35,7 @@ export interface Target {
   visuals: Visual[];
   setup(ctx: BenchContext): Promise<void>;
   verify(ctx: BenchContext): Promise<void>;
+  artifact(ctx: BenchContext): Promise<Artifact>;
   build?(ctx: BenchContext): Promise<number>;
   start(ctx: BenchContext): Promise<Session>;
   prepareInteraction(page: Page): Promise<void>;
