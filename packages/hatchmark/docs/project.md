@@ -93,6 +93,7 @@ such as `orders` or `web_sessions`.
 | `parquet` | None; Parquet carries its own column types.                                                                 |
 | `json`    | `format`: `array` (one array of objects, the default) or `ndjson` (one object per line).                    |
 | `duckdb`  | `table`: the table or view to read from the DuckDB file; see [DuckDB files](#duckdb-files).                 |
+| `sqlite`  | `table`: the table or view to read from the SQLite file; see [SQLite files](#sqlite-files).                 |
 
 ```yaml
 sources:
@@ -182,6 +183,45 @@ The file is opened in its own DuckDB instance that can reach nothing but the fil
 no other files, no network, no stored DuckDB secrets and no extensions. A view that reads another
 file or a URL (`read_csv`, `read_parquet`, `s3://`) stops with `HM2015` naming the view; declare
 that file as its own source instead.
+
+### SQLite files
+
+A @sqlite@ source reads one table or view from a SQLite database file in the project through
+DuckDB's @sqlite@ extension (downloaded once from extensions.duckdb.org and checked against its
+signature; @HM2044@ when the download fails or the cached copy is damaged).
+
+```yaml
+sources:
+  orders:
+    type: sqlite
+    path: data/shop.db
+    table: orders
+```
+
+Every command copies the database with its `-wal`, `-shm` and `-journal` files into a private
+directory and reads the copy, so the project's files are never written. SQLite recovers the copy as
+it would the original: a `-wal` left by a writer in WAL mode is read with the database, and a hot
+`-journal` left by a writer that stopped mid-transaction is rolled back. The cache keys the source by
+the contents of all four files.
+
+SQLite itself evaluates the table or view, so a view's casts, integer division and `LIKE` give
+SQLite's results. SQLite stores a type per value; Hatchmark reads each column by the affinity SQLite
+gives its declared type and the values it holds:
+
+- Whole numbers, in any column, as 64-bit integers, exactly.
+- Floats, or floats mixed with whole numbers up to 2^53, as floating-point numbers. A whole number
+  beyond 2^53 beside floats in the same column stops the build with `HM2043`, since a float cannot
+  keep it exactly.
+- Columns whose declared type names `DATE` or `TIME` (such as `DATETIME`) through SQLite's
+  `strftime`: ISO 8601 text with a UTC offset is converted to UTC, and numbers are Julian day numbers.
+  The source's `timezone` applies to text without an offset.
+- Text as text, and blobs as blobs.
+
+A value SQLite would not compute with as the declared type, such as `'two'` in an `INTEGER` column,
+`'1,5'` in a `REAL` column, a blob in a numeric column, or text that is not a date in a `DATETIME`
+column, stops `check` and the build with `HM2043` naming the column and the value; fix the values or
+read the table through a view that casts the column. As for DuckDB files, the copy is opened in its
+own DuckDB instance that reaches only the database and its companion files.
 
 ## Database sources
 

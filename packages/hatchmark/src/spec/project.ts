@@ -395,7 +395,10 @@ export async function loadProject(
           continue;
         }
       }
-      if (host.columnTypes && typedSources(project).has(name)) {
+      if (
+        host.columnTypes &&
+        (typedSources(project).has(name) || source.type === "sqlite" || source.type === "duckdb")
+      ) {
         const types = await host.columnTypes(file, source).catch(() => undefined);
         if (types !== undefined) project.columnTypes.set(name, types);
       }

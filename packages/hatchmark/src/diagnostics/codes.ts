@@ -273,17 +273,17 @@ export const CODES = {
   HM2042: {
     title: "table not in database",
     explanation:
-      "The table of a postgres, mysql or duckdb source is not in the database, or the user cannot see it. A table without a schema is looked up in the default schema (public in PostgreSQL, the connection's database in MySQL, main in a DuckDB file); write schema.table for another one. Names are matched exactly as written, so a PostgreSQL table created with capital letters needs them here too. Columns of a table that does exist are checked as for files (HM2018).",
+      "The table of a postgres, mysql, duckdb or sqlite source is not in the database, or the user cannot see it. A table without a schema is looked up in the default schema (public in PostgreSQL, the connection's database in MySQL, main in a DuckDB or SQLite file); write schema.table for another one. Names are matched exactly as written, so a PostgreSQL table created with capital letters needs them here too. Columns of a table that does exist are checked as for files (HM2018).",
   },
   HM2043: {
     title: "column type Hatchmark cannot read",
     explanation:
-      "A metric uses a column of a database source whose type does not fit how the metric uses it: a summed or averaged column that is not a number, a time column that is not a date or timestamp, or a column of a type Hatchmark does not compare or group (INTERVAL, BLOB, arrays, structs and maps). UUID, JSON, TIME and enum columns are read as text. A PostgreSQL numeric with a negative scale, such as numeric(5,-2), fails for the whole source because DuckDB's postgres extension misreads it. Cast the column in the source's query, such as query: SELECT id, amount::numeric(18,2) AS amount FROM orders, or point the metric at another column.",
+      "A metric uses a column of a database source whose type does not fit how the metric uses it: a summed or averaged column that is not a number, a time column that is not a date or timestamp, or a column of a type Hatchmark does not compare or group (INTERVAL, BLOB, arrays, structs and maps). UUID, JSON, TIME and enum columns are read as text. A PostgreSQL numeric with a negative scale, such as numeric(5,-2), fails for the whole source because DuckDB's postgres extension misreads it. Cast the column in the source's query, such as query: SELECT id, amount::numeric(18,2) AS amount FROM orders, or point the metric at another column. A SQLite column that holds a value of another type than it declares, such as text in an INTEGER column, fails when the table is read; fix the values or read it through a view that casts the column.",
   },
   HM2044: {
     title: "database extension cannot be loaded",
     explanation:
-      "Hatchmark reads postgres and mysql sources with DuckDB's postgres and mysql extensions, which DuckDB downloads from extensions.duckdb.org the first time and keeps in ~/.duckdb/extensions. The download or the load failed, usually because the machine is offline or a proxy blocks the host. Let the machine reach extensions.duckdb.org once, or copy the extension files for this DuckDB version and platform into ~/.duckdb/extensions.",
+      "Hatchmark reads postgres, mysql and sqlite sources with DuckDB's postgres, mysql and sqlite extensions, which DuckDB downloads from extensions.duckdb.org the first time and keeps in ~/.duckdb/extensions. The download or the load failed, usually because the machine is offline or a proxy blocks the host. Let the machine reach extensions.duckdb.org once, or copy the extension files for this DuckDB version and platform into ~/.duckdb/extensions.",
   },
   HM2045: {
     title: "MySQL date-time in a query is ambiguous",

@@ -632,6 +632,130 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "sqlite"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "table": {
+              "type": "string",
+              "pattern": "^[^.\"'`\\\\\\s]+(\\.[^.\"'`\\\\\\s]+)?$",
+              "description": "The table or view to read from the SQLite file."
+            },
+            "tests": {
+              "description": "Row-count checks that hatchmark test runs against the data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SourceTest"
+              }
+            },
+            "snapshot": {
+              "description": "The source is a full snapshot per value of this date column; metrics on it must not sum over time.",
+              "type": "string",
+              "minLength": 1
+            },
+            "freshness": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Use the latest value of this column instead."
+                    }
+                  },
+                  "required": [
+                    "column"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "lag": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "days": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 366
+                            }
+                          },
+                          "required": [
+                            "days"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "hours": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 8784
+                            }
+                          },
+                          "required": [
+                            "hours"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "lag"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "through": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "as_of"
+                        },
+                        {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        }
+                      ],
+                      "description": "\"as_of\": complete whenever the build runs; a date: complete through it."
+                    }
+                  },
+                  "required": [
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "How complete the source is. Default: through its latest timestamp, or through the whole latest date of a date column."
+            },
+            "timezone": {
+              "description": "Time zone of timestamps without an offset. Default UTC.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "path",
+            "table"
+          ],
+          "additionalProperties": false,
+          "description": "A table or view in a SQLite database file in the project."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "postgres"
             },
             "env": {
