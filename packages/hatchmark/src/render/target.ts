@@ -254,6 +254,33 @@ export function describeTargets(
   return parts.length > 0 ? `${parts.join("; ")}.` : `${targets.label}: no target in this period.`;
 }
 
+/** A KPI meter's geometry as fractions of the bar's width; see {@link kpiMeter}. */
+export interface KpiMeter {
+  fill: number;
+  tick: number;
+  surplus: number;
+}
+
+/**
+ * The KPI meter's geometry. The bar's full width is max(actual, against), where against is the
+ * pace when the KPI has one and the target otherwise: the fill runs to actual, the tick marks
+ * against, and the surplus is the part of the fill past the tick. Behind, the fill stops short of
+ * the tick at the end; ahead, the fill spans the bar and the tick sits at against / actual.
+ * Undefined, and no bar drawn, without both numbers, when either is negative, or when both are
+ * zero; a zero target with a positive actual is all surplus.
+ */
+export function kpiMeter(actual: Value, against: Value | undefined): KpiMeter | undefined {
+  if (!isNumber(actual) || against === undefined || !isNumber(against)) return undefined;
+  if (actual < 0 || against < 0) return undefined;
+  const scale = Math.max(actual, against);
+  if (scale === 0) return undefined;
+  return {
+    fill: actual / scale,
+    tick: against / scale,
+    surplus: Math.max(0, actual - against) / scale,
+  };
+}
+
 /**
  * A KPI judged by the metric's better direction: its value against the pace, or the target without
  * one, compared directly so negative targets judge right. Equal is "even" (on track); undefined

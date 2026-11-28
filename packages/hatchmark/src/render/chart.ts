@@ -19,6 +19,11 @@ export interface RenderContext {
   paint: Paint;
   /** Boundaries for map blocks, by geography; a page passes only those its maps draw. */
   geographies?: Geographies;
+  /**
+   * How a KPI states its target: as a share ("112% of $5.5M target", the default) or as a signed
+   * difference ("+$620K vs target"). Set by the component gallery to compare the two.
+   */
+  kpiTargetLabel?: "share" | "difference";
 }
 
 export type Geographies = Partial<Record<GeographyId, Geography>>;

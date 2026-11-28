@@ -16,7 +16,12 @@ export function galleryEntries(): GalleryEntry[] {
       ? v.variant.slice(v.component.length + 1)
       : v.variant,
     title: v.title,
-    html: renderFragment(v.data, undefined, usedGeographies(v.data.blocks)),
+    html: renderFragment(
+      v.data,
+      undefined,
+      usedGeographies(v.data.blocks),
+      v.kpiTargetLabel && { kpiTargetLabel: v.kpiTargetLabel },
+    ),
   }));
 }
 

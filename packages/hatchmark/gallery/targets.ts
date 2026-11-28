@@ -292,6 +292,43 @@ const KPI_EDGES: KpiData[] = [
   },
 ];
 
+const KPI_LABELS: KpiData[] = [
+  {
+    ...kpi("ahead", "revenue", 6_160_000, 5_720_400, { title: "Revenue, Q3" }),
+    target: goal(5_500_000, 6_160_000 / 5_500_000, { label: "Q3 plan" }),
+  },
+  {
+    ...kpi("behind", "orders", 12_402, 12_960, { title: "Orders, month to date" }),
+    target: goal(22_000, 12_402 / 13_490, { label: "Orders plan", pace: 13_490 }),
+  },
+  {
+    ...kpi("equal", "avg_order_value", 90, 86.4, { title: "Average order value" }),
+    target: goal(90, 1, { label: "AOV goal" }),
+  },
+  {
+    ...kpi("under_ceiling", "refund_rate", 0.031, 0.0386, { title: "Refund rate, Europe" }),
+    target: goal(0.035, 0.031 / 0.035, { label: "Refund ceiling" }),
+  },
+  {
+    ...kpi("over_ceiling", "refund_rate", 0.0412, 0.0386, { title: "Refund rate, Americas" }),
+    target: goal(0.035, 0.0412 / 0.035, { label: "Refund ceiling" }),
+  },
+  {
+    ...kpi("zero_target", "orders", 38, 41, { title: "Orders from a channel being retired" }),
+    target: goal(0, null, { label: "Orders plan" }),
+  },
+  {
+    ...kpi("negative", "revenue", -12_400, -8_100, { title: "Revenue net of chargebacks" }),
+    target: goal(-5_000, null, { label: "Loss ceiling" }),
+  },
+];
+
+const labelled = (
+  kpiTargetLabel: NonNullable<GalleryVariant["kpiTargetLabel"]>,
+  variant: string,
+  title: string,
+): GalleryVariant => ({ ...one("kpi", variant, title, ...KPI_LABELS), kpiTargetLabel });
+
 export const TARGETS: GalleryVariant[] = [
   one("line", "target-line", "Line with a target", TARGET_LINE),
   one("line", "target-area", "Area with a target", TARGET_AREA),
@@ -302,6 +339,16 @@ export const TARGETS: GalleryVariant[] = [
   one("line", "target-hidden", "A target hidden at this grain", TARGET_HIDDEN_GRAIN),
   one("kpi", "target-kpi-states", "KPI: on track, behind, over, an average", ...KPI_STATES),
   one("kpi", "target-kpi-edges", "KPI: lower is better, hidden, none, zero, long", ...KPI_EDGES),
+  labelled(
+    "share",
+    "target-kpi-share",
+    "KPI target as a share: ahead, behind, equal, lower is better, zero, negative",
+  ),
+  labelled(
+    "difference",
+    "target-kpi-difference",
+    "KPI target as a difference: ahead, behind, equal, lower is better, zero, negative",
+  ),
   one("bar", "target-bar-categories", "Bar: a target per category", TARGET_COUNTRIES),
   one("bar", "target-bar-window", "Bar: a window target", TARGET_WINDOW),
   one("bar", "target-bar-pace", "Bar: monthly target with pace", TARGET_BARS_PACE),

@@ -9,7 +9,7 @@ import {
 } from "./format.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
-import { hiddenParts, kpiJudgement, percentText } from "./target.js";
+import { hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
 
 export function renderKpi(block: KpiData, ctx: RenderContext): string {
   const locale = ctx.data.locale;
@@ -149,8 +149,6 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
   ].join("");
 }
 
-const JUDGED = { ahead: "Ahead", even: "On track", behind: "Behind" } as const;
-
 function kpiTarget(block: KpiData, ctx: RenderContext): string {
   const target = block.target;
   if (target === undefined) return "";
@@ -163,13 +161,13 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
     state: string,
     lead: string,
     goal: string,
-    extra: { side?: string; fill?: string; spoken?: string } = {},
+    extra: { fill?: string; spoken?: string } = {},
   ) => {
     const hide = extra.spoken === undefined ? "" : ' aria-hidden="true"';
     return [
       `<div class="hm-kt" data-hm-t="${state}">`,
       extra.spoken === undefined ? "" : `<div class="hm-sr">${esc(extra.spoken)}</div>`,
-      `<div class="hm-kt-row"${hide}><span class="hm-kt-lead">${lead}</span>${extra.side ?? ""}</div>`,
+      `<div class="hm-kt-row"${hide}><span class="hm-kt-lead">${lead}</span></div>`,
       `<div class="hm-kt-bar" aria-hidden="true">${extra.fill ?? ""}</div>`,
       `<div class="hm-kt-note"${hide}${goal ? `${lang} title="${esc(goal)}"` : ""}>${esc(goal)}</div>`,
       "</div>",
@@ -186,30 +184,53 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
   const judged = kpiJudgement(block.value, target, metric.better);
   if (judged === undefined)
     return shell("none", muted("No value to compare with the target"), goal);
-  const word = judged === "neutral" ? "" : JUDGED[judged];
-  const side = word
-    ? `<span class="hm-kt-word hm-${judged === "behind" ? "bad" : "good"}">${esc(word)}</span>`
-    : "";
-  const told = word ? `, ${word.toLowerCase()}` : "";
+  const actual = block.value as number;
   const against = pace ?? target.value;
+  const named = isNumber(pace ?? null) ? "pace" : "target";
+  const tone = judged === "behind" ? " hm-bad" : judged === "neutral" ? "" : " hm-good";
   const share = target.attainment;
+  const gap = actual - against;
+  const meter = kpiMeter(actual, against);
+  const fill =
+    meter === undefined
+      ? ""
+      : [
+          `<span class="hm-kt-fill" style="width:${r(meter.fill * 100)}%"></span>`,
+          meter.surplus > 0
+            ? `<span class="hm-kt-plus" style="left:${r(meter.tick * 100)}%;width:${r(meter.surplus * 100)}%"></span>`
+            : "",
+          `<span class="hm-kt-tick" style="left:${r(meter.tick * 100)}%"></span>`,
+        ].join("");
+  const amount = share === null ? value(Math.abs(gap)) : percentText(Math.abs(share - 1), locale);
+  const phrase = `its ${value(against)} ${isNumber(pace ?? null) ? "pace" : target.label}`;
+  const relation =
+    gap === 0
+      ? `level with ${phrase}`
+      : metric.better === "up"
+        ? `${amount} ${gap > 0 ? "ahead of" : "behind"} ${phrase}`
+        : `${amount} ${gap > 0 ? "above" : "below"} ${phrase}${metric.better === "down" ? ", lower is better" : ""}`;
+  const spoken = `${metric.label} is ${relation}${isNumber(pace ?? null) ? `; ${target.label} ${value(target.value)}` : ""}`;
+  const of = (text: string) => ` <span class="hm-kt-muted hm-kt-of">${esc(text)}</span>`;
+  if (ctx.kpiTargetLabel === "difference") {
+    const arrow = gap > 0 ? "\u25B2" : gap < 0 ? "\u25BC" : "";
+    const signed = `${gap > 0 ? "+" : gap < 0 ? "\u2212" : ""}${formatValue(Math.abs(gap), metric, locale, "compact")}`;
+    return shell(
+      judged,
+      `<span class="hm-kt-att${tone}"${lang}>${arrow ? `<span aria-hidden="true">${arrow}</span>\u2009` : ""}${esc(signed)}</span>${of(`vs ${named}`)}`,
+      goal,
+      { fill, spoken },
+    );
+  }
   if (share === null) {
     return shell(judged, muted(against <= 0 ? "Target is zero or below" : "No attainment"), goal, {
-      side,
-      spoken: `${metric.label} ${value(block.value as number)}${told}; ${goal}`,
+      fill,
+      spoken,
     });
   }
-  const percent = percentText(share, locale);
-  const of = isNumber(pace ?? null) ? "of pace" : "of target";
-  const width = Math.max(0, Math.min(1, share)) * 100;
   return shell(
     judged,
-    `<span class="hm-kt-att"${lang}>${esc(percent)}</span> <span class="hm-kt-muted hm-kt-of">${esc(of)}</span>`,
+    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(share, locale))}</span>${of(`of ${value(against)} ${named}`)}`,
     goal,
-    {
-      side,
-      fill: `<span class="hm-kt-fill" style="width:${r(width)}%"></span>${share > 1 ? '<span class="hm-kt-over"></span>' : ""}`,
-      spoken: `${metric.label} is at ${percent} ${of}${told}; ${goal}`,
-    },
+    { fill, spoken },
   );
 }

@@ -132,7 +132,7 @@ describe("targets follow every runtime update", () => {
     const { page, errors } = await open();
     const s = await state(page);
     expect(s.kpi).toMatch(/^(ahead|behind)$/);
-    expect(s.kpiText).toMatch(/\d+% of (target|pace)/);
+    expect(s.kpiText).toMatch(/\d+% of \S+ (target|pace)/);
     expect(s.path).toMatch(/^M/);
     expect(s.key).toContain("FY plan");
     const svg = card(page, "trend")
@@ -218,7 +218,10 @@ async function galleryPage(
   const file = path.join(gallery, `${variant.variant}.html`);
   await writeFile(
     file,
-    renderDashboardPage(variant.data, { assets: { runtime: "hatchmark.js", fonts: {} } }),
+    renderDashboardPage(variant.data, {
+      assets: { runtime: "hatchmark.js", fonts: {} },
+      ...(variant.kpiTargetLabel ? { kpiTargetLabel: variant.kpiTargetLabel } : {}),
+    }),
   );
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   await page.goto(`file://${file}`);
@@ -249,7 +252,12 @@ describe("target gallery variants", () => {
   });
 
   it("lines up every KPI card in a row, whatever its target state", async () => {
-    for (const name of ["target-kpi-states", "target-kpi-edges"]) {
+    for (const name of [
+      "target-kpi-states",
+      "target-kpi-edges",
+      "target-kpi-share",
+      "target-kpi-difference",
+    ]) {
       const variant = TARGET_VARIANTS.find((v) => v.variant === name);
       if (!variant) throw new Error(`no ${name}`);
       const page = await galleryPage(variant, 1440, "light");

@@ -120,10 +120,16 @@ export interface PageOptions {
   segments?: SegmentData;
   /** Boundaries for the page's map blocks. */
   geographies?: Geographies;
+  kpiTargetLabel?: RenderContext["kpiTargetLabel"];
 }
 
-function context(data: DashboardData, theme: Theme, geographies?: Geographies): RenderContext {
-  return { data, theme, paint: cssPaint, ...(geographies ? { geographies } : {}) };
+function context(
+  data: DashboardData,
+  theme: Theme,
+  geographies?: Geographies,
+  options?: Pick<RenderContext, "kpiTargetLabel">,
+): RenderContext {
+  return { data, theme, paint: cssPaint, ...(geographies ? { geographies } : {}), ...options };
 }
 
 const humanize = (column: string) => column.replaceAll("_", " ");
@@ -498,11 +504,12 @@ export function usesTargets(data: DashboardData): boolean {
 function targetStyles(theme: Theme): string {
   const meter = theme.target.meterHeight;
   const line = theme.target.line;
+  const tick = theme.target.tick;
   return [
     `.hm-kt{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px;line-height:16px;container:hm-kt/inline-size}@container hm-kt (max-width:180px){.hm-kt-of{display:none}}.hm-kt-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:16px;min-width:0}.hm-kt-lead{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
-    `.hm-kt-att{font-weight:500;color:var(--hm-text)}.hm-kt-muted{color:var(--hm-text-muted)}.hm-kt-word{font-weight:500;white-space:nowrap}`,
-    `.hm-kt-bar{position:relative;height:${meter}px;margin-right:${2 * meter}px;border-radius:${meter / 2}px;background:var(--hm-grid)}.hm-kt-fill,.hm-kt-over{position:absolute;top:0;bottom:0;border-radius:${meter / 2}px;background:var(--hm-c1)}.hm-kt-fill{left:0}.hm-kt-over{right:-${2 * meter}px;width:${meter}px}`,
-    `.hm-kt:is([data-hm-t=ahead],[data-hm-t=even]) :is(.hm-kt-fill,.hm-kt-over){background:var(--hm-good)}.hm-kt[data-hm-t=behind] :is(.hm-kt-fill,.hm-kt-over){background:var(--hm-bad)}`,
+    `.hm-kt-att{font-weight:500;color:var(--hm-text);white-space:nowrap}.hm-kt-att.hm-good{color:var(--hm-good)}.hm-kt-att.hm-bad{color:var(--hm-bad)}.hm-kt-muted{color:var(--hm-text-muted)}`,
+    `.hm-kt-bar{--hm-kt:var(--hm-c1);position:relative;height:${meter}px;border-radius:${meter / 2}px;background:var(--hm-grid)}.hm-kt-bar:empty{background:none}.hm-kt-fill,.hm-kt-plus,.hm-kt-tick{position:absolute;top:0;bottom:0}.hm-kt-fill{left:0;border-radius:${meter / 2}px;background:var(--hm-kt)}.hm-kt-plus{border-radius:0 ${meter / 2}px ${meter / 2}px 0;background:color-mix(in srgb,var(--hm-kt) 45%,var(--hm-card))}.hm-kt-tick{top:-${tick.overhang}px;bottom:-${tick.overhang}px;width:${tick.width}px;margin-left:-${tick.width / 2}px;background:var(${cssVar(tick.color)});box-shadow:${tick.haloWidth}px 0 var(${cssVar(tick.halo)}),-${tick.haloWidth}px 0 var(${cssVar(tick.halo)})}`,
+    `.hm-kt:is([data-hm-t=ahead],[data-hm-t=even]) .hm-kt-bar{--hm-kt:var(--hm-good)}.hm-kt[data-hm-t=behind] .hm-kt-bar{--hm-kt:var(--hm-bad)}`,
     `.hm-kt-note{min-height:16px;color:var(--hm-text-subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
     `.hm-tip i.hm-tip-tg{width:10px;height:0;border-radius:0;background:none;border-top:${line.width}px dashed var(${cssVar(line.color)})}.hm-tip-tr .hm-tip-n{padding-left:16px}.hm-tip-tt{padding-top:6px;border-top:1px solid var(--hm-border)}`,
   ].join("");
@@ -675,8 +682,9 @@ export function renderFragment(
   data: DashboardData,
   theme: Theme = DEFAULT_THEME,
   geographies?: Geographies,
+  options?: Pick<RenderContext, "kpiTargetLabel">,
 ): string {
-  return `<div class="hm-root"><div class="hm-page"><div class="hm-grid">${renderBlocks(data.blocks, context(data, theme, geographies))}</div></div></div>`;
+  return `<div class="hm-root"><div class="hm-page"><div class="hm-grid">${renderBlocks(data.blocks, context(data, theme, geographies, options))}</div></div></div>`;
 }
 
 export function renderDashboardPage(data: DashboardData, options: PageOptions): string {
@@ -706,7 +714,12 @@ const RANGES_SLOT = "<!--hm-ranges-->";
 
 function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
-  const ctx = context(data, theme, options.geographies);
+  const ctx = context(
+    data,
+    theme,
+    options.geographies,
+    options.kpiTargetLabel && { kpiTargetLabel: options.kpiTargetLabel },
+  );
   const locale = data.locale;
   const asOf = `<p class="hm-asof">Data through ${esc(formatDate(data.asOf, locale))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(

@@ -49,6 +49,7 @@ describe("golden renders", () => {
         theme: DEFAULT_THEME,
         paint: cssPaint,
         geographies: usedGeographies(entry.data.blocks),
+        ...(entry.kpiTargetLabel ? { kpiTargetLabel: entry.kpiTargetLabel } : {}),
       };
       const charts = (blocks: DashboardData["blocks"], name: (b: Chart) => string) => {
         for (const chart of blocks as Chart[]) {
