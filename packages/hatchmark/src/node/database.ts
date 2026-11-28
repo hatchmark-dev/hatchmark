@@ -240,7 +240,7 @@ export function singleStatement(
       i = newline === -1 ? query.length : newline + 1;
       continue;
     }
-    if (mysql && c === "/" && next === "*" && (query[i + 2] === "!" || query[i + 2] === "+")) {
+    if (mysql && c === "/" && next === "*" && /^(!|\+|M!)/.test(query.slice(i + 2, i + 4))) {
       return null;
     }
     if (c === "/" && next === "*") {
@@ -284,7 +284,7 @@ const oneStatement = (name: string, source: DatabaseSource, query: string): stri
   if (statement === null) {
     throw new DatabaseError(
       "HM2015",
-      `the query of database source "${name}" holds a MySQL executable comment or optimizer hint (/*! or /*+), which Hatchmark does not read`,
+      `the query of database source "${name}" holds a MySQL or MariaDB executable comment or optimizer hint (/*!, /*M! or /*+), which Hatchmark does not read`,
       "write the condition or hint as plain SQL, or remove it",
     );
   }

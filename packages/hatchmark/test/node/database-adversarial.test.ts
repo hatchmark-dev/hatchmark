@@ -1056,7 +1056,11 @@ describe.skipIf(MY === undefined)("mysql text comparisons the copy cannot reprod
       await remote("mysql", url, "INSERT INTO " + t + " VALUES " + rows);
     }
     await remote("mysql", url, "DROP TABLE IF EXISTS adv_keys");
-    await remote("mysql", url, "CREATE TABLE adv_keys (region varchar(10))");
+    await remote(
+      "mysql",
+      url,
+      "CREATE TABLE adv_keys (region varchar(10) COLLATE utf8mb4_0900_ai_ci)",
+    );
     await remote("mysql", url, "INSERT INTO adv_keys VALUES ('west')");
   });
   afterAll(async () => {
@@ -1279,6 +1283,7 @@ describe.skipIf(MY === undefined)("mysql executable comments and in_table keys",
   for (const query of [
     "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*!80000 WHERE 1 = 0 */;",
     "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 7 AS amount, CAST('2025-01-10' AS DATE) AS at",
+    "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*M!100100 WHERE 1 = 0 */",
   ]) {
     it("refuses an executable comment in check and build: " + JSON.stringify(query), async () => {
       const root = await project(
