@@ -7,6 +7,7 @@ on:
       - packages/hatchmark/docs/**
       - docs/docs.json
       - scripts/docs-site.ts
+      - scripts/mint/**
       - assets/brand/**
   workflow_dispatch:
 
@@ -14,27 +15,62 @@ permissions: {}
 
 concurrency:
   group: docs-site
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
-  publish:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "24"
           package-manager-cache: false
       - run: node scripts/docs-site.ts
-      - name: Push dist/docs-site to the docs-site branch
+      - run: npm ci --prefix scripts/mint --ignore-scripts --no-audit --no-fund
+      - run: ../../scripts/mint/node_modules/.bin/mint validate
         working-directory: dist/docs-site
+      - run: ../../scripts/mint/node_modules/.bin/mint broken-links --check-anchors
+        working-directory: dist/docs-site
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: docs-site
+          path: dist/docs-site
+          include-hidden-files: true
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: docs-site
+          path: site
+      - name: Push the validated site to the docs-site branch
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved on from $GITHUB_SHA to $head; the run for the newer commit publishes."
+            exit 0
+          fi
           git init -q -b docs-site
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -q -m "docs: build the site from ${GITHUB_SHA}"
-          git -c "http.https://github.com/.extraheader=$(git -C "$GITHUB_WORKSPACE" config --get http.https://github.com/.extraheader)" \
+          git commit -q -m "docs: build the site from $GITHUB_SHA"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push --force "https://github.com/${GITHUB_REPOSITORY}.git" docs-site
