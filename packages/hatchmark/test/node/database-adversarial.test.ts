@@ -1284,6 +1284,8 @@ describe.skipIf(MY === undefined)("mysql executable comments and in_table keys",
     "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*!80000 WHERE 1 = 0 */;",
     "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 7 AS amount, CAST('2025-01-10' AS DATE) AS at",
     "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*M!100100 WHERE 1 = 0 */",
+    "SELECT 'a\\' AS marker, 7 /*! + 100 */ AS amount, CAST('2025-01-10' AS DATE) AS at",
+    "SELECT 'a\\' AS marker, 7 /*M!100100 + 100 */ AS amount, CAST('2025-01-10' AS DATE) AS at",
   ]) {
     it("refuses an executable comment in check and build: " + JSON.stringify(query), async () => {
       const root = await project(

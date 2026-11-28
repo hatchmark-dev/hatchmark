@@ -205,13 +205,26 @@ function clearAmbientVariables(): void {
 /**
  * The one statement of a source's query without a final ';' and the comments around it, read with
  * the engine's lexical rules, so it can be wrapped as a subquery; undefined when the query holds
- * more than one statement, null when it holds a MySQL executable comment or optimizer hint.
+ * more than one statement, null when it holds a MySQL executable comment or optimizer hint. A MySQL
+ * query is read both with and without backslash escapes, since the server's NO_BACKSLASH_ESCAPES
+ * mode decides where a string ends, and it must read the same either way.
  */
 export function singleStatement(
   type: DatabaseSource["type"],
   query: string,
 ): string | undefined | null {
-  const mysql = type === "mysql";
+  if (type !== "mysql") return lexStatement(false, true, query);
+  const escaped = lexStatement(true, true, query);
+  const plain = lexStatement(true, false, query);
+  if (escaped === null || plain === null) return null;
+  return escaped === plain ? escaped : undefined;
+}
+
+function lexStatement(
+  mysql: boolean,
+  backslashEscapes: boolean,
+  query: string,
+): string | undefined | null {
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -266,8 +279,12 @@ export function singleStatement(
       continue;
     }
     if (c === "'")
-      quoted("'", mysql || (/[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")));
-    else if (c === '"') quoted('"', mysql);
+      quoted(
+        "'",
+        (mysql && backslashEscapes) ||
+          (!mysql && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
+      );
+    else if (c === '"') quoted('"', mysql && backslashEscapes);
     else if (mysql && c === "`") quoted("`", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
       const close = query.indexOf(tag[0], i + tag[0].length);
