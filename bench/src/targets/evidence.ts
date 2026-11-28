@@ -12,6 +12,8 @@ export const EVIDENCE_TEMPLATE_COMMIT = "ec9e0f5";
 const KPI = "#evidence-main-article > div.inline-block .text-xl";
 const CHART = "#evidence-main-article .chart-container canvas";
 const dir = (ctx: BenchContext) => join(ctx.work, "evidence");
+const SPEC = ["evidence.config.yaml", "pages", "sources/orders/connection.yaml"];
+const specOf = (base: string) => hashTree(SPEC.map((path) => join(base, path)));
 const env = { SEND_ANONYMOUS_USAGE_STATS: "no", NODE_ENV: "production" };
 
 export const evidence: Target = {
@@ -53,12 +55,17 @@ export const evidence: Target = {
     await this.build?.(ctx);
   },
   async verify(ctx) {
-    await verifyStaticBuild(ctx, join(dir(ctx), "sources/orders/orders.csv"));
+    await verifyStaticBuild(
+      ctx,
+      join(dir(ctx), "sources/orders/orders.csv"),
+      await specOf(dir(ctx)),
+      await specOf(join(ctx.root, "bench/dashboards/evidence")),
+    );
   },
   async artifact(ctx) {
     return {
       dataset: await sha256File(join(dir(ctx), "sources/orders/orders.csv")),
-      spec: await hashTree([join(ctx.root, "bench/dashboards/evidence")]),
+      spec: await specOf(dir(ctx)),
       build: await hashTree([join(dir(ctx), "package-lock.json")]),
       output: await hashTree([join(dir(ctx), "build")]),
     };

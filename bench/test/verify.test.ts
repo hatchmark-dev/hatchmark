@@ -16,8 +16,9 @@ const write = (path: string, content: string) => {
 };
 
 describe("build manifests", () => {
-  it("refuse a Hatchmark export once its spec, built CLI or HTML no longer match", async () => {
+  it("refuse a Hatchmark export once its checkout or staged spec, built CLI or HTML no longer match", async () => {
     write("bench/dashboards/hatchmark/hatchmark.yaml", "spec: 1\n");
+    write("work/hatchmark/hatchmark.yaml", "spec: 1\n");
     write("packages/hatchmark/dist/cli/bin.js", "export {};\n");
     write("work/hatchmark/data/orders.csv", "order_id\n1\n");
     write("work/hatchmark/dist/bench/index.html", "<p>old</p>\n");
@@ -32,19 +33,25 @@ describe("build manifests", () => {
       },
       log: () => {},
     };
+    const certify = async () => {
+      await hatchmark.verify(ctx);
+      checkArtifact(ctx, "hatchmark", await hatchmark.artifact(ctx));
+    };
     saveArtifact(ctx, "hatchmark", await hatchmark.artifact(ctx));
-    await hatchmark.verify(ctx);
-    checkArtifact(ctx, "hatchmark", await hatchmark.artifact(ctx));
+    await certify();
 
     for (const [path, changed] of [
       ["bench/dashboards/hatchmark/hatchmark.yaml", "spec: 2\n"],
+      ["work/hatchmark/hatchmark.yaml", "spec: 3\n"],
       ["packages/hatchmark/dist/cli/bin.js", "export const v = 2;\n"],
       ["work/hatchmark/dist/bench/index.html", "<p>new</p>\n"],
     ] as const) {
+      write("bench/dashboards/hatchmark/hatchmark.yaml", "spec: 1\n");
+      write("work/hatchmark/hatchmark.yaml", "spec: 1\n");
       saveArtifact(ctx, "hatchmark", await hatchmark.artifact(ctx));
+      await certify();
       write(path, changed);
-      const current = await hatchmark.artifact(ctx);
-      expect(() => checkArtifact(ctx, "hatchmark", current), path).toThrow(/other inputs/);
+      await expect(certify(), path).rejects.toThrow(/staged spec|other inputs/);
     }
   });
 });

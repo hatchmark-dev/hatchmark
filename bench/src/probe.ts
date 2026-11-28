@@ -182,6 +182,7 @@ export function installProbe(input: ProbeInput): void {
   };
   const painted = (mark: Element, paint: "fill" | "stroke") => {
     if (mark.closest("defs, clipPath, mask, marker, pattern, symbol")) return false;
+    if (!mark.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const style = getComputedStyle(mark);
     if (paint === "stroke" && (style.strokeOpacity === "0" || style.strokeWidth === "0px"))
       return false;
@@ -522,12 +523,10 @@ export function installProbe(input: ProbeInput): void {
       const matches =
         expected === undefined ||
         ((cells[0] ?? "").startsWith(expected.label) &&
-          expected.numbers.every((number) =>
-            cells.slice(1).some((cell) => {
-              const parsed = parse(cell);
-              return parsed !== null && Math.abs(parsed.value - number) <= parsed.tolerance;
-            }),
-          ));
+          expected.numbers.every((number, i) => {
+            const parsed = parse(cells[i + 1] ?? "");
+            return parsed !== null && Math.abs(parsed.value - number) <= parsed.tolerance;
+          }));
       return {
         signature: `${cells.join("|")}:${rows.length}:${state.mutations}`,
         matches,

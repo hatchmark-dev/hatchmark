@@ -1,16 +1,19 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { mismatch } from "./runs.ts";
 import type { Artifact, BenchContext } from "./target.ts";
 import { sha256File } from "./util.ts";
 
-export async function hashTree(paths: string[]): Promise<string> {
+export async function hashTree(paths: string[], exclude: string[] = []): Promise<string> {
   const hash = createHash("sha256");
   for (const root of paths) {
     const files = statSync(root).isDirectory()
       ? (readdirSync(root, { recursive: true, withFileTypes: true }) as import("node:fs").Dirent[])
           .filter((entry) => entry.isFile())
+          .filter(
+            (entry) => !exclude.includes(relative(root, entry.parentPath).split(sep)[0] ?? ""),
+          )
           .map((entry) => join(entry.parentPath, entry.name))
           .sort()
       : [root];
@@ -41,8 +44,16 @@ export function checkArtifact(ctx: BenchContext, name: string, current: Artifact
   }
 }
 
-export async function verifyStaticBuild(ctx: BenchContext, csv: string): Promise<void> {
+export async function verifyStaticBuild(
+  ctx: BenchContext,
+  csv: string,
+  staged: string,
+  checkout: string,
+): Promise<void> {
   if (!existsSync(csv) || (await sha256File(csv)) !== ctx.dataset.sha256) {
     throw new Error(`${csv} is not the current dataset; run setup again`);
+  }
+  if (staged !== checkout) {
+    throw new Error("the staged spec differs from the checkout's; run setup again");
   }
 }

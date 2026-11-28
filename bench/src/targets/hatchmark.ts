@@ -7,6 +7,10 @@ import { run, sha256File, timed } from "../util.ts";
 import { hashTree, verifyStaticBuild } from "../verify.ts";
 
 const dir = (ctx: BenchContext) => join(ctx.work, "hatchmark");
+const STAGED_ONLY = ["data", "dist", ".hatchmark"];
+const stagedSpec = (ctx: BenchContext) => hashTree([dir(ctx)], STAGED_ONLY);
+const checkoutSpec = (ctx: BenchContext) =>
+  hashTree([join(ctx.root, "bench/dashboards/hatchmark")]);
 const cli = (ctx: BenchContext) => join(ctx.root, "packages/hatchmark/dist/cli/bin.js");
 
 export const hatchmark: Target = {
@@ -61,12 +65,17 @@ export const hatchmark: Target = {
     run("node", [cli(ctx), "build", "--json"], { cwd: dir(ctx) });
   },
   async verify(ctx) {
-    await verifyStaticBuild(ctx, join(dir(ctx), "data/orders.csv"));
+    await verifyStaticBuild(
+      ctx,
+      join(dir(ctx), "data/orders.csv"),
+      await stagedSpec(ctx),
+      await checkoutSpec(ctx),
+    );
   },
   async artifact(ctx) {
     return {
       dataset: await sha256File(join(dir(ctx), "data/orders.csv")),
-      spec: await hashTree([join(ctx.root, "bench/dashboards/hatchmark")]),
+      spec: await stagedSpec(ctx),
       build: await hashTree([join(ctx.root, "packages/hatchmark/dist")]),
       output: await hashTree([join(dir(ctx), "dist")]),
     };

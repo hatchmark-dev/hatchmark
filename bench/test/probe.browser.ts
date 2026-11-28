@@ -40,7 +40,7 @@ const canvasScript = (id: string, bars: number[] | null) => `<script>{
 }</script>`;
 
 async function open(html: string, input: ProbeInput): Promise<Page> {
-  const page = await browser.newPage({ viewport: { width: 412, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 412, height: 1600 } });
   await page.addInitScript(installProbe, input);
   await page.goto(`data:text/html,${encodeURIComponent(html)}`);
   return page;
@@ -62,18 +62,21 @@ describe("probe readiness", () => {
       `<div id="line">${lineSvg(ALL_SERIES)}</div>
        <div id="offscreen" style="position:absolute;left:600px;top:0">${lineSvg(ALL_SERIES)}</div>
        <div id="wrongline">${lineSvg(EMEA_SERIES)}</div>
+       <div id="hiddenline">${lineSvg(ALL_SERIES).replace('stroke="#06c"', 'stroke="#06c" visibility="hidden"')}</div>
        <div id="bars">${barsSvg(ALL_BARS)}</div>
        <div id="wrongbars">${barsSvg(EMEA_BARS)}</div>
        <canvas id="grid" width="300" height="160"></canvas>${canvasScript("grid", null)}
        <canvas id="ink" width="300" height="160"></canvas>${canvasScript("ink", ALL_BARS)}
        <p id="kpi">$24.7M</p><p id="wrongkpi">$30.0M</p>
        <div id="table">${rows("United States", "$10.6M", "114,540")}</div>
-       <div id="staletable">${rows("United States", "$2.26M", "24,433")}</div>`,
+       <div id="staletable">${rows("United States", "$2.26M", "24,433")}</div>
+       <div id="swappedtable">${rows("United States", "114,540", "$10.6M")}</div>`,
       input(
         [
           { name: "line", kind: "line", selector: "#line svg" },
           { name: "offscreen", kind: "line", selector: "#offscreen svg" },
           { name: "wrongline", kind: "line", selector: "#wrongline svg" },
+          { name: "hiddenline", kind: "line", selector: "#hiddenline svg" },
           { name: "bars", kind: "bars", selector: "#bars svg" },
           { name: "wrongbars", kind: "bars", selector: "#wrongbars svg" },
           { name: "grid", kind: "bars", canvas: true, selector: "#grid" },
@@ -82,11 +85,13 @@ describe("probe readiness", () => {
           { name: "wrongkpi", kind: "number", selector: "#wrongkpi" },
           { name: "table", kind: "table", selector: "#table table" },
           { name: "staletable", kind: "table", selector: "#staletable table" },
+          { name: "swappedtable", kind: "table", selector: "#swappedtable table" },
         ],
         {
           line: { series: [ALL_SERIES] },
           offscreen: { series: [ALL_SERIES] },
           wrongline: { series: [ALL_SERIES] },
+          hiddenline: { series: [ALL_SERIES] },
           bars: { bars: ALL_BARS },
           wrongbars: { bars: ALL_BARS },
           grid: { bars: ALL_BARS },
@@ -95,6 +100,9 @@ describe("probe readiness", () => {
           wrongkpi: { number: 24_719_033.37 },
           table: { firstRow: { label: "United States", numbers: [10_634_845.81, 114_540] } },
           staletable: { firstRow: { label: "United States", numbers: [10_634_845.81, 114_540] } },
+          swappedtable: {
+            firstRow: { label: "United States", numbers: [10_634_845.81, 114_540] },
+          },
         },
       ),
     );
@@ -103,6 +111,7 @@ describe("probe readiness", () => {
       [true, true],
       [true, false],
       [false, false],
+      [false, false],
       [true, true],
       [false, false],
       [false, false],
@@ -110,6 +119,7 @@ describe("probe readiness", () => {
       [true, true],
       [false, false],
       [true, true],
+      [false, false],
       [false, false],
     ]);
     await page.close();
