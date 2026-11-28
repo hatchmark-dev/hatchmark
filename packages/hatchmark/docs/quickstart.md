@@ -1,8 +1,7 @@
 # Quickstart
 
-This page takes you from nothing to a built dashboard: install the CLI, create the sample project,
-check it, build it, and preview it while you edit. Every command runs without prompts, so an AI
-coding agent can follow the same steps.
+Hatchmark turns short YAML files into checked, static dashboard pages. Every command runs without
+prompts, so an AI coding agent can follow these steps as you would.
 
 ## Install
 

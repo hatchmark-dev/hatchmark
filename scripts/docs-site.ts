@@ -91,7 +91,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "quickstart.md": {
     description:
-      "Build Hatchmark from source, create the sample project with hatchmark init, check it and build its first dashboard page in a few commands.",
+      "Build the Hatchmark CLI, create the sample project, check it and build your first dashboard page, then preview it in the browser while you edit.",
   },
   "theme.md": {
     description:
@@ -167,7 +167,6 @@ function link(
   const [file = "", anchor] = target.split("#", 2);
   const hash = anchor === undefined ? "" : `#${anchor.replace(/-{2,}/g, "-")}`;
   const resolved = posix.normalize(posix.join(posix.dirname(from), file)).replace(/\/$/, "");
-  if (resolved === "README.md") return { href: `/${hash}`, title: "Introduction" };
   const doc =
     docs.get(resolved) ?? [...docs.values()].find((d) => d.source.startsWith(`${resolved}/`));
   if (doc !== undefined) return { href: `${doc.route}${hash}`, title: doc.title };

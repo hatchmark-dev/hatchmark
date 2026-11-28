@@ -40,11 +40,18 @@
     "groups": [
       {
         "group": "Get started",
-        "pages": ["index", "quickstart"]
+        "pages": [
+          "quickstart"
+        ]
       },
       {
         "group": "Guides",
-        "pages": ["guides/build", "guides/numbers", "guides/theme", "guides/geo"]
+        "pages": [
+          "guides/build",
+          "guides/numbers",
+          "guides/theme",
+          "guides/geo"
+        ]
       },
       {
         "group": "Reference",
