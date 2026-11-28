@@ -552,7 +552,7 @@ async function foldExactly(
   requests: readonly OtherRequest[],
   context: ExecutionContext,
 ): Promise<void> {
-  for (const { queryId: id, rows } of requests) {
+  for (const { queryId: id, rows, among } of requests) {
     const query = plan.queries.find((q) => q.id === id);
     const result = results.get(id);
     if (query === undefined || result === undefined) continue;
@@ -564,7 +564,7 @@ async function foldExactly(
       groupingSets: [[]],
       among: {
         dimensions: set.flatMap((i) => (query.dimensions[i] ? [query.dimensions[i]] : [])),
-        rows: rows.map((row) => set.map((i) => row[i] ?? null)),
+        rows: among.map((row) => set.map((i) => row[i] ?? null)),
       },
     };
     let row: unknown[];

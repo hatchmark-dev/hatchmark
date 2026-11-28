@@ -24,6 +24,7 @@ import {
   isFloat,
   isTimestamp,
   type MeasureComponent,
+  type NonFinite,
   ORDINAL,
   type PlannedQuery,
   type QueryResult,
@@ -490,8 +491,17 @@ function resultOf(
     ]),
   );
   const groupingSet: number[] = [];
-  const rows = all.map((row) => {
+  const nonFinite: { row: number; column: number; value: NonFinite }[] = [];
+  const rows = all.map((row, r) => {
     if (grouped) groupingSet.push(masks.get(Number(row[groupingAt])) ?? -1);
+    row.slice(0, dimCount + components.length).forEach((value, column) => {
+      if (typeof value !== "number" || Number.isFinite(value)) return;
+      nonFinite.push({
+        row: r,
+        column,
+        value: Number.isNaN(value) ? "NaN" : value > 0 ? "Infinity" : "-Infinity",
+      });
+    });
     return row
       .slice(0, dimCount + components.length)
       .map((value, i) => (i < dimCount ? toValue(value) : measureValue(value, types[i] ?? "")));
@@ -514,6 +524,7 @@ function resultOf(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(imprecise.length > 0 ? { imprecise } : {}),
     ...(large.length > 0 ? { large } : {}),
+    ...(nonFinite.length > 0 ? { nonFinite } : {}),
   };
 }
 

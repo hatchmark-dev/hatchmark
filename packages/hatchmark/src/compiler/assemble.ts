@@ -49,6 +49,7 @@ import { classOf, mapScale } from "./map-scale.js";
 import { segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
+  AmongKey,
   BlockPlan,
   ExecutionContext,
   MeasureExpression,
@@ -82,6 +83,8 @@ type Key = string | number | boolean | null;
 export interface OtherRequest {
   queryId: string;
   rows: readonly Key[][];
+  /** The folded rows' dimension values as the data holds them, non-finite DOUBLEs included. */
+  among: AmongKey[][];
 }
 
 interface IndexedQuery {
@@ -91,6 +94,9 @@ interface IndexedQuery {
   components: Map<string, number>;
   empty: Record<string, number | null>;
   others: Map<string, Record<string, number | null>>;
+  raw: Map<string, AmongKey[][]>;
+  nonFinite: Set<string>;
+  merged: Set<string>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -107,15 +113,37 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
   const dims = query.dimensions.length;
   const rows = new Map<string, unknown[]>();
   const keys = new Map<number, Key[][]>();
+  const raw = new Map<string, AmongKey[][]>();
+  const nonFinite = new Set<string>();
+  const merged = new Set<string>();
   result.rows.forEach((row, i) => {
     const set = result.groupingSet?.[i] ?? 0;
     const values = row.slice(0, dims).map(toKey);
-    rows.set(rowKey(set, values), row);
+    const key = rowKey(set, values);
+    if (rows.has(key)) merged.add(key);
+    rows.set(key, row);
     keys.set(set, [...(keys.get(set) ?? []), values]);
+    const held: AmongKey[] = [...values];
+    for (const cell of result.nonFinite ?? []) {
+      if (cell.row !== i) continue;
+      if (cell.column < dims) held[cell.column] = { double: cell.value };
+      else nonFinite.add(JSON.stringify([key, result.columns[cell.column]?.name]));
+    }
+    raw.set(key, [...(raw.get(key) ?? []), held]);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
   const others = new Map((result.others ?? []).map((o) => [JSON.stringify(o.rows), o.values]));
-  return { query, rows, keys, components, empty: result.empty ?? {}, others };
+  return {
+    query,
+    rows,
+    keys,
+    components,
+    empty: result.empty ?? {},
+    others,
+    raw,
+    nonFinite,
+    merged,
+  };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -267,10 +295,18 @@ class Assembler {
       if (reaggregate === "none") return null;
       const filled = keys.map((key) => !indexed.rows.has(key));
       if (filled.every(Boolean)) return values[0] ?? null;
-      if (known && empty !== 0) {
+      if (keys.some((key) => indexed.nonFinite.has(JSON.stringify([key, id])))) return null;
+      if ((known && empty !== 0) || keys.some((key) => indexed.merged.has(key))) {
         const exact = indexed.others.get(JSON.stringify(tuples));
         if (exact !== undefined) return exact[id] ?? null;
-        this.requests.set(JSON.stringify([queryId, tuples]), { queryId, rows: tuples });
+        const among = [
+          ...new Map(
+            keys
+              .flatMap((key, i) => indexed.raw.get(key) ?? [[...(tuples[i] ?? [])]])
+              .map((row) => [JSON.stringify(row), row]),
+          ).values(),
+        ];
+        this.requests.set(JSON.stringify([queryId, tuples]), { queryId, rows: tuples, among });
         this.unfolded.add(metric);
         return null;
       }
@@ -649,17 +685,62 @@ class Assembler {
       const values = series.map((s) => s.values[i] ?? null).filter((v) => v !== null);
       return values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
     });
+    const exact = total ? this.exactParts(series, totals, plan) : { series, unshared: new Set() };
     if (stack === "percent") {
-      const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
+      const negative = exact.series.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
     return {
-      series: series.map((s) => ({
+      series: exact.series.map((s) => ({
         ...s,
-        share: s.values.map((v, i) => divide(v, totals[i] ?? null)),
+        share: s.values.map((v, i) =>
+          exact.unshared.has(i) ? null : divide(v, totals[i] ?? null),
+        ),
       })),
       extra: { totals, ...(stack === "percent" ? { percent: true as const } : {}) },
     };
+  }
+
+  /**
+   * Stack segments of SQL metrics that give a number other than 0 over no rows, made to add up to
+   * each position's exact total: a segment whose rows give only that number (all its inputs null)
+   * adds nothing, and a position whose segments still miss the total has no shares.
+   */
+  private exactParts(
+    series: Series[],
+    totals: Value[],
+    plan: BlockPlan,
+  ): { series: Series[]; unshared: Set<number> } {
+    const unshared = new Set<number>();
+    const empty = series.map((s) => this.noRowsValue(plan.measures[s.metric]));
+    if (empty.every((e) => e === undefined || e === 0)) return { series, unshared };
+    const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+    const values = series.map((s) => [...s.values]);
+    totals.forEach((total, i) => {
+      if (total === null) return;
+      const fallback = (k: number) =>
+        empty[k] !== undefined && empty[k] !== null && values[k]?.[i] === empty[k];
+      const rest = values.reduce((acc, v, k) => (fallback(k) ? acc : acc + (v[i] ?? 0)), 0);
+      const all = values.reduce((acc, v) => acc + (v[i] ?? 0), 0);
+      if (near(rest, total)) {
+        values.forEach((v, k) => {
+          if (fallback(k)) v[i] = 0;
+        });
+        return;
+      }
+      if (near(all, total) && !(near(rest, 0) && empty.includes(total))) return;
+      unshared.add(i);
+    });
+    return { series: series.map((s, k) => ({ ...s, values: values[k] ?? s.values })), unshared };
+  }
+
+  private noRowsValue(expression: MeasureExpression | undefined): Value | undefined {
+    if (expression?.op !== "ref") return undefined;
+    const indexed = this.queries.get(expression.queryId);
+    const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
+    if (indexed === undefined || measure?.combine.op !== "identity") return undefined;
+    const id = measure.combine.component;
+    return id in indexed.empty ? (indexed.empty[id] ?? null) : undefined;
   }
 
   cutTotals(

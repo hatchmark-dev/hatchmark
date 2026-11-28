@@ -136,7 +136,9 @@ Metric filters and dashboard select filters compare a column with a value:
   exist but whose values are all NULL stay empty, as SQL SUM does. A SQL metric shows what its SQL
   gives over no rows, such as 99 for `coalesce(sum(amount), 99)` or 0 for
   `count(distinct customer)`, except a segment of a stacked bar or area, which adds nothing to its
-  position.
+  position. A segment whose rows give only that value (all its inputs null) adds nothing either,
+  so the segments add up to the position's total; where they still can't, the position has no
+  shares.
 - **percentOfTotal** is a row's share of the grand total, for additive metrics only (HM4001).
 - **Stacked bars and areas** carry each position's total, recomputed from rows like a table's, and
   each segment's share of it; a 100% stack (`stack: percent`) needs additive metrics too

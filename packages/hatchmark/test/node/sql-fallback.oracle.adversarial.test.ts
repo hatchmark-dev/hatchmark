@@ -12,7 +12,7 @@ import {
 } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
 const FULL = process.env.HM_SWEEP === "full";
 const CASES = Number(process.env.HM_FALLBACK_CASES ?? (FULL ? 400 : 40));
@@ -95,7 +95,7 @@ const LAST = "2026-10-30";
 
 function generate(seed: number): Case {
   const rand = rng(seed);
-  const lines = ["day,customer,region,status,amount"];
+  const lines = ["day,customer,region,status,amount,score"];
   const days: string[] = [];
   for (let d = 0; d < 60; d++) {
     const day = addDays(SPAN_START, d);
@@ -111,12 +111,13 @@ function generate(seed: number): Case {
           pick(rand, ["east", "west", "north", ""]),
           pick(rand, ["paid", "paid", "void"]),
           amount,
+          pick(rand, ["1.5", "2.5", "inf", "-inf", "nan", ""]),
         ].join(","),
       );
     }
   }
-  lines.push(`${LAST},z,south,void,`);
-  for (const day of days.filter(() => rand() < 0.15)) lines.push(`${day},y,central,paid,`);
+  lines.push(`${LAST},z,south,void,,inf`);
+  for (const day of days.filter(() => rand() < 0.15)) lines.push(`${day},y,central,paid,,nan`);
   const keys = ["customer", ...["a", "b", "c", "d"].filter(() => rand() < 0.5)].join("\n");
   const metrics = Object.fromEntries(templates(rand).map((m, i) => [`m${i}`, m]));
   const range = () => {
@@ -159,7 +160,7 @@ function project(c: Case) {
       ...PROJECT_DEFAULTS,
       name: "fallback sweep",
       sources: {
-        r: { type: "csv", path: "data/r.csv" },
+        r: { type: "parquet", path: "data/r.parquet" },
         keys: { type: "csv", path: "data/keys.csv" },
       },
     },
@@ -211,6 +212,7 @@ function project(c: Case) {
         ]),
         { type: "table", id: "t", by: ["region"], metrics: names },
         { type: "table", id: "o", by: ["region"], metrics: names, limit: 1, other: true },
+        { type: "table", id: "x", by: ["score"], metrics: names, limit: 1, other: true },
       ],
     },
   };
@@ -355,28 +357,77 @@ async function check(
       out.push(`${where} s_${name}: no time axis`);
       continue;
     }
+    const noRows = await overNoRows(m);
+    const special = noRows !== 0 && noRows !== null;
     const cells = new Map(
       (
         await oracle.rows(
-          `SELECT CAST(day AS VARCHAR) AS d, CAST(region AS VARCHAR) AS g, (${m.sql}) AS v FROM fo_rows r WHERE ${filter} GROUP BY day, region`,
+          `SELECT CAST(day AS VARCHAR) AS d, CAST(region AS VARCHAR) AS g, (${m.sql}) AS v, count(amount) AS inputs FROM fo_rows r WHERE ${filter} GROUP BY day, region`,
         )
-      ).map((r) => [JSON.stringify([String(r.d), String(r.g)]), r.v === null ? null : Number(r.v)]),
+      ).map((r) => [
+        JSON.stringify([String(r.d), String(r.g)]),
+        special && Number(r.inputs) === 0 ? 0 : r.v === null ? null : Number(r.v),
+      ]),
     );
     for (const [j, day] of stack.axis.buckets.entries()) {
       if (day < range.start || day >= range.end || stack.series.length === 0) continue;
       const wantTotal = await bucket(m, byDay.get(day));
       if (!near(stack.totals?.[j], wantTotal))
         out.push(`${where} s total ${m.sql} ${day}: got ${stack.totals?.[j]}, oracle ${wantTotal}`);
-      for (const s of stack.series) {
+      const parts = stack.series.map((s) => {
         const key = JSON.stringify([day, String(s.splitValue ?? null)]);
-        const value = cells.has(key) ? (cells.get(key) ?? null) : 0;
+        return cells.has(key) ? (cells.get(key) ?? null) : 0;
+      });
+      const excluded = stack.series.every((s) => (s.share?.[j] ?? null) === null);
+      const coincides = special && stack.series.some((s) => s.values[j] === noRows);
+      if (excluded && (coincides || parts.every((p) => p === 0 || p === null))) continue;
+      let sum = 0;
+      for (const [k, s] of stack.series.entries()) {
+        const value = parts[k] ?? null;
         const share =
           value === null || wantTotal === null || wantTotal === 0 ? null : value / wantTotal;
+        sum += s.share?.[j] ?? 0;
         if (!near(s.values[j], value) || !near(s.share?.[j], share))
           out.push(
             `${where} s ${m.sql} ${day} ${s.label}: got ${s.values[j]}/${s.share?.[j]}, oracle ${value}/${share}`,
           );
       }
+      const real = parts.reduce((a: number, p) => a + (p ?? 0), 0);
+      if (
+        special &&
+        wantTotal !== null &&
+        wantTotal !== 0 &&
+        near(real, wantTotal) &&
+        Math.abs(sum - 1) > 1e-9
+      )
+        out.push(`${where} s ${m.sql} ${day}: shares sum ${sum}`);
+    }
+    const scored = data.blocks.find((b) => b.id === "x") as TableData | undefined;
+    const scoredOther = scored?.rows.find((r) => r.kind === "other");
+    if (scoredOther !== undefined) {
+      const display = (v: unknown) =>
+        v === null || (typeof v === "number" && !Number.isFinite(v)) ? "null" : String(Number(v));
+      const kept = new Set(
+        scored?.rows.filter((r) => r.kind === undefined).map((r) => display(r.keys[0])),
+      );
+      const scores = (
+        await oracle.rows(`SELECT DISTINCT score AS k FROM fo_rows r WHERE ${filter}`)
+      )
+        .map((r) => r.k)
+        .filter((k) => !kept.has(display(k === null ? null : Number(k))));
+      const match = (k: unknown) => {
+        const v = k === null ? null : Number(k);
+        if (v === null) return "score IS NULL";
+        if (Number.isNaN(v)) return "isnan(score)";
+        if (!Number.isFinite(v)) return `score = CAST('${v > 0 ? "inf" : "-inf"}' AS DOUBLE)`;
+        return `score = ${v}`;
+      };
+      const rows = scores.length === 0 ? "FALSE" : `(${scores.map(match).join(" OR ")})`;
+      const raw = total(m, (await evaluate(m, `${filter} AND ${rows}`)).get("null"));
+      const want = raw !== null && !Number.isFinite(raw) ? null : raw;
+      const got = scoredOther.values[name] ?? null;
+      if (!(got === null && !m.additive) && !near(got, want))
+        out.push(`${where} x Other ${m.sql}: got ${got}, oracle ${want}`);
     }
   }
   return out;
@@ -388,10 +439,12 @@ describe("SQL metrics with fallbacks against DuckDB over the same rows", {
   for (let seed = FIRST; seed < FIRST + CASES; seed++) {
     it(`case ${seed}`, async () => {
       const c = generate(seed);
-      const { root, project: loaded } = await writeProject(project(c));
+      const { root } = await writeProject(project(c));
       await oracle.run(
-        `CREATE OR REPLACE TABLE fo_rows AS SELECT * FROM read_csv(${lit(`${root}/data/r.csv`)}, header = true, columns = {'day': 'DATE', 'customer': 'VARCHAR', 'region': 'VARCHAR', 'status': 'VARCHAR', 'amount': 'INTEGER'})`,
+        `CREATE OR REPLACE TABLE fo_rows AS SELECT * FROM read_csv(${lit(`${root}/data/r.csv`)}, header = true, columns = {'day': 'DATE', 'customer': 'VARCHAR', 'region': 'VARCHAR', 'status': 'VARCHAR', 'amount': 'INTEGER', 'score': 'DOUBLE'})`,
       );
+      await oracle.run(`COPY fo_rows TO ${lit(`${root}/data/r.parquet`)} (FORMAT parquet)`);
+      const { project: loaded } = await loadAt(root);
       await oracle.run(
         `CREATE OR REPLACE TABLE fo_keys AS SELECT * FROM read_csv(${lit(`${root}/data/keys.csv`)}, header = true, columns = {'customer': 'VARCHAR'})`,
       );

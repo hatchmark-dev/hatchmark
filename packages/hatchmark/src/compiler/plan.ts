@@ -155,6 +155,14 @@ export interface PlannedWindow {
   through?: "horizon";
 }
 
+/**
+ * A dimension value as the data holds it: a result key, or a DOUBLE that is not finite, which a
+ * result shows as null (QueryResult.nonFinite).
+ */
+export type AmongKey = string | number | boolean | null | { double: NonFinite };
+
+export type NonFinite = "Infinity" | "-Infinity" | "NaN";
+
 export interface PlannedQuery {
   /** Content hash of the query shape. Identical queries from different blocks share one id. */
   id: string;
@@ -196,7 +204,7 @@ export interface PlannedQuery {
    * Reads only the rows whose values of these dimensions are one of rows (null matches null): the
    * rows an Other row folds, so a SQL metric's Other is its SQL over exactly those rows.
    */
-  among?: { dimensions: PlannedDimension[]; rows: (string | number | boolean | null)[][] };
+  among?: { dimensions: PlannedDimension[]; rows: AmongKey[][] };
   orderBy?: { key: string; order: "asc" | "desc" }[];
   limit?: number;
 }
@@ -431,6 +439,12 @@ export interface QueryResult {
    * shows one as an HM4004 warning.
    */
   large?: { metric: string; maxAbs: number }[];
+  /**
+   * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
+   * dimension keeps its value for PlannedQuery.among, and a measure marks a group whose value is
+   * not a number, so nothing folded with it is one either.
+   */
+  nonFinite?: { row: number; column: number; value: NonFinite }[];
   /**
    * For SQL components that add up across groups: the number the metric's SQL gives over no rows,
    * such as 0 for coalesce(sum(x), 0); absent when it gives null; null when it could not be
