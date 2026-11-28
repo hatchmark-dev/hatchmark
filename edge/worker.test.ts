@@ -11,7 +11,7 @@ function env(docsOrigin: string): Env & { assets: Request[] } {
     ASSETS: {
       async fetch(request) {
         assets.push(request);
-        return new Response("asset", { status: 404 });
+        return new Response("asset", { status: 200 });
       },
     },
   };
@@ -47,16 +47,23 @@ describe("routing", () => {
     expect(e.assets).toHaveLength(0);
   });
 
-  it.each(["/", "/docsearch", "/waitlist/", "/_astro/index.css", "/_mintlify", "/sitemap.xml"])(
-    "serves %s from the site",
-    async (path) => {
-      const calls = upstream(new Response("unexpected"));
-      const e = env(ORIGIN);
-      await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
-      expect(calls).toHaveLength(0);
-      expect(e.assets).toHaveLength(1);
-    },
-  );
+  it.each([
+    "/",
+    "/docsearch",
+    "/docs..",
+    "//docs",
+    "/docs%2Fguide",
+    "/waitlist/",
+    "/_astro/index.css",
+    "/_mintlify",
+    "/sitemap.xml",
+  ])("serves %s from the site", async (path) => {
+    const calls = upstream(new Response("unexpected"));
+    const e = env(ORIGIN);
+    await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+    expect(calls).toHaveLength(0);
+    expect(e.assets).toHaveLength(1);
+  });
 });
 
 describe("worker", () => {
@@ -120,21 +127,70 @@ describe("worker", () => {
     expect(response.headers.get("Location")).toBe("https://github.com/x");
   });
 
+  it("keeps credentials and client forwarding headers away from the origin", async () => {
+    const calls = upstream(new Response("docs"));
+    await worker.fetch(
+      new Request("https://hatchmark.dev/docs/quickstart", {
+        headers: {
+          Cookie: "session=secret",
+          Authorization: "Bearer secret",
+          Forwarded: "for=203.0.113.9;host=evil.example",
+          "X-Forwarded-For": "203.0.113.9",
+          "X-Forwarded-Host": "evil.example",
+          "Accept-Language": "en-US",
+        },
+      }),
+      env(ORIGIN),
+    );
+    const sent = calls[0] as Request;
+    expect(sent.headers.get("Cookie")).toBeNull();
+    expect(sent.headers.get("Authorization")).toBeNull();
+    expect(sent.headers.get("Forwarded")).toBeNull();
+    expect(sent.headers.get("X-Forwarded-For")).toBeNull();
+    expect(sent.headers.get("X-Forwarded-Host")).toBe("hatchmark.dev");
+    expect(sent.headers.get("Host")).toBe(ORIGIN);
+    expect(sent.headers.get("Accept-Language")).toBe("en-US");
+  });
+
+  it("drops cookies the origin sets, on pages and on redirects", async () => {
+    for (const response of [
+      new Response("docs", { headers: { "Set-Cookie": "a=1; Path=/" } }),
+      new Response(null, {
+        status: 302,
+        headers: { Location: `https://${ORIGIN}/docs/`, "Set-Cookie": "a=1; Path=/" },
+      }),
+    ]) {
+      upstream(response);
+      const proxied = await worker.fetch(new Request("https://hatchmark.dev/docs"), env(ORIGIN));
+      expect(proxied.headers.get("Set-Cookie")).toBeNull();
+    }
+  });
+
+  it("passes an unparseable Location through unchanged", async () => {
+    upstream(new Response(null, { status: 302, headers: { Location: "http://[" } }));
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/x"), env(ORIGIN));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe("http://[");
+  });
+
   it("serves the site's assets for every other path", async () => {
     const calls = upstream(new Response("unexpected"));
     const e = env(ORIGIN);
     const response = await worker.fetch(new Request("https://hatchmark.dev/waitlist/"), e);
-    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("asset");
     expect(e.assets).toHaveLength(1);
     expect(calls).toHaveLength(0);
   });
 
-  it("serves the site's 404 for docs paths while no origin is set", async () => {
-    const calls = upstream(new Response("unexpected"));
-    const e = env("");
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/quickstart"), e);
-    expect(response.status).toBe(404);
-    expect(e.assets).toHaveLength(1);
-    expect(calls).toHaveLength(0);
-  });
+  it.each(["/docs/", "/docs/quickstart", "/_mintlify/api/search", "/mintlify-assets/a.css"])(
+    "answers 404 for %s while no origin is set, even when an asset matches",
+    async (path) => {
+      const calls = upstream(new Response("unexpected"));
+      const e = env("");
+      const response = await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+      expect(response.status).toBe(404);
+      expect(e.assets).toHaveLength(0);
+      expect(calls).toHaveLength(0);
+    },
+  );
 });
