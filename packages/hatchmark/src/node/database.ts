@@ -206,25 +206,14 @@ function clearAmbientVariables(): void {
  * The one statement of a source's query without a final ';' and the comments around it, read with
  * the engine's lexical rules, so it can be wrapped as a subquery; undefined when the query holds
  * more than one statement, null when it holds a MySQL executable comment or optimizer hint. A MySQL
- * query is read both with and without backslash escapes, since the server's NO_BACKSLASH_ESCAPES
- * mode decides where a string ends, and it must read the same either way.
+ * string reads a backslash as an escape unless the session's sql_mode holds NO_BACKSLASH_ESCAPES.
  */
 export function singleStatement(
   type: DatabaseSource["type"],
   query: string,
+  backslashEscapes = true,
 ): string | undefined | null {
-  if (type !== "mysql") return lexStatement(false, true, query);
-  const escaped = lexStatement(true, true, query);
-  const plain = lexStatement(true, false, query);
-  if (escaped === null || plain === null) return null;
-  return escaped === plain ? escaped : undefined;
-}
-
-function lexStatement(
-  mysql: boolean,
-  backslashEscapes: boolean,
-  query: string,
-): string | undefined | null {
+  const mysql = type === "mysql";
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -295,8 +284,13 @@ function lexStatement(
   return query.slice(0, end);
 }
 
-const oneStatement = (name: string, source: DatabaseSource, query: string): string => {
-  const statement = singleStatement(source.type, query);
+const oneStatement = (
+  name: string,
+  source: DatabaseSource,
+  query: string,
+  backslashEscapes: boolean,
+): string => {
+  const statement = singleStatement(source.type, query, backslashEscapes);
   if (typeof statement === "string") return statement;
   if (statement === null) {
     throw new DatabaseError(
@@ -347,6 +341,7 @@ export function namedOnly(type: DatabaseSource["type"], connection: string): str
 
 interface Relation {
   sql: string;
+  statement?: string;
   schema?: string;
   table?: string;
 }
@@ -364,8 +359,16 @@ async function relationOf(
   source: DatabaseSource,
 ): Promise<Relation> {
   if (source.query !== undefined) {
-    const fn = source.type === "postgres" ? "postgres_query" : "mysql_query";
-    return { sql: `${fn}('hm_db', ${stringLiteral(oneStatement(name, source, source.query))})` };
+    if (source.type === "postgres") {
+      const statement = oneStatement(name, source, source.query, true);
+      return { sql: `postgres_query('hm_db', ${stringLiteral(statement)})`, statement };
+    }
+    const mode = await connection.runAndReadAll(
+      "SELECT * FROM mysql_query('hm_db', 'SELECT CAST(@@SESSION.sql_mode AS CHAR)')",
+    );
+    const escapes = !/(^|,)NO_BACKSLASH_ESCAPES(,|$)/i.test(String(mode.getRows()[0]?.[0] ?? ""));
+    const statement = oneStatement(name, source, source.query, escapes);
+    return { sql: `mysql_query('hm_db', ${stringLiteral(statement)})`, statement };
   }
   const parts = (source.table ?? "").split(".");
   const table = parts.at(-1) ?? "";
@@ -712,10 +715,10 @@ async function runChecks(
   source: DatabaseSource,
   checks: readonly Check[],
 ): Promise<void> {
-  const { schema, table } = await relationOf(connection, name, source);
+  const { schema, table, statement } = await relationOf(connection, name, source);
   const from =
-    source.query !== undefined
-      ? oneStatement(name, source, source.query)
+    statement !== undefined
+      ? statement
       : `SELECT * FROM ${[schema, table]
           .filter((p) => p !== undefined)
           .map(backtick)
