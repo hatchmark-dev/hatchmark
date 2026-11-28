@@ -1,0 +1,801 @@
+---
+import lockupDark from "../../../assets/brand/hatchmark-lockup-stacked-dark.svg?url";
+import lockupLight from "../../../assets/brand/hatchmark-lockup-stacked-light.svg?url";
+import wordmarkDark from "../../../assets/brand/hatchmark-wordmark-dark.svg?url";
+import wordmarkLight from "../../../assets/brand/hatchmark-wordmark-light.svg?url";
+import Art from "../components/Art.astro";
+import DesignProof from "../components/DesignProof.astro";
+import Gallery from "../components/Gallery.astro";
+import TruthProof from "../components/TruthProof.astro";
+import Landing from "../layouts/Landing.astro";
+import { LINKS, url } from "../links.ts";
+
+const PROMPT = "Install Hatchmark and build a page of our weekly revenue from the warehouse.";
+
+const sources = [
+  "[Postgres]",
+  "[MySQL]",
+  "[Snowflake]",
+  "[BigQuery]",
+  "[ClickHouse]",
+  "[Databricks]",
+  "[Redshift]",
+  "[DuckDB]",
+];
+
+const footer = [
+  {
+    title: "Product",
+    links: [
+      { label: "Examples", href: LINKS.examples },
+      { label: "Docs", href: LINKS.docs },
+      { label: "Benchmark", href: LINKS.benchmark },
+    ],
+  },
+  {
+    title: "Project",
+    links: [
+      { label: "GitHub", href: LINKS.github },
+      { label: "Changelog", href: LINKS.changelog },
+      { label: "License", href: LINKS.license },
+    ],
+  },
+];
+
+const nav = [
+  { label: "Examples", href: LINKS.examples },
+  { label: "Docs", href: LINKS.docs },
+  { label: "GitHub", href: LINKS.github },
+];
+---
+
+<Landing
+  title="Hatchmark: Open-source BI for people and agents"
+  description="Beautiful charts, one number for your whole team."
+>
+  <header class="nav">
+    <div class="nav-start">
+      <a href={url()} class="wordmark" aria-label="Hatchmark home">
+        <picture>
+          <source srcset={wordmarkDark} media="(prefers-color-scheme: dark)" />
+          <img src={wordmarkLight} alt="Hatchmark" width="104" height="16" />
+        </picture>
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        {nav.map((link) => <a href={link.href}>{link.label}</a>)}
+      </nav>
+    </div>
+    <a class="button button-primary button-nav" href={LINKS.quickstart}>Get started</a>
+    <details class="menu">
+      <summary aria-label="Menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 7h14M3 13h14" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+      </summary>
+      <nav aria-label="Main">
+        {nav.map((link) => <a href={link.href}>{link.label}</a>)}
+        <a href={LINKS.quickstart}>Get started</a>
+      </nav>
+    </details>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Open-source BI <br class="phone" />for people <br class="phone" />and agents.</h1>
+        <p class="lead">Beautiful charts, one number for your whole team.</p>
+        <div class="actions">
+          <a class="button button-primary" href={LINKS.quickstart}>Get started</a>
+          <a class="button button-secondary" href={LINKS.examples}>See examples</a>
+        </div>
+        <div class="prompt">
+          <p class="prompt-label">Or give this to your coding agent</p>
+          <div class="prompt-box">
+            <code id="agent-prompt">{PROMPT}</code>
+            <button type="button" class="copy" data-copy="agent-prompt" aria-label="Copy the prompt">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"></rect>
+                <path d="M10.5 3.5V3a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5" fill="none" stroke="currentColor" stroke-width="1.2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <Art name="hero" />
+      </div>
+    </section>
+
+    <section class="section proof">
+      <h2 class="display">
+        <span>Anyone can make a chart.</span>
+        <span>Making one right is still hard.</span>
+      </h2>
+      <div class="proof-grid">
+        <article class="proof-cell">
+          <h3>Opinionated design.</h3>
+          <p>No slop. Every chart comes carefully designed and ready to use.</p>
+          <DesignProof />
+        </article>
+        <article class="proof-cell">
+          <h3>Single source of truth.</h3>
+          <p>Your team and your agents read the same number.</p>
+          <TruthProof />
+        </article>
+        <article class="proof-cell">
+          <h3>Everything is code.</h3>
+          <p>Metrics and pages live in YAML and git, so your agent can write them.</p>
+          <Art name="proof-code" />
+        </article>
+        <article class="proof-cell" id="fast">
+          <h3>Fast.</h3>
+          <p>On screen in [X] ms.</p>
+          <Art name="proof-fast" />
+        </article>
+      </div>
+    </section>
+
+    <section class="section gallery" id="examples">
+      <div class="gallery-head">
+        <div>
+          <h2 class="display">Made with Hatchmark.</h2>
+          <p class="lead">Newsroom-style sample pages built from public data.</p>
+        </div>
+        <a class="more" href={LINKS.docs}>See all examples →</a>
+      </div>
+      <Gallery />
+      <p class="note">
+        Thumbnails are placeholders with illustrative data. The public-data pages replace them
+        before launch.
+      </p>
+    </section>
+
+    <section class="section sources">
+      <h2 class="display">Straight from your database or warehouse.</h2>
+      <p class="lead">
+        Connect the database or warehouse you already have. Queries run ahead of time or live, with
+        caching you never have to manage. Hatchmark only reads your data, and never writes to it.
+      </p>
+      <ul class="source-grid">
+        {
+          sources.map((name) => (
+            <li>
+              <span class="source-mark" />
+              {name}
+            </li>
+          ))
+        }
+      </ul>
+      <p class="note">Placeholder marks. The connector list is final at launch.</p>
+    </section>
+
+    <section class="section hosted">
+      <div class="hosted-card">
+        <div class="hosted-copy">
+          <h2>Build your beautiful BI.</h2>
+          <p>Share it with your team, without running a server.</p>
+        </div>
+        <form class="waitlist" action={LINKS.waitlist} method="get">
+          <input type="email" placeholder="Work email" aria-label="Work email" autocomplete="email" />
+          <button class="button button-primary" type="submit">Join the waitlist</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="final">
+      <h2>Start with your own data.</h2>
+      <div class="actions">
+        <a class="button button-primary" href={LINKS.quickstart}>Get started</a>
+        <a class="button button-secondary" href={LINKS.github}>View on GitHub</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <picture>
+      <source srcset={lockupDark} media="(prefers-color-scheme: dark)" />
+      <img class="lockup" src={lockupLight} alt="Hatchmark" width="72" height="56" />
+    </picture>
+    <div class="footer-columns">
+      {
+        footer.map((column) => (
+          <div class="footer-column">
+            <p>{column.title}</p>
+            {column.links.map((link) => <a href={link.href}>{link.label}</a>)}
+          </div>
+        ))
+      }
+    </div>
+    <p class="fine">Fictional data in sample pages is labelled as such.</p>
+  </footer>
+</Landing>
+
+<script>
+  import "../hero/runtime.ts";
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.addEventListener("click", () => {
+      const text = document.getElementById(button.dataset.copy ?? "")?.textContent ?? "";
+      navigator.clipboard.writeText(text.trim());
+    });
+  }
+</script>
+
+<style>
+  .nav,
+  .hero,
+  .section,
+  .final,
+  .footer {
+    --gutter: max(16px, calc((100% - 1200px) / 2));
+    padding-inline: var(--gutter);
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 20px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .nav-start {
+    display: flex;
+    align-items: center;
+    gap: 40px;
+  }
+  .wordmark img {
+    display: block;
+    width: 104px;
+    height: 16px;
+  }
+  .nav-links {
+    display: flex;
+    gap: 28px;
+  }
+  .nav-links a {
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .nav-links a:hover {
+    color: var(--color-text);
+  }
+  .menu {
+    display: none;
+    position: relative;
+  }
+  .menu summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    color: var(--color-text);
+  }
+  .menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .menu nav {
+    position: absolute;
+    right: 0;
+    top: 32px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 8px;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+  .menu nav a {
+    padding: 8px 10px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding-inline: 18px;
+    border-radius: var(--radius-control);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+  .button-nav {
+    height: 34px;
+    padding-inline: 14px;
+  }
+  .button-primary {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+  .button-secondary {
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-text);
+  }
+  .actions {
+    display: flex;
+    gap: 10px;
+  }
+
+  .hero {
+    display: flex;
+    gap: 64px;
+    padding-top: 88px;
+    padding-right: 0;
+    overflow: clip;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    flex: 0 0 540px;
+    padding-top: 40px;
+  }
+  h1 {
+    font-size: 56px;
+    font-weight: 600;
+    line-height: 60px;
+    letter-spacing: -0.035em;
+  }
+  .phone {
+    display: none;
+  }
+  .lead {
+    max-width: 560px;
+    color: var(--color-text-muted);
+    font-size: 17px;
+    line-height: 27px;
+  }
+  .hero .lead {
+    max-width: 520px;
+  }
+  .hero .actions {
+    padding-top: 8px;
+  }
+  .prompt {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 520px;
+    padding-top: 16px;
+  }
+  .prompt-label {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .prompt-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 12px 12px 14px;
+    background: var(--color-card-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+  }
+  .prompt-box code {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .copy {
+    display: flex;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-subtle);
+    cursor: pointer;
+  }
+  .copy:hover {
+    color: var(--color-text);
+  }
+  .hero-visual {
+    flex: 1 1 0;
+    min-width: 0;
+    container-type: inline-size;
+  }
+
+  .section {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    padding-top: 144px;
+  }
+  .display {
+    display: flex;
+    flex-direction: column;
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 46px;
+    letter-spacing: -0.03em;
+  }
+  .note {
+    color: var(--color-text-subtle);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .proof {
+    gap: 48px;
+  }
+  .proof-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+  .proof-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 40px;
+  }
+  .proof-cell:nth-child(even) {
+    border-left: 1px solid var(--color-border);
+  }
+  .proof-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--color-border);
+  }
+  .proof-cell h3 {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 30px;
+    letter-spacing: -0.02em;
+  }
+  .proof-cell > p {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    line-height: 24px;
+  }
+
+  .gallery-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    gap: 12px;
+  }
+  .gallery-head > div {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .more {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .sources {
+    align-items: center;
+    text-align: center;
+  }
+  .sources .lead {
+    max-width: 640px;
+  }
+  .source-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow: clip;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+  .source-grid li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 80px;
+    color: var(--color-text-muted);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+  }
+  .source-grid li + li {
+    border-left: 1px solid var(--color-border);
+  }
+  .source-mark {
+    width: 16px;
+    height: 16px;
+    border: 1px dashed var(--color-border-strong);
+    border-radius: 3px;
+  }
+
+  .hosted-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 56px;
+    background: var(--color-card-alt);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+  .hosted-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .hosted h2 {
+    font-size: 40px;
+    font-weight: 600;
+    line-height: 46px;
+    letter-spacing: -0.02em;
+  }
+  .hosted p {
+    color: var(--color-text-muted);
+    font-size: 16px;
+    line-height: 26px;
+  }
+  .waitlist {
+    display: flex;
+    flex: 0 0 440px;
+    gap: 8px;
+    margin: 0;
+  }
+  .waitlist input {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    padding-inline: 12px;
+    background: var(--color-card);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .waitlist input::placeholder {
+    color: var(--color-text-subtle);
+    opacity: 1;
+  }
+  .waitlist button {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .final {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    padding-block: 176px;
+  }
+  .final h2 {
+    font-size: 64px;
+    font-weight: 600;
+    line-height: 68px;
+    letter-spacing: -0.035em;
+    text-align: center;
+  }
+  .final .actions {
+    gap: 12px;
+  }
+
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    padding-block: 56px;
+    border-top: 1px solid var(--color-border);
+  }
+  .lockup {
+    display: block;
+    width: 72px;
+    height: 56px;
+  }
+  .footer-columns {
+    display: flex;
+    gap: 64px;
+  }
+  .footer-column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .footer-column p {
+    font-weight: 500;
+  }
+  .footer-column a {
+    color: var(--color-text-muted);
+  }
+  .footer-column a:hover {
+    color: var(--color-text);
+  }
+  .fine {
+    color: var(--color-text-subtle);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  @media (max-width: 1231px) {
+    .proof-grid {
+      grid-template-columns: 1fr;
+    }
+    .proof-cell:nth-child(even) {
+      border-left: 0;
+    }
+    .proof-cell:nth-child(n + 2) {
+      border-top: 1px solid var(--color-border);
+    }
+  }
+
+  @media (max-width: 1099px) {
+    .hero {
+      flex-direction: column;
+      gap: 48px;
+    }
+    .hero-copy {
+      flex: none;
+      padding-top: 0;
+    }
+    .source-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .source-grid li:nth-child(4n + 1) {
+      border-left: 0;
+    }
+    .source-grid li:nth-child(n + 5) {
+      border-top: 1px solid var(--color-border);
+    }
+  }
+
+  @media (max-width: 767px) {
+    .nav-links,
+    .button-nav {
+      display: none;
+    }
+    .menu {
+      display: block;
+    }
+    .hero {
+      gap: 48px;
+      padding-top: 48px;
+    }
+    .hero-copy {
+      gap: 24px;
+      padding-right: 16px;
+    }
+    h1 {
+      font-size: 44px;
+      line-height: 48px;
+    }
+    .phone {
+      display: inline;
+    }
+    .lead {
+      font-size: 16px;
+      line-height: 24px;
+    }
+    .hero .prompt {
+      padding-top: 8px;
+    }
+    .hero-visual {
+      flex: none;
+    }
+    .section {
+      gap: 32px;
+      padding-top: 96px;
+    }
+    .display {
+      display: block;
+      font-size: 28px;
+      line-height: 32px;
+    }
+    .display span + span::before {
+      content: " ";
+    }
+    .proof {
+      gap: 32px;
+    }
+    .proof-grid {
+      background: none;
+      border: 0;
+      border-radius: 0;
+    }
+    .proof-cell {
+      padding: 48px 0;
+      border-top: 1px solid var(--color-border);
+    }
+    .proof-cell:first-child {
+      border-top: 1px solid var(--color-border);
+    }
+    .proof-cell h3 {
+      font-size: 22px;
+      line-height: 28px;
+    }
+    .proof-cell > p {
+      line-height: 23px;
+    }
+    .gallery-head {
+      flex-direction: column;
+      align-items: start;
+      gap: 16px;
+    }
+    .sources {
+      align-items: stretch;
+      text-align: left;
+    }
+    .source-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+    .source-grid li {
+      height: 64px;
+    }
+    .source-grid li:nth-child(odd) {
+      border-left: 0;
+    }
+    .source-grid li:nth-child(n + 3) {
+      border-top: 1px solid var(--color-border);
+    }
+    .source-grid li:nth-child(even) {
+      border-left: 1px solid var(--color-border);
+    }
+    .hosted-card {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 24px;
+    }
+    .hosted h2 {
+      max-width: 274px;
+      font-size: 28px;
+      line-height: 32px;
+    }
+    .hosted p {
+      font-size: 15px;
+      line-height: 23px;
+    }
+    .waitlist {
+      flex: none;
+      flex-direction: column;
+    }
+    .waitlist input {
+      flex: none;
+    }
+    .final {
+      align-items: start;
+      gap: 32px;
+      padding-block: 96px;
+    }
+    .final h2 {
+      font-size: 40px;
+      line-height: 44px;
+      text-align: left;
+    }
+    .footer {
+      flex-direction: column;
+      gap: 48px;
+      padding-block: 48px;
+    }
+    .lockup {
+      width: 62px;
+      height: 48px;
+    }
+    .footer-columns {
+      gap: 32px;
+    }
+  }
+</style>

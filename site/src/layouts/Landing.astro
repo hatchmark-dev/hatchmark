@@ -1,0 +1,60 @@
+---
+import "@fontsource/ibm-plex-mono/400.css";
+import "../styles/fonts.css";
+import appleTouchIcon from "../../../assets/brand/apple-touch-icon-180.png?url";
+import faviconIco from "../../../assets/brand/favicon.ico?url";
+import faviconSvg from "../../../assets/brand/favicon.svg?url";
+import { TOKENS_CSS } from "../tokens.ts";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={faviconSvg} type="image/svg+xml" />
+    <link rel="icon" href={faviconIco} sizes="32x32" />
+    <link rel="apple-touch-icon" href={appleTouchIcon} />
+    <style is:inline set:html={TOKENS_CSS} />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
+
+<style is:global>
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html {
+    background: var(--color-site);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-synthesis: none;
+    text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+</style>
