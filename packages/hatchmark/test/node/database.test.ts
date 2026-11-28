@@ -285,22 +285,28 @@ for (const engine of ["postgres", "mysql"] as const) {
       remote?.close();
     });
 
-    it("matches the database's own GROUP BY ROLLUP, null group and filters included", async () => {
+    it("matches the database's own groups and grand total, null group and filters included", async () => {
       const root = await project(engine, { table }, METRICS, DASHBOARDS);
       const { data: built, diagnostics } = await dashboard(root, "totals", env);
       expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
       const text = engine === "postgres" ? "TEXT" : "CHAR";
+      const measures =
+        "CAST(SUM(amount) AS " +
+        text +
+        "), COUNT(*), CAST(AVG(amount) AS " +
+        text +
+        "), COUNT(DISTINCT customer), CAST(SUM(qty) AS " +
+        text +
+        ")";
       const oracle = await remote.query(
-        "SELECT region, CAST(SUM(amount) AS " +
-          text +
-          "), COUNT(*), CAST(AVG(amount) AS " +
-          text +
-          "), COUNT(DISTINCT customer), CAST(SUM(qty) AS " +
-          text +
-          "), GROUPING(region) FROM " +
+        "SELECT region, " +
+          measures +
+          ", 0 FROM " +
           table +
-          " GROUP BY " +
-          (engine === "postgres" ? "ROLLUP(region)" : "region WITH ROLLUP"),
+          " GROUP BY region UNION ALL SELECT NULL, " +
+          measures +
+          ", 1 FROM " +
+          table,
       );
       const block = built?.blocks.find((b) => b.id === "by_region") as TableData;
       const expectRow = (values: Record<string, number | null>, o: unknown[]) => {

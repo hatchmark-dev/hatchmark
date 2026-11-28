@@ -205,11 +205,13 @@ function clearAmbientVariables(): void {
 /**
  * The one statement of a source's query without a final ';' and the comments around it, read with
  * the engine's lexical rules, so it can be wrapped as a subquery; undefined when the query holds
- * more than one statement, null when it holds a MySQL executable comment or optimizer hint.
+ * more than one statement, null when it holds a MySQL executable comment or optimizer hint. A MySQL
+ * string reads a backslash as an escape unless the session's sql_mode holds NO_BACKSLASH_ESCAPES.
  */
 export function singleStatement(
   type: DatabaseSource["type"],
   query: string,
+  backslashEscapes = true,
 ): string | undefined | null {
   const mysql = type === "mysql";
   let end = 0;
@@ -240,7 +242,7 @@ export function singleStatement(
       i = newline === -1 ? query.length : newline + 1;
       continue;
     }
-    if (mysql && c === "/" && next === "*" && (query[i + 2] === "!" || query[i + 2] === "+")) {
+    if (mysql && c === "/" && next === "*" && /^(!|\+|M!)/.test(query.slice(i + 2, i + 4))) {
       return null;
     }
     if (c === "/" && next === "*") {
@@ -266,8 +268,12 @@ export function singleStatement(
       continue;
     }
     if (c === "'")
-      quoted("'", mysql || (/[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")));
-    else if (c === '"') quoted('"', mysql);
+      quoted(
+        "'",
+        (mysql && backslashEscapes) ||
+          (!mysql && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
+      );
+    else if (c === '"') quoted('"', mysql && backslashEscapes);
     else if (mysql && c === "`") quoted("`", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
       const close = query.indexOf(tag[0], i + tag[0].length);
@@ -278,13 +284,18 @@ export function singleStatement(
   return query.slice(0, end);
 }
 
-const oneStatement = (name: string, source: DatabaseSource, query: string): string => {
-  const statement = singleStatement(source.type, query);
+const oneStatement = (
+  name: string,
+  source: DatabaseSource,
+  query: string,
+  backslashEscapes: boolean,
+): string => {
+  const statement = singleStatement(source.type, query, backslashEscapes);
   if (typeof statement === "string") return statement;
   if (statement === null) {
     throw new DatabaseError(
       "HM2015",
-      `the query of database source "${name}" holds a MySQL executable comment or optimizer hint (/*! or /*+), which Hatchmark does not read`,
+      `the query of database source "${name}" holds a MySQL or MariaDB executable comment or optimizer hint (/*!, /*M! or /*+), which Hatchmark does not read`,
       "write the condition or hint as plain SQL, or remove it",
     );
   }
@@ -330,6 +341,7 @@ export function namedOnly(type: DatabaseSource["type"], connection: string): str
 
 interface Relation {
   sql: string;
+  statement?: string;
   schema?: string;
   table?: string;
 }
@@ -347,8 +359,16 @@ async function relationOf(
   source: DatabaseSource,
 ): Promise<Relation> {
   if (source.query !== undefined) {
-    const fn = source.type === "postgres" ? "postgres_query" : "mysql_query";
-    return { sql: `${fn}('hm_db', ${stringLiteral(oneStatement(name, source, source.query))})` };
+    if (source.type === "postgres") {
+      const statement = oneStatement(name, source, source.query, true);
+      return { sql: `postgres_query('hm_db', ${stringLiteral(statement)})`, statement };
+    }
+    const mode = await connection.runAndReadAll(
+      "SELECT * FROM mysql_query('hm_db', 'SELECT CAST(@@SESSION.sql_mode AS CHAR)')",
+    );
+    const escapes = !/(^|,)NO_BACKSLASH_ESCAPES(,|$)/i.test(String(mode.getRows()[0]?.[0] ?? ""));
+    const statement = oneStatement(name, source, source.query, escapes);
+    return { sql: `mysql_query('hm_db', ${stringLiteral(statement)})`, statement };
   }
   const parts = (source.table ?? "").split(".");
   const table = parts.at(-1) ?? "";
@@ -695,10 +715,10 @@ async function runChecks(
   source: DatabaseSource,
   checks: readonly Check[],
 ): Promise<void> {
-  const { schema, table } = await relationOf(connection, name, source);
+  const { schema, table, statement } = await relationOf(connection, name, source);
   const from =
-    source.query !== undefined
-      ? oneStatement(name, source, source.query)
+    statement !== undefined
+      ? statement
       : `SELECT * FROM ${[schema, table]
           .filter((p) => p !== undefined)
           .map(backtick)

@@ -5,6 +5,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { projectColumns, runDashboard } from "../../src/compiler/index.js";
+import { singleStatement } from "../../src/node/database.js";
 import {
   createDatabaseStore,
   createDuckDbExecutor,
@@ -1056,7 +1057,11 @@ describe.skipIf(MY === undefined)("mysql text comparisons the copy cannot reprod
       await remote("mysql", url, "INSERT INTO " + t + " VALUES " + rows);
     }
     await remote("mysql", url, "DROP TABLE IF EXISTS adv_keys");
-    await remote("mysql", url, "CREATE TABLE adv_keys (region varchar(10))");
+    await remote(
+      "mysql",
+      url,
+      "CREATE TABLE adv_keys (region varchar(10) COLLATE utf8mb4_0900_ai_ci)",
+    );
     await remote("mysql", url, "INSERT INTO adv_keys VALUES ('west')");
   });
   afterAll(async () => {
@@ -1279,6 +1284,7 @@ describe.skipIf(MY === undefined)("mysql executable comments and in_table keys",
   for (const query of [
     "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*!80000 WHERE 1 = 0 */;",
     "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 7 AS amount, CAST('2025-01-10' AS DATE) AS at",
+    "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*M!100100 WHERE 1 = 0 */",
   ]) {
     it("refuses an executable comment in check and build: " + JSON.stringify(query), async () => {
       const root = await project(
@@ -1302,6 +1308,36 @@ describe.skipIf(MY === undefined)("mysql executable comments and in_table keys",
         expect(run.code).not.toBe(0);
         expect(run.out).toContain("executable comment");
       }
+    });
+  }
+  it("reads a string's end with the session's backslash rule", () => {
+    for (const marker of ["/*! + 100 */", "/*M!100100 + 100 */"]) {
+      const query = "SELECT 'a\\' AS marker, 7 " + marker + " AS amount";
+      expect(singleStatement("mysql", query, false)).toBeNull();
+      expect(singleStatement("mysql", query, true)).toBe(query);
+    }
+  });
+  for (const marker of ["it\\'s fine;", "it\\'s /*! + 100 */ fine", "/*M!100100 + 100 */"]) {
+    it("builds a query whose string holds " + JSON.stringify(marker), async () => {
+      const query =
+        "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at, '" + marker + "' AS marker;";
+      const root = await project(
+        { s: { type: "mysql", env: "DB", query, freshness: { through: "2025-01-31" } } },
+        {
+          x: metric({
+            type: "aggregate",
+            table: "s",
+            aggregate: "sum",
+            column: "amount",
+            time: "at",
+          }),
+        },
+        kpi("x"),
+      );
+      const checked = await cliRun(root, ["check", "--json"], { DB: url });
+      expect(checked.code, checked.out).toBe(0);
+      const built = await dash(root, { DB: url });
+      expect(built.data.blocks[0].value).toBe(7);
     });
   }
   it("stops on in_table whose key is MySQL text, with a CSV source", async () => {
