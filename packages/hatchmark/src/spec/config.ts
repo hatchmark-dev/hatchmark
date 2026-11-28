@@ -161,6 +161,17 @@ const databaseOptions = {
   ...fileSourceOptions,
 };
 
+const duckdbSource = z
+  .strictObject({
+    type: z.literal("duckdb"),
+    path: relativePath,
+    table: tableName.meta({
+      description: "The table or view to read, as name or schema.name; without a schema, main.",
+    }),
+    ...fileSourceOptions,
+  })
+  .meta({ description: "A table or view in a DuckDB database file in the project." });
+
 const postgresSource = z
   .strictObject({ type: z.literal("postgres"), ...databaseOptions })
   .meta({ description: "A table or query in a PostgreSQL database." });
@@ -215,6 +226,7 @@ export const sourceSchema = z
     csvSource,
     parquetSource,
     jsonSource,
+    duckdbSource,
     postgresSource,
     mysqlSource,
     lookupSource,
@@ -227,7 +239,7 @@ export const sourceSchema = z
 export type Source = z.infer<typeof sourceSchema>;
 /** A source that reads rows itself: a file or a database table. */
 export type TableSource = Exclude<Source, { type: "lookup" }>;
-export type FileSource = Extract<Source, { type: "csv" | "parquet" | "json" }>;
+export type FileSource = Extract<Source, { type: "csv" | "parquet" | "json" | "duckdb" }>;
 export type DatabaseSource = Extract<Source, { type: "postgres" | "mysql" }>;
 
 export function isDatabaseSource(source: Source | undefined): source is DatabaseSource {
@@ -235,7 +247,12 @@ export function isDatabaseSource(source: Source | undefined): source is Database
 }
 
 export function isFileSource(source: Source | undefined): source is FileSource {
-  return source?.type === "csv" || source?.type === "parquet" || source?.type === "json";
+  return (
+    source?.type === "csv" ||
+    source?.type === "parquet" ||
+    source?.type === "json" ||
+    source?.type === "duckdb"
+  );
 }
 export type LookupSource = Extract<Source, { type: "lookup" }>;
 

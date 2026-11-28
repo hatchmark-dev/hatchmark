@@ -274,10 +274,13 @@ export async function describeColumnTypes(
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
   try {
+    await attachDuckDb(connection, source, file);
     const { sql, values } = readerSql(source, [file], false);
     const reader = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${sql}`, values);
     return reader.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
-  } catch {
+  } catch (error) {
+    const coded = missingTable("", source, error);
+    if (coded !== error) throw coded;
     return undefined;
   } finally {
     connection.closeSync();
@@ -296,10 +299,13 @@ export async function describeColumns(
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
   try {
+    await attachDuckDb(connection, source, file);
     const { sql, values } = readerSql(source, [file], false);
     const reader = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${sql}`, values);
     return reader.getRows().map((row) => String(row[0]));
-  } catch {
+  } catch (error) {
+    const coded = missingTable("", source, error);
+    if (coded !== error) throw coded;
     return undefined;
   } finally {
     connection.closeSync();
@@ -332,7 +338,17 @@ function readerSql(
   source: FileSource,
   files: string[],
   withFile: boolean,
+  catalog = DUCKDB_CATALOG,
 ): { sql: string; values: Record<string, DuckDBValue> } {
+  if (source.type === "duckdb") {
+    const relation = [catalog, ...source.table.split(".")].map(quote).join(".");
+    return withFile
+      ? {
+          sql: `(SELECT *, $hm_f0 AS "__hm_file" FROM ${relation})`,
+          values: { hm_f0: files[0] ?? "" },
+        }
+      : { sql: relation, values: {} };
+  }
   const list = `[${files.map((_, i) => `$hm_f${i}`).join(", ")}]`;
   const values: Record<string, DuckDBValue> = Object.fromEntries(
     files.map((file, i) => [`hm_f${i}`, file]),
@@ -359,6 +375,34 @@ function readerSql(
 
 const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
+const DUCKDB_CATALOG = "__hm_duckdb";
+
+async function attachDuckDb(
+  connection: DuckDBConnection,
+  source: FileSource,
+  file: string,
+  catalog = DUCKDB_CATALOG,
+): Promise<void> {
+  if (source.type !== "duckdb") return;
+  await connection.run(
+    `ATTACH '${file.replaceAll("'", "''")}' AS ${quote(catalog)} (TYPE duckdb, READ_ONLY)`,
+  );
+}
+
+/** A missing table of a DuckDB file source as HM2042; other errors as they are. */
+function missingTable(name: string, source: FileSource, error: unknown): unknown {
+  if (source.type !== "duckdb") return error;
+  const text = error instanceof Error ? error.message : String(error);
+  if (!/^Catalog Error: (Table|Table or view) with name/.test(text)) return error;
+  return Object.assign(
+    new Error(`table "${source.table}" of DuckDB source "${name}" is not in ${source.path}`),
+    {
+      code: "HM2042",
+      help: "check the table name and its schema; a table without a schema is looked up in main",
+    },
+  );
+}
+
 // DuckDB's CREATE TABLE AS keeps each file's rows in order only with preserve_insertion_order,
 // and a source column named rowid hides the table's rowid, so it is renamed for the load.
 export async function loadSource(
@@ -374,11 +418,14 @@ export async function loadSource(
     .getRows()
     .map((row) => String(row[0]))
     .sort(utf8Order);
-  const reader = readerSql(source, files.length > 0 ? files : [file], true);
-  const described = await connection.runAndReadAll(
-    `DESCRIBE SELECT * FROM ${reader.sql}`,
-    reader.values,
-  );
+  const catalog = `__hm_duckdb_${name}`;
+  await attachDuckDb(connection, source, file, catalog);
+  const reader = readerSql(source, files.length > 0 ? files : [file], true, catalog);
+  const described = await connection
+    .runAndReadAll(`DESCRIBE SELECT * FROM ${reader.sql}`, reader.values)
+    .catch((error: unknown) => {
+      throw missingTable(name, source, error);
+    });
   const names = described.getRows().map((row) => String(row[0]));
   const reserved = names.find((n) => n !== "__hm_file" && n.toLowerCase().startsWith("__hm_"));
   if (reserved !== undefined) {
@@ -399,6 +446,7 @@ export async function loadSource(
     files.length > 1 ? Object.fromEntries(files.map((f, i) => [`hm_f${i}`, f])) : {},
   );
   await connection.run(`DROP TABLE ${load}`);
+  if (source.type === "duckdb") await connection.run(`DETACH ${quote(catalog)}`);
   const columns = (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${table}`))
     .getRows()
     .map((row) => ({ name: String(row[0]), type: String(row[1]) }))
