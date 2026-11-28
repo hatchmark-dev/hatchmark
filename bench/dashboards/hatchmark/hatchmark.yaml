@@ -15,3 +15,5 @@ sources:
   orders:
     type: csv
     path: data/orders.csv
+    freshness:
+      through: 2026-10-31
