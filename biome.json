@@ -10,6 +10,8 @@
     "includes": [
       "**",
       "!assets/brand",
+      "!docs/logo",
+      "!docs/favicon.svg",
       "!packages/hatchmark/schema",
       "!packages/hatchmark/test/fixtures/global-sales",
       "!packages/hatchmark/src/geo/us-states.ts",

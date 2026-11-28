@@ -1,0 +1,75 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Hatchmark",
+  "description": "Agent-first dashboard renderer: short YAML specs in, correct and consistent dashboards out.",
+  "colors": {
+    "primary": "#171717",
+    "light": "#ededed",
+    "dark": "#171717"
+  },
+  "background": {
+    "color": {
+      "light": "#ffffff",
+      "dark": "#111111"
+    }
+  },
+  "fonts": {
+    "family": "IBM Plex Sans"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "logo": {
+    "light": "/logo/hatchmark-mark-light.svg",
+    "dark": "/logo/hatchmark-mark-dark.svg"
+  },
+  "favicon": "/favicon.svg",
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/superheavy-dev/hatchmark"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/superheavy-dev/hatchmark"
+    }
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": ["index", "quickstart"]
+      },
+      {
+        "group": "Guides",
+        "pages": ["guides/build", "guides/numbers", "guides/theme", "guides/geo"]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/project",
+          "reference/metrics",
+          "reference/dashboards",
+          "reference/cli",
+          "reference/diagnostics"
+        ]
+      },
+      {
+        "group": "Components",
+        "pages": [
+          "components/kpi",
+          "components/line",
+          "components/bar",
+          "components/stacked",
+          "components/groups",
+          "components/pie",
+          "components/scatter",
+          "components/table",
+          "components/map"
+        ]
+      }
+    ]
+  }
+}

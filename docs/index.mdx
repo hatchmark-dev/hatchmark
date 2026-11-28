@@ -1,0 +1,25 @@
+---
+title: "Hatchmark: dashboards from short YAML specs"
+sidebarTitle: "Introduction"
+description: "Hatchmark is an agent-first dashboard renderer. You or your agent write short YAML specs; Hatchmark owns the look, the metric definitions and the checks."
+---
+
+Hatchmark turns a project of YAML files into static dashboard pages. Metrics are defined once and mean
+the same thing on every dashboard, `hatchmark check` reports every problem with a code and a fix, and
+`hatchmark build` writes HTML that any static host can serve. Every command runs without prompts, so
+an AI coding agent can drive it the same way you do.
+
+<Columns cols={2}>
+  <Card title="Quickstart" href="/quickstart">
+    Build the CLI, create the sample project and build its first dashboard.
+  </Card>
+  <Card title="Metrics" href="/reference/metrics">
+    Define revenue, orders or refund rate once and reuse them on every page.
+  </Card>
+  <Card title="Dashboards" href="/reference/dashboards">
+    Lay out a page: its period, blocks in reading order and filters.
+  </Card>
+  <Card title="Components" href="/components/kpi">
+    KPIs, lines, bars, tables, maps and more, each with a live preview.
+  </Card>
+</Columns>

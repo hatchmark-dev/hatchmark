@@ -213,6 +213,34 @@ describe("preview shell deep links", () => {
     await page.close();
   });
 
+  it("shows only the embedded component, in the theme the embedding page asks for", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.setContent(
+      `<iframe src="${origin}/components/?embed=pie&theme=dark" style="width: 800px; height: 600px"></iframe>`,
+    );
+    await expect.poll(() => page.frame({ url: /\/components\// }) !== null).toBe(true);
+    const frame = page.frame({ url: /\/components\// }) as Frame;
+    await frame.waitForLoadState();
+    const state = await frame.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      shown: [...document.querySelectorAll("main > *")]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => el.id || el.tagName.toLowerCase()),
+      heading: getComputedStyle(document.querySelector("#pie > h2") as Element).display,
+    }));
+    expect(state).toEqual({ theme: "dark", shown: ["pie"], heading: "none" });
+    await page.close();
+  });
+
+  it("sends an embed link opened on its own to the shell at that component", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/components/?embed=pie&theme=dark&scroll=thin`);
+    await page.waitForURL(`${origin}/?scroll=thin#*`);
+    expect(hash(page)).toMatchObject({ section: "pie" });
+    expect(await page.locator("#frame").getAttribute("src")).toBe("components/?scroll=thin#pie");
+    await page.close();
+  });
+
   it("sends the bare gallery to the shell without a section", async () => {
     const page = await browser.newPage();
     const navigations = countNavigations(page);

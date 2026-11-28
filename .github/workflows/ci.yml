@@ -85,3 +85,16 @@ jobs:
       - run: pnpm --filter hatchmark exec playwright install --with-deps chromium webkit
       - run: pnpm build
       - run: pnpm test:browser
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: node scripts/docs-site.ts --check
+      - run: npx --yes mint@4.3.97 validate
+        working-directory: docs
+      - run: npx --yes mint@4.3.97 broken-links --check-anchors
+        working-directory: docs
