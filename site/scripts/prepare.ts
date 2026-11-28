@@ -26,6 +26,7 @@ const ASSETS = "_hatchmark";
 const PUBLIC = join(SITE, "public");
 const BRAND = join(SITE, "..", "assets", "brand");
 
+mkdirSync(PUBLIC, { recursive: true });
 for (const icon of ["favicon.svg", "favicon.ico", "apple-touch-icon-180.png"]) {
   copyFileSync(join(BRAND, icon), join(PUBLIC, icon));
 }
