@@ -617,3 +617,56 @@ describe("sqlite adversarial: storage classes and affinity, column by column", (
     expect(after).toEqual(before);
   });
 });
+
+describe("sqlite adversarial: columns with no stored values", () => {
+  for (const [label, statements] of [
+    [
+      "a view whose filter matches no rows",
+      [
+        "CREATE TABLE o (g TEXT, price REAL, qty INTEGER, status TEXT, at DATETIME)",
+        "INSERT INTO o VALUES ('a', 2.5, 4, 'open', '2025-01-05 00:00:00')",
+        "CREATE VIEW t AS SELECT g, price * qty AS v, at FROM o WHERE status = 'paid'",
+      ],
+    ],
+    ["an empty table with an untyped column", ["CREATE TABLE t (g TEXT, v, at DATETIME)"]],
+    [
+      "an untyped column holding only NULL",
+      [
+        "CREATE TABLE t (g TEXT, v, at DATETIME)",
+        "INSERT INTO t VALUES ('a', NULL, '2025-01-05 00:00:00')",
+      ],
+    ],
+  ] as const) {
+    it("checks and builds " + label + " as SQLite sums it", async () => {
+      const root = await project(
+        (file) => exec(file, [...statements]),
+        { table: "t" },
+        { sv: metric({ aggregate: "sum", column: "v" }) },
+      );
+      const [truth] = oracle(path.join(root, "data", "shop.db"), "SELECT sum(v) AS s FROM t");
+      expect(truth?.s).toBeNull();
+      const checked = await cliJson(root, ["check"]);
+      const built = await cliJson(root, ["build"]);
+      const errors = [...checked.report.diagnostics, ...built.report.diagnostics].filter(
+        (d: { severity: string }) => d.severity === "error",
+      );
+      expect(errors).toEqual([]);
+      expect([checked.code, built.code]).toEqual([0, 0]);
+    });
+  }
+
+  it("reads a table whose name holds a dot before trying it as schema.table", async () => {
+    const root = await project(
+      (file) =>
+        exec(file, [
+          'CREATE TABLE "sales.2025" (g TEXT, v INTEGER, at DATETIME)',
+          "INSERT INTO \"sales.2025\" VALUES ('a', 7, '2025-01-05 00:00:00')",
+        ]),
+      { table: "sales.2025" },
+      { sv: metric({ aggregate: "sum", column: "v" }) },
+    );
+    const built = await cliJson(root, ["build"]);
+    expect(built.code, built.stdout).toBe(0);
+    expect(await kpi(root)).toBe("7");
+  });
+});
