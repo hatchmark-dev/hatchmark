@@ -3,18 +3,12 @@ name: Docs site
 on:
   push:
     branches: [main]
-    paths:
-      - packages/hatchmark/docs/**
-      - docs/docs.json
-      - scripts/docs-site.ts
-      - scripts/mint/**
-      - assets/brand/**
   workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: docs-site
+  group: docs-site-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -60,7 +54,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           head=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)
+          if [ -z "$head" ]; then
+            echo "::error::could not read the head of main"
+            exit 1
+          fi
           if [ "$head" != "$GITHUB_SHA" ]; then
             echo "::notice::main moved on from $GITHUB_SHA to $head; the run for the newer commit publishes."
             exit 0
