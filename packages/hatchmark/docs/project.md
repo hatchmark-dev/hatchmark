@@ -203,8 +203,10 @@ and `INT` as 64-bit integers, `REAL`, `NUMERIC` and `DECIMAL(p,s)` as floating-p
 keeps those values as floats itself), `DATE` and `DATETIME` text as dates and timestamps without a
 time zone (the source's `timezone` applies), and `TEXT` as text. A value that does not fit the
 declared type, such as `'two'` in an `INTEGER` column, stops the build with `HM2043` naming the
-column; fix the values or read the table through a view that casts the column. The cache keys the
-source by the file's contents; close writers in WAL mode before building, as for DuckDB files.
+column; fix the values or read the table through a view that casts the column. As for DuckDB files,
+the file is opened in its own DuckDB instance that reaches only the database and its `-wal`, `-shm`
+and `-journal` files; a `-wal` left by a writer in WAL mode is read with the database, and the cache
+keys the source by the contents of the database, `-wal` and `-shm` files.
 
 ## Database sources
 

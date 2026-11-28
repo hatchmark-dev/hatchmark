@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -264,5 +264,31 @@ describe("sqlite file sources", () => {
     const failed = await cliJson(root, ["test"]);
     expect(failed.code).not.toBe(0);
     expect(JSON.stringify(failed.report)).toContain("HM4030");
+  });
+  it("reads the rows a crashed writer left in the -wal file, cold and warm, as SQLite does", async () => {
+    const root = await project({ table: "sales" });
+    const target = path.join(root, "data", "shop.db");
+    const live = path.join(root, "live.db");
+    await copyFile(target, live);
+    const writer = new DatabaseSync(live);
+    writer.exec("PRAGMA journal_mode = WAL");
+    writer.exec("PRAGMA wal_autocheckpoint = 0");
+    writer.exec("INSERT INTO sales VALUES (9001, 'West', 1000000, 1, 'c1', '2025-06-01 12:00:00')");
+    const build = async () => {
+      const built = await cliJson(root, ["build"]);
+      expect(built.code, JSON.stringify(built.report)).toBe(0);
+      const { data } = await dashboard(root);
+      const block = data?.blocks.find((b) => b.id === "by_region") as TableData | undefined;
+      return block?.total?.values.orders;
+    };
+    expect(await build()).toBe(3000);
+    for (const suffix of ["", "-wal", "-shm"]) await copyFile(live + suffix, target + suffix);
+    writer.close();
+    const [native] = oracle(target, "SELECT count(*) AS n FROM sales");
+    expect(Number(native?.n)).toBe(3001);
+    expect(await build()).toBe(3001);
+    const html = await readFile(path.join(root, "dist", "totals", "index.html"), "utf8");
+    expect((await cliJson(root, ["build", "--no-cache"])).code).toBe(0);
+    expect(await readFile(path.join(root, "dist", "totals", "index.html"), "utf8")).toBe(html);
   });
 });
