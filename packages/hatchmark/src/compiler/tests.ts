@@ -3,11 +3,15 @@ import {
   CONFIG_FILE,
   checkMetricTestColumns,
   type Filter,
+  type Metric,
   type MetricTest,
   metricDeps,
   type Project,
   parseSpecFile,
+  planningSources,
+  readSources,
   type SourceTest,
+  type SpecFile,
   testsOfSource,
 } from "../spec/index.js";
 import type { KpiData, TableData, Value } from "./dashboard-data.js";
@@ -34,6 +38,7 @@ export interface TestResult {
 
 const DASHBOARD = "hm_test";
 const BLOCK = "test";
+const TOTAL = "test_total";
 const EMPTY_KEY = "(empty)";
 
 /** The data swaps of a metric test, by source name; empty for a test that reads the project's data. */
@@ -88,23 +93,42 @@ function testProject(
   segments: readonly string[],
 ): Project {
   const read = reachable(project, metric);
-  const metrics = new Map([...project.metrics].filter(([name]) => read.has(name)));
-  if (where.length === 0 && segments.length === 0) return { ...project, metrics };
+  const metrics = new Map<string, SpecFile<"metric">>();
   for (const name of read) {
-    const file = metrics.get(name);
+    const file = project.metrics.get(name);
     const spec = file?.spec;
     if (file === undefined || spec === undefined) continue;
-    if (spec.type !== "aggregate" && spec.type !== "sql") continue;
-    metrics.set(name, {
-      ...file,
-      spec: {
-        ...spec,
-        filters: [...(spec.filters ?? []), ...where],
-        segments: [...new Set([...(spec.segments ?? []), ...segments])],
-      },
-    });
+    const { tests: _, ...untested } = spec;
+    const rows =
+      (spec.type === "aggregate" || spec.type === "sql") &&
+      (where.length > 0 || segments.length > 0)
+        ? {
+            filters: [...(spec.filters ?? []), ...where],
+            segments: [...new Set([...(spec.segments ?? []), ...segments])],
+          }
+        : {};
+    metrics.set(name, { ...file, spec: { ...untested, ...rows } as Metric });
   }
-  return { ...project, metrics };
+  const sources = readSources(project, metric);
+  for (const filter of [
+    ...where,
+    ...segments.flatMap((s) => project.segments.get(s)?.spec?.filters ?? []),
+  ]) {
+    if (filter.op === "in_table" || filter.op === "not_in_table") sources.add(filter.table);
+  }
+  return withoutSourceTests({ ...project, metrics }, sources);
+}
+
+function withoutSourceTests(project: Project, keep?: ReadonlySet<string>): Project {
+  const spec = project.config.spec;
+  if (spec === undefined) return project;
+  const read = Object.fromEntries(
+    Object.entries(spec.sources).filter(([name]) => keep === undefined || keep.has(name)),
+  );
+  return {
+    ...project,
+    config: { ...project.config, spec: { ...spec, sources: planningSources(read) } },
+  };
 }
 
 function withDashboard(project: Project, spec: Record<string, unknown>): Project {
@@ -116,24 +140,39 @@ async function readBlock(
   project: Project,
   executor: DashboardExecutor,
   now: Date | undefined,
-): Promise<{ block?: KpiData | TableData; diagnostics: Diagnostic[] }> {
+): Promise<{ block?: KpiData | TableData; total?: KpiData; diagnostics: Diagnostic[] }> {
   const { data, diagnostics } = await runDashboard(project, DASHBOARD, executor, now);
   const block = data?.blocks.find((b) => b.id === BLOCK) as KpiData | TableData | undefined;
-  return { ...(block ? { block } : {}), diagnostics };
+  const total = data?.blocks.find((b) => b.id === TOTAL) as KpiData | undefined;
+  return { ...(block ? { block } : {}), ...(total ? { total } : {}), diagnostics };
 }
 
 function groupKey(key: string | number | boolean | null | undefined): string {
   return key === null || key === undefined ? EMPTY_KEY : String(key);
 }
 
-const DEFAULT_TOLERANCE = 5e-7;
+/** n rounded half away from zero to 6 decimals, in millionths, from its shortest decimal form. */
+function millionths(n: number): bigint | undefined {
+  if (!Number.isFinite(n)) return undefined;
+  const [mantissa = "0", exponent = "0"] = String(Math.abs(n)).split("e");
+  const [whole = "0", fraction = ""] = mantissa.split(".");
+  let digits = whole + fraction;
+  let point = whole.length + Number(exponent);
+  if (point < 0) {
+    digits = "0".repeat(-point) + digits;
+    point = 0;
+  }
+  digits = digits.padEnd(point + 7, "0");
+  const kept = BigInt(digits.slice(0, point + 6)) + ((digits[point + 6] ?? "0") >= "5" ? 1n : 0n);
+  return n < 0 ? -kept : kept;
+}
 
 function compare(actual: Value, expected: number, tolerance: number | undefined) {
   if (actual === null) return { pass: false, difference: null };
   const difference = actual - expected;
-  if (!Number.isFinite(difference)) return { pass: actual === expected, difference };
-  const rounding = 4 * Number.EPSILON * Math.max(Math.abs(actual), Math.abs(expected));
-  return { pass: Math.abs(difference) <= (tolerance ?? DEFAULT_TOLERANCE) + rounding, difference };
+  if (tolerance !== undefined) return { pass: Math.abs(difference) <= tolerance, difference };
+  const a = millionths(actual);
+  return { pass: a === undefined ? actual === expected : a === millionths(expected), difference };
 }
 
 function unreadable(
@@ -229,11 +268,12 @@ export async function runMetricTest(
     test.by === undefined
       ? { id: BLOCK, type: "kpi", metric }
       : { id: BLOCK, type: "table", metrics: [metric], by: [test.by], limit: 1000 };
+  const blocks = test.by === undefined ? [block] : [block, { id: TOTAL, type: "kpi", metric }];
   const filtered = testProject(project, metric, test.where ?? [], test.segments ?? []);
   const run = withDashboard(filtered, {
     title: metric,
     period: { asOf: end, range: { start, end: nextDay(end) }, compare: "none" },
-    blocks: [block],
+    blocks,
   });
   const read = await readBlock(run, executor, now);
   const diagnostics = read.diagnostics.map((d) =>
@@ -249,12 +289,11 @@ export async function runMetricTest(
     };
   }
   const notes: Diagnostic[] = [];
-  const current = read.block.type === "kpi" ? read.block.current : read.block.window;
+  const horizon = read.block.type === "kpi" ? read.block : read.total;
+  const current = horizon?.current;
   if (
     current !== undefined &&
-    (current.end < nextDay(end) ||
-      current.endAt !== undefined ||
-      (read.block.type === "kpi" && read.block.empty))
+    (current.end < nextDay(end) || current.endAt !== undefined || horizon?.empty !== undefined)
   ) {
     notes.push({
       code: "HM4031",
@@ -399,7 +438,7 @@ export async function runSourceTest(
     }),
   );
   const run = withDashboard(
-    { ...project, metrics: new Map([...project.metrics, [name, counted]]) },
+    withoutSourceTests({ ...project, metrics: new Map([[name, counted]]) }),
     {
       title: source,
       period: { asOf: SUPPORTED_DATES.last, range: "all_time", compare: "none" },

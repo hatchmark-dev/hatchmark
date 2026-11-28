@@ -40,6 +40,12 @@ const FILES = {
   "data/accounts.csv": ACCOUNTS,
   "data/labels.csv": LABELS,
   "tests/fixture.csv": FIXTURE,
+  "tests/channels.csv": "id,sold,channel,status,amount\nc1,2026-03-08,direct,paid,20\n",
+  "tests/huge.csv": "id,sold,region,status,amount\nh1,2026-03-08,West,paid,1000000000000000\n",
+  "tests/round.csv":
+    "id,sold,region,status,amount\nr1,2026-03-08,West,paid,1.00000049\nr2,2026-03-09,West,paid,1.0000005\n",
+  "tests/partial.csv":
+    "id,sold,region,status,amount\np1,2026-03-07T12:00:00Z,West,paid,100\np2,2026-03-08T12:00:00Z,West,paid,3\n",
 };
 
 const WINDOW = ["2026-03-08", "2026-03-08"];
@@ -276,6 +282,115 @@ describe("hatchmark test: review cases", () => {
     expect(out.diagnostics.map(at)).toEqual([
       ["HM2019", "metrics/zoned.yaml", "/tests/0/data/joined"],
     ]);
+  });
+
+  it("never widens an explicit tolerance with the size of the value", async () => {
+    const huge = { sales: "tests/huge.csv" };
+    const { out } = await hm("test", {
+      revenue: revenue([
+        { window: WINDOW, data: huge, expect: 1000000000000000.5, tolerance: 0 },
+        { window: WINDOW, data: huge, expect: 1000000000000001, tolerance: 0.25 },
+        { window: WINDOW, data: huge, expect: 1000000000000001, tolerance: 1 },
+      ]),
+    });
+    expect(out.results.map((r: { status: string }) => r.status)).toEqual(["fail", "fail", "pass"]);
+  });
+
+  it("compares both sides rounded half away from zero to 6 decimals without a tolerance", async () => {
+    const data = { sales: "tests/round.csv" };
+    const day = ["2026-03-09", "2026-03-09"];
+    const { out } = await hm("test", {
+      revenue: revenue([
+        { window: WINDOW, data, expect: 1.00000051 },
+        { window: WINDOW, data, expect: 0.99999951 },
+        { window: WINDOW, data, expect: 1 },
+        { window: day, data, expect: 1.000001 },
+        { window: day, data, expect: 1 },
+      ]),
+    });
+    expect(out.results.map((r: { status: string }) => r.status)).toEqual([
+      "fail",
+      "pass",
+      "pass",
+      "pass",
+      "fail",
+    ]);
+  });
+
+  it("checks each test only against its own fixture or source", async () => {
+    const west = await value(
+      "SELECT sum(amount) FROM sales WHERE region = 'West' AND sold = DATE '2026-03-08'",
+    );
+    const config = {
+      ...CONFIG,
+      sources: {
+        ...CONFIG.sources,
+        sales: {
+          ...CONFIG.sources.sales,
+          tests: [{ rows: { min: 1 }, where: [{ column: "region", op: "eq", value: "West" }] }],
+        },
+      },
+    };
+    const { code, out } = await hm(
+      "test",
+      {
+        revenue: revenue([
+          { window: WINDOW, where: [{ column: "region", op: "eq", value: "West" }], expect: west },
+          {
+            window: WINDOW,
+            data: { sales: "tests/channels.csv" },
+            where: [{ column: "channel", op: "eq", value: "direct" }],
+            expect: 20,
+          },
+        ]),
+      },
+      config,
+    );
+    expect(code).toBe(0);
+    expect(out.results.map((r: { status: string }) => r.status)).toEqual(["pass", "pass", "pass"]);
+  });
+
+  it("warns HM4031 when the window has no complete day, with and without by", async () => {
+    const data = { sales: "tests/partial.csv" };
+    const { out } = await hm("test", {
+      revenue: revenue([
+        { window: WINDOW, data, expect: 3 },
+        { window: WINDOW, data, by: "region", expect: { West: 3 } },
+      ]),
+    });
+    expect(out.diagnostics.filter((d: { code: string }) => d.code === "HM4031").map(at)).toEqual([
+      ["HM4031", "metrics/revenue.yaml", "/tests/0"],
+      ["HM4031", "metrics/revenue.yaml", "/tests/1"],
+    ]);
+  });
+
+  it("gives the test fields for an unknown name", async () => {
+    const { root } = await writeProject({
+      ...FILES,
+      "hatchmark.yaml": CONFIG,
+      "metrics/revenue.yaml": revenue([]),
+    });
+    let stdout = "";
+    const code = await cli(["test", "revenu", "--json"], {
+      stdout: (t) => {
+        stdout += t;
+      },
+      stderr: () => {},
+      cwd: root,
+      env: {},
+      stdoutIsTTY: false,
+      isAgent: async () => false,
+    });
+    expect(code).toBe(2);
+    expect(JSON.parse(stdout)).toMatchObject({
+      ok: false,
+      error_count: 1,
+      passed: 0,
+      failed: 0,
+      errors: 0,
+      results: [],
+      diagnostics: [expect.objectContaining({ code: "HM0002" })],
+    });
   });
 
   it("gives one JSON shape and exit 2 without a project", async () => {

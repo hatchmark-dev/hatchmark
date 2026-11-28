@@ -109,10 +109,11 @@ export async function test(ctx: CommandContext, positionals: string[]): Promise<
   const known = [...new Set([...project.metrics.keys(), ...Object.keys(config.sources)])].sort();
   const unknown = positionals.find((p) => !known.includes(p));
   if (unknown !== undefined) {
-    return usageError("HM0002", `no metric or source "${unknown}"`, {
+    const rejected = usageError("HM0002", `no metric or source "${unknown}"`, {
       expected: known,
       input: unknown,
     });
+    return { ...rejected, json: envelope(rejected.json as ReturnType<typeof createReport>, []) };
   }
   const selected = planned.filter(
     (p) => positionals.length === 0 || positionals.includes(p.target),
