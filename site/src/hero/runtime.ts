@@ -8,6 +8,7 @@ const date = (d: Date, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options }).format(d);
 const usd = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 const total = (week: number) => WEEKLY.reduce((sum, plan) => sum + (plan[week] ?? 0), 0);
+const TIP_WIDTH = 208;
 const TIP_STYLE =
   "position:absolute;display:none;flex-direction:column;gap:6px;width:208px;padding:8px 10px;background:var(--color-card);border:1px solid var(--color-border-strong);border-radius:var(--radius-tooltip);box-shadow:#00000014 0px 4px 12px;pointer-events:none;z-index:1";
 const ROW_STYLE = "display:flex;align-items:center;justify-content:space-between;gap:16px";
@@ -16,6 +17,17 @@ const VALUE_STYLE =
   "color:var(--color-text);font:500 13px/18px var(--font-num);font-feature-settings:'tnum';white-space:pre";
 const NOTE_STYLE =
   "display:none;padding-top:6px;border-top:1px solid var(--color-border);color:var(--color-text-muted);font:12px/16px var(--font-sans);white-space:normal";
+
+function tipLeft(container: HTMLElement, left: number) {
+  let right = window.innerWidth;
+  for (let e = container.parentElement; e; e = e.parentElement) {
+    if (getComputedStyle(e).overflowX !== "visible")
+      right = Math.min(right, e.getBoundingClientRect().right);
+  }
+  const box = container.getBoundingClientRect();
+  const scale = box.width / container.offsetWidth;
+  return Math.max(0, Math.min(left, (right - box.left) / scale - TIP_WIDTH - 8));
+}
 
 function element(tag: string, style: string, text = ""): HTMLElement {
   const el = document.createElement(tag);
@@ -157,8 +169,8 @@ function eightWeeks(container: HTMLElement, live: HTMLElement) {
     rows[2].style.color = change >= 0 ? "var(--color-good)" : "var(--color-bad)";
     tip.style.display = "flex";
     const width = container.offsetWidth;
-    const left = x(i) + 14 + 208 > width ? x(i) - 14 - 208 : x(i) + 14;
-    tip.style.left = `${Math.max(0, left)}px`;
+    const left = x(i) + 14 + TIP_WIDTH > width ? x(i) - 14 - TIP_WIDTH : x(i) + 14;
+    tip.style.left = `${tipLeft(container, left)}px`;
     tip.style.top = "0px";
     return `${title.textContent}: ${rows[0].textContent}, previous ${rows[1].textContent}, ${rows[2].textContent}`;
   };
@@ -217,8 +229,8 @@ function yearChart(container: HTMLElement, live: HTMLElement) {
     values.forEach((el, s) => {
       el.textContent = usd(s < 3 ? (WEEKLY[s]?.[week] ?? 0) : total(week));
     });
-    const left = x(index) - 14 - 208 < 44 ? x(index) + 14 : x(index) - 14 - 208;
-    tip.style.left = `${left}px`;
+    const left = x(index) - 14 - TIP_WIDTH < 44 ? x(index) + 14 : x(index) - 14 - TIP_WIDTH;
+    tip.style.left = `${tipLeft(container, left)}px`;
     mark(i === undefined ? -1 : ANNOTATIONS.findIndex((a) => Math.abs(a.week - week) <= 1));
     return `${title.textContent}: ${PLANS.map((p, s) => `${p.name} ${values[s]?.textContent}`).join(", ")}, total ${values[3]?.textContent}${note.style.display === "block" ? `. ${note.textContent}` : ""}`;
   };
@@ -243,6 +255,10 @@ function setup(root: HTMLElement) {
   );
   live.setAttribute("aria-live", "polite");
   root.append(live);
+  const frame = root.firstElementChild;
+  root.addEventListener("focusout", (e) => {
+    if (frame && !root.contains(e.relatedTarget as Node | null)) frame.scrollTop = 0;
+  });
   const w8 = root.querySelector<HTMLElement>('[data-chart="w8"]');
   if (w8) eightWeeks(w8, live);
   const y52 = root.querySelector<HTMLElement>('[data-chart="y52"]');
