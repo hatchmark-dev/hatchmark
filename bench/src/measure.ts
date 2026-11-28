@@ -107,6 +107,9 @@ declare global {
 export function recordPageCancels(header: string): void {
   const cancels: string[] = [];
   Object.defineProperty(window, "__benchCancels", { value: cancels });
+  const namespace = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+    n.toString(36),
+  ).join("");
   let next = 0;
   const sameOrigin = (url: string) => new URL(url).origin === location.origin;
   const bodies = new WeakMap<ReadableStream, string>();
@@ -115,7 +118,7 @@ export function recordPageCancels(header: string): void {
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
     const url = input instanceof Request ? input.url : new URL(String(input), location.href).href;
     if (!sameOrigin(url)) return nativeFetch.call(this, input, init);
-    const id = String(++next);
+    const id = `${namespace}-${++next}`;
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
     headers.set(header, id);
     const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
@@ -168,7 +171,7 @@ export function recordPageCancels(header: string): void {
   XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
     const url = opened.get(this);
     if (url && sameOrigin(url)) {
-      const id = String(++next);
+      const id = `${namespace}-${++next}`;
       ids.set(this, id);
       this.setRequestHeader(header, id);
     }

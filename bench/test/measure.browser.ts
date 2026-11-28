@@ -149,6 +149,37 @@ describe("measureOnce network ledger in Chromium", () => {
     expect(result.initialBytes).toMatchObject({ failedRequests: 1, abortedRequests: 0 });
   });
 
+  it("does not let a cancel recorded in the top document excuse a request from a frame", async () => {
+    const result = await measure(
+      (req, res) => {
+        if (req.url === "/top-data" || req.url === "/frame-data") {
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "cache-control": "no-store",
+          });
+          res.end(Buffer.alloc(CHUNK, 1));
+          return;
+        }
+        res.writeHead(200, { "content-type": "text/html" });
+        if (req.url === "/frame") {
+          res.end(`<script>fetch("/frame-data").catch(() => {})</script>`);
+          return;
+        }
+        res.end(
+          html(`<iframe src="/frame"></iframe><script>(async () => {
+            const controller = new AbortController();
+            await (await fetch("/top-data", { signal: controller.signal })).arrayBuffer();
+            controller.abort();
+          })()</script>`),
+        );
+      },
+      async (context) => {
+        await context.route("**/frame-data", (route) => route.abort("aborted"));
+      },
+    );
+    expect(result.initialBytes).toMatchObject({ failedRequests: 1, abortedRequests: 0 });
+  });
+
   it("counts a fetch the page aborts through its AbortController as complete, with the bytes it received", async () => {
     const result = await measure((req, res) => {
       if (req.url === "/") req.url = "/abort";
