@@ -519,6 +519,13 @@
               "pattern": "^[^.\"'`\\\\\\s]+(\\.[^.\"'`\\\\\\s]+)?$",
               "description": "The table or view to read, as name or schema.name; without a schema, main."
             },
+            "tests": {
+              "description": "Row-count checks that hatchmark test runs against the data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SourceTest"
+              }
+            },
             "snapshot": {
               "description": "The source is a full snapshot per value of this date column; metrics on it must not sum over time.",
               "type": "string",
