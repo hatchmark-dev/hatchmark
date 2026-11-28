@@ -1,0 +1,349 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { DuckDBBlobValue, type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
+import { canonicalJson, ORDINAL, quote } from "../compiler/index.js";
+import type { RemoteSource } from "../spec/index.js";
+import { DATABASE_DIR, type DatabaseCopy, DatabaseError } from "./database.js";
+import { loadSource } from "./duckdb.js";
+
+const FORMAT = 1;
+
+interface Listing {
+  key: string;
+  size: string;
+  modified: string;
+}
+
+interface Meta {
+  format: number;
+  key: string;
+  stored_at: string;
+  listing: Listing[];
+}
+
+/** Downloads cloud storage sources into the cache and reads them into Parquet copies. */
+export interface RemoteStore {
+  copy(name: string, source: RemoteSource): Promise<DatabaseCopy>;
+  close(): Promise<void>;
+}
+
+const sqlText = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+const utf8Order = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+const maxAgeMs = (source: RemoteSource): number | undefined => {
+  const age = source.max_age;
+  if (age === undefined) return undefined;
+  if ("minutes" in age) return age.minutes * 60_000;
+  if ("hours" in age) return age.hours * 3_600_000;
+  return age.days * 86_400_000;
+};
+
+const sameListing = (a: Listing[], b: Listing[]) => canonicalJson(a) === canonicalJson(b);
+
+function variable(
+  name: string,
+  env: Readonly<Record<string, string | undefined>>,
+  variableName: string | undefined,
+  field: string,
+): string {
+  const value = variableName === undefined ? undefined : env[variableName];
+  if (value !== undefined && value !== "") return value;
+  throw new DatabaseError(
+    "HM2047",
+    `environment variable ${variableName ?? field} for cloud storage source "${name}" is not set or empty`,
+    `set ${variableName ?? field} to the credential, for example in .env, which hatchmark reads and git should ignore`,
+  );
+}
+
+// DuckDB's httpfs signs a request with AWS_* variables from the environment whenever no secret
+// matches its URL, and fills a secret's unset session token from AWS_SESSION_TOKEN; every field is
+// therefore set and the secret is scoped to the bucket of the one path the instance reads.
+function secretOf(
+  name: string,
+  source: RemoteSource,
+  env: Readonly<Record<string, string | undefined>>,
+): { statement: string; extension: string; secrets: string[] } {
+  const match = /^([a-z0-9]+):\/\/([^/]+)\//.exec(source.path);
+  const scheme = match?.[1] ?? "";
+  const scope = sqlText(`${scheme}://${match?.[2] ?? ""}`);
+  const storage = source.storage;
+  if (scheme === "azure" || scheme === "az") {
+    const connection = variable(
+      name,
+      env,
+      storage.connection_string_env,
+      "storage.connection_string_env",
+    );
+    return {
+      statement: `CREATE SECRET hm_source (TYPE azure, PROVIDER config, CONNECTION_STRING ${sqlText(connection)}, SCOPE ${scope})`,
+      extension: "azure",
+      secrets: [connection],
+    };
+  }
+  const keyId = variable(name, env, storage.key_id_env, "storage.key_id_env");
+  const secret = variable(name, env, storage.secret_env, "storage.secret_env");
+  const gcs = scheme === "gcs" || scheme === "gs";
+  const fields = [
+    `TYPE ${gcs ? "gcs" : "s3"}`,
+    "PROVIDER config",
+    `KEY_ID ${sqlText(keyId)}`,
+    `SECRET ${sqlText(secret)}`,
+    "SESSION_TOKEN ''",
+    `REGION ${sqlText(storage.region ?? (gcs ? "auto" : "us-east-1"))}`,
+    `ENDPOINT ${sqlText(storage.endpoint ?? (gcs ? "storage.googleapis.com" : "s3.amazonaws.com"))}`,
+    `URL_STYLE ${sqlText(storage.url_style ?? (gcs ? "path" : "vhost"))}`,
+    `USE_SSL ${storage.use_ssl === false ? "false" : "true"}`,
+    `SCOPE ${scope}`,
+  ];
+  return {
+    statement: `CREATE SECRET hm_source (${fields.join(", ")})`,
+    extension: "httpfs",
+    secrets: [keyId, secret],
+  };
+}
+
+const redact = (text: string, secrets: string[]) =>
+  secrets.reduce((out, secret) => out.split(secret).join("***"), text);
+
+function storageError(name: string, source: RemoteSource, error: unknown, secrets: string[]) {
+  if (error instanceof DatabaseError) return error;
+  const text =
+    redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
+  if (
+    /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed/i.test(
+      text,
+    )
+  ) {
+    return new DatabaseError(
+      "HM2048",
+      `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
+      "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
+    );
+  }
+  if (/No files found|\b404\b|NoSuchKey|NoSuchBucket|Not Found/i.test(text)) {
+    return new DatabaseError(
+      "HM2048",
+      `no object in cloud storage matches ${source.path} for source "${name}"`,
+      "check the bucket and the path; a glob such as s3://bucket/orders/*.parquet must match at least one object",
+    );
+  }
+  return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
+}
+
+async function openStorage(
+  name: string,
+  source: RemoteSource,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<{ connection: DuckDBConnection; secrets: string[]; close(): void }> {
+  const { statement, extension, secrets } = secretOf(name, source, env);
+  const instance = await DuckDBInstance.create(":memory:", {
+    allow_persistent_secrets: "false",
+    autoload_known_extensions: "false",
+    autoinstall_known_extensions: "false",
+  });
+  const connection = await instance.connect();
+  const close = () => {
+    connection.closeSync();
+    instance.closeSync();
+  };
+  try {
+    try {
+      await connection.run(`INSTALL ${extension}`);
+      await connection.run(`LOAD ${extension}`);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      throw new DatabaseError(
+        "HM2044",
+        `cannot load DuckDB's ${extension} extension for source "${name}": ${text}`,
+        /signature/i.test(text)
+          ? `the cached ${extension} extension fails DuckDB's signature check: delete it under ~/.duckdb/extensions and run again to download a signed copy`
+          : `DuckDB downloads the ${extension} extension once from extensions.duckdb.org; let this machine reach it`,
+      );
+    }
+    await connection.run(statement);
+    await connection.run("SET lock_configuration = true");
+    return { connection, secrets, close };
+  } catch (error) {
+    close();
+    throw storageError(name, source, error, secrets);
+  }
+}
+
+async function list(connection: DuckDBConnection, file: string): Promise<Listing[]> {
+  const reader = await connection.runAndReadAll(
+    "SELECT filename, size, CAST(last_modified AS VARCHAR) FROM read_blob($hm_path)",
+    { hm_path: file },
+  );
+  return reader
+    .getRows()
+    .map((row) => ({ key: String(row[0]), size: String(row[1]), modified: String(row[2]) }))
+    .sort((a, b) => utf8Order(a.key, b.key));
+}
+
+const suffixOf = (key: string) => {
+  const base = key.slice(key.lastIndexOf("/") + 1);
+  const dot = base.indexOf(".");
+  return dot < 0 ? "" : base.slice(dot);
+};
+
+export function createRemoteStore(options: {
+  root: string;
+  env: Readonly<Record<string, string | undefined>>;
+  readOnly?: boolean;
+  now?: () => Date;
+}): RemoteStore {
+  const { root } = options;
+  const env = { ...options.env };
+  const now = options.now ?? (() => new Date());
+  const absolute = (relative: string) => path.join(root, ...relative.split("/"));
+  const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;
+  const fetched = new Map<string, Promise<DatabaseCopy>>();
+  let wroteTemporary = false;
+
+  const describe = async (file: string) => {
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    try {
+      const reader = await connection.runAndReadAll(
+        `DESCRIBE SELECT * FROM read_parquet(${sqlText(absolute(file))})`,
+      );
+      return reader.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  };
+
+  const toCopy = async (file: string, meta: Meta, origin: DatabaseCopy["origin"]) => ({
+    file,
+    stored_at: meta.stored_at,
+    columns: await describe(file),
+    decimals: [],
+    origin,
+  });
+
+  const convert = async (name: string, source: RemoteSource, dir: string, target: string) => {
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    try {
+      await connection.run("SET preserve_insertion_order = true");
+      const { storage: _storage, max_age: _maxAge, ...local } = source;
+      const loaded = await loadSource(
+        connection,
+        name,
+        { ...local, path: `${dir}/*` },
+        path.join(dir, "*"),
+      );
+      await connection.run(
+        `COPY (SELECT * EXCLUDE (${ORDINAL}) FROM ${loaded.relation} ORDER BY ${ORDINAL}) TO ${sqlText(target)} (FORMAT parquet)`,
+      );
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  };
+
+  const fetch = async (name: string, source: RemoteSource): Promise<DatabaseCopy> => {
+    const key = createHash("sha256")
+      .update(canonicalJson({ format: FORMAT, source: { ...source, max_age: null } }))
+      .digest("hex");
+    const relative = options.readOnly
+      ? `${temporary}/${name}.parquet`
+      : `${DATABASE_DIR}/${name}.r${key.slice(0, 32)}.parquet`;
+    const metaFile = `${absolute(relative)}.json`;
+    const meta = await readFile(metaFile, "utf8")
+      .then((text) => JSON.parse(text) as Meta)
+      .catch(() => undefined);
+    const known = meta?.format === FORMAT && meta.key === key ? meta : undefined;
+    const limit = maxAgeMs(source);
+    if (known !== undefined && limit !== undefined) {
+      const age = now().getTime() - Date.parse(known.stored_at);
+      if (age >= 0 && age < limit) return toCopy(relative, known, "cached");
+    }
+    const storage = await openStorage(name, source, env);
+    const scratch = absolute(`.hatchmark/tmp/remote-${randomUUID()}`);
+    try {
+      const listing = await list(storage.connection, source.path);
+      if (listing.length === 0) throw new Error("No files found that match the pattern");
+      if (known !== undefined && sameListing(known.listing, listing)) {
+        const renewed = { ...known, stored_at: now().toISOString() };
+        await writeFile(metaFile, JSON.stringify(renewed));
+        return toCopy(relative, renewed, "cached");
+      }
+      await mkdir(scratch, { recursive: true });
+      for (const [i, object] of listing.entries()) {
+        const reader = await storage.connection.runAndReadAll(
+          "SELECT content FROM read_blob($hm_path)",
+          { hm_path: object.key },
+        );
+        const content = reader.getRows()[0]?.[0];
+        const bytes = content instanceof DuckDBBlobValue ? content.bytes : undefined;
+        if (bytes === undefined || String(bytes.length) !== object.size) {
+          throw new DatabaseError(
+            "HM2049",
+            `${object.key} of source "${name}" changed while it was downloaded`,
+            "run the command again once the writer has finished",
+          );
+        }
+        await writeFile(
+          path.join(scratch, `${String(i + 1).padStart(6, "0")}${suffixOf(object.key)}`),
+          bytes,
+        );
+      }
+      if (!sameListing(listing, await list(storage.connection, source.path))) {
+        throw new DatabaseError(
+          "HM2049",
+          `the objects matching ${source.path} for source "${name}" changed while they were downloaded`,
+          "run the command again once the writer has finished",
+        );
+      }
+      const final = absolute(relative);
+      if (options.readOnly) wroteTemporary = true;
+      await mkdir(path.dirname(final), { recursive: true });
+      const fresh = `${final}.${randomUUID()}.tmp`;
+      try {
+        await convert(name, source, scratch, fresh);
+        await rename(fresh, final);
+      } catch (error) {
+        await rm(fresh, { force: true });
+        throw error;
+      }
+      const stored: Meta = { format: FORMAT, key, stored_at: now().toISOString(), listing };
+      await writeFile(metaFile, JSON.stringify(stored));
+      if (!options.readOnly) {
+        const dir = path.dirname(final);
+        for (const other of await readdir(dir)) {
+          const copy = other.replace(/\.json$/, "");
+          if (
+            copy.startsWith(`${name}.r`) &&
+            copy.endsWith(".parquet") &&
+            path.join(dir, copy) !== final
+          ) {
+            await rm(path.join(dir, other), { force: true });
+          }
+        }
+      }
+      return toCopy(relative, stored, "database");
+    } catch (error) {
+      throw storageError(name, source, error, storage.secrets);
+    } finally {
+      storage.close();
+      await rm(scratch, { recursive: true, force: true });
+    }
+  };
+
+  return {
+    copy(name, source) {
+      const existing = fetched.get(name);
+      if (existing !== undefined) return existing;
+      const loading = fetch(name, source);
+      fetched.set(name, loading);
+      return loading;
+    },
+    async close() {
+      if (wroteTemporary) await rm(absolute(temporary), { recursive: true, force: true });
+    },
+  };
+}

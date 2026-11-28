@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 import { canonicalJson, quote } from "../compiler/index.js";
-import type { DatabaseSchema, DatabaseSource, Filter } from "../spec/index.js";
+import {
+  type DatabaseSchema,
+  type DatabaseSource,
+  type Filter,
+  isRemoteSource,
+  type RemoteSource,
+} from "../spec/index.js";
+import { createRemoteStore } from "./remote.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -22,7 +29,10 @@ export type DatabaseCode =
   | "HM2043"
   | "HM2044"
   | "HM2045"
-  | "HM2046";
+  | "HM2046"
+  | "HM2047"
+  | "HM2048"
+  | "HM2049";
 
 /** A failure to reach or read a database, with its diagnostic code and a redacted message. */
 export class DatabaseError extends Error {
@@ -81,7 +91,7 @@ export type Projection = readonly string[] | null;
 
 export interface DatabaseStore {
   /** The copy of the source's rows, fetched when no copy is young enough. */
-  copy(name: string, source: DatabaseSource): Promise<DatabaseCopy>;
+  copy(name: string, source: DatabaseSource | RemoteSource): Promise<DatabaseCopy>;
   /** Sets the columns each later copy holds, by source; a source left out gets every column. */
   project(columns: Readonly<Record<string, Projection>>): void;
   /**
@@ -768,6 +778,7 @@ export function createDatabaseStore(options: {
   const env = { ...options.env };
   const now = options.now ?? (() => new Date());
   const fetched = new Map<string, Promise<DatabaseCopy>>();
+  const remote = createRemoteStore(options);
   const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
   let wroteTemporary = false;
   const dir = path.join(root, ...DATABASE_DIR.split("/"));
@@ -941,6 +952,7 @@ export function createDatabaseStore(options: {
       projection = columns;
     },
     async copy(name, source) {
+      if (isRemoteSource(source)) return remote.copy(name, source);
       const keys = await keyOf(source, projection[name]);
       const memo = `${name}\n${keys.key}`;
       const limit = maxAgeMs(source);
@@ -1009,6 +1021,7 @@ export function createDatabaseStore(options: {
       await writeFile(`${absolute(copy.file)}${CHECKS}`, JSON.stringify([...done].sort()));
     },
     async close() {
+      await remote.close();
       if (wroteTemporary) await rm(absolute(temporary), { recursive: true, force: true });
     },
   };

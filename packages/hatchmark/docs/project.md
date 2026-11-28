@@ -223,6 +223,49 @@ column, stops `check` and the build with `HM2043` naming the column and the valu
 read the table through a view that casts the column. As for DuckDB files, the copy is opened in its
 own DuckDB instance that reaches only the database and its companion files.
 
+### Cloud storage
+
+A `csv`, `parquet` or `json` source can read objects from Amazon S3 (or an S3-compatible store such
+as Cloudflare R2), Google Cloud Storage or Azure Blob Storage. The path is a URL with a bucket, and
+may be a glob that matches several objects; `storage` names the environment variables that hold the
+credentials, never the credentials themselves.
+
+```yaml
+sources:
+  orders:
+    type: parquet
+    path: s3://shop-data/orders/*.parquet
+    storage:
+      key_id_env: SHOP_S3_KEY_ID
+      secret_env: SHOP_S3_SECRET
+      region: us-east-2
+    max_age: { hours: 6 }
+```
+
+| Scheme                | Credentials in `storage`                                     | Other `storage` fields                                             |
+| --------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `s3://`               | `key_id_env` and `secret_env`: an access key id and secret   | `region` (default `us-east-1`), `endpoint`, `url_style`, `use_ssl` |
+| `gs://` or `gcs://`   | `key_id_env` and `secret_env`: an HMAC key for the bucket    | `endpoint`, `use_ssl`                                              |
+| `az://` or `azure://` | `connection_string_env`: a storage account connection string |                                                                    |
+
+Hatchmark uses only the variables a source names. AWS, Google and Azure variables or credential
+files it finds on the machine (such as `AWS_ACCESS_KEY_ID`, `AWS_SESSION_TOKEN` or
+`AZURE_STORAGE_CONNECTION_STRING`) are never read, and a credential never appears in a message or
+in `--json` output. `check` warns with `HM2047` when a named variable is unset or empty, and `build`
+stops with it.
+
+Each command lists the objects the path matches (their keys, sizes and modification times),
+downloads them with DuckDB's `httpfs` extension (`azure` for Azure, downloaded once from
+extensions.duckdb.org; `HM2044` when that fails), reads them with the same reader options as a
+local file, and keeps a Parquet copy in `.hatchmark/cache/v1/s/`. The next command lists the objects
+again and downloads them only when the listing changed. With `max_age`, a copy younger than that
+is reused without contacting the store at all. The store refusing the credentials, or a path that
+matches no object, stops the build with `HM2048`; objects that change while they download stop it
+with `HM2049`. `check` does not contact the store, so it does not check the columns of a cloud
+storage source; `build` does.
+
+The tests run against S3-compatible, GCS-compatible and Azure emulators, not the hosted services.
+
 ## Database sources
 
 A `postgres` or `mysql` source reads a table, a view or a query from PostgreSQL, or from MySQL or

@@ -50,6 +50,7 @@ export function nodeProjectHost(
       const { describeColumnTypes } = await import("./duckdb.js");
       return describeColumnTypes(resolve(file), source);
     },
+    variableSet: (name) => (env[name] ?? "") !== "",
     database(name, source) {
       databases ??= createDatabaseStore({ root, env });
       return databases.describe(name, source);

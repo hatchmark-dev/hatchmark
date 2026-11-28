@@ -26,6 +26,7 @@ import {
 } from "../compiler/index.js";
 import {
   isDatabaseSource,
+  isRemoteSource,
   normalizePath,
   type ProjectConfig,
   planningSources,
@@ -251,7 +252,7 @@ export async function createCachedExecutor(options: {
   let snapshotted = false;
   const ownStore =
     options.databases === undefined &&
-    Object.values(config.sources).some((s) => isDatabaseSource(s))
+    Object.values(config.sources).some((s) => isDatabaseSource(s) || isRemoteSource(s))
       ? createDatabaseStore({ root, env: process.env, readOnly: options.readOnly === true })
       : undefined;
   const databases = options.databases ?? ownStore;
@@ -294,7 +295,7 @@ export async function createCachedExecutor(options: {
       for (const name of names) {
         const s = config.sources[name];
         if (s === undefined || s.type === "lookup") continue;
-        if (isDatabaseSource(s)) {
+        if (isDatabaseSource(s) || isRemoteSource(s)) {
           if (databases === undefined) return undefined;
           const copy = await databases.copy(name, s);
           out.push({ ...(await fingerprint(name, copy.file)), fetched_at: copy.stored_at });

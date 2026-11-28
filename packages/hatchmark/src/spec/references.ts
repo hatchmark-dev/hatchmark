@@ -16,7 +16,13 @@ import {
   resolveGrain,
   sameColumn,
 } from "./common.js";
-import { isFileSource, projectAnchors, type Source, testsOfSource } from "./config.js";
+import {
+  isFileSource,
+  isRemotePath,
+  projectAnchors,
+  type Source,
+  testsOfSource,
+} from "./config.js";
 import {
   type Block,
   blockId,
@@ -2101,7 +2107,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 function checkSourcePaths(project: Project, out: Diagnostic[]): void {
   const config = project.config;
   for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
-    if (!isFileSource(source) || !GLOB_CHARACTERS.test(source.path)) continue;
+    if (!isFileSource(source) || !GLOB_CHARACTERS.test(source.path) || isRemotePath(source.path)) {
+      continue;
+    }
     const pointer = `/sources/${name}/path`;
     const renamed = source.path.replace(/[*?[\]]/g, "_");
     const fix = replaceValueFix(

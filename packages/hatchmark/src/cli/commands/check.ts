@@ -57,7 +57,7 @@ export const checkHelp: CommandHelp = {
   },
 };
 
-const ENVIRONMENT_CODES = new Set(["HM1001", "HM2010", "HM2040", "HM2041", "HM2044"]);
+const ENVIRONMENT_CODES = new Set(["HM1001", "HM2010", "HM2040", "HM2041", "HM2044", "HM2047"]);
 
 export function exitCodeFor(diagnostics: readonly Diagnostic[], strict: boolean): ExitCode {
   const errors = diagnostics.filter((d) => d.severity === "error");

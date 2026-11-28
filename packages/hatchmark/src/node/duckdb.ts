@@ -44,6 +44,7 @@ import {
   type FileSource,
   type Filter,
   isDatabaseSource,
+  isRemoteSource,
   normalizePath,
   type ProjectConfig,
   planningSources,
@@ -142,7 +143,7 @@ export async function createDuckDbExecutor(options: {
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
-    Object.values(options.config.sources).some((s) => isDatabaseSource(s))
+    Object.values(options.config.sources).some((s) => isDatabaseSource(s) || isRemoteSource(s))
       ? createDatabaseStore({ root: options.root, env: process.env })
       : undefined;
   const databases = options.databases ?? ownStore;
@@ -179,26 +180,27 @@ export async function createDuckDbExecutor(options: {
     if (source.type === "lookup") {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
-    const loading = isDatabaseSource(source)
-      ? (databases as DatabaseStore).copy(name, source).then((copy) => {
-          if (copy.copied !== undefined) copied.set(name, copy.copied);
-          return loadSource(
+    const loading =
+      isDatabaseSource(source) || isRemoteSource(source)
+        ? (databases as DatabaseStore).copy(name, source).then((copy) => {
+            if (copy.copied !== undefined) copied.set(name, copy.copied);
+            return loadSource(
+              connection,
+              name,
+              {
+                type: "parquet",
+                path: copy.file,
+                ...(source.timezone ? { timezone: source.timezone } : {}),
+              },
+              path.join(options.root, ...copy.file.split("/")),
+            );
+          })
+        : loadSource(
             connection,
             name,
-            {
-              type: "parquet",
-              path: copy.file,
-              ...(source.timezone ? { timezone: source.timezone } : {}),
-            },
-            path.join(options.root, ...copy.file.split("/")),
+            source,
+            path.join(options.root, ...normalizePath(source.path).split("/")),
           );
-        })
-      : loadSource(
-          connection,
-          name,
-          source,
-          path.join(options.root, ...normalizePath(source.path).split("/")),
-        );
     sources.set(name, loading);
     return loading;
   };

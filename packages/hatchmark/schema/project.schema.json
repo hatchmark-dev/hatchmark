@@ -142,8 +142,16 @@
               "const": "csv"
             },
             "path": {
-              "type": "string",
-              "minLength": 1
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(s3|gcs|gs|azure|az):\\/\\/[^/\\s]+\\/[^\\s]*[^/\\s]$"
+                }
+              ]
             },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",
@@ -243,6 +251,97 @@
             "timezone": {
               "description": "Time zone of timestamps without an offset. Default UTC.",
               "type": "string"
+            },
+            "storage": {
+              "type": "object",
+              "properties": {
+                "key_id_env": {
+                  "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "secret_env": {
+                  "description": "S3 or GCS: the environment variable that holds the secret access key.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "connection_string_env": {
+                  "description": "Azure: the environment variable that holds the storage connection string.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "region": {
+                  "description": "S3 region. Default us-east-1.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$"
+                },
+                "endpoint": {
+                  "description": "host[:port] of an S3-compatible store, such as Cloudflare R2. Default AWS.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9.-]+(:\\d+)?$"
+                },
+                "url_style": {
+                  "description": "Default \"vhost\"; \"path\" for most S3-compatible stores.",
+                  "type": "string",
+                  "enum": [
+                    "vhost",
+                    "path"
+                  ]
+                },
+                "use_ssl": {
+                  "description": "Default true.",
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+            },
+            "max_age": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 527040
+                    }
+                  },
+                  "required": [
+                    "minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hours": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8784
+                    }
+                  },
+                  "required": [
+                    "hours"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 366
+                    }
+                  },
+                  "required": [
+                    "days"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
             },
             "delimiter": {
               "description": "Field delimiter. Default \",\".",
@@ -269,8 +368,16 @@
               "const": "parquet"
             },
             "path": {
-              "type": "string",
-              "minLength": 1
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(s3|gcs|gs|azure|az):\\/\\/[^/\\s]+\\/[^\\s]*[^/\\s]$"
+                }
+              ]
             },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",
@@ -370,6 +477,97 @@
             "timezone": {
               "description": "Time zone of timestamps without an offset. Default UTC.",
               "type": "string"
+            },
+            "storage": {
+              "type": "object",
+              "properties": {
+                "key_id_env": {
+                  "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "secret_env": {
+                  "description": "S3 or GCS: the environment variable that holds the secret access key.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "connection_string_env": {
+                  "description": "Azure: the environment variable that holds the storage connection string.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "region": {
+                  "description": "S3 region. Default us-east-1.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$"
+                },
+                "endpoint": {
+                  "description": "host[:port] of an S3-compatible store, such as Cloudflare R2. Default AWS.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9.-]+(:\\d+)?$"
+                },
+                "url_style": {
+                  "description": "Default \"vhost\"; \"path\" for most S3-compatible stores.",
+                  "type": "string",
+                  "enum": [
+                    "vhost",
+                    "path"
+                  ]
+                },
+                "use_ssl": {
+                  "description": "Default true.",
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+            },
+            "max_age": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 527040
+                    }
+                  },
+                  "required": [
+                    "minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hours": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8784
+                    }
+                  },
+                  "required": [
+                    "hours"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 366
+                    }
+                  },
+                  "required": [
+                    "days"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
             }
           },
           "required": [
@@ -386,8 +584,16 @@
               "const": "json"
             },
             "path": {
-              "type": "string",
-              "minLength": 1
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(s3|gcs|gs|azure|az):\\/\\/[^/\\s]+\\/[^\\s]*[^/\\s]$"
+                }
+              ]
             },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",
@@ -487,6 +693,97 @@
             "timezone": {
               "description": "Time zone of timestamps without an offset. Default UTC.",
               "type": "string"
+            },
+            "storage": {
+              "type": "object",
+              "properties": {
+                "key_id_env": {
+                  "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "secret_env": {
+                  "description": "S3 or GCS: the environment variable that holds the secret access key.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "connection_string_env": {
+                  "description": "Azure: the environment variable that holds the storage connection string.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "region": {
+                  "description": "S3 region. Default us-east-1.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$"
+                },
+                "endpoint": {
+                  "description": "host[:port] of an S3-compatible store, such as Cloudflare R2. Default AWS.",
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9.-]+(:\\d+)?$"
+                },
+                "url_style": {
+                  "description": "Default \"vhost\"; \"path\" for most S3-compatible stores.",
+                  "type": "string",
+                  "enum": [
+                    "vhost",
+                    "path"
+                  ]
+                },
+                "use_ssl": {
+                  "description": "Default true.",
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false,
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+            },
+            "max_age": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 527040
+                    }
+                  },
+                  "required": [
+                    "minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hours": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8784
+                    }
+                  },
+                  "required": [
+                    "hours"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 366
+                    }
+                  },
+                  "required": [
+                    "days"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
             },
             "format": {
               "description": "An array of objects, or one object per line. Default \"array\".",

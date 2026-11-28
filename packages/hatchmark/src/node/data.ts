@@ -17,6 +17,7 @@ import { quote } from "../compiler/index.js";
 import {
   type FileSource,
   isDatabaseSource,
+  isRemoteSource,
   normalizePath,
   type ProjectConfig,
 } from "../spec/index.js";
@@ -136,21 +137,22 @@ export async function openDataSession(options: {
     const existing = resolved.get(name);
     if (existing) return existing;
     const source = options.config.sources[name];
-    const resolving = isDatabaseSource(source)
-      ? options.databases === undefined
-        ? Promise.reject(new SourceReadError(`database source "${name}" needs a database store`))
-        : options.databases.copy(name, source).then((copy) => ({
-            file: absolute(copy.file),
-            source: {
-              type: "parquet" as const,
-              path: copy.file,
-              ...(source.timezone ? { timezone: source.timezone } : {}),
-            },
-          }))
-      : Promise.resolve({
-          file: absolute((source as FileSource).path),
-          source: source as FileSource,
-        });
+    const resolving =
+      isDatabaseSource(source) || isRemoteSource(source)
+        ? options.databases === undefined
+          ? Promise.reject(new SourceReadError(`database source "${name}" needs a database store`))
+          : options.databases.copy(name, source).then((copy) => ({
+              file: absolute(copy.file),
+              source: {
+                type: "parquet" as const,
+                path: copy.file,
+                ...(source.timezone ? { timezone: source.timezone } : {}),
+              },
+            }))
+        : Promise.resolve({
+            file: absolute((source as FileSource).path),
+            source: source as FileSource,
+          });
     resolved.set(name, resolving);
     return resolving;
   };
