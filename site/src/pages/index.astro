@@ -9,18 +9,26 @@ import Gallery from "../components/Gallery.astro";
 import TruthProof from "../components/TruthProof.astro";
 import Landing from "../layouts/Landing.astro";
 import { LINKS, url } from "../links.ts";
+import parquetMark from "../sources/apacheparquet.svg?raw";
+import csvMark from "../sources/csv.svg?raw";
+import duckDbMark from "../sources/duckdb.svg?raw";
+import bigQueryMark from "../sources/googlebigquery.svg?raw";
+import mariaDbMark from "../sources/mariadb.svg?raw";
+import mySqlMark from "../sources/mysql.svg?raw";
+import postgresMark from "../sources/postgresql.svg?raw";
+import sqliteMark from "../sources/sqlite.svg?raw";
 
 const PROMPT = "Install Hatchmark and build a page of our weekly revenue from the warehouse.";
 
 const sources = [
-  "[Postgres]",
-  "[MySQL]",
-  "[Snowflake]",
-  "[BigQuery]",
-  "[ClickHouse]",
-  "[Databricks]",
-  "[Redshift]",
-  "[DuckDB]",
+  { name: "Postgres", mark: postgresMark },
+  { name: "MySQL", mark: mySqlMark },
+  { name: "MariaDB", mark: mariaDbMark },
+  { name: "SQLite", mark: sqliteMark },
+  { name: "DuckDB", mark: duckDbMark },
+  { name: "BigQuery", mark: bigQueryMark },
+  { name: "Parquet", mark: parquetMark },
+  { name: "CSV", mark: csvMark },
 ];
 
 const footer = [
@@ -158,15 +166,14 @@ const nav = [
       </p>
       <ul class="source-grid">
         {
-          sources.map((name) => (
+          sources.map(({ name, mark }) => (
             <li>
-              <span class="source-mark" />
+              <span class="source-mark" aria-hidden="true" set:html={mark} />
               {name}
             </li>
           ))
         }
       </ul>
-      <p class="note">Placeholder marks. The connector list is final at launch.</p>
     </section>
 
     <section class="section hosted">
@@ -494,8 +501,9 @@ const nav = [
     margin: 0;
     padding: 0;
     list-style: none;
+    gap: 1px;
     overflow: clip;
-    background: var(--color-card);
+    background: var(--color-border);
     border: 1px solid var(--color-border);
     border-radius: 6px;
   }
@@ -505,19 +513,21 @@ const nav = [
     justify-content: center;
     gap: 10px;
     height: 80px;
+    background: var(--color-card);
     color: var(--color-text-muted);
     font-size: 13px;
     font-weight: 500;
     line-height: 18px;
   }
-  .source-grid li + li {
-    border-left: 1px solid var(--color-border);
-  }
   .source-mark {
+    display: flex;
     width: 16px;
     height: 16px;
-    border: 1px dashed var(--color-border-strong);
-    border-radius: 3px;
+    fill: currentColor;
+  }
+  .source-mark :global(svg) {
+    width: 100%;
+    height: 100%;
   }
 
   .hosted-card {
@@ -655,12 +665,6 @@ const nav = [
     .source-grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
-    .source-grid li:nth-child(4n + 1) {
-      border-left: 0;
-    }
-    .source-grid li:nth-child(n + 5) {
-      border-top: 1px solid var(--color-border);
-    }
   }
 
   @media (max-width: 767px) {
@@ -744,15 +748,6 @@ const nav = [
     }
     .source-grid li {
       height: 64px;
-    }
-    .source-grid li:nth-child(odd) {
-      border-left: 0;
-    }
-    .source-grid li:nth-child(n + 3) {
-      border-top: 1px solid var(--color-border);
-    }
-    .source-grid li:nth-child(even) {
-      border-left: 1px solid var(--color-border);
     }
     .hosted-card {
       flex-direction: column;
