@@ -1,23 +1,4 @@
 ---
-const yaml = [
-  { indent: "", key: "label", value: " Annual run rate" },
-  { indent: "", key: "type", value: " aggregate" },
-  { indent: "", key: "table", value: " subscriptions" },
-  { indent: "", key: "aggregate", value: " sum" },
-  { indent: "", key: "column", value: " mrr" },
-  { indent: "", key: "scale", value: " 12" },
-  { indent: "", key: "filters", value: "" },
-  { indent: "  - ", key: "column", value: " status" },
-  { indent: "    ", key: "op", value: " eq" },
-  { indent: "    ", key: "value", value: " active" },
-  { indent: "", key: "time", value: " snapshot_date" },
-  { indent: "", key: "over_time", value: " last" },
-  { indent: "", key: "format", value: "" },
-  { indent: "  ", key: "type", value: " currency" },
-  { indent: "  ", key: "compact", value: " true" },
-  { indent: "", key: "better", value: " up" },
-];
-
 const json = [
   ["metric", '"arr"'],
   ["period", '"2026-10"'],
@@ -28,34 +9,30 @@ const json = [
 
 <div class="truth">
   <p class="sr">
-    One metric file defines annual run rate, and an agent, a dashboard and the API all report the
-    same $4.82M for October.
+    Annual run rate is defined once, and an agent, a dashboard and the API all report the same
+    $4.82M for October.
   </p>
   <div class="grid" aria-hidden="true">
-    <div class="card file">
-      <div class="head">metrics/arr.yaml</div>
-      <div class="code">
-        {
-          yaml.map((line) => (
-            <span class="line">{line.indent}<span class="key">{line.key}:</span>{line.value}</span>
-          ))
-        }
+    <div class="card agent">
+      <div class="bar"><i></i><i></i><i></i><span>agent</span></div>
+      <div class="session">
+        <p class="user"><span class="sigil">&gt;</span>What was our ARR at the end of October?</p>
+        <div class="tool">
+          <p><span class="dot"></span>hatchmark metric arr --period 2026-10</p>
+          <p class="result"><span class="elbow"></span>$4.82M · metrics/arr.yaml</p>
+        </div>
+        <p class="reply">
+          ARR was <b>$4.82M</b> at the end of October, up 3.2% from $4.67M in September.
+        </p>
+        <p class="input"><span class="sigil">&gt;</span><span class="caret"></span></p>
       </div>
     </div>
     <div class="consumers">
       <div class="card">
-        <div class="head">Agent<span>MCP</span></div>
-        <div class="chat">
-          <p class="ask">What's our ARR?</p>
-          <p class="chip">hatchmark · metric arr</p>
-          <p class="answer"><b>$4.82M</b> at the end of October.</p>
-        </div>
-      </div>
-      <div class="card">
         <div class="head">Dashboard<span>dashboards/finance.yaml</span></div>
         <div class="kpi">
           <p class="kpi-label">Annual run rate</p>
-          <p class="kpi-figure"><b>$4.82M</b><span class="good">▲ +3.2%</span></p>
+          <p class="kpi-figure"><b>$4.82M</b><span class="good">▲ +3.2%</span></p>
           <p class="kpi-note">vs $4.67M in September</p>
         </div>
       </div>
@@ -115,9 +92,6 @@ const json = [
     border: 1px solid var(--color-border);
     border-radius: var(--radius-card);
   }
-  .file {
-    background: var(--color-card-alt);
-  }
   .head {
     display: flex;
     justify-content: space-between;
@@ -133,6 +107,100 @@ const json = [
     color: var(--color-text-subtle);
     font-weight: 400;
   }
+
+  .agent {
+    display: flex;
+    flex-direction: column;
+    background: var(--color-card-alt);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .bar i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-border-strong);
+  }
+  .bar span {
+    flex: 1;
+    margin-right: 32px;
+    color: var(--color-text-subtle);
+    font-family: var(--font-mono);
+    text-align: center;
+  }
+  .session {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--text-12);
+    line-height: 18px;
+  }
+  .user,
+  .input {
+    display: flex;
+    gap: 8px;
+  }
+  .user {
+    color: var(--color-text-muted);
+  }
+  .sigil {
+    flex-shrink: 0;
+    color: var(--color-text-subtle);
+  }
+  .tool {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .tool p {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .dot {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-good);
+    transform: translateY(-1px);
+  }
+  .result {
+    padding-left: 2px;
+    color: var(--color-text-muted);
+  }
+  .elbow {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-bottom: 1px solid var(--color-text-subtle);
+    border-left: 1px solid var(--color-text-subtle);
+    transform: translateY(-3px);
+  }
+  .reply b {
+    font-weight: 600;
+  }
+  .input {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border);
+  }
+  .caret {
+    width: 7px;
+    height: 16px;
+    background: var(--color-text-subtle);
+  }
+
   .code {
     display: flex;
     flex-direction: column;
@@ -145,9 +213,6 @@ const json = [
   .line {
     white-space: pre;
   }
-  .file .code {
-    padding-block: 12px;
-  }
   .key {
     color: var(--color-text-muted);
   }
@@ -159,38 +224,9 @@ const json = [
     content: "$ ";
     color: var(--color-text-subtle);
   }
-  .chat {
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-    gap: 6px;
-    padding: 10px 12px 12px;
-    font-size: var(--text-13);
-    line-height: 18px;
-  }
-  .ask {
-    align-self: end;
-    padding: 4px 10px;
-    background: var(--color-card-alt);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-  }
-  .chip {
-    padding: 1px 6px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-bar);
-    color: var(--color-text-muted);
-    font-family: var(--font-mono);
-    font-size: var(--text-12);
-    line-height: 16px;
-  }
-  .answer b,
   .kpi-figure b {
     font-family: var(--font-num);
     font-feature-settings: "tnum";
-  }
-  .answer b {
-    font-weight: 500;
   }
   .kpi {
     display: flex;

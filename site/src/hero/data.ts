@@ -1,6 +1,6 @@
-export type Period = "sep" | "oct";
-
 export const FIRST_WEEK = "2025-09-29";
+
+export const LAST_WEEK = 56;
 
 export const PLANS = [
   { name: "Growth", color: "var(--color-c1)" },
@@ -49,66 +49,3 @@ export const ANNOTATIONS = [
     note: "Some Growth invoices were delayed by a week and caught up on Jun 22.",
   },
 ];
-
-export interface Kpi {
-  value: string;
-  delta: string;
-  good: boolean;
-  sub: string;
-}
-
-export interface PeriodData {
-  label: string;
-  subtitle: string;
-  updated: string;
-  lastWeek: number;
-  current: string;
-  before: string;
-  kpis: Kpi[];
-  months: string[];
-  merchants: number[];
-  churn: number[];
-  industries: number[];
-  shares: number[];
-}
-
-export const PERIODS: Record<Period, PeriodData> = {
-  sep: {
-    label: "September",
-    subtitle: "September 2026 compared with August 2026 · USD",
-    updated: "Updated Oct 1, 2026, 06:00 UTC",
-    lastWeek: 51,
-    current: "Aug 3 – Sep 27, 2026",
-    before: "Jun 8 – Aug 2, 2026",
-    kpis: [
-      { value: "$5.58M", delta: "▲ +4.1%", good: true, sub: "vs $5.36M in Aug" },
-      { value: "18,940", delta: "▲ +0.4%", good: true, sub: "vs 18,866 in Aug" },
-      { value: "$295", delta: "▲ +3.9%", good: true, sub: "vs $284 in Aug" },
-      { value: "2.1%", delta: "▲ +0.07 pp", good: false, sub: "vs 2.1% in Aug · lower is better" },
-    ],
-    months: ["Apr", "May", "Jun", "Jul", "Aug", "Sep"],
-    merchants: [17964, 18210, 18455, 18702, 18866, 18940],
-    churn: [1.94, 1.97, 2.02, 1.88, 2.06, 2.13],
-    industries: [1180000, 910000, 770000, 680000, 550000, 470000, 330000, 690000],
-    shares: [21.1, 16.3, 13.8, 12.2, 9.9, 8.4, 5.9, 12.4],
-  },
-  oct: {
-    label: "October",
-    subtitle: "October 2026 compared with September 2026 · USD",
-    updated: "Updated Nov 1, 2026, 06:00 UTC",
-    lastWeek: 56,
-    current: "Sep 7 – Nov 1, 2026",
-    before: "Jul 13 – Sep 6, 2026",
-    kpis: [
-      { value: "$6.14M", delta: "▲ +10.0%", good: true, sub: "vs $5.58M in Sep" },
-      { value: "18,493", delta: "▼ −2.4%", good: false, sub: "vs 18,940 in Sep" },
-      { value: "$332", delta: "▲ +12.5%", good: true, sub: "vs $295 in Sep" },
-      { value: "2.4%", delta: "▲ +0.27 pp", good: false, sub: "vs 2.1% in Sep · lower is better" },
-    ],
-    months: ["May", "Jun", "Jul", "Aug", "Sep", "Oct"],
-    merchants: [18210, 18455, 18702, 18866, 18940, 18493],
-    churn: [1.97, 2.02, 1.88, 2.06, 2.13, 2.4],
-    industries: [1310000, 995000, 848000, 743000, 596000, 510000, 375000, 762000],
-    shares: [21.4, 16.2, 13.8, 12.1, 9.7, 8.3, 6.1, 12.4],
-  },
-};
