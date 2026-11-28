@@ -302,7 +302,7 @@ export async function createCachedExecutor(options: {
         }
         out.push(await fingerprint(name, normalizePath(s.path)));
         const companions =
-          s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm"] : [];
+          s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
         for (const companion of companions) {
           const file = `${normalizePath(s.path)}${companion}`;
           const present = await stat(path.join(root, ...file.split("/"))).then(

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -273,46 +273,37 @@ export async function describeColumnTypes(
   file: string,
   source: FileSource,
 ): Promise<{ name: string; type: string }[] | undefined> {
-  const { instance, connection } = await openReader(source, file).catch((error: unknown) => {
+  const reader = await openReader(source, file).catch((error: unknown) => {
     throw fileDatabaseError("", source, error);
   });
   try {
-    const { sql, values } = readerSql(source, [file], false);
-    const reader = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${sql}`, values);
-    return reader.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+    const { sql, values } = await fileRelation(reader.connection, "", source, file);
+    if (source.type === "duckdb") {
+      await reader.connection.run(`SELECT count(*) FROM (SELECT * FROM ${sql} LIMIT 1)`);
+    }
+    const described = await reader.connection.runAndReadAll(
+      `DESCRIBE SELECT * FROM ${sql}`,
+      values,
+    );
+    return described.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
   } catch (error) {
     const coded = fileDatabaseError("", source, error);
-    if (coded !== error) throw coded;
+    if ((coded as { code?: unknown }).code !== undefined) throw coded;
     return undefined;
   } finally {
-    connection.closeSync();
-    instance.closeSync();
+    await reader.close();
   }
 }
 
 /**
- * The column names of a Parquet or JSON file as DuckDB reads it, for ProjectHost.columns. Opens a
- * short-lived in-memory database; undefined when the file cannot be read.
+ * The column names of a file source as DuckDB reads it, for ProjectHost.columns; undefined when the
+ * file cannot be read.
  */
 export async function describeColumns(
   file: string,
   source: FileSource,
 ): Promise<string[] | undefined> {
-  const { instance, connection } = await openReader(source, file).catch((error: unknown) => {
-    throw fileDatabaseError("", source, error);
-  });
-  try {
-    const { sql, values } = readerSql(source, [file], false);
-    const reader = await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${sql}`, values);
-    return reader.getRows().map((row) => String(row[0]));
-  } catch (error) {
-    const coded = fileDatabaseError("", source, error);
-    if (coded !== error) throw coded;
-    return undefined;
-  } finally {
-    connection.closeSync();
-    instance.closeSync();
-  }
+  return (await describeColumnTypes(file, source))?.map((c) => c.name);
 }
 
 const TYPES = { VARCHAR, BOOLEAN, INTEGER, BIGINT, HUGEINT, DOUBLE };
@@ -381,61 +372,256 @@ const DUCKDB_CATALOG = "__hm_duckdb";
 
 const sqlText = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
+interface Reader {
+  connection: DuckDBConnection;
+  close(): Promise<void>;
+}
+
+async function fileRelation(
+  connection: DuckDBConnection,
+  name: string,
+  source: FileSource,
+  file: string,
+): Promise<{ sql: string; values: Record<string, DuckDBValue> }> {
+  if (source.type === "sqlite")
+    return { sql: await sqliteRelation(connection, name, source), values: {} };
+  return readerSql(source, [file], false);
+}
+
+const SQLITE_COMPANIONS = ["-wal", "-shm", "-journal"];
+
+// SQLite writes -shm when it reads a WAL and must write the database to roll back a hot -journal,
+// so it only ever opens a private copy of the file set, writable.
+async function snapshotSqlite(file: string, dir: string): Promise<string> {
+  const target = path.join(dir, "source.db");
+  await copyFile(file, target);
+  for (const companion of SQLITE_COMPANIONS) {
+    await copyFile(file + companion, target + companion).catch((error: unknown) => {
+      if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+    });
+  }
+  return target;
+}
+
 // DuckDB loads persistent secrets and autoloads extensions when an instance starts, so a view in
 // the file could otherwise read the network with the user's credentials; those settings must be
 // given at creation, and lock_configuration keeps a view from turning them back on.
-async function openReader(
-  source: FileSource,
-  file: string,
-  writable?: string,
-): Promise<{ instance: DuckDBInstance; connection: DuckDBConnection }> {
+async function openReader(source: FileSource, file: string, writable?: string): Promise<Reader> {
   if (source.type !== "duckdb" && source.type !== "sqlite") {
     const instance = await DuckDBInstance.create(":memory:");
-    return { instance, connection: await instance.connect() };
+    const connection = await instance.connect();
+    return {
+      connection,
+      close: async () => {
+        connection.closeSync();
+        instance.closeSync();
+      },
+    };
   }
+  const own = source.type === "sqlite" && writable === undefined;
+  const dir = own ? await mkdtemp(path.join(tmpdir(), "hatchmark-sqlite-")) : writable;
+  const removeOwn = async () => {
+    if (own && dir !== undefined) await rm(dir, { recursive: true, force: true });
+  };
   const instance = await DuckDBInstance.create(":memory:", {
     allow_persistent_secrets: "false",
     autoload_known_extensions: "false",
     autoinstall_known_extensions: "false",
+  }).catch(async (error: unknown) => {
+    await removeOwn();
+    throw error;
   });
   const connection = await instance.connect();
+  const close = async () => {
+    connection.closeSync();
+    instance.closeSync();
+    await removeOwn();
+  };
   try {
-    if (source.type === "sqlite") await loadSqlite(connection, source);
-    const companions = source.type === "duckdb" ? [".wal"] : ["-wal", "-shm", "-journal"];
+    const opened =
+      source.type === "sqlite" && dir !== undefined ? await snapshotSqlite(file, dir) : file;
+    if (source.type === "sqlite") {
+      await loadSqlite(connection, source);
+      await connection.run("SET sqlite_all_varchar = true");
+    }
+    const companions = source.type === "duckdb" ? [".wal"] : SQLITE_COMPANIONS;
     await connection.run(
-      `SET allowed_paths = [${[file, ...companions.map((c) => file + c)].map(sqlText).join(", ")}]`,
+      `SET allowed_paths = [${[opened, ...companions.map((c) => opened + c)].map(sqlText).join(", ")}]`,
     );
     if (writable !== undefined) {
       await connection.run(`SET allowed_directories = [${sqlText(`${writable}${path.sep}`)}]`);
     }
     await connection.run("SET enable_external_access = false");
     await connection.run(
-      `ATTACH ${sqlText(file)} AS ${quote(DUCKDB_CATALOG)} (TYPE ${source.type}, READ_ONLY)`,
+      `ATTACH ${sqlText(opened)} AS ${quote(DUCKDB_CATALOG)} (TYPE ${source.type}${source.type === "duckdb" ? ", READ_ONLY" : ""})`,
     );
     if (writable !== undefined) {
       await connection.run(`ATTACH ${sqlText(path.join(writable, "copy.duckdb"))} AS "__hm_out"`);
     }
     await connection.run("SET lock_configuration = true");
-    return { instance, connection };
+    return { connection, close };
   } catch (error) {
-    connection.closeSync();
-    instance.closeSync();
+    await close();
     throw error;
   }
 }
+
+type SqliteAffinity = "INTEGER" | "TEXT" | "BLOB" | "REAL" | "NUMERIC";
+
+/** SQLite's column affinity for a declared type, by the rules of https://sqlite.org/datatype3.html. */
+function sqliteAffinity(declared: string): SqliteAffinity {
+  const type = declared.toUpperCase();
+  if (type.includes("INT")) return "INTEGER";
+  if (/CHAR|CLOB|TEXT/.test(type)) return "TEXT";
+  if (type.includes("BLOB") || type === "") return "BLOB";
+  if (/REAL|FLOA|DOUB/.test(type)) return "REAL";
+  return "NUMERIC";
+}
+
+const EXACT_DOUBLE_INTEGER = 9007199254740992;
+
+async function sqliteRows(connection: DuckDBConnection, sql: string): Promise<(string | null)[][]> {
+  const reader = await connection.runAndReadAll(
+    `SELECT * FROM sqlite_query(${sqlText(DUCKDB_CATALOG)}, ${sqlText(sql)})`,
+  );
+  return reader.getRows().map((row) => row.map((v) => (v === null ? null : String(v))));
+}
+
+async function sqliteRelation(
+  connection: DuckDBConnection,
+  name: string,
+  source: FileSource & { type: "sqlite" },
+): Promise<string> {
+  const [schema, ...rest] = source.table.split(".");
+  const tableName = rest.length > 0 ? rest.join(".") : (schema ?? "");
+  const table = rest.length > 0 ? `${quote(schema ?? "")}.${quote(tableName)}` : quote(tableName);
+  const info =
+    rest.length > 0
+      ? `pragma_table_info(${sqlText(tableName)}, ${sqlText(schema ?? "")})`
+      : `pragma_table_info(${sqlText(tableName)})`;
+  const columns = (await sqliteRows(connection, `SELECT name, type FROM ${info}`)).map(
+    ([column, declared]) => {
+      const type = (declared ?? "").trim();
+      const affinity = sqliteAffinity(type);
+      const upper = type.toUpperCase();
+      const time =
+        affinity === "NUMERIC" && /DATE|TIME/.test(upper)
+          ? upper.includes("TIME")
+            ? "TIMESTAMP"
+            : "DATE"
+          : undefined;
+      const id = quote(column ?? "");
+      const text = time === "DATE" ? `date(${id})` : `strftime('%Y-%m-%d %H:%M:%f', ${id})`;
+      return { name: column ?? "", declared: type, affinity, time, id, text };
+    },
+  );
+  if (columns.length === 0) throw missingTable(name, source);
+  const flags = columns.flatMap((c) => [
+    `max(typeof(${c.id}) = 'integer')`,
+    `max(typeof(${c.id}) = 'real')`,
+    `max(typeof(${c.id}) = 'text')`,
+    `max(typeof(${c.id}) = 'blob')`,
+    c.time !== undefined
+      ? `max(${c.id} IS NOT NULL AND ${c.text} IS NULL)`
+      : `max(typeof(${c.id}) = 'integer' AND (${c.id} > ${EXACT_DOUBLE_INTEGER} OR ${c.id} < -${EXACT_DOUBLE_INTEGER}))`,
+  ]);
+  const [row = []] = await sqliteRows(connection, `SELECT ${flags.join(", ")} FROM ${table}`);
+  const mismatch = async (column: (typeof columns)[number], where: string, exact = false) => {
+    const [[found, value] = []] = await sqliteRows(
+      connection,
+      `SELECT typeof(${column.id}), CASE typeof(${column.id}) WHEN 'blob' THEN hex(${column.id}) ELSE CAST(${column.id} AS TEXT) END FROM ${table} WHERE ${where} LIMIT 1`,
+    );
+    const declared = column.declared === "" ? "without a type" : `declared ${column.declared}`;
+    const kind = found === "real" ? "float" : found;
+    return Object.assign(
+      new Error(
+        exact
+          ? `column "${column.name}" ${sourceOf(name, source)} holds the integer value "${value}" beside float values, and a DOUBLE cannot keep it exactly`
+          : `column "${column.name}" ${sourceOf(name, source)} is ${declared} but holds the ${kind} value "${value}"`,
+      ),
+      {
+        code: "HM2043",
+        help:
+          column.time !== undefined
+            ? "store ISO 8601 text such as 2025-01-05 10:00:00 or Julian day numbers; read Unix seconds through a view with datetime(col, 'unixepoch')"
+            : "fix the stored values, or read the table through a view that casts the column, such as CAST(qty AS TEXT)",
+      },
+    );
+  };
+  const inner: string[] = [];
+  const outer: string[] = [];
+  for (const [i, column] of columns.entries()) {
+    const [integer, real, text, blob, extra] = row.slice(i * 5, i * 5 + 5).map((v) => v === "1");
+    const { id, affinity } = column;
+    const c = `c${i}`;
+    const kept = (render: string, cast: string) => {
+      inner.push(`${render} AS ${c}`);
+      outer.push(`${cast} AS ${quote(column.name)}`);
+    };
+    if (column.time !== undefined) {
+      if (extra) throw await mismatch(column, `${id} IS NOT NULL AND ${column.text} IS NULL`);
+      kept(column.text, `CAST(${c} AS ${column.time})`);
+      continue;
+    }
+    const numeric = affinity === "INTEGER" || affinity === "REAL" || affinity === "NUMERIC";
+    if (blob && (integer || real || text || numeric)) {
+      throw await mismatch(column, `typeof(${id}) = 'blob'`);
+    }
+    if (text && (integer || real || affinity === "INTEGER" || affinity === "REAL")) {
+      throw await mismatch(column, `typeof(${id}) = 'text'`);
+    }
+    if (real && affinity === "INTEGER") throw await mismatch(column, `typeof(${id}) = 'real'`);
+    if (real && extra) {
+      throw await mismatch(
+        column,
+        `typeof(${id}) = 'integer' AND (${id} > ${EXACT_DOUBLE_INTEGER} OR ${id} < -${EXACT_DOUBLE_INTEGER})`,
+        true,
+      );
+    }
+    if (blob) kept(`hex(${id})`, `unhex(${c})`);
+    else if (text) kept(id, c);
+    else if (real || (!integer && affinity !== "INTEGER" && numeric)) {
+      kept(
+        `CASE typeof(${id}) WHEN 'real' THEN printf('%.17g', ${id}) ELSE CAST(${id} AS TEXT) END`,
+        `CAST(${c} AS DOUBLE)`,
+      );
+    } else if (integer || affinity === "INTEGER")
+      kept(`CAST(${id} AS TEXT)`, `CAST(${c} AS BIGINT)`);
+    else kept(id, c);
+  }
+  return `(SELECT ${outer.join(", ")} FROM sqlite_query(${sqlText(DUCKDB_CATALOG)}, ${sqlText(`SELECT ${inner.join(", ")} FROM ${table}`)}))`;
+}
+
+const sourceOf = (name: string, source: FileSource) => {
+  const engine = source.type === "duckdb" ? "DuckDB" : "SQLite";
+  return name === "" ? `of ${engine} source ${source.path}` : `of ${engine} source "${name}"`;
+};
+
+const missingTable = (name: string, source: FileSource & { table: string }) =>
+  Object.assign(
+    new Error(`table "${source.table}" ${sourceOf(name, source)} is not in ${source.path}`),
+    {
+      code: "HM2042",
+      help:
+        source.type === "duckdb"
+          ? "check the table name and its schema; a table without a schema is looked up in main"
+          : "check the table name; SQLite matches it without regard to case",
+    },
+  );
 
 async function loadSqlite(connection: DuckDBConnection, source: FileSource): Promise<void> {
   try {
     await connection.run("INSTALL sqlite");
     await connection.run("LOAD sqlite");
   } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
     throw Object.assign(
-      new Error(
-        `cannot load DuckDB's sqlite extension for ${source.path}: ${error instanceof Error ? error.message : String(error)}`,
-      ),
+      new Error(`cannot load DuckDB's sqlite extension for ${source.path}: ${text}`),
       {
         code: "HM2044",
-        help: "DuckDB downloads the sqlite extension once from extensions.duckdb.org; let this machine reach it",
+        help: /signature/i.test(text)
+          ? "the cached sqlite extension fails DuckDB's signature check: delete sqlite_scanner.duckdb_extension under ~/.duckdb/extensions and run again to download a signed copy"
+          : "DuckDB downloads the sqlite extension once from extensions.duckdb.org; let this machine reach it",
       },
     );
   }
@@ -445,17 +631,9 @@ function fileDatabaseError(name: string, source: FileSource, error: unknown): un
   if (source.type !== "duckdb" && source.type !== "sqlite") return error;
   const text = error instanceof Error ? error.message : String(error);
   if ((error as { code?: unknown }).code !== undefined) return error;
-  const engine = source.type === "duckdb" ? "DuckDB" : "SQLite";
-  const of = name === "" ? `of ${engine} source ${source.path}` : `of ${engine} source "${name}"`;
-  if (/^Catalog Error: (Table|Table or view) with name/.test(text)) {
-    return Object.assign(new Error(`table "${source.table}" ${of} is not in ${source.path}`), {
-      code: "HM2042",
-      help:
-        source.type === "duckdb"
-          ? "check the table name and its schema; a table without a schema is looked up in main"
-          : "check the table name; SQLite matches it without regard to case",
-    });
-  }
+  const of = sourceOf(name, source);
+  if (/^Catalog Error: (Table|Table or view) with name/.test(text))
+    return missingTable(name, source);
   const mismatch =
     /^Mismatch Type Error: Invalid type in column "([^"]*)": column was declared as (\w+), found "([^"]*)" of type "(\w+)"/.exec(
       text,
@@ -531,13 +709,12 @@ export async function loadSource(
 async function isolatedCopy(name: string, source: FileSource, file: string): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-duckdb-"));
   try {
-    const { instance, connection } = await openReader(source, file, dir);
+    const reader = await openReader(source, file, dir);
     try {
-      const { sql } = readerSql(source, [file], false);
-      await connection.run(`CREATE TABLE "__hm_out"."data" AS SELECT * FROM ${sql}`);
+      const { sql } = await fileRelation(reader.connection, name, source, file);
+      await reader.connection.run(`CREATE TABLE "__hm_out"."data" AS SELECT * FROM ${sql}`);
     } finally {
-      connection.closeSync();
-      instance.closeSync();
+      await reader.close();
     }
     return dir;
   } catch (error) {

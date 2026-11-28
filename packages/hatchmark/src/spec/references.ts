@@ -229,7 +229,12 @@ function checkDatabaseTypes(
   metric: TableMetric,
   refs: { pointer: string; column: string; range?: Partial<Diagnostic> }[],
 ): void {
-  const schema = project.databases.get(metric.table);
+  const fileType = project.config.spec?.sources[metric.table]?.type;
+  const schema =
+    project.databases.get(metric.table) ??
+    (fileType === "sqlite" || fileType === "duckdb"
+      ? { columns: project.columnTypes.get(metric.table) ?? [], decimals: [] }
+      : undefined);
   if (schema === undefined) return;
   const types = new Map(schema.columns.map((c) => [foldColumn(c.name), c.type]));
   const decimals = new Set(schema.decimals.map(foldColumn));
