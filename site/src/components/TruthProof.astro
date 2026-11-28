@@ -13,18 +13,22 @@ const json = [
     $4.82M for October.
   </p>
   <div class="grid" aria-hidden="true">
-    <div class="card agent">
-      <div class="bar"><i></i><i></i><i></i><span>agent</span></div>
-      <div class="session">
-        <p class="user"><span class="sigil">&gt;</span>What was our ARR at the end of October?</p>
-        <div class="tool">
-          <p><span class="dot"></span>hatchmark metric arr --period 2026-10</p>
-          <p class="result"><span class="elbow"></span>$4.82M · metrics/arr.yaml</p>
-        </div>
-        <p class="reply">
-          ARR was <b>$4.82M</b> at the end of October, up 3.2% from $4.67M in September.
+    <div class="card chat">
+      <div class="head">Assistant<span>MCP</span></div>
+      <div class="thread">
+        <p class="ask">What was our ARR at the end of October?</p>
+        <p class="source">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
+          Checked the Hatchmark metric “arr”
         </p>
-        <p class="input"><span class="sigil">&gt;</span><span class="caret"></span></p>
+        <p class="reply">
+          Your annual run rate was <b>$4.82M</b> at the end of October, up 3.2% from $4.67M in
+          September.
+        </p>
+        <div class="composer">
+          <span>Reply…</span>
+          <i><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 9.5v-7M2.8 5.2 6 2l3.2 3.2" /></svg></i>
+        </div>
       </div>
     </div>
     <div class="consumers">
@@ -108,97 +112,71 @@ const json = [
     font-weight: 400;
   }
 
-  .agent {
+  .chat {
     display: flex;
     flex-direction: column;
-    background: var(--color-card-alt);
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--color-border);
-  }
-  .bar i {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--color-border-strong);
-  }
-  .bar span {
-    flex: 1;
-    margin-right: 32px;
-    color: var(--color-text-subtle);
-    font-family: var(--font-mono);
-    text-align: center;
-  }
-  .session {
+  .thread {
     display: flex;
     flex: 1;
     flex-direction: column;
     gap: 12px;
     padding: 12px;
-    color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-12);
-    line-height: 18px;
+    font-size: var(--text-13);
+    line-height: 20px;
   }
-  .user,
-  .input {
+  .ask {
+    align-self: end;
+    max-width: 85%;
+    padding: 8px 12px;
+    background: var(--color-card-alt);
+    border-radius: 12px;
+  }
+  .source {
     display: flex;
-    gap: 8px;
-  }
-  .user {
-    color: var(--color-text-muted);
-  }
-  .sigil {
-    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
     color: var(--color-text-subtle);
+    font-size: var(--text-12);
+    line-height: 16px;
   }
-  .tool {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .tool p {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    overflow-wrap: anywhere;
-  }
-  .dot {
+  .source svg {
     flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--color-good);
-    transform: translateY(-1px);
-  }
-  .result {
-    padding-left: 2px;
-    color: var(--color-text-muted);
-  }
-  .elbow {
-    flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    border-bottom: 1px solid var(--color-text-subtle);
-    border-left: 1px solid var(--color-text-subtle);
-    transform: translateY(-3px);
+    fill: none;
+    stroke: var(--color-good);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .reply b {
+    font-family: var(--font-num);
+    font-feature-settings: "tnum";
     font-weight: 600;
   }
-  .input {
+  .composer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--color-border);
+    padding: 6px 6px 6px 12px;
+    color: var(--color-text-subtle);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
   }
-  .caret {
-    width: 7px;
-    height: 16px;
-    background: var(--color-text-subtle);
+  .composer i {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    background: var(--color-card-alt);
+    border-radius: 50%;
+  }
+  .composer svg {
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .code {
