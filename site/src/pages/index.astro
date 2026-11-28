@@ -172,7 +172,10 @@ const nav = [
           <h2>Build your beautiful BI.</h2>
           <p>Share it with your team, without running a server.</p>
         </div>
-        <a class="button button-primary" href={LINKS.waitlist}>Join the waitlist</a>
+        <form class="waitlist" action={LINKS.waitlist} method="get">
+          <input type="email" placeholder="Work email" aria-label="Work email" autocomplete="email" />
+          <button class="button button-primary" type="submit">Join the waitlist</button>
+        </form>
       </div>
     </section>
 
@@ -537,6 +540,34 @@ const nav = [
     font-size: 16px;
     line-height: 26px;
   }
+  .waitlist {
+    display: flex;
+    flex: 0 0 440px;
+    gap: 8px;
+    margin: 0;
+  }
+  .waitlist input {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 40px;
+    padding-inline: 12px;
+    background: var(--color-card);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .waitlist input::placeholder {
+    color: var(--color-text-subtle);
+    opacity: 1;
+  }
+  .waitlist button {
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+  }
 
   .final {
     display: flex;
@@ -726,6 +757,13 @@ const nav = [
     .hosted p {
       font-size: 15px;
       line-height: 23px;
+    }
+    .waitlist {
+      flex: none;
+      flex-direction: column;
+    }
+    .waitlist input {
+      flex: none;
     }
     .final {
       align-items: start;
