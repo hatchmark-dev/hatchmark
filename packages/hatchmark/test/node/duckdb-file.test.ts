@@ -239,4 +239,89 @@ describe("duckdb file sources", () => {
         .orders,
     ).toBe(3001);
   });
+  it("computes the same blocks as the table exported to Parquet, with filters, a partial period and a comparison", async () => {
+    const root = await project({ table: "sales" });
+    const file = path.join(root, "data", "shop.duckdb");
+    await database(file, [
+      'COPY (SELECT id, region, amount, CAST(qty AS DECIMAL(38,0)) AS qty, customer, "at" FROM sales) TO \'' +
+        path.join(root, "data", "sales.parquet").replaceAll("'", "''") +
+        "' (FORMAT parquet)",
+    ]);
+    const filtered = {
+      ...METRICS,
+      west_big: metric({
+        aggregate: "sum",
+        column: "amount",
+        filters: [
+          { column: "region", op: "eq", value: "West" },
+          { column: "amount", op: "gt", value: 1000 },
+        ],
+      }),
+    };
+    const page = {
+      title: "Totals",
+      period: { asOf: "2025-08-17", range: "last_12_months", compare: "previous_period" },
+      blocks: [
+        { type: "table", id: "by_region", by: ["region"], metrics: Object.keys(filtered) },
+        { type: "kpi", id: "k", metric: "west_big" },
+        { type: "line", id: "monthly", metrics: ["west_big", "customers"], grain: "week" },
+      ],
+    };
+    const blocks: unknown[] = [];
+    for (const source of [
+      { type: "duckdb", path: "data/shop.duckdb", table: "sales" },
+      { type: "parquet", path: "data/sales.parquet" },
+    ]) {
+      const config = toYaml({
+        ...PROJECT_DEFAULTS,
+        name: "Shop",
+        timezone: "America/Los_Angeles",
+        sources: { sales: { ...source, freshness: { through: "as_of" } } },
+      });
+      await writeFile(path.join(root, "hatchmark.yaml"), config);
+      await writeFile(path.join(root, "dashboards", "totals.yaml"), toYaml(page));
+      for (const [n, m] of Object.entries(filtered))
+        await writeFile(path.join(root, "metrics", n + ".yaml"), toYaml(m));
+      const { data, diagnostics } = await dashboard(root);
+      expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      blocks.push(JSON.parse(JSON.stringify(data?.blocks)));
+    }
+    expect(blocks[0]).toEqual(blocks[1]);
+    const [row] = await oracle(
+      file,
+      "SELECT CAST(sum(amount) AS DOUBLE) FROM sales WHERE region = 'West' AND amount > 1000 AND timezone('America/Los_Angeles', CAST(\"at\" AS TIMESTAMP) AT TIME ZONE 'UTC') >= TIMESTAMP '2024-08-18' AND timezone('America/Los_Angeles', CAST(\"at\" AS TIMESTAMP) AT TIME ZONE 'UTC') < TIMESTAMP '2025-08-18'",
+    );
+    const kpi = (blocks[0] as { id: string; value: number }[]).find((b) => b.id === "k");
+    expect(kpi?.value).toBeCloseTo(Number(row?.[0]), 6);
+  });
+
+  it("runs a metric test against a CSV fixture in place of the DuckDB file", async () => {
+    const root = await project({ table: "sales" });
+    await mkdir(path.join(root, "tests"), { recursive: true });
+    await writeFile(
+      path.join(root, "tests", "sales.csv"),
+      "id,region,amount,qty,customer,at\n1,West,2.5,1,c1,2025-03-01 10:00:00\n2,East,4,2,c2,2025-03-02 10:00:00\n",
+    );
+    const write = (expected: number) =>
+      writeFile(
+        path.join(root, "metrics", "revenue.yaml"),
+        toYaml({
+          ...METRICS.revenue,
+          tests: [
+            {
+              window: ["2025-01-01", "2025-12-31"],
+              expect: expected,
+              data: { sales: "tests/sales.csv" },
+            },
+          ],
+        }),
+      );
+    await write(6.5);
+    const passed = await cliJson(root, ["test"]);
+    expect(passed.code, JSON.stringify(passed.report)).toBe(0);
+    await write(7);
+    const failed = await cliJson(root, ["test"]);
+    expect(failed.code).not.toBe(0);
+    expect(JSON.stringify(failed.report)).toContain("HM4030");
+  });
 });

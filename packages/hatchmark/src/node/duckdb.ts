@@ -389,7 +389,6 @@ async function attachDuckDb(
   );
 }
 
-/** A missing table of a DuckDB file source as HM2042; other errors as they are. */
 function missingTable(name: string, source: FileSource, error: unknown): unknown {
   if (source.type !== "duckdb") return error;
   const text = error instanceof Error ? error.message : String(error);
