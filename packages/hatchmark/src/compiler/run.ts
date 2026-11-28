@@ -80,7 +80,18 @@ function failure(message: string): Diagnostic {
   };
 }
 
-const DATA_CODES = new Set(["HM2040", "HM2041", "HM2042", "HM2043", "HM2044", "HM2045", "HM2046"]);
+const DATA_CODES = new Set([
+  "HM2040",
+  "HM2041",
+  "HM2042",
+  "HM2043",
+  "HM2044",
+  "HM2045",
+  "HM2046",
+  "HM2047",
+  "HM2048",
+  "HM2049",
+]);
 
 /**
  * The diagnostic of a failed data read: the executor's own code and help when it gives one (a

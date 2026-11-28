@@ -44,6 +44,7 @@ import {
   type FileSource,
   type Filter,
   isDatabaseSource,
+  isRemoteSource,
   normalizePath,
   type ProjectConfig,
   planningSources,
@@ -142,7 +143,7 @@ export async function createDuckDbExecutor(options: {
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
-    Object.values(options.config.sources).some((s) => isDatabaseSource(s))
+    Object.values(options.config.sources).some((s) => isDatabaseSource(s) || isRemoteSource(s))
       ? createDatabaseStore({ root: options.root, env: process.env })
       : undefined;
   const databases = options.databases ?? ownStore;
@@ -179,26 +180,27 @@ export async function createDuckDbExecutor(options: {
     if (source.type === "lookup") {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
-    const loading = isDatabaseSource(source)
-      ? (databases as DatabaseStore).copy(name, source).then((copy) => {
-          if (copy.copied !== undefined) copied.set(name, copy.copied);
-          return loadSource(
+    const loading =
+      isDatabaseSource(source) || isRemoteSource(source)
+        ? (databases as DatabaseStore).copy(name, source).then((copy) => {
+            if (copy.copied !== undefined) copied.set(name, copy.copied);
+            return loadSource(
+              connection,
+              name,
+              {
+                type: "parquet",
+                path: copy.file,
+                ...(source.timezone ? { timezone: source.timezone } : {}),
+              },
+              path.join(options.root, ...copy.file.split("/")),
+            );
+          })
+        : loadSource(
             connection,
             name,
-            {
-              type: "parquet",
-              path: copy.file,
-              ...(source.timezone ? { timezone: source.timezone } : {}),
-            },
-            path.join(options.root, ...copy.file.split("/")),
+            source,
+            path.join(options.root, ...normalizePath(source.path).split("/")),
           );
-        })
-      : loadSource(
-          connection,
-          name,
-          source,
-          path.join(options.root, ...normalizePath(source.path).split("/")),
-        );
     sources.set(name, loading);
     return loading;
   };
@@ -346,7 +348,7 @@ function readerSql(
   const values: Record<string, DuckDBValue> = Object.fromEntries(
     files.map((file, i) => [`hm_f${i}`, file]),
   );
-  const file = withFile ? ", filename = '__hm_file'" : "";
+  const file = `, hive_partitioning = false${withFile ? ", filename = '__hm_file'" : ""}`;
   switch (source.type) {
     case "csv":
       return {
@@ -692,6 +694,7 @@ export async function loadSource(
   name: string,
   source: FileSource,
   file: string,
+  fileIndex?: string,
 ): Promise<LoadedSource> {
   const listed = await connection.runAndReadAll("SELECT file FROM glob($hm_path)", {
     hm_path: file,
@@ -706,7 +709,7 @@ export async function loadSource(
       ? await isolatedCopy(name, source, file)
       : undefined;
   try {
-    return await loadRows(connection, name, source, file, files, catalog, copied);
+    return await loadRows(connection, name, source, file, files, catalog, copied, fileIndex);
   } finally {
     if (copied !== undefined) await rm(copied, { recursive: true, force: true });
   }
@@ -737,6 +740,7 @@ async function loadRows(
   files: string[],
   catalog: string,
   copied: string | undefined,
+  fileIndex: string | undefined,
 ): Promise<LoadedSource> {
   if (copied !== undefined) {
     await connection.run(
@@ -771,8 +775,10 @@ async function loadRows(
   );
   const position = `list_position([${files.map((_, i) => `$hm_f${i}`).join(", ")}], "__hm_file")`;
   await connection.run(
-    `CREATE TEMP TABLE ${table} AS SELECT * EXCLUDE ("__hm_file")${rowid ? ` RENAME ("__hm_rowid" AS ${quote(rowid)})` : ""}, row_number() OVER (ORDER BY ${files.length > 1 ? `${position}, ` : ""}rowid) AS ${ORDINAL} FROM ${load}`,
-    files.length > 1 ? Object.fromEntries(files.map((f, i) => [`hm_f${i}`, f])) : {},
+    `CREATE TEMP TABLE ${table} AS SELECT * EXCLUDE ("__hm_file")${rowid ? ` RENAME ("__hm_rowid" AS ${quote(rowid)})` : ""}, row_number() OVER (ORDER BY ${files.length > 1 ? `${position}, ` : ""}rowid) AS ${ORDINAL}${fileIndex === undefined ? "" : `, ${position} AS ${quote(fileIndex)}`} FROM ${load}`,
+    files.length > 1 || fileIndex !== undefined
+      ? Object.fromEntries(files.map((f, i) => [`hm_f${i}`, f]))
+      : {},
   );
   await connection.run(`DROP TABLE ${load}`);
   if (copied !== undefined) await connection.run(`DETACH ${quote(catalog)}`);

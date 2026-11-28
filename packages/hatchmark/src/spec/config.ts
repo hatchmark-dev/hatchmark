@@ -83,45 +83,6 @@ const sourceTests = z
   .optional()
   .meta({ description: "Row-count checks that hatchmark test runs against the data." });
 
-const fileSourceOptions = {
-  tests: sourceTests,
-  snapshot: columnName.optional().meta({
-    description:
-      "The source is a full snapshot per value of this date column; metrics on it must not sum over time.",
-  }),
-  freshness: freshnessSchema.optional(),
-  timezone: timeZone.optional().meta({
-    description: "Time zone of timestamps without an offset. Default UTC.",
-  }),
-};
-
-const csvSource = z.strictObject({
-  type: z.literal("csv"),
-  path: relativePath,
-  ...fileSourceOptions,
-  delimiter: z.string().length(1).optional().meta({ description: 'Field delimiter. Default ",".' }),
-  header: z
-    .boolean()
-    .optional()
-    .meta({ description: "Whether the first row holds column names. Default true." }),
-});
-
-const parquetSource = z.strictObject({
-  type: z.literal("parquet"),
-  path: relativePath,
-  ...fileSourceOptions,
-});
-
-const jsonSource = z.strictObject({
-  type: z.literal("json"),
-  path: relativePath,
-  ...fileSourceOptions,
-  format: z
-    .enum(["array", "ndjson"])
-    .optional()
-    .meta({ description: 'An array of objects, or one object per line. Default "array".' }),
-});
-
 const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, {
   error:
     "must be the name of an environment variable, such as SHOP_DATABASE_URL; the connection string itself never goes in hatchmark.yaml",
@@ -137,6 +98,158 @@ const maxAge = z
     description:
       "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session.",
   });
+
+const REMOTE_URL = /^(s3|gcs|gs|azure|az):\/\/[^/\s]+\/[^\s]*[^/\s]$/;
+
+/** Whether a file source's path names an object in cloud storage rather than a project file. */
+export function isRemotePath(file: string): boolean {
+  return /^[a-z0-9]+:\/\//.test(file);
+}
+
+const sourcePath = z.union([
+  relativePath,
+  z.string().regex(REMOTE_URL, {
+    error:
+      'must be a path inside the project, or an object or glob in cloud storage such as "s3://bucket/orders/*.parquet" (s3, gcs or azure)',
+  }),
+]);
+
+const storageSchema = z
+  .strictObject({
+    key_id_env: envName.optional().meta({
+      description:
+        "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
+    }),
+    secret_env: envName.optional().meta({
+      description: "S3 or GCS: the environment variable that holds the secret access key.",
+    }),
+    connection_string_env: envName.optional().meta({
+      description: "Azure: the environment variable that holds the storage connection string.",
+    }),
+    region: z
+      .string()
+      .regex(/^[a-z0-9-]+$/)
+      .optional()
+      .meta({ description: "S3 region. Default us-east-1." }),
+    endpoint: z
+      .string()
+      .regex(/^[A-Za-z0-9.-]+(:\d+)?$/)
+      .optional()
+      .meta({
+        description: "host[:port] of an S3-compatible store, such as Cloudflare R2. Default AWS.",
+      }),
+    url_style: z
+      .enum(["vhost", "path"])
+      .optional()
+      .meta({ description: 'Default "vhost"; "path" for most S3-compatible stores.' }),
+    use_ssl: z.boolean().optional().meta({ description: "Default true." }),
+  })
+  .meta({
+    description:
+      "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves.",
+  });
+
+const remoteOptions = {
+  storage: storageSchema.optional(),
+  max_age: maxAge.optional(),
+};
+
+const remoteRules = (
+  source: { path: string; storage?: z.infer<typeof storageSchema> | undefined; max_age?: unknown },
+  ctx: z.RefinementCtx,
+) => {
+  if (!isRemotePath(source.path)) {
+    if (source.storage !== undefined)
+      ctx.addIssue(
+        customIssue("HM3001", ["storage"], "storage applies only to a cloud storage path"),
+      );
+    if (source.max_age !== undefined)
+      ctx.addIssue(
+        customIssue("HM3001", ["max_age"], "max_age applies only to a cloud storage path"),
+      );
+    return;
+  }
+  const azure = /^(azure|az):/.test(source.path);
+  const s = source.storage;
+  if (s === undefined) {
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage"],
+        azure
+          ? "a cloud storage path needs storage.connection_string_env"
+          : "a cloud storage path needs storage.key_id_env and storage.secret_env",
+      ),
+    );
+    return;
+  }
+  if (
+    azure
+      ? s.connection_string_env === undefined
+      : s.key_id_env === undefined || s.secret_env === undefined
+  ) {
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage"],
+        azure
+          ? "an azure path needs storage.connection_string_env"
+          : "an s3 or gcs path needs storage.key_id_env and storage.secret_env",
+      ),
+    );
+  }
+};
+const fileSourceOptions = {
+  tests: sourceTests,
+  snapshot: columnName.optional().meta({
+    description:
+      "The source is a full snapshot per value of this date column; metrics on it must not sum over time.",
+  }),
+  freshness: freshnessSchema.optional(),
+  timezone: timeZone.optional().meta({
+    description: "Time zone of timestamps without an offset. Default UTC.",
+  }),
+};
+
+const csvSource = z
+  .strictObject({
+    type: z.literal("csv"),
+    path: sourcePath,
+    ...fileSourceOptions,
+    ...remoteOptions,
+    delimiter: z
+      .string()
+      .length(1)
+      .optional()
+      .meta({ description: 'Field delimiter. Default ",".' }),
+    header: z
+      .boolean()
+      .optional()
+      .meta({ description: "Whether the first row holds column names. Default true." }),
+  })
+  .superRefine(remoteRules);
+
+const parquetSource = z
+  .strictObject({
+    type: z.literal("parquet"),
+    path: sourcePath,
+    ...fileSourceOptions,
+    ...remoteOptions,
+  })
+  .superRefine(remoteRules);
+
+const jsonSource = z
+  .strictObject({
+    type: z.literal("json"),
+    path: sourcePath,
+    ...fileSourceOptions,
+    ...remoteOptions,
+    format: z
+      .enum(["array", "ndjson"])
+      .optional()
+      .meta({ description: 'An array of objects, or one object per line. Default "array".' }),
+  })
+  .superRefine(remoteRules);
 
 const tableName = z.string().regex(/^[^."'`\\\s]+(\.[^."'`\\\s]+)?$/, {
   error: 'must be a table name, or schema.table, such as "orders" or "public.orders"',
@@ -254,6 +367,18 @@ export type FileSource = Extract<
   { type: "csv" | "parquet" | "json" | "duckdb" | "sqlite" }
 >;
 export type DatabaseSource = Extract<Source, { type: "postgres" | "mysql" }>;
+/** A CSV, Parquet or JSON source whose path is in cloud storage. */
+export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
+  storage: NonNullable<Extract<Source, { type: "csv" }>["storage"]>;
+};
+
+export function isRemoteSource(source: Source | undefined): source is RemoteSource {
+  return (
+    (source?.type === "csv" || source?.type === "parquet" || source?.type === "json") &&
+    isRemotePath(source.path) &&
+    source.storage !== undefined
+  );
+}
 
 export function isDatabaseSource(source: Source | undefined): source is DatabaseSource {
   return source?.type === "postgres" || source?.type === "mysql";

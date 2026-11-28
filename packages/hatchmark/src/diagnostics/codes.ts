@@ -295,6 +295,21 @@ export const CODES = {
     explanation:
       "A text column of a mysql source has values that MySQL treats as equal under the column's collation but whose bytes differ: 'West' and 'west', 'Wést' and 'West', or 'a' and 'a ' under a PAD SPACE collation. MySQL's default utf8mb4_0900_ai_ci ignores case and accents. Hatchmark groups, counts and filters the copied rows by their bytes, so it would show more groups, a higher distinct count and smaller filtered totals than MySQL's own SQL. build stops instead of showing different numbers. Normalize the column in the source's query, such as SELECT LOWER(region) AS region, or make it case- and accent-sensitive, such as SELECT region COLLATE utf8mb4_0900_as_cs AS region (a binary collation such as utf8mb4_bin reaches DuckDB as BLOB). check reads no rows, so only commands that copy the rows report it.",
   },
+  HM2047: {
+    title: "cloud storage credential variable not set",
+    explanation:
+      "A csv, parquet or json source with a cloud storage path names the environment variables that hold its credentials in storage: key_id_env and secret_env for S3 and GCS, connection_string_env for Azure. One of them is not set or is empty. Hatchmark reads credentials only from the variables a source names, never from AWS, Google or Azure variables or files it finds on the machine. Set the variable, for example in .env.",
+  },
+  HM2048: {
+    title: "cloud storage refused access or found nothing",
+    explanation:
+      "Listing or reading a cloud storage path failed: the store refused the credentials (wrong key, a key without list or read permission, the wrong region or endpoint), or no object matches the path. A glob such as s3://bucket/orders/*.parquet must match at least one object.",
+  },
+  HM2049: {
+    title: "cloud storage objects changed during the download",
+    explanation:
+      "Hatchmark lists the objects of a cloud storage path, downloads each one, and lists them again. An object's size, key or modification time changed in between, so the copy could mix old and new data. Run the command again once the writer has finished.",
+  },
   HM3001: {
     title: "missing required property",
     explanation:

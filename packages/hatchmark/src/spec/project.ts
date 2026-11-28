@@ -18,9 +18,12 @@ import {
   type DatabaseSource,
   type FileSource,
   isDatabaseSource,
+  isRemotePath,
+  isRemoteSource,
   PROJECT_DEFAULTS,
   type ProjectConfig,
   projectConfigSchema,
+  type RemoteSource,
 } from "./config.js";
 import { type Dashboard, dashboardSchema } from "./dashboard.js";
 import { KEYWORDS } from "./expr.js";
@@ -203,6 +206,8 @@ export interface ProjectHost {
    * and those sources keep unknown columns.
    */
   database?(name: string, source: DatabaseSource): Promise<DatabaseSchema>;
+  /** Optional: whether an environment variable is set and not empty. */
+  variableSet?(name: string): boolean;
 }
 
 const FILTER_VALUE_KEYS = new Set(["value", "values", "from", "to"]);
@@ -343,6 +348,10 @@ export async function loadProject(
     if (source.type === "lookup") continue;
     if (isDatabaseSource(source)) {
       diagnostics.push(...(await readDatabase(host, project, config.document, name, source)));
+      continue;
+    }
+    if (isRemoteSource(source)) {
+      diagnostics.push(...remoteVariables(host, config.document, name, source));
       continue;
     }
     if (GLOB_CHARACTERS.test(source.path)) continue;
@@ -526,6 +535,38 @@ function typedSources(project: Project): Set<string> {
   return out;
 }
 
+function remoteVariables(
+  host: ProjectHost,
+  document: SpecDocument,
+  name: string,
+  source: RemoteSource,
+): Diagnostic[] {
+  const fields: ("key_id_env" | "secret_env" | "connection_string_env")[] = /^(azure|az):/.test(
+    source.path,
+  )
+    ? ["connection_string_env"]
+    : ["key_id_env", "secret_env"];
+  return fields.flatMap((field) => {
+    const variable = source.storage[field];
+    if (variable === undefined || host.variableSet === undefined || host.variableSet(variable)) {
+      return [];
+    }
+    const pointer = `/sources/${name}/storage/${field}`;
+    return [
+      {
+        code: "HM2047",
+        severity: "warning",
+        message: `${variable} is not set or empty; source "${name}" cannot be read from cloud storage and its columns are not checked`,
+        file: CONFIG_FILE,
+        pointer,
+        ...document.locationOf(pointer),
+        help: `set ${variable} to the credential, for example in .env`,
+        docs: docsCommand("HM2047"),
+      },
+    ];
+  });
+}
+
 /** The longest CSV header Hatchmark reads; a longer first record is an error, never a partial list. */
 export const CSV_HEADER_LIMIT = 16 * 1024 * 1024;
 
@@ -534,6 +575,7 @@ export async function fileColumns(
   host: ProjectHost,
   source: FileSource,
 ): Promise<string[] | undefined> {
+  if (isRemotePath(source.path)) return undefined;
   const file = normalizePath(source.path);
   if (source.type === "csv") {
     if (source.header === false) return undefined;

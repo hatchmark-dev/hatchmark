@@ -108,6 +108,34 @@ jobs:
       - name: MySQL suites on MariaDB
         run: env -u HM_TEST_POSTGRES_URL HM_TEST_MYSQL_URL="host=127.0.0.1 port=3307 user=root password=hatchmark database=shop" pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts
 
+  object-storage:
+    runs-on: ubuntu-latest
+    env:
+      HM_TEST_S3_ENDPOINT: 127.0.0.1:7070
+      HM_TEST_S3_KEY_ID: hatchmark
+      HM_TEST_S3_SECRET: hatchmark-secret
+      HM_TEST_GCS_ENDPOINT: 127.0.0.1:4443
+      # Azurite's documented development account and key.
+      HM_TEST_AZURE_CONNECTION: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;
+      TZ: UTC
+    steps:
+      - name: Start the S3, GCS and Azure emulators
+        run: |
+          docker run -d -p 7070:7070 -e ROOT_ACCESS_KEY=hatchmark -e ROOT_SECRET_KEY=hatchmark-secret --entrypoint sh versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5 -c 'mkdir -p /data && exec versitygw posix /data'
+          docker run -d -p 4443:4443 fsouza/fake-gcs-server@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef -scheme http -port 4443 -public-host 127.0.0.1:4443
+          docker run -d -p 10000:10000 mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec azurite-blob --blobHost 0.0.0.0 --loose --skipApiVersionCheck
+          for url in http://127.0.0.1:7070 http://127.0.0.1:4443/storage/v1/b http://127.0.0.1:10000; do
+            for i in $(seq 1 30); do curl -s -o /dev/null "$url" && break; sleep 1; done
+          done
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm vitest run packages/hatchmark/test/node/object-storage
+
   workerd:
     runs-on: ubuntu-latest
     steps:
