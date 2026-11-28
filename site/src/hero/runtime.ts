@@ -256,8 +256,27 @@ function setup(root: HTMLElement) {
   live.setAttribute("aria-live", "polite");
   root.append(live);
   const frame = root.firstElementChild;
+  const scroll = (top: number) =>
+    frame?.scrollTo({
+      top,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  const reveal = (chart: Element | null | undefined) => {
+    if (!frame || !chart) return;
+    const hidden = chart.getBoundingClientRect().bottom + 16 - frame.getBoundingClientRect().bottom;
+    if (hidden > 0) scroll(frame.scrollTop + hidden);
+  };
+  root.addEventListener("focusin", (e) => {
+    reveal((e.target as Element).closest("[data-chart]"));
+  });
+  root.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "mouse") reveal((e.target as Element).closest("[data-chart]"));
+  });
+  root.addEventListener("pointerleave", () => {
+    if (!root.contains(document.activeElement)) scroll(0);
+  });
   root.addEventListener("focusout", (e) => {
-    if (frame && !root.contains(e.relatedTarget as Node | null)) frame.scrollTop = 0;
+    if (!root.contains(e.relatedTarget as Node | null)) scroll(0);
   });
   const w8 = root.querySelector<HTMLElement>('[data-chart="w8"]');
   if (w8) eightWeeks(w8, live);
