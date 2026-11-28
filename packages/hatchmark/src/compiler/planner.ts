@@ -8,7 +8,6 @@ import {
   type Comparison,
   type Dashboard,
   DEFAULT_PERIOD,
-  type FileSource,
   type Filter,
   type Grain,
   grainKey,
@@ -17,12 +16,14 @@ import {
   type Metric,
   type Project,
   plainAggregate,
+  planningSources,
   projectAnchors,
   type ResolvedGrain,
   resolveGrain,
   type Source,
   type SpecFile,
   sameColumn,
+  type TableSource,
   timeNature,
 } from "../spec/index.js";
 import { canonicalJson, sha256Hex } from "./hash.js";
@@ -220,7 +221,7 @@ function filterTables(
   measures: PlannedMeasure[],
   params: PlanParam[],
   source: string,
-): Record<string, FileSource> | undefined {
+): Record<string, TableSource> | undefined {
   const names = [
     ...measures
       .flatMap((m) => m.components)
@@ -233,7 +234,7 @@ function filterTables(
   ]
     .flatMap((f) => (f.op === "in_table" || f.op === "not_in_table" ? [f.table] : []))
     .sort();
-  const tables: Record<string, FileSource> = {};
+  const tables: Record<string, TableSource> = {};
   for (const name of names) {
     const source = sources[name];
     if (source !== undefined && source.type !== "lookup") tables[name] = source;
@@ -459,8 +460,11 @@ function seriesReading(
       ? [{ kind: "time", grain }]
       : [{ kind: "column", column: block.type === "bar" ? (block.by ?? "") : "" }];
   if (block.split !== undefined) axes.push({ kind: "column", column: block.split });
-  const perPosition = block.type === "bar" || (block.type === "area" && Boolean(block.stack));
+  const targeted = block.target !== undefined;
+  const perPosition =
+    block.type === "bar" || (block.type === "area" && Boolean(block.stack)) || targeted;
   const sets = block.split === undefined ? [[0]] : perPosition ? [[0, 1], [0], [1]] : [[0, 1], [1]];
+  if (targeted && grain === undefined) sets.push([]);
   return planReading(
     ctx,
     block.metrics,
@@ -932,7 +936,7 @@ function context(
       file,
       spec,
       metrics,
-      sources: project.config.spec?.sources ?? {},
+      sources: planningSources(project.config.spec?.sources ?? {}),
       columns: project.columns,
       params: resolveParams(project, dashboard),
       range: period.range,

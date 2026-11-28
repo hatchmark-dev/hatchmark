@@ -5,6 +5,8 @@ import {
   renderHuman,
 } from "../../diagnostics/index.js";
 import {
+  createDatabaseStore,
+  DatabaseError,
   type DataSession,
   MissingSource,
   nodeProjectHost,
@@ -12,7 +14,12 @@ import {
   QueryRejected,
   SourceReadError,
 } from "../../node/index.js";
-import { CONFIG_FILE, loadProject, type ProjectConfig } from "../../spec/index.js";
+import {
+  CONFIG_FILE,
+  loadProject,
+  type ProjectConfig,
+  parseDiagnostics,
+} from "../../spec/index.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { usageError } from "../usage.js";
@@ -33,7 +40,7 @@ export const dataHelp: CommandHelp = {
     {
       flag: 'query "<sql>"',
       description:
-        "One SELECT statement. Each file source is a table named after the source; nothing outside them can be read or written.",
+        "One SELECT statement. Each file or database source is a table named after the source; nothing outside them can be read or written.",
     },
     {
       flag: "--limit <n>",
@@ -109,7 +116,13 @@ export async function data(
 
   const { project, diagnostics } = await loadProject(nodeProjectHost(ctx.root));
   const config = project?.config.spec;
-  if (config === undefined) return report(ctx, diagnostics);
+  if (config === undefined) {
+    return report(
+      ctx,
+      [...diagnostics, ...(project === undefined ? [] : parseDiagnostics(project))],
+      EXIT.usage,
+    );
+  }
   const fileSources = Object.entries(config.sources)
     .filter(([, s]) => s.type !== "lookup")
     .map(([name]) => name)
@@ -126,7 +139,8 @@ export async function data(
       });
     }
   }
-  const session = await openDataSession({ root: ctx.root, config });
+  const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env, readOnly: true });
+  const session = await openDataSession({ root: ctx.root, config, databases });
   try {
     const missingFile = (name: string) =>
       diagnostics.filter((d) => d.code === "HM2010" && d.pointer === `/sources/${name}/path`);
@@ -143,6 +157,17 @@ export async function data(
       },
     );
   } catch (error) {
+    if (error instanceof DatabaseError) {
+      return report(ctx, [
+        {
+          code: error.code,
+          severity: "error",
+          message: error.message,
+          ...(error.help !== undefined ? { help: error.help } : {}),
+          docs: docsCommand(error.code),
+        },
+      ]);
+    }
     if (error instanceof SourceReadError) {
       return report(
         ctx,
@@ -184,7 +209,7 @@ export async function data(
           message: `query failed: ${firstLine(message)}`,
           ...(unknownTable ? { expected: fileSources } : {}),
           help: unknownTable
-            ? "each file source is a table named after the source"
+            ? "each file or database source is a table named after the source"
             : "the query runs in DuckDB SQL; see https://duckdb.org/docs/sql/introduction",
           docs: docsCommand("HM0009"),
         },
@@ -193,6 +218,7 @@ export async function data(
     );
   } finally {
     await session.close();
+    await databases.close();
   }
 }
 
@@ -206,7 +232,7 @@ async function describe(
   name: string,
   limit: number,
 ): Promise<CommandResult> {
-  const source = config.sources[name] as { type: string; path: string };
+  const source = config.sources[name] as { type: string; path?: string; table?: string };
   const described = await session.describe(name, limit);
   const columns = described.columns.map((c) => [
     c.name,
@@ -219,9 +245,16 @@ async function describe(
   ]);
   return {
     exitCode: EXIT.ok,
-    json: { format_version: "1", source: name, type: source.type, path: source.path, ...described },
+    json: {
+      format_version: "1",
+      source: name,
+      type: source.type,
+      ...(source.path !== undefined ? { path: source.path } : {}),
+      ...(source.table !== undefined ? { table: source.table } : {}),
+      ...described,
+    },
     human: [
-      `${name}: ${source.type} ${source.path}, ${described.row_count} rows`,
+      `${name}: ${source.type} ${source.path ?? source.table ?? "query"}, ${described.row_count} rows`,
       "",
       table(["column", "type", "kind", "nulls", "distinct", "min", "max"], columns),
       "",

@@ -9,6 +9,7 @@ import {
 } from "./format.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
+import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
 
 export function renderKpi(block: KpiData, ctx: RenderContext): string {
   const locale = ctx.data.locale;
@@ -142,7 +143,90 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
     `<div class="hm-kpi-figure"${lang}><span class="hm-kpi-value${block.value === null ? " hm-null" : ""}">${esc(value)}</span>${delta}</div>`,
     `<div class="hm-kpi-note">${esc(note)}</div>`,
     spark,
+    kpiTarget(block, ctx),
     table,
     "</div>",
   ].join("");
+}
+
+function kpiTarget(block: KpiData, ctx: RenderContext): string {
+  const target = block.target;
+  if (target === undefined) return "";
+  const locale = ctx.data.locale;
+  const lang = langAttr(locale);
+  const metric = metricOf(ctx, block.metric);
+  const value = (v: number) => formatValue(v, metric, locale, "headline");
+  const muted = (text: string) => `<span class="hm-kt-muted">${esc(text)}</span>`;
+  const shell = (
+    state: string,
+    lead: string,
+    goal: string,
+    extra: { fill?: string; spoken?: string } = {},
+  ) => {
+    const hide = extra.spoken === undefined ? "" : ' aria-hidden="true"';
+    return [
+      `<div class="hm-kt" data-hm-t="${state}">`,
+      extra.spoken === undefined ? "" : `<div class="hm-sr">${esc(extra.spoken)}</div>`,
+      `<div class="hm-kt-row"${hide}><span class="hm-kt-lead">${lead}</span></div>`,
+      `<div class="hm-kt-bar" aria-hidden="true">${extra.fill ?? ""}</div>`,
+      `<div class="hm-kt-note"${hide}${goal ? `${lang} title="${esc(goal)}"` : ""}>${esc(goal)}</div>`,
+      "</div>",
+    ].join("");
+  };
+  if (target.hidden !== undefined) {
+    const { lead, reason } = hiddenParts(target.label, target.hidden);
+    return shell("none", muted(lead), `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`);
+  }
+  if (!isNumber(target.value))
+    return shell("none", muted(`No ${target.label} for this period`), "");
+  const pace = target.pace;
+  const goal = `${isNumber(pace ?? null) ? `Pace ${value(pace as number)} · ` : ""}${target.label} ${value(target.value)}`;
+  const judged = kpiJudgement(block.value, target, metric.better);
+  if (judged === undefined)
+    return shell("none", muted("No value to compare with the target"), goal);
+  const actual = block.value as number;
+  const against = pace ?? target.value;
+  const named = isNumber(pace ?? null) ? "pace" : "target";
+  const tone = judged === "behind" ? " hm-bad" : judged === "neutral" ? "" : " hm-good";
+  const percent = attainmentPercent(actual, against);
+  const gap = actual - against;
+  const meter = kpiMeter(actual, against);
+  const fill =
+    meter === undefined
+      ? ""
+      : [
+          `<span class="hm-kt-fill" style="width:${r(meter.fill * 100)}%"></span>`,
+          meter.surplus > 0
+            ? `<span class="hm-kt-plus" style="left:${r(meter.tick * 100)}%;width:${r(meter.surplus * 100)}%"></span>`
+            : "",
+          `<span class="hm-kt-tick" style="left:${r(meter.tick * 100)}%"></span>`,
+        ].join("");
+  const amount =
+    percent === null
+      ? metric.format.type === "percent"
+        ? (formatChange(Math.abs(gap), "points", locale) ?? "").replace(/^\+/, "")
+        : value(Math.abs(gap))
+      : percent === 100
+        ? "less than 1%"
+        : percentText(Math.abs(percent - 100) / 100, locale);
+  const phrase = `its ${value(against)} ${isNumber(pace ?? null) ? "pace" : target.label}`;
+  const relation =
+    gap === 0
+      ? `level with ${phrase}`
+      : metric.better === "up"
+        ? `${amount} ${gap > 0 ? "ahead of" : "behind"} ${phrase}`
+        : `${amount} ${gap > 0 ? "above" : "below"} ${phrase}${metric.better === "down" ? ", lower is better" : ""}`;
+  const spoken = `${metric.label} is ${relation}${isNumber(pace ?? null) ? `; ${target.label} ${value(target.value)}` : ""}`;
+  if (percent === null) {
+    return shell(judged, muted(against <= 0 ? "Target is zero or below" : "No attainment"), goal, {
+      fill,
+      spoken,
+    });
+  }
+  return shell(
+    judged,
+    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(percent / 100, locale))}</span> <span class="hm-kt-muted hm-kt-of">of ${named}</span>`,
+    goal,
+    { fill, spoken },
+  );
 }

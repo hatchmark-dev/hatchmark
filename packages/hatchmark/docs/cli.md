@@ -2,15 +2,15 @@
 
 `hatchmark <command> [options]`. Every command runs without prompts, so scripts and AI agents can
 run it the same way a person does. `hatchmark <command> --help` shows a command's options and one
-example. [README.md](README.md) lists every docs page; the files a project holds are described in
+example. `hatchmark docs` lists every docs page; the files a project holds are described in
 [project.md](project.md), [metrics.md](metrics.md) and [dashboards.md](dashboards.md).
 
 | Command                                   | What it does                                                                                                                                                                                                                                                                                             |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `init [dir]`                              | Creates a project: `hatchmark.yaml` with every setting written out, sample US orders data, four metrics, a dashboard, and a Hatchmark block in `AGENTS.md`.                                                                                                                                              |
+| `init [dir]`                              | Creates a project: `hatchmark.yaml` with every setting written out, sample US orders data, four metrics, a dashboard, and a Hatchmark block in `AGENTS.md`. `--skills` also installs the agent skill.                                                                                                    |
 | `check [paths...]`                        | Checks YAML syntax, spec shape, and references between files and to data columns. Paths are relative to `--cwd`. `hatchmark.yaml` is always checked first, whatever the paths. `--sql` also prints every block's SQL. `--explain-defaults` prints each HM4040 default note instead of one line per file. |
 | `data describe <source>`                  | Prints a source's columns with their type, null and distinct counts, the min and max of time and number columns, the row count and the first rows. See [data](#data).                                                                                                                                    |
-| `data query "<sql>"`                      | Runs one read-only SELECT over the project's file sources and prints at most `--limit` rows (default 100). See [data](#data).                                                                                                                                                                            |
+| `data query "<sql>"`                      | Runs one read-only SELECT over the project's sources and prints at most `--limit` rows (default 100). See [data](#data).                                                                                                                                                                                 |
 | `build [--out <dir>] [--no-cache]`        | Checks the project, runs every dashboard's queries (reusing unchanged results from `.hatchmark/cache/`) and writes static HTML pages to `outDir`. See [build.md](build.md).                                                                                                                              |
 | `dev [--port <n>] [--host <h>] [--open]`  | Serves every dashboard locally at the URLs `build` writes and updates the page on every save: changed cards swap in place, structural changes reload, errors show over the page. See [dev](#dev).                                                                                                        |
 | `docs [topic[#section]]`                  | Prints the docs bundled with the installed version: the topic list, one page, or one section. `--search "<words>"` finds sections. See [docs](#docs).                                                                                                                                                    |
@@ -18,8 +18,11 @@ example. [README.md](README.md) lists every docs page; the files a project holds
 | `explain <code>`                          | Explains a diagnostic code such as `HM2003` and how to fix it.                                                                                                                                                                                                                                           |
 | `explain <metric>`                        | Prints the SQL that build runs for a metric. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                  |
 | `explain --dashboard <name> --block <id>` | Prints the SQL of one block. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                                  |
+| `skills install`                          | Installs or refreshes the Hatchmark agent skill for Claude Code and Codex. See [skills](#skills).                                                                                                                                                                                                        |
+| `skills status`                           | Shows each agent skill directory, project and user, and the version of the Hatchmark skill in it. See [skills](#skills).                                                                                                                                                                                 |
+| `test [metric\|source ...]`               | Runs the tests pinned in metric files and the row-count tests of sources against the data. Exits 1 when one fails. See [test](#test).                                                                                                                                                                    |
 | `version`                                 | Prints the Hatchmark and Node.js versions.                                                                                                                                                                                                                                                               |
-| `doctor`                                  | Checks that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config.                                                                                                                                                                                                           |
+| `doctor`                                  | Checks that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, and whether an installed agent skill matches this version.                                                                                                                                                |
 
 ## Output
 
@@ -117,6 +120,7 @@ HM2015 error on that dashboard. A block the planner leaves out, such as a metric
 | `HM0007` | `dev` could not finish watching the project within 15 seconds, usually because a directory cannot be read; the diagnostic names the file system error. Exits 3.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `HM0008` | `data query` got something other than exactly one SELECT, or the query reads or writes a file that is not a source. Nothing ran. Exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `HM0009` | `data query` failed in DuckDB; the message is DuckDB's. An unknown table lists the source names. Exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `HM0010` | `skills install` (or `init --skills`) found a symlink, FIFO or other entry that is not a regular file or directory on the way to a skill directory or inside it, a path it cannot read or write (`EACCES`, `EPERM`, `EROFS`, `ENOSPC`), a copy changed since it was installed, a `hatchmark` skill directory without `.hatchmark-skill.json` (Hatchmark did not write it), or `--scope user` without `HOME`. It wrote nothing. The diagnostic lists the paths. `--force` replaces a changed copy or one Hatchmark did not write; nothing writes through a symlink. Exits 2.                       |
 
 ## data
 
@@ -128,10 +132,12 @@ the types metrics see. The session time zone is UTC: timestamps with an offset p
 `number`, `boolean`, `text` or `other`), the number of nulls and of distinct non-null values, and
 the min and max of `time` and `number` columns. It also prints the row count and the first rows in
 file order (`--limit <n>`, default 5, `0` for none). A lookup source is not a file; describe the
-sources it joins.
+sources it joins. A `postgres` or `mysql` source is read from its copy, as `build` reads it: a
+copy younger than `max_age` is reused, otherwise the rows are fetched into `.hatchmark/tmp` and
+removed afterwards, and a missing or unreachable database gives `HM2040` or `HM2041`.
 
-`hatchmark data query "<sql>"` runs one SELECT statement. Each file source is a table named after the
-source, and `sources` lists them; a CTE of the same name hides the source. A missing or unreadable
+`hatchmark data query "<sql>"` runs one SELECT statement. Each file or database source is a table named
+after the source, and `sources` lists them; a CTE of the same name hides the source. A missing or unreadable
 source gives `HM2010` or `HM2015` only when the query reads it. The query cannot read files other than the sources or write anything: any other statement,
 more than one statement, or a file access gives `HM0008`, and nothing runs. A DuckDB error gives
 `HM0009` with DuckDB's message. At most `--limit` rows print (default 100, at most 10000), and
@@ -164,6 +170,9 @@ writes to an existing `CLAUDE.md`. When that file does not include `@AGENTS.md`,
 In `AGENTS.md` it replaces the block between exactly one `<!-- hatchmark:start -->` line and one
 later `<!-- hatchmark:end -->` line, each alone on its line (surrounding spaces are fine), or appends a block when there are no marker lines. With any
 other combination, including marker text that shares a line with anything else, it changes nothing and reports `HM0005` with the marker lines.
+`--skills` also installs the agent skill into `.claude/skills/hatchmark/` and `.agents/skills/hatchmark/`, as
+`hatchmark skills install` does (see [skills](#skills)); `--force` then also replaces a skill directory Hatchmark did not write.
+The result gains a `skills` list only with that flag.
 
 ## docs
 
@@ -181,6 +190,118 @@ so what it prints always matches the version that runs your project, offline.
   `section` to print it, its `title`, the `line` in the page and a `snippet`.
 
 JSON results carry `version`. A page or section result has `topic`, `path`, `title` and `content`.
+
+## skills
+
+Hatchmark ships an [Agent Skills](https://agentskills.io/specification) package in the installed
+package (`node_modules/hatchmark/skills/hatchmark/`): a short `SKILL.md` with the workflow for
+coding agents (look at the data, write one YAML file per thing, `hatchmark check --json` after every
+edit, `hatchmark explain`, `hatchmark docs`) and `references/` pages that point into these docs.
+Agents load it when a task is about Hatchmark dashboards, metrics or sources.
+
+`hatchmark skills install [--agent claude|codex] [--scope project|user] [--force]` copies it into
+the directories each agent reads skills from:
+
+| `--agent` | `--scope project` (default, under `--cwd`) | `--scope user` (under `HOME`) |
+| --------- | ------------------------------------------ | ----------------------------- |
+| `claude`  | `.claude/skills/hatchmark/`                | `~/.claude/skills/hatchmark/` |
+| `codex`   | `.agents/skills/hatchmark/`                | `~/.agents/skills/hatchmark/` |
+
+Claude Code reads skills from `.claude/skills/` and `~/.claude/skills/`. OpenAI Codex reads
+`.agents/skills/` from the working directory up to the repository root and `~/.agents/skills/`;
+that directory is the cross-agent convention other Agent Skills tools, such as GitHub Copilot in
+VS Code, read too. Without `--agent`, install writes both.
+
+The installed `SKILL.md` is the bundled one with `metadata: { hatchmark-version: "<version>" }`
+added to its front matter (with the file's own line endings), always the version of the CLI that
+wrote it; every other file is copied byte for byte. Install also writes `.hatchmark-skill.json` next
+to them: the version and the SHA-256 of every file it wrote. That manifest marks a directory as
+Hatchmark's and tells an untouched copy from an edited one:
+
+- A directory that does not exist is `created`.
+- A copy whose files all match the manifest is clean. A clean copy with the bundled files is
+  `unchanged`; any other clean copy, such as one from another version, is `updated` without asking.
+  Install replaces the whole directory, so files the bundle no longer has go away.
+- A copy with a changed, added or deleted file is `modified`, and a `hatchmark` skill directory
+  without a manifest was not written by Hatchmark. Install refuses both with `HM0010` unless you
+  pass `--force`, which replaces them.
+- A symlink, FIFO or anything else that is not a regular file or directory on the way to the skill
+  directory or inside it (such as `.claude/skills` linked elsewhere) gives `HM0010`, even with
+  `--force`. So does a path that cannot be read or written (`EACCES`, `EPERM`, `EROFS`, `ENOSPC`),
+  with the path and the error.
+
+Install checks every target first, then writes each new copy into a staging directory next to its
+target, then swaps the copies in. If anything fails before every copy is in place, it removes what
+it staged, puts back any copy it had moved aside, and writes nothing. Once the new copies are in
+place the install has succeeded (exit 0). It then deletes the previous copies; one it cannot delete
+is named in `warnings` (human output: a `warning:` line), so you can remove the leftover
+`.hatchmark-old-*` directory yourself.
+
+```json
+{
+  "format_version": "1",
+  "ok": true,
+  "version": "0.0.0",
+  "skills": [
+    {
+      "agent": "claude",
+      "scope": "project",
+      "path": "/work/shop/.claude/skills/hatchmark",
+      "status": "created"
+    },
+    {
+      "agent": "codex",
+      "scope": "project",
+      "path": "/work/shop/.agents/skills/hatchmark",
+      "status": "unchanged"
+    }
+  ]
+}
+```
+
+`hatchmark skills status` lists each of the four directories (or those `--agent` and `--scope`
+pick) with the `version` from its manifest and a `status`: `missing`, `current`, `stale` (a clean
+copy of another version), `modified` (changed since it was installed), `foreign` (not written by
+Hatchmark), `blocked` (install would refuse a symlink or special file there) or `unreadable`;
+the last two carry a `detail` with the path. Status reads through the same checks as install, so it
+never opens a FIFO or follows a symlink. `hatchmark init --skills` stages the skill before init
+writes anything and installs it at project scope for both agents. If the skill then cannot be swapped
+in, init exits 2 with `HM0010` saying that it wrote the project, and its JSON and human output still
+list the project files it `created`, `updated` or left `unchanged`, with an empty `skills` list. `hatchmark doctor` warns about
+every `stale` copy, project or user, and prints the `hatchmark skills install --agent <agent>
+--scope <scope>` command that refreshes it, shell-quoted so it can be pasted as is; for a
+`modified` copy it prints the same command with `--force`. It never suggests an install for a
+`blocked` or `unreadable` path, and no copy is not a warning.
+
+## test
+
+`hatchmark test` runs every test in the project, or those of the metrics and sources it names, and
+exits 1 when one fails, so it fits a CI step. Metric tests are described in
+[metrics.md](metrics.md#tests) and row-count tests in [project.md](project.md#row-count-tests). Each
+test reads the data through the same queries as `build`, so a pinned number is the number a
+dashboard shows.
+
+Before a test is read, the project is checked as `hatchmark check` checks it. Any error stops the
+run: no test runs, `results` is empty, and the exit code is the one `check` gives for that error.
+
+The JSON report is the `check` report (`format_version`, `ok`, `error_count`, `warning_count`,
+`diagnostics`) plus `passed`, `failed`, `errors` (tests that could not run, such as a missing
+fixture file or a metric the planner can't evaluate yet) and one entry per test in `results`:
+
+- Always: `kind` (`metric` or `source`), `target`, `index`, `file`, `pointer` and `status`
+  (`pass`, `fail` or `error`). `name` when the test has one.
+- When the test was read: `expected` and `actual`. `actual` is `null` when the metric has no value.
+- `difference` (actual minus expected) when both are numbers. A test with `by` gives `actual` and
+  `difference` per group, with `null` for a group without a value.
+
+Diagnostics: `HM4030` for each test whose value was compared and differs, `HM4031` (a warning) for
+a test that reads past the data, and the reason for each test that could not run. A failed test
+without `by` carries an unsafe fix that pins the actual value; one with `by` doesn't.
+
+Exit codes: 0 when every test passed. Otherwise: 2 for an error in `hatchmark.yaml`, a name that is
+no metric or source, or no project; 3 when the only errors are missing data or fixture files; 1 for
+anything else, a failed test or an error in a metric file included; 4 for an internal error
+(`HM9001`). Every one of these reports has the fields above, with empty `results` when no test ran.
 
 ## dev
 

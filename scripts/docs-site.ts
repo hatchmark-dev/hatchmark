@@ -1,0 +1,272 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const SOURCE = "packages/hatchmark/docs";
+const CONFIG = "docs/docs.json";
+const OUT = "dist/docs-site";
+const REPO_BLOB = "https://github.com/superheavy-dev/hatchmark/blob/main/";
+const PREVIEW = "https://hatchmark-preview.hatchmark.workers.dev";
+const ASSETS: Record<string, string> = {
+  "assets/brand/hatchmark-mark-light.svg": "logo/hatchmark-mark-light.svg",
+  "assets/brand/hatchmark-mark-dark.svg": "logo/hatchmark-mark-dark.svg",
+  "assets/brand/favicon.svg": "favicon.svg",
+};
+
+const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
+  "build.md": {
+    sidebarTitle: "Build",
+    description:
+      "Turn a Hatchmark project into static HTML with hatchmark build: what it checks and runs, the files it writes, its JSON result, the build cache and exit codes.",
+  },
+  "cli.md": {
+    sidebarTitle: "CLI",
+    description:
+      "Every hatchmark command and its options: init, check, data, build, dev, docs, schema, explain and skills, plus output modes, global options and exit codes.",
+  },
+  "components/bar.md": {
+    description:
+      "The bar block shows a metric by category or by time bucket as vertical or horizontal bars, grouped or stacked, sorted and limited to the top categories.",
+  },
+  "components/groups.md": {
+    description:
+      "Series groups mark which series of a chart belong together, such as actual, target and forecast, so they share one hue and step through its lightness.",
+  },
+  "components/kpi.md": {
+    description:
+      "The kpi block shows a headline number with its change against the previous period or year, coloured by whether the change is good, and an optional sparkline.",
+  },
+  "components/line.md": {
+    description:
+      "The line block shows one or more metrics over time by day, week, month, quarter or year, split by a column, as lines or areas, with incomplete periods marked.",
+  },
+  "components/map.md": {
+    description:
+      "The map block fills US states or countries by one metric in colour classes, with a ranked bar list of the same values beside it and forgiving region matching.",
+  },
+  "components/pie.md": {
+    description:
+      "The pie and donut blocks show how one total splits into a few parts, each slice a category's share, with the donut stating the total in its centre.",
+  },
+  "components/scatter.md": {
+    description:
+      "The scatter block plots two metrics per category as points on a horizontal and a vertical axis, with an optional third metric as the point area for bubbles.",
+  },
+  "components/stacked.md": {
+    sidebarTitle: "Stacked",
+    description:
+      "Stacked bar and area charts show a total and each part of it; stack: percent stacks every bar or time bucket to 100% so each part reads as a share.",
+  },
+  "components/table.md": {
+    description:
+      "The table block shows metrics by one to three columns with a total row. Readers sort by any column and download the rows as CSV, and long tables scroll.",
+  },
+  "dashboards.md": {
+    sidebarTitle: "Dashboards",
+    description:
+      "Write a dashboard file: the page title, the period it covers, blocks in reading order with their span and height, and the filters readers can change.",
+  },
+  "diagnostics.md": {
+    description:
+      "The diagnostic format every Hatchmark check uses: the human form for terminals, the versioned JSON form for agents and tools, fixes and YAML syntax rules.",
+  },
+  "geo.md": {
+    description:
+      "The built-in us-states and world-countries geographies behind Hatchmark maps: boundary sources, region ids, projections, disputed areas and row matching.",
+  },
+  "metrics.md": {
+    sidebarTitle: "Metrics",
+    description:
+      "Define each metric once in its own file and reuse it on every dashboard: aggregate, ratio and SQL metrics, metric filters, targets and number formats.",
+  },
+  "numbers.md": {
+    sidebarTitle: "Numbers",
+    description:
+      "How Hatchmark computes every number on a page: time windows, snapshots, filters, groups, totals and empty values, precision, query plans and file reading.",
+  },
+  "project.md": {
+    sidebarTitle: "Project file",
+    description:
+      "Configure hatchmark.yaml at the project root: directories, the locale, currency and time zone for numbers and dates, data sources, and a minimal start.",
+  },
+  "quickstart.md": {
+    description:
+      "Hatchmark turns short YAML files into checked dashboard pages, and every command runs without prompts so an agent can follow along.",
+  },
+  "theme.md": {
+    description:
+      "The Default theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, and block heights.",
+  },
+};
+
+interface Doc {
+  source: string;
+  route: string;
+  title: string;
+  fields: [string, string][];
+  lines: string[];
+}
+
+const posix = path.posix;
+const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+function navigationPages(node: unknown): string[] {
+  if (typeof node === "string") return [node];
+  if (Array.isArray(node)) return node.flatMap(navigationPages);
+  if (node !== null && typeof node === "object") {
+    return Object.entries(node).flatMap(([key, value]) =>
+      ["pages", "groups", "tabs"].includes(key) ? navigationPages(value) : [],
+    );
+  }
+  return [];
+}
+
+function listFiles(dir: string, keep: (file: string) => boolean): string[] {
+  if (!existsSync(path.join(ROOT, dir))) return [];
+  return readdirSync(path.join(ROOT, dir), { recursive: true })
+    .map((f) => String(f).split(path.sep).join("/"))
+    .filter(keep)
+    .sort();
+}
+
+function load(source: string, route: string): Doc {
+  const meta = PAGES[source];
+  if (meta === undefined) throw new Error(`add a description for ${source} to PAGES`);
+  const lines = read(posix.join(SOURCE, source)).split("\n");
+  const heading = /^# (.+)$/.exec(lines[0] ?? "");
+  if (heading === null) throw new Error(`${source} must start with a # heading`);
+  const title = heading[1] ?? "";
+  const fields = Object.entries({ title, ...meta }).filter(
+    (field): field is [string, string] => field[1] !== undefined,
+  );
+  const body = lines.slice(1);
+  const lead = body.join("\n").replace(/^\n+/, "").split("\n\n")[0] ?? "";
+  const repeatsDescription = lead.replace(/\s+/g, " ").trim() === meta.description;
+  return {
+    source,
+    route,
+    title: meta.sidebarTitle ?? title,
+    fields,
+    lines: repeatsDescription
+      ? body.join("\n").replace(/^\n+/, "").slice(lead.length).split("\n")
+      : body,
+  };
+}
+
+function catalogue(pages: string[]): Map<string, Doc> {
+  const sources = listFiles(SOURCE, (f) => f.endsWith(".md") && f !== "README.md");
+  const docs = new Map<string, Doc>();
+  for (const page of pages) {
+    const source = page.startsWith("components/") ? `${page}.md` : `${posix.basename(page)}.md`;
+    if (!sources.includes(source)) continue;
+    if (docs.has(source)) throw new Error(`${source} appears twice in docs.json navigation`);
+    docs.set(source, load(source, `/${page}`));
+  }
+  const missing = sources.filter((s) => !docs.has(s));
+  if (missing.length > 0) {
+    throw new Error(`add these package docs to docs/docs.json navigation: ${missing.join(", ")}`);
+  }
+  return docs;
+}
+
+function link(
+  target: string,
+  from: string,
+  docs: Map<string, Doc>,
+): { href: string; title?: string } {
+  if (/^[a-z]+:/.test(target) || target.startsWith("#")) return { href: target };
+  const [file = "", anchor] = target.split("#", 2);
+  const hash = anchor === undefined ? "" : `#${anchor.replace(/-{2,}/g, "-")}`;
+  const resolved = posix.normalize(posix.join(posix.dirname(from), file)).replace(/\/$/, "");
+  const doc =
+    docs.get(resolved) ?? [...docs.values()].find((d) => d.source.startsWith(`${resolved}/`));
+  if (doc !== undefined) return { href: `${doc.route}${hash}`, title: doc.title };
+  const repoPath = posix.join(SOURCE, resolved);
+  if (existsSync(path.join(ROOT, repoPath))) return { href: `${REPO_BLOB}${repoPath}${hash}` };
+  throw new Error(`${from}: link target ${target} does not exist`);
+}
+
+function prose(text: string, from: string, docs: Map<string, Doc>): string {
+  return text
+    .split(/(`+[^`]*`+)/)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part
+            .replace(/\[([^\]]*)\]\(([^)\s]+)\)/g, (_, label: string, target: string) => {
+              const { href, title } = link(target, from, docs);
+              const fileLabel = /^[\w/.-]+\.md(#[\w-]*)?$|^[\w-]+\/$/.test(label);
+              return `[${fileLabel && title !== undefined ? title : label}](${href})`;
+            })
+            .replace(/[{}]/g, "\\$&")
+            .replace(/</g, "&lt;"),
+    )
+    .join("");
+}
+
+function preview(component: string): string {
+  const frame = (theme: string, visibility: string) =>
+    `<iframe src="${PREVIEW}/components/?embed=${component}&theme=${theme}" title="Live preview of the ${component} component" loading="lazy" className="${visibility} w-full rounded-md border border-gray-950/10 dark:border-white/10" style={{ height: "560px" }} />`;
+  return [
+    frame("light", "block dark:hidden"),
+    frame("dark", "hidden dark:block"),
+    "",
+    `The preview above is the live component gallery. [Open it full size](${PREVIEW}/#section=${component}) to switch between desktop and phone widths.`,
+  ].join("\n");
+}
+
+function page(doc: Doc, docs: Map<string, Doc>): string {
+  const component = doc.source.startsWith("components/") ? posix.basename(doc.source, ".md") : null;
+  const out: string[] = [];
+  let text: string[] = [];
+  let fence: string | null = null;
+  let previewed = false;
+  const flush = () => {
+    if (text.length > 0) out.push(prose(text.join("\n"), doc.source, docs));
+    text = [];
+  };
+  for (const line of doc.lines) {
+    const marker = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence === null && marker !== null) {
+      flush();
+      fence = marker[2] ?? "";
+      out.push(marker[3]?.trim() ? line : `${marker[1]}${fence}text`);
+    } else if (fence === null) {
+      text.push(line);
+    } else {
+      out.push(line);
+      if (marker?.[2] === fence && marker[3]?.trim() === "") {
+        fence = null;
+        if (component !== null && !previewed) {
+          previewed = true;
+          out.push("", preview(component));
+        }
+      }
+    }
+  }
+  flush();
+  if (component !== null && !previewed)
+    throw new Error(`${doc.source} needs an example to preview`);
+  const head = doc.fields.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n");
+  return `---\n${head}\n---\n\n${out.join("\n").replace(/^\n+/, "")}`;
+}
+
+const config = read(CONFIG);
+const pages = navigationPages((JSON.parse(config) as { navigation: unknown }).navigation);
+const docs = catalogue(pages);
+const files = new Map<string, string>([["docs.json", config]]);
+for (const doc of docs.values()) files.set(`${doc.route.slice(1)}.mdx`, page(doc, docs));
+for (const [from, to] of Object.entries(ASSETS)) files.set(to, read(from));
+
+const unsourced = pages.filter((p) => !files.has(`${p}.mdx`));
+if (unsourced.length > 0) {
+  console.error(`${CONFIG} lists pages with no package doc: ${unsourced.join(", ")}`);
+  process.exit(1);
+}
+rmSync(path.join(ROOT, OUT), { recursive: true, force: true });
+for (const [file, content] of files) {
+  const target = path.join(ROOT, OUT, file);
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, content);
+}
+console.log(`wrote ${files.size} files to ${OUT}/`);

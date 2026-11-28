@@ -10,6 +10,8 @@ import { doctor, doctorHelp } from "./commands/doctor.js";
 import { explain, explainHelp } from "./commands/explain.js";
 import { init, initHelp } from "./commands/init.js";
 import { schema, schemaHelp } from "./commands/schema.js";
+import { skills, skillsHelp } from "./commands/skills.js";
+import { test, testFailed, testHelp } from "./commands/test.js";
 import { version, versionHelp } from "./commands/version.js";
 import { type CommandHelp, GLOBAL_OPTIONS, renderCommandHelp, renderTopHelp } from "./help.js";
 import {
@@ -33,6 +35,8 @@ interface Command {
     positionals: string[],
     flags: Flags,
   ): CommandResult | PrintedResult | Promise<CommandResult | PrintedResult>;
+  /** Shapes an error report the command itself didn't produce: a usage error found before it runs, or an internal error. */
+  failed?(result: CommandResult): CommandResult;
 }
 
 const GLOBAL: Options = {
@@ -48,12 +52,18 @@ const GLOBAL: Options = {
 const COMMANDS: Record<string, Command> = {
   init: {
     help: initHelp,
-    options: { template: { type: "string" }, name: { type: "string" }, force: { type: "boolean" } },
+    options: {
+      template: { type: "string" },
+      name: { type: "string" },
+      force: { type: "boolean" },
+      skills: { type: "boolean" },
+    },
     run: (ctx, positionals, flags) =>
       init(ctx, positionals, {
         ...(typeof flags.template === "string" ? { template: flags.template } : {}),
         ...(typeof flags.name === "string" ? { name: flags.name } : {}),
         force: flags.force === true,
+        skills: flags.skills === true,
       }),
   },
   check: {
@@ -121,6 +131,22 @@ const COMMANDS: Record<string, Command> = {
         ...(typeof flags.dashboard === "string" ? { dashboard: flags.dashboard } : {}),
         ...(typeof flags.block === "string" ? { block: flags.block } : {}),
       }),
+  },
+  skills: {
+    help: skillsHelp,
+    options: { agent: { type: "string" }, scope: { type: "string" }, force: { type: "boolean" } },
+    run: (ctx, positionals, flags) =>
+      skills(ctx, positionals, {
+        ...(typeof flags.agent === "string" ? { agent: flags.agent } : {}),
+        ...(typeof flags.scope === "string" ? { scope: flags.scope } : {}),
+        force: flags.force === true,
+      }),
+  },
+  test: {
+    help: testHelp,
+    options: {},
+    run: (ctx, positionals) => test(ctx, positionals),
+    failed: testFailed,
   },
   version: { help: versionHelp, options: {}, run: (ctx) => version(ctx) },
   doctor: { help: doctorHelp, options: {}, run: (ctx) => doctor(ctx) },
@@ -219,13 +245,15 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
         help: `run hatchmark ${name ?? ""} --help`.replace("  ", " "),
       },
     );
-    return print(io, fallbackMode, result);
+    return print(io, fallbackMode, command?.failed?.(result) ?? result);
   }
   const flags = parsed.values as Flags;
   const positionals = parsed.positionals.slice(1);
 
   const mode = await outputMode(io, flags);
-  if (typeof mode !== "string") return print(io, fallbackMode, mode);
+  if (typeof mode !== "string") {
+    return print(io, fallbackMode, command?.failed?.(mode) ?? mode);
+  }
 
   if (name === undefined || name === "help") {
     const topic = name === "help" ? positionals[0] : undefined;
@@ -268,8 +296,10 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
     io.stderr(`hatchmark: internal error, please report it with this output\n${detail}\n`);
     if (mode === "json") {
-      io.stdout(
-        `${JSON.stringify({
+      const internal: CommandResult = {
+        exitCode: EXIT.internal,
+        human: "",
+        json: {
           format_version: "1",
           ok: false,
           error_count: 1,
@@ -282,8 +312,9 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
               docs: "hatchmark explain HM9001",
             },
           ],
-        })}\n`,
-      );
+        },
+      };
+      io.stdout(`${JSON.stringify((command.failed?.(internal) ?? internal).json)}\n`);
     }
     return EXIT.internal;
   }

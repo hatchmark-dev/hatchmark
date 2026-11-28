@@ -16,7 +16,7 @@ import {
   resolveGrain,
   sameColumn,
 } from "./common.js";
-import { projectAnchors, type Source } from "./config.js";
+import { isFileSource, projectAnchors, type Source, testsOfSource } from "./config.js";
 import {
   type Block,
   blockId,
@@ -41,7 +41,7 @@ import {
   sourceTables,
 } from "./graph.js";
 import { layoutItems, MIN_CHART_SPAN } from "./layout.js";
-import type { Filter, Metric, TableMetric } from "./metric.js";
+import type { Filter, Metric, MetricTest, TableMetric } from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
 import {
   currencyUnit,
@@ -218,6 +218,57 @@ function checkColumns(
   }
 }
 
+const UNREADABLE_TYPE = /^(INTERVAL|BLOB|BIT|STRUCT|MAP|UNION|VARIANT)|\]$/;
+const NUMERIC_TYPE =
+  /^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|UHUGEINT|FLOAT|DOUBLE|DECIMAL)/;
+const NUMERIC_AGGREGATES = new Set(["sum", "avg", "median", "min", "max"]);
+
+function checkDatabaseTypes(
+  r: Reporter,
+  project: Project,
+  metric: TableMetric,
+  refs: { pointer: string; column: string; range?: Partial<Diagnostic> }[],
+): void {
+  const schema = project.databases.get(metric.table);
+  if (schema === undefined) return;
+  const types = new Map(schema.columns.map((c) => [foldColumn(c.name), c.type]));
+  const decimals = new Set(schema.decimals.map(foldColumn));
+  const numeric = metric.type === "aggregate" && NUMERIC_AGGREGATES.has(metric.aggregate);
+  for (const ref of refs) {
+    const type = types.get(foldColumn(ref.column));
+    if (type === undefined) continue;
+    const at = `column "${ref.column}" of database source "${metric.table}"`;
+    const problem = UNREADABLE_TYPE.test(type)
+      ? `has type ${type}, which Hatchmark does not compare or group`
+      : ref.pointer === "/time" && type !== "DATE" && !type.startsWith("TIMESTAMP")
+        ? `is ${type}, not a date or timestamp`
+        : ref.pointer === "/column" && numeric && !NUMERIC_TYPE.test(type)
+          ? `is ${type}, not a number, so ${metric.type === "aggregate" ? metric.aggregate : "sum"} cannot aggregate it`
+          : undefined;
+    if (problem !== undefined) {
+      r.report("HM2043", ref.pointer, `${at} ${problem}`, {
+        ...(ref.range ?? {}),
+        help: "cast the column in the source's query, or use another column",
+      });
+    } else if (
+      numeric &&
+      (ref.pointer === "/column" || ref.pointer === "/value") &&
+      decimals.has(foldColumn(ref.column))
+    ) {
+      r.report(
+        "HM4080",
+        ref.pointer,
+        `${at} is an exact decimal that the database driver reads as a float, so it is summed with float rules`,
+        {
+          ...(ref.range ?? {}),
+          severity: "warning",
+          help: "declare it with a precision of 38 digits or less, such as numeric(18,2), or cast it in the source's query",
+        },
+      );
+    }
+  }
+}
+
 function columnsOfList(project: Project, source: string): string[] {
   const spec = project.config.spec?.sources?.[source];
   if (spec?.type !== "lookup") return project.columns.get(source) ?? [];
@@ -275,6 +326,11 @@ function checkSources(project: Project, out: Diagnostic[]): void {
   const r = reporter(config, out);
   const names = Object.keys(sources);
   for (const [name, source] of Object.entries(sources)) {
+    testsOfSource(source).forEach((test, i) => {
+      const base = `/sources/${name}/tests/${i}/where`;
+      checkColumns(r, project, name, filterColumnRefs(test.where ?? [], base));
+      checkFilterTables(r, project, config, test.where ?? [], base, names);
+    });
     if (source.type !== "lookup") continue;
     const base = `/sources/${name}`;
     const tables = [
@@ -422,7 +478,9 @@ function checkMetrics(project: Project, out: Diagnostic[]): void {
       checkKeyTypes(r, project, metric);
       if (project.config.spec && !sourceSuggestion(r, file, "/table", metric.table, sources))
         continue;
-      checkColumns(r, project, metric.table, tableMetricColumns(r, file, metric, project));
+      const refs = tableMetricColumns(r, file, metric, project);
+      checkColumns(r, project, metric.table, refs);
+      checkDatabaseTypes(r, project, metric, refs);
       checkSnapshot(r, metric, configured);
       checkEvaluationLookups(r, name, metric, configured, metrics);
       if (
@@ -885,6 +943,11 @@ function checkTargetsAndTests(
     }
     checkSegmentRefs(r, project, file, test.segments, `${base}/segments`);
     checkFilterTables(r, project, file, test.where ?? [], `${base}/where`, sources);
+    const configured = project.config.spec?.sources ?? {};
+    const swapped = Object.keys(test.data ?? {});
+    testColumns(r, project, file.name, test, base, (table) =>
+      sourceTables(configured, table).some((s) => swapped.includes(s)),
+    );
     const read = readSources(project, file.name);
     const testFilters = [
       ...(test.where ?? []),
@@ -895,7 +958,15 @@ function checkTargetsAndTests(
     }
     for (const key of Object.keys(test.data ?? {})) {
       const pointer = `${base}/data/${key}`;
-      if (!sourceSuggestion(r, file, pointer, key, sources) || read.has(key)) continue;
+      if (!sourceSuggestion(r, file, pointer, key, sources)) continue;
+      const swappedSource = project.config.spec?.sources[key];
+      if (swappedSource?.type === "lookup") {
+        r.report("HM2019", pointer, `"${key}" is a lookup source; tests swap file sources only`, {
+          help: `swap the sources it joins: ${[swappedSource.from, ...swappedSource.lookups.map((l) => l.table)].join(", ")}`,
+        });
+        continue;
+      }
+      if (read.has(key)) continue;
       r.report("HM2023", pointer, `metric "${file.name}" does not read source "${key}"`, {
         label: "swapping it changes nothing",
         expected: [...read].sort(),
@@ -903,6 +974,59 @@ function checkTargetsAndTests(
       });
     }
   });
+}
+
+function rowTables(
+  project: Project,
+  name: string,
+  seen = new Set<string>(),
+  out = new Set<string>(),
+): Set<string> {
+  if (seen.has(name)) return out;
+  seen.add(name);
+  const metric = project.metrics.get(name)?.spec;
+  if (metric === undefined) return out;
+  if (metric.type === "aggregate" || metric.type === "sql") out.add(metric.table);
+  for (const dep of metricDeps(metric)) rowTables(project, dep, seen, out);
+  return out;
+}
+
+function testColumns(
+  r: Reporter,
+  project: Project,
+  name: string,
+  test: MetricTest,
+  base: string,
+  skip: (table: string) => boolean = () => false,
+): void {
+  const refs = [
+    ...filterColumnRefs(test.where ?? [], `${base}/where`),
+    ...(test.by !== undefined ? [{ pointer: `${base}/by`, column: test.by }] : []),
+  ];
+  const tables = [...rowTables(project, name)].filter((t) => !skip(t)).sort();
+  for (const ref of refs) {
+    const missing = tables.find(
+      (t) => columnsOf(project, t)?.has(foldColumn(ref.column)) === false,
+    );
+    if (missing !== undefined) checkColumns(r, project, missing, [ref]);
+  }
+}
+
+/**
+ * HM2018 for each column a metric test's where or by names that a table its metric reads rows
+ * from lacks, checked against project.columns as given (a fixture's columns once swapped in).
+ */
+export function checkMetricTestColumns(
+  project: Project,
+  name: string,
+  index: number,
+): Diagnostic[] {
+  const file = project.metrics.get(name);
+  const test = file?.spec?.tests?.[index];
+  if (file === undefined || test === undefined) return [];
+  const out: Diagnostic[] = [];
+  testColumns(reporter(file, out), project, name, test, `/tests/${index}`);
+  return out;
 }
 
 function reaches(
@@ -1972,7 +2096,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 function checkSourcePaths(project: Project, out: Diagnostic[]): void {
   const config = project.config;
   for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
-    if (source.type === "lookup" || !GLOB_CHARACTERS.test(source.path)) continue;
+    if (!isFileSource(source) || !GLOB_CHARACTERS.test(source.path)) continue;
     const pointer = `/sources/${name}/path`;
     const renamed = source.path.replace(/[*?[\]]/g, "_");
     const fix = replaceValueFix(

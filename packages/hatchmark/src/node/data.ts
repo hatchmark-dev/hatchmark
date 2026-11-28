@@ -3,11 +3,24 @@ import {
   type DuckDBConnection,
   DuckDBInstance,
   type DuckDBResultReader,
+  DuckDBTimestampNanosecondsValue,
+  DuckDBTimestampTZNanosecondsValue,
+  DuckDBTimestampTZValue,
+  DuckDBTimestampValue,
   DuckDBTypeId,
+  type DuckDBValueConverter,
+  type Json,
+  JsonDuckDBValueConverter,
   StatementType,
 } from "@duckdb/node-api";
 import { quote } from "../compiler/index.js";
-import { type FileSource, normalizePath, type ProjectConfig } from "../spec/index.js";
+import {
+  type FileSource,
+  isDatabaseSource,
+  normalizePath,
+  type ProjectConfig,
+} from "../spec/index.js";
+import { DatabaseError, type DatabaseStore } from "./database.js";
 import { type LoadedSource, loadSource } from "./duckdb.js";
 
 export type ColumnKind = "time" | "number" | "boolean" | "text" | "other";
@@ -74,9 +87,24 @@ function toNumber(value: JsonValue, integer: boolean): JsonValue {
   return String(n) === written.replace(/^(-?)0+(?=\d)/, "$1") ? n : value;
 }
 
+// @duckdb/node-api writes TIMESTAMPTZ values in the host's offset, not the session time zone.
+const utcJson: DuckDBValueConverter<Json> = (value, type, converter) => {
+  if (value instanceof DuckDBTimestampTZValue) {
+    return value.isFinite
+      ? `${new DuckDBTimestampValue(value.micros).toString()}+00`
+      : new DuckDBTimestampValue(value.micros).toString();
+  }
+  if (value instanceof DuckDBTimestampTZNanosecondsValue) {
+    return value.isFinite
+      ? `${new DuckDBTimestampNanosecondsValue(value.nanos).toString()}+00`
+      : new DuckDBTimestampNanosecondsValue(value.nanos).toString();
+  }
+  return JsonDuckDBValueConverter(value, type, converter);
+};
+
 function jsonRows(reader: DuckDBResultReader, limit = Number.POSITIVE_INFINITY): JsonValue[][] {
   const types = reader.columnTypes();
-  return (reader.getRowsJson() as JsonValue[][]).slice(0, limit).map((row) =>
+  return (reader.convertRows(utcJson) as JsonValue[][]).slice(0, limit).map((row) =>
     row.map((value, i) => {
       const id = types[i]?.typeId;
       if (id === undefined) return value;
@@ -88,32 +116,55 @@ function jsonRows(reader: DuckDBResultReader, limit = Number.POSITIVE_INFINITY):
 }
 
 /**
- * A read-only view of a project's file sources for exploring data: each source is loaded once,
- * with the reader options build uses, into a table named after the source. The session time zone
- * is UTC.
+ * A read-only view of a project's file and database sources for exploring data: each source is
+ * loaded once, with the reader options build uses, into a table named after the source; a database
+ * source is read from its copy in the store. The session time zone is UTC.
  */
-export async function openDataSession(options: { root: string; config: ProjectConfig }) {
+export async function openDataSession(options: {
+  root: string;
+  config: ProjectConfig;
+  databases?: DatabaseStore;
+}) {
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
   await connection.run("SET preserve_insertion_order = true");
   const loaded = new Map<string, LoadedSource>();
-  const sourceFile = (name: string) =>
-    path.join(
-      options.root,
-      ...normalizePath((options.config.sources[name] as FileSource).path).split("/"),
-    );
+  const resolved = new Map<string, Promise<{ file: string; source: FileSource }>>();
+  const absolute = (file: string) => path.join(options.root, ...normalizePath(file).split("/"));
+  const resolve = (name: string) => {
+    const existing = resolved.get(name);
+    if (existing) return existing;
+    const source = options.config.sources[name];
+    const resolving = isDatabaseSource(source)
+      ? options.databases === undefined
+        ? Promise.reject(new SourceReadError(`database source "${name}" needs a database store`))
+        : options.databases.copy(name, source).then((copy) => ({
+            file: absolute(copy.file),
+            source: {
+              type: "parquet" as const,
+              path: copy.file,
+              ...(source.timezone ? { timezone: source.timezone } : {}),
+            },
+          }))
+      : Promise.resolve({
+          file: absolute((source as FileSource).path),
+          source: source as FileSource,
+        });
+    resolved.set(name, resolving);
+    return resolving;
+  };
 
   const load = async (name: string): Promise<LoadedSource> => {
     const existing = loaded.get(name);
     if (existing) return existing;
-    const source = options.config.sources[name] as FileSource;
-    const file = sourceFile(name);
+    const { file, source } = await resolve(name);
     try {
       const table = await loadSource(connection, name, source, file);
       loaded.set(name, table);
       return table;
     } catch (error) {
+      if (error instanceof DatabaseError) throw error;
       throw new SourceReadError((error as Error).message);
     }
   };
@@ -169,9 +220,18 @@ export async function openDataSession(options: { root: string; config: ProjectCo
       options: { sources: readonly string[]; missing: ReadonlySet<string>; limit: number },
     ): Promise<QueryResultRows & { sources: string[] }> {
       if (sql.replace(/[\s;]/g, "") === "") throw new QueryRejected("the query is empty");
-      const files = options.sources
-        .filter((name) => !options.missing.has(name))
-        .map((name) => sourceFile(name));
+      const files = (
+        await Promise.all(
+          options.sources
+            .filter((name) => !options.missing.has(name))
+            .map((name) =>
+              resolve(name).then(
+                (r) => r.file,
+                () => undefined,
+              ),
+            ),
+        )
+      ).filter((file) => file !== undefined);
       await connection.run(
         `SET allowed_paths = [${files.map((f) => `'${f.replaceAll("'", "''")}'`).join(", ")}]`,
       );
