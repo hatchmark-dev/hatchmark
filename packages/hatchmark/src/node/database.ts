@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -152,8 +152,6 @@ export function redact(message: string, connection: string | undefined): string 
   return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
 }
 
-const SECRET_KEYS = new Set(["password", "passwd", "pwd", "passfile"]);
-
 /**
  * The parameters of a key=value connection string as the drivers read them: a value may be quoted
  * with backslash escapes, and a repeated key keeps its last value.
@@ -167,38 +165,6 @@ function keywordParameters(connection: string): Map<string, string> {
     out.set((m[1] ?? "").toLowerCase(), value.replace(/\\(.)/g, "$1"));
   }
   return out;
-}
-
-/** The database a connection string points at, without its password, for the copy's key. */
-function identityOf(connection: string): string {
-  const parameters = new Map<string, string>();
-  if (URL_FORM.test(connection)) {
-    try {
-      const url = new URL(connection);
-      for (const [k, v] of [
-        ["scheme", url.protocol.replace(/ql:$/, ":")],
-        ["user", decodeURIComponent(url.username)],
-        ["host", url.hostname],
-        ["port", url.port],
-        ["dbname", decodeURIComponent(url.pathname.slice(1))],
-      ] as const) {
-        if (v !== "") parameters.set(k, v);
-      }
-      for (const pair of url.search.slice(1).split("&")) {
-        if (pair === "") continue;
-        const at = pair.indexOf("=");
-        const [k, v] = at === -1 ? [pair, ""] : [pair.slice(0, at), pair.slice(at + 1)];
-        parameters.set(decodeURIComponent(k).toLowerCase(), decodeURIComponent(v));
-      }
-    } catch {
-      return connection.replace(/:[^@/]*@/, ":@");
-    }
-  } else {
-    for (const [k, v] of keywordParameters(connection)) parameters.set(k, v);
-  }
-  return JSON.stringify(
-    [...parameters].filter(([k]) => !SECRET_KEYS.has(k)).sort(([a], [b]) => (a < b ? -1 : 1)),
-  );
 }
 
 /**
@@ -215,9 +181,12 @@ function clearAmbientVariables(): void {
 /**
  * The one statement of a source's query without a final ';' and the comments around it, read with
  * the engine's lexical rules, so it can be wrapped as a subquery; undefined when the query holds
- * more than one statement.
+ * more than one statement, null when it holds a MySQL executable comment or optimizer hint.
  */
-export function singleStatement(type: DatabaseSource["type"], query: string): string | undefined {
+export function singleStatement(
+  type: DatabaseSource["type"],
+  query: string,
+): string | undefined | null {
   const mysql = type === "mysql";
   let end = 0;
   let semicolon: number | undefined;
@@ -246,6 +215,9 @@ export function singleStatement(type: DatabaseSource["type"], query: string): st
       const newline = query.indexOf("\n", i);
       i = newline === -1 ? query.length : newline + 1;
       continue;
+    }
+    if (mysql && c === "/" && next === "*" && (query[i + 2] === "!" || query[i + 2] === "+")) {
+      return null;
     }
     if (c === "/" && next === "*") {
       let depth = 1;
@@ -284,7 +256,14 @@ export function singleStatement(type: DatabaseSource["type"], query: string): st
 
 const oneStatement = (name: string, source: DatabaseSource, query: string): string => {
   const statement = singleStatement(source.type, query);
-  if (statement !== undefined) return statement;
+  if (typeof statement === "string") return statement;
+  if (statement === null) {
+    throw new DatabaseError(
+      "HM2015",
+      `the query of database source "${name}" holds a MySQL executable comment or optimizer hint (/*! or /*+), which Hatchmark does not read`,
+      "write the condition or hint as plain SQL, or remove it",
+    );
+  }
   throw new DatabaseError(
     "HM2015",
     `the query of database source "${name}" holds more than one statement`,
@@ -301,10 +280,10 @@ const URL_FORM = /^[a-z][a-z0-9+.-]*:\/\//i;
 const NO_PASSFILE = path.join(tmpdir(), `hatchmark-${randomUUID()}.pgpass`).replaceAll("\\", "/");
 
 /**
- * libpq falls back to ~/.pgpass when the connection string has no password; an explicit empty
- * password and a passfile that does not exist turn that off.
+ * libpq falls back to ~/.pgpass when the connection string has no password, and a passfile that
+ * does not exist turns that off. DuckDB's mysql extension needs an explicit empty password.
  */
-function namedOnly(type: DatabaseSource["type"], connection: string): string {
+export function namedOnly(type: DatabaseSource["type"], connection: string): string {
   const missing = !hasPassword(connection);
   if (type === "mysql") {
     if (!missing) return connection;
@@ -319,10 +298,10 @@ function namedOnly(type: DatabaseSource["type"], connection: string): string {
       : empty + ' password=""';
   }
   if (URL_FORM.test(connection)) {
-    const params = `${missing ? "password=&" : ""}passfile=${encodeURIComponent(NO_PASSFILE)}`;
+    const params = `passfile=${encodeURIComponent(NO_PASSFILE)}`;
     return `${connection}${connection.includes("?") ? "&" : "?"}${params}`;
   }
-  return `${connection}${missing ? " password=''" : ""} passfile='${NO_PASSFILE}'`;
+  return `${connection} passfile='${NO_PASSFILE}'`;
 }
 
 interface Relation {
@@ -745,16 +724,32 @@ export function createDatabaseStore(options: {
     };
   };
 
-  const keyOf = (source: DatabaseSource) => {
-    const secret = env[source.env];
-    return sha256(
-      canonicalJson({
-        format: FORMAT,
-        select: selectOf(source),
-        database: secret === undefined ? null : identityOf(secret),
-      }),
-    );
-  };
+  let secret: Promise<string> | undefined;
+  const keySecret = (): Promise<string> =>
+    (secret ??= (async () => {
+      const file = path.join(root, ".hatchmark", "copy-key");
+      const known = await readFile(file, "utf8").catch(() => undefined);
+      if (known !== undefined && known.trim() !== "") return known.trim();
+      const fresh = randomBytes(32).toString("hex");
+      if (options.readOnly) return fresh;
+      await mkdir(path.dirname(file), { recursive: true });
+      try {
+        await writeFile(file, fresh, { mode: 0o600, flag: "wx" });
+        return fresh;
+      } catch {
+        return (await readFile(file, "utf8")).trim();
+      }
+    })());
+  const keyOf = async (source: DatabaseSource) =>
+    createHmac("sha256", await keySecret())
+      .update(
+        canonicalJson({
+          format: FORMAT,
+          select: selectOf(source),
+          connection: env[source.env] ?? null,
+        }),
+      )
+      .digest("hex");
 
   const described = new Map<string, string>();
   const pinned = new Set<string>();
@@ -844,8 +839,8 @@ export function createDatabaseStore(options: {
   };
 
   const store: DatabaseStore = {
-    copy(name, source) {
-      const key = keyOf(source);
+    async copy(name, source) {
+      const key = await keyOf(source);
       const memo = `${name}\n${key}`;
       const limit = maxAgeMs(source);
       const existing = fetched.get(memo);
@@ -861,7 +856,7 @@ export function createDatabaseStore(options: {
       return loading;
     },
     async describe(name, source) {
-      const key = keyOf(source);
+      const key = await keyOf(source);
       const memo = `${name}\n${key}`;
       const young = await reusable(name, source, key);
       if (young !== undefined) {

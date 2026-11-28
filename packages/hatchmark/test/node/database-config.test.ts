@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
+import { namedOnly } from "../../src/node/database.js";
 import { redact } from "../../src/node/index.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { projectFrom } from "../spec/helpers.js";
@@ -210,4 +211,32 @@ describe("database column types", () => {
       ).toEqual([]);
     }
   });
+});
+
+describe("connection strings handed to the drivers", () => {
+  const declarations = (s: string) => (s.match(/(^|[\s?&:])password=|:[^:@/]*@/g) ?? []).length;
+  for (const dsn of [
+    "host=db user=r password='' dbname=shop",
+    "postgresql://r:@db/shop",
+    "postgresql://r@db/shop?password=",
+    "host=db user=r dbname=shop",
+  ]) {
+    it("adds no password to a PostgreSQL string: " + dsn, () => {
+      const out = namedOnly("postgres", dsn);
+      expect(out.startsWith(dsn)).toBe(true);
+      expect(out.slice(dsn.length)).not.toMatch(/password/i);
+      expect(out).toContain("passfile=");
+    });
+  }
+  for (const [dsn, expected] of [
+    ['host=db user=r password="" database=shop', 'host=db user=r password="" database=shop'],
+    ["host=db user=r password='' database=shop", 'host=db user=r password="" database=shop'],
+    ["host=db user=r database=shop", 'host=db user=r database=shop password=""'],
+    ["mysql://r:@db/shop", "mysql://r:@db/shop"],
+    ["mysql://r@db/shop", "mysql://r:@db/shop"],
+  ] as const) {
+    it("gives MySQL exactly one empty password: " + dsn, () => {
+      expect(namedOnly("mysql", dsn)).toBe(expected);
+    });
+  }
 });

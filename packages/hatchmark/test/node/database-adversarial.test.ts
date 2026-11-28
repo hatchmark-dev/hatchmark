@@ -605,7 +605,9 @@ for (const engine of ["postgres", "mysql"] as const) {
           ? bare.replace("@", ":wrong-password@")
           : bare + " password=wrong-password";
       const rejected = await cliRun(root, ["build", "--json", "--out", out], { DB: wrong });
-      expect(rejected.code, rejected.out).toBe(0);
+      expect(rejected.code, rejected.out).not.toBe(0);
+      expect(rejected.out).toContain("HM2041");
+      expect(rejected.out).not.toContain("wrong-password");
       await remote(engine, base, "DROP TABLE IF EXISTS " + warm);
     });
   });
@@ -727,7 +729,7 @@ describe.skipIf(PG === undefined)("postgres connection identity", () => {
   });
   const source = { type: "postgres", env: "DB", table, max_age: { hours: 1 } } as never;
 
-  it("keys a copy by the effective database, so a repeated dbname never reuses another target's rows", async () => {
+  it("keys a copy by the connection string as written, so a repeated dbname never reuses another target's rows", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
     roots.push(root);
     const base = keywords(url);
@@ -738,7 +740,7 @@ describe.skipIf(PG === undefined)("postgres connection identity", () => {
       root,
       env: { DB: base.replace("dbname=", "dbname=nowhere dbname=") },
     });
-    expect((await same.copy("s", source)).file).toBe(warm.file);
+    expect((await same.copy("s", source)).file).not.toBe(warm.file);
     await same.close();
     const other = createDatabaseStore({ root, env: { DB: base + " dbname=nowhere" } });
     await expect(other.copy("s", source)).rejects.toMatchObject({ code: "HM2041" });
@@ -1234,7 +1236,7 @@ describe.skipIf(PG === undefined)("postgres URL parameters as libpq decodes them
   afterAll(async () => {
     await remote("postgres", url, "DROP TABLE IF EXISTS adv_uri");
   });
-  it("keeps a literal '+' apart from %20, so shop+alt and shop%20alt never share a copy", async () => {
+  it("never shares a copy between connection strings written differently, shop+alt and shop%20alt among them", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
     roots.push(root);
     const source = {
@@ -1252,10 +1254,132 @@ describe.skipIf(PG === undefined)("postgres URL parameters as libpq decodes them
       }
     };
     const plus = await fileOf("?application_name=shop+alt");
-    expect(await fileOf("?application_name=shop%2Balt")).toBe(plus);
+    expect(await fileOf("?application_name=shop%2Balt")).not.toBe(plus);
     expect(await fileOf("?application_name=shop%20alt")).not.toBe(plus);
     const other = createDatabaseStore({ root, env: { DB: url + "?dbname=shop+alt" } });
     await expect(other.copy("s", source)).rejects.toMatchObject({ code: "HM2041" });
     await other.close();
+  });
+});
+
+describe.skipIf(MY === undefined)("mysql executable comments and in_table keys", () => {
+  const url = MY as string;
+  beforeAll(async () => {
+    await remote("mysql", url, "DROP TABLE IF EXISTS adv_rkeys");
+    await remote(
+      "mysql",
+      url,
+      "CREATE TABLE adv_rkeys (region varchar(20) COLLATE utf8mb4_0900_ai_ci)",
+    );
+    await remote("mysql", url, "INSERT INTO adv_rkeys VALUES ('west')");
+  });
+  afterAll(async () => {
+    await remote("mysql", url, "DROP TABLE IF EXISTS adv_rkeys");
+  });
+  for (const query of [
+    "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*!80000 WHERE 1 = 0 */;",
+    "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 7 AS amount, CAST('2025-01-10' AS DATE) AS at",
+  ]) {
+    it("refuses an executable comment in check and build: " + JSON.stringify(query), async () => {
+      const root = await project(
+        { s: { type: "mysql", env: "DB", query, freshness: { through: "2025-01-31" } } },
+        {
+          x: metric({
+            type: "aggregate",
+            table: "s",
+            aggregate: "sum",
+            column: "amount",
+            time: "at",
+          }),
+        },
+        kpi("x"),
+      );
+      const checked = await cliRun(root, ["check", "--json"], { DB: url });
+      const built = await cliRun(root, ["build", "--json", "--out", path.join(root, "dist")], {
+        DB: url,
+      });
+      for (const run of [checked, built]) {
+        expect(run.code).not.toBe(0);
+        expect(run.out).toContain("executable comment");
+      }
+    });
+  }
+  it("stops on in_table whose key is MySQL text, with a CSV source", async () => {
+    const root = await project(
+      {
+        s: { type: "csv", path: "data/s.csv", freshness: { through: "2025-01-31" } },
+        keys: { type: "mysql", env: "DB", table: "adv_rkeys" },
+      },
+      {
+        x: metric({
+          type: "aggregate",
+          table: "s",
+          aggregate: "sum",
+          column: "amount",
+          time: "at",
+          filters: [{ column: "region", op: "in_table", table: "keys", key: "region" }],
+        }),
+      },
+      kpi("x"),
+    );
+    await mkdir(path.join(root, "data"), { recursive: true });
+    await writeFile(path.join(root, "data", "s.csv"), "region,amount,at\nWest,30,2025-01-10\n");
+    expect(valueOrStop(await dash(root, { DB: url }))).toBe("HM2046");
+  });
+});
+
+describe.skipIf(PG === undefined)("postgres copy keys and password files", () => {
+  const url = PG as string;
+  const table = "adv_hmac";
+  beforeAll(async () => {
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + table);
+    await remote("postgres", url, "CREATE TABLE " + table + " (id int, at timestamptz)");
+    await remote("postgres", url, "INSERT INTO " + table + " VALUES (1, '2025-01-05')");
+  });
+  afterAll(async () => {
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + table);
+  });
+  const source = { type: "postgres", env: "DB", table, max_age: { hours: 1 } } as never;
+  it("keys copies with a per-project secret that only the owner can read", async () => {
+    const files: string[] = [];
+    for (const _ of [1, 2]) {
+      const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
+      roots.push(root);
+      const store = createDatabaseStore({ root, env: { DB: url } });
+      files.push(path.basename((await store.copy("s", source)).file));
+      await store.close();
+      const { stat } = await import("node:fs/promises");
+      expect((await stat(path.join(root, ".hatchmark", "copy-key"))).mode & 0o777).toBe(0o600);
+    }
+    expect(files[0]).not.toBe(files[1]);
+  });
+  it("never authenticates from ~/.pgpass", async () => {
+    const u = new URL(url);
+    const home = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
+    roots.push(home);
+    const pass = path.join(home, ".pgpass");
+    await writeFile(
+      pass,
+      [u.hostname, u.port, u.pathname.slice(1), u.username, decodeURIComponent(u.password)].join(
+        ":",
+      ) + "\n",
+      { mode: 0o600 },
+    );
+    const before = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
+      roots.push(root);
+      const store = createDatabaseStore({
+        root,
+        env: { DB: u.protocol + "//" + u.username + "@" + u.host + u.pathname },
+      });
+      await expect(
+        store.describe("s", { type: "postgres", env: "DB", table } as never),
+      ).rejects.toMatchObject({ code: "HM2041" });
+      await store.close();
+    } finally {
+      process.env.HOME = before;
+    }
   });
 });

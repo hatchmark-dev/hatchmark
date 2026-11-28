@@ -176,12 +176,12 @@ sources:
       hours: 1
 ```
 
-| Option    | Meaning                                                                                                                                                                                                                                                                                               |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `env`     | Required. The name of the environment variable that holds the connection string. The connection string never goes in `hatchmark.yaml`; `env` takes only a variable name.                                                                                                                              |
-| `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                            |
-| `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine, a second statement fails with `HM2015`. |
-| `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                      |
+| Option    | Meaning                                                                                                                                                                                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `env`     | Required. The name of the environment variable that holds the connection string. The connection string never goes in `hatchmark.yaml`; `env` takes only a variable name.                                                                                                                                                                                     |
+| `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                                                                                   |
+| `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine; a second statement, or a MySQL executable comment or hint (`/*!`, `/*+`), fails with `HM2015`. |
+| `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                                                                             |
 
 `timezone`, `freshness` and `snapshot` work as for file sources.
 
@@ -204,8 +204,11 @@ database that asks for none, such as a MySQL user created with an empty password
 
 Set it in the shell, or as a secret in CI. Hatchmark never writes it to disk: diagnostics, `--json`
 output and logs replace the connection string and every password in it (`password=`, `passwd=`,
-`pwd=` and URL passwords) with `***`. The local copy is keyed by the connection's effective parameters (for a
-parameter given twice, the last one, as the drivers read it), never by the password, and stores a SHA-256 of a source's query rather than its text.
+`pwd=` and URL passwords) with `***`. The local copy is keyed by an HMAC of the connection string, exactly as
+written, and the source: the HMAC key is a random secret that Hatchmark creates once in
+`.hatchmark/copy-key`, readable only by its owner, so no hash of a password reaches disk. Two
+connection strings written differently never share a copy, even when they reach the same database.
+The copy stores a SHA-256 of a source's query rather than its text.
 
 Hatchmark attaches the database read-only. PostgreSQL runs every read in a read-only transaction,
 so a query that writes fails. DuckDB's MySQL extension refuses statements that return no rows, such
@@ -265,7 +268,8 @@ whether its collation and a byte comparison agree, and stop with `HM2046` when t
 stored values that differ only in case, accents or trailing spaces, or a filter value such as `west`
 that matches `West` only under the collation. Equality filters (`eq`, `neq`, `in`, `not_in`) are
 checked row by row. Filters that order text (`gt`, `gte`, `lt`, `lte`, `between`) and `in_table`
-or `not_in_table` on a MySQL text column always stop with `HM2046`, since MySQL orders and joins
+or `not_in_table` on a MySQL text column, or with a MySQL text column as the key, always stop
+with `HM2046`, since MySQL orders and joins
 text by the collation and Hatchmark by bytes. Column names match regardless of case, as in MySQL.
 A text column no metric groups, counts or filters never stops a build. Write filter values exactly as the data stores them, normalize the column in
 `query`, such as `SELECT LOWER(region) AS region`, or

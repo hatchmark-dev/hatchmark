@@ -191,9 +191,19 @@ export async function createDuckDbExecutor(options: {
 
   const planned = async (query: PlannedQuery): Promise<LoadedSource> => {
     const source = await current(query.source, query.input);
+    const use = textUse(query);
     const configured = options.config.sources[query.source];
     if (isDatabaseSource(configured)) {
-      await (databases as DatabaseStore).verify(query.source, configured, textUse(query));
+      await (databases as DatabaseStore).verify(query.source, configured, use);
+    }
+    for (const f of use.filters) {
+      if (f.op !== "in_table" && f.op !== "not_in_table") continue;
+      const keys = options.config.sources[f.table];
+      if (!isDatabaseSource(keys)) continue;
+      await (databases as DatabaseStore).verify(f.table, keys, {
+        grouped: [],
+        filters: [{ ...f, column: f.key }],
+      });
     }
     if (query.tables === undefined) return source;
     const tables: Record<string, SqlSource> = {};
