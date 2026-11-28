@@ -128,8 +128,8 @@ Metric filters and dashboard select filters compare a column with a value:
   average, min or max read with `over_time` avg cannot be folded and show "—" (HM4063). An additive
   SQL metric that gives a number other than 0 over no rows, such as `coalesce(sum(amount), 99)`,
   runs its own SQL over the rows past the limit instead, so Other equals the SQL over those rows.
-  So does any Other whose folded rows include an infinite or NaN value, so Other shows what DuckDB
-  gives over those rows ("—" when that is itself infinite or NaN).
+  So does any Other whose folded rows include an infinite or NaN value, or whose sum overflows, so
+  Other shows what DuckDB gives over those rows ("—" when that is itself infinite or NaN).
 - **Subtotals** come from the query's grouping sets (SQL ROLLUP), like the total, never from adding
   the rows below them.
 - **Empty groups and buckets.** Sums, counts and additive SQL metrics with a numeric result are 0
@@ -139,9 +139,9 @@ Metric filters and dashboard select filters compare a column with a value:
   gives over no rows, such as 99 for `coalesce(sum(amount), 99)` or 0 for
   `count(distinct customer)`, except a segment of a stacked bar or area, which adds nothing to its
   position. A segment whose rows have only NULL inputs shows that value too, and no number can tell
-  it from a real one, so a 100% stack of such a metric, or of one whose value over no rows could not
-  be computed, shows no shares at all: every position shows "—" for its shares, keeps its values
-  and totals, and the build says why (HM4063).
+  it from a real one, so a stack (plain or 100%) of such a metric, or of one whose value over no rows
+  could not be computed, shows no shares at all: a 100% stack shows "—" for every share, a plain
+  stack lists no percentages, both keep their values and totals, and the build says why (HM4063).
 - **percentOfTotal** is a row's share of the grand total, for additive metrics only (HM4001).
 - **Stacked bars and areas** carry each position's total, recomputed from rows like a table's, and
   each segment's share of it; a 100% stack (`stack: percent`) needs additive metrics too

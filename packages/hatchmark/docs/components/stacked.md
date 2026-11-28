@@ -29,7 +29,7 @@ Every other field is the [bar](bar.md) or [area](line.md) block's: `by` or `grai
   (SQL `ROLLUP`), never the sum of the segments. For several metrics, the total is their sum.
 - **A share is the segment divided by that total**, as a fraction (0.42 is 42%); it is empty when the
   total is 0 or undefined. A 100% stack draws the shares and still prints and lists the values.
-- A 100% stack of a SQL metric that gives a number other than 0 over no rows, such as
+- A stack, plain or 100%, of a SQL metric that gives a number other than 0 over no rows, such as
   `coalesce(sum(amount), 99)`, or whose value over no rows could not be computed, shows no shares:
   a segment whose rows have only NULL inputs shows that number, which no share can tell from data.
   Every position shows "—" for its shares and keeps its values and totals (HM4063).
@@ -67,7 +67,7 @@ Every other field is the [bar](bar.md) or [area](line.md) block's: `by` or `grai
 | `HM4060` | Warning. `stack: true` on such a metric with a split or next to other metrics.                                                                       | Remove `stack` to draw the series side by side (the fix), or stack the additive metric. |
 | `HM4062` | Error. Stacked metrics in different units or currencies (revenue with order counts, USD with EUR), plain or 100%.                                    | Set `stack: false` (the fix, marked unsafe), or stack metrics of one unit.              |
 | `HM4061` | Build warning. A 100% stack has negative values, so the shares no longer add up to 100%.                                                             | Use `stack: true` or grouped bars, or a metric that cannot be negative.                 |
-| `HM4063` | Build note. A 100% stack of a SQL metric with a nonzero or unknown value over no rows shows no shares.                                               | Give the SQL no fallback for an empty set (or 0), or use `stack: true`.                 |
+| `HM4063` | Build note. A stack of a SQL metric with a nonzero or unknown value over no rows shows no shares.                                                    | Make the SQL give 0 or NULL over no rows, or show the metric unstacked.                 |
 
 Stacking one metric without a split draws one series, so there is nothing to check.
 

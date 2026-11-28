@@ -295,12 +295,7 @@ class Assembler {
       if (reaggregate === "none") return null;
       const filled = keys.map((key) => !indexed.rows.has(key));
       if (filled.every(Boolean)) return values[0] ?? null;
-      if (
-        (known && empty !== 0) ||
-        keys.some(
-          (key) => indexed.merged.has(key) || indexed.nonFinite.has(JSON.stringify([key, id])),
-        )
-      ) {
+      const exactly = (): Value => {
         const exact = indexed.others.get(JSON.stringify(tuples));
         if (exact !== undefined) return exact[id] ?? null;
         const among = [
@@ -313,12 +308,20 @@ class Assembler {
         this.requests.set(JSON.stringify([queryId, tuples]), { queryId, rows: tuples, among });
         this.unfolded.add(metric);
         return null;
-      }
+      };
+      if (
+        (known && empty !== 0) ||
+        keys.some(
+          (key) => indexed.merged.has(key) || indexed.nonFinite.has(JSON.stringify([key, id])),
+        )
+      )
+        return exactly();
       const present = values.filter((v, i): v is number => v !== null && !filled[i]);
       if (present.length === 0) return null;
       if (reaggregate === "min") return present.reduce((m, v) => Math.min(m, v));
       if (reaggregate === "max") return present.reduce((m, v) => Math.max(m, v));
-      return present.reduce((sum, v) => sum + v, 0);
+      const sum = present.reduce((total, v) => total + v, 0);
+      return Number.isFinite(sum) ? sum : exactly();
     };
     return combine.op === "identity"
       ? component(combine.component)
@@ -693,7 +696,8 @@ class Assembler {
       const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
-    const unshared = stack === "percent" && this.fallbackShares(plan, series);
+    const unshared = this.fallbackShares(plan, series);
+    if (unshared && stack !== "percent") return { series, extra: { totals } };
     return {
       series: series.map((s) => ({
         ...s,
@@ -719,7 +723,7 @@ class Assembler {
       severity: "note",
       message,
       ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-      help: `the values and totals stay in the tooltips; give the SQL no fallback for an empty set (or 0) to show shares of "${metric}", or use stack: true`,
+      help: `the values and totals stay in the tooltips; to show shares, give the SQL of "${metric}" a value of 0 or NULL over no rows, or show it unstacked`,
       docs: docsCommand("HM4063"),
     });
     return true;

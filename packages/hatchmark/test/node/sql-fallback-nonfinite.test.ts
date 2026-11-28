@@ -1,3 +1,4 @@
+import { readdir, readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type BarData,
@@ -12,7 +13,7 @@ import {
 } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { buildProject, loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
 const ROWS = [
   "customer,day,x,status,region,amount,val",
@@ -234,7 +235,7 @@ describe("Other rows over non-finite keys and values", { timeout: 120_000 }, () 
 });
 
 describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 120_000 }, () => {
-  it("divide each segment by the exact SQL total when no rows give 0 or null, and show no shares otherwise", async () => {
+  it("divide each segment of a stack by the exact SQL total when no rows give 0 or null, and show no shares otherwise", async () => {
     const metrics: Record<string, string> = {
       fb99: "coalesce(sum(amount), 99)",
       plain: "sum(amount)",
@@ -243,6 +244,7 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
     const blocks = Object.keys(metrics).flatMap((m) => [
       { type: "area", id: `a_${m}`, metrics: [m], grain: "day", split: "region", stack: "percent" },
       { type: "bar", id: `b_${m}`, metrics: [m], by: "status", split: "region", stack: "percent" },
+      { type: "bar", id: `s_${m}`, metrics: [m], by: "status", split: "region", stack: true },
     ]);
     const { project, executor } = await open(
       ROWS,
@@ -260,6 +262,7 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
       ).toEqual([
         ["note", "/blocks/0/stack", true],
         ["note", "/blocks/1/stack", true],
+        ["note", "/blocks/2/stack", true],
       ]);
       for (const b of run.data?.blocks ?? []) {
         const s = metrics[b.id.slice(2)] as string;
@@ -287,7 +290,8 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
             const share = shares[k] ?? null;
             if (unshared) {
               const shownValue = Number(row?.n ?? 0) === 0 ? 0 : value(row?.v);
-              if (share !== null) bad.push(`${b.id} ${pos} ${x.splitValue}: share ${share}`);
+              if (b.id.startsWith("s_") ? x.share !== undefined : share !== null)
+                bad.push(`${b.id} ${pos} ${x.splitValue}: share ${share}`);
               if (!near(x.values[j], shownValue))
                 bad.push(`${b.id} ${pos} ${x.splitValue}: value ${x.values[j]}, SQL ${shownValue}`);
               continue;
@@ -471,6 +475,86 @@ describe("Other rows and 100% stacks at the limits of doubles", { timeout: 120_0
     await stackOn(
       "2026-01-01,A,paid,1000000000000\n2026-01-01,B,paid,\n2026-01-01,C,paid,99\n2026-01-02,A,paid,1\n",
     );
+  });
+
+  it("give Other what DuckDB gives when the folded groups overflow a double only when added up", async () => {
+    const { project, executor } = await open(
+      "day,g,v\n2026-10-17,X,1.7e308\n2026-10-17,A,1e308\n2026-10-17,C,-1e308\n2026-10-18,B,1e308\n",
+      "'day': 'DATE', 'g': 'VARCHAR', 'v': 'DOUBLE'",
+      {
+        plain: sqlMetric("sum(v)", true),
+        fb: sqlMetric("coalesce(sum(v), 99)", true),
+        agg: metric({
+          type: "aggregate",
+          table: "rows",
+          time: "day",
+          aggregate: "sum",
+          column: "v",
+        }),
+      },
+      [
+        {
+          type: "table",
+          id: "ov",
+          by: ["g"],
+          metrics: ["plain", "fb", "agg"],
+          limit: 1,
+          other: true,
+        },
+      ],
+    );
+    try {
+      const run = await runDashboard(project, "d", executor);
+      const rows = block<TableData>(run.data, "ov").rows;
+      expect(rows.filter((r) => r.kind === undefined).map((r) => r.keys[0])).toEqual(["X"]);
+      const want = await sql("sum(v)", "g <> 'X'");
+      expect(want).not.toBeNull();
+      expect(Number.isFinite(want)).toBe(true);
+      expect(rows.find((r) => r.kind === "other")?.values).toEqual({
+        plain: want,
+        fb: await sql("coalesce(sum(v), 99)", "g <> 'X'"),
+        agg: want,
+      });
+      expect(run.diagnostics.filter((d) => d.code === "HM4063")).toEqual([]);
+    } finally {
+      await executor.close();
+    }
+  });
+
+  it("list no percentages on the page for a plain stack of a metric with a fallback", async () => {
+    const page = async (sqlText: string) => {
+      const { root } = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "stacked",
+          sources: { rows: { type: "csv", path: "data/rows.csv" } },
+        },
+        "data/rows.csv":
+          "customer,day,status,region,amount\na,2026-10-17,paid,US,30\nb,2026-10-17,paid,CA,14\nc,2026-10-18,paid,GB,\n",
+        "metrics/m.yaml": sqlMetric(sqlText, true),
+        "dashboards/d.yaml": {
+          title: "Stacked",
+          period: { asOf: "2026-10-31", range: "last_30_days", compare: "none" },
+          blocks: [
+            { type: "bar", id: "s", metrics: ["m"], by: "status", split: "region", stack: true },
+          ],
+        },
+      });
+      const built = await buildProject(root);
+      expect(built.code).toBe(0);
+      const dir = (await readdir(`${root}/dist`)).find(
+        (d) => !d.startsWith("_") && !d.endsWith(".html"),
+      );
+      const html = await readFile(`${root}/dist/${dir}/index.html`, "utf8");
+      return {
+        percents: html.match(/\d[\d.,]*\s?\(\d[\d.,]*\s?%\)/g) ?? [],
+        pct: html.includes('"pct":'),
+      };
+    };
+    const exact = await page("coalesce(sum(amount), 0)");
+    expect(exact.percents.length).toBeGreaterThan(0);
+    expect(exact.pct).toBe(true);
+    expect(await page("coalesce(sum(amount), 99)")).toEqual({ percents: [], pct: false });
   });
 });
 
