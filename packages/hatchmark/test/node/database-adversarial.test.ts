@@ -2570,6 +2570,261 @@ describe.skipIf(PG === undefined)("window copies", () => {
     expect(sums["copy fresh"]).toBe(sums.window);
     expect(sums["copy after a note filter"], JSON.stringify(sums)).toBe(sums.window);
   });
+  for (const [kind, type, keys] of [
+    ["enum", "adv_window_status", ["'e'", "'d'", "'b'", "'a'", "'c'"]],
+    ["timetz", "timetz", ["'01:00+00'", "'12:00+09'", "'02:00+00'", "'13:00+09'", "'03:00+00'"]],
+  ] as const) {
+    it(
+      "sorts a keyless copy by the native " + kind + " column, not its text, in both read modes",
+      async () => {
+        const t = "adv_window_cast_" + kind;
+        const values = [1e15, 0.0625, -0.0625, -1e15, 1e-18];
+        await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+        if (kind === "enum") {
+          await remote("postgres", url, "DROP TYPE IF EXISTS " + type);
+          await remote(
+            "postgres",
+            url,
+            "CREATE TYPE " + type + " AS ENUM ('e', 'd', 'b', 'a', 'c')",
+          );
+        }
+        await remote(
+          "postgres",
+          url,
+          "CREATE TABLE " + t + " (k " + type + ", amount double precision, at date)",
+        );
+        await remote(
+          "postgres",
+          url,
+          "INSERT INTO " +
+            t +
+            " VALUES " +
+            values.map((v, i) => "(" + keys[i] + ", " + v + ", DATE '2025-01-01')").join(", "),
+        );
+        try {
+          const pages: string[] = [];
+          for (const read of ["window", "copy"] as const) {
+            const root = await project(
+              {
+                s: { type: "postgres", env: "DB", table: t, read, freshness: { through: "as_of" } },
+              },
+              {
+                rev: metric({
+                  type: "aggregate",
+                  table: "s",
+                  aggregate: "sum",
+                  column: "amount",
+                  time: "at",
+                }),
+              },
+              {
+                t: {
+                  title: "T",
+                  period: { asOf: "2025-02-01", range: "all_time", compare: "none" },
+                  blocks: [
+                    { type: "kpi", id: "k", metric: "rev" },
+                    { type: "line", id: "m", metrics: ["rev"], grain: "month" },
+                  ],
+                },
+              },
+            );
+            const out = path.join(root, "dist");
+            const built = await cliRun(root, ["build", "--out", out], { DB: url });
+            expect(built.code, built.out).toBe(0);
+            pages.push(
+              await readFile(path.join(out, "t", "index.html"), "utf8").catch(() =>
+                readFile(path.join(out, "t.html"), "utf8"),
+              ),
+            );
+          }
+          expect(pages[0]).toBe(pages[1]);
+        } finally {
+          await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+          if (kind === "enum") await remote("postgres", url, "DROP TYPE IF EXISTS " + type);
+        }
+      },
+    );
+  }
+  it("orders a keyless table the same in window and full copies when a column is cast to text", async () => {
+    const t = "adv_window_enum";
+    const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote("postgres", url, "DROP TYPE IF EXISTS adv_window_kind");
+    await remote("postgres", url, "CREATE TYPE adv_window_kind AS ENUM ('zeta', 'alpha')");
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " + t + " (kind adv_window_kind, amount double precision, at timestamptz)",
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        t +
+        " VALUES " +
+        values
+          .map(
+            (v, i) =>
+              "('" +
+              (i === 0 ? "alpha" : "zeta") +
+              "', " +
+              v +
+              ", TIMESTAMPTZ '2025-01-0" +
+              (i + 1) +
+              " 12:00:00Z')",
+          )
+          .join(", "),
+    );
+    const sums: Record<string, unknown> = {};
+    for (const read of ["window", "copy"] as const) {
+      const root = await project(
+        { s: { type: "postgres", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+        {
+          rev: metric({
+            type: "aggregate",
+            table: "s",
+            aggregate: "sum",
+            column: "amount",
+            time: "at",
+          }),
+        },
+        kpi("rev"),
+      );
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      expect(built.code, built.out).toBe(0);
+      const html = await readFile(path.join(out, "t", "index.html"), "utf8");
+      sums[read] = /<[^>]*class="hm-kpi-value[^"]*"[^>]*>([^<]*)</.exec(html)?.[1];
+    }
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote("postgres", url, "DROP TYPE IF EXISTS adv_window_kind");
+    expect(sums.window, JSON.stringify(sums)).toBe(sums.copy);
+  });
+
+  it("orders a keyed table the same in window and full copies when its key is cast to text", async () => {
+    const t = "adv_window_enum_key";
+    const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote("postgres", url, "DROP TYPE IF EXISTS adv_window_kind2");
+    await remote("postgres", url, "CREATE TYPE adv_window_kind2 AS ENUM ('zeta', 'alpha')");
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " +
+        t +
+        " (kind adv_window_kind2, id int, amount double precision, at timestamptz, PRIMARY KEY (kind, id))",
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        t +
+        " VALUES " +
+        values
+          .map(
+            (v, i) =>
+              "('" +
+              (i < 2 ? "alpha" : "zeta") +
+              "', " +
+              i +
+              ", " +
+              v +
+              ", TIMESTAMPTZ '2025-01-0" +
+              (i + 1) +
+              " 12:00:00Z')",
+          )
+          .join(", "),
+    );
+    const sums: Record<string, unknown> = {};
+    for (const read of ["window", "copy"] as const) {
+      const root = await project(
+        { s: { type: "postgres", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+        {
+          rev: metric({
+            type: "aggregate",
+            table: "s",
+            aggregate: "sum",
+            column: "amount",
+            time: "at",
+          }),
+        },
+        kpi("rev"),
+      );
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      expect(built.code, built.out).toBe(0);
+      const html = await readFile(path.join(out, "t", "index.html"), "utf8");
+      sums[read] = /<[^>]*class="hm-kpi-value[^"]*"[^>]*>([^<]*)</.exec(html)?.[1];
+    }
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote("postgres", url, "DROP TYPE IF EXISTS adv_window_kind2");
+    expect(sums.window, JSON.stringify(sums)).toBe(sums.copy);
+  });
+
+  it.skipIf(MY === undefined)(
+    "orders a keyless MySQL table the same in window and full copies whatever its column types",
+    async () => {
+      const my = MY as string;
+      const t = "adv_window_mytypes";
+      const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+      await remote("mysql", my, "DROP TABLE IF EXISTS " + t);
+      await remote(
+        "mysql",
+        my,
+        "CREATE TABLE " +
+          t +
+          " (kind enum('zeta','alpha'), tm time, doc json, stamp timestamp NULL, amount double, at datetime)",
+      );
+      await remote(
+        "mysql",
+        my,
+        "INSERT INTO " +
+          t +
+          " VALUES " +
+          values
+            .map(
+              (v, i) =>
+                "('" +
+                (i === 0 ? "alpha" : "zeta") +
+                "', '" +
+                (i === 0 ? "23:00:00" : "01:00:00") +
+                "', '{\\\"k\\\": " +
+                (i === 0 ? 2 : 10) +
+                "}', '2025-01-01 0" +
+                (i === 0 ? 9 : 1) +
+                ":00:00', " +
+                v +
+                ", '2025-01-0" +
+                (i + 1) +
+                " 12:00:00')",
+            )
+            .join(", "),
+      );
+      const sums: Record<string, unknown> = {};
+      for (const read of ["window", "copy"] as const) {
+        const root = await project(
+          { s: { type: "mysql", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+          {
+            rev: metric({
+              type: "aggregate",
+              table: "s",
+              aggregate: "sum",
+              column: "amount",
+              time: "at",
+            }),
+          },
+          kpi("rev"),
+        );
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], { DB: my });
+        expect(built.code, built.out).toBe(0);
+        const html = await readFile(path.join(out, "t", "index.html"), "utf8");
+        sums[read] = /<[^>]*class="hm-kpi-value[^"]*"[^>]*>([^<]*)</.exec(html)?.[1];
+      }
+      await remote("mysql", my, "DROP TABLE IF EXISTS " + t);
+      expect(sums.window, JSON.stringify(sums)).toBe(sums.copy);
+    },
+  );
 });
 
 describe.skipIf(MY === undefined)("window copies on MySQL", () => {

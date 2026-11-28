@@ -574,7 +574,7 @@ async function describeRemote(
       const picked =
         only === undefined ? select : select.filter((_, i) => only.includes(read[i]?.name ?? ""));
       const order = primary.length > 0 ? primary : read.map((c) => c.name);
-      return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} ORDER BY ${order.map((n) => `${quote(n)} NULLS LAST`).join(", ")}`;
+      return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} AS hm_src ORDER BY ${order.map((n) => `hm_src.${quote(n)} NULLS LAST`).join(", ")}`;
     },
   };
 }
