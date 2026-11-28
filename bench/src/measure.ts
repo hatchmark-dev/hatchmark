@@ -66,22 +66,19 @@ function classify(response: Response): Measured["kind"] {
   return "other";
 }
 
-async function measureResponse(
-  response: Response,
-  receivedByUrl: Map<string, number>,
-): Promise<Measured> {
+async function measureResponse(response: Response): Promise<Measured> {
   const kind = classify(response);
   let unread = false;
-  const aborted = response.request().failure() !== null;
-  const sizes = aborted
-    ? { responseBodySize: receivedByUrl.get(response.url()) ?? 0 }
-    : await response
-        .request()
-        .sizes()
-        .catch(() => {
-          unread = true;
-          return { responseBodySize: 0 };
-        });
+  const sizes =
+    response.request().failure() !== null
+      ? { responseBodySize: 0 }
+      : await response
+          .request()
+          .sizes()
+          .catch(() => {
+            unread = true;
+            return { responseBodySize: 0 };
+          });
   let decoded = 0;
   let gzip = 0;
   let brotli = 0;
@@ -97,6 +94,121 @@ async function measureResponse(
     }
   }
   return { kind, decoded, gzip, brotli, encoded: sizes.responseBodySize, unread };
+}
+
+declare global {
+  interface Window {
+    __benchCancels?: string[];
+  }
+}
+
+export function recordPageCancels(): void {
+  const cancels: string[] = [];
+  Object.defineProperty(window, "__benchCancels", { value: cancels });
+  const bodies = new WeakMap<ReadableStream, string>();
+  const readers = new WeakMap<object, ReadableStream>();
+  const nativeFetch = window.fetch;
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    const url = input instanceof Request ? input.url : new URL(String(input), location.href).href;
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+    if (signal && !signal.aborted)
+      signal.addEventListener("abort", () => cancels.push(url), { once: true });
+    return nativeFetch.call(this, input, init).then((response) => {
+      if (response.body) bodies.set(response.body, url);
+      return response;
+    });
+  };
+  const cancelStream = ReadableStream.prototype.cancel;
+  ReadableStream.prototype.cancel = function (reason?: unknown) {
+    const url = bodies.get(this);
+    if (url) cancels.push(url);
+    return cancelStream.call(this, reason);
+  };
+  const getReader = ReadableStream.prototype.getReader as (
+    this: ReadableStream,
+    options?: unknown,
+  ) => object;
+  (ReadableStream.prototype as { getReader: unknown }).getReader = function (
+    this: ReadableStream,
+    options?: unknown,
+  ) {
+    const reader = getReader.call(this, options);
+    readers.set(reader, this);
+    return reader;
+  };
+  for (const Reader of [ReadableStreamDefaultReader, ReadableStreamBYOBReader]) {
+    const cancelReader = Reader.prototype.cancel;
+    Reader.prototype.cancel = function (reason?: unknown) {
+      const stream = readers.get(this);
+      const url = stream && bodies.get(stream);
+      if (url) cancels.push(url);
+      return cancelReader.call(this, reason);
+    };
+  }
+  const opened = new WeakMap<XMLHttpRequest, string>();
+  const open = XMLHttpRequest.prototype.open as (this: XMLHttpRequest, ...args: unknown[]) => void;
+  (XMLHttpRequest.prototype as { open: unknown }).open = function (
+    this: XMLHttpRequest,
+    ...args: unknown[]
+  ) {
+    opened.set(this, new URL(String(args[1]), location.href).href);
+    return open.apply(this, args);
+  };
+  const abort = XMLHttpRequest.prototype.abort;
+  XMLHttpRequest.prototype.abort = function () {
+    const url = opened.get(this);
+    if (url && this.readyState !== XMLHttpRequest.DONE) cancels.push(url);
+    return abort.call(this);
+  };
+}
+
+export function readPageCancels(): string[] {
+  return [...(window.__benchCancels ?? [])];
+}
+
+export interface Failure {
+  url: string;
+  errorText: string;
+  responded: boolean;
+}
+
+export interface Transfer {
+  url: string;
+  bytes: number;
+}
+
+export interface Attribution {
+  aborted: boolean[];
+  bytes: (number | null)[];
+  failed: number;
+}
+
+export function attributeFailures(
+  failures: Failure[],
+  pageCancels: string[],
+  cancelledTransfers: Transfer[],
+): Attribution {
+  const evidence = new Map<string, number>();
+  for (const url of pageCancels) evidence.set(url, (evidence.get(url) ?? 0) + 1);
+  const aborted = failures.map((failure) => {
+    const left = evidence.get(failure.url) ?? 0;
+    if (failure.errorText !== "net::ERR_ABORTED" || left === 0) return false;
+    evidence.set(failure.url, left - 1);
+    return true;
+  });
+  const byUrl = (url: string) => cancelledTransfers.filter((t) => t.url === url);
+  const bytes = failures.map(() => null as number | null);
+  for (const url of new Set(failures.map((f) => f.url))) {
+    const exempt = failures
+      .map((failure, i) => ({ failure, i }))
+      .filter(({ failure, i }) => failure.url === url && aborted[i] && failure.responded);
+    const transfers = byUrl(url);
+    if (exempt.length !== transfers.length) continue;
+    exempt.forEach(({ i }, n) => {
+      bytes[i] = transfers[n]?.bytes ?? null;
+    });
+  }
+  return { aborted, bytes, failed: aborted.filter((a) => !a).length };
 }
 
 function tally(
@@ -183,6 +295,7 @@ export async function measureOnce(
     const page = await context.newPage();
     opened = page;
     await page.addInitScript(installProbe, probeInput(target, options.oracle));
+    await page.addInitScript(recordPageCancels);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuThrottle });
     await cdp.send("Network.enable");
@@ -195,9 +308,11 @@ export async function measureOnce(
       });
     }
     const pending = new Set<Request>();
-    let failed = 0;
-    let aborted = 0;
-    const receivedByUrl = new Map<string, number>();
+    const failures: Request[] = [];
+    const transfers = new Map<
+      string,
+      { url: string; responded: boolean; bytes: number; failed: boolean }
+    >();
     const responses: Response[] = [];
     let lastActivity = Date.now();
     context.on("request", (request) => {
@@ -210,15 +325,28 @@ export async function measureOnce(
     };
     context.on("requestfinished", settle);
     context.on("requestfailed", (request) => {
-      if (request.failure()?.errorText === "net::ERR_ABORTED") aborted++;
-      else if (["script", "fetch", "xhr"].includes(request.resourceType())) failed++;
+      failures.push(request);
       settle(request);
     });
-    const urls = new Map<string, string>();
-    cdp.on("Network.requestWillBeSent", (event) => urls.set(event.requestId, event.request.url));
+    cdp.on("Network.requestWillBeSent", (event) =>
+      transfers.set(event.requestId, {
+        url: event.request.url,
+        responded: false,
+        bytes: 0,
+        failed: false,
+      }),
+    );
+    cdp.on("Network.responseReceived", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.responded = true;
+    });
     cdp.on("Network.dataReceived", (event) => {
-      const url = urls.get(event.requestId);
-      if (url) receivedByUrl.set(url, (receivedByUrl.get(url) ?? 0) + event.encodedDataLength);
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.bytes += event.encodedDataLength;
+    });
+    cdp.on("Network.loadingFailed", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.failed = true;
     });
     context.on("response", (response) => {
       responses.push(response);
@@ -231,7 +359,15 @@ export async function measureOnce(
       ) {
         await sleep(100);
       }
-      return { responses: [...responses], pending: pending.size, failed, aborted };
+      return {
+        responses: [...responses],
+        pending: pending.size,
+        failures: [...failures],
+        cancelledTransfers: [...transfers.values()]
+          .filter((t) => t.failed && t.responded)
+          .map(({ url, bytes }) => ({ url, bytes })),
+        pageCancels: await page.evaluate(readPageCancels),
+      };
     };
     const shot = async (state: string) => {
       if (!options.screenshots) return;
@@ -264,9 +400,36 @@ export async function measureOnce(
     const loadAfter = sampleLoad();
     await shot("filtered");
 
-    const measured: Measured[] = [];
-    for (const response of final.responses)
-      measured.push(await measureResponse(response, receivedByUrl));
+    const measured = new Map<Response, Measured>();
+    for (const response of final.responses) measured.set(response, await measureResponse(response));
+    const bytesAt = (cutoff: Awaited<ReturnType<typeof quiet>>, inlineScripts: string) => {
+      const responded = new Set(cutoff.responses.map((r) => r.request()));
+      const attribution = attributeFailures(
+        cutoff.failures.map((request) => ({
+          url: request.url(),
+          errorText: request.failure()?.errorText ?? "",
+          responded: responded.has(request),
+        })),
+        cutoff.pageCancels,
+        cutoff.cancelledTransfers,
+      );
+      const failureIndex = new Map(cutoff.failures.map((request, i) => [request, i]));
+      return tally(
+        cutoff.responses.map((response) => {
+          const m = measured.get(response) as Measured;
+          const i = failureIndex.get(response.request());
+          if (i === undefined) return m;
+          const bytes = attribution.bytes[i] ?? null;
+          return { ...m, encoded: bytes ?? 0, unread: m.unread || bytes === null };
+        }),
+        inlineScripts,
+        {
+          pending: cutoff.pending,
+          failed: attribution.failed,
+          aborted: attribution.aborted.filter(Boolean).length,
+        },
+      );
+    };
 
     const charts = new Set(
       target.visuals.filter((v) => v.kind === "line" || v.kind === "bars").map((v) => v.name),
@@ -292,12 +455,8 @@ export async function measureOnce(
       interactionMaxEventMs: probe.interaction.maxEventDuration,
       interactionLongTaskMs: probe.interaction.longTaskMs,
       visuals: probe.visuals,
-      initialBytes: tally(
-        measured.slice(0, initial.responses.length),
-        initialProbe.inlineScripts,
-        initial,
-      ),
-      totalBytes: tally(measured, probe.inlineScripts, final),
+      initialBytes: bytesAt(initial, initialProbe.inlineScripts),
+      totalBytes: bytesAt(final, probe.inlineScripts),
     };
   } catch (error) {
     const loadAfter = sampleLoad();

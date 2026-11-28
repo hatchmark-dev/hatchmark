@@ -132,9 +132,12 @@ Response bodies are read and recompressed only after the run's timings are taken
 does not slow the page it measures. The responses counted for each phase are those received by its
 network cutoff: the point where the network has been quiet for 2 s, or 120 s after the phase ended if
 it never goes quiet. A run keeps its timings but is left out of the byte columns when, at either cutoff,
-a request was still pending, a script, fetch or XHR request had failed, or a JavaScript body could not
-be read. A request the page cancels itself (`net::ERR_ABORTED`) does not make the bytes incomplete: its
-body bytes received before the cancel are counted from the DevTools network events.
+a request was still pending, any request had failed, or a body could not be read or attributed. The
+one exception is a request the page cancelled itself: the page recorded aborting that fetch's signal,
+cancelling its response body or aborting that XHR, and the browser reported `net::ERR_ABORTED` for it.
+Such a request counts as complete with the encoded bytes DevTools reported for that request before the
+cancel; a cancel the page did not record, such as one issued by the automation or by navigation, counts
+as a failure. The byte ledger is kept per request and frozen at each cutoff.
 
 ## Runs and load control
 

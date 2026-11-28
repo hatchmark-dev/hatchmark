@@ -3,7 +3,7 @@ import { syncBuiltinESMExports } from "node:module";
 import zlib from "node:zlib";
 import type { Browser } from "playwright";
 import { afterEach, describe, expect, it } from "vitest";
-import { measureOnce } from "../src/measure.ts";
+import { attributeFailures, measureOnce, readPageCancels } from "../src/measure.ts";
 import type { Oracle } from "../src/oracle.ts";
 import { PROFILES } from "../src/profiles.ts";
 import { renderReport } from "../src/report.ts";
@@ -82,7 +82,7 @@ describe("measureOnce", () => {
           waits++;
           if (waits === 2) timing = false;
         },
-        evaluate: async () => probe,
+        evaluate: async (fn: unknown) => (fn === readPageCancels ? [] : probe),
       }),
       newCDPSession: async () => ({ send: async () => {}, on: () => {} }),
       close: async () => {},
@@ -117,7 +117,7 @@ describe("measureOnce", () => {
           context.emit("request", { resourceType: () => "script" });
         },
         waitForFunction: async () => {},
-        evaluate: async () => probe,
+        evaluate: async (fn: unknown) => (fn === readPageCancels ? [] : probe),
       }),
       newCDPSession: async () => ({ send: async () => {}, on: () => {} }),
       close: async () => {},
@@ -149,55 +149,176 @@ describe("measureOnce", () => {
     expect(report).toContain("1 runs had incomplete bytes");
     expect(report).toMatch(/\| fixture \| x \| 1 \(0, 0\) \| – \| – \|/);
   });
-  it("counts a request the page cancels itself as complete, with the bytes it received", async () => {
-    const context = new EventEmitter();
-    const cdp = new EventEmitter();
-    const request = {
-      resourceType: () => "fetch",
-      failure: () => ({ errorText: "net::ERR_ABORTED" }),
-      sizes: async () => ({ responseBodySize: 0 }),
-    };
-    Object.assign(context, {
-      newPage: async () => ({
-        addInitScript: async () => {},
-        goto: async () => {
-          context.emit("request", request);
-          cdp.emit("Network.requestWillBeSent", {
-            requestId: "1",
-            request: { url: "http://localhost/data.arrow" },
-          });
-          cdp.emit("Network.dataReceived", {
-            requestId: "1",
-            dataLength: 4000,
-            encodedDataLength: 1500,
-          });
-          context.emit("response", {
-            headers: () => ({ "content-type": "application/octet-stream" }),
-            url: () => "http://localhost/data.arrow",
-            request: () => request,
-          });
-          context.emit("requestfailed", request);
-        },
-        waitForFunction: async () => {},
-        evaluate: async () => probe,
-      }),
-      newCDPSession: async () => Object.assign(cdp, { send: async () => {} }),
-      close: async () => {},
+  it("counts a request the page cancels itself as complete, with the bytes that request received", async () => {
+    const result = await cdpFixture({
+      cancels: [ARROW],
+      transfers: [{ id: "1", url: ARROW, bytes: [1500], outcome: "cancelled" }],
     });
-    const browser = { newContext: async () => context } as unknown as Browser;
-    const result = await measureOnce(browser, target, session, 0, false, {
+    expect(result.initialBytes).toMatchObject({
+      pendingRequests: 0,
+      failedRequests: 0,
+      abortedRequests: 1,
+      unreadBodies: 0,
+      dataEncoded: 1500,
+    });
+  });
+
+  it("counts a cancelled request as failed when the page recorded no cancel for it", async () => {
+    const result = await cdpFixture({
+      cancels: [],
+      transfers: [{ id: "1", url: ARROW, bytes: [1500], outcome: "cancelled" }],
+    });
+    expect(result.initialBytes).toMatchObject({ failedRequests: 1, abortedRequests: 0 });
+    expect(reportOf(result)).toContain("1 runs had incomplete bytes");
+  });
+
+  it("attributes bytes per request, so a finished request and a cancelled retry of the same URL add up once", async () => {
+    const result = await cdpFixture({
+      cancels: [ARROW],
+      transfers: [
+        { id: "A", url: ARROW, bytes: [2000], outcome: "finished" },
+        { id: "B", url: ARROW, bytes: [600], outcome: "cancelled" },
+      ],
+    });
+    expect(result.initialBytes).toMatchObject({
+      failedRequests: 0,
+      abortedRequests: 1,
+      unreadBodies: 0,
+      dataEncoded: 2600,
+    });
+  });
+
+  it("freezes the byte ledger at each network cutoff", async () => {
+    const result = await cdpFixture({
+      cancels: [ARROW],
+      transfers: [{ id: "1", url: ARROW, bytes: [600], outcome: "cancelled" }],
+      afterLoad: { id: "1", bytes: 300 },
+    });
+    expect(result.initialBytes?.dataEncoded).toBe(600);
+    expect(result.totalBytes?.dataEncoded).toBe(900);
+  });
+});
+
+describe("attributeFailures", () => {
+  const cancelled = { url: ARROW, errorText: "net::ERR_ABORTED", responded: true };
+
+  it("uses each page cancel as evidence for one request only", () => {
+    expect(attributeFailures([cancelled, cancelled], [ARROW], [])).toMatchObject({
+      aborted: [true, false],
+      failed: 1,
+    });
+  });
+
+  it("counts every other failure, whatever the resource type or error", () => {
+    const image = { url: "http://localhost/a.png", errorText: "net::ERR_FAILED", responded: false };
+    expect(attributeFailures([image], ["http://localhost/a.png"], []).failed).toBe(1);
+  });
+
+  it("leaves the bytes unattributed when the cancelled transfers cannot be matched one to one", () => {
+    expect(attributeFailures([cancelled], [ARROW], []).bytes).toEqual([null]);
+    expect(
+      attributeFailures(
+        [cancelled],
+        [ARROW],
+        [
+          { url: ARROW, bytes: 1 },
+          { url: ARROW, bytes: 2 },
+        ],
+      ).bytes,
+    ).toEqual([null]);
+  });
+});
+
+const ARROW = "http://localhost/data.arrow";
+
+interface TransferFixture {
+  id: string;
+  url: string;
+  bytes: number[];
+  outcome: "finished" | "cancelled";
+}
+
+async function cdpFixture(fixture: {
+  cancels: string[];
+  transfers: TransferFixture[];
+  afterLoad?: { id: string; bytes: number };
+}) {
+  const context = new EventEmitter();
+  const cdp = Object.assign(new EventEmitter(), { send: async () => {} });
+  const emit = () => {
+    for (const transfer of fixture.transfers) {
+      const cancelled = transfer.outcome === "cancelled";
+      const request = {
+        url: () => transfer.url,
+        resourceType: () => "fetch",
+        failure: () => (cancelled ? { errorText: "net::ERR_ABORTED" } : null),
+        sizes: async () => ({ responseBodySize: transfer.bytes.reduce((a, b) => a + b, 0) }),
+      };
+      context.emit("request", request);
+      cdp.emit("Network.requestWillBeSent", {
+        requestId: transfer.id,
+        request: { url: transfer.url },
+      });
+      cdp.emit("Network.responseReceived", { requestId: transfer.id });
+      context.emit("response", {
+        headers: () => ({ "content-type": "application/octet-stream" }),
+        url: () => transfer.url,
+        request: () => request,
+      });
+      for (const encodedDataLength of transfer.bytes)
+        cdp.emit("Network.dataReceived", { requestId: transfer.id, encodedDataLength });
+      if (cancelled) cdp.emit("Network.loadingFailed", { requestId: transfer.id, canceled: true });
+      context.emit(cancelled ? "requestfailed" : "requestfinished", request);
+    }
+  };
+  Object.assign(context, {
+    newPage: async () => ({
+      addInitScript: async () => {},
+      goto: async () => emit(),
+      waitForFunction: async () => {},
+      evaluate: async (fn: unknown) => (fn === readPageCancels ? fixture.cancels : probe),
+    }),
+    newCDPSession: async () => cdp,
+    close: async () => {},
+  });
+  const after = fixture.afterLoad;
+  const browser = { newContext: async () => context } as unknown as Browser;
+  const result = await measureOnce(
+    browser,
+    {
+      ...target,
+      prepareInteraction: async () => {
+        if (after)
+          cdp.emit("Network.dataReceived", { requestId: after.id, encodedDataLength: after.bytes });
+      },
+    },
+    session,
+    0,
+    false,
+    {
       profile: PROFILES.phone ?? (undefined as never),
       threshold: Number.POSITIVE_INFINITY,
       timeoutMs: 5000,
       quietMs: 0,
       quietCapMs: 50,
       oracle,
-    });
-    expect(result.initialBytes).toMatchObject({
-      pendingRequests: 0,
-      failedRequests: 0,
-      abortedRequests: 1,
-      dataEncoded: 1500,
-    });
+    },
+  );
+  expect(result.error).toBeUndefined();
+  return result;
+}
+
+function reportOf(result: Awaited<ReturnType<typeof measureOnce>>) {
+  return renderReport({
+    conditions: {
+      head: "0",
+      dirty: false,
+      dataset: { rows: 1, sha256: "a", amountTotal: 1 },
+      cpuModel: "cpu",
+      logicalCores: 1,
+      memoryGiB: 1,
+      loadThreshold: 1,
+    },
+    targets: { fixture: { version: "x", wanted: 1, runs: [{ ...result, run: 1 }] } },
   });
-});
+}
