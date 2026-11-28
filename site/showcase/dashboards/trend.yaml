@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Revenue by plan
+period:
+  asOf: 2026-10-31
+  range: last_12_months
+  compare: none
+blocks:
+  - type: line
+    id: revenue_by_plan
+    title: Weekly revenue by plan
+    metrics: [revenue]
+    grain: week
+    split: plan
+    span: 4

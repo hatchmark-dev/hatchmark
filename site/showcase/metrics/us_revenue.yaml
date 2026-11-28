@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Revenue
+description: Invoiced shipping fees in USD from US merchants.
+type: aggregate
+table: invoices
+aggregate: sum
+column: amount
+filters:
+  - column: country
+    op: eq
+    value: United States
+time: invoiced_on
+format:
+  type: currency
+  compact: true
+better: up

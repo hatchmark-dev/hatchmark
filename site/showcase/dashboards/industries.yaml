@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Revenue by industry
+period:
+  asOf: 2026-10-31
+  range: last_complete_month
+  compare: none
+blocks:
+  - type: bar
+    id: industries
+    title: Revenue by industry
+    metrics: [revenue]
+    by: industry
+    orientation: horizontal
+    sort:
+      by: revenue
+      order: desc
+    limit: 5
+    span: 4

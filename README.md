@@ -20,6 +20,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and request featur
 packages/
 ├─ hatchmark/   # the published package: spec, compiler, diagnostics, CLI
 └─ preview/     # private: per-pull-request component preview gallery
+site/           # private: the website, a landing page and the docs
 ```
 
 Hatchmark ships as one npm package, `hatchmark`, so a user installs one thing and the CLI, the schemas and the bundled docs always share one version. Modules inside it (`spec`, `diagnostics`, `compiler`, `cli`) keep their own directories. The repository is a pnpm workspace so that code which must stay separate later, such as the browser runtime or the agent benchmark, can live beside it as its own package.
@@ -46,6 +47,10 @@ CI runs lint, typecheck with build, and tests on Node 22 and the current LTS for
 ### Component previews
 
 Every pull request gets a deployed gallery of every component variant, light and dark, desktop and 390 px, on Cloudflare Workers. `preview-build` (`.github/workflows/preview.yml`) builds the static site without secrets and uploads it as an artifact. `preview-deploy` (`.github/workflows/preview-deploy.yml`, triggered by `workflow_run` and always run from main's copy) validates the artifact as data and deploys it. Each pull request gets a stable URL, `https://pr-<number>-hatchmark-preview.hatchmark.workers.dev`, posted as a comment that updates on every push and reported as a `preview-deploy` commit status; main deploys to `https://hatchmark-preview.hatchmark.workers.dev`. Components appear once the renderer registers them in [`packages/preview/src/entries.ts`](packages/preview/src/entries.ts); see [packages/preview/README.md](packages/preview/README.md) for the plug-in point and how deploys work.
+
+### Website
+
+`site/` is the Hatchmark website, built with Astro: the landing page at `/` and the docs at `/docs/` (Starlight). The docs pages are read at build time from `packages/hatchmark/docs/*.md`, the same files the package ships, so there is one copy of every page; component pages embed the live previews of every variant. The landing page's hero and gallery are real Hatchmark output: `site/scripts/prepare.ts` generates the fictional Parcelwise data in `site/showcase/`, builds that project with the CLI and renders the gallery cards with the renderer before Astro runs. See [site/README.md](site/README.md).
 
 ## License
 

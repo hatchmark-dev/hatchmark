@@ -8,6 +8,8 @@ The final Hatchmark logo, 05-B "Contained strike". These files are byte-for-byte
 | `hatchmark-lockup-stacked-dark.svg` | Stacked lockup on dark backgrounds, #EDEDED, drawn thinner |
 | `hatchmark-mark-light.svg` | Mark alone on light backgrounds, ink #171717 |
 | `hatchmark-mark-dark.svg` | Mark alone on dark backgrounds, #EDEDED, drawn thinner |
+| `hatchmark-wordmark-light.svg` | Wordmark alone on light backgrounds, ink #171717 |
+| `hatchmark-wordmark-dark.svg` | Wordmark alone on dark backgrounds, #EDEDED |
 | `favicon.svg` | Favicon; switches to #EDEDED under `prefers-color-scheme: dark` |
 | `favicon-16.png`, `favicon-32.png`, `favicon.ico` | Pixel-snapped favicon fallbacks (the ICO holds 16 and 32 px) |
 | `apple-touch-icon-180.png` | Apple touch icon, 180 × 180 on white |
@@ -21,4 +23,4 @@ Usage rules:
 - Minimum sizes: stacked lockup 72 px wide; mark 16 px (below 24 px use the favicon files).
 - The logo never appears in dashboards Hatchmark renders or in `hatchmark build` output.
 
-The repository README uses the stacked lockup. The pull request preview site (`packages/preview`) copies the favicons and the mark into its build and shows the mark alone in its header.
+The repository README uses the stacked lockup. The website (`site/`) shows the wordmark in its header and the stacked lockup in its footer. The pull request preview site (`packages/preview`) copies the favicons and the mark into its build and shows the mark alone in its header.

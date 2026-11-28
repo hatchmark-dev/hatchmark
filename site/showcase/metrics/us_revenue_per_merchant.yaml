@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Revenue per merchant
+type: ratio
+numerator: us_revenue
+denominator: us_active_merchants
+format:
+  type: currency
+  decimals: 0
+better: up
