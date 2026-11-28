@@ -1,0 +1,1077 @@
+---
+import theme from "../../../packages/hatchmark/src/render/themes/default.json" with { type: "json" };
+
+type Mode = "light" | "dark";
+
+const MINUS = "\u2212";
+
+const compact = (millions: number): string => {
+  if (millions === 0) return "$0";
+  if (millions < 1) return `$${Math.round(millions * 1000)}K`;
+  return `$${Number(millions.toFixed(1))}M`;
+};
+const money = (millions: number): string => `$${millions.toFixed(2)}M`;
+const change = (from: number, to: number): { text: string; good: boolean } => {
+  const value = (to / from - 1) * 100;
+  const good = value >= 0;
+  return { text: `${good ? "▲ " : `▼ ${MINUS}`}${Math.abs(value).toFixed(1)}%`, good };
+};
+const pct = (value: number, max: number): number => (value / max) * 100;
+const xAt = (index: number, count: number): number => (index / (count - 1)) * 100;
+
+function spread(targets: number[], height: number, gap: number): number[] {
+  const order = targets.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+  const placed = order.map((o) => o.y);
+  for (let k = 0; k < placed.length; k++) {
+    placed[k] = Math.max(placed[k], k === 0 ? gap / 2 : placed[k - 1] + gap);
+  }
+  for (let k = placed.length - 1; k >= 0; k--) {
+    placed[k] = Math.min(placed[k], k === placed.length - 1 ? height - gap / 2 : placed[k + 1] - gap);
+  }
+  const out: number[] = [];
+  order.forEach((o, k) => {
+    out[o.i] = (placed[k] / height) * 100;
+  });
+  return out;
+}
+
+const path = (values: number[], max: number): string =>
+  values
+    .map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i, values.length)} ${100 - pct(v, max)}`)
+    .join("");
+
+const TILES = (
+  "AK00 ME100 WI51 VT91 NH101 WA02 ID12 MT22 ND32 MN42 IL52 MI62 NY82 MA92 OR03 NV13 WY23 SD33 " +
+  "IA43 IN53 OH63 PA73 NJ83 CT93 RI103 CA04 UT14 CO24 NE34 MO44 KY54 WV64 VA74 MD84 DE94 AZ15 " +
+  "NM25 KS35 AR45 TN55 NC65 SC75 DC85 OK36 LA46 MS56 AL66 GA76 HI07 TX37 FL87"
+)
+  .split(" ")
+  .map((code) => ({
+    state: code.slice(0, 2),
+    col: Number(code.slice(2, -1)),
+    row: Number(code.slice(-1)),
+  }));
+
+const RANGE_MONTHS = ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const REGIONS = [
+  {
+    name: "West",
+    values: [1.12, 1.18, 1.21, 1.29, 1.34, 1.42],
+    states: "WA OR CA NV ID MT WY UT CO AZ NM AK HI",
+  },
+  {
+    name: "South",
+    values: [0.98, 1.02, 1.07, 1.05, 1.13, 1.19],
+    states: "DE MD DC VA WV NC SC GA FL KY TN AL MS AR LA OK TX",
+  },
+  {
+    name: "Northeast",
+    values: [0.86, 0.82, 0.8, 0.79, 0.81, 0.84],
+    states: "ME NH VT MA RI CT NY NJ PA",
+  },
+  {
+    name: "Midwest",
+    values: [0.61, 0.63, 0.62, 0.66, 0.69, 0.71],
+    states: "OH IN IL MI WI MN IA MO ND SD NE KS",
+  },
+].map((region, i) => ({
+  ...region,
+  slot: i + 1,
+  first: region.values[0],
+  last: region.values[region.values.length - 1],
+  total: region.values.reduce((sum, v) => sum + v, 0),
+}));
+const monthTotals = RANGE_MONTHS.map((_, m) => REGIONS.reduce((sum, r) => sum + r.values[m], 0));
+const rangeGrowth = ((monthTotals[monthTotals.length - 1] / monthTotals[0] - 1) * 100).toFixed(1);
+const RANGE_PLOT = 112;
+const LINE_MAX = 1.5;
+const STACK_MAX = 6;
+const lineTicks = [0, 0.5, 1, 1.5];
+const stackTicks = [0, 2, 4, 6];
+const lineLabels = spread(
+  REGIONS.map((r) => RANGE_PLOT * (1 - r.last / LINE_MAX)),
+  RANGE_PLOT,
+  16,
+);
+const stacks = RANGE_MONTHS.map((_, m) => {
+  let base = 0;
+  return REGIONS.map((r) => {
+    const band = { from: base, to: base + r.values[m] };
+    base = band.to;
+    return band;
+  });
+});
+const lastStack = stacks[stacks.length - 1];
+const stackLabels = spread(
+  lastStack.map((band) => RANGE_PLOT * (1 - (band.from + band.to) / 2 / STACK_MAX)),
+  RANGE_PLOT,
+  16,
+);
+const areas = REGIONS.map((_, k) => {
+  const top = stacks.map((s, m) => `${xAt(m, stacks.length)} ${100 - pct(s[k].to, STACK_MAX)}`);
+  const bottom = stacks
+    .map((s, m) => `${xAt(m, stacks.length)} ${100 - pct(s[k].from, STACK_MAX)}`)
+    .reverse();
+  return `M${[...top, ...bottom].join("L")}Z`;
+});
+const regionOf = new Map(
+  REGIONS.flatMap((r) => r.states.split(" ").map((s) => [s, r.slot] as const)),
+);
+const VIEWS = ["Line", "Bar", "Area", "Map", "Table"];
+
+const CHANNELS = [0.24, 0.18, 0.14, 0.12, 0.1, 0.09, 0.07, 0.06];
+const channelStacks = [0.78, 0.82, 0.85, 0.9, 0.94, 1].map((scale, m) =>
+  CHANNELS.map((share, k) => share * scale * (1 + 0.05 * m * ((k % 3) - 1))),
+);
+const channelTotals = channelStacks.map((s) => s.reduce((a, b) => a + b, 0));
+const channelMax = Math.max(...channelTotals);
+const ORDERS: Record<string, number> = {
+  AK: 2, ME: 3, WI: 4, VT: 3, NH: 5, WA: 6, ID: 3, MT: 2, ND: 2, MN: 5, IL: 6, MI: 4, NY: 7,
+  MA: 7, OR: 5, NV: 4, WY: 1, SD: 2, IA: 3, IN: 4, OH: 4, PA: 5, NJ: 6, CT: 6, RI: 5, CA: 7,
+  UT: 5, CO: 6, NE: 3, MO: 3, KY: 2, WV: 1, VA: 5, MD: 6, DE: 4, AZ: 5, NM: 2, KS: 3, AR: 2,
+  TN: 4, NC: 5, SC: 3, DC: 7, OK: 2, LA: 2, MS: 1, AL: 2, GA: 5, HI: 4, TX: 6, FL: 6,
+};
+const palettes = (["light", "dark"] as Mode[]).map((mode) => {
+  const c = theme.color[mode];
+  const d = theme.data[mode];
+  return {
+    label: mode === "light" ? "Light" : "Dark",
+    style: `--p-card:${c.card};--p-border:${c.border};--p-text:${c.text};--p-subtle:${c.textSubtle};--p-baseline:${c.baseline}`,
+    fills: d.categoricalFill,
+    sequential: d.sequential,
+  };
+});
+
+const CARE_MONTHS = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const enterprise = [0.84, 0.84 * 0.976, 0.88, 0.92, 0.95, 0.99, 1.03, 1.07, 1.12, 1.18, 1.24, 1.31];
+const PLANS = [
+  { name: "Enterprise", values: enterprise, slot: 1, marker: 3 },
+  {
+    name: "Team",
+    values: [0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.19, 0.2, 0.22, 0.24],
+    slot: 2,
+    marker: 1,
+  },
+  {
+    name: "Starter",
+    values: [0.15, 0.15, 0.16, 0.16, 0.16, 0.17, 0.17, 0.18, 0.18, 0.19, 0.2, 0.21],
+    slot: 3,
+    marker: 2,
+  },
+];
+const CARE_PLOT = 100;
+const CARE_MAX = 1.5;
+const careTicks = [0, 0.5, 1, 1.5];
+const careLabels = spread(
+  PLANS.map((p) => CARE_PLOT * (1 - p.values[p.values.length - 1] / CARE_MAX)),
+  CARE_PLOT,
+  20,
+);
+const EVENT = 1;
+const eventX = xAt(EVENT, CARE_MONTHS.length);
+const eventY = pct(enterprise[EVENT], CARE_MAX);
+const eventChange = change(enterprise[EVENT - 1], enterprise[EVENT]);
+const NOTES = [
+  "Direct labels, no legend",
+  "Close labels pushed apart",
+  "Compact $1.3M, tabular figures",
+  `True minus sign: ${MINUS}2.4%`,
+  "Zero baseline, horizontal grid",
+  "Annotations with leaders",
+];
+---
+
+<div class="proof-art">
+  <div class="art">
+    <div class="variant range" data-design="range" data-range>
+      <fieldset class="seg" aria-label="Chart type">
+        {
+          VIEWS.map((view, i) => (
+            <button type="button" aria-pressed={i === 0 ? "true" : "false"} data-view={view}>
+              {view}
+            </button>
+          ))
+        }
+      </fieldset>
+      <div class="card" aria-hidden="true">
+        <div class="head">
+          <div class="title">Revenue up {rangeGrowth}% since June</div>
+          <div class="sub">Revenue by US region, Jun–Nov 2026</div>
+        </div>
+        <div class="views">
+          <div class="view on">
+            <div class="chart">
+              <div class="yticks">
+                {lineTicks.map((t) => <span style={`bottom:${pct(t, LINE_MAX)}%`}>{compact(t)}</span>)}
+              </div>
+              <div class="plot">
+                {
+                  lineTicks.map((t) => (
+                    <i class={t === 0 ? "base" : "grid"} style={`bottom:${pct(t, LINE_MAX)}%`} />
+                  ))
+                }
+                <svg class="inset" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {
+                    REGIONS.map((r) => (
+                      <path d={path(r.values, LINE_MAX)} style={`stroke:var(--color-c${r.slot})`} />
+                    ))
+                  }
+                </svg>
+              </div>
+              <div class="labels">
+                {
+                  REGIONS.map((r, i) => (
+                    <span style={`top:${lineLabels[i]}%;color:var(--color-c${r.slot})`}>{r.name}</span>
+                  ))
+                }
+              </div>
+              <div class="xticks inset">
+                {
+                  RANGE_MONTHS.map((m, i) => (
+                    <span style={`left:${xAt(i, RANGE_MONTHS.length)}%`}>{m}</span>
+                  ))
+                }
+              </div>
+            </div>
+          </div>
+          <div class="view">
+            <div class="chart">
+              <div class="yticks">
+                {stackTicks.map((t) => <span style={`bottom:${pct(t, STACK_MAX)}%`}>{compact(t)}</span>)}
+              </div>
+              <div class="plot">
+                {
+                  stackTicks.map((t) => (
+                    <i class={t === 0 ? "base" : "grid"} style={`bottom:${pct(t, STACK_MAX)}%`} />
+                  ))
+                }
+                <div class="columns">
+                  {
+                    stacks.map((s, m) => (
+                      <div class="column" style={`height:${pct(monthTotals[m], STACK_MAX)}%`}>
+                        {REGIONS.map((r, k) => (
+                          <b style={`flex:${s[k].to - s[k].from};background:var(--color-fill-c${r.slot})`} />
+                        ))}
+                      </div>
+                    ))
+                  }
+                </div>
+              </div>
+              <div class="labels">
+                {
+                  REGIONS.map((r, i) => (
+                    <span style={`top:${stackLabels[i]}%;color:var(--color-c${r.slot})`}>{r.name}</span>
+                  ))
+                }
+              </div>
+              <div class="xticks bands">
+                {RANGE_MONTHS.map((m) => <span>{m}</span>)}
+              </div>
+            </div>
+          </div>
+          <div class="view">
+            <div class="chart">
+              <div class="yticks">
+                {stackTicks.map((t) => <span style={`bottom:${pct(t, STACK_MAX)}%`}>{compact(t)}</span>)}
+              </div>
+              <div class="plot">
+                {
+                  stackTicks.map((t) => (
+                    <i class={t === 0 ? "base" : "grid"} style={`bottom:${pct(t, STACK_MAX)}%`} />
+                  ))
+                }
+                <svg class="inset" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {
+                    areas.map((d, k) => (
+                      <path class="area" d={d} style={`fill:var(--color-fill-c${k + 1})`} />
+                    ))
+                  }
+                </svg>
+              </div>
+              <div class="labels">
+                {
+                  REGIONS.map((r, i) => (
+                    <span style={`top:${stackLabels[i]}%;color:var(--color-c${r.slot})`}>{r.name}</span>
+                  ))
+                }
+              </div>
+              <div class="xticks inset">
+                {
+                  RANGE_MONTHS.map((m, i) => (
+                    <span style={`left:${xAt(i, RANGE_MONTHS.length)}%`}>{m}</span>
+                  ))
+                }
+              </div>
+            </div>
+          </div>
+          <div class="view map-view">
+            <div class="tiles">
+              {
+                TILES.map((t) => (
+                  <b
+                    style={`grid-area:${t.row + 1}/${t.col + 1};background:var(--color-fill-c${regionOf.get(t.state)})`}
+                  />
+                ))
+              }
+            </div>
+            <div class="rows">
+              {
+                REGIONS.map((r) => (
+                  <div class="row">
+                    <b style={`background:var(--color-fill-c${r.slot})`} />
+                    <span>{r.name}</span>
+                    <span class="num">{money(r.total)}</span>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+          <div class="view">
+            <table>
+              <thead>
+                <tr><th>Region</th><th>Jun</th><th>Nov</th><th>Change</th></tr>
+              </thead>
+              <tbody>
+                {
+                  REGIONS.map((r) => {
+                    const delta = change(r.first, r.last);
+                    return (
+                      <tr>
+                        <td>
+                          <span class="cell">
+                            <b style={`background:var(--color-fill-c${r.slot})`} />
+                            {r.name}
+                          </span>
+                        </td>
+                        <td>{money(r.first)}</td>
+                        <td>{money(r.last)}</td>
+                        <td class={delta.good ? "good" : "bad"}>{delta.text}</td>
+                      </tr>
+                    );
+                  })
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="variant palette" data-design="palette" hidden aria-hidden="true">
+      {
+        palettes.map((p) => (
+          <div class="swatch-card" style={p.style}>
+            <div class="swatch-head">
+              <span>{p.label}</span>
+              <span>Default theme</span>
+            </div>
+            <div class="swatch-body">
+              <div class="channels">
+                <div class="channel-plot">
+                  {channelStacks.map((s, m) => (
+                    <div class="channel" style={`height:${pct(channelTotals[m], channelMax)}%`}>
+                      {s.map((v, k) => (
+                        <b style={`flex:${v};background:${p.fills[k]}`} />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <div class="channel-ticks">
+                  <span>Jun</span>
+                  <span>Nov</span>
+                </div>
+              </div>
+              <div class="ramp">
+                <div class="tiles">
+                  {TILES.map((t) => (
+                    <b
+                      style={`grid-area:${t.row + 1}/${t.col + 1};background:${p.sequential[(ORDERS[t.state] ?? 1) - 1]}`}
+                    />
+                  ))}
+                </div>
+                <div class="key">
+                  <span>High</span>
+                  <div class="steps">
+                    {[...p.sequential].reverse().map((color) => (
+                      <b style={`background:${color}`} />
+                    ))}
+                  </div>
+                  <span>Low</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="variant care" data-design="care" hidden aria-hidden="true">
+      <div class="card">
+        <div class="title">Enterprise reaches {compact(enterprise[enterprise.length - 1])} a month</div>
+        <div class="chart care-chart">
+          <div class="yticks">
+            {careTicks.map((t) => <span style={`bottom:${pct(t, CARE_MAX)}%`}>{compact(t)}</span>)}
+            <b class="marker zero-marker">5</b>
+          </div>
+          <div class="plot" style={`--event-x:${eventX}%;--event-y:${eventY}%`}>
+            {
+              careTicks.map((t) => (
+                <i class={t === 0 ? "base" : "grid"} style={`bottom:${pct(t, CARE_MAX)}%`} />
+              ))
+            }
+            <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {
+                PLANS.map((p) => (
+                  <path d={path(p.values, CARE_MAX)} style={`stroke:var(--color-c${p.slot})`} />
+                ))
+              }
+            </svg>
+            <b class="leader"></b>
+            <span class="marker leader-marker">6</span>
+            <div class="anno">
+              <span>Price change</span>
+              <span class={eventChange.good ? "good" : "bad"}>
+                {eventChange.text}
+                <span class="marker inline">4</span>
+              </span>
+            </div>
+          </div>
+          <div class="labels">
+            {
+              PLANS.map((p, i) => (
+                <span style={`top:${careLabels[i]}%`}>
+                  <em style={`color:var(--color-c${p.slot})`}>{p.name}</em>
+                  <span class="num">{compact(p.values[p.values.length - 1])}</span>
+                  <span class="marker inline">{p.marker}</span>
+                </span>
+              ))
+            }
+          </div>
+          <div class="xticks">
+            {
+              CARE_MONTHS.map((m, i) =>
+                i % 2 === 0 ? (
+                  <span class:list={[i % 4 !== 0 && "thin"]} style={`left:${xAt(i, CARE_MONTHS.length)}%`}>
+                    {m}
+                  </span>
+                ) : null,
+              )
+            }
+          </div>
+        </div>
+        <ol class="notes">
+          {
+            NOTES.map((note, i) => (
+              <li>
+                <span class="marker inline">{i + 1}</span>
+                {note}
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script is:inline>
+  {
+    const design = new URLSearchParams(location.search).get("design");
+    if (design === "palette" || design === "care") {
+      for (const el of document.querySelectorAll("[data-design]")) {
+        el.hidden = el.dataset.design !== design;
+      }
+    }
+  }
+</script>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-range]");
+  const group = root?.querySelector<HTMLElement>(".seg");
+  if (root && group) {
+    const buttons = [...group.querySelectorAll("button")];
+    const views = [...root.querySelectorAll(".view")];
+    let current = 0;
+    let paused = false;
+    const show = (index: number) => {
+      current = index;
+      buttons.forEach((b, i) => {
+        b.setAttribute("aria-pressed", String(i === index));
+      });
+      views.forEach((v, i) => {
+        v.classList.toggle("on", i === index);
+      });
+    };
+    buttons.forEach((b, i) => {
+      const pick = () => {
+        paused = true;
+        show(i);
+      };
+      b.addEventListener("pointerenter", pick);
+      b.addEventListener("focus", pick);
+      b.addEventListener("click", pick);
+    });
+    group.addEventListener("pointerleave", () => {
+      paused = group.contains(document.activeElement);
+    });
+    group.addEventListener("focusout", (event) => {
+      paused = group.contains(event.relatedTarget as Node | null) || group.matches(":hover");
+    });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setInterval(() => {
+        if (paused || document.hidden || root.offsetParent === null) return;
+        show((current + 1) % views.length);
+      }, 2500);
+    }
+  }
+</script>
+
+<style>
+  .proof-art {
+    display: flex;
+    padding-top: 20px;
+    font-family: var(--font-sans);
+    font-size: var(--text-12);
+    line-height: 16px;
+    color: var(--color-text);
+  }
+  .art {
+    width: 520px;
+    max-width: 100%;
+    height: 300px;
+    padding: 24px;
+    overflow: clip;
+    background: var(--color-page);
+    border-radius: 6px;
+  }
+  .variant {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 10px;
+  }
+  .variant[hidden] {
+    display: none;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+  .range .card,
+  .care .card {
+    flex: 1;
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .title {
+    font-size: var(--text-14);
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .sub {
+    color: var(--color-text-muted);
+  }
+  .num,
+  .yticks,
+  .xticks,
+  .marker,
+  table {
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .seg {
+    display: inline-flex;
+    align-self: start;
+    min-width: 0;
+    margin: 0;
+    gap: 2px;
+    padding: 2px;
+    background: var(--color-card-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+  }
+  .seg button {
+    padding: 2px 10px;
+    font: inherit;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .seg button:hover {
+    color: var(--color-text);
+  }
+  .seg button[aria-pressed="true"] {
+    color: var(--color-text);
+    background: var(--color-card);
+    border-color: var(--color-border-strong);
+  }
+  .seg button:focus-visible {
+    outline-offset: 1px;
+  }
+
+  .views {
+    --plot-height: 112px;
+    position: relative;
+    height: calc(var(--plot-height) + 20px);
+  }
+  .view {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.3s ease,
+      visibility 0s linear 0.3s;
+  }
+  .view.on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.3s ease;
+  }
+
+  .chart {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 64px;
+    grid-template-rows: var(--plot-height) 20px;
+    column-gap: 8px;
+  }
+  .yticks,
+  .plot,
+  .labels,
+  .xticks {
+    position: relative;
+  }
+  .yticks span {
+    position: absolute;
+    right: 0;
+    transform: translateY(50%);
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+  }
+  .plot i {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    transform: translateY(50%);
+  }
+  .plot .grid {
+    background: var(--color-grid);
+  }
+  .plot .base {
+    z-index: 1;
+    background: var(--color-baseline);
+  }
+  .plot svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .plot svg.inset {
+    left: 10px;
+    width: calc(100% - 20px);
+  }
+  .plot path {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .plot path.area {
+    stroke: var(--color-card);
+    stroke-width: 1;
+  }
+  .labels > span {
+    position: absolute;
+    left: 0;
+    transform: translateY(-50%);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .xticks {
+    grid-column: 2;
+    color: var(--color-text-subtle);
+  }
+  .xticks span {
+    position: absolute;
+    top: 4px;
+    transform: translateX(-50%);
+  }
+  .xticks.inset {
+    margin-inline: 10px;
+  }
+  .xticks.bands {
+    display: flex;
+    padding-top: 4px;
+  }
+  .xticks.bands span {
+    position: static;
+    flex: 1;
+    text-align: center;
+    transform: none;
+  }
+  .columns {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+  }
+  .column {
+    display: flex;
+    flex: 1;
+    flex-direction: column-reverse;
+    gap: 1px;
+    margin-inline: 4px;
+  }
+
+  .map-view {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(11, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .map-view .tiles {
+    flex: 0 1 174px;
+    min-width: 0;
+  }
+  .tiles b {
+    aspect-ratio: 1;
+    border-radius: 1px;
+  }
+  .rows {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    max-width: 180px;
+    font-size: var(--text-13);
+    line-height: 18px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 26px;
+    border-top: 1px solid var(--color-grid);
+  }
+  .row:first-child {
+    border-top: 0;
+  }
+  .row b,
+  .cell b {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 1px;
+  }
+  .row .num {
+    margin-left: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-13);
+    line-height: 18px;
+  }
+  th {
+    height: 26px;
+    font-size: var(--text-12);
+    font-weight: 400;
+    color: var(--color-text-subtle);
+    text-align: right;
+  }
+  td {
+    height: 26px;
+    padding: 0;
+    text-align: right;
+    white-space: nowrap;
+    border-top: 1px solid var(--color-grid);
+  }
+  th:first-child,
+  td:first-child {
+    text-align: left;
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .good {
+    color: var(--color-good);
+  }
+  .bad {
+    color: var(--color-bad);
+  }
+  td.good,
+  td.bad {
+    font-weight: 500;
+  }
+
+  .palette {
+    flex-direction: row;
+    gap: 12px;
+  }
+  .swatch-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    color: var(--p-text);
+    background: var(--p-card);
+    border: 1px solid var(--p-border);
+    border-radius: var(--radius-card);
+  }
+  .swatch-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    line-height: 20px;
+  }
+  .swatch-head span:first-child {
+    font-size: var(--text-14);
+    font-weight: 500;
+  }
+  .swatch-head span:last-child {
+    color: var(--p-subtle);
+  }
+  .swatch-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .channels {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .channel-plot {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    height: 84px;
+    border-bottom: 1px solid var(--p-baseline);
+  }
+  .channel {
+    display: flex;
+    flex: 1;
+    flex-direction: column-reverse;
+    gap: 1px;
+  }
+  .channel-ticks {
+    display: flex;
+    justify-content: space-between;
+    color: var(--p-subtle);
+  }
+  .ramp {
+    display: flex;
+    gap: 12px;
+  }
+  .ramp .tiles {
+    flex: none;
+    width: 112px;
+    gap: 1px;
+  }
+  .key {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--p-subtle);
+  }
+  .steps {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    width: 12px;
+  }
+  .steps b {
+    flex: 1;
+    border-radius: 1px;
+  }
+
+  .care .card {
+    padding: 12px 16px;
+  }
+  .care-chart {
+    --plot-height: 100px;
+    --anno-bottom: 17%;
+    --anno-height: 16px;
+    grid-template-columns: 40px minmax(0, 1fr) 124px;
+    grid-template-rows: var(--plot-height) 18px;
+  }
+  .care-chart .labels > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .care-chart em {
+    font-style: normal;
+  }
+  .care-chart .labels .num {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+  .leader {
+    position: absolute;
+    left: var(--event-x);
+    bottom: calc(var(--anno-bottom) + var(--anno-height));
+    width: 1px;
+    height: calc(var(--event-y) - var(--anno-bottom) - var(--anno-height));
+    background: var(--color-text-subtle);
+  }
+  .leader-marker {
+    left: calc(var(--event-x) - 22px);
+    bottom: calc((var(--event-y) + var(--anno-bottom) + var(--anno-height)) / 2 - 9px);
+  }
+  .zero-marker {
+    left: 0;
+    bottom: -9px;
+  }
+  .anno {
+    position: absolute;
+    left: calc(var(--event-x) - 2px);
+    bottom: var(--anno-bottom);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: var(--anno-height);
+    padding-right: 2px;
+    color: var(--color-text-muted);
+    background: var(--color-card);
+    white-space: nowrap;
+  }
+  .anno .bad,
+  .anno .good {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-num);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .marker {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    font-size: var(--text-12);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-accent-contrast);
+    background: var(--color-accent);
+    border: 2px solid var(--color-card);
+    border-radius: 50%;
+  }
+  .marker.inline {
+    position: static;
+    flex-shrink: 0;
+  }
+  .notes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 0;
+    color: var(--color-text-muted);
+    list-style: none;
+  }
+  .notes li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .notes .marker {
+    width: 16px;
+    height: 16px;
+    border: 0;
+  }
+
+  .column b:last-child,
+  .channel b:last-child {
+    border-radius: var(--radius-bar) var(--radius-bar) 0 0;
+  }
+
+  @media (max-width: 767px) {
+    .proof-art {
+      display: block;
+      padding-top: 12px;
+    }
+    .art {
+      width: 100%;
+      max-width: 358px;
+      height: auto;
+      padding: 0;
+      overflow: visible;
+      background: none;
+      border-radius: 0;
+    }
+    .views {
+      --plot-height: 140px;
+    }
+    .palette {
+      flex-direction: column;
+    }
+    .swatch-body {
+      flex-direction: row;
+    }
+    .channels {
+      flex: 1;
+      min-width: 0;
+    }
+    .ramp .tiles {
+      align-self: start;
+    }
+    .care .card {
+      padding: 16px;
+    }
+    .care-chart {
+      --plot-height: 150px;
+      --anno-bottom: 14%;
+      --anno-height: 32px;
+    }
+    .anno {
+      flex-direction: column;
+      align-items: start;
+      gap: 0;
+    }
+    .xticks .thin {
+      display: none;
+    }
+    .notes {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .view,
+    .view.on {
+      transition: none;
+    }
+  }
+</style>

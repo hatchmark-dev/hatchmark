@@ -1,0 +1,736 @@
+---
+import {
+  COUNTRY_CIRCLES,
+  US_STATES,
+  WEEKLY_ENTERPRISE,
+  WEEKLY_GROWTH,
+  WEEKLY_STARTER,
+  WORLD,
+} from "./gallery-data.ts";
+
+const MARK = "M8 6h4v20h-4ZM20 6h4v20h-4ZM8 18.3L24 9L24 13.7L8 23Z";
+
+type Kind = "trend" | "world" | "ranking" | "states" | "kpi" | "table";
+
+interface Card {
+  kind: Kind;
+  title: string;
+  subtitle: string;
+  caption: string;
+  mobile: boolean;
+}
+
+const cards: Card[] = [
+  {
+    kind: "trend",
+    title: "Revenue by plan",
+    subtitle: "Weekly, last 52 weeks",
+    caption: "A long-run trend, labelled at the line ends",
+    mobile: true,
+  },
+  {
+    kind: "world",
+    title: "Revenue by country",
+    subtitle: "October 2026, circle area is revenue",
+    caption: "Where it happens, country by country",
+    mobile: false,
+  },
+  {
+    kind: "ranking",
+    title: "Revenue by industry",
+    subtitle: "October 2026, top 6 plus Other",
+    caption: "A ranking with a long tail, top N plus Other",
+    mobile: true,
+  },
+  {
+    kind: "states",
+    title: "Merchant density by state",
+    subtitle: "Active merchants per 100,000 residents",
+    caption: "State by state, on one sequential scale",
+    mobile: true,
+  },
+  {
+    kind: "kpi",
+    title: "Active merchants",
+    subtitle: "October 2026 and the six months before",
+    caption: "The headline figure and its last six months",
+    mobile: false,
+  },
+  {
+    kind: "table",
+    title: "Revenue by region",
+    subtitle: "October 2026, with regional subtotals",
+    caption: "The numbers behind the story, with subtotals",
+    mobile: true,
+  },
+];
+
+const WEEK_MAX = 800;
+const weeks = WEEKLY_GROWTH.length - 1;
+const linePath = (values: number[]) =>
+  values.map((v, i) => `${i === 0 ? "M" : "L"}${i},${WEEK_MAX - v}`).join("");
+const plans = [
+  { name: "Growth", color: "c1", values: WEEKLY_GROWTH },
+  { name: "Enterprise", color: "c2", values: WEEKLY_ENTERPRISE },
+  { name: "Starter", color: "c3", values: WEEKLY_STARTER },
+].map((plan) => {
+  const last = plan.values[weeks] ?? 0;
+  return { ...plan, d: linePath(plan.values), last, at: 1 - last / WEEK_MAX };
+});
+const weekTicks = [
+  { label: "Jan", week: 9 },
+  { label: "Apr", week: 22 },
+  { label: "Jul", week: 35 },
+  { label: "Oct", week: 48 },
+];
+const valueTicks = [800, 400, 0];
+
+const EUROPE = ["United Kingdom", "Germany", "France", "Netherlands", "Spain"];
+const europeBottom = Math.max(
+  ...COUNTRY_CIRCLES.filter((c) => EUROPE.includes(c.name)).map((c) => c.y + c.r),
+);
+const countryLabels = [
+  { name: "United States", value: "$3.56M", side: "below" },
+  { name: "Canada", value: "$430K", side: "right" },
+  { name: "United Kingdom", value: "$491K", side: "below" },
+].map((label) => {
+  const c = COUNTRY_CIRCLES.find((circle) => circle.name === label.name) ?? { x: 0, y: 0, r: 0 };
+  const x = label.side === "right" ? c.x + c.r : c.x;
+  const bottom = EUROPE.includes(label.name) ? europeBottom : c.y + c.r;
+  const y = label.side === "right" ? c.y : bottom;
+  return { ...label, x: x / WORLD.width, y: y / WORLD.height };
+});
+
+const industries = [
+  { name: "Apparel & accessories", value: 1310, label: "$1.31M" },
+  { name: "Home & garden", value: 995, label: "$995K" },
+  { name: "Health & beauty", value: 848, label: "$848K" },
+  { name: "Electronics", value: 743, label: "$743K" },
+  { name: "Food & beverage", value: 596, label: "$596K" },
+  { name: "Sports & outdoors", value: 510, label: "$510K" },
+  { name: "Other", value: 1137, label: "$1.14M" },
+];
+const industryMax = Math.max(...industries.map((i) => i.value));
+
+const densitySteps = [
+  { step: 6, label: "4.0 and up" },
+  { step: 5, label: "3.4–4.0" },
+  { step: 4, label: "2.8–3.4" },
+  { step: 3, label: "2.2–2.8" },
+  { step: 2, label: "Under 2.2" },
+];
+
+const MERCHANT_MIN = 18000;
+const MERCHANT_SPAN = 1000;
+const months = [
+  { label: "May", value: 18210 },
+  { label: "Jun", value: 18455 },
+  { label: "Jul", value: 18702 },
+  { label: "Aug", value: 18866 },
+  { label: "Sep", value: 18940 },
+  { label: "Oct", value: 18493 },
+].map((m, i, all) => ({
+  ...m,
+  x: (i + 0.5) / all.length,
+  y: 1 - (m.value - MERCHANT_MIN) / MERCHANT_SPAN,
+}));
+const monthPath = months
+  .map((m, i) => `${i === 0 ? "M" : "L"}${m.x * 6},${m.y * MERCHANT_SPAN}`)
+  .join("");
+
+const regions = [
+  { name: "North America", revenue: "$4.13M", change: "+12.2%", up: true, share: "67.2%", group: true },
+  { name: "United States", revenue: "$3.56M", change: "+13.6%", up: true, share: "58.0%" },
+  { name: "Canada", revenue: "$430K", change: "+6.6%", up: true, share: "7.0%" },
+  { name: "Mexico", revenue: "$135K", change: "−4.4%", up: false, share: "2.2%" },
+  { name: "Europe", revenue: "$1.22M", change: "+5.4%", up: true, share: "19.8%", group: true, wide: true },
+];
+const total = { revenue: "$6.14M", change: "+10.0%", share: "100.0%" };
+---
+
+<ul class="gallery">
+  {
+    cards.map((card) => (
+      <li class:list={["item", `item-${card.kind}`, { "desktop-only": !card.mobile }]}>
+        <div class="thumb" role="img" aria-label={card.title}>
+          <div class="head">
+            <p class="title">{card.title}</p>
+            <p class="subtitle">{card.subtitle}</p>
+            <span class="mark">
+              <svg viewBox="8 6 16 20" width="9" height="11" aria-hidden="true">
+                <path d={MARK} />
+              </svg>
+              Hatchmark
+            </span>
+          </div>
+          <div class="chart">
+            {card.kind === "trend" && (
+              <div class="xy">
+                {valueTicks.map((v) => (
+                  <span class="tick-y" style={`--at:${1 - v / WEEK_MAX}`}>
+                    {v === 0 ? "$0" : `$${v}K`}
+                  </span>
+                ))}
+                <div class="plot">
+                  <svg viewBox={`0 0 ${weeks} ${WEEK_MAX}`} preserveAspectRatio="none" aria-hidden="true">
+                    {valueTicks.map((v) => (
+                      <line
+                        x1="0"
+                        x2={weeks}
+                        y1={WEEK_MAX - v}
+                        y2={WEEK_MAX - v}
+                        class={v === 0 ? "baseline" : "grid"}
+                        vector-effect="non-scaling-stroke"
+                      />
+                    ))}
+                    {plans.map((plan) => (
+                      <path
+                        d={plan.d}
+                        class="line"
+                        style={`stroke:var(--color-${plan.color})`}
+                        vector-effect="non-scaling-stroke"
+                      />
+                    ))}
+                  </svg>
+                </div>
+                {plans.map((plan) => (
+                  <span class="end-label" style={`--at:${plan.at}`}>
+                    <span style={`color:var(--color-${plan.color})`}>●</span> <b>{plan.name}</b>{" "}
+                    <span class="muted">${plan.last}K</span>
+                  </span>
+                ))}
+                {weekTicks.map((t) => (
+                  <span class="tick-x" style={`--at:${t.week / weeks}`}>
+                    {t.label}
+                  </span>
+                ))}
+              </div>
+            )}
+            {card.kind === "world" && (
+              <div class="fit" style={`--w:${WORLD.width};--h:${WORLD.height}`}>
+                <svg viewBox={`0 0 ${WORLD.width} ${WORLD.height}`} aria-hidden="true">
+                  <path d={WORLD.land} class="land" />
+                  {COUNTRY_CIRCLES.map((c) => (
+                    <circle cx={c.x} cy={c.y} r={c.r} class="bubble" vector-effect="non-scaling-stroke" />
+                  ))}
+                </svg>
+                {countryLabels.map((label) => (
+                  <span
+                    class:list={["map-label", `map-label-${label.side}`]}
+                    style={`left:${label.x * 100}%;top:${label.y * 100}%`}
+                  >
+                    <b>{label.name}</b>
+                    <span class="muted">{label.value}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            {card.kind === "ranking" && (
+              <div class="bars">
+                {industries.map((row, i) => (
+                  <div class:list={["bar-row", { lead: i === 0, other: row.name === "Other" }]}>
+                    <span class="bar-name">{row.name}</span>
+                    <span class="bar-track">
+                      <span class="bar" style={`width:${(row.value / industryMax) * 100}%`} />
+                    </span>
+                    <span class="bar-value">{row.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {card.kind === "states" && (
+              <div class="states">
+                <div class="map-area">
+                  <div class="fit" style="--w:975;--h:610">
+                    <svg viewBox="0 0 975 610" aria-hidden="true">
+                      {US_STATES.map((s) => (
+                        <path
+                          d={s.d}
+                          class="state"
+                          style={`fill:var(--color-seq-${s.step})`}
+                          vector-effect="non-scaling-stroke"
+                        />
+                      ))}
+                    </svg>
+                  </div>
+                </div>
+                <ul class="legend">
+                  {densitySteps.map((s) => (
+                    <li>
+                      <span class="swatch" style={`background:var(--color-seq-${s.step})`} />
+                      {s.label}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {card.kind === "kpi" && (
+              <div class="kpi">
+                <p class="kpi-line">
+                  <span class="kpi-value">18,493</span>
+                  <span class="bad">▼&thinsp;−2.4%</span>
+                  <span class="subtle">vs Sep</span>
+                </p>
+                <div class="xy xy-kpi">
+                  {[19000, 18000].map((v) => (
+                    <span class="tick-y" style={`--at:${1 - (v - MERCHANT_MIN) / MERCHANT_SPAN}`}>
+                      {v.toLocaleString("en-US")}
+                    </span>
+                  ))}
+                  <div class="plot">
+                    <svg viewBox={`0 0 6 ${MERCHANT_SPAN}`} preserveAspectRatio="none" aria-hidden="true">
+                      <line x1="0" x2="6" y1="0" y2="0" class="grid" vector-effect="non-scaling-stroke" />
+                      <line
+                        x1="0"
+                        x2="6"
+                        y1={MERCHANT_SPAN}
+                        y2={MERCHANT_SPAN}
+                        class="baseline"
+                        vector-effect="non-scaling-stroke"
+                      />
+                      <path
+                        d={monthPath}
+                        class="line"
+                        style="stroke:var(--color-c1)"
+                        vector-effect="non-scaling-stroke"
+                      />
+                    </svg>
+                    {months.map((m, i) => (
+                      <span
+                        class:list={["dot", { last: i === months.length - 1 }]}
+                        style={`left:${m.x * 100}%;top:${m.y * 100}%`}
+                      />
+                    ))}
+                  </div>
+                  {months.map((m) => (
+                    <span class="tick-x" style={`--at:${m.x}`}>
+                      {m.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {card.kind === "table" && (
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Region / country</th>
+                    <th>Revenue</th>
+                    <th>vs Sep</th>
+                    <th class="share">Share</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {regions.map((row) => (
+                    <tr class:list={{ group: row.group, wide: row.wide }}>
+                      <td>{row.name}</td>
+                      <td>{row.revenue}</td>
+                      <td class={row.up ? "good" : "bad"}>
+                        {row.up ? "▲" : "▼"}&thinsp;{row.change}
+                      </td>
+                      <td class="share">{row.share}</td>
+                    </tr>
+                  ))}
+                  <tr class="total">
+                    <td>Total</td>
+                    <td>{total.revenue}</td>
+                    <td class="good">▲&thinsp;{total.change}</td>
+                    <td class="share">{total.share}</td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+        <p class="caption">{card.caption}</p>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 32px 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .item {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .caption {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-14);
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .thumb {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 260px;
+    padding: 16px 18px;
+    overflow: hidden;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-12);
+    line-height: 16px;
+  }
+  .thumb p {
+    margin: 0;
+  }
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    align-items: start;
+  }
+  .subtitle {
+    grid-column: 1 / -1;
+  }
+  .mark {
+    grid-area: 1 / 2;
+  }
+  .title {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .subtitle,
+  .muted {
+    color: var(--color-text-muted);
+  }
+  .subtle {
+    color: var(--color-text-subtle);
+  }
+  .good {
+    color: var(--color-good);
+  }
+  .bad {
+    color: var(--color-bad);
+  }
+  b {
+    font-weight: 500;
+  }
+  .mark {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    color: var(--color-text-muted);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .mark path {
+    fill: var(--color-text);
+  }
+  .chart {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    container-type: size;
+  }
+  svg {
+    display: block;
+  }
+
+  .xy {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) 16px;
+    gap: 4px 8px;
+    height: 100%;
+    padding-top: 8px;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+  }
+  .tick-y {
+    position: relative;
+    top: calc(var(--at) * 100%);
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: end;
+    translate: 0 -50%;
+  }
+  .plot {
+    position: relative;
+    grid-area: 1 / 2;
+  }
+  .plot svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .grid {
+    stroke: var(--color-grid);
+  }
+  .baseline {
+    stroke: var(--color-baseline);
+  }
+  .line {
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .end-label {
+    position: relative;
+    top: calc(var(--at) * 100%);
+    grid-area: 1 / 3;
+    align-self: start;
+    color: var(--color-text);
+    translate: 0 -50%;
+  }
+  .tick-x {
+    position: relative;
+    left: calc(var(--at) * 100%);
+    grid-area: 2 / 2;
+    justify-self: start;
+    translate: -50% 0;
+  }
+
+  .fit {
+    position: relative;
+    width: min(100cqw, 100cqh * var(--w) / var(--h));
+    aspect-ratio: var(--w) / var(--h);
+    margin: auto;
+  }
+  .fit svg {
+    width: 100%;
+    height: 100%;
+  }
+  .land {
+    fill: var(--color-land);
+  }
+  .bubble {
+    fill: var(--color-c1);
+    fill-opacity: 0.14;
+    stroke: var(--color-c1);
+    stroke-width: 1.25;
+  }
+  .map-label {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    padding: 0 3px;
+    background: var(--color-card);
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  .map-label-below {
+    align-items: center;
+    translate: -50% 4px;
+  }
+  .map-label-right {
+    translate: 4px -50%;
+  }
+
+  .bars {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    align-content: space-between;
+    height: 100%;
+    font-size: var(--text-13);
+    line-height: 18px;
+  }
+  .bar-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .bar-name {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .bar-track {
+    display: flex;
+  }
+  .bar {
+    height: 8px;
+    background: var(--color-context);
+    border-radius: var(--radius-bar);
+  }
+  .bar-value {
+    color: var(--color-text-muted);
+    font-weight: 500;
+    text-align: right;
+  }
+  .lead .bar-name,
+  .lead .bar-value {
+    color: var(--color-text);
+    font-weight: 500;
+  }
+  .lead .bar {
+    background: var(--color-fill-c1);
+  }
+  .other .bar-name {
+    color: var(--color-text-subtle);
+  }
+
+  .states {
+    display: flex;
+    gap: 12px;
+    height: 100%;
+  }
+  .map-area {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    container-type: size;
+  }
+  .state {
+    stroke: var(--color-card);
+    stroke-width: 0.75;
+    stroke-linejoin: round;
+  }
+  .legend {
+    display: flex;
+    flex-direction: column;
+    justify-content: end;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    color: var(--color-text-muted);
+    list-style: none;
+    white-space: nowrap;
+  }
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+
+  .kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: 100%;
+  }
+  .kpi-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .kpi-value {
+    font-size: var(--text-28);
+    line-height: 32px;
+    letter-spacing: -0.02em;
+  }
+  .xy-kpi {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .dot {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    background: var(--color-c1);
+    border: 1.5px solid var(--color-card);
+    border-radius: 50%;
+    box-sizing: content-box;
+    translate: -50% -50%;
+  }
+  .dot.last {
+    background: var(--color-text);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-13);
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .table th {
+    padding: 0 0 4px;
+    color: var(--color-text-muted);
+    font-size: var(--text-12);
+    font-weight: 500;
+    line-height: 16px;
+    text-align: right;
+    border-bottom: 1px solid var(--color-border-strong);
+  }
+  .table td {
+    padding: 2px 0;
+    text-align: right;
+  }
+  .table th + th,
+  .table td + td {
+    padding-left: 12px;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    text-align: left;
+  }
+  .table td:first-child {
+    padding-left: 12px;
+  }
+  .table .group td {
+    font-weight: 500;
+    border-top: 1px solid var(--color-border);
+  }
+  .table .total td {
+    font-weight: 600;
+    border-top: 1px solid var(--color-border-strong);
+  }
+  .table .group td:first-child,
+  .table .total td:first-child {
+    padding-left: 0;
+  }
+
+  @container (max-height: 130px) {
+    .bars,
+    .table {
+      line-height: 16px;
+    }
+    .table td {
+      padding: 1px 0;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .gallery {
+      grid-template-columns: minmax(0, 358px);
+      gap: 28px;
+    }
+    .desktop-only,
+    .table .share,
+    .table .wide {
+      display: none;
+    }
+    .item-states {
+      order: 1;
+    }
+    .item-ranking {
+      order: 2;
+    }
+    .item-table {
+      order: 3;
+    }
+    .thumb {
+      height: 220px;
+      padding: 14px 16px;
+    }
+  }
+</style>

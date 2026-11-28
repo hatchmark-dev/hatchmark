@@ -4,6 +4,9 @@ import lockupLight from "../../../assets/brand/hatchmark-lockup-stacked-light.sv
 import wordmarkDark from "../../../assets/brand/hatchmark-wordmark-dark.svg?url";
 import wordmarkLight from "../../../assets/brand/hatchmark-wordmark-light.svg?url";
 import Art from "../components/Art.astro";
+import DesignProof from "../components/DesignProof.astro";
+import Gallery from "../components/Gallery.astro";
+import TruthProof from "../components/TruthProof.astro";
 import Landing from "../layouts/Landing.astro";
 import { LINKS, url } from "../links.ts";
 
@@ -112,12 +115,12 @@ const nav = [
         <article class="proof-cell">
           <h3>Opinionated design.</h3>
           <p>No slop. Every chart comes carefully designed and ready to use.</p>
-          <Art name="proof-design" />
+          <DesignProof />
         </article>
         <article class="proof-cell">
           <h3>Single source of truth.</h3>
           <p>Your team and your agents read the same number.</p>
-          <Art name="proof-truth" />
+          <TruthProof />
         </article>
         <article class="proof-cell">
           <h3>Everything is code.</h3>
@@ -140,10 +143,10 @@ const nav = [
         </div>
         <a class="more" href={LINKS.docs}>See all examples →</a>
       </div>
-      <Art name="gallery" />
+      <Gallery />
       <p class="note">
-        Thumbnails are placeholders cut from the Default theme sample page (fictional data). The
-        public-data pages replace them before launch.
+        Thumbnails are placeholders with illustrative data. The public-data pages replace them
+        before launch.
       </p>
     </section>
 
@@ -208,6 +211,8 @@ const nav = [
 </Landing>
 
 <script>
+  import "../hero/runtime.ts";
+
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
     button.addEventListener("click", () => {
       const text = document.getElementById(button.dataset.copy ?? "")?.textContent ?? "";
@@ -399,6 +404,7 @@ const nav = [
   .hero-visual {
     flex: 1 1 0;
     min-width: 0;
+    container-type: inline-size;
   }
 
   .section {
@@ -666,11 +672,11 @@ const nav = [
       display: block;
     }
     .hero {
-      gap: 40px;
-      padding-top: 40px;
+      gap: 48px;
+      padding-top: 48px;
     }
     .hero-copy {
-      gap: 20px;
+      gap: 24px;
       padding-right: 16px;
     }
     h1 {
@@ -685,14 +691,14 @@ const nav = [
       line-height: 24px;
     }
     .hero .prompt {
-      padding-top: 4px;
+      padding-top: 8px;
     }
     .hero-visual {
       flex: none;
     }
     .section {
-      gap: 24px;
-      padding-top: 72px;
+      gap: 32px;
+      padding-top: 96px;
     }
     .display {
       display: block;
@@ -703,7 +709,7 @@ const nav = [
       content: " ";
     }
     .proof {
-      gap: 24px;
+      gap: 32px;
     }
     .proof-grid {
       background: none;
@@ -711,7 +717,7 @@ const nav = [
       border-radius: 0;
     }
     .proof-cell {
-      padding: 28px 0;
+      padding: 48px 0;
       border-top: 1px solid var(--color-border);
     }
     .proof-cell:first-child {
@@ -727,6 +733,7 @@ const nav = [
     .gallery-head {
       flex-direction: column;
       align-items: start;
+      gap: 16px;
     }
     .sources {
       align-items: stretch;
@@ -770,8 +777,8 @@ const nav = [
     }
     .final {
       align-items: start;
-      gap: 24px;
-      padding-block: 80px;
+      gap: 32px;
+      padding-block: 96px;
     }
     .final h2 {
       font-size: 40px;
@@ -780,8 +787,8 @@ const nav = [
     }
     .footer {
       flex-direction: column;
-      gap: 32px;
-      padding-block: 40px;
+      gap: 48px;
+      padding-block: 48px;
     }
     .lockup {
       width: 62px;
