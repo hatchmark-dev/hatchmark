@@ -12,19 +12,15 @@ select distinct region from orders.orders order by region
   <DropdownOption value="%" valueLabel="All regions"/>
 </Dropdown>
 
-```sql period_orders
-select * from orders.orders
-where ordered_at >= '2025-11-01' and ordered_at < '2026-11-01'
-  and region like '${inputs.region.value}'
-```
-
 ```sql kpis
 select
   sum(case when status = 'paid' then amount end) as revenue,
   count(case when status = 'paid' then 1 end) as orders,
   sum(case when status = 'paid' then amount end) / count(case when status = 'paid' then 1 end) as aov,
   count(case when status = 'refunded' then 1 end) / count(*) as refund_rate
-from ${period_orders}
+from orders.orders
+where ordered_at >= '2025-11-01' and ordered_at < '2026-11-01'
+  and region like '${inputs.region.value}'
 ```
 
 <BigValue data={kpis} value=revenue title="Revenue" fmt=usd1m/>
@@ -34,8 +30,10 @@ from ${period_orders}
 
 ```sql revenue_by_region
 select date_trunc('month', ordered_at::timestamp) as month, region, sum(amount) as revenue
-from ${period_orders}
-where status = 'paid'
+from orders.orders
+where ordered_at >= '2025-11-01' and ordered_at < '2026-11-01'
+  and region like '${inputs.region.value}'
+  and status = 'paid'
 group by all
 order by month, region
 ```
@@ -44,8 +42,10 @@ order by month, region
 
 ```sql revenue_by_channel
 select channel, sum(amount) as revenue
-from ${period_orders}
-where status = 'paid'
+from orders.orders
+where ordered_at >= '2025-11-01' and ordered_at < '2026-11-01'
+  and region like '${inputs.region.value}'
+  and status = 'paid'
 group by all
 order by revenue desc
 ```
@@ -59,8 +59,10 @@ select
   count(*) as orders,
   sum(amount) / count(*) as aov,
   count(distinct customer_id) as customers
-from ${period_orders}
-where status = 'paid'
+from orders.orders
+where ordered_at >= '2025-11-01' and ordered_at < '2026-11-01'
+  and region like '${inputs.region.value}'
+  and status = 'paid'
 group by all
 order by revenue desc
 limit 15
