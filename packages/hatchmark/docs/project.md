@@ -81,7 +81,7 @@ What it doesn't change:
 
 ## Sources
 
-A source is one file read as a table. Its name (the key under `sources`) is lowercase snake_case,
+A source is one file, or one database table or query (see [Database sources](#database-sources)), read as a table. Its name (the key under `sources`) is lowercase snake_case,
 such as `orders` or `web_sessions`.
 
 **`path` is relative to `hatchmark.yaml`**, not to `dataDir`: a file at `data/orders.csv` is
@@ -156,6 +156,143 @@ sources:
 
 `rows` needs `min`, `max` or both. A count outside them is `HM4030`. Tests never change what a query
 reads, so editing them keeps the build cache.
+
+## Database sources
+
+A `postgres` or `mysql` source reads a table, a view or a query from PostgreSQL, or from MySQL or
+MariaDB. Metrics use it exactly like a file source.
+
+```yaml
+sources:
+  orders:
+    type: postgres
+    env: SHOP_DATABASE_URL
+    table: public.orders
+  refunds:
+    type: mysql
+    env: BILLING_DATABASE_URL
+    query: SELECT id, order_id, amount, refunded_at FROM refunds WHERE refunded_at >= '2024-01-01'
+    max_age:
+      hours: 1
+```
+
+| Option    | Meaning                                                                                                                                                                                                                                                                                               |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env`     | Required. The name of the environment variable that holds the connection string. The connection string never goes in `hatchmark.yaml`; `env` takes only a variable name.                                                                                                                              |
+| `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                            |
+| `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine, a second statement fails with `HM2015`. |
+| `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                      |
+
+`timezone`, `freshness` and `snapshot` work as for file sources.
+
+### Credentials
+
+The variable holds the connection string in the form DuckDB's extensions take:
+
+- PostgreSQL: a URL or a libpq string, such as `postgresql://reader:secret@db.example.com:5432/shop?sslmode=require`.
+- MySQL: `host=db.example.com port=3306 user=reader password=secret database=shop`.
+
+Percent-encode `@`, `/`, `?` and `#` in a URL password (`%40`, `%2F`, `%3F`, `%23`); a URL
+password with a raw `@` or `/` fails with `HM2041` before Hatchmark connects, because PostgreSQL
+would read part of the password as the host.
+
+The variable alone says where to connect and as whom. Hatchmark ignores every `PG*` and `MYSQL_*`
+environment variable, `PGUSER`, `PGPASSWORD`, `PGPASSFILE`, `PGSERVICE` and `MYSQL_PWD` among
+them, as well as `~/.pgpass` and PostgreSQL service files; a connection string that names a
+`service` fails with `HM2041`. A connection string without a password connects only to a
+database that asks for none, such as a MySQL user created with an empty password.
+
+Set it in the shell, or as a secret in CI. Hatchmark never writes it to disk: diagnostics, `--json`
+output and logs replace the connection string and every password in it (`password=`, `passwd=`,
+`pwd=` and URL passwords) with `***`. The local copy is keyed by the connection's effective parameters (for a
+parameter given twice, the last one, as the drivers read it), never by the password, and stores a SHA-256 of a source's query rather than its text.
+
+Hatchmark attaches the database read-only. PostgreSQL runs every read in a read-only transaction,
+so a query that writes fails. DuckDB's MySQL extension refuses statements that return no rows, such
+as `DELETE`, but MySQL itself does not enforce read-only reads. Give Hatchmark a user that may only
+read the tables it needs.
+
+### How queries run
+
+`build`, `dev`, `explain` and `check --sql` load DuckDB's `postgres` or `mysql` extension
+(downloaded once from extensions.duckdb.org; `HM2044` when that fails), attach the database
+read-only, and copy the table or query into `.hatchmark/cache/v1/s/<source>.<key>.parquet`. Every
+query of the command then reads that copy as it reads a Parquet file: the same SQL, the same
+[numbers rules](numbers.md), and one set of rows in one order, so a build never mixes rows fetched
+at different moments and float sums come out the same on every run over the same copy. The
+database reads each source once per command; filtering, grouping and totals happen in DuckDB.
+
+The query cache keys entries by the query plan and the copy's SHA-256, as for files, so queries
+reuse their results exactly when the copy is reused (`max_age`). `hatchmark explain` shows when
+each copy was fetched. A copy holds the source's rows on the build machine: `.hatchmark/` is in the
+`.gitignore` that `hatchmark init` writes. Deleting `.hatchmark/` is always safe; the next command
+fetches again.
+
+### Types
+
+| Database type                                                             | Read as                        | Numbers rule                                                                                                                                                                                          |
+| ------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `smallint`, `integer`, `bigint`, MySQL unsigned integers                  | DuckDB integers                | Summed exactly (as `HUGEINT`), like integers in files.                                                                                                                                                |
+| `numeric(p,s)`, `decimal(p,s)` with p ≤ 38                                | `DECIMAL(p,s)`                 | Exact, summed in at most 38 digits: a total that needs more stops with `HM2015`. A scale above the precision, such as `numeric(3,5)`, reads as `DECIMAL(s,s)`; a negative scale fails with `HM2043`.  |
+| PostgreSQL `numeric` without a precision; `numeric`/`decimal` with p > 38 | `DOUBLE` (the driver's choice) | Float rules (`HM4004`); a metric that aggregates it gets warning `HM4080` with `table`. With `query` Hatchmark cannot see the declared type, so no warning: cast it, such as `amount::numeric(18,2)`. |
+| `real`, `double precision`, `float`, `double`                             | `DOUBLE`                       | Float rules.                                                                                                                                                                                          |
+| PostgreSQL `timestamptz`, MySQL `TIMESTAMP`                               | `TIMESTAMP WITH TIME ZONE`     | An instant; MySQL is read with session time zone UTC, so the server's zone never shifts it. MySQL through `query`: see below.                                                                         |
+| PostgreSQL `timestamp`, MySQL `DATETIME`                                  | `TIMESTAMP`                    | Wall-clock time in the source's `timezone` (default UTC; note `HM4016`).                                                                                                                              |
+| `date`                                                                    | `DATE`                         | A calendar date.                                                                                                                                                                                      |
+| `text`, `varchar`, `char`, `uuid`, `json`, `jsonb`, `time`, enums         | `VARCHAR`                      | Text. MySQL text must not collide under its collation (`HM2046`, below).                                                                                                                              |
+| PostgreSQL `money`                                                        | `VARCHAR`, such as `$1,000.50` | Text: a metric that sums it fails with `HM2043`. Cast it in `query`, such as `cash::numeric(18,2)`.                                                                                                   |
+| `boolean`, MySQL `TINYINT(1)` and `BIT(1)`                                | `BOOLEAN`                      | A MySQL `TINYINT(1)` holding any value other than 0 reads as true; cast it in `query` to keep the number.                                                                                             |
+| `interval`, `bytea`/`BLOB`, arrays, composite types                       | kept as DuckDB reads them      | A metric that uses one fails `check` with `HM2043`.                                                                                                                                                   |
+
+Both databases deliver microseconds; nanosecond timestamps (`TIMESTAMP_NS`) only come from Parquet
+files. Integer sums that pass 64 bits stay exact in `HUGEINT`, as for files. A PostgreSQL `NaN` in
+a `numeric(p,s)` column reads as `NULL`, and in a plain `numeric` column as the float `NaN`.
+
+A MySQL query reads `DATETIME` and `TIMESTAMP` columns as the same type, so Hatchmark cannot tell a
+wall-clock time from an instant. Without `timezone` on the source both read the same and the query
+is fine. With `timezone`, a date-time column in the query fails with `HM2045`: read it with
+`table`, or convert it to UTC in the query, such as `CONVERT_TZ(created_at, 'America/New_York',
+'+00:00')` for a `DATETIME`, and remove `timezone`.
+
+### MySQL text and collations
+
+MySQL compares text with the column's collation; the default, `utf8mb4_0900_ai_ci`, ignores case and
+accents, so `West`, `west` and `Wést` form one group in MySQL's own SQL. Hatchmark groups, counts
+and filters the copied rows by their bytes. So that a dashboard never shows more groups, a higher
+distinct count or a different filtered total than MySQL would, `build` and `dev` ask MySQL, for
+each text column a query groups by or counts distinct values of and each text filter it applies,
+whether its collation and a byte comparison agree, and stop with `HM2046` when they do not: two
+stored values that differ only in case, accents or trailing spaces, or a filter value such as `west`
+that matches `West` only under the collation. Equality filters (`eq`, `neq`, `in`, `not_in`) are
+checked row by row. Filters that order text (`gt`, `gte`, `lt`, `lte`, `between`) and `in_table`
+or `not_in_table` on a MySQL text column always stop with `HM2046`, since MySQL orders and joins
+text by the collation and Hatchmark by bytes. Column names match regardless of case, as in MySQL.
+A text column no metric groups, counts or filters never stops a build. Write filter values exactly as the data stores them, normalize the column in
+`query`, such as `SELECT LOWER(region) AS region`, or
+make it case- and accent-sensitive, such as `SELECT region COLLATE utf8mb4_0900_as_cs AS region`. A
+binary collation such as `utf8mb4_bin` reaches DuckDB as `BLOB` (`HM2043`). Each comparison is
+checked once per copy, all of a query's in one MySQL read.
+
+### Checking without a connection
+
+`hatchmark check` reads a database source's column names and types, never its rows:
+
+1. When the variable is set, from the database itself. `HM2041` when it cannot connect, `HM2042` when
+   the table is missing, `HM2018` for a column the table does not have, `HM2043` for a type a
+   metric cannot use.
+2. When it is not set, from the newest local copy of the same table or query in `.hatchmark/cache`,
+   with note `HM2040` naming when that copy was fetched.
+3. With neither, the source's columns are not checked: warning `HM2040` (exit 0 unless `--strict`).
+   Everything else in the project is still checked, except the regions of map blocks over that
+   source, which need its rows.
+
+With `max_age`, a copy younger than `max_age` stands for the database: `check`, `build` and `dev`
+check the columns against the copy they then read, without connecting. `check --sql` and map
+region matching read rows, so they need the variable, or a copy younger than `max_age`.
+
+`build` and `dev` need the rows, so a missing variable is an error there. In CI, set the variable
+as a secret where `build` runs; a `check` job without database access still checks every file and
+reference and only warns about the database columns.
 
 ## Starting from `init --template minimal`
 

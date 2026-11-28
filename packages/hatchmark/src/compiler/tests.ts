@@ -3,6 +3,7 @@ import {
   CONFIG_FILE,
   checkMetricTestColumns,
   type Filter,
+  isDatabaseSource,
   type Metric,
   type MetricTest,
   metricDeps,
@@ -58,7 +59,13 @@ export function withTestData(project: Project, data: Readonly<Record<string, str
   for (const [name, file] of Object.entries(data)) {
     const source = sources[name];
     if (source === undefined || source.type === "lookup") continue;
-    sources[name] = { ...source, path: file };
+    if (isDatabaseSource(source)) {
+      const { type: _, env: _env, table: _table, query: _query, max_age: _age, ...rest } = source;
+      const type = file.endsWith(".parquet") ? "parquet" : file.endsWith(".json") ? "json" : "csv";
+      sources[name] = { ...rest, type, path: file };
+    } else {
+      sources[name] = { ...source, path: file };
+    }
     columns.delete(name);
   }
   return { ...project, columns, config: { ...project.config, spec: { ...spec, sources } } };

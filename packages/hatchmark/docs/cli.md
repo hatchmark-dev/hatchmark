@@ -10,7 +10,7 @@ example. [README.md](README.md) lists every docs page; the files a project holds
 | `init [dir]`                              | Creates a project: `hatchmark.yaml` with every setting written out, sample US orders data, four metrics, a dashboard, and a Hatchmark block in `AGENTS.md`. `--skills` also installs the agent skill.                                                                                                    |
 | `check [paths...]`                        | Checks YAML syntax, spec shape, and references between files and to data columns. Paths are relative to `--cwd`. `hatchmark.yaml` is always checked first, whatever the paths. `--sql` also prints every block's SQL. `--explain-defaults` prints each HM4040 default note instead of one line per file. |
 | `data describe <source>`                  | Prints a source's columns with their type, null and distinct counts, the min and max of time and number columns, the row count and the first rows. See [data](#data).                                                                                                                                    |
-| `data query "<sql>"`                      | Runs one read-only SELECT over the project's file sources and prints at most `--limit` rows (default 100). See [data](#data).                                                                                                                                                                            |
+| `data query "<sql>"`                      | Runs one read-only SELECT over the project's sources and prints at most `--limit` rows (default 100). See [data](#data).                                                                                                                                                                                 |
 | `build [--out <dir>] [--no-cache]`        | Checks the project, runs every dashboard's queries (reusing unchanged results from `.hatchmark/cache/`) and writes static HTML pages to `outDir`. See [build.md](build.md).                                                                                                                              |
 | `dev [--port <n>] [--host <h>] [--open]`  | Serves every dashboard locally at the URLs `build` writes and updates the page on every save: changed cards swap in place, structural changes reload, errors show over the page. See [dev](#dev).                                                                                                        |
 | `docs [topic[#section]]`                  | Prints the docs bundled with the installed version: the topic list, one page, or one section. `--search "<words>"` finds sections. See [docs](#docs).                                                                                                                                                    |
@@ -132,10 +132,12 @@ the types metrics see. The session time zone is UTC: timestamps with an offset p
 `number`, `boolean`, `text` or `other`), the number of nulls and of distinct non-null values, and
 the min and max of `time` and `number` columns. It also prints the row count and the first rows in
 file order (`--limit <n>`, default 5, `0` for none). A lookup source is not a file; describe the
-sources it joins.
+sources it joins. A `postgres` or `mysql` source is read from its copy, as `build` reads it: a
+copy younger than `max_age` is reused, otherwise the rows are fetched into `.hatchmark/tmp` and
+removed afterwards, and a missing or unreachable database gives `HM2040` or `HM2041`.
 
-`hatchmark data query "<sql>"` runs one SELECT statement. Each file source is a table named after the
-source, and `sources` lists them; a CTE of the same name hides the source. A missing or unreadable
+`hatchmark data query "<sql>"` runs one SELECT statement. Each file or database source is a table named
+after the source, and `sources` lists them; a CTE of the same name hides the source. A missing or unreadable
 source gives `HM2010` or `HM2015` only when the query reads it. The query cannot read files other than the sources or write anything: any other statement,
 more than one statement, or a file access gives `HM0008`, and nothing runs. A DuckDB error gives
 `HM0009` with DuckDB's message. At most `--limit` rows print (default 100, at most 10000), and

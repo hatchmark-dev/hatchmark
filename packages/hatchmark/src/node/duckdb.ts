@@ -38,10 +38,14 @@ import {
 } from "../compiler/index.js";
 import {
   type FileSource,
+  type Filter,
+  isDatabaseSource,
   normalizePath,
   type ProjectConfig,
   planningSources,
+  type TableSource,
 } from "../spec/index.js";
+import { createDatabaseStore, type DatabaseStore, type TextUse } from "./database.js";
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -95,12 +99,44 @@ import {
  * so they are part of its id and of the plan hash. The executor refuses a query whose input
  * differs from config's source of the same name: the plan was made for another hatchmark.yaml.
  */
+/** The columns a query groups by, counts distinct values of, or filters, with the filters. */
+export function textUse(query: PlannedQuery): TextUse {
+  const grouped: string[] = [];
+  const filters: Filter[] = [];
+  for (const d of query.dimensions) {
+    if (d.kind === "column") grouped.push(d.column);
+    if (d.kind === "time") filters.push(...(d.filters ?? []));
+  }
+  for (const c of query.measures.flatMap((m) => m.components)) {
+    if (c.aggregate === "count_distinct" && c.column !== undefined) grouped.push(c.column);
+    filters.push(...c.filters, ...(c.anyOf ?? []).flatMap((s) => s.filters));
+  }
+  for (const p of query.params) {
+    if (p.kind === "select" && p.default.length > 0) {
+      filters.push({ column: p.column, op: "in", values: p.default });
+    }
+    if (p.kind === "segment") filters.push(...p.segments.flatMap((s) => s.filters));
+  }
+  return { grouped, filters };
+}
+
 export async function createDuckDbExecutor(options: {
   root: string;
   config: ProjectConfig;
   /** DuckDB worker threads; DuckDB's default (the machine's cores) when absent. */
   threads?: number;
+  /**
+   * Where database sources' rows come from, shared with a build cache; a store of its own over
+   * process.env when absent.
+   */
+  databases?: DatabaseStore;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
+  const ownStore =
+    options.databases === undefined &&
+    Object.values(options.config.sources).some((s) => isDatabaseSource(s))
+      ? createDatabaseStore({ root: options.root, env: process.env })
+      : undefined;
+  const databases = options.databases ?? ownStore;
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
@@ -118,13 +154,30 @@ export async function createDuckDbExecutor(options: {
     if (source.type === "lookup") {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
-    const file = path.join(options.root, ...normalizePath(source.path).split("/"));
-    const loading = loadSource(connection, name, source, file);
+    const loading = isDatabaseSource(source)
+      ? (databases as DatabaseStore).copy(name, source).then((copy) =>
+          loadSource(
+            connection,
+            name,
+            {
+              type: "parquet",
+              path: copy.file,
+              ...(source.timezone ? { timezone: source.timezone } : {}),
+            },
+            path.join(options.root, ...copy.file.split("/")),
+          ),
+        )
+      : loadSource(
+          connection,
+          name,
+          source,
+          path.join(options.root, ...normalizePath(source.path).split("/")),
+        );
     sources.set(name, loading);
     return loading;
   };
 
-  const current = (name: string, input: FileSource): Promise<LoadedSource> => {
+  const current = (name: string, input: TableSource): Promise<LoadedSource> => {
     const configured = planningSources(options.config.sources)[name];
     if (configured === undefined || canonicalJson(configured) !== canonicalJson(input)) {
       return Promise.reject(
@@ -138,6 +191,10 @@ export async function createDuckDbExecutor(options: {
 
   const planned = async (query: PlannedQuery): Promise<LoadedSource> => {
     const source = await current(query.source, query.input);
+    const configured = options.config.sources[query.source];
+    if (isDatabaseSource(configured)) {
+      await (databases as DatabaseStore).verify(query.source, configured, textUse(query));
+    }
     if (query.tables === undefined) return source;
     const tables: Record<string, SqlSource> = {};
     for (const [name, input] of Object.entries(query.tables)) {
@@ -167,6 +224,7 @@ export async function createDuckDbExecutor(options: {
     async close() {
       connection.closeSync();
       instance.closeSync();
+      await ownStore?.close();
     },
   };
 }
