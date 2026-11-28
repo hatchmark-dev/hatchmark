@@ -117,6 +117,38 @@ describe("measureOnce network ledger in Chromium", () => {
     expect(result.initialBytes).toMatchObject({ failedRequests: 2, abortedRequests: 0 });
   });
 
+  it("does not let the page's abort of a finished fetch excuse a later fetch of the same URL that the automation cancels", async () => {
+    let hits = 0;
+    const result = await measure(
+      (req, res) => {
+        if (req.url === "/data") {
+          res.writeHead(200, {
+            "content-type": "application/octet-stream",
+            "cache-control": "no-store",
+          });
+          res.end(Buffer.alloc(CHUNK, 1));
+          return;
+        }
+        res.writeHead(200, { "content-type": "text/html" });
+        res.end(
+          html(`<script>(async () => {
+            const controller = new AbortController();
+            await (await fetch("/data", { signal: controller.signal })).arrayBuffer();
+            controller.abort();
+            fetch("/data").catch(() => {});
+          })()</script>`),
+        );
+      },
+      async (context) => {
+        await context.route("**/data", (route) =>
+          ++hits === 2 ? route.abort("aborted") : route.continue(),
+        );
+      },
+    );
+    expect(hits).toBe(2);
+    expect(result.initialBytes).toMatchObject({ failedRequests: 1, abortedRequests: 0 });
+  });
+
   it("counts a fetch the page aborts through its AbortController as complete, with the bytes it received", async () => {
     const result = await measure((req, res) => {
       if (req.url === "/") req.url = "/abort";

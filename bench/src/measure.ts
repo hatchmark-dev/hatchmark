@@ -96,32 +96,40 @@ async function measureResponse(response: Response): Promise<Measured> {
   return { kind, decoded, gzip, brotli, encoded: sizes.responseBodySize, unread };
 }
 
+export const REQUEST_HEADER = "x-bench-request";
+
 declare global {
   interface Window {
     __benchCancels?: string[];
   }
 }
 
-export function recordPageCancels(): void {
+export function recordPageCancels(header: string): void {
   const cancels: string[] = [];
   Object.defineProperty(window, "__benchCancels", { value: cancels });
+  let next = 0;
+  const sameOrigin = (url: string) => new URL(url).origin === location.origin;
   const bodies = new WeakMap<ReadableStream, string>();
   const readers = new WeakMap<object, ReadableStream>();
   const nativeFetch = window.fetch;
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
     const url = input instanceof Request ? input.url : new URL(String(input), location.href).href;
+    if (!sameOrigin(url)) return nativeFetch.call(this, input, init);
+    const id = String(++next);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
+    headers.set(header, id);
     const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
     if (signal && !signal.aborted)
-      signal.addEventListener("abort", () => cancels.push(url), { once: true });
-    return nativeFetch.call(this, input, init).then((response) => {
-      if (response.body) bodies.set(response.body, url);
+      signal.addEventListener("abort", () => cancels.push(id), { once: true });
+    return nativeFetch.call(this, input, { ...init, headers }).then((response) => {
+      if (response.body) bodies.set(response.body, id);
       return response;
     });
   };
   const cancelStream = ReadableStream.prototype.cancel;
   ReadableStream.prototype.cancel = function (reason?: unknown) {
-    const url = bodies.get(this);
-    if (url) cancels.push(url);
+    const id = bodies.get(this);
+    if (id) cancels.push(id);
     return cancelStream.call(this, reason);
   };
   const getReader = ReadableStream.prototype.getReader as (
@@ -140,24 +148,36 @@ export function recordPageCancels(): void {
     const cancelReader = Reader.prototype.cancel;
     Reader.prototype.cancel = function (reason?: unknown) {
       const stream = readers.get(this);
-      const url = stream && bodies.get(stream);
-      if (url) cancels.push(url);
+      const id = stream && bodies.get(stream);
+      if (id) cancels.push(id);
       return cancelReader.call(this, reason);
     };
   }
   const opened = new WeakMap<XMLHttpRequest, string>();
+  const ids = new WeakMap<XMLHttpRequest, string>();
   const open = XMLHttpRequest.prototype.open as (this: XMLHttpRequest, ...args: unknown[]) => void;
   (XMLHttpRequest.prototype as { open: unknown }).open = function (
     this: XMLHttpRequest,
     ...args: unknown[]
   ) {
     opened.set(this, new URL(String(args[1]), location.href).href);
+    ids.delete(this);
     return open.apply(this, args);
+  };
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
+    const url = opened.get(this);
+    if (url && sameOrigin(url)) {
+      const id = String(++next);
+      ids.set(this, id);
+      this.setRequestHeader(header, id);
+    }
+    return send.call(this, body);
   };
   const abort = XMLHttpRequest.prototype.abort;
   XMLHttpRequest.prototype.abort = function () {
-    const url = opened.get(this);
-    if (url && this.readyState !== XMLHttpRequest.DONE) cancels.push(url);
+    const id = ids.get(this);
+    if (id && this.readyState !== XMLHttpRequest.DONE) cancels.push(id);
     return abort.call(this);
   };
 }
@@ -167,14 +187,9 @@ export function readPageCancels(): string[] {
 }
 
 export interface Failure {
-  url: string;
+  id: string | null;
   errorText: string;
   responded: boolean;
-}
-
-export interface Transfer {
-  url: string;
-  bytes: number;
 }
 
 export interface Attribution {
@@ -186,28 +201,19 @@ export interface Attribution {
 export function attributeFailures(
   failures: Failure[],
   pageCancels: string[],
-  cancelledTransfers: Transfer[],
+  cancelledBytes: Map<string, number>,
 ): Attribution {
-  const evidence = new Map<string, number>();
-  for (const url of pageCancels) evidence.set(url, (evidence.get(url) ?? 0) + 1);
-  const aborted = failures.map((failure) => {
-    const left = evidence.get(failure.url) ?? 0;
-    if (failure.errorText !== "net::ERR_ABORTED" || left === 0) return false;
-    evidence.set(failure.url, left - 1);
+  const evidence = new Set(pageCancels);
+  const claimed = new Set<string>();
+  const aborted = failures.map(({ id, errorText }) => {
+    if (id === null || errorText !== "net::ERR_ABORTED" || !evidence.has(id) || claimed.has(id))
+      return false;
+    claimed.add(id);
     return true;
   });
-  const byUrl = (url: string) => cancelledTransfers.filter((t) => t.url === url);
-  const bytes = failures.map(() => null as number | null);
-  for (const url of new Set(failures.map((f) => f.url))) {
-    const exempt = failures
-      .map((failure, i) => ({ failure, i }))
-      .filter(({ failure, i }) => failure.url === url && aborted[i] && failure.responded);
-    const transfers = byUrl(url);
-    if (exempt.length !== transfers.length) continue;
-    exempt.forEach(({ i }, n) => {
-      bytes[i] = transfers[n]?.bytes ?? null;
-    });
-  }
+  const bytes = failures.map(({ id, responded }, i) =>
+    aborted[i] && responded && id !== null ? (cancelledBytes.get(id) ?? null) : null,
+  );
   return { aborted, bytes, failed: aborted.filter((a) => !a).length };
 }
 
@@ -295,7 +301,7 @@ export async function measureOnce(
     const page = await context.newPage();
     opened = page;
     await page.addInitScript(installProbe, probeInput(target, options.oracle));
-    await page.addInitScript(recordPageCancels);
+    await page.addInitScript(recordPageCancels, REQUEST_HEADER);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuThrottle });
     await cdp.send("Network.enable");
@@ -311,7 +317,7 @@ export async function measureOnce(
     const failures: Request[] = [];
     const transfers = new Map<
       string,
-      { url: string; responded: boolean; bytes: number; failed: boolean }
+      { id: string | null; responded: boolean; bytes: number; failed: boolean }
     >();
     const responses: Response[] = [];
     let lastActivity = Date.now();
@@ -330,7 +336,7 @@ export async function measureOnce(
     });
     cdp.on("Network.requestWillBeSent", (event) =>
       transfers.set(event.requestId, {
-        url: event.request.url,
+        id: event.request.headers?.[REQUEST_HEADER] ?? null,
         responded: false,
         bytes: 0,
         failed: false,
@@ -363,9 +369,11 @@ export async function measureOnce(
         responses: [...responses],
         pending: pending.size,
         failures: [...failures],
-        cancelledTransfers: [...transfers.values()]
-          .filter((t) => t.failed && t.responded)
-          .map(({ url, bytes }) => ({ url, bytes })),
+        cancelledBytes: new Map(
+          [...transfers.values()]
+            .filter((t) => t.failed && t.responded && t.id !== null)
+            .map((t) => [t.id as string, t.bytes]),
+        ),
         pageCancels: await page.evaluate(readPageCancels),
       };
     };
@@ -406,12 +414,12 @@ export async function measureOnce(
       const responded = new Set(cutoff.responses.map((r) => r.request()));
       const attribution = attributeFailures(
         cutoff.failures.map((request) => ({
-          url: request.url(),
+          id: request.headers()[REQUEST_HEADER] ?? null,
           errorText: request.failure()?.errorText ?? "",
           responded: responded.has(request),
         })),
         cutoff.pageCancels,
-        cutoff.cancelledTransfers,
+        cutoff.cancelledBytes,
       );
       const failureIndex = new Map(cutoff.failures.map((request, i) => [request, i]));
       return tally(

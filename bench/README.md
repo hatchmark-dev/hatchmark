@@ -133,11 +133,13 @@ does not slow the page it measures. The responses counted for each phase are tho
 network cutoff: the point where the network has been quiet for 2 s, or 120 s after the phase ended if
 it never goes quiet. A run keeps its timings but is left out of the byte columns when, at either cutoff,
 a request was still pending, any request had failed, or a body could not be read or attributed. The
-one exception is a request the page cancelled itself: the page recorded aborting that fetch's signal,
-cancelling its response body or aborting that XHR, and the browser reported `net::ERR_ABORTED` for it.
-Such a request counts as complete with the encoded bytes DevTools reported for that request before the
-cancel; a cancel the page did not record, such as one issued by the automation or by navigation, counts
-as a failure. The byte ledger is kept per request and frozen at each cutoff.
+one exception is a request the page cancelled itself. An init script tags each same-origin fetch and
+XHR the page sends with an `x-bench-request` id header and records the id when the page aborts that
+fetch's signal, cancels its response body or aborts that XHR. A failed request counts as complete only
+when the browser reported `net::ERR_ABORTED` for it and the page recorded a cancel for its id; it is
+then counted with the encoded bytes DevTools reported for that request id before the cancel. Any other
+cancel, such as one issued by the automation, by navigation, inside a worker or to another origin,
+counts as a failure. The byte ledger is kept per request and frozen at each cutoff.
 
 ## Runs and load control
 

@@ -3,7 +3,7 @@ import { syncBuiltinESMExports } from "node:module";
 import zlib from "node:zlib";
 import type { Browser } from "playwright";
 import { afterEach, describe, expect, it } from "vitest";
-import { attributeFailures, measureOnce, readPageCancels } from "../src/measure.ts";
+import { attributeFailures, measureOnce, REQUEST_HEADER, readPageCancels } from "../src/measure.ts";
 import type { Oracle } from "../src/oracle.ts";
 import { PROFILES } from "../src/profiles.ts";
 import { renderReport } from "../src/report.ts";
@@ -151,8 +151,8 @@ describe("measureOnce", () => {
   });
   it("counts a request the page cancels itself as complete, with the bytes that request received", async () => {
     const result = await cdpFixture({
-      cancels: [ARROW],
-      transfers: [{ id: "1", url: ARROW, bytes: [1500], outcome: "cancelled" }],
+      cancels: ["1"],
+      transfers: [{ id: "1", bytes: [1500], outcome: "cancelled" }],
     });
     expect(result.initialBytes).toMatchObject({
       pendingRequests: 0,
@@ -166,18 +166,29 @@ describe("measureOnce", () => {
   it("counts a cancelled request as failed when the page recorded no cancel for it", async () => {
     const result = await cdpFixture({
       cancels: [],
-      transfers: [{ id: "1", url: ARROW, bytes: [1500], outcome: "cancelled" }],
+      transfers: [{ id: "1", bytes: [1500], outcome: "cancelled" }],
     });
     expect(result.initialBytes).toMatchObject({ failedRequests: 1, abortedRequests: 0 });
     expect(reportOf(result)).toContain("1 runs had incomplete bytes");
   });
 
+  it("does not let a cancel the page recorded for a finished request excuse a later request to the same URL", async () => {
+    const result = await cdpFixture({
+      cancels: ["1"],
+      transfers: [
+        { id: "1", bytes: [2000], outcome: "finished" },
+        { id: "2", bytes: [600], outcome: "cancelled" },
+      ],
+    });
+    expect(result.initialBytes).toMatchObject({ failedRequests: 1, abortedRequests: 0 });
+  });
+
   it("attributes bytes per request, so a finished request and a cancelled retry of the same URL add up once", async () => {
     const result = await cdpFixture({
-      cancels: [ARROW],
+      cancels: ["2"],
       transfers: [
-        { id: "A", url: ARROW, bytes: [2000], outcome: "finished" },
-        { id: "B", url: ARROW, bytes: [600], outcome: "cancelled" },
+        { id: "1", bytes: [2000], outcome: "finished" },
+        { id: "2", bytes: [600], outcome: "cancelled" },
       ],
     });
     expect(result.initialBytes).toMatchObject({
@@ -190,8 +201,8 @@ describe("measureOnce", () => {
 
   it("freezes the byte ledger at each network cutoff", async () => {
     const result = await cdpFixture({
-      cancels: [ARROW],
-      transfers: [{ id: "1", url: ARROW, bytes: [600], outcome: "cancelled" }],
+      cancels: ["1"],
+      transfers: [{ id: "1", bytes: [600], outcome: "cancelled" }],
       afterLoad: { id: "1", bytes: 300 },
     });
     expect(result.initialBytes?.dataEncoded).toBe(600);
@@ -200,32 +211,25 @@ describe("measureOnce", () => {
 });
 
 describe("attributeFailures", () => {
-  const cancelled = { url: ARROW, errorText: "net::ERR_ABORTED", responded: true };
+  const cancelled = { id: "1", errorText: "net::ERR_ABORTED", responded: true };
+  const bytes = new Map([["1", 10]]);
 
-  it("uses each page cancel as evidence for one request only", () => {
-    expect(attributeFailures([cancelled, cancelled], [ARROW], [])).toMatchObject({
+  it("uses each page cancel as evidence for its own request only", () => {
+    expect(attributeFailures([cancelled, cancelled], ["1"], bytes)).toMatchObject({
       aborted: [true, false],
+      bytes: [10, null],
       failed: 1,
     });
   });
 
   it("counts every other failure, whatever the resource type or error", () => {
-    const image = { url: "http://localhost/a.png", errorText: "net::ERR_FAILED", responded: false };
-    expect(attributeFailures([image], ["http://localhost/a.png"], []).failed).toBe(1);
+    const image = { id: "1", errorText: "net::ERR_FAILED", responded: false };
+    const untagged = { id: null, errorText: "net::ERR_ABORTED", responded: true };
+    expect(attributeFailures([image, untagged], ["1"], bytes).failed).toBe(2);
   });
 
-  it("leaves the bytes unattributed when the cancelled transfers cannot be matched one to one", () => {
-    expect(attributeFailures([cancelled], [ARROW], []).bytes).toEqual([null]);
-    expect(
-      attributeFailures(
-        [cancelled],
-        [ARROW],
-        [
-          { url: ARROW, bytes: 1 },
-          { url: ARROW, bytes: 2 },
-        ],
-      ).bytes,
-    ).toEqual([null]);
+  it("leaves the bytes unattributed when the cancelled request has no transfer", () => {
+    expect(attributeFailures([cancelled], ["1"], new Map()).bytes).toEqual([null]);
   });
 });
 
@@ -233,7 +237,6 @@ const ARROW = "http://localhost/data.arrow";
 
 interface TransferFixture {
   id: string;
-  url: string;
   bytes: number[];
   outcome: "finished" | "cancelled";
 }
@@ -248,26 +251,26 @@ async function cdpFixture(fixture: {
   const emit = () => {
     for (const transfer of fixture.transfers) {
       const cancelled = transfer.outcome === "cancelled";
+      const headers = { [REQUEST_HEADER]: transfer.id };
       const request = {
-        url: () => transfer.url,
+        url: () => ARROW,
+        headers: () => headers,
         resourceType: () => "fetch",
         failure: () => (cancelled ? { errorText: "net::ERR_ABORTED" } : null),
         sizes: async () => ({ responseBodySize: transfer.bytes.reduce((a, b) => a + b, 0) }),
       };
+      const requestId = `cdp-${transfer.id}`;
       context.emit("request", request);
-      cdp.emit("Network.requestWillBeSent", {
-        requestId: transfer.id,
-        request: { url: transfer.url },
-      });
-      cdp.emit("Network.responseReceived", { requestId: transfer.id });
+      cdp.emit("Network.requestWillBeSent", { requestId, request: { url: ARROW, headers } });
+      cdp.emit("Network.responseReceived", { requestId });
       context.emit("response", {
         headers: () => ({ "content-type": "application/octet-stream" }),
-        url: () => transfer.url,
+        url: () => ARROW,
         request: () => request,
       });
       for (const encodedDataLength of transfer.bytes)
-        cdp.emit("Network.dataReceived", { requestId: transfer.id, encodedDataLength });
-      if (cancelled) cdp.emit("Network.loadingFailed", { requestId: transfer.id, canceled: true });
+        cdp.emit("Network.dataReceived", { requestId, encodedDataLength });
+      if (cancelled) cdp.emit("Network.loadingFailed", { requestId, canceled: true });
       context.emit(cancelled ? "requestfailed" : "requestfinished", request);
     }
   };
@@ -289,7 +292,10 @@ async function cdpFixture(fixture: {
       ...target,
       prepareInteraction: async () => {
         if (after)
-          cdp.emit("Network.dataReceived", { requestId: after.id, encodedDataLength: after.bytes });
+          cdp.emit("Network.dataReceived", {
+            requestId: `cdp-${after.id}`,
+            encodedDataLength: after.bytes,
+          });
       },
     },
     session,
