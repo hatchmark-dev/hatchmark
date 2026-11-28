@@ -267,7 +267,7 @@ async function events(sql: string, where = "TRUE") {
 describe("SQL metrics of every shape over groups, buckets and ranges without rows", {
   timeout: 120_000,
 }, () => {
-  it("give what DuckDB gives, keep Other and 100% stacks exact, and need a preset when they cannot add up", async () => {
+  it("give what DuckDB gives, keep Other exact, show a 100% stack of a fallback without shares, and need a preset when they cannot add up", async () => {
     const names = Object.keys(SHAPES);
     const { project, executor } = await open(
       {
@@ -360,7 +360,7 @@ describe("SQL metrics of every shape over groups, buckets and ranges without row
       );
       expect(
         Object.fromEntries(stack.series.map((s) => [s.splitValue, [s.values[at], s.share?.[at]]])),
-      ).toEqual({ A: [40, 1], B: [0, 0], C: [0, 0] });
+      ).toEqual({ A: [40, null], B: [0, null], C: [0, null] });
 
       const got: Record<string, unknown> = {};
       const want: Record<string, unknown> = {};

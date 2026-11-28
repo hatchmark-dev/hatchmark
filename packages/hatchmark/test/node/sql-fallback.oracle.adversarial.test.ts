@@ -358,16 +358,13 @@ async function check(
       continue;
     }
     const noRows = await overNoRows(m);
-    const special = noRows !== 0 && noRows !== null;
+    const unshared = noRows !== 0 && noRows !== null;
     const cells = new Map(
       (
         await oracle.rows(
-          `SELECT CAST(day AS VARCHAR) AS d, CAST(region AS VARCHAR) AS g, (${m.sql}) AS v, count(amount) AS inputs FROM fo_rows r WHERE ${filter} GROUP BY day, region`,
+          `SELECT CAST(day AS VARCHAR) AS d, CAST(region AS VARCHAR) AS g, (${m.sql}) AS v FROM fo_rows r WHERE ${filter} GROUP BY day, region`,
         )
-      ).map((r) => [
-        JSON.stringify([String(r.d), String(r.g)]),
-        special && Number(r.inputs) === 0 ? 0 : r.v === null ? null : Number(r.v),
-      ]),
+      ).map((r) => [JSON.stringify([String(r.d), String(r.g)]), r.v === null ? null : Number(r.v)]),
     );
     for (const [j, day] of stack.axis.buckets.entries()) {
       if (day < range.start || day >= range.end || stack.series.length === 0) continue;
@@ -378,14 +375,13 @@ async function check(
         const key = JSON.stringify([day, String(s.splitValue ?? null)]);
         return cells.has(key) ? (cells.get(key) ?? null) : 0;
       });
-      const excluded = stack.series.every((s) => (s.share?.[j] ?? null) === null);
-      const coincides = special && stack.series.some((s) => s.values[j] === noRows);
-      if (excluded && (coincides || parts.every((p) => p === 0 || p === null))) continue;
       let sum = 0;
       for (const [k, s] of stack.series.entries()) {
         const value = parts[k] ?? null;
         const share =
-          value === null || wantTotal === null || wantTotal === 0 ? null : value / wantTotal;
+          unshared || value === null || wantTotal === null || wantTotal === 0
+            ? null
+            : value / wantTotal;
         sum += s.share?.[j] ?? 0;
         if (!near(s.values[j], value) || !near(s.share?.[j], share))
           out.push(
@@ -394,7 +390,7 @@ async function check(
       }
       const real = parts.reduce((a: number, p) => a + (p ?? 0), 0);
       if (
-        special &&
+        !unshared &&
         wantTotal !== null &&
         wantTotal !== 0 &&
         near(real, wantTotal) &&
@@ -453,6 +449,12 @@ describe("SQL metrics with fallbacks against DuckDB over the same rows", {
       const executor = await createDuckDbExecutor({ root, config, threads: 1 });
       const failures: string[] = [];
       const bindings = { seg: c.seg, region: c.region };
+      const unshared: string[] = [];
+      for (const [name, m] of Object.entries(c.metrics)) {
+        const empty = await overNoRows(m);
+        if (m.additive && empty !== null && empty !== 0) unshared.push(`s_${name}`);
+      }
+      unshared.sort();
       try {
         for (const preset of c.presets) {
           const run = await runDashboard(loaded, "d", executor, undefined, {
@@ -460,8 +462,20 @@ describe("SQL metrics with fallbacks against DuckDB over the same rows", {
             p: preset,
           });
           expect(
-            run.diagnostics.filter((d) => d.severity === "error" || d.code === "HM4063"),
+            run.diagnostics.filter(
+              (d) => d.severity === "error" || (d.code === "HM4063" && d.severity !== "note"),
+            ),
           ).toEqual([]);
+          expect(
+            run.diagnostics
+              .filter((d) => d.code === "HM4063")
+              .map((d) => /^block "([^"]+)"/.exec(d.message)?.[1])
+              .sort(),
+          ).toEqual(
+            unshared.filter((id) =>
+              run.data?.blocks.some((b) => b.id === id && (b as BarData).series.length > 0),
+            ),
+          );
           failures.push(...(await check(c, run.data, preset, `preset ${JSON.stringify(preset)}`)));
         }
         const base = await runDashboard(loaded, "d", executor, undefined, bindings);

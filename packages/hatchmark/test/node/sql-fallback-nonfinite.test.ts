@@ -234,7 +234,7 @@ describe("Other rows over non-finite keys and values", { timeout: 120_000 }, () 
 });
 
 describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 120_000 }, () => {
-  it("divide each segment by the exact SQL total, all-null and missing segments adding nothing", async () => {
+  it("divide each segment by the exact SQL total when no rows give 0 or null, and show no shares otherwise", async () => {
     const metrics: Record<string, string> = {
       fb99: "coalesce(sum(amount), 99)",
       plain: "sum(amount)",
@@ -253,8 +253,17 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
     const bad: string[] = [];
     try {
       const run = await runDashboard(project, "d", executor);
+      expect(
+        run.diagnostics
+          .filter((d) => d.code === "HM4063")
+          .map((d) => [d.severity, d.pointer, d.help !== undefined]),
+      ).toEqual([
+        ["note", "/blocks/0/stack", true],
+        ["note", "/blocks/1/stack", true],
+      ]);
       for (const b of run.data?.blocks ?? []) {
         const s = metrics[b.id.slice(2)] as string;
+        const unshared = b.id.endsWith("fb99");
         const d = b as BarData;
         const positions: unknown[] = d.axis.kind === "time" ? d.axis.buckets : d.axis.categories;
         for (const [j, pos] of positions.entries()) {
@@ -273,17 +282,25 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
           for (const [k, x] of d.series.entries()) {
             const where = `${OCTOBER} AND ${at} AND ${same(x.splitValue ?? null, "region")}`;
             const [row] = await oracle.rows(
-              `SELECT (${s}) AS v, count(amount) AS inputs FROM nf_rows WHERE ${where}`,
+              `SELECT (${s}) AS v, count(amount) AS inputs, count(*) AS n FROM nf_rows WHERE ${where}`,
             );
+            const share = shares[k] ?? null;
+            if (unshared) {
+              const shownValue = Number(row?.n ?? 0) === 0 ? 0 : value(row?.v);
+              if (share !== null) bad.push(`${b.id} ${pos} ${x.splitValue}: share ${share}`);
+              if (!near(x.values[j], shownValue))
+                bad.push(`${b.id} ${pos} ${x.splitValue}: value ${x.values[j]}, SQL ${shownValue}`);
+              continue;
+            }
             const part = Number(row?.inputs ?? 0) === 0 ? 0 : value(row?.v);
             if (part !== 0 && part !== null) real = true;
-            const share = shares[k] ?? null;
             if (share === null) continue;
             sum += share;
             const want = total === null || total === 0 || part === null ? null : part / total;
             if (!near(share, want))
               bad.push(`${b.id} ${pos} ${x.splitValue}: share ${share}, want ${want}`);
           }
+          if (unshared) continue;
           if (
             shares.some((x) => x !== null) &&
             Math.abs(sum - 1) > 1e-9 &&
@@ -300,7 +317,7 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
     expect(bad).toEqual([]);
   });
 
-  it("give an all-null region no share of a day whose total is exact", async () => {
+  it("show the values of an all-null region but no shares, and Other as the SQL over the folded rows", async () => {
     const { project, executor } = await open(
       "day,region,status,amount\n2026-01-01,A,paid,40\n2026-01-01,B,paid,\n2026-01-02,C,void,2\n2026-01-04,A,paid,3\n",
       "'day': 'DATE', 'region': 'VARCHAR', 'status': 'VARCHAR', 'amount': 'INTEGER'",
@@ -346,9 +363,22 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
       expect(
         Object.fromEntries(stack.series.map((s) => [s.splitValue, [s.values[at], s.share?.[at]]])),
       ).toEqual({
-        A: [40, 1],
-        B: [0, 0],
+        A: [
+          await sql(
+            "coalesce(sum(amount), 99)",
+            "status = 'paid' AND day = DATE '2026-01-01' AND region = 'A'",
+          ),
+          null,
+        ],
+        B: [
+          await sql(
+            "coalesce(sum(amount), 99)",
+            "status = 'paid' AND day = DATE '2026-01-01' AND region = 'B'",
+          ),
+          null,
+        ],
       });
+      expect(stack.series.every((s) => s.share?.every((v) => v === null))).toBe(true);
       const other = block<TableData>(run.data, "limited").rows.find((r) => r.kind === "other");
       expect(other?.values.null_sql ?? null).toBe(
         await sql("nullif(sum(amount), -1)", "status = 'paid' AND region IN ('B', 'C')"),
@@ -356,6 +386,91 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
     } finally {
       await executor.close();
     }
+  });
+});
+
+describe("Other rows and 100% stacks at the limits of doubles", { timeout: 120_000 }, () => {
+  const FALLBACK = "coalesce(sum(amount), 99)";
+  const PAID = [{ column: "status", op: "eq", value: "paid" }];
+  const DOUBLES = "'day': 'DATE', 'region': 'VARCHAR', 'status': 'VARCHAR', 'amount': 'DOUBLE'";
+  const run = async (rows: string) => {
+    const opened = await open(
+      `day,region,status,amount\n${rows}`,
+      DOUBLES,
+      {
+        fallback: sqlMetric(FALLBACK, true, PAID),
+        n: metric({ type: "aggregate", table: "rows", time: "day", aggregate: "count" }),
+      },
+      [
+        {
+          type: "table",
+          id: "limited",
+          by: ["region"],
+          metrics: ["n", "fallback"],
+          limit: 1,
+          other: true,
+        },
+        {
+          type: "bar",
+          id: "stack",
+          grain: "day",
+          split: "region",
+          metrics: ["fallback"],
+          stack: "percent",
+        },
+      ],
+      [],
+      "2026-01-09",
+      { start: "2026-01-01", end: "2026-01-09" },
+    );
+    try {
+      return await runDashboard(opened.project, "d", opened.executor);
+    } finally {
+      await opened.executor.close();
+    }
+  };
+  const stackOn = async (rows: string) => {
+    const result = await run(rows);
+    const stack = block<BarData>(result.data, "stack");
+    if (stack.axis.kind !== "time") throw new Error("no time axis");
+    const at = stack.axis.buckets.indexOf("2026-01-01");
+    const day = "status = 'paid' AND day = DATE '2026-01-01'";
+    expect(stack.totals?.[at]).toBe(await sql(FALLBACK, day));
+    for (const s of stack.series) {
+      const [row] = await oracle.rows(
+        `SELECT (${FALLBACK}) AS v FROM nf_rows WHERE ${day} AND region = ${text(String(s.splitValue))}`,
+      );
+      expect([s.splitValue, s.values[at]]).toEqual([s.splitValue, value(row?.v)]);
+    }
+    expect(stack.series.flatMap((s) => s.share ?? []).filter((v) => v !== null)).toEqual([]);
+    expect(
+      result.diagnostics.filter((d) => d.code === "HM4063").map((d) => [d.severity, d.pointer]),
+    ).toEqual([["note", "/blocks/1/stack"]]);
+  };
+
+  it("give Other what DuckDB gives over folded groups that overflow to ±Infinity", async () => {
+    const result = await run(
+      "2026-01-01,A,paid,40\n2026-01-01,B,paid,1e308\n2026-01-01,C,paid,-1e308\n2026-01-01,B,paid,1e308\n2026-01-01,C,paid,-1e308\n2026-01-02,A,paid,3\n2026-01-02,A,paid,1\n",
+    );
+    const other = block<TableData>(result.data, "limited").rows.find((r) => r.kind === "other");
+    const want = await sql(FALLBACK, "status = 'paid' AND region IN ('B', 'C')");
+    expect(want).not.toBeNull();
+    expect(other?.values.fallback ?? null).toBe(shown(want));
+    expect(result.diagnostics.filter((d) => d.code === "HM4063" && d.severity !== "note")).toEqual(
+      [],
+    );
+  });
+
+  it("show no shares when an all-null segment gives the same value as a real one", async () => {
+    await stackOn(
+      "2026-01-01,A,paid,40\n2026-01-01,B,paid,\n2026-01-01,C,paid,99\n2026-01-02,A,paid,1\n",
+    );
+  });
+
+  it("show no shares when an all-null segment is lost in the rounding of a large total", async () => {
+    await stackOn(
+      "2026-01-01,A,paid,1000000000000\n2026-01-01,B,paid,\n2026-01-01,C,paid,99\n2026-01-02,A,paid,1\n",
+    );
   });
 });
 

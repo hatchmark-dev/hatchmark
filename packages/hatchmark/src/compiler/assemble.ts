@@ -295,8 +295,12 @@ class Assembler {
       if (reaggregate === "none") return null;
       const filled = keys.map((key) => !indexed.rows.has(key));
       if (filled.every(Boolean)) return values[0] ?? null;
-      if (keys.some((key) => indexed.nonFinite.has(JSON.stringify([key, id])))) return null;
-      if ((known && empty !== 0) || keys.some((key) => indexed.merged.has(key))) {
+      if (
+        (known && empty !== 0) ||
+        keys.some(
+          (key) => indexed.merged.has(key) || indexed.nonFinite.has(JSON.stringify([key, id])),
+        )
+      ) {
         const exact = indexed.others.get(JSON.stringify(tuples));
         if (exact !== undefined) return exact[id] ?? null;
         const among = [
@@ -685,53 +689,40 @@ class Assembler {
       const values = series.map((s) => s.values[i] ?? null).filter((v) => v !== null);
       return values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
     });
-    const exact = total ? this.exactParts(series, totals, plan) : { series, unshared: new Set() };
     if (stack === "percent") {
-      const negative = exact.series.find((s) => s.values.some((v) => v !== null && v < 0));
+      const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
+    const unshared = stack === "percent" && this.fallbackShares(plan, series);
     return {
-      series: exact.series.map((s) => ({
+      series: series.map((s) => ({
         ...s,
-        share: s.values.map((v, i) =>
-          exact.unshared.has(i) ? null : divide(v, totals[i] ?? null),
-        ),
+        share: s.values.map((v, i) => (unshared ? null : divide(v, totals[i] ?? null))),
       })),
       extra: { totals, ...(stack === "percent" ? { percent: true as const } : {}) },
     };
   }
 
-  /**
-   * Stack segments of SQL metrics that give a number other than 0 over no rows, made to add up to
-   * each position's exact total: a segment whose rows give only that number (all its inputs null)
-   * adds nothing, and a position whose segments still miss the total has no shares.
-   */
-  private exactParts(
-    series: Series[],
-    totals: Value[],
-    plan: BlockPlan,
-  ): { series: Series[]; unshared: Set<number> } {
-    const unshared = new Set<number>();
-    const empty = series.map((s) => this.noRowsValue(plan.measures[s.metric]));
-    if (empty.every((e) => e === undefined || e === 0)) return { series, unshared };
-    const near = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
-    const values = series.map((s) => [...s.values]);
-    totals.forEach((total, i) => {
-      if (total === null) return;
-      const fallback = (k: number) =>
-        empty[k] !== undefined && empty[k] !== null && values[k]?.[i] === empty[k];
-      const rest = values.reduce((acc, v, k) => (fallback(k) ? acc : acc + (v[i] ?? 0)), 0);
-      const all = values.reduce((acc, v) => acc + (v[i] ?? 0), 0);
-      if (near(rest, total)) {
-        values.forEach((v, k) => {
-          if (fallback(k)) v[i] = 0;
-        });
-        return;
-      }
-      if (near(all, total) && !(near(rest, 0) && empty.includes(total))) return;
-      unshared.add(i);
+  private fallbackShares(plan: BlockPlan, series: Series[]): boolean {
+    const metric = [...new Set(series.map((s) => s.metric))].find((m) => {
+      const empty = this.noRowsValue(plan.measures[m]);
+      return empty !== undefined && empty !== 0;
     });
-    return { series: series.map((s, k) => ({ ...s, values: values[k] ?? s.values })), unshared };
+    if (metric === undefined) return false;
+    const empty = this.noRowsValue(plan.measures[metric]);
+    const pointer = `${plan.pointer}/stack`;
+    const message = `block "${plan.blockId}" shows no shares: the SQL of "${metric}" gives ${empty === null || empty === undefined ? "a value that could not be computed" : empty} over no rows, so a segment with no values to add shows it as if it were data`;
+    if (this.diagnostics.some((d) => d.code === "HM4063" && d.message === message)) return true;
+    const file = this.project.dashboards.get(this.plan.dashboard);
+    this.diagnostics.push({
+      code: "HM4063",
+      severity: "note",
+      message,
+      ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+      help: `the values and totals stay in the tooltips; give the SQL no fallback for an empty set (or 0) to show shares of "${metric}", or use stack: true`,
+      docs: docsCommand("HM4063"),
+    });
+    return true;
   }
 
   private noRowsValue(expression: MeasureExpression | undefined): Value | undefined {
