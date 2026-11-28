@@ -4,7 +4,7 @@ import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import { runDashboard } from "../../src/compiler/index.js";
+import { projectColumns, runDashboard } from "../../src/compiler/index.js";
 import {
   createDatabaseStore,
   createDuckDbExecutor,
@@ -1606,6 +1606,829 @@ describe.skipIf(PG === undefined)("window copies", () => {
       .queries.map((q: { sql: string }) => q.sql)
       .join("\n");
     expect(sql).toContain('sum("id")');
+  });
+
+  const pageAt = (out: string, name = "t") =>
+    readFile(path.join(out, name, "index.html"), "utf8").catch(() =>
+      readFile(path.join(out, name + ".html"), "utf8"),
+    );
+  const windowed = async (root: string, env: Record<string, string | undefined>) => {
+    const { project: p } = await loadProject(nodeProjectHost(root, env));
+    if (!p?.config.spec) throw new Error("invalid project");
+    const databases = createDatabaseStore({ root, env });
+    databases.project(projectColumns(p));
+    const executor = await createDuckDbExecutor({ root, config: p.config.spec, databases });
+    try {
+      return (await runDashboard(p, "t", executor)) as any;
+    } finally {
+      await executor.close();
+      await databases.close();
+    }
+  };
+
+  it.skipIf(MY === undefined)(
+    "adds floats in the copy's order when MySQL serves the projection from a covering index",
+    async () => {
+      const my = MY as string;
+      const t = "adv_window_order";
+      const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+      const byIndex = [2, 7, 1, 4, 3, 5, 6, 0];
+      await remote("mysql", my, "DROP TABLE IF EXISTS " + t);
+      await remote(
+        "mysql",
+        my,
+        "CREATE TABLE " +
+          t +
+          " (id int PRIMARY KEY, note varchar(40), amount double, at datetime, KEY by_at (at, amount))",
+      );
+      await remote(
+        "mysql",
+        my,
+        "INSERT INTO " +
+          t +
+          " VALUES " +
+          values
+            .map(
+              (v, i) =>
+                "(" +
+                (i + 1) +
+                ", 'row " +
+                i +
+                "', " +
+                v +
+                ", '2025-01-" +
+                (10 + (byIndex[i] as number)) +
+                " 12:00:00')",
+            )
+            .join(", "),
+      );
+      const metrics = {
+        rev: metric({
+          type: "aggregate",
+          table: "s",
+          aggregate: "sum",
+          column: "amount",
+          time: "at",
+        }),
+      };
+      const pages: string[] = [];
+      const values_: unknown[] = [];
+      for (const read of ["window", "copy"] as const) {
+        const root = await project(
+          { s: { type: "mysql", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+          metrics,
+          kpi("rev"),
+        );
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], { DB: my });
+        expect(built.code, built.out).toBe(0);
+        pages.push(await pageAt(out));
+        values_.push((await windowed(root, { DB: my })).data.blocks[0].value);
+      }
+      await remote("mysql", my, "DROP TABLE IF EXISTS " + t);
+      expect(values_[0]).toBe(values_[1]);
+      expect(pages[0]).toBe(pages[1]);
+    },
+  );
+
+  it("stops with HM2015 when a query reads a column the window copy left out", async () => {
+    const root = await project(
+      { s: { type: "postgres", env: "DB", table, freshness: { through: "as_of" } } },
+      metrics,
+      dashboards,
+    );
+    const { project: p } = await loadProject(nodeProjectHost(root, { DB: url }));
+    if (!p?.config.spec) throw new Error("invalid project");
+    const databases = createDatabaseStore({ root, env: { DB: url } });
+    databases.project({ s: ["amount", "at"] });
+    const executor = await createDuckDbExecutor({ root, config: p.config.spec, databases });
+    try {
+      const result = (await runDashboard(p, "t", executor)) as any;
+      expect(result.data).toBeUndefined();
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({ code: "HM2015", message: expect.stringContaining('"region"') }),
+      ]);
+    } finally {
+      await executor.close();
+      await databases.close();
+    }
+  });
+
+  const ID = /q_[0-9a-f]{16}/g;
+  const canonicalPage = (html: string) => {
+    const canon = (v: unknown): unknown => {
+      if (typeof v === "string") return v.replace(ID, "Q");
+      if (Array.isArray(v)) {
+        const items = v.map(canon);
+        const keyed = v.some(
+          (x) => x !== null && typeof x === "object" && ("id" in x || "queryId" in x),
+        );
+        const ids =
+          v.length > 0 && v.every((x) => typeof x === "string" && /^q_[0-9a-f]{16}$/.test(x));
+        return keyed || ids ? items.map((x) => JSON.stringify(x)).sort() : items;
+      }
+      if (v !== null && typeof v === "object") {
+        const entries = Object.entries(v).filter(([k]) => k !== "read");
+        if (entries.some(([k]) => /^q_[0-9a-f]{16}$/.test(k))) {
+          return entries.map(([k, x]) => JSON.stringify([k.replace(ID, "Q"), canon(x)])).sort();
+        }
+        return Object.fromEntries(entries.map(([k, x]) => [k, canon(x)]));
+      }
+      return v;
+    };
+    const blobs: string[] = [];
+    const rest = html.replace(
+      /(<script type="application\/json"[^>]*>)([\s\S]*?)(<\/script>)/g,
+      (_, a, body, c) => {
+        blobs.push(JSON.stringify(canon(JSON.parse(body))));
+        return a + c;
+      },
+    );
+    return { rest: rest.replace(ID, "Q"), blobs };
+  };
+  const loadRows = async (
+    engine: "postgres" | "mysql",
+    target: string,
+    ddl: string,
+    insert: string,
+  ) => {
+    await remote(
+      engine,
+      engine === "postgres" ? url : (MY as string),
+      "DROP TABLE IF EXISTS " + target,
+    );
+    await remote(engine, engine === "postgres" ? url : (MY as string), ddl);
+    const instance = await DuckDBInstance.create(":memory:");
+    const c = await instance.connect();
+    try {
+      await c.run("LOAD " + engine);
+      if (engine === "mysql") await c.run("SET mysql_session_time_zone = '+00:00'");
+      await c.run(
+        "ATTACH " +
+          lit(engine === "postgres" ? url : (MY as string)) +
+          " AS r (TYPE " +
+          engine +
+          ")",
+      );
+      await c.run(insert);
+    } finally {
+      c.closeSync();
+      instance.closeSync();
+    }
+  };
+  const ORDERS_CSV = path.resolve(__dirname, "../../examples/global-sales/data/orders.csv");
+
+  it.skipIf(MY === undefined)(
+    "builds every query feature over PostgreSQL, MySQL and CSV to the same page as full copies",
+    async () => {
+      const my = MY as string;
+      await loadRows(
+        "postgres",
+        "adv_w_orders",
+        'CREATE TABLE adv_w_orders ("Order ID" int PRIMARY KEY, "OrderedAt" timestamptz, customer_id text, "Country" text, region text, channel text, category text, status text, amount numeric(10,2), amount_f double precision, payload text, "UPPER" int, "Cust No" int)',
+        "INSERT INTO r.public.adv_w_orders SELECT order_id, ordered_at::TIMESTAMPTZ, customer_id, country, region, channel, category, status, amount, amount * 1.1, repeat('x', 300), 1, CAST(substr(customer_id, 2) AS INTEGER) FROM read_csv(" +
+          lit(ORDERS_CSV) +
+          ")",
+      );
+      await loadRows(
+        "postgres",
+        "adv_w_stock",
+        'CREATE TABLE adv_w_stock (snap_day date, sku text, qty int, "Warehouse" text, junk text)',
+        "INSERT INTO r.public.adv_w_stock SELECT DATE '2026-01-01' + CAST(d * 7 AS INTEGER), 'sku' || s, (d * 13 + s * 7) % 50, 'W' || (s % 2), 'junk' FROM range(0, 30) a(d), range(0, 4) b(s)",
+      );
+      await loadRows(
+        "mysql",
+        "adv_w_customers",
+        "CREATE TABLE adv_w_customers (cust_no int PRIMARY KEY, tier varchar(10) COLLATE utf8mb4_bin, signed_up datetime, notes text COLLATE utf8mb4_bin)",
+        "INSERT INTO r.shop.adv_w_customers SELECT CAST(substr(customer_id, 2) AS INTEGER), CASE WHEN hash(customer_id) % 5 = 0 THEN 'vip' ELSE 'std' END, min(ordered_at::TIMESTAMP) - INTERVAL 30 DAY, 'n' FROM read_csv(" +
+          lit(ORDERS_CSV) +
+          ") GROUP BY customer_id",
+      );
+      await loadRows(
+        "mysql",
+        "adv_w_plan",
+        "CREATE TABLE adv_w_plan (month date, region varchar(20) COLLATE utf8mb4_bin, plan_amount decimal(12,2), comment text COLLATE utf8mb4_bin)",
+        "INSERT INTO r.shop.adv_w_plan SELECT DISTINCT date_trunc('month', ordered_at::TIMESTAMP)::DATE, region, 5000 + length(region) * 100, 'c' FROM read_csv(" +
+          lit(ORDERS_CSV) +
+          ")",
+      );
+      const m = (b: Record<string, unknown>) =>
+        metric({ format: { type: "number", decimals: 2 }, ...b });
+      const metrics = {
+        revenue: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "sum",
+          column: "amount",
+          time: "OrderedAt",
+          filters: [{ column: "status", op: "eq", value: "paid" }],
+          targets: [
+            { id: "plan", grain: "month", table: "plan", date: "month", value: "plan_amount" },
+          ],
+        }),
+        revenue_f: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "sum",
+          column: "amount_f",
+          time: "OrderedAt",
+        }),
+        orders: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "count",
+          time: "OrderedAt",
+          filters: [{ column: "status", op: "in", values: ["paid"] }],
+        }),
+        placed: m({ type: "aggregate", table: "orders", aggregate: "count", time: "OrderedAt" }),
+        refunded: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "count",
+          time: "OrderedAt",
+          filters: [{ column: "status", op: "neq", value: "paid" }],
+        }),
+        refund_rate: m({ type: "ratio", numerator: "refunded", denominator: "placed" }),
+        aov: m({ type: "ratio", numerator: "revenue", denominator: "orders" }),
+        customers: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "count_distinct",
+          column: "customer_id",
+          time: "OrderedAt",
+          filters: [{ column: "Cust No", op: "in_table", table: "customers", key: "cust_no" }],
+        }),
+        big_tickets: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "median",
+          column: "amount",
+          time: "OrderedAt",
+          filters: [{ column: "amount", op: "between", from: 50, to: 400 }],
+        }),
+        unblocked: m({
+          type: "aggregate",
+          table: "orders",
+          aggregate: "sum",
+          column: "amount",
+          time: "OrderedAt",
+          filters: [
+            { column: "customer_id", op: "not_in_table", table: "blocked", key: "customer_id" },
+          ],
+        }),
+        signups: m({
+          type: "aggregate",
+          table: "customers",
+          aggregate: "count",
+          time: "signed_up",
+        }),
+        rev_per_signup: m({ type: "ratio", numerator: "revenue", denominator: "signups" }),
+        stock_units: m({
+          type: "aggregate",
+          table: "stock",
+          aggregate: "sum",
+          column: "qty",
+          time: "snap_day",
+          over_time: "last",
+        }),
+      };
+      const main = {
+        title: "T",
+        period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
+        filters: [
+          { type: "select", id: "channel", label: "Channel", column: "channel", multiple: true },
+          {
+            type: "period",
+            id: "period",
+            options: ["last_30_days", "last_12_months", { to_date: "quarter" }],
+            default: "last_12_months",
+          },
+          { type: "grain", id: "grain", options: ["week", "month"], default: "month" },
+          { type: "segment", id: "seg", label: "Audience", segments: ["americas", "vip"] },
+        ],
+        blocks: [
+          { type: "kpi", id: "revenue", metric: "revenue", target: "plan", sparkline: true },
+          { type: "kpi", id: "revenue_f", metric: "revenue_f" },
+          { type: "kpi", id: "customers", metric: "customers" },
+          { type: "kpi", id: "refund_rate", metric: "refund_rate" },
+          { type: "kpi", id: "big", metric: "big_tickets" },
+          {
+            type: "line",
+            id: "by_region",
+            metrics: ["revenue"],
+            grain: "month",
+            grains: ["week", "month"],
+            split: "region",
+            target: "plan",
+          },
+          {
+            type: "bar",
+            id: "by_category",
+            metrics: ["revenue"],
+            by: "category",
+            sort: { by: "revenue", order: "desc" },
+          },
+          {
+            type: "table",
+            id: "countries",
+            by: ["Country"],
+            metrics: ["revenue", "orders", "aov", "customers", "big_tickets"],
+            percentOfTotal: ["revenue"],
+            sort: { by: "revenue", order: "desc" },
+            limit: 5,
+          },
+          { type: "map", id: "map", geo: "world-countries", region: "Country", value: "aov" },
+        ],
+      };
+      const mixed = {
+        title: "Mixed",
+        period: { asOf: "2026-10-31", range: "last_12_months", compare: "previous_year" },
+        blocks: [
+          { type: "kpi", id: "rps", metric: "rev_per_signup" },
+          { type: "kpi", id: "signups", metric: "signups" },
+          { type: "kpi", id: "unblocked", metric: "unblocked" },
+          { type: "kpi", id: "stock", metric: "stock_units" },
+          { type: "line", id: "signups_m", metrics: ["signups"], grain: "month" },
+        ],
+      };
+      const pages: Record<string, string[]> = { t: [], mixed: [] };
+      const copied: Record<string, string[]>[] = [];
+      for (const read of ["window", "copy"] as const) {
+        const root = await project(
+          {
+            orders: {
+              type: "postgres",
+              env: "PG",
+              table: "adv_w_orders",
+              read,
+              freshness: { column: "OrderedAt" },
+            },
+            stock: {
+              type: "postgres",
+              env: "PG",
+              table: "adv_w_stock",
+              read,
+              snapshot: "snap_day",
+              freshness: { through: "as_of" },
+            },
+            customers: {
+              type: "mysql",
+              env: "MY",
+              table: "adv_w_customers",
+              read,
+              freshness: { through: "as_of" },
+            },
+            vips: {
+              type: "postgres",
+              env: "PG",
+              query:
+                'SELECT DISTINCT customer_id AS "Customer Key", 1 AS junk FROM adv_w_orders WHERE amount > 300',
+              read,
+              freshness: { through: "as_of" },
+            },
+            plan: {
+              type: "mysql",
+              env: "MY",
+              table: "adv_w_plan",
+              read,
+              freshness: { through: "as_of" },
+            },
+            blocked: { type: "csv", path: "data/blocked.csv" },
+          },
+          metrics,
+          { t: main, mixed },
+        );
+        await mkdir(path.join(root, "segments"), { recursive: true });
+        await mkdir(path.join(root, "data"), { recursive: true });
+        await writeFile(
+          path.join(root, "data", "blocked.csv"),
+          "customer_id,why\nC00400,fraud\nC00316,test\n",
+        );
+        await writeFile(
+          path.join(root, "segments", "americas.yaml"),
+          toYaml({
+            label: "Americas",
+            filters: [{ column: "region", op: "eq", value: "Americas" }],
+          }),
+        );
+        await writeFile(
+          path.join(root, "segments", "vip.yaml"),
+          toYaml({
+            label: "VIP",
+            filters: [
+              { column: "customer_id", op: "in_table", table: "vips", key: "Customer Key" },
+            ],
+          }),
+        );
+        const env = { PG: url, MY: my };
+        const checked = await cliRun(root, ["check", "--json"], env);
+        const problems = (
+          JSON.parse(checked.out).diagnostics as {
+            severity: string;
+            code: string;
+            message: string;
+            pointer?: string;
+            file?: string;
+          }[]
+        )
+          .filter((d) => d.severity !== "note")
+          .map((d) => d.code + " " + d.file + d.pointer + " " + d.message);
+        expect(checked.code, problems.join("\n")).toBe(0);
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], env);
+        expect(built.code, built.out).toBe(0);
+        for (const name of ["t", "mixed"]) (pages[name] as string[]).push(await pageAt(out, name));
+        const dir = path.join(root, ".hatchmark", "cache", "v1", "s");
+        const held: Record<string, string[]> = {};
+        for (const f of (await readdir(dir)).filter((x) => x.endsWith(".parquet"))) {
+          held[f.split(".")[0] as string] = (
+            await local("DESCRIBE SELECT * FROM read_parquet(" + lit(path.join(dir, f)) + ")")
+          )
+            .map((r) => String(r[0]))
+            .sort();
+        }
+        copied.push(held);
+      }
+      expect(copied[0]).not.toEqual(copied[1]);
+      for (const name of ["t", "mixed"]) {
+        const [w, c] = (pages[name] as string[]).map(canonicalPage);
+        expect(w?.rest, name).toBe(c?.rest);
+        expect(w?.blobs.length, name).toBe(c?.blobs.length);
+        for (const [i, blob] of (w?.blobs ?? []).entries())
+          expect(blob, name + " blob " + i).toBe(c?.blobs[i]);
+      }
+    },
+  );
+
+  it("adds floats in the copy's order when PostgreSQL serves the projection from an index-only scan", async () => {
+    const t = "adv_window_pg_order";
+    const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+    const byIndex = [2, 7, 1, 4, 3, 5, 6, 0];
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " +
+        t +
+        " (id int PRIMARY KEY, payload text, amount double precision, at timestamptz)",
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        t +
+        " SELECT g, repeat('x', 1500), (ARRAY[" +
+        values.join(", ") +
+        "]::float8[])[g], CASE WHEN g <= 8 THEN TIMESTAMPTZ '2025-01-01' + (ARRAY[" +
+        byIndex.join(", ") +
+        "])[g] * INTERVAL '1 minute' ELSE TIMESTAMPTZ '2025-01-02' + ((g * 7919) % 20000) * INTERVAL '1 minute' END FROM generate_series(1, 20000) g",
+    );
+    await remote("postgres", url, "UPDATE " + t + " SET amount = 0 WHERE amount IS NULL");
+    await remote("postgres", url, "CREATE INDEX " + t + "_at ON " + t + " (at, amount)");
+    await remote("postgres", url, "ANALYZE " + t);
+    const metrics = {
+      rev: metric({
+        type: "aggregate",
+        table: "s",
+        aggregate: "sum",
+        column: "amount",
+        time: "at",
+      }),
+    };
+    const pages: string[] = [];
+    const sums: unknown[] = [];
+    for (const read of ["window", "copy"] as const) {
+      const root = await project(
+        { s: { type: "postgres", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+        metrics,
+        kpi("rev"),
+      );
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      expect(built.code, built.out).toBe(0);
+      pages.push(await pageAt(out));
+      sums.push((await windowed(root, { DB: url })).data.blocks[0].value);
+    }
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    expect(sums[0]).toBe(sums[1]);
+    expect(pages[0]).toBe(pages[1]);
+  });
+
+  it("refetches a young copy when a dashboard starts reading a column through a filter, a segment or an in_table key", async () => {
+    const files = (root: string) => ({
+      dashboard: path.join(root, "dashboards", "t.yaml"),
+      segment: path.join(root, "segments", "late.yaml"),
+      metric: path.join(root, "metrics", "keyed.yaml"),
+    });
+    const roots: Record<"window" | "copy", string> = { window: "", copy: "" };
+    for (const read of ["window", "copy"] as const) {
+      roots[read] = await project(
+        {
+          s: {
+            type: "postgres",
+            env: "DB",
+            table,
+            read,
+            max_age: { hours: 1 },
+            freshness: { through: "as_of" },
+          },
+        },
+        { rev: metrics.rev },
+        kpi("rev"),
+      );
+    }
+    const edits: [string, (root: string) => Promise<void>, string][] = [
+      ["base", async () => {}, "at"],
+      [
+        "select filter",
+        async (root) => {
+          await writeFile(
+            files(root).dashboard,
+            toYaml({
+              ...kpi("rev").t,
+              filters: [{ type: "select", id: "region", label: "Region", column: "region" }],
+            }),
+          );
+        },
+        "region",
+      ],
+      [
+        "segment",
+        async (root) => {
+          await mkdir(path.dirname(files(root).segment), { recursive: true });
+          await writeFile(
+            files(root).segment,
+            toYaml({ label: "Late", filters: [{ column: "note", op: "gt", value: "n5" }] }),
+          );
+          await writeFile(
+            files(root).dashboard,
+            toYaml({
+              ...kpi("rev").t,
+              filters: [
+                { type: "select", id: "region", label: "Region", column: "region" },
+                {
+                  type: "segment",
+                  id: "seg",
+                  label: "Rows",
+                  segments: ["late"],
+                  default: ["late"],
+                },
+              ],
+            }),
+          );
+        },
+        "note",
+      ],
+      [
+        "in_table key",
+        async (root) => {
+          await writeFile(
+            files(root).metric,
+            toYaml(
+              metric({
+                type: "aggregate",
+                table: "s",
+                aggregate: "count_distinct",
+                column: "amount",
+                time: "at",
+                filters: [{ column: "amount", op: "in_table", table: "k", key: "id" }],
+              }),
+            ),
+          );
+          const config = path.join(root, "hatchmark.yaml");
+          const text = await readFile(config, "utf8");
+          if (!text.includes("adv_window_keys")) {
+            await writeFile(
+              config,
+              text.replace(
+                "sources:\n",
+                "sources:\n  k:\n    type: postgres\n    env: DB\n    query: SELECT id::numeric(10,2) AS id, note AS unused FROM adv_window WHERE id < 50 -- adv_window_keys\n    freshness:\n      through: as_of\n",
+              ),
+            );
+          }
+          const d = JSON.parse(JSON.stringify(kpi("rev").t));
+          d.blocks.push({ type: "kpi", id: "keyed", metric: "keyed" });
+          d.filters = [
+            { type: "select", id: "region", label: "Region", column: "region" },
+            { type: "segment", id: "seg", label: "Rows", segments: ["late"], default: ["late"] },
+          ];
+          await writeFile(files(root).dashboard, toYaml(d));
+        },
+        "amount",
+      ],
+    ];
+    for (const [step, edit, column] of edits) {
+      const pages: string[] = [];
+      for (const read of ["window", "copy"] as const) {
+        const root = roots[read];
+        await edit(root);
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], { DB: url });
+        expect(built.code, step + ": " + built.out).toBe(0);
+        pages.push(await pageAt(out));
+      }
+      const [w, c] = pages.map(canonicalPage);
+      expect(w?.blobs, step).toEqual(c?.blobs);
+      expect(w?.rest, step).toBe(c?.rest);
+      const dir = path.join(roots.window, ".hatchmark", "cache", "v1", "s");
+      const newest = (
+        await Promise.all(
+          (
+            await readdir(dir)
+          )
+            .filter((f) => f.startsWith("s.") && f.endsWith(".parquet"))
+            .map(async (f) => ({
+              f,
+              cols: (
+                await local("DESCRIBE SELECT * FROM read_parquet(" + lit(path.join(dir, f)) + ")")
+              ).map((r) => String(r[0])),
+            })),
+        )
+      ).filter((x) => x.cols.includes(column));
+      expect(newest.length, step).toBeGreaterThan(0);
+    }
+  });
+
+  it("matches identifiers the way the database and the executor do", async () => {
+    const t = "adv_window_case";
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " +
+        t +
+        ' ("Amount" numeric(10,2), amount numeric(10,2), "At" timestamptz, "Région" text, "Wide Col" text)',
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        t +
+        " SELECT g, g * 100, TIMESTAMPTZ '2025-01-01' + g * INTERVAL '1 day', CASE WHEN g % 2 = 0 THEN 'Nord' ELSE 'Süd' END, repeat('w', 50) FROM generate_series(1, 40) g",
+    );
+    const caseMetrics = {
+      upper: metric({
+        type: "aggregate",
+        table: "s",
+        aggregate: "sum",
+        column: "Amount",
+        time: "AT",
+      }),
+      lower: metric({
+        type: "aggregate",
+        table: "s",
+        aggregate: "sum",
+        column: "amount",
+        time: "at",
+        filters: [{ column: "Région", op: "eq", value: "Nord" }],
+      }),
+    };
+    const d = {
+      t: {
+        title: "T",
+        period: { asOf: "2025-04-01", range: "all_time", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "u", metric: "upper" },
+          { type: "kpi", id: "l", metric: "lower" },
+          { type: "bar", id: "b", metrics: ["lower"], by: "Région" },
+        ],
+      },
+    };
+    const results: { code: number; page?: string; out: string }[] = [];
+    for (const read of ["window", "copy"] as const) {
+      const root = await project(
+        { s: { type: "postgres", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+        caseMetrics,
+        d,
+      );
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      results.push({
+        code: built.code,
+        out: built.out,
+        ...(built.code === 0 ? { page: await pageAt(out) } : {}),
+      });
+    }
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    expect(results[0]?.code, results[0]?.out).toBe(results[1]?.code);
+    if (results[0]?.page !== undefined) {
+      const [w, c] = results.map((r) => canonicalPage(r.page ?? ""));
+      expect(w?.blobs).toEqual(c?.blobs);
+      expect(w?.rest).toBe(c?.rest);
+    }
+  });
+
+  it.skipIf(MY === undefined)(
+    "matches MySQL's case-insensitive identifiers in the projection",
+    async () => {
+      const my = MY as string;
+      const t = "adv_window_mycase";
+      await remote("mysql", my, "DROP TABLE IF EXISTS " + t);
+      await remote(
+        "mysql",
+        my,
+        "CREATE TABLE " +
+          t +
+          " (Id int PRIMARY KEY, Amount decimal(10,2), At datetime, Payload text)",
+      );
+      await remote(
+        "mysql",
+        my,
+        "INSERT INTO " +
+          t +
+          " VALUES " +
+          Array.from(
+            { length: 30 },
+            (_, i) =>
+              "(" +
+              (i + 1) +
+              ", " +
+              (i * 3 + 0.25) +
+              ", '2025-01-" +
+              String((i % 28) + 1).padStart(2, "0") +
+              " 10:00:00', 'p')",
+          ).join(", "),
+      );
+      const pages: string[] = [];
+      for (const read of ["window", "copy"] as const) {
+        const root = await project(
+          { s: { type: "mysql", env: "DB", table: t, read, freshness: { through: "as_of" } } },
+          {
+            m: metric({
+              type: "aggregate",
+              table: "s",
+              aggregate: "sum",
+              column: "amount",
+              time: "AT",
+              filters: [{ column: "ID", op: "gt", value: 3 }],
+            }),
+          },
+          monthly("m"),
+        );
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], { DB: my });
+        expect(built.code, built.out).toBe(0);
+        pages.push(await pageAt(out));
+      }
+      const [[total]] = (await remote(
+        "mysql",
+        my,
+        "SELECT CAST(SUM(Amount) AS CHAR) FROM " + t + " WHERE Id > 3",
+        true,
+      )) as [[string]];
+      await remote("mysql", my, "DROP TABLE IF EXISTS " + t);
+      expect(pages[0]).toBe((pages[1] as string).replace('"read":"copy"', '"read":"window"'));
+      expect(Number(total)).toBeGreaterThan(0);
+    },
+  );
+
+  it("never lets hatchmark data read a window copy", async () => {
+    const root = await project(
+      {
+        s: {
+          type: "postgres",
+          env: "DB",
+          table,
+          max_age: { hours: 1 },
+          freshness: { through: "as_of" },
+        },
+      },
+      metrics,
+      dashboards,
+    );
+    expect(
+      (await cliRun(root, ["build", "--out", path.join(root, "dist")], { DB: url })).code,
+    ).toBe(0);
+    const offline = await cliRun(
+      root,
+      ["data", "query", "SELECT count(payload) AS n FROM s", "--json"],
+      {},
+    );
+    if (offline.code === 0) expect(offline.out).toContain("2000");
+    else expect(offline.out).toContain("HM2040");
+    const online = await cliRun(
+      root,
+      ["data", "query", "SELECT count(payload) AS n FROM s", "--json"],
+      { DB: url },
+    );
+    expect(online.code, online.out).toBe(0);
+    expect(online.out).toContain("2000");
+    const checked = await cliRun(root, ["check", "--json"], {});
+    expect(checked.out).not.toContain("HM2018");
+    await writeFile(
+      path.join(root, "metrics", "nope.yaml"),
+      toYaml(
+        metric({ type: "aggregate", table: "s", aggregate: "sum", column: "nope", time: "at" }),
+      ),
+    );
+    await writeFile(
+      path.join(root, "dashboards", "t.yaml"),
+      toYaml({
+        ...dashboards.t,
+        blocks: [...dashboards.t.blocks, { type: "kpi", id: "n", metric: "nope" }],
+      }),
+    );
+    expect((await cliRun(root, ["check", "--json"], {})).out).toContain("HM2018");
   });
 });
 
