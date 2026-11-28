@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "./worker.ts";
+
+const ORIGIN = "hatchmark.mintlify.site";
+
+function env(docsOrigin: string): Env & { assets: Request[] } {
+  const assets: Request[] = [];
+  return {
+    assets,
+    DOCS_ORIGIN: docsOrigin,
+    ASSETS: {
+      async fetch(request) {
+        assets.push(request);
+        return new Response("asset", { status: 404 });
+      },
+    },
+  };
+}
+
+function upstream(response: Response) {
+  const calls: Request[] = [];
+  vi.stubGlobal("fetch", async (input: Request, init?: RequestInit) => {
+    calls.push(new Request(input, init));
+    return response;
+  });
+  return calls;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("routing", () => {
+  it.each([
+    "/docs",
+    "/docs/",
+    "/docs/quickstart",
+    "/docs/sitemap.xml",
+    "/docs/llms.txt",
+    "/_mintlify/api/search",
+    "/mintlify-assets/_next/static/app.js",
+  ])("proxies %s to the docs", async (path) => {
+    const calls = upstream(new Response("docs"));
+    const e = env(ORIGIN);
+    await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+    expect(calls.map((call) => call.url)).toEqual([`https://${ORIGIN}${path}`]);
+    expect(e.assets).toHaveLength(0);
+  });
+
+  it.each(["/", "/docsearch", "/waitlist/", "/_astro/index.css", "/_mintlify", "/sitemap.xml"])(
+    "serves %s from the site",
+    async (path) => {
+      const calls = upstream(new Response("unexpected"));
+      const e = env(ORIGIN);
+      await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+      expect(calls).toHaveLength(0);
+      expect(e.assets).toHaveLength(1);
+    },
+  );
+});
+
+describe("worker", () => {
+  it("proxies docs paths to the origin with the forwarded host", async () => {
+    const calls = upstream(new Response("docs", { status: 200 }));
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/quickstart?x=1", {
+        headers: { Accept: "text/html" },
+      }),
+      env(ORIGIN),
+    );
+    expect(await response.text()).toBe("docs");
+    expect(calls).toHaveLength(1);
+    const sent = calls[0] as Request;
+    expect(sent.url).toBe(`https://${ORIGIN}/docs/quickstart?x=1`);
+    expect(sent.headers.get("X-Forwarded-Host")).toBe("hatchmark.dev");
+    expect(sent.headers.get("X-Forwarded-Proto")).toBe("https");
+    expect(sent.headers.get("Accept")).toBe("text/html");
+    expect(sent.redirect).toBe("manual");
+  });
+
+  it("forwards the method and body of API requests", async () => {
+    const calls = upstream(Response.json({ results: [] }));
+    await worker.fetch(
+      new Request("https://hatchmark.dev/_mintlify/api/search", {
+        method: "POST",
+        body: JSON.stringify({ query: "metrics" }),
+        headers: { "Content-Type": "application/json" },
+      }),
+      env(ORIGIN),
+    );
+    const sent = calls[0] as Request;
+    expect(sent.method).toBe("POST");
+    expect(await sent.json()).toEqual({ query: "metrics" });
+  });
+
+  it("rewrites redirects that point at the origin to the public host", async () => {
+    upstream(
+      new Response(null, {
+        status: 308,
+        headers: { Location: `https://${ORIGIN}/docs/quickstart` },
+      }),
+    );
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/start"),
+      env(ORIGIN),
+    );
+    expect(response.status).toBe(308);
+    expect(response.headers.get("Location")).toBe("https://hatchmark.dev/docs/quickstart");
+  });
+
+  it("resolves relative redirects against the public host", async () => {
+    upstream(new Response(null, { status: 301, headers: { Location: "/docs/" } }));
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs"), env(ORIGIN));
+    expect(response.headers.get("Location")).toBe("https://hatchmark.dev/docs/");
+  });
+
+  it("keeps redirects to other hosts", async () => {
+    upstream(new Response(null, { status: 302, headers: { Location: "https://github.com/x" } }));
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/gh"), env(ORIGIN));
+    expect(response.headers.get("Location")).toBe("https://github.com/x");
+  });
+
+  it("serves the site's assets for every other path", async () => {
+    const calls = upstream(new Response("unexpected"));
+    const e = env(ORIGIN);
+    const response = await worker.fetch(new Request("https://hatchmark.dev/waitlist/"), e);
+    expect(response.status).toBe(404);
+    expect(e.assets).toHaveLength(1);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("serves the site's 404 for docs paths while no origin is set", async () => {
+    const calls = upstream(new Response("unexpected"));
+    const e = env("");
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/quickstart"), e);
+    expect(response.status).toBe(404);
+    expect(e.assets).toHaveLength(1);
+    expect(calls).toHaveLength(0);
+  });
+});
