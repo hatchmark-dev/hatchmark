@@ -18,6 +18,7 @@ const S3_SECRET = process.env.HM_TEST_S3_SECRET ?? "";
 const GCS = process.env.HM_TEST_GCS_ENDPOINT ?? "";
 const AZURE = process.env.HM_TEST_AZURE_CONNECTION ?? "";
 const S3_CONTAINER = process.env.HM_TEST_S3_CONTAINER;
+const EMULATORS = S3 !== "" && GCS !== "" && AZURE !== "";
 const NL = String.fromCharCode(10);
 
 const roots: string[] = [];
@@ -360,7 +361,7 @@ const s3Storage = (endpoint = S3) => ({
 const bucket = "hm162-" + randomUUID().slice(0, 8);
 const T = "2025-01-05";
 
-describe("object storage adversarial: credentials and network", () => {
+describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network", () => {
   it("signs every S3 request with the named key only, to the configured endpoint and bucket", async () => {
     await s3Put(bucket, "", "");
     await s3Put(bucket, "c/a.csv", csv([[10, T]]));
@@ -527,195 +528,198 @@ describe("object storage adversarial: credentials and network", () => {
   });
 });
 
-describe("object storage adversarial: numbers equal DuckDB reading the objects directly", () => {
-  const cases: [
-    string,
-    [string, string | Uint8Array | (() => Promise<Uint8Array>)][],
-    string,
-    Record<string, unknown>,
-    string,
-    string?,
-  ][] = [
-    [
-      "keys holding glob characters",
+describe.skipIf(!EMULATORS)(
+  "object storage adversarial: numbers equal DuckDB reading the objects directly",
+  () => {
+    const cases: [
+      string,
+      [string, string | Uint8Array | (() => Promise<Uint8Array>)][],
+      string,
+      Record<string, unknown>,
+      string,
+      string?,
+    ][] = [
       [
-        ["g/a[1].csv", csv([[100, T]])],
-        ["g/a1.csv", csv([["001", T]])],
-      ],
-      "g/*.csv",
-      {},
-      "read_csv('s3://B/g/*.csv')",
-    ],
-    [
-      "a key with a star and a question mark",
-      [
-        ["q/x*.csv", csv([[100, T]])],
-        ["q/xy.csv", csv([[7, T]])],
-        ["q/x?.csv", csv([[30, T]])],
-      ],
-      "q/*.csv",
-      {},
-      "read_csv('s3://B/q/*.csv')",
-    ],
-    [
-      "keys with spaces, plus and percent",
-      [
-        ["s/a b.csv", csv([[1, T]])],
-        ["s/a+b.csv", csv([[20, T]])],
-        ["s/a%20b.csv", csv([[300, T]])],
-      ],
-      "s/*.csv",
-      {},
-      "read_csv('s3://B/s/*.csv')",
-    ],
-    [
-      "a zero-byte object among others",
-      [
-        ["z/a.csv", csv([[10, T]])],
-        ["z/empty.csv", ""],
-      ],
-      "z/*.csv",
-      {},
-      "read_csv('s3://B/z/*.csv')",
-    ],
-    [
-      "a folder marker",
-      [
-        ["m/", ""],
-        ["m/a.csv", csv([[10, T]])],
-      ],
-      "m/*",
-      {},
-      "read_csv('s3://B/m/*')",
-    ],
-    [
-      "header orders that differ by key order",
-      [
-        ["o/B.csv", csv([[1, T]])],
-        ["o/a.csv", "ts,amount" + NL + T + ",20" + NL],
-        ["o/é.csv", csv([[300, T]])],
-      ],
-      "o/*.csv",
-      {},
-      "read_csv('s3://B/o/*.csv')",
-    ],
-    [
-      "a recursive glob",
-      [
-        ["r/x/a.csv", csv([[1, T]])],
-        ["r/y/z/b.csv", csv([[20, T]])],
-        ["r/c.csv", csv([[300, T]])],
-      ],
-      "r/**/*.csv",
-      {},
-      "read_csv('s3://B/r/**/*.csv')",
-    ],
-    [
-      "gzip objects",
-      [
-        ["gz/a.csv.gz", "GZIP:" + csv([[10, T]])],
-        ["gz/b.csv", csv([[5, T]])],
-      ],
-      "gz/*",
-      {},
-      "read_csv('s3://B/gz/*')",
-    ],
-    [
-      "hive partitions",
-      [
-        ["h/region=US/a.parquet", "PARQUET:SELECT 10 AS amount, DATE '2025-01-05' AS ts"],
-        ["h/region=EU/b.parquet", "PARQUET:SELECT 5 AS amount, DATE '2025-01-05' AS ts"],
-      ],
-      "h/*/*.parquet",
-      { type: "parquet" },
-      "read_parquet('s3://B/h/*/*.parquet')",
-      "count(DISTINCT region)::VARCHAR",
-    ],
-    [
-      "parquet files with different columns",
-      [
-        ["pm/a.parquet", "PARQUET:SELECT 10 AS amount, DATE '2025-01-05' AS ts"],
-        ["pm/b.parquet", "PARQUET:SELECT DATE '2025-01-06' AS ts, 2.5 AS amount, 'x' AS extra"],
-      ],
-      "pm/*.parquet",
-      { type: "parquet" },
-      "read_parquet('s3://B/pm/*.parquet')",
-    ],
-    [
-      "json lines",
-      [
+        "keys holding glob characters",
         [
-          "j/a.json",
-          '{"amount": 10, "ts": "2025-01-05"}' + NL + '{"amount": 1, "ts": "2025-01-06"}' + NL,
+          ["g/a[1].csv", csv([[100, T]])],
+          ["g/a1.csv", csv([["001", T]])],
         ],
-        ["j/b.json", '{"amount": 200, "ts": "2025-01-07"}' + NL],
+        "g/*.csv",
+        {},
+        "read_csv('s3://B/g/*.csv')",
       ],
-      "j/*.json",
-      { type: "json", format: "ndjson" },
-      "read_json('s3://B/j/*.json', format = 'newline_delimited')",
-    ],
-    [
-      "json arrays",
       [
-        ["ja/a.json", '[{"amount": 10, "ts": "2025-01-05"}]'],
-        ["ja/b.json", '[{"amount": 200, "ts": "2025-01-07"}, {"amount": 3, "ts": "2025-01-08"}]'],
+        "a key with a star and a question mark",
+        [
+          ["q/x*.csv", csv([[100, T]])],
+          ["q/xy.csv", csv([[7, T]])],
+          ["q/x?.csv", csv([[30, T]])],
+        ],
+        "q/*.csv",
+        {},
+        "read_csv('s3://B/q/*.csv')",
       ],
-      "ja/*.json",
-      { type: "json" },
-      "read_json('s3://B/ja/*.json', format = 'array')",
-    ],
-  ];
-  for (const [label, objects, glob, extra, reader, select] of cases) {
-    it("matches DuckDB for " + label, async () => {
-      for (const [key, body] of objects) {
-        let bytes: string | Uint8Array = body as string | Uint8Array;
-        if (typeof body === "string" && body.startsWith("PARQUET:"))
-          bytes = await parquet(body.slice(8));
-        if (typeof body === "string" && body.startsWith("GZIP:")) {
-          const f = path.join(await scratch(), "g.csv");
-          await writeFile(f, body.slice(5));
-          execFileSync("gzip", ["-k", f]);
-          bytes = new Uint8Array(await readFile(f + ".gz"));
+      [
+        "keys with spaces, plus and percent",
+        [
+          ["s/a b.csv", csv([[1, T]])],
+          ["s/a+b.csv", csv([[20, T]])],
+          ["s/a%20b.csv", csv([[300, T]])],
+        ],
+        "s/*.csv",
+        {},
+        "read_csv('s3://B/s/*.csv')",
+      ],
+      [
+        "a zero-byte object among others",
+        [
+          ["z/a.csv", csv([[10, T]])],
+          ["z/empty.csv", ""],
+        ],
+        "z/*.csv",
+        {},
+        "read_csv('s3://B/z/*.csv')",
+      ],
+      [
+        "a folder marker",
+        [
+          ["m/", ""],
+          ["m/a.csv", csv([[10, T]])],
+        ],
+        "m/*",
+        {},
+        "read_csv('s3://B/m/*')",
+      ],
+      [
+        "header orders that differ by key order",
+        [
+          ["o/B.csv", csv([[1, T]])],
+          ["o/a.csv", "ts,amount" + NL + T + ",20" + NL],
+          ["o/é.csv", csv([[300, T]])],
+        ],
+        "o/*.csv",
+        {},
+        "read_csv('s3://B/o/*.csv')",
+      ],
+      [
+        "a recursive glob",
+        [
+          ["r/x/a.csv", csv([[1, T]])],
+          ["r/y/z/b.csv", csv([[20, T]])],
+          ["r/c.csv", csv([[300, T]])],
+        ],
+        "r/**/*.csv",
+        {},
+        "read_csv('s3://B/r/**/*.csv')",
+      ],
+      [
+        "gzip objects",
+        [
+          ["gz/a.csv.gz", "GZIP:" + csv([[10, T]])],
+          ["gz/b.csv", csv([[5, T]])],
+        ],
+        "gz/*",
+        {},
+        "read_csv('s3://B/gz/*')",
+      ],
+      [
+        "hive partitions",
+        [
+          ["h/region=US/a.parquet", "PARQUET:SELECT 10 AS amount, DATE '2025-01-05' AS ts"],
+          ["h/region=EU/b.parquet", "PARQUET:SELECT 5 AS amount, DATE '2025-01-05' AS ts"],
+        ],
+        "h/*/*.parquet",
+        { type: "parquet" },
+        "read_parquet('s3://B/h/*/*.parquet')",
+        "count(DISTINCT region)::VARCHAR",
+      ],
+      [
+        "parquet files with different columns",
+        [
+          ["pm/a.parquet", "PARQUET:SELECT 10 AS amount, DATE '2025-01-05' AS ts"],
+          ["pm/b.parquet", "PARQUET:SELECT DATE '2025-01-06' AS ts, 2.5 AS amount, 'x' AS extra"],
+        ],
+        "pm/*.parquet",
+        { type: "parquet" },
+        "read_parquet('s3://B/pm/*.parquet')",
+      ],
+      [
+        "json lines",
+        [
+          [
+            "j/a.json",
+            '{"amount": 10, "ts": "2025-01-05"}' + NL + '{"amount": 1, "ts": "2025-01-06"}' + NL,
+          ],
+          ["j/b.json", '{"amount": 200, "ts": "2025-01-07"}' + NL],
+        ],
+        "j/*.json",
+        { type: "json", format: "ndjson" },
+        "read_json('s3://B/j/*.json', format = 'newline_delimited')",
+      ],
+      [
+        "json arrays",
+        [
+          ["ja/a.json", '[{"amount": 10, "ts": "2025-01-05"}]'],
+          ["ja/b.json", '[{"amount": 200, "ts": "2025-01-07"}, {"amount": 3, "ts": "2025-01-08"}]'],
+        ],
+        "ja/*.json",
+        { type: "json" },
+        "read_json('s3://B/ja/*.json', format = 'array')",
+      ],
+    ];
+    for (const [label, objects, glob, extra, reader, select] of cases) {
+      it("matches DuckDB for " + label, async () => {
+        for (const [key, body] of objects) {
+          let bytes: string | Uint8Array = body as string | Uint8Array;
+          if (typeof body === "string" && body.startsWith("PARQUET:"))
+            bytes = await parquet(body.slice(8));
+          if (typeof body === "string" && body.startsWith("GZIP:")) {
+            const f = path.join(await scratch(), "g.csv");
+            await writeFile(f, body.slice(5));
+            execFileSync("gzip", ["-k", f]);
+            bytes = new Uint8Array(await readFile(f + ".gz"));
+          }
+          await s3Put(bucket, key, bytes);
         }
-        await s3Put(bucket, key, bytes);
-      }
-      const truth = await direct("s3", reader.replace("s3://B/", "s3://" + bucket + "/"), select);
-      const metrics =
-        select !== undefined
-          ? { regions: { aggregate: "count_distinct", column: "region" } }
-          : undefined;
-      const root = await project(
-        { path: "s3://" + bucket + "/" + glob, storage: s3Storage(), ...extra },
-        metrics,
-      );
-      const built = await command(root, ["build"], s3Env);
-      const seen = JSON.stringify({
-        truth,
-        code: built.code,
-        kpi: built.kpi,
-        errors: built.errors,
+        const truth = await direct("s3", reader.replace("s3://B/", "s3://" + bucket + "/"), select);
+        const metrics =
+          select !== undefined
+            ? { regions: { aggregate: "count_distinct", column: "region" } }
+            : undefined;
+        const root = await project(
+          { path: "s3://" + bucket + "/" + glob, storage: s3Storage(), ...extra },
+          metrics,
+        );
+        const built = await command(root, ["build"], s3Env);
+        const seen = JSON.stringify({
+          truth,
+          code: built.code,
+          kpi: built.kpi,
+          errors: built.errors,
+        });
+        if (truth.startsWith("error")) expect(built.code, seen).not.toBe(0);
+        else expect(built.kpi, seen).toBe(truth);
       });
-      if (truth.startsWith("error")) expect(built.code, seen).not.toBe(0);
-      else expect(built.kpi, seen).toBe(truth);
-    });
-  }
+    }
 
-  it("refuses an empty match and a missing bucket with HM2048", async () => {
-    const empty = await project({ path: "s3://" + bucket + "/none/*.csv", storage: s3Storage() });
-    const missing = await project({
-      path: "s3://hm162-missing-bucket/x/*.csv",
-      storage: s3Storage(),
+    it("refuses an empty match and a missing bucket with HM2048", async () => {
+      const empty = await project({ path: "s3://" + bucket + "/none/*.csv", storage: s3Storage() });
+      const missing = await project({
+        path: "s3://hm162-missing-bucket/x/*.csv",
+        storage: s3Storage(),
+      });
+      const a = await command(empty, ["build"], s3Env);
+      const b = await command(missing, ["build"], s3Env);
+      expect(
+        [a.errors, b.errors].map((e) => e.map((x) => x.slice(0, 6))),
+        JSON.stringify([a.errors, b.errors]),
+      ).toEqual([["HM2048"], ["HM2048"]]);
     });
-    const a = await command(empty, ["build"], s3Env);
-    const b = await command(missing, ["build"], s3Env);
-    expect(
-      [a.errors, b.errors].map((e) => e.map((x) => x.slice(0, 6))),
-      JSON.stringify([a.errors, b.errors]),
-    ).toEqual([["HM2048"], ["HM2048"]]);
-  });
-});
+  },
+);
 
-describe("object storage adversarial: staleness and HM2049", () => {
+describe.skipIf(!EMULATORS)("object storage adversarial: staleness and HM2049", () => {
   it("reads a same-size rewrite in the same second, by timing alone", async () => {
     const tries: unknown[] = [];
     for (let i = 0; i < 6; i++) {
