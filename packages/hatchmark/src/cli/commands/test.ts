@@ -64,6 +64,11 @@ function envelope(report: ReturnType<typeof createReport>, results: TestResult[]
   };
 }
 
+/** A usage error in the test report's shape, with no results. */
+export function testUsage(result: CommandResult): CommandResult {
+  return { ...result, json: envelope(result.json as ReturnType<typeof createReport>, []) };
+}
+
 async function withFixtureColumns(
   host: ReturnType<typeof nodeProjectHost>,
   project: Project,
@@ -109,11 +114,12 @@ export async function test(ctx: CommandContext, positionals: string[]): Promise<
   const known = [...new Set([...project.metrics.keys(), ...Object.keys(config.sources)])].sort();
   const unknown = positionals.find((p) => !known.includes(p));
   if (unknown !== undefined) {
-    const rejected = usageError("HM0002", `no metric or source "${unknown}"`, {
-      expected: known,
-      input: unknown,
-    });
-    return { ...rejected, json: envelope(rejected.json as ReturnType<typeof createReport>, []) };
+    return testUsage(
+      usageError("HM0002", `no metric or source "${unknown}"`, {
+        expected: known,
+        input: unknown,
+      }),
+    );
   }
   const selected = planned.filter(
     (p) => positionals.length === 0 || positionals.includes(p.target),

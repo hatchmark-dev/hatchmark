@@ -12,6 +12,7 @@ import { init, initHelp } from "./commands/init.js";
 import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
 import { test, testHelp } from "./commands/test.js";
+import { test, testHelp, testUsage } from "./commands/test.js";
 import { version, versionHelp } from "./commands/version.js";
 import { type CommandHelp, GLOBAL_OPTIONS, renderCommandHelp, renderTopHelp } from "./help.js";
 import {
@@ -35,6 +36,8 @@ interface Command {
     positionals: string[],
     flags: Flags,
   ): CommandResult | PrintedResult | Promise<CommandResult | PrintedResult>;
+  /** Shapes a usage error found before the command runs, such as an unknown option. */
+  usage?(result: CommandResult): CommandResult;
 }
 
 const GLOBAL: Options = {
@@ -141,6 +144,12 @@ const COMMANDS: Record<string, Command> = {
       }),
   },
   test: { help: testHelp, options: {}, run: (ctx, positionals) => test(ctx, positionals) },
+  test: {
+    help: testHelp,
+    options: {},
+    run: (ctx, positionals) => test(ctx, positionals),
+    usage: testUsage,
+  },
   version: { help: versionHelp, options: {}, run: (ctx) => version(ctx) },
   doctor: { help: doctorHelp, options: {}, run: (ctx) => doctor(ctx) },
 };
@@ -238,13 +247,15 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
         help: `run hatchmark ${name ?? ""} --help`.replace("  ", " "),
       },
     );
-    return print(io, fallbackMode, result);
+    return print(io, fallbackMode, command?.usage?.(result) ?? result);
   }
   const flags = parsed.values as Flags;
   const positionals = parsed.positionals.slice(1);
 
   const mode = await outputMode(io, flags);
-  if (typeof mode !== "string") return print(io, fallbackMode, mode);
+  if (typeof mode !== "string") {
+    return print(io, fallbackMode, command?.usage?.(mode) ?? mode);
+  }
 
   if (name === undefined || name === "help") {
     const topic = name === "help" ? positionals[0] : undefined;

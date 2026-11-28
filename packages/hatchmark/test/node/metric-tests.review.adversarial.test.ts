@@ -377,6 +377,84 @@ describe("hatchmark test: review cases", () => {
     expect(out.results.map((r: { status: string }) => r.status)).toEqual(["pass", "pass", "pass"]);
   });
 
+  it("ignores segments and targets the tested metric doesn't read", async () => {
+    const { root } = await writeProject({
+      ...FILES,
+      "hatchmark.yaml": {
+        ...CONFIG,
+        sources: {
+          ...CONFIG.sources,
+          plan: { type: "csv", path: "data/plan.csv" },
+        },
+      },
+      "data/plan.csv": "day,amount\n2026-03-08,30\n",
+      "segments/known.yaml": {
+        label: "Known",
+        filters: [{ column: "region", op: "in_table", table: "labels", key: "region" }],
+      },
+      "metrics/revenue.yaml": revenue(
+        [
+          {
+            window: WINDOW,
+            data: { sales: "tests/channels.csv" },
+            where: [{ column: "channel", op: "eq", value: "direct" }],
+            expect: 20,
+          },
+        ],
+        {
+          targets: [
+            {
+              id: "plan",
+              label: "Plan",
+              grain: "day",
+              table: "plan",
+              date: "day",
+              value: "amount",
+            },
+          ],
+        },
+      ),
+    });
+    let stdout = "";
+    const code = await cli(["test", "--json"], {
+      stdout: (t) => {
+        stdout += t;
+      },
+      stderr: () => {},
+      cwd: root,
+      env: {},
+      stdoutIsTTY: false,
+      isAgent: async () => false,
+    });
+    expect(JSON.parse(stdout).diagnostics).toEqual([]);
+    expect(code).toBe(0);
+  });
+
+  it("gives the test fields for a usage error before the command runs", async () => {
+    for (const options of [["--bogus"], ["--format", "bogus"], ["--cwd"]]) {
+      let stdout = "";
+      const code = await cli(["test", "--json", ...options], {
+        stdout: (t) => {
+          stdout += t;
+        },
+        stderr: () => {},
+        cwd: "/",
+        env: {},
+        stdoutIsTTY: false,
+        isAgent: async () => false,
+      });
+      expect(code, options.join(" ")).toBe(2);
+      expect(JSON.parse(stdout), options.join(" ")).toMatchObject({
+        ok: false,
+        passed: 0,
+        failed: 0,
+        errors: 0,
+        results: [],
+        diagnostics: [expect.objectContaining({ code: "HM0002" })],
+      });
+    }
+  });
+
   it("warns HM4031 when the window has no complete day, with and without by", async () => {
     const data = { sales: "tests/partial.csv" };
     const { out } = await hm("test", {

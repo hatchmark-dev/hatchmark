@@ -98,7 +98,7 @@ function testProject(
     const file = project.metrics.get(name);
     const spec = file?.spec;
     if (file === undefined || spec === undefined) continue;
-    const { tests: _, ...untested } = spec;
+    const { tests: _, targets: __, ...untested } = spec;
     const rows =
       (spec.type === "aggregate" || spec.type === "sql") &&
       (where.length > 0 || segments.length > 0)
@@ -109,6 +109,12 @@ function testProject(
         : {};
     metrics.set(name, { ...file, spec: { ...untested, ...rows } as Metric });
   }
+  const used = new Set(segments);
+  for (const spec of metrics.values()) {
+    if (spec.spec && (spec.spec.type === "aggregate" || spec.spec.type === "sql")) {
+      for (const s of spec.spec.segments ?? []) used.add(s);
+    }
+  }
   const sources = readSources(project, metric);
   for (const filter of [
     ...where,
@@ -116,7 +122,14 @@ function testProject(
   ]) {
     if (filter.op === "in_table" || filter.op === "not_in_table") sources.add(filter.table);
   }
-  return withoutSourceTests({ ...project, metrics }, sources);
+  return withoutSourceTests(
+    {
+      ...project,
+      metrics,
+      segments: new Map([...project.segments].filter(([name]) => used.has(name))),
+    },
+    sources,
+  );
 }
 
 function withoutSourceTests(project: Project, keep?: ReadonlySet<string>): Project {
