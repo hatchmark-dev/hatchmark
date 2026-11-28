@@ -1437,3 +1437,150 @@ describe.skipIf(PG === undefined)("copy key file", () => {
     expect(await fileOf({ timezone: "America/New_York" })).not.toBe(utc);
   });
 });
+
+describe.skipIf(PG === undefined)("window copies", () => {
+  const url = PG as string;
+  const table = "adv_window";
+  beforeAll(async () => {
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + table);
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " +
+        table +
+        " (id int, region text, amount numeric(10,2), note text, payload text, at timestamptz)",
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        table +
+        " SELECT g, CASE WHEN g % 3 = 0 THEN 'East' ELSE 'West' END, (g % 97) + 0.25, 'n' || g, repeat('x', 200), TIMESTAMPTZ '2025-01-01' + g * INTERVAL '1 hour' FROM generate_series(1, 2000) g",
+    );
+  });
+  afterAll(async () => {
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + table);
+  });
+  const metrics = {
+    rev: metric({ type: "aggregate", table: "s", aggregate: "sum", column: "amount", time: "at" }),
+    west: metric({
+      type: "aggregate",
+      table: "s",
+      aggregate: "sum",
+      column: "amount",
+      time: "at",
+      filters: [{ column: "region", op: "eq", value: "West" }],
+    }),
+  };
+  const dashboards = {
+    t: {
+      title: "T",
+      period: { asOf: "2025-04-01", range: "all_time", compare: "none" },
+      blocks: [
+        { type: "kpi", id: "k", metric: "rev" },
+        { type: "line", id: "m", metrics: ["west"], grain: "month" },
+      ],
+    },
+  };
+  const parquetColumns = async (root: string) => {
+    const dir = path.join(root, ".hatchmark", "cache", "v1", "s");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".parquet"));
+    expect(files).toHaveLength(1);
+    const rows = await local(
+      "DESCRIBE SELECT * FROM read_parquet(" + lit(path.join(dir, files[0] as string)) + ")",
+    );
+    return rows.map((r) => r[0]).sort();
+  };
+  it("copies only the columns the project reads, and builds the same page as a full copy", async () => {
+    const pages: string[] = [];
+    for (const read of ["window", "copy"] as const) {
+      const root = await project(
+        { s: { type: "postgres", env: "DB", table, read, freshness: { through: "as_of" } } },
+        metrics,
+        dashboards,
+      );
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      expect(built.code, built.out).toBe(0);
+      expect(await parquetColumns(root)).toEqual(
+        read === "window"
+          ? ["amount", "at", "region"]
+          : ["amount", "at", "id", "note", "payload", "region"],
+      );
+      pages.push(
+        await readFile(path.join(out, "t", "index.html"), "utf8").catch(() =>
+          readFile(path.join(out, "t.html"), "utf8"),
+        ),
+      );
+    }
+    expect(pages[0]).toBe(pages[1]);
+    const [[total]] = (await remote(
+      "postgres",
+      url,
+      "SELECT SUM(amount)::text FROM " + table,
+      true,
+    )) as [[string]];
+    const built = await dash(
+      await project(
+        { s: { type: "postgres", env: "DB", table, freshness: { through: "as_of" } } },
+        metrics,
+        dashboards,
+      ),
+      { DB: url },
+    );
+    expect(built.data.blocks[0].value).toBe(Number(total));
+  });
+  it("copies every column for a metric of raw SQL", async () => {
+    const root = await project(
+      { s: { type: "postgres", env: "DB", table, freshness: { through: "as_of" } } },
+      { raw: metric({ type: "sql", table: "s", sql: "sum(amount)", time: "at", additive: true }) },
+      kpi("raw"),
+    );
+    const built = await cliRun(root, ["build", "--out", path.join(root, "dist")], { DB: url });
+    expect(built.code, built.out).toBe(0);
+    expect(await parquetColumns(root)).toEqual(["amount", "at", "id", "note", "payload", "region"]);
+  });
+  it("checks every column of the source against a young window copy, and refetches for a new column", async () => {
+    const root = await project(
+      {
+        s: {
+          type: "postgres",
+          env: "DB",
+          table,
+          max_age: { hours: 1 },
+          freshness: { through: "as_of" },
+        },
+      },
+      metrics,
+      dashboards,
+    );
+    expect(
+      (await cliRun(root, ["build", "--out", path.join(root, "dist")], { DB: url })).code,
+    ).toBe(0);
+    await writeFile(
+      path.join(root, "metrics", "notes.yaml"),
+      toYaml(
+        metric({
+          type: "aggregate",
+          table: "s",
+          aggregate: "count_distinct",
+          column: "note",
+          time: "at",
+        }),
+      ),
+    );
+    await writeFile(
+      path.join(root, "dashboards", "t.yaml"),
+      toYaml({
+        ...dashboards.t,
+        blocks: [...dashboards.t.blocks, { type: "kpi", id: "n", metric: "notes" }],
+      }),
+    );
+    const checked = await cliRun(root, ["check", "--json"], { DB: url });
+    expect(checked.out).not.toContain("HM2018");
+    expect(checked.code, checked.out).toBe(0);
+    const built = await cliRun(root, ["build", "--out", path.join(root, "dist")], { DB: url });
+    expect(built.code, built.out).toBe(0);
+    expect(await parquetColumns(root)).toEqual(["amount", "at", "note", "region"]);
+  });
+});

@@ -27,6 +27,7 @@ import {
   ORDINAL,
   type PlannedQuery,
   type QueryResult,
+  queryColumns,
   querySql,
   quote,
   readsRawSql,
@@ -45,7 +46,12 @@ import {
   planningSources,
   type TableSource,
 } from "../spec/index.js";
-import { createDatabaseStore, type DatabaseStore, type TextUse } from "./database.js";
+import {
+  createDatabaseStore,
+  DatabaseError,
+  type DatabaseStore,
+  type TextUse,
+} from "./database.js";
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -145,6 +151,22 @@ export async function createDuckDbExecutor(options: {
     await connection.run(`SET threads = ${Math.max(1, Math.floor(options.threads))}`);
   }
   const sources = new Map<string, Promise<LoadedSource>>();
+  const copied = new Map<string, string[]>();
+  const covered = (query: PlannedQuery) => {
+    for (const [source, needed] of Object.entries(queryColumns([query]))) {
+      const held = copied.get(source);
+      if (held === undefined) continue;
+      const have = new Set(held.map((c) => c.toLowerCase()));
+      const missing =
+        needed === null ? ["(raw SQL)"] : needed.filter((c) => !have.has(c.toLowerCase()));
+      if (missing.length === 0) continue;
+      throw new DatabaseError(
+        "HM2015",
+        `a query reads ${missing.map((c) => `"${c}"`).join(", ")} of database source "${source}", which its window copy left out`,
+        "set read: copy on the source to copy every column",
+      );
+    }
+  };
 
   const load = (name: string): Promise<LoadedSource> => {
     const existing = sources.get(name);
@@ -155,8 +177,9 @@ export async function createDuckDbExecutor(options: {
       return Promise.reject(new Error(`lookup source "${name}" is not evaluated yet`));
     }
     const loading = isDatabaseSource(source)
-      ? (databases as DatabaseStore).copy(name, source).then((copy) =>
-          loadSource(
+      ? (databases as DatabaseStore).copy(name, source).then((copy) => {
+          if (copy.copied !== undefined) copied.set(name, copy.copied);
+          return loadSource(
             connection,
             name,
             {
@@ -165,8 +188,8 @@ export async function createDuckDbExecutor(options: {
               ...(source.timezone ? { timezone: source.timezone } : {}),
             },
             path.join(options.root, ...copy.file.split("/")),
-          ),
-        )
+          );
+        })
       : loadSource(
           connection,
           name,
@@ -205,11 +228,15 @@ export async function createDuckDbExecutor(options: {
         filters: [{ ...f, column: f.key }],
       });
     }
-    if (query.tables === undefined) return source;
+    if (query.tables === undefined) {
+      covered(query);
+      return source;
+    }
     const tables: Record<string, SqlSource> = {};
     for (const [name, input] of Object.entries(query.tables)) {
       tables[name] = await current(name, input);
     }
+    covered(query);
     return { ...source, tables };
   };
 

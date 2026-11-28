@@ -6,6 +6,7 @@ import {
   type MapMatchReport,
   matchDiagnostics,
   matchReports,
+  projectColumns,
   runDashboard,
 } from "../../compiler/index.js";
 import {
@@ -97,6 +98,7 @@ export async function check(
 
   const sql: { dashboard: string; block: string; queries: ExplainedQuery[] }[] = [];
   const config = project.config.spec;
+  databases.project(projectColumns(project));
   if (
     flags.sql === true &&
     config !== undefined &&

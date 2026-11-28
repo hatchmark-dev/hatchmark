@@ -572,6 +572,14 @@
               ],
               "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
             },
+            "read": {
+              "description": "How much of the source the local copy holds. \"window\" (default): only the columns the project reads. \"copy\": every column, so editing metrics never refetches.",
+              "type": "string",
+              "enum": [
+                "window",
+                "copy"
+              ]
+            },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",
               "type": "array",
@@ -747,6 +755,14 @@
                 }
               ],
               "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
+            },
+            "read": {
+              "description": "How much of the source the local copy holds. \"window\" (default): only the columns the project reads. \"copy\": every column, so editing metrics never refetches.",
+              "type": "string",
+              "enum": [
+                "window",
+                "copy"
+              ]
             },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",

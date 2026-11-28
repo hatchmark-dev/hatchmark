@@ -182,6 +182,7 @@ sources:
 | `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                                                                                   |
 | `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine; a second statement, or a MySQL executable comment or hint (`/*!`, `/*+`), fails with `HM2015`. |
 | `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                                                                             |
+| `read`    | `window` (default): the copy holds only the columns the project's dashboards read, so unused wide columns never leave the database. `copy`: every column, so adding a metric on another column does not fetch again.                                                                                                                                         |
 
 `timezone`, `freshness` and `snapshot` work as for file sources.
 
@@ -219,7 +220,11 @@ read the tables it needs.
 
 `build`, `dev`, `explain` and `check --sql` load DuckDB's `postgres` or `mysql` extension
 (downloaded once from extensions.duckdb.org; `HM2044` when that fails), attach the database
-read-only, and copy the table or query into `.hatchmark/cache/v1/s/<source>.<key>.parquet`. Every
+read-only, and copy the table or query into `.hatchmark/cache/v1/s/<source>.<key>.parquet`: with
+`read: window`, only the columns that the dashboards' metrics, dimensions, filters, segments and
+time columns read (every column when a metric of type `sql` reads the source, since its SQL may
+name any column; `dev` and `hatchmark data` always copy every column). A new column in a dashboard
+fetches a new copy. Every
 query of the command then reads that copy as it reads a Parquet file: the same SQL, the same
 [numbers rules](numbers.md), and one set of rows in one order, so a build never mixes rows fetched
 at different moments and float sums come out the same on every run over the same copy. The

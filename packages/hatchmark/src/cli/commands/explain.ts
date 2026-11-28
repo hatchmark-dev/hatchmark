@@ -3,6 +3,7 @@ import {
   explainDashboard,
   explainMetric,
   printSql,
+  projectColumns,
   type SqlExecutor,
 } from "../../compiler/index.js";
 import {
@@ -155,6 +156,7 @@ export async function explain(
     }
   }
   const config = project.config.spec;
+  databases.project(projectColumns(project));
   const executor = await createCachedExecutor({
     root: ctx.root,
     config,

@@ -154,6 +154,10 @@ const databaseOptions = {
     description: "A SELECT the database runs, in its own SQL dialect. Set table or query.",
   }),
   max_age: maxAge.optional(),
+  read: z.enum(["window", "copy"]).optional().meta({
+    description:
+      'How much of the source the local copy holds. "window" (default): only the columns the project reads. "copy": every column, so editing metrics never refetches.',
+  }),
   ...fileSourceOptions,
 };
 
