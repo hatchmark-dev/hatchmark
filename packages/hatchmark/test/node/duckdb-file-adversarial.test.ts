@@ -515,7 +515,8 @@ describe("duckdb file sources: round 2 isolation", () => {
       expect((await kpis(bad)).code).not.toBe(0);
       expect((await readdir(scratch)).filter((f) => f.startsWith("hatchmark-duckdb-"))).toEqual([]);
     } finally {
-      process.env.TMPDIR = realTmp;
+      if (realTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = realTmp;
     }
   });
 
