@@ -1,0 +1,18 @@
+{
+  "name": "hatchmark-site",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-23",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "DOCS_ORIGIN": ""
+  },
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/docs", "/docs/*", "/_mintlify/*", "/mintlify-assets/*"]
+  }
+}
