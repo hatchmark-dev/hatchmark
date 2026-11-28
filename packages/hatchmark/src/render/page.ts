@@ -120,16 +120,10 @@ export interface PageOptions {
   segments?: SegmentData;
   /** Boundaries for the page's map blocks. */
   geographies?: Geographies;
-  kpiTargetLabel?: RenderContext["kpiTargetLabel"];
 }
 
-function context(
-  data: DashboardData,
-  theme: Theme,
-  geographies?: Geographies,
-  options?: Pick<RenderContext, "kpiTargetLabel">,
-): RenderContext {
-  return { data, theme, paint: cssPaint, ...(geographies ? { geographies } : {}), ...options };
+function context(data: DashboardData, theme: Theme, geographies?: Geographies): RenderContext {
+  return { data, theme, paint: cssPaint, ...(geographies ? { geographies } : {}) };
 }
 
 const humanize = (column: string) => column.replaceAll("_", " ");
@@ -682,9 +676,8 @@ export function renderFragment(
   data: DashboardData,
   theme: Theme = DEFAULT_THEME,
   geographies?: Geographies,
-  options?: Pick<RenderContext, "kpiTargetLabel">,
 ): string {
-  return `<div class="hm-root"><div class="hm-page"><div class="hm-grid">${renderBlocks(data.blocks, context(data, theme, geographies, options))}</div></div></div>`;
+  return `<div class="hm-root"><div class="hm-page"><div class="hm-grid">${renderBlocks(data.blocks, context(data, theme, geographies))}</div></div></div>`;
 }
 
 export function renderDashboardPage(data: DashboardData, options: PageOptions): string {
@@ -714,12 +707,7 @@ const RANGES_SLOT = "<!--hm-ranges-->";
 
 function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
-  const ctx = context(
-    data,
-    theme,
-    options.geographies,
-    options.kpiTargetLabel && { kpiTargetLabel: options.kpiTargetLabel },
-  );
+  const ctx = context(data, theme, options.geographies);
   const locale = data.locale;
   const asOf = `<p class="hm-asof">Data through ${esc(formatDate(data.asOf, locale))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(

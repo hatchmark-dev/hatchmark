@@ -201,7 +201,14 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
             : "",
           `<span class="hm-kt-tick" style="left:${r(meter.tick * 100)}%"></span>`,
         ].join("");
-  const amount = share === null ? value(Math.abs(gap)) : percentText(Math.abs(share - 1), locale);
+  const amount =
+    share === null
+      ? metric.format.type === "percent"
+        ? (formatChange(Math.abs(gap), "points", locale) ?? "").replace(/^\+/, "")
+        : value(Math.abs(gap))
+      : Math.round(Math.abs(share - 1) * 100) === 0
+        ? "less than 1%"
+        : percentText(Math.abs(share - 1), locale);
   const phrase = `its ${value(against)} ${isNumber(pace ?? null) ? "pace" : target.label}`;
   const relation =
     gap === 0
@@ -210,17 +217,6 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
         ? `${amount} ${gap > 0 ? "ahead of" : "behind"} ${phrase}`
         : `${amount} ${gap > 0 ? "above" : "below"} ${phrase}${metric.better === "down" ? ", lower is better" : ""}`;
   const spoken = `${metric.label} is ${relation}${isNumber(pace ?? null) ? `; ${target.label} ${value(target.value)}` : ""}`;
-  const of = (text: string) => ` <span class="hm-kt-muted hm-kt-of">${esc(text)}</span>`;
-  if (ctx.kpiTargetLabel === "difference") {
-    const arrow = gap > 0 ? "\u25B2" : gap < 0 ? "\u25BC" : "";
-    const signed = `${gap > 0 ? "+" : gap < 0 ? "\u2212" : ""}${formatValue(Math.abs(gap), metric, locale, "compact")}`;
-    return shell(
-      judged,
-      `<span class="hm-kt-att${tone}"${lang}>${arrow ? `<span aria-hidden="true">${arrow}</span>\u2009` : ""}${esc(signed)}</span>${of(`vs ${named}`)}`,
-      goal,
-      { fill, spoken },
-    );
-  }
   if (share === null) {
     return shell(judged, muted(against <= 0 ? "Target is zero or below" : "No attainment"), goal, {
       fill,
@@ -229,7 +225,7 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
   }
   return shell(
     judged,
-    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(share, locale))}</span>${of(`of ${value(against)} ${named}`)}`,
+    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(share, locale))}</span> <span class="hm-kt-muted hm-kt-of">of ${named}</span>`,
     goal,
     { fill, spoken },
   );

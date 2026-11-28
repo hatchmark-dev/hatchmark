@@ -323,12 +323,6 @@ const KPI_LABELS: KpiData[] = [
   },
 ];
 
-const labelled = (
-  kpiTargetLabel: NonNullable<GalleryVariant["kpiTargetLabel"]>,
-  variant: string,
-  title: string,
-): GalleryVariant => ({ ...one("kpi", variant, title, ...KPI_LABELS), kpiTargetLabel });
-
 export const TARGETS: GalleryVariant[] = [
   one("line", "target-line", "Line with a target", TARGET_LINE),
   one("line", "target-area", "Area with a target", TARGET_AREA),
@@ -339,15 +333,11 @@ export const TARGETS: GalleryVariant[] = [
   one("line", "target-hidden", "A target hidden at this grain", TARGET_HIDDEN_GRAIN),
   one("kpi", "target-kpi-states", "KPI: on track, behind, over, an average", ...KPI_STATES),
   one("kpi", "target-kpi-edges", "KPI: lower is better, hidden, none, zero, long", ...KPI_EDGES),
-  labelled(
-    "share",
+  one(
+    "kpi",
     "target-kpi-share",
-    "KPI target as a share: ahead, behind, equal, lower is better, zero, negative",
-  ),
-  labelled(
-    "difference",
-    "target-kpi-difference",
-    "KPI target as a difference: ahead, behind, equal, lower is better, zero, negative",
+    "KPI target: ahead, behind, equal, lower is better, zero, negative",
+    ...KPI_LABELS,
   ),
   one("bar", "target-bar-categories", "Bar: a target per category", TARGET_COUNTRIES),
   one("bar", "target-bar-window", "Bar: a window target", TARGET_WINDOW),

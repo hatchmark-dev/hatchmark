@@ -219,8 +219,8 @@ describe("KPI targets", () => {
     expect(cards[2]).toContain("hm-kt-plus");
     expect(cards[1]).toMatch(/style="width:9\d(\.\d)?%"/);
     expect(cards[1]).not.toContain("hm-kt-plus");
-    expect(cards[0]).toContain("of $1.14M pace");
-    expect(cards[3]).toContain("of $90.00 target");
+    expect(cards[0]).toContain("of pace");
+    expect(cards[3]).toContain("of target");
   });
 
   it("speaks the attainment once and hides the visual rows from assistive tech", () => {
@@ -239,7 +239,7 @@ describe("KPI targets", () => {
         .replace(/\s+/g, " ")
         .trim(),
     );
-    expect(text[0]).toContain("118% of 3.5% target");
+    expect(text[0]).toContain("118% of target");
     expect(text[1]).toBe("FY plan hidden A segment is on that the target can't follow");
     expect(text[2]).toBe("FY plan hidden A filter is on that the target can't follow");
     expect(text[3]).toBe("No FY plan for this period");
@@ -278,31 +278,29 @@ describe("KPI meter", () => {
     expect(Math.max(meter.fill, meter.tick)).toBe(1);
   });
 
-  for (const name of ["target-kpi-share", "target-kpi-difference"]) {
-    it(`draws every card's bar from its own value and target, ${name}`, () => {
-      const data = variant(name);
-      const cards = kpiCards(renderFragment(data));
-      const kpis = data.blocks as KpiData[];
-      cards.forEach((card, i) => {
-        const kpi = kpis[i] as KpiData;
-        const meter = kpiMeter(kpi.value, kpi.target?.pace ?? kpi.target?.value);
-        const style = (part: string) =>
-          new RegExp(`class="hm-kt-${part}" style="([^"]*)"`).exec(card)?.[1] ?? null;
-        const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
-        expect(card).toContain('<div class="hm-kt-bar" aria-hidden="true">');
-        if (meter === undefined) {
-          expect(style("fill"), kpi.id).toBeNull();
-          expect(style("tick"), kpi.id).toBeNull();
-          return;
-        }
-        expect(style("fill"), kpi.id).toBe(`width:${pct(meter.fill)}`);
-        expect(style("tick"), kpi.id).toBe(`left:${pct(meter.tick)}`);
-        expect(style("plus"), kpi.id).toBe(
-          meter.surplus > 0 ? `left:${pct(meter.tick)};width:${pct(meter.surplus)}` : null,
-        );
-      });
+  it("draws every card's bar from its own value and target", () => {
+    const data = variant("target-kpi-share");
+    const cards = kpiCards(renderFragment(data));
+    const kpis = data.blocks as KpiData[];
+    cards.forEach((card, i) => {
+      const kpi = kpis[i] as KpiData;
+      const meter = kpiMeter(kpi.value, kpi.target?.pace ?? kpi.target?.value);
+      const style = (part: string) =>
+        new RegExp(`class="hm-kt-${part}" style="([^"]*)"`).exec(card)?.[1] ?? null;
+      const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+      expect(card).toContain('<div class="hm-kt-bar" aria-hidden="true">');
+      if (meter === undefined) {
+        expect(style("fill"), kpi.id).toBeNull();
+        expect(style("tick"), kpi.id).toBeNull();
+        return;
+      }
+      expect(style("fill"), kpi.id).toBe(`width:${pct(meter.fill)}`);
+      expect(style("tick"), kpi.id).toBe(`left:${pct(meter.tick)}`);
+      expect(style("plus"), kpi.id).toBe(
+        meter.surplus > 0 ? `left:${pct(meter.tick)};width:${pct(meter.surplus)}` : null,
+      );
     });
-  }
+  });
 
   it("colours the bar by the judgement, so the surplus is bad when lower is better", () => {
     const html = renderFragment(variant("target-kpi-share"));
@@ -322,21 +320,8 @@ describe("KPI meter", () => {
 });
 
 describe("KPI target labels", () => {
-  const SPOKEN = [
-    "Revenue is 12% ahead of its $5.5M Q3 plan",
-    "Orders is 8% behind its 13,490 pace; Orders plan 22,000",
-    "Average order value is level with its $90.00 AOV goal",
-    "Refund rate is 11% below its 3.5% Refund ceiling, lower is better",
-    "Refund rate is 18% above its 3.5% Refund ceiling, lower is better",
-    "Orders is 38 ahead of its 0 Orders plan",
-    "Revenue is $7,400 behind its \u2212$5,000 Loss ceiling",
-  ];
-  const read = (name: string) => {
-    const entry = GALLERY.find((v) => v.variant === name);
-    const html = renderFragment(variant(name), undefined, undefined, {
-      ...(entry?.kpiTargetLabel ? { kpiTargetLabel: entry.kpiTargetLabel } : {}),
-    });
-    return kpiCards(html).map((card) => {
+  const read = (data: DashboardData) =>
+    kpiCards(renderFragment(data)).map((card) => {
       const lead = /<span class="hm-kt-lead">(.*?)<\/span><\/div>/.exec(card)?.[1] ?? "";
       return {
         lead: lead
@@ -344,43 +329,96 @@ describe("KPI target labels", () => {
           .replace(/\s+/g, " ")
           .trim(),
         tone: /class="hm-kt-att( hm-(good|bad))?"/.exec(lead)?.[2] ?? null,
+        note: /<div class="hm-kt-note"[^>]*>(.*)$/.exec(card)?.[1],
         spoken: /<div class="hm-sr">(.*?)<\/div>/.exec(card)?.[1],
       };
     });
+  const withKpis = (blocks: Partial<KpiData>[]): DashboardData => {
+    const data = variant("target-kpi-share");
+    const base = data.blocks[0] as KpiData;
+    return {
+      ...data,
+      blocks: blocks.map((b, i) => ({ ...base, id: `k${i}`, ...b }) as KpiData),
+    };
   };
+  const plan = (value: number, attainment: number | null) => ({
+    id: "plan",
+    label: "Plan",
+    metric: "orders",
+    value,
+    attainment,
+  });
 
-  it("states the share of the target or pace by default, coloured good or bad", () => {
-    const cards = read("target-kpi-share");
+  it("states the share of the target or pace above the bar, and names the numbers below it", () => {
+    const cards = read(variant("target-kpi-share"));
     expect(cards.map((c) => c.lead)).toEqual([
-      "112% of $5.5M target",
-      "92% of 13,490 pace",
-      "100% of $90.00 target",
-      "89% of 3.5% target",
-      "118% of 3.5% target",
+      "112% of target",
+      "92% of pace",
+      "100% of target",
+      "89% of target",
+      "118% of target",
       "Target is zero or below",
       "Target is zero or below",
     ]);
     expect(cards.map((c) => c.tone)).toEqual(["good", "bad", "good", "good", "bad", null, null]);
-    expect(cards.map((c) => c.spoken)).toEqual(SPOKEN);
+    expect(cards.map((c) => c.note)).toEqual([
+      "Q3 plan $5.5M",
+      "Pace 13,490 \u00B7 Orders plan 22,000",
+      "AOV goal $90.00",
+      "Refund ceiling 3.5%",
+      "Refund ceiling 3.5%",
+      "Orders plan 0",
+      "Loss ceiling \u2212$5,000",
+    ]);
+    expect(cards.map((c) => c.spoken)).toEqual([
+      "Revenue is 12% ahead of its $5.5M Q3 plan",
+      "Orders is 8% behind its 13,490 pace; Orders plan 22,000",
+      "Average order value is level with its $90.00 AOV goal",
+      "Refund rate is 11% below its 3.5% Refund ceiling, lower is better",
+      "Refund rate is 18% above its 3.5% Refund ceiling, lower is better",
+      "Orders is 38 ahead of its 0 Orders plan",
+      "Revenue is $7,400 behind its \u2212$5,000 Loss ceiling",
+    ]);
   });
 
-  it("states the signed difference with an arrow, even against a zero or negative target", () => {
-    const cards = read("target-kpi-difference");
-    expect(cards.map((c) => c.lead)).toEqual([
-      "\u25B2 +$660K vs target",
-      "\u25BC \u22121.09K vs pace",
-      "$0.00 vs target",
-      "\u25BC \u22120.4% vs target",
-      "\u25B2 +0.6% vs target",
-      "\u25B2 +38 vs target",
-      "\u25BC \u2212$7.4K vs target",
+  it("never says 0% ahead or behind, and says level with only when the value equals the target", () => {
+    const cards = read(
+      withKpis([
+        { metric: "orders", value: 99.6, target: plan(100, 0.996) },
+        { metric: "orders", value: 100.4, target: plan(100, 1.004) },
+        { metric: "orders", value: 100, target: plan(100, 1) },
+        { metric: "orders", value: 99.4, target: plan(100, 0.994) },
+      ]),
+    );
+    expect(cards.map((c) => c.spoken)).toEqual([
+      "Orders is less than 1% behind its 100 Plan",
+      "Orders is less than 1% ahead of its 100 Plan",
+      "Orders is level with its 100 Plan",
+      "Orders is 1% behind its 100 Plan",
     ]);
-    expect(cards.map((c) => c.tone)).toEqual(["good", "bad", "good", "good", "bad", "good", "bad"]);
-    expect(cards.map((c) => c.spoken)).toEqual(SPOKEN);
+    expect(cards.map((c) => c.lead)).toEqual([
+      "100% of target",
+      "100% of target",
+      "100% of target",
+      "99% of target",
+    ]);
+  });
+
+  it("speaks the difference in points for a percent metric with a zero or negative target", () => {
+    const cards = read(
+      withKpis([
+        { metric: "refund_rate", value: 0.012, target: { ...plan(0, null), label: "Ceiling" } },
+        { metric: "refund_rate", value: 0.004, target: { ...plan(-0.01, null), label: "Ceiling" } },
+      ]),
+    );
+    expect(cards.map((c) => c.spoken)).toEqual([
+      "Refund rate is 1.20 pp above its 0.0% Ceiling, lower is better",
+      "Refund rate is 1.40 pp above its \u22121.0% Ceiling, lower is better",
+    ]);
   });
 
   it("drops the ahead and behind words from the visible rows", () => {
-    for (const name of ["target-kpi-share", "target-kpi-difference", "target-kpi-states"]) {
+    for (const name of ["target-kpi-share", "target-kpi-states", "target-kpi-edges"]) {
       const visible = renderFragment(variant(name)).replace(/<div class="hm-sr">.*?<\/div>/g, "");
       expect(visible).not.toMatch(/>(Ahead|Behind|On track)</);
     }

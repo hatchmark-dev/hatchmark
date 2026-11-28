@@ -10,7 +10,6 @@ import type {
   TableData,
   Value,
 } from "../src/compiler/dashboard-data.js";
-import type { RenderContext } from "../src/render/chart.js";
 import { HEIGHT_PRESETS, type HeightPreset } from "../src/spec/layout.js";
 import {
   CHANNELS,
@@ -85,7 +84,6 @@ export interface GalleryVariant {
   variant: string;
   title: string;
   data: DashboardData;
-  kpiTargetLabel?: RenderContext["kpiTargetLabel"];
 }
 
 const one = (
