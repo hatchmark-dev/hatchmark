@@ -259,15 +259,29 @@ figcaption { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px;
 .tile { border: 1px solid var(--line); border-radius: 8px; padding: 16px; overflow-x: auto; }
 footer { color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }`;
 
-const GALLERY_REDIRECT = `<script>
-if (window.top === window.self) {
-  const section = location.hash.slice(1);
-  location.replace("../" + location.search + (section ? "#" + new URLSearchParams({ section }) : ""));
+const GALLERY_SCRIPT = `<script>
+{
+  const params = new URLSearchParams(location.search);
+  const embed = params.get("embed");
+  const theme = params.get("theme") === "dark" ? "dark" : "light";
+  params.delete("embed");
+  params.delete("theme");
+  if (window.top === window.self) {
+    const section = location.hash.slice(1) || embed || "";
+    const search = params.size > 0 ? "?" + params : "";
+    location.replace("../" + search + (section ? "#" + new URLSearchParams({ section }) : ""));
+  } else if (embed) {
+    document.documentElement.dataset.theme = theme;
+    const style = document.createElement("style");
+    style.textContent =
+      "main > :not(#" + CSS.escape(embed) + "), section > h2 { display: none; } main { padding: 16px; } .tile { border: 0; padding: 0; }";
+    document.head.append(style);
+  }
 }
 </script>`;
 
 function gallery(input: SiteInput): string {
-  const head = `${GALLERY_REDIRECT}${input.head ? `\n${input.head}` : ""}`;
+  const head = `${GALLERY_SCRIPT}${input.head ? `\n${input.head}` : ""}`;
   const groups = groupByComponent(input.entries);
   const label = escapeHtml(buildLabel(input.build));
   const sha = escapeHtml(input.build.sha ?? "local");

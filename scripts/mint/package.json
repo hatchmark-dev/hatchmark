@@ -1,0 +1,9 @@
+{
+  "name": "hatchmark-docs-tooling",
+  "private": true,
+  "description": "Pins the Mintlify CLI that CI uses to validate docs/.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "mint": "4.3.97"
+  }
+}
