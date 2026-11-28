@@ -192,6 +192,11 @@ export interface PlannedQuery {
    * SQL metric shows for a group, bucket or range without rows (emptyValues in run.ts).
    */
   noRows?: true;
+  /**
+   * Reads only the rows whose values of these dimensions are one of rows (null matches null): the
+   * rows an Other row folds, so a SQL metric's Other is its SQL over exactly those rows.
+   */
+  among?: { dimensions: PlannedDimension[]; rows: (string | number | boolean | null)[][] };
   orderBy?: { key: string; order: "asc" | "desc" }[];
   limit?: number;
 }
@@ -432,6 +437,14 @@ export interface QueryResult {
    * computed. A group or bucket without rows shows it instead of 0, and no value for null.
    */
   empty?: Record<string, number | null>;
+  /**
+   * Each component's value over the rows of a set of key tuples (PlannedQuery.among), for the Other
+   * rows whose SQL metrics cannot be added up from their groups.
+   */
+  others?: {
+    rows: (string | number | boolean | null)[][];
+    values: Record<string, number | null>;
+  }[];
 }
 
 /**

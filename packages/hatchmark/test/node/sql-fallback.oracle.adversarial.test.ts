@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  type BarData,
   customRangeDashboard,
   type DashboardData,
   type KpiData,
   type LineData,
+  type PieData,
   runDashboard,
   runPeriodData,
   type TableData,
@@ -59,6 +61,13 @@ function templates(rand: () => number): MetricCase[] {
     }),
     () => ({ sql: `coalesce(avg(amount), ${k()})`, additive: false, plain: false }),
     () => ({ sql: "sum(amount) * 2", additive: true, plain: false }),
+    () => ({ sql: "count(distinct customer)", additive: false, plain: false }),
+    () => ({ sql: `coalesce(min(amount), ${k()})`, additive: false, plain: false }),
+    () => ({
+      sql: "coalesce(sum(amount) / nullif(count(*), 0), 10)",
+      additive: false,
+      plain: false,
+    }),
     () => ({
       sql: `coalesce(count(amount), 0) + coalesce(sum(amount), ${pick(rand, [0, 0, 5])})`,
       additive: true,
@@ -107,6 +116,7 @@ function generate(seed: number): Case {
     }
   }
   lines.push(`${LAST},z,south,void,`);
+  for (const day of days.filter(() => rand() < 0.15)) lines.push(`${day},y,central,paid,`);
   const keys = ["customer", ...["a", "b", "c", "d"].filter(() => rand() < 0.5)].join("\n");
   const metrics = Object.fromEntries(templates(rand).map((m, i) => [`m${i}`, m]));
   const range = () => {
@@ -185,8 +195,22 @@ function project(c: Case) {
         ...names.flatMap((m) => [
           { type: "kpi", id: `k_${m}`, metric: m },
           { type: "line", id: `l_${m}`, metrics: [m], grain: "day" },
+          ...(c.metrics[m]?.additive
+            ? [
+                { type: "pie", id: `p_${m}`, metric: m, by: "region", limit: 1 },
+                {
+                  type: "bar",
+                  id: `s_${m}`,
+                  metrics: [m],
+                  grain: "day",
+                  split: "region",
+                  stack: "percent",
+                },
+              ]
+            : []),
         ]),
         { type: "table", id: "t", by: ["region"], metrics: names },
+        { type: "table", id: "o", by: ["region"], metrics: names, limit: 1, other: true },
       ],
     },
   };
@@ -241,7 +265,8 @@ const total = (m: MetricCase, x: { n: number; v: number | null } | undefined) =>
 
 async function bucket(m: MetricCase, x: { n: number; v: number | null } | undefined) {
   if (x !== undefined && x.n > 0) return x.v;
-  return m.additive ? ((await overNoRows(m)) ?? 0) : null;
+  const empty = await overNoRows(m);
+  return m.additive ? (empty ?? 0) : empty;
 }
 
 async function check(
@@ -292,6 +317,67 @@ async function check(
     if (table !== undefined && regions.size !== groups.size)
       out.push(`${where} t: ${regions.size} rows, oracle ${groups.size}`);
     regions.clear();
+    const among = async (keys: string[]) =>
+      keys.length === 0
+        ? undefined
+        : total(
+            m,
+            (
+              await evaluate(
+                m,
+                `${filter} AND (${keys.map((k) => (k === "null" ? "region IS NULL" : `region = ${lit(k)}`)).join(" OR ")})`,
+              )
+            ).get("null"),
+          );
+    const limited = data.blocks.find((b) => b.id === "o") as TableData | undefined;
+    const shownRows = new Set(
+      (limited?.rows ?? [])
+        .filter((r) => r.kind === undefined)
+        .map((r) => String(r.keys[0] ?? null)),
+    );
+    const other = limited?.rows.find((r) => r.kind === "other");
+    const wantOther = await among([...groups.keys()].filter((k) => !shownRows.has(k)));
+    if ((other === undefined) !== (wantOther === undefined))
+      out.push(`${where} o ${m.sql}: Other row ${other === undefined ? "missing" : "unexpected"}`);
+    const gotOther = other?.values[name] ?? null;
+    const unfoldable = gotOther === null && !m.additive;
+    if (other !== undefined && !unfoldable && !near(gotOther, wantOther ?? null))
+      out.push(`${where} o Other ${m.sql}: got ${gotOther}, oracle ${wantOther}`);
+    if (!m.additive) continue;
+    const pie = data.blocks.find((b) => b.id === `p_${name}`) as PieData | undefined;
+    const sliced = new Set((pie?.slices ?? []).map((s) => String(s.key ?? null)));
+    const positive = [...groups].filter(([k, x]) => !sliced.has(k) && x.v !== null && x.v > 0);
+    const wantPie = await among(positive.map(([k]) => k));
+    if (!near(pie?.other?.value, wantPie ?? null))
+      out.push(`${where} p Other ${m.sql}: got ${pie?.other?.value}, oracle ${wantPie}`);
+    const stack = data.blocks.find((b) => b.id === `s_${name}`) as BarData | undefined;
+    if (stack?.axis.kind !== "time") {
+      out.push(`${where} s_${name}: no time axis`);
+      continue;
+    }
+    const cells = new Map(
+      (
+        await oracle.rows(
+          `SELECT CAST(day AS VARCHAR) AS d, CAST(region AS VARCHAR) AS g, (${m.sql}) AS v FROM fo_rows r WHERE ${filter} GROUP BY day, region`,
+        )
+      ).map((r) => [JSON.stringify([String(r.d), String(r.g)]), r.v === null ? null : Number(r.v)]),
+    );
+    for (const [j, day] of stack.axis.buckets.entries()) {
+      if (day < range.start || day >= range.end || stack.series.length === 0) continue;
+      const wantTotal = await bucket(m, byDay.get(day));
+      if (!near(stack.totals?.[j], wantTotal))
+        out.push(`${where} s total ${m.sql} ${day}: got ${stack.totals?.[j]}, oracle ${wantTotal}`);
+      for (const s of stack.series) {
+        const key = JSON.stringify([day, String(s.splitValue ?? null)]);
+        const value = cells.has(key) ? (cells.get(key) ?? null) : 0;
+        const share =
+          value === null || wantTotal === null || wantTotal === 0 ? null : value / wantTotal;
+        if (!near(s.values[j], value) || !near(s.share?.[j], share))
+          out.push(
+            `${where} s ${m.sql} ${day} ${s.label}: got ${s.values[j]}/${s.share?.[j]}, oracle ${value}/${share}`,
+          );
+      }
+    }
   }
   return out;
 }
@@ -320,7 +406,9 @@ describe("SQL metrics with fallbacks against DuckDB over the same rows", {
             ...bindings,
             p: preset,
           });
-          expect(run.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+          expect(
+            run.diagnostics.filter((d) => d.severity === "error" || d.code === "HM4063"),
+          ).toEqual([]);
           failures.push(...(await check(c, run.data, preset, `preset ${JSON.stringify(preset)}`)));
         }
         const base = await runDashboard(loaded, "d", executor, undefined, bindings);

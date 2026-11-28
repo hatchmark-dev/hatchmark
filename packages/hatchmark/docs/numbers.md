@@ -125,19 +125,25 @@ Metric filters and dashboard select filters compare a column with a value:
 - **Other** (a table's `other: true`) is recomputed from the parts of the rows past the limit:
   sums and counts add, min and max take the extreme, averages and ratios divide folded sums.
   Distinct counts, medians, non-additive SQL, any metric read with `over_time` min or max, and an
-  average, min or max read with `over_time` avg cannot be folded and show "—" (HM4063).
+  average, min or max read with `over_time` avg cannot be folded and show "—" (HM4063). An additive
+  SQL metric that gives a number other than 0 over no rows, such as `coalesce(sum(amount), 99)`,
+  runs its own SQL over the rows past the limit instead, so Other equals the SQL over those rows.
 - **Subtotals** come from the query's grouping sets (SQL ROLLUP), like the total, never from adding
   the rows below them.
 - **Empty groups and buckets.** Sums, counts and additive SQL metrics with a numeric result are 0
   over no rows, and so is a distinct count over a window with no rows. Averages, ratios, medians,
   min and max of no rows are empty, as are distinct counts of an empty group or bucket. Rows that
-  exist but whose values are all NULL stay empty, as SQL SUM does.
+  exist but whose values are all NULL stay empty, as SQL SUM does. A SQL metric shows what its SQL
+  gives over no rows, such as 99 for `coalesce(sum(amount), 99)` or 0 for
+  `count(distinct customer)`, except a segment of a stacked bar or area, which adds nothing to its
+  position.
 - **percentOfTotal** is a row's share of the grand total, for additive metrics only (HM4001).
 - **Stacked bars and areas** carry each position's total, recomputed from rows like a table's, and
   each segment's share of it; a 100% stack (`stack: percent`) needs additive metrics too
   (HM4001). See [components/stacked.md](components/stacked.md).
 - **Pies and donuts** divide each positive category by the sum of the positive ones; Other sums the
-  categories past `limit`, and the total is recomputed from rows. Their metric must be additive
+  categories past `limit` (or, for a SQL metric as above, runs its SQL over their rows), and the
+  total is recomputed from rows. Their metric must be additive
   (HM4001). See [components/pie.md](components/pie.md).
   `additive: true` on a SQL metric is checked when a table has a total: if the rows do not add up
   to the total, build warns with HM4003.

@@ -9,7 +9,7 @@ import {
   resolveGrain,
   timeNature,
 } from "../spec/index.js";
-import { assembleWith } from "./assemble.js";
+import { assembleWith, type OtherRequest } from "./assemble.js";
 import type { DashboardData } from "./dashboard-data.js";
 import { canonicalJson } from "./hash.js";
 import {
@@ -484,19 +484,22 @@ export async function runDashboardBindings(
   const empties: (Record<string, number | null> | undefined)[] = [];
   for (const query of plan.queries) empties.push(await emptyValues(executor, query, base));
   const snapshots = await snapshotDays(plan, executor, base);
-  return contexts.map((context, at) => {
+  const out: { data?: DashboardData; diagnostics: Diagnostic[] }[] = [];
+  for (const [at, context] of contexts.entries()) {
     const results = new Map<string, QueryResult>();
     const imprecise = new Map<string, Diagnostic>();
+    let failed: { diagnostics: Diagnostic[] } | undefined;
     for (const [q, query] of plan.queries.entries()) {
       const outcome = outcomes[q]?.[at];
       if (outcome === undefined) continue;
       if ("error" in outcome) {
-        return {
+        failed = {
           diagnostics: [
             ...diagnostics,
             dataFailure(`query on source "${query.source}" failed: `, outcome.error),
           ],
         };
+        break;
       }
       const { result } = outcome;
       const zero = empties[q];
@@ -511,8 +514,16 @@ export async function runDashboardBindings(
         });
       }
     }
-    const assembled = assemble(project, plan, results, context);
-    return {
+    if (failed !== undefined) {
+      out.push(failed);
+      continue;
+    }
+    let assembled = assemble(project, plan, results, context);
+    if (assembled.others !== undefined) {
+      await foldExactly(executor, plan, results, assembled.others, context);
+      assembled = assemble(project, plan, results, context);
+    }
+    out.push({
       ...(assembled.data ? { data: assembled.data } : {}),
       diagnostics: [
         ...diagnostics,
@@ -524,8 +535,57 @@ export async function runDashboardBindings(
         ...largeResults(project, dashboard, plan, results),
         ...assembled.diagnostics,
       ],
+    });
+  }
+  return out;
+}
+
+/**
+ * Runs each requested Other row's queries over the rows of its folded keys alone and stores the
+ * values in the query's result, for SQL metrics whose groups do not add up to their union. A query
+ * that fails stores nothing, so assembly shows no value for that Other row (HM4063).
+ */
+async function foldExactly(
+  executor: QueryExecutor,
+  plan: QueryPlan,
+  results: Map<string, QueryResult>,
+  requests: readonly OtherRequest[],
+  context: ExecutionContext,
+): Promise<void> {
+  for (const { queryId: id, rows } of requests) {
+    const query = plan.queries.find((q) => q.id === id);
+    const result = results.get(id);
+    if (query === undefined || result === undefined) continue;
+    const set = query.groupingSets[0] ?? [];
+    const { id: _, orderBy: __, limit: ___, ...rest } = query;
+    const shape = {
+      ...rest,
+      dimensions: [],
+      groupingSets: [[]],
+      among: {
+        dimensions: set.flatMap((i) => (query.dimensions[i] ? [query.dimensions[i]] : [])),
+        rows: rows.map((row) => set.map((i) => row[i] ?? null)),
+      },
     };
-  });
+    let row: unknown[];
+    let columns: string[];
+    try {
+      const exact = await executor.execute({ id: queryId(shape), ...shape }, context);
+      row = exact.rows[0] ?? [];
+      columns = exact.columns.map((c) => c.name);
+    } catch {
+      continue;
+    }
+    const values = Object.fromEntries(
+      query.measures
+        .flatMap((m) => m.components)
+        .map((c) => {
+          const value = row[columns.indexOf(c.id)];
+          return [c.id, typeof value === "number" ? value : null];
+        }),
+    );
+    results.set(id, { ...result, others: [...(result.others ?? []), { rows: [...rows], values }] });
+  }
 }
 
 type QueryOutcome = { result: QueryResult } | { error: unknown };
@@ -669,21 +729,22 @@ function snapshotGaps(
 }
 
 /**
- * What the SQL of each additive SQL metric in a query gives over no rows, by component id, for the
+ * What the SQL of each SQL metric in a grouped flow query gives over no rows, by component id, for the
  * metrics without a row count (planner.ts): DuckDB runs the metric's own SQL over an empty set, so
- * coalesce(sum(x), 0) gives 0 and a sum gives null, which is left out. Each component is null when
- * the query fails, so no group, bucket or day is filled with a number that may be wrong. Undefined
- * when the query has no such metric or none gives a number.
+ * coalesce(sum(x), 0) gives 0, count(distinct x) gives 0 and a sum gives null, which is left out.
+ * Each component is null when the query fails, so no group, bucket or day is filled with a number
+ * that may be wrong. Undefined when the query has no such metric or none gives a number.
  */
 export async function emptyValues(
   executor: QueryExecutor,
   query: PlannedQuery,
   context: ExecutionContext,
 ): Promise<Record<string, number | null> | undefined> {
-  const summed = (c: MeasureComponent) => c.aggregate === "sql" && c.reaggregate === "sum";
+  if (query.evaluation !== undefined || query.dimensions.length === 0) return undefined;
+  const sql = (c: MeasureComponent) => c.aggregate === "sql";
   const measures = query.measures.flatMap((m) =>
-    m.rows === undefined && m.components.some(summed)
-      ? [{ ...m, components: m.components.filter(summed) }]
+    m.rows === undefined && m.components.some(sql)
+      ? [{ ...m, components: m.components.filter(sql) }]
       : [],
   );
   if (measures.length === 0) return undefined;
@@ -833,7 +894,7 @@ export function assemble(
   plan: QueryPlan,
   results: ReadonlyMap<string, QueryResult>,
   context: ExecutionContext,
-): { data?: DashboardData; diagnostics: Diagnostic[] } {
+): ReturnType<typeof assembleWith> {
   return assembleWith(project, plan, results, context, pointMetrics(project));
 }
 
