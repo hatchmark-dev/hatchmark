@@ -1383,3 +1383,57 @@ describe.skipIf(PG === undefined)("postgres copy keys and password files", () =>
     }
   });
 });
+
+describe.skipIf(PG === undefined)("copy key file", () => {
+  const url = PG as string;
+  const table = "adv_keyfile";
+  beforeAll(async () => {
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + table);
+    await remote("postgres", url, "CREATE TABLE " + table + " (id int, at timestamp)");
+    await remote("postgres", url, "INSERT INTO " + table + " VALUES (1, '2025-01-05')");
+  });
+  afterAll(async () => {
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + table);
+  });
+  const source = (extra: Record<string, unknown> = {}) =>
+    ({ type: "postgres", env: "DB", table, max_age: { hours: 1 }, ...extra }) as never;
+  it("creates one key when two first commands start at once", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
+    roots.push(root);
+    const stores = [1, 2, 3, 4].map(() => createDatabaseStore({ root, env: { DB: url } }));
+    const files = await Promise.all(stores.map((s) => s.copy("s", source()).then((c) => c.file)));
+    for (const s of stores) await s.close();
+    expect(new Set(files).size).toBe(1);
+    expect(await readFile(path.join(root, ".hatchmark", "copy-key"), "utf8")).toMatch(
+      /^[0-9a-f]{64}$/,
+    );
+    expect(
+      (await readdir(path.join(root, ".hatchmark"))).filter((f) => f.endsWith(".tmp")),
+    ).toEqual([]);
+  });
+  it("refuses an empty key instead of naming copies with it", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
+    roots.push(root);
+    await mkdir(path.join(root, ".hatchmark"), { recursive: true });
+    await writeFile(path.join(root, ".hatchmark", "copy-key"), "");
+    const store = createDatabaseStore({ root, env: { DB: url } });
+    await expect(store.copy("s", source())).rejects.toMatchObject({ code: "HM2015" });
+    await store.close();
+    expect(await readdir(path.join(root, ".hatchmark"))).toEqual(["copy-key"]);
+  });
+  it("keys a copy by the whole source, so a new timezone never reuses it", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "hm-db-adv-"));
+    roots.push(root);
+    const fileOf = async (extra: Record<string, unknown>) => {
+      const store = createDatabaseStore({ root, env: { DB: url } });
+      try {
+        return (await store.copy("s", source(extra))).file;
+      } finally {
+        await store.close();
+      }
+    };
+    const utc = await fileOf({});
+    expect(await fileOf({})).toBe(utc);
+    expect(await fileOf({ timezone: "America/New_York" })).not.toBe(utc);
+  });
+});

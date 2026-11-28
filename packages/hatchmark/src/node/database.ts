@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
@@ -725,30 +725,41 @@ export function createDatabaseStore(options: {
   };
 
   let secret: Promise<string> | undefined;
+  const keyFile = path.join(root, ".hatchmark", "copy-key");
+  const readKey = async (): Promise<string | undefined> => {
+    const text = await readFile(keyFile, "utf8").catch(() => undefined);
+    if (text === undefined) return undefined;
+    if (/^[0-9a-f]{64}$/.test(text)) return text;
+    throw new DatabaseError(
+      "HM2015",
+      "the key that names database copies, .hatchmark/copy-key, is damaged",
+      "delete .hatchmark/copy-key and .hatchmark/cache; the next command creates them again",
+    );
+  };
   const keySecret = (): Promise<string> =>
     (secret ??= (async () => {
-      const file = path.join(root, ".hatchmark", "copy-key");
-      const known = await readFile(file, "utf8").catch(() => undefined);
-      if (known !== undefined && known.trim() !== "") return known.trim();
+      const known = await readKey();
+      if (known !== undefined) return known;
       const fresh = randomBytes(32).toString("hex");
       if (options.readOnly) return fresh;
-      await mkdir(path.dirname(file), { recursive: true });
+      await mkdir(path.dirname(keyFile), { recursive: true });
+      const staged = `${keyFile}.${randomUUID()}.tmp`;
+      await writeFile(staged, fresh, { mode: 0o600 });
       try {
-        await writeFile(file, fresh, { mode: 0o600, flag: "wx" });
+        await link(staged, keyFile);
         return fresh;
-      } catch {
-        return (await readFile(file, "utf8")).trim();
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        const winner = await readKey();
+        if (winner === undefined) throw error;
+        return winner;
+      } finally {
+        await rm(staged, { force: true });
       }
     })());
   const keyOf = async (source: DatabaseSource) =>
     createHmac("sha256", await keySecret())
-      .update(
-        canonicalJson({
-          format: FORMAT,
-          select: selectOf(source),
-          connection: env[source.env] ?? null,
-        }),
-      )
+      .update(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }))
       .digest("hex");
 
   const described = new Map<string, string>();
