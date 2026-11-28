@@ -4,7 +4,7 @@ export const url = (path = ""): string => `${base}${path.replace(/^\//, "")}`;
 
 export const GITHUB = "https://github.com/superheavy-dev/hatchmark";
 
-export const DOCS_URL = `${GITHUB}/tree/main/packages/hatchmark/docs`;
+export const DOCS_URL = "https://hatchmark.dev/docs";
 
 export const LINKS = {
   docs: DOCS_URL,
