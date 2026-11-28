@@ -342,7 +342,7 @@ function readerSql(
   withFile: boolean,
   catalog = DUCKDB_CATALOG,
 ): { sql: string; values: Record<string, DuckDBValue> } {
-  if (source.type === "duckdb") {
+  if (source.type === "duckdb" || source.type === "sqlite") {
     const relation = [catalog, ...source.table.split(".")].map(quote).join(".");
     return withFile
       ? {
@@ -389,7 +389,7 @@ async function openReader(
   file: string,
   writable?: string,
 ): Promise<{ instance: DuckDBInstance; connection: DuckDBConnection }> {
-  if (source.type !== "duckdb") {
+  if (source.type !== "duckdb" && source.type !== "sqlite") {
     const instance = await DuckDBInstance.create(":memory:");
     return { instance, connection: await instance.connect() };
   }
@@ -400,13 +400,17 @@ async function openReader(
   });
   const connection = await instance.connect();
   try {
-    await connection.run(`SET allowed_paths = [${[file, `${file}.wal`].map(sqlText).join(", ")}]`);
+    if (source.type === "sqlite") await loadSqlite(connection, source);
+    const companions = source.type === "duckdb" ? [".wal"] : ["-wal", "-shm", "-journal"];
+    await connection.run(
+      `SET allowed_paths = [${[file, ...companions.map((c) => file + c)].map(sqlText).join(", ")}]`,
+    );
     if (writable !== undefined) {
       await connection.run(`SET allowed_directories = [${sqlText(`${writable}${path.sep}`)}]`);
     }
     await connection.run("SET enable_external_access = false");
     await connection.run(
-      `ATTACH ${sqlText(file)} AS ${quote(DUCKDB_CATALOG)} (TYPE duckdb, READ_ONLY)`,
+      `ATTACH ${sqlText(file)} AS ${quote(DUCKDB_CATALOG)} (TYPE ${source.type}, READ_ONLY)`,
     );
     if (writable !== undefined) {
       await connection.run(`ATTACH ${sqlText(path.join(writable, "copy.duckdb"))} AS "__hm_out"`);
@@ -420,15 +424,53 @@ async function openReader(
   }
 }
 
+async function loadSqlite(connection: DuckDBConnection, source: FileSource): Promise<void> {
+  try {
+    await connection.run("INSTALL sqlite");
+    await connection.run("LOAD sqlite");
+  } catch (error) {
+    throw Object.assign(
+      new Error(
+        `cannot load DuckDB's sqlite extension for ${source.path}: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+      {
+        code: "HM2044",
+        help: "DuckDB downloads the sqlite extension once from extensions.duckdb.org; let this machine reach it",
+      },
+    );
+  }
+}
+
 function fileDatabaseError(name: string, source: FileSource, error: unknown): unknown {
-  if (source.type !== "duckdb") return error;
+  if (source.type !== "duckdb" && source.type !== "sqlite") return error;
   const text = error instanceof Error ? error.message : String(error);
-  const of = name === "" ? `of DuckDB source ${source.path}` : `of DuckDB source "${name}"`;
+  if ((error as { code?: unknown }).code !== undefined) return error;
+  const engine = source.type === "duckdb" ? "DuckDB" : "SQLite";
+  const of = name === "" ? `of ${engine} source ${source.path}` : `of ${engine} source "${name}"`;
   if (/^Catalog Error: (Table|Table or view) with name/.test(text)) {
     return Object.assign(new Error(`table "${source.table}" ${of} is not in ${source.path}`), {
       code: "HM2042",
-      help: "check the table name and its schema; a table without a schema is looked up in main",
+      help:
+        source.type === "duckdb"
+          ? "check the table name and its schema; a table without a schema is looked up in main"
+          : "check the table name; SQLite matches it without regard to case",
     });
+  }
+  const mismatch =
+    /^Mismatch Type Error: Invalid type in column "([^"]*)": column was declared as (\w+), found "([^"]*)" of type "(\w+)"/.exec(
+      text,
+    );
+  if (mismatch !== null) {
+    const [, column, declared, value, found] = mismatch;
+    return Object.assign(
+      new Error(
+        `column "${column}" ${of} is declared ${declared} but holds the ${found} value "${value}"`,
+      ),
+      {
+        code: "HM2043",
+        help: "fix the stored values, or read the table through a view that casts the column, such as CAST(qty AS TEXT)",
+      },
+    );
   }
   if (/^Permission Error:/.test(text)) {
     return Object.assign(
@@ -460,7 +502,10 @@ export async function loadSource(
     .map((row) => String(row[0]))
     .sort(utf8Order);
   const catalog = `__hm_duckdb_${name}`;
-  const copied = source.type === "duckdb" ? await isolatedCopy(name, source, file) : undefined;
+  const copied =
+    source.type === "duckdb" || source.type === "sqlite"
+      ? await isolatedCopy(name, source, file)
+      : undefined;
   try {
     return await loadRows(connection, name, source, file, files, catalog, copied);
   } finally {
@@ -501,7 +546,9 @@ async function loadRows(
     );
   }
   const reader = readerSql(
-    copied !== undefined && source.type === "duckdb" ? { ...source, table: "data" } : source,
+    copied !== undefined && (source.type === "duckdb" || source.type === "sqlite")
+      ? { ...source, table: "data" }
+      : source,
     files.length > 0 ? files : [file],
     true,
     catalog,

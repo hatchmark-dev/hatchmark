@@ -301,16 +301,15 @@ export async function createCachedExecutor(options: {
           continue;
         }
         out.push(await fingerprint(name, normalizePath(s.path)));
-        const wal = `${normalizePath(s.path)}.wal`;
-        const walFile = path.join(root, ...wal.split("/"));
-        if (
-          s.type === "duckdb" &&
-          (await stat(walFile).then(
+        const companions =
+          s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm"] : [];
+        for (const companion of companions) {
+          const file = `${normalizePath(s.path)}${companion}`;
+          const present = await stat(path.join(root, ...file.split("/"))).then(
             () => true,
             () => false,
-          ))
-        ) {
-          out.push(await fingerprint(name, wal));
+          );
+          if (present) out.push(await fingerprint(name, file));
         }
       }
       return out;

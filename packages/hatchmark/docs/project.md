@@ -93,6 +93,7 @@ such as `orders` or `web_sessions`.
 | `parquet` | None; Parquet carries its own column types.                                                                 |
 | `json`    | `format`: `array` (one array of objects, the default) or `ndjson` (one object per line).                    |
 | `duckdb`  | `table`: the table or view to read from the DuckDB file; see [DuckDB files](#duckdb-files).                 |
+| `sqlite`  | `table`: the table or view to read from the SQLite file; see [SQLite files](#sqlite-files).                 |
 
 ```yaml
 sources:
@@ -182,6 +183,28 @@ The file is opened in its own DuckDB instance that can reach nothing but the fil
 no other files, no network, no stored DuckDB secrets and no extensions. A view that reads another
 file or a URL (`read_csv`, `read_parquet`, `s3://`) stops with `HM2015` naming the view; declare
 that file as its own source instead.
+
+### SQLite files
+
+A `sqlite` source reads one table or view from a SQLite database file in the project, attached
+read-only through DuckDB's `sqlite` extension (downloaded once from extensions.duckdb.org; `HM2044`
+when that fails).
+
+```yaml
+sources:
+  orders:
+    type: sqlite
+    path: data/shop.db
+    table: orders
+```
+
+SQLite stores a type per value, so Hatchmark reads each column by the type it declares: `INTEGER`
+and `INT` as 64-bit integers, `REAL`, `NUMERIC` and `DECIMAL(p,s)` as floating-point numbers (SQLite
+keeps those values as floats itself), `DATE` and `DATETIME` text as dates and timestamps without a
+time zone (the source's `timezone` applies), and `TEXT` as text. A value that does not fit the
+declared type, such as `'two'` in an `INTEGER` column, stops the build with `HM2043` naming the
+column; fix the values or read the table through a view that casts the column. The cache keys the
+source by the file's contents; close writers in WAL mode before building, as for DuckDB files.
 
 ## Database sources
 
