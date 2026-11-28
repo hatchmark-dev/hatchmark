@@ -11,6 +11,7 @@ import { canonicalJson } from "./hash.js";
 import { formatInstant, parseInstant } from "./instants.js";
 import { segmentValues, selectValues } from "./params.js";
 import type {
+  AmongKey,
   ExecutionContext,
   MeasureComponent,
   PlannedQuery,
@@ -419,6 +420,24 @@ function builtQuery(
         ? anyEqual(source, param.column, values, context, sql)
         : sameRegion(source, param.column, param.geo, values, context, sql),
     );
+  }
+  if (query.noRows) where.push("FALSE");
+  if (query.among !== undefined) {
+    const on = query.among.dimensions.map((d) => dimensionSql(source, d, context, sql));
+    const equal = (expression: string, value: AmongKey) =>
+      value === null
+        ? `${expression} IS NULL`
+        : typeof value === "object"
+          ? value.double === "NaN"
+            ? `isnan(${expression})`
+            : `(isinf(${expression}) AND ${expression} ${value.double === "Infinity" ? ">" : "<"} 0)`
+          : typeof value === "string"
+            ? `CAST(${expression} AS VARCHAR) = ${sql.bind(value)}`
+            : `${expression} = CAST(${sql.bind(String(value))} AS ${typeof value === "number" ? "DOUBLE" : "BOOLEAN"})`;
+    const rows = query.among.rows.map(
+      (row) => `(${row.map((v, i) => equal(on[i] ?? "NULL", v)).join(" AND ")})`,
+    );
+    where.push(rows.length === 0 ? "FALSE" : `(${rows.join(" OR ")})`);
   }
 
   const components = query.measures.flatMap((m) => m.components);

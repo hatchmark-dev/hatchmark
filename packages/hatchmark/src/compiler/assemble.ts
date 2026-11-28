@@ -49,6 +49,7 @@ import { classOf, mapScale } from "./map-scale.js";
 import { segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
+  AmongKey,
   BlockPlan,
   ExecutionContext,
   MeasureExpression,
@@ -78,11 +79,24 @@ const DAY_NS = 86_400_000_000_000n;
 
 type Key = string | number | boolean | null;
 
+/** An Other row's folded keys whose exact value needs the metric's SQL over their rows. */
+export interface OtherRequest {
+  queryId: string;
+  rows: readonly Key[][];
+  /** The folded rows' dimension values as the data holds them, non-finite DOUBLEs included. */
+  among: AmongKey[][];
+}
+
 interface IndexedQuery {
   query: PlannedQuery;
   rows: Map<string, unknown[]>;
   keys: Map<number, Key[][]>;
   components: Map<string, number>;
+  empty: Record<string, number | null>;
+  others: Map<string, Record<string, number | null>>;
+  raw: Map<string, AmongKey[][]>;
+  nonFinite: Set<string>;
+  merged: Set<string>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -99,14 +113,37 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
   const dims = query.dimensions.length;
   const rows = new Map<string, unknown[]>();
   const keys = new Map<number, Key[][]>();
+  const raw = new Map<string, AmongKey[][]>();
+  const nonFinite = new Set<string>();
+  const merged = new Set<string>();
   result.rows.forEach((row, i) => {
     const set = result.groupingSet?.[i] ?? 0;
     const values = row.slice(0, dims).map(toKey);
-    rows.set(rowKey(set, values), row);
+    const key = rowKey(set, values);
+    if (rows.has(key)) merged.add(key);
+    rows.set(key, row);
     keys.set(set, [...(keys.get(set) ?? []), values]);
+    const held: AmongKey[] = [...values];
+    for (const cell of result.nonFinite ?? []) {
+      if (cell.row !== i) continue;
+      if (cell.column < dims) held[cell.column] = { double: cell.value };
+      else nonFinite.add(JSON.stringify([key, result.columns[cell.column]?.name]));
+    }
+    raw.set(key, [...(raw.get(key) ?? []), held]);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
-  return { query, rows, keys, components };
+  const others = new Map((result.others ?? []).map((o) => [JSON.stringify(o.rows), o.values]));
+  return {
+    query,
+    rows,
+    keys,
+    components,
+    empty: result.empty ?? {},
+    others,
+    raw,
+    nonFinite,
+    merged,
+  };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -204,6 +241,8 @@ function refs(expression: MeasureExpression): string[] {
 class Assembler {
   readonly diagnostics: Diagnostic[] = [];
   private readonly queries = new Map<string, IndexedQuery>();
+  private readonly unfolded = new Set<string>();
+  readonly requests = new Map<string, OtherRequest>();
 
   constructor(
     private readonly project: Project,
@@ -222,11 +261,18 @@ class Assembler {
     return this.project.metrics.get(name)?.spec;
   }
 
-  private measure(queryId: string, metric: string, key: string): Value {
-    return this.measureOver(queryId, metric, [key], false);
+  private measure(queryId: string, metric: string, key: string, parts: boolean): Value {
+    return this.measureOver(queryId, metric, [key], false, parts);
   }
 
-  private measureOver(queryId: string, metric: string, keys: string[], fold: boolean): Value {
+  private measureOver(
+    queryId: string,
+    metric: string,
+    keys: string[],
+    fold: boolean,
+    parts = false,
+    tuples: readonly Key[][] = [],
+  ): Value {
     const indexed = this.queries.get(queryId);
     const measure = indexed?.query.measures.find((m) => m.metric === metric);
     if (indexed === undefined || measure === undefined) return null;
@@ -236,19 +282,46 @@ class Assembler {
     const component = (id: string): Value => {
       const at = indexed.components.get(id);
       const reaggregate = measure.components.find((c) => c.id === id)?.reaggregate ?? "none";
+      const known = id in indexed.empty && !parts;
+      const empty = known ? (indexed.empty[id] ?? null) : reaggregate === "sum" ? 0 : null;
       const values = keys.map((key) => {
         const row = indexed.rows.get(key);
         if (row !== undefined && rowsAt !== undefined && row[rowsAt] === 0) return 0;
-        const raw = row === undefined || at === undefined ? null : row[at];
-        const value = typeof raw === "number" ? raw : null;
-        return value === null && reaggregate === "sum" && row === undefined && gapless ? 0 : value;
+        if (row === undefined) return gapless ? empty : null;
+        const raw = at === undefined ? null : row[at];
+        return typeof raw === "number" ? raw : null;
       });
       if (!fold) return values[0] ?? null;
-      const present = values.filter((v): v is number => v !== null);
-      if (reaggregate === "none" || present.length === 0) return null;
+      if (reaggregate === "none") return null;
+      const filled = keys.map((key) => !indexed.rows.has(key));
+      if (filled.every(Boolean)) return values[0] ?? null;
+      const exactly = (): Value => {
+        const exact = indexed.others.get(JSON.stringify(tuples));
+        if (exact !== undefined) return exact[id] ?? null;
+        const among = [
+          ...new Map(
+            keys
+              .flatMap((key, i) => indexed.raw.get(key) ?? [[...(tuples[i] ?? [])]])
+              .map((row) => [JSON.stringify(row), row]),
+          ).values(),
+        ];
+        this.requests.set(JSON.stringify([queryId, tuples]), { queryId, rows: tuples, among });
+        this.unfolded.add(metric);
+        return null;
+      };
+      if (
+        (known && empty !== 0) ||
+        keys.some(
+          (key) => indexed.merged.has(key) || indexed.nonFinite.has(JSON.stringify([key, id])),
+        )
+      )
+        return exactly();
+      const present = values.filter((v, i): v is number => v !== null && !filled[i]);
+      if (present.length === 0) return null;
       if (reaggregate === "min") return present.reduce((m, v) => Math.min(m, v));
       if (reaggregate === "max") return present.reduce((m, v) => Math.max(m, v));
-      return present.reduce((sum, v) => sum + v, 0);
+      const sum = present.reduce((total, v) => total + v, 0);
+      return Number.isFinite(sum) ? sum : exactly();
     };
     return combine.op === "identity"
       ? component(combine.component)
@@ -259,7 +332,7 @@ class Assembler {
     if (expression === undefined) return null;
     if (expression.op === "ref") {
       const keys = rows.map((k) => rowKey(set, k));
-      return this.measureOver(expression.queryId, expression.metric, keys, true);
+      return this.measureOver(expression.queryId, expression.metric, keys, true, false, rows);
     }
     return divide(
       this.fold(expression.numerator, set, rows),
@@ -267,14 +340,19 @@ class Assembler {
     );
   }
 
-  evaluate(expression: MeasureExpression | undefined, set: number, keys: readonly Key[]): Value {
+  evaluate(
+    expression: MeasureExpression | undefined,
+    set: number,
+    keys: readonly Key[],
+    parts = false,
+  ): Value {
     if (expression === undefined) return null;
     if (expression.op === "ref") {
-      return this.measure(expression.queryId, expression.metric, rowKey(set, keys));
+      return this.measure(expression.queryId, expression.metric, rowKey(set, keys), parts);
     }
     return divide(
-      this.evaluate(expression.numerator, set, keys),
-      this.evaluate(expression.denominator, set, keys),
+      this.evaluate(expression.numerator, set, keys, parts),
+      this.evaluate(expression.denominator, set, keys, parts),
     );
   }
 
@@ -482,6 +560,7 @@ class Assembler {
     positions: Key[],
     totalsSet: number,
     dims: number,
+    parts = false,
   ): Series[] {
     const splitAt = dims - 1;
     const values = this.keys([expression], 0).map((keys) => keys[splitAt] ?? null);
@@ -509,7 +588,7 @@ class Assembler {
         label,
         splitValue: value,
         values: positions.map((p) =>
-          this.evaluate(expression, 0, dims === 2 ? [p, value] : [value]),
+          this.evaluate(expression, 0, dims === 2 ? [p, value] : [value], parts),
         ),
       };
     });
@@ -617,13 +696,46 @@ class Assembler {
       const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
+    const unshared = this.fallbackShares(plan, series);
+    if (unshared && stack !== "percent") return { series, extra: { totals } };
     return {
       series: series.map((s) => ({
         ...s,
-        share: s.values.map((v, i) => divide(v, totals[i] ?? null)),
+        share: s.values.map((v, i) => (unshared ? null : divide(v, totals[i] ?? null))),
       })),
       extra: { totals, ...(stack === "percent" ? { percent: true as const } : {}) },
     };
+  }
+
+  private fallbackShares(plan: BlockPlan, series: Series[]): boolean {
+    const metric = [...new Set(series.map((s) => s.metric))].find((m) => {
+      const empty = this.noRowsValue(plan.measures[m]);
+      return empty !== undefined && empty !== 0;
+    });
+    if (metric === undefined) return false;
+    const empty = this.noRowsValue(plan.measures[metric]);
+    const pointer = `${plan.pointer}/stack`;
+    const message = `block "${plan.blockId}" shows no shares: the SQL of "${metric}" gives ${empty === null || empty === undefined ? "a value that could not be computed" : empty} over no rows, so a segment with no values to add shows it as if it were data`;
+    if (this.diagnostics.some((d) => d.code === "HM4063" && d.message === message)) return true;
+    const file = this.project.dashboards.get(this.plan.dashboard);
+    this.diagnostics.push({
+      code: "HM4063",
+      severity: "note",
+      message,
+      ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+      help: `the values and totals stay in the tooltips; to show shares, give the SQL of "${metric}" a value of 0 or NULL over no rows, or show it unstacked`,
+      docs: docsCommand("HM4063"),
+    });
+    return true;
+  }
+
+  private noRowsValue(expression: MeasureExpression | undefined): Value | undefined {
+    if (expression?.op !== "ref") return undefined;
+    const indexed = this.queries.get(expression.queryId);
+    const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
+    if (indexed === undefined || measure?.combine.op !== "identity") return undefined;
+    const id = measure.combine.component;
+    return id in indexed.empty ? (indexed.empty[id] ?? null) : undefined;
   }
 
   cutTotals(
@@ -646,6 +758,25 @@ class Assembler {
       ),
       extra: { ...stacked.extra, totals: cut },
     };
+  }
+
+  other(plan: BlockPlan, metric: string, rows: readonly Key[][], field = "other"): Value {
+    this.unfolded.clear();
+    const value = this.fold(plan.measures[metric], 0, rows);
+    if (this.unfolded.size === 0) return value;
+    const pointer = `${plan.pointer}/${field}`;
+    const message = `the Other row cannot be computed for "${metric}": its SQL gives a value over no rows, so Other needs the SQL over the folded rows, which could not run`;
+    if (this.diagnostics.some((d) => d.code === "HM4063" && d.message === message)) return value;
+    const file = this.project.dashboards.get(this.plan.dashboard);
+    this.diagnostics.push({
+      code: "HM4063",
+      severity: "warning",
+      message,
+      ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+      help: `remove "other", or give the SQL no fallback for an empty set (or 0) so "${metric}" adds up`,
+      docs: docsCommand("HM4063"),
+    });
+    return value;
   }
 
   negativeShare(plan: BlockPlan, pointer: string, label: string): void {
@@ -1083,6 +1214,7 @@ class Assembler {
             axis.buckets,
             stack || block.target !== undefined ? 2 : 1,
             2,
+            Boolean(stack),
           ),
     ).map((one) => this.cut(one, plan.measures[one.metric], axis.buckets, grain, clip(axis)));
     const shown = this.incomplete(block, plan, axis, series);
@@ -1148,7 +1280,7 @@ class Assembler {
         plan,
         axis,
         (split
-          ? this.splitSeries(first, plan.measures[first], axis.buckets, 2, 2)
+          ? this.splitSeries(first, plan.measures[first], axis.buckets, 2, 2, Boolean(block.stack))
           : this.metricSeries(block.metrics, plan.measures, axis.buckets)
         ).map((one) => this.cut(one, plan.measures[one.metric], axis.buckets, grain, clip(axis))),
       );
@@ -1195,7 +1327,7 @@ class Assembler {
       block,
       plan,
       split
-        ? this.splitSeries(first, plan.measures[first], shown, 2, 2)
+        ? this.splitSeries(first, plan.measures[first], shown, 2, 2, Boolean(block.stack))
         : this.metricSeries(block.metrics, plan.measures, shown),
       axis,
       undefined,
@@ -1287,13 +1419,24 @@ class Assembler {
       .filter((r): r is typeof r & { value: number } => r.value !== null && r.value < 0)
       .sort((a, b) => a.value - b.value || compareKey(a.key, b.key, this.compareText));
     const empty = rows.length - positive.length - negative.length;
-    const whole = positive.reduce((sum, r) => sum + r.value, 0);
+    const rest = positive.slice(limit);
+    const summed = rest.reduce((sum, r) => sum + r.value, 0);
+    const folded =
+      rest.length === 0
+        ? null
+        : this.other(
+            plan,
+            block.metric,
+            rest.map((r) => [r.key]),
+            block.limit === undefined ? "by" : "limit",
+          );
+    const otherValue = folded ?? summed;
+    const sum = positive.reduce((total, r) => total + r.value, 0);
+    const whole = otherValue === summed ? sum : sum - summed + otherValue;
     const share = (v: number) => (whole === 0 ? 0 : v / whole);
     const slices: PieSlice[] = positive
       .slice(0, limit)
       .map((r) => ({ key: r.key, label: r.label, value: r.value, share: share(r.value) }));
-    const rest = positive.slice(limit);
-    const otherValue = rest.reduce((sum, r) => sum + r.value, 0);
     if (negative.length > 0) {
       const file = this.project.dashboards.get(this.plan.dashboard);
       const pointer = `${plan.pointer}/metric`;
@@ -1482,8 +1625,7 @@ class Assembler {
           ? [
               row(
                 pad(parent),
-                (m) =>
-                  emptyOf.get(m) === undefined ? this.fold(plan.measures[m], 0, folded) : null,
+                (m) => (emptyOf.get(m) === undefined ? this.other(plan, m, folded) : null),
                 {
                   kind: "other",
                   count: rest.length,
@@ -1858,7 +2000,7 @@ export function assembleWith(
   context: ExecutionContext,
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
-): { data?: DashboardData; diagnostics: Diagnostic[] } {
+): { data?: DashboardData; diagnostics: Diagnostic[]; others?: OtherRequest[] } {
   const spec = project.dashboards.get(plan.dashboard)?.spec;
   const config = project.config.spec;
   if (spec === undefined || config === undefined) return { diagnostics: [] };
@@ -1963,7 +2105,8 @@ export function assembleWith(
     metrics,
     blocks,
   };
-  return { data, diagnostics: assembler.diagnostics };
+  const others = [...assembler.requests.values()];
+  return { data, diagnostics: assembler.diagnostics, ...(others.length > 0 ? { others } : {}) };
 }
 
 function groupLabels(block: Block & { type: "line" | "area" | "bar" }): { groups?: SeriesGroup[] } {

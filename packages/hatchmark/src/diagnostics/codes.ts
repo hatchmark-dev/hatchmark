@@ -491,9 +491,9 @@ export const CODES = {
       'A pie or donut groups the categories past "limit" into "Other", and here Other is larger than every slice shown, so the chart mostly says "other". The data has many small categories; show them as a horizontal bar chart with "limit", group them into fewer categories in the data, or raise "limit" up to 6.',
   },
   HM4063: {
-    title: "Other row cannot be computed for a metric",
+    title: "Other row or shares cannot be computed for a metric",
     explanation:
-      'A table with other: true folds the rows past its limit into one Other row, recomputed from the parts of those rows: sums and counts add up, min and max take the extreme, averages divide the summed sum by the summed count, and ratios divide two such metrics. Distinct counts, medians, SQL metrics declared additive: false and sums read with over_time min or max cannot be folded without the rows themselves (two rows can share a customer), so the Other row shows "—" for the metric. The total and subtotals are still recomputed from all rows and stay right. Remove "other" to show the rows past the limit as a count in the note instead, or show a foldable metric in this table.',
+      'A table with other: true folds the rows past its limit into one Other row, recomputed from the parts of those rows: sums and counts add up, min and max take the extreme, averages divide the summed sum by the summed count, and ratios divide two such metrics. Distinct counts, medians, SQL metrics declared additive: false and sums read with over_time min or max cannot be folded without the rows themselves (two rows can share a customer), so the Other row shows "—" for the metric. An additive SQL metric that gives a number other than 0 over no rows runs its SQL over the folded rows instead, and shows "—" only if that query fails. Any Other whose folded rows include an infinite or NaN value, or whose sum overflows, runs the SQL over those rows too. The total and subtotals are still recomputed from all rows and stay right. Remove "other" to show the rows past the limit as a count in the note instead, or show a foldable metric in this table. Informational on a stacked chart (stack: true or percent): a SQL metric that gives a number other than 0 over no rows, or whose value over no rows could not be computed, shows that number for a segment whose rows have only NULL inputs, and no share can tell it from a real value, so the chart shows no shares; values and totals stay in the tooltips. To show shares, make the SQL give 0 or NULL over no rows, or show the metric unstacked.',
   },
   HM4070: {
     title: "scatter points left out for a missing value",
@@ -508,7 +508,7 @@ export const CODES = {
   HM4041: {
     title: "metric needs a preset",
     explanation:
-      'Informational. A period filter offers custom ranges, which a static page computes in the browser by adding up day-grain aggregates. Distinct counts, medians and SQL metrics not declared additive cannot be added up that way, so for a custom range the page shows them as "—" and says to pick a preset; every preset is computed exactly at build time. Live custom ranges come with hatchmark serve. Set custom: false on the filter to offer presets only.',
+      'Informational. A period filter offers custom ranges, which a static page computes in the browser by adding up day-grain aggregates. Distinct counts, medians, SQL metrics not declared additive, and additive SQL metrics that give a nonzero value over no rows (such as coalesce(sum(amount), 99)) or whose value over no rows could not be computed cannot be added up that way, so for a custom range the page shows them as "—" and says to pick a preset; every preset is computed exactly at build time. Live custom ranges come with hatchmark serve. Set custom: false on the filter to offer presets only.',
   },
   HM4080: {
     title: "exact decimal read as a float",
