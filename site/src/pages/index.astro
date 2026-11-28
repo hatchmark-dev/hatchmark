@@ -625,15 +625,7 @@ const nav = [
     line-height: 16px;
   }
 
-  @media (max-width: 1099px) {
-    .hero {
-      flex-direction: column;
-      gap: 48px;
-    }
-    .hero-copy {
-      flex: none;
-      padding-top: 0;
-    }
+  @media (max-width: 1231px) {
     .proof-grid {
       grid-template-columns: 1fr;
     }
@@ -642,6 +634,17 @@ const nav = [
     }
     .proof-cell:nth-child(n + 2) {
       border-top: 1px solid var(--color-border);
+    }
+  }
+
+  @media (max-width: 1099px) {
+    .hero {
+      flex-direction: column;
+      gap: 48px;
+    }
+    .hero-copy {
+      flex: none;
+      padding-top: 0;
     }
     .source-grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));
