@@ -92,6 +92,7 @@ such as `orders` or `web_sessions`.
 | `csv`     | `delimiter`: one character, default `,`. `header`: whether the first row names the columns, default `true`. |
 | `parquet` | None; Parquet carries its own column types.                                                                 |
 | `json`    | `format`: `array` (one array of objects, the default) or `ndjson` (one object per line).                    |
+| `duckdb`  | `table`: the table or view to read from the DuckDB file; see [DuckDB files](#duckdb-files).                 |
 
 ```yaml
 sources:
@@ -156,6 +157,31 @@ sources:
 
 `rows` needs `min`, `max` or both. A count outside them is `HM4030`. Tests never change what a query
 reads, so editing them keeps the build cache.
+
+### DuckDB files
+
+A `duckdb` source reads one table or view from a DuckDB database file in the project. The file is
+attached read-only, so DuckDB's own types arrive unchanged: `HUGEINT`, `DECIMAL` up to 38 digits,
+`TIMESTAMP_NS` and time zones follow the [numbers rules](numbers.md) exactly as for Parquet.
+
+```yaml
+sources:
+  orders:
+    type: duckdb
+    path: data/shop.duckdb
+    table: analytics.orders
+```
+
+`table` is `name` or `schema.name` (`main` without a schema). `timezone`, `freshness` and
+`snapshot` work as for other files. DuckDB keeps recent changes in a `.wal` file next to the
+database until it checkpoints; Hatchmark reads that file with the database, read-only, and the build
+cache keys the source by the contents of both. Close the writing process before building, so the
+two files are read in one state.
+
+The file is opened in its own DuckDB instance that can reach nothing but the file and its `.wal`:
+no other files, no network, no stored DuckDB secrets and no extensions. A view that reads another
+file or a URL (`read_csv`, `read_parquet`, `s3://`) stops with `HM2015` naming the view; declare
+that file as its own source instead.
 
 ## Database sources
 

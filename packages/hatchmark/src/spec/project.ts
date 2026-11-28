@@ -366,8 +366,34 @@ export async function loadProject(
           project.columns.set(name, header);
         }
       } else if (source.type !== "csv" && host.columns) {
-        const columns = await host.columns(file, source).catch(() => undefined);
+        let missing: { code: "HM2042" | "HM2015"; message?: string; help?: string } | undefined;
+        const columns = await host.columns(file, source).catch((error: unknown) => {
+          const { code, message, help } = error as Partial<DatabaseProblem>;
+          if (code === "HM2042" || code === "HM2015") {
+            missing = {
+              code,
+              ...(message !== undefined ? { message } : {}),
+              ...(help !== undefined ? { help } : {}),
+            };
+          }
+          return undefined;
+        });
         if (columns !== undefined) project.columns.set(name, columns);
+        if (missing !== undefined) {
+          project.missingData.add(name);
+          const pointer = `/sources/${name}/table`;
+          diagnostics.push({
+            code: missing.code,
+            severity: "error",
+            message: missing.message ?? `table of source "${name}" not found`,
+            file: CONFIG_FILE,
+            pointer,
+            ...config.document.locationOf(pointer),
+            ...(missing.help !== undefined ? { help: missing.help } : {}),
+            docs: docsCommand(missing.code),
+          });
+          continue;
+        }
       }
       if (host.columnTypes && typedSources(project).has(name)) {
         const types = await host.columnTypes(file, source).catch(() => undefined);

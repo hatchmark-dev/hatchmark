@@ -273,7 +273,7 @@ export const CODES = {
   HM2042: {
     title: "table not in database",
     explanation:
-      "The table of a postgres or mysql source is not in the database, or the user cannot see it. A table without a schema is looked up in the connection's default schema (public in PostgreSQL, the database in MySQL); write schema.table for another one. Names are matched exactly as written, so a PostgreSQL table created with capital letters needs them here too. Columns of a table that does exist are checked as for files (HM2018).",
+      "The table of a postgres, mysql or duckdb source is not in the database, or the user cannot see it. A table without a schema is looked up in the default schema (public in PostgreSQL, the connection's database in MySQL, main in a DuckDB file); write schema.table for another one. Names are matched exactly as written, so a PostgreSQL table created with capital letters needs them here too. Columns of a table that does exist are checked as for files (HM2018).",
   },
   HM2043: {
     title: "column type Hatchmark cannot read",
