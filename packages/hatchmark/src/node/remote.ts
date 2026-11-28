@@ -20,7 +20,20 @@ interface Meta {
   key: string;
   stored_at: string;
   listing: Listing[];
+  /** Every object was last modified well before the listing, so the listing would show a rewrite. */
+  settled: boolean;
 }
+
+// Stores list modification times to the second, so a rewrite of the same size within that second
+// lists the same: an object modified this close to its listing is downloaded again next time, like
+// git's racily clean index entries.
+const RACY_MS = 5_000;
+
+const isolated = {
+  allow_persistent_secrets: "false",
+  autoload_known_extensions: "false",
+  autoinstall_known_extensions: "false",
+};
 
 /** Downloads cloud storage sources into the cache and reads them into Parquet copies. */
 export interface RemoteStore {
@@ -138,11 +151,7 @@ async function openStorage(
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<{ connection: DuckDBConnection; secrets: string[]; close(): void }> {
   const { statement, extension, secrets } = secretOf(name, source, env);
-  const instance = await DuckDBInstance.create(":memory:", {
-    allow_persistent_secrets: "false",
-    autoload_known_extensions: "false",
-    autoinstall_known_extensions: "false",
-  });
+  const instance = await DuckDBInstance.create(":memory:", isolated);
   const connection = await instance.connect();
   const close = () => {
     connection.closeSync();
@@ -173,7 +182,7 @@ async function openStorage(
 
 async function list(connection: DuckDBConnection, file: string): Promise<Listing[]> {
   const reader = await connection.runAndReadAll(
-    "SELECT filename, size, CAST(last_modified AS VARCHAR) FROM read_blob($hm_path)",
+    "SELECT filename, size, epoch_ms(last_modified) FROM read_blob($hm_path)",
     { hm_path: file },
   );
   return reader
@@ -182,11 +191,17 @@ async function list(connection: DuckDBConnection, file: string): Promise<Listing
     .sort((a, b) => utf8Order(a.key, b.key));
 }
 
-const suffixOf = (key: string) => {
-  const base = key.slice(key.lastIndexOf("/") + 1);
+// DuckDB reads hive partitions such as region=US/ from the folder names, so the key's folders are kept.
+function localPath(index: number, key: string): string {
+  const parts = key.replace(/^[a-z0-9]+:\/\/[^/]+\//i, "").split("/");
+  const base = parts.pop() ?? "";
   const dot = base.indexOf(".");
-  return dot < 0 ? "" : base.slice(dot);
-};
+  const folders = parts.map((p) => (p === "" || p === "." || p === ".." ? "_" : p));
+  return [
+    ...folders,
+    `${String(index + 1).padStart(6, "0")}${dot < 0 ? "" : base.slice(dot)}`,
+  ].join("/");
+}
 
 export function createRemoteStore(options: {
   root: string;
@@ -203,7 +218,7 @@ export function createRemoteStore(options: {
   let wroteTemporary = false;
 
   const describe = async (file: string) => {
-    const instance = await DuckDBInstance.create(":memory:");
+    const instance = await DuckDBInstance.create(":memory:", isolated);
     const connection = await instance.connect();
     try {
       const reader = await connection.runAndReadAll(
@@ -225,7 +240,7 @@ export function createRemoteStore(options: {
   });
 
   const convert = async (name: string, source: RemoteSource, dir: string, target: string) => {
-    const instance = await DuckDBInstance.create(":memory:");
+    const instance = await DuckDBInstance.create(":memory:", isolated);
     const connection = await instance.connect();
     try {
       await connection.run("SET preserve_insertion_order = true");
@@ -233,8 +248,8 @@ export function createRemoteStore(options: {
       const loaded = await loadSource(
         connection,
         name,
-        { ...local, path: `${dir}/*` },
-        path.join(dir, "*"),
+        { ...local, path: `${dir}/**` },
+        path.join(dir, "**"),
       );
       await connection.run(
         `COPY (SELECT * EXCLUDE (${ORDINAL}) FROM ${loaded.relation} ORDER BY ${ORDINAL}) TO ${sqlText(target)} (FORMAT parquet)`,
@@ -258,16 +273,18 @@ export function createRemoteStore(options: {
       .catch(() => undefined);
     const known = meta?.format === FORMAT && meta.key === key ? meta : undefined;
     const limit = maxAgeMs(source);
-    if (known !== undefined && limit !== undefined) {
+    if (known?.settled && limit !== undefined) {
       const age = now().getTime() - Date.parse(known.stored_at);
       if (age >= 0 && age < limit) return toCopy(relative, known, "cached");
     }
     const storage = await openStorage(name, source, env);
     const scratch = absolute(`.hatchmark/tmp/remote-${randomUUID()}`);
     try {
+      const listedAt = now().getTime();
       const listing = await list(storage.connection, source.path);
       if (listing.length === 0) throw new Error("No files found that match the pattern");
-      if (known !== undefined && sameListing(known.listing, listing)) {
+      const settled = listing.every((object) => Number(object.modified) < listedAt - RACY_MS);
+      if (known?.settled && sameListing(known.listing, listing)) {
         const renewed = { ...known, stored_at: now().toISOString() };
         await writeFile(metaFile, JSON.stringify(renewed));
         return toCopy(relative, renewed, "cached");
@@ -287,10 +304,9 @@ export function createRemoteStore(options: {
             "run the command again once the writer has finished",
           );
         }
-        await writeFile(
-          path.join(scratch, `${String(i + 1).padStart(6, "0")}${suffixOf(object.key)}`),
-          bytes,
-        );
+        const local = path.join(scratch, ...localPath(i, object.key).split("/"));
+        await mkdir(path.dirname(local), { recursive: true });
+        await writeFile(local, bytes);
       }
       if (!sameListing(listing, await list(storage.connection, source.path))) {
         throw new DatabaseError(
@@ -310,7 +326,13 @@ export function createRemoteStore(options: {
         await rm(fresh, { force: true });
         throw error;
       }
-      const stored: Meta = { format: FORMAT, key, stored_at: now().toISOString(), listing };
+      const stored: Meta = {
+        format: FORMAT,
+        key,
+        stored_at: now().toISOString(),
+        listing,
+        settled,
+      };
       await writeFile(metaFile, JSON.stringify(stored));
       if (!options.readOnly) {
         const dir = path.dirname(final);

@@ -37,7 +37,7 @@ async function s3Put(bucket: string, key: string, body: string): Promise<void> {
     "--user",
     `${S3_KEY}:${S3_SECRET}`,
     ...(key === "" ? ["-X", "PUT"] : ["-T", file]),
-    `http://${S3}/${bucket}/${key}`,
+    `http://${S3}/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`,
   ]);
 }
 
@@ -228,6 +228,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
 
   it("reads an object again when it changes, even at the same size, and reuses the copy within max_age", async () => {
     await s3Put(bucket, "one/a.csv", csv([[10, "2025-01-05"]]));
+    await new Promise((resolve) => setTimeout(resolve, 6000));
     const root = await project({ path: `s3://${bucket}/one/a.csv`, storage: s3Storage });
     const aged = await project({
       path: `s3://${bucket}/one/a.csv`,
@@ -236,13 +237,61 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     });
     expect((await command(root, ["build"], s3Env)).kpi).toBe("10");
     expect((await command(aged, ["build"], s3Env)).kpi).toBe("10");
-    await new Promise((resolve) => setTimeout(resolve, 1100));
     await s3Put(bucket, "one/a.csv", csv([[20, "2025-01-05"]]));
     expect((await command(root, ["build"], s3Env)).kpi).toBe("20");
     expect((await command(aged, ["build"], s3Env)).kpi).toBe("10");
     await s3Put(bucket, "one/a.csv", csv([[300, "2025-01-05"]]));
     expect((await command(root, ["build"], s3Env)).kpi).toBe("300");
     expect((await command(root, ["build", "--no-cache"], s3Env)).kpi).toBe("300");
+  });
+
+  it("reads a same-size rewrite in the same second as the listing, even with max_age", async () => {
+    const aged = await project({
+      path: `s3://${bucket}/racy/a.csv`,
+      storage: s3Storage,
+      max_age: { hours: 1 },
+    });
+    await s3Put(bucket, "racy/a.csv", csv([[100, "2025-01-05"]]));
+    expect((await command(aged, ["build"], s3Env)).kpi).toBe("100");
+    await s3Put(bucket, "racy/a.csv", csv([[200, "2025-01-05"]]));
+    expect((await command(aged, ["build"], s3Env)).kpi).toBe("200");
+  });
+
+  it("reads hive partition folders as columns, as DuckDB reads the objects directly", async () => {
+    await s3Put(bucket, "hive/region=US/a.csv", csv([[10, "2025-01-05"]]));
+    await s3Put(
+      bucket,
+      "hive/region=EU/a.csv",
+      csv([
+        [5, "2025-01-06"],
+        [7, "2025-02-06"],
+      ]),
+    );
+    const root = await project({ path: `s3://${bucket}/hive/*/*.csv`, storage: s3Storage });
+    await writeFile(
+      path.join(root, "metrics", "regions.yaml"),
+      toYaml({
+        label: "Regions",
+        format: { type: "number" },
+        better: "up",
+        type: "aggregate",
+        table: "s",
+        aggregate: "count_distinct",
+        column: "region",
+        time: "ts",
+      }),
+    );
+    await writeFile(
+      path.join(root, "dashboards", "t.yaml"),
+      toYaml({
+        title: "T",
+        period: { asOf: "2025-03-01", range: "all_time", compare: "none" },
+        blocks: [{ type: "kpi", id: "k", metric: "regions" }],
+      }),
+    );
+    const built = await command(root, ["build"], s3Env);
+    expect(built.code, built.out).toBe(0);
+    expect(built.kpi).toBe("2");
   });
 
   it("warns in check and stops the build with HM2047 when a named variable is unset or empty", async () => {
