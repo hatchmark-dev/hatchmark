@@ -36,8 +36,8 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
       - run: pnpm typecheck
+      - run: pnpm build
 
   test:
     name: test (node ${{ matrix.node }})

@@ -20,7 +20,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and request featur
 packages/
 ├─ hatchmark/   # the published package: spec, compiler, diagnostics, CLI
 └─ preview/     # private: per-pull-request component preview gallery
-site/           # private: the website, a landing page and the docs
+site/           # private: the website's landing page
 ```
 
 Hatchmark ships as one npm package, `hatchmark`, so a user installs one thing and the CLI, the schemas and the bundled docs always share one version. Modules inside it (`spec`, `diagnostics`, `compiler`, `cli`) keep their own directories. The repository is a pnpm workspace so that code which must stay separate later, such as the browser runtime or the agent benchmark, can live beside it as its own package.
@@ -50,7 +50,7 @@ Every pull request gets a deployed gallery of every component variant, light and
 
 ### Website
 
-`site/` is the Hatchmark website, built with Astro: the landing page at `/` and the docs at `/docs/` (Starlight). The docs pages are read at build time from `packages/hatchmark/docs/*.md`, the same files the package ships, so there is one copy of every page; component pages embed the live previews of every variant. The landing page's hero and gallery are real Hatchmark output: `site/scripts/prepare.ts` generates the fictional Parcelwise data in `site/showcase/`, builds that project with the CLI and renders the gallery cards with the renderer before Astro runs. See [site/README.md](site/README.md).
+`site/` is the Hatchmark website's landing page, built with Astro. Its hero, proof visuals and gallery cards are static HTML and inline SVG with illustrative figures, styled with the Default theme's tokens in light and dark. See [site/README.md](site/README.md).
 
 ## License
 

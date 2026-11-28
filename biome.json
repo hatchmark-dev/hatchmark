@@ -17,7 +17,8 @@
       "!packages/hatchmark/src/geo/world-countries.ts",
       "!packages/hatchmark/src/render/text-metrics.ts",
       "!packages/hatchmark/src/render/themes",
-      "!packages/hatchmark/test/render/goldens"
+      "!packages/hatchmark/test/render/goldens",
+      "!site/src/landing"
     ]
   },
   "formatter": {
@@ -45,17 +46,7 @@
       }
     }
   },
-  "overrides": [
-    {
-      "includes": ["**/*.astro"],
-      "linter": {
-        "rules": {
-          "correctness": {
-            "noUnusedVariables": "off",
-            "noUnusedImports": "off"
-          }
-        }
-      }
-    }
-  ]
+  "html": {
+    "experimentalFullSupportEnabled": true
+  }
 }

@@ -1,0 +1,57 @@
+---
+import Landing from "../layouts/Landing.astro";
+import { LINKS, url } from "../links.ts";
+---
+
+<Landing
+  title="Hatchmark hosting: coming soon"
+  description="Hosted Hatchmark is coming soon. Until then, build pages with the open-source CLI."
+>
+  <main>
+    <h1>Hosted Hatchmark is coming soon.</h1>
+    <p>The waitlist opens before launch. Until then, build pages with the open-source CLI.</p>
+    <div class="actions">
+      <a class="button" href={LINKS.quickstart}>Get started</a>
+      <a href={url()}>Back to the home page</a>
+    </div>
+  </main>
+</Landing>
+
+<style>
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 640px;
+    padding: 120px 16px;
+    margin-inline: auto;
+  }
+  h1 {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 32px;
+    letter-spacing: -0.02em;
+  }
+  p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding-top: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .button {
+    padding: 10px 16px;
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+</style>

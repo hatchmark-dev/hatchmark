@@ -1,12 +1,6 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [
-    ".astro/types.d.ts",
-    "src/**/*.ts",
-    "scripts/**/*.ts",
-    "showcase/**/*.ts",
-    "astro.config.ts"
-  ],
+  "include": [".astro/types.d.ts", "src/**/*.ts", "astro.config.ts"],
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "noEmit": true

@@ -1,7 +1,9 @@
 ---
 import "@fontsource/ibm-plex-mono/400.css";
 import "../styles/fonts.css";
-import { url } from "../links.ts";
+import appleTouchIcon from "../../../assets/brand/apple-touch-icon-180.png?url";
+import faviconIco from "../../../assets/brand/favicon.ico?url";
+import faviconSvg from "../../../assets/brand/favicon.svg?url";
 import { TOKENS_CSS } from "../tokens.ts";
 
 interface Props {
@@ -19,9 +21,9 @@ const { title, description } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" href={url("favicon.svg")} type="image/svg+xml" />
-    <link rel="icon" href={url("favicon.ico")} sizes="32x32" />
-    <link rel="apple-touch-icon" href={url("apple-touch-icon-180.png")} />
+    <link rel="icon" href={faviconSvg} type="image/svg+xml" />
+    <link rel="icon" href={faviconIco} sizes="32x32" />
+    <link rel="apple-touch-icon" href={appleTouchIcon} />
     <style is:inline set:html={TOKENS_CSS} />
   </head>
   <body>

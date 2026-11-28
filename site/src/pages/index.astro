@@ -1,48 +1,13 @@
 ---
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import lockupDark from "../../../assets/brand/hatchmark-lockup-stacked-dark.svg?url";
 import lockupLight from "../../../assets/brand/hatchmark-lockup-stacked-light.svg?url";
 import wordmarkDark from "../../../assets/brand/hatchmark-wordmark-dark.svg?url";
 import wordmarkLight from "../../../assets/brand/hatchmark-wordmark-light.svg?url";
+import Art from "../components/Art.astro";
 import Landing from "../layouts/Landing.astro";
 import { LINKS, url } from "../links.ts";
-import { HERO, TILES } from "../showcase.ts";
-
-const facts: { revenue: string; period: string } = JSON.parse(
-  readFileSync(join(process.cwd(), "public", "showcase", "facts.json"), "utf8"),
-);
-const metricYaml = readFileSync(join(process.cwd(), "showcase", "metrics", "revenue.yaml"), "utf8")
-  .split("\n")
-  .filter((line) => !line.startsWith("#") && line !== "")
-  .join("\n");
-
-const page = (name: string) => url(`showcase/pages/${name}/`);
-const tile = (name: string) => url(`showcase/tiles/${name}.html`);
 
 const PROMPT = "Install Hatchmark and build a page of our weekly revenue from the warehouse.";
-
-const figures = ["Headline figure", "Table total", "Chart readout"];
-
-const diff: [" " | "-" | "+", string][] = [
-  [" ", "blocks:"],
-  [" ", "  - type: line"],
-  [" ", "    id: revenue_by_region"],
-  ["-", "    title: Revenue by month, by region"],
-  ["+", "    title: Revenue by month, by channel"],
-  [" ", "    metrics: [revenue]"],
-  [" ", "    grain: month"],
-  ["-", "    split: region"],
-  ["+", "    split: channel"],
-  [" ", "    span: 8"],
-];
-
-const bench = [
-  { name: "Hatchmark", share: 0.16, value: "[X] ms", lead: true },
-  { name: "[Tool A]", share: 0.46, value: "[Y] ms" },
-  { name: "[Tool B]", share: 0.66, value: "[Y] ms" },
-  { name: "[Tool C]", share: 0.92, value: "[Y] ms" },
-];
 
 const sources = [
   "[Postgres]",
@@ -134,9 +99,7 @@ const nav = [
         </div>
       </div>
       <div class="hero-visual">
-        <div class="live-page">
-          <iframe src={page(HERO)} title="A revenue overview page built with Hatchmark"></iframe>
-        </div>
+        <Art name="hero" />
       </div>
     </section>
 
@@ -149,77 +112,22 @@ const nav = [
         <article class="proof-cell">
           <h3>Opinionated design.</h3>
           <p>No slop. Every chart comes carefully designed and ready to use.</p>
-          <div class="proof-visual design-frame">
-            <iframe src={tile("industries")} title="A ranking chart built with Hatchmark" loading="lazy" tabindex="-1"></iframe>
-          </div>
+          <Art name="proof-design" />
         </article>
         <article class="proof-cell">
           <h3>Single source of truth.</h3>
           <p>Your team and your agents read the same number.</p>
-          <div class="proof-visual truth">
-            <div class="snippet">
-              <p class="file">metrics/revenue.yaml</p>
-              <pre>{metricYaml}</pre>
-            </div>
-            <div class="figures">
-              {
-                figures.map((label) => (
-                  <div class="figure">
-                    <p class="figure-label">{label}</p>
-                    <p class="figure-value">{facts.revenue}</p>
-                    <p class="figure-note">Revenue · {facts.period}</p>
-                  </div>
-                ))
-              }
-            </div>
-          </div>
+          <Art name="proof-truth" />
         </article>
         <article class="proof-cell">
           <h3>Everything is code.</h3>
           <p>Metrics and pages live in YAML and git, so your agent can write them.</p>
-          <div class="proof-visual diff">
-            <div class="diff-head">
-              <span class="file">dashboards/sales.yaml</span>
-              <span class="diff-count">2 lines changed</span>
-            </div>
-            <div class="diff-body">
-              {
-                diff.map(([mark, line]) => (
-                  <div class:list={["diff-line", { added: mark === "+", removed: mark === "-" }]}>
-                    <span class="diff-mark">{mark === "-" ? "\u2212" : mark}</span>
-                    <span>{line}</span>
-                  </div>
-                ))
-              }
-            </div>
-          </div>
+          <Art name="proof-code" />
         </article>
         <article class="proof-cell" id="fast">
           <h3>Fast.</h3>
           <p>On screen in [X] ms.</p>
-          <div class="proof-visual bench">
-            <div>
-              <p class="bench-title">Hatchmark draws its first chart [N]× sooner</p>
-              <p class="bench-sub">Time to first chart · [mid-range phone], [network] · lower is better</p>
-            </div>
-            <div class="bench-rows">
-              {
-                bench.map((row) => (
-                  <div class:list={["bench-row", { lead: row.lead }]}>
-                    <span class="bench-name">{row.name}</span>
-                    <span class="bench-track">
-                      <span class="bench-bar" style={`width:${row.share * 100}%`} />
-                    </span>
-                    <span class="bench-value">{row.value}</span>
-                  </div>
-                ))
-              }
-            </div>
-            <div class="bench-foot">
-              <span>Placeholder bars until the public benchmark runs.</span>
-              <a href={LINKS.benchmark}>See the benchmark →</a>
-            </div>
-          </div>
+          <Art name="proof-fast" />
         </article>
       </div>
     </section>
@@ -232,19 +140,11 @@ const nav = [
         </div>
         <a class="more" href={LINKS.docs}>See all examples →</a>
       </div>
-      <div class="tiles">
-        {
-          TILES.map((t) => (
-            <figure class="tile">
-              <div class="tile-frame">
-                <iframe src={tile(t.dashboard)} title={t.caption} loading="lazy" />
-              </div>
-              <figcaption class="tile-caption">{t.caption}</figcaption>
-            </figure>
-          ))
-        }
-      </div>
-      <p class="note">These sample pages use fictional data. The public-data pages replace them before launch.</p>
+      <Art name="gallery" />
+      <p class="note">
+        Thumbnails are placeholders cut from the Default theme sample page (fictional data). The
+        public-data pages replace them before launch.
+      </p>
     </section>
 
     <section class="section sources">
@@ -266,7 +166,7 @@ const nav = [
       <p class="note">Placeholder marks. The connector list is final at launch.</p>
     </section>
 
-    <section class="section hosted" id="waitlist">
+    <section class="section hosted">
       <div class="hosted-card">
         <div class="hosted-copy">
           <h2>Build your beautiful BI.</h2>
@@ -496,22 +396,6 @@ const nav = [
   .hero-visual {
     flex: 1 1 0;
     min-width: 0;
-    height: 640px;
-    overflow: clip;
-  }
-  .live-page {
-    width: 960px;
-    height: 700px;
-    overflow: clip;
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-    background: var(--color-page);
-  }
-  .live-page iframe {
-    display: block;
-    width: 1440px;
-    height: 700px;
-    border: 0;
   }
 
   .section {
@@ -568,182 +452,6 @@ const nav = [
     font-size: 15px;
     line-height: 24px;
   }
-  .proof-visual {
-    max-width: 520px;
-    margin-top: 20px;
-  }
-  .design-frame {
-    height: 300px;
-    padding: 24px;
-    overflow: clip;
-    background: var(--color-page);
-    border-radius: 6px;
-  }
-  .design-frame iframe {
-    display: block;
-    width: 100%;
-    height: 400px;
-    border: 0;
-    pointer-events: none;
-  }
-  .truth {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    align-items: start;
-  }
-  .file {
-    color: var(--color-text);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 16px;
-  }
-  .snippet {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 14px;
-    background: var(--color-card-alt);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-  }
-  .snippet pre,
-  .diff-body {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    line-height: 18px;
-  }
-  .figures {
-    display: flex;
-    flex-direction: column;
-    background: var(--color-card);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-  }
-  .figure {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 16px;
-  }
-  .figure + .figure {
-    border-top: 1px solid var(--color-border);
-  }
-  .figure-label {
-    color: var(--color-text-muted);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  .figure-value {
-    font-size: 28px;
-    line-height: 32px;
-    letter-spacing: -0.02em;
-    font-feature-settings: "tnum";
-  }
-  .figure-note {
-    color: var(--color-text-subtle);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  .diff {
-    overflow: clip;
-    background: var(--color-card-alt);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-  }
-  .diff-head {
-    display: flex;
-    justify-content: space-between;
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--color-border);
-  }
-  .diff-count {
-    color: var(--color-text-subtle);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  .diff-body {
-    padding-block: 10px;
-    line-height: 20px;
-  }
-  .diff-line {
-    display: flex;
-    gap: 10px;
-    padding-inline: 14px;
-    white-space: pre;
-  }
-  .diff-line.added {
-    background: var(--color-added);
-  }
-  .diff-line.removed {
-    background: var(--color-removed);
-  }
-  .diff-mark {
-    width: 8px;
-    color: var(--color-text-muted);
-  }
-  .bench {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  .bench-title {
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
-  }
-  .bench-sub {
-    margin-top: 2px;
-    color: var(--color-text-muted);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  .bench-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .bench-row {
-    display: grid;
-    grid-template-columns: 120px 1fr 60px;
-    gap: 12px;
-    align-items: center;
-    height: 28px;
-    font-size: 13px;
-    line-height: 18px;
-  }
-  .bench-row.lead {
-    font-weight: 600;
-  }
-  .bench-track {
-    height: 18px;
-  }
-  .bench-bar {
-    display: block;
-    height: 18px;
-    border-radius: 1px;
-    background: var(--color-context);
-  }
-  .bench-row.lead .bench-bar {
-    background: var(--color-fill-c1);
-  }
-  .bench-value {
-    text-align: right;
-    font-feature-settings: "tnum";
-  }
-  .bench-foot {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    color: var(--color-text-subtle);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  .bench-foot a {
-    color: var(--color-text);
-    font-weight: 500;
-  }
 
   .gallery-head {
     display: flex;
@@ -761,37 +469,6 @@ const nav = [
     font-weight: 500;
     line-height: 20px;
     white-space: nowrap;
-  }
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px 16px;
-  }
-  .tile {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .tile-frame {
-    display: block;
-    height: 260px;
-    padding: 20px;
-    overflow: clip;
-    background: var(--color-page);
-    border: 1px solid var(--color-border);
-    border-radius: 6px;
-  }
-  .tile-frame iframe {
-    display: block;
-    width: 100%;
-    height: 400px;
-    border: 0;
-  }
-  .tile-caption {
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 20px;
   }
 
   .sources {
@@ -926,9 +603,6 @@ const nav = [
       flex: none;
       padding-top: 0;
     }
-    .tiles {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
     .proof-grid {
       grid-template-columns: 1fr;
     }
@@ -981,15 +655,6 @@ const nav = [
     }
     .hero-visual {
       flex: none;
-      height: 520px;
-    }
-    .live-page {
-      width: 420px;
-      height: 560px;
-    }
-    .live-page iframe {
-      width: 420px;
-      height: 560px;
     }
     .section {
       gap: 24px;
@@ -1025,33 +690,9 @@ const nav = [
     .proof-cell > p {
       line-height: 23px;
     }
-    .proof-visual {
-      margin-top: 12px;
-    }
-    .design-frame {
-      padding: 16px;
-    }
-    .truth {
-      grid-template-columns: 1fr;
-    }
-    .bench-row {
-      grid-template-columns: 84px 1fr 60px;
-    }
-    .bench-foot {
-      flex-direction: column;
-    }
     .gallery-head {
       flex-direction: column;
       align-items: start;
-    }
-    .tiles {
-      grid-template-columns: 1fr;
-      gap: 28px;
-    }
-    .tile-frame {
-      height: 220px;
-      padding: 0;
-      border: 0;
     }
     .sources {
       align-items: stretch;
@@ -1078,6 +719,7 @@ const nav = [
       padding: 24px;
     }
     .hosted h2 {
+      max-width: 274px;
       font-size: 28px;
       line-height: 32px;
     }

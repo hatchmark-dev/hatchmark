@@ -1,0 +1,36 @@
+---
+interface Props {
+  name: string;
+}
+
+const art = import.meta.glob<string>("../landing/*.html", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
+const { name } = Astro.props;
+const desktop = art[`../landing/${name}-desktop.html`];
+const mobile = art[`../landing/${name}-mobile.html`];
+if (desktop === undefined || mobile === undefined) throw new Error(`No landing art named ${name}`);
+---
+
+<div class="desktop" set:html={desktop} />
+<div class="mobile" set:html={mobile} />
+
+<style>
+  .desktop {
+    display: contents;
+  }
+  .mobile {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .desktop {
+      display: none;
+    }
+    .mobile {
+      display: contents;
+    }
+  }
+</style>
