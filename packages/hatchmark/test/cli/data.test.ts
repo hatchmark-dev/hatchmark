@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DuckDBTimestampTZValue } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
 
@@ -110,6 +111,52 @@ describe("hatchmark data describe", () => {
       expect(amount).toMatchObject({ nulls: 1, min: 1, max: 3 });
       expect(out.sample.rows[1]).toEqual(["B", null, null]);
     });
+  });
+
+  it("writes timestamps in UTC on a host west of UTC", async () => {
+    const host = DuckDBTimestampTZValue.timezoneOffsetInMinutes;
+    DuckDBTimestampTZValue.timezoneOffsetInMinutes = -480;
+    try {
+      await withProject(async (p) => {
+        await writeFile(
+          path.join(p, "data/orders.csv"),
+          "order_id,ordered_at,amount\nA,2026-01-01T23:30:00-05:00,1\nC,2026-01-03T00:00:00Z,3\n",
+        );
+        const described = (await cli(["data", "describe", "orders"], p)).json();
+        expect(described.columns[1]).toMatchObject({
+          min: "2026-01-02 04:30:00+00",
+          max: "2026-01-03 00:00:00+00",
+        });
+        expect(described.sample.rows[0][1]).toBe("2026-01-02 04:30:00+00");
+        const queried = (
+          await cli(["data", "query", "SELECT max(ordered_at) AS latest FROM orders"], p)
+        ).json();
+        expect(queried.rows).toEqual([["2026-01-03 00:00:00+00"]]);
+        const nested = (
+          await cli(
+            [
+              "data",
+              "query",
+              "SELECT [t, NULL] AS list, {'t': t} AS object, MAP {t: t} AS map, TIMESTAMPTZ_NS '2026-01-01 00:00:00.123456789+00' AS ns, 'infinity'::TIMESTAMPTZ AS late, '-infinity'::TIMESTAMPTZ AS early FROM (SELECT TIMESTAMPTZ '2026-01-01 00:00:00.123456+00' AS t)",
+            ],
+            p,
+          )
+        ).json();
+        const t = "2026-01-01 00:00:00.123456+00";
+        expect(nested.rows).toEqual([
+          [
+            [t, null],
+            { t },
+            [{ key: t, value: t }],
+            "2026-01-01 00:00:00.123456789+00",
+            "infinity",
+            "-infinity",
+          ],
+        ]);
+      });
+    } finally {
+      DuckDBTimestampTZValue.timezoneOffsetInMinutes = host;
+    }
   });
 
   it("takes --limit for sample rows, 0 included", async () => {
