@@ -3,6 +3,8 @@ import {
   type DuckDBConnection,
   DuckDBInstance,
   type DuckDBResultReader,
+  DuckDBTimestampTZValue,
+  DuckDBTimestampValue,
   DuckDBTypeId,
   StatementType,
 } from "@duckdb/node-api";
@@ -76,10 +78,17 @@ function toNumber(value: JsonValue, integer: boolean): JsonValue {
 
 function jsonRows(reader: DuckDBResultReader, limit = Number.POSITIVE_INFINITY): JsonValue[][] {
   const types = reader.columnTypes();
-  return (reader.getRowsJson() as JsonValue[][]).slice(0, limit).map((row) =>
+  return (reader.getRowsJson() as JsonValue[][]).slice(0, limit).map((row, r) =>
     row.map((value, i) => {
       const id = types[i]?.typeId;
       if (id === undefined) return value;
+      if (id === DuckDBTypeId.TIMESTAMP_TZ) {
+        // @duckdb/node-api writes TIMESTAMPTZ in the host's offset, not the session time zone.
+        const at = reader.value(i, r);
+        return at instanceof DuckDBTimestampTZValue
+          ? `${new DuckDBTimestampValue(at.micros).toString()}+00`
+          : value;
+      }
       if (INTEGERS.has(id)) return toNumber(value, true);
       if (id === DuckDBTypeId.DECIMAL) return toNumber(value, false);
       return value;
