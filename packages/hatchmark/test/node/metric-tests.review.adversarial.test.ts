@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -453,6 +454,47 @@ describe("hatchmark test: review cases", () => {
         diagnostics: [expect.objectContaining({ code: "HM0002" })],
       });
     }
+  });
+
+  it("gives the test fields with HM9001 and exit 4 when DuckDB fails to start", async () => {
+    const { root } = await writeProject({
+      ...FILES,
+      "hatchmark.yaml": {
+        ...CONFIG,
+        sources: {
+          ...CONFIG.sources,
+          sales: { ...CONFIG.sources.sales, tests: [{ rows: { min: 1 } }] },
+        },
+      },
+    });
+    const create = DuckDBInstance.create;
+    DuckDBInstance.create = async () => {
+      throw new Error("DuckDB failed to start");
+    };
+    let stdout = "";
+    try {
+      const code = await cli(["test", "--json"], {
+        stdout: (t) => {
+          stdout += t;
+        },
+        stderr: () => {},
+        cwd: root,
+        env: {},
+        stdoutIsTTY: false,
+        isAgent: async () => false,
+      });
+      expect(code).toBe(4);
+    } finally {
+      DuckDBInstance.create = create;
+    }
+    expect(JSON.parse(stdout)).toMatchObject({
+      ok: false,
+      passed: 0,
+      failed: 0,
+      errors: 0,
+      results: [],
+      diagnostics: [expect.objectContaining({ code: "HM9001" })],
+    });
   });
 
   it("warns HM4031 when the window has no complete day, with and without by", async () => {

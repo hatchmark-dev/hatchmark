@@ -299,7 +299,8 @@ without `by` carries an unsafe fix that pins the actual value; one with `by` doe
 
 Exit codes: 0 when every test passed. Otherwise: 2 for an error in `hatchmark.yaml`, a name that is
 no metric or source, or no project; 3 when the only errors are missing data or fixture files; 1 for
-anything else, a failed test or an error in a metric file included.
+anything else, a failed test or an error in a metric file included; 4 for an internal error
+(`HM9001`). Every one of these reports has the fields above, with empty `results` when no test ran.
 
 ## dev
 

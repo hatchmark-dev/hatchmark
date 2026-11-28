@@ -13,6 +13,7 @@ import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
 import { test, testHelp } from "./commands/test.js";
 import { test, testHelp, testUsage } from "./commands/test.js";
+import { test, testFailed, testHelp } from "./commands/test.js";
 import { version, versionHelp } from "./commands/version.js";
 import { type CommandHelp, GLOBAL_OPTIONS, renderCommandHelp, renderTopHelp } from "./help.js";
 import {
@@ -36,8 +37,8 @@ interface Command {
     positionals: string[],
     flags: Flags,
   ): CommandResult | PrintedResult | Promise<CommandResult | PrintedResult>;
-  /** Shapes a usage error found before the command runs, such as an unknown option. */
-  usage?(result: CommandResult): CommandResult;
+  /** Shapes an error report the command itself didn't produce: a usage error found before it runs, or an internal error. */
+  failed?(result: CommandResult): CommandResult;
 }
 
 const GLOBAL: Options = {
@@ -148,7 +149,7 @@ const COMMANDS: Record<string, Command> = {
     help: testHelp,
     options: {},
     run: (ctx, positionals) => test(ctx, positionals),
-    usage: testUsage,
+    failed: testFailed,
   },
   version: { help: versionHelp, options: {}, run: (ctx) => version(ctx) },
   doctor: { help: doctorHelp, options: {}, run: (ctx) => doctor(ctx) },
@@ -247,14 +248,14 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
         help: `run hatchmark ${name ?? ""} --help`.replace("  ", " "),
       },
     );
-    return print(io, fallbackMode, command?.usage?.(result) ?? result);
+    return print(io, fallbackMode, command?.failed?.(result) ?? result);
   }
   const flags = parsed.values as Flags;
   const positionals = parsed.positionals.slice(1);
 
   const mode = await outputMode(io, flags);
   if (typeof mode !== "string") {
-    return print(io, fallbackMode, command?.usage?.(mode) ?? mode);
+    return print(io, fallbackMode, command?.failed?.(mode) ?? mode);
   }
 
   if (name === undefined || name === "help") {
@@ -298,8 +299,10 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
     io.stderr(`hatchmark: internal error, please report it with this output\n${detail}\n`);
     if (mode === "json") {
-      io.stdout(
-        `${JSON.stringify({
+      const internal: CommandResult = {
+        exitCode: EXIT.internal,
+        human: "",
+        json: {
           format_version: "1",
           ok: false,
           error_count: 1,
@@ -312,8 +315,9 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
               docs: "hatchmark explain HM9001",
             },
           ],
-        })}\n`,
-      );
+        },
+      };
+      io.stdout(`${JSON.stringify((command.failed?.(internal) ?? internal).json)}\n`);
     }
     return EXIT.internal;
   }

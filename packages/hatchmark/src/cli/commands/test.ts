@@ -64,8 +64,8 @@ function envelope(report: ReturnType<typeof createReport>, results: TestResult[]
   };
 }
 
-/** A usage error in the test report's shape, with no results. */
-export function testUsage(result: CommandResult): CommandResult {
+/** An error report the test command didn't produce, in the test report's shape with no results. */
+export function testFailed(result: CommandResult): CommandResult {
   return { ...result, json: envelope(result.json as ReturnType<typeof createReport>, []) };
 }
 
@@ -114,7 +114,7 @@ export async function test(ctx: CommandContext, positionals: string[]): Promise<
   const known = [...new Set([...project.metrics.keys(), ...Object.keys(config.sources)])].sort();
   const unknown = positionals.find((p) => !known.includes(p));
   if (unknown !== undefined) {
-    return testUsage(
+    return testFailed(
       usageError("HM0002", `no metric or source "${unknown}"`, {
         expected: known,
         input: unknown,
