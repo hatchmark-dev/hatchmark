@@ -485,34 +485,38 @@ describe("duckdb file sources: round 2 isolation", () => {
   }
 
   it("leaves no load directory behind, after a build and after a refused view", async () => {
-    const before = new Set((await readdir(tmp)).filter((f) => f.startsWith("hatchmark-duckdb-")));
-    const ok = await project(
-      { type: "duckdb", path: "data/shop.duckdb", table: "t" },
-      SUM,
-      KPI,
-      async (r) => {
-        await sql(path.join(r, "data", "shop.duckdb"), [
-          "CREATE TABLE t AS SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at",
-        ]);
-      },
-    );
-    expect((await kpis(ok)).code).toBe(0);
-    const bad = await project(
-      { type: "duckdb", path: "data/shop.duckdb", table: "v" },
-      SUM,
-      KPI,
-      async (r) => {
-        await writeFile(path.join(r, "data", "rows.csv"), "v,at\n1,2025-01-10T12:00:00\n");
-        await sql(path.join(r, "data", "shop.duckdb"), [
-          "CREATE VIEW v AS SELECT * FROM read_csv('" + path.join(r, "data", "rows.csv") + "')",
-        ]);
-      },
-    );
-    expect((await kpis(bad)).code).not.toBe(0);
-    const after = (await readdir(tmp)).filter(
-      (f) => f.startsWith("hatchmark-duckdb-") && !before.has(f),
-    );
-    expect(after).toEqual([]);
+    const scratch = await mkdtemp(path.join(tmpdir(), "hm-duckdb-scratch-"));
+    roots.push(scratch);
+    const realTmp = process.env.TMPDIR;
+    process.env.TMPDIR = scratch;
+    try {
+      const ok = await project(
+        { type: "duckdb", path: "data/shop.duckdb", table: "t" },
+        SUM,
+        KPI,
+        async (r) => {
+          await sql(path.join(r, "data", "shop.duckdb"), [
+            "CREATE TABLE t AS SELECT 1 AS v, TIMESTAMP '2025-01-10 12:00:00' AS at",
+          ]);
+        },
+      );
+      expect((await kpis(ok)).code).toBe(0);
+      const bad = await project(
+        { type: "duckdb", path: "data/shop.duckdb", table: "v" },
+        SUM,
+        KPI,
+        async (r) => {
+          await writeFile(path.join(r, "data", "rows.csv"), "v,at\n1,2025-01-10T12:00:00\n");
+          await sql(path.join(r, "data", "shop.duckdb"), [
+            "CREATE VIEW v AS SELECT * FROM read_csv('" + path.join(r, "data", "rows.csv") + "')",
+          ]);
+        },
+      );
+      expect((await kpis(bad)).code).not.toBe(0);
+      expect((await readdir(scratch)).filter((f) => f.startsWith("hatchmark-duckdb-"))).toEqual([]);
+    } finally {
+      process.env.TMPDIR = realTmp;
+    }
   });
 
   it("keeps float row order through the isolated copy, like its Parquet export", async () => {
