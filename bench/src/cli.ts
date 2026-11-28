@@ -42,7 +42,7 @@ Options:
                        above it (default a quarter of the logical cores: ${defaultThreshold()})
   --max-wait <s>       longest wait for the load to drop before trying a run anyway (default 600)
   --max-attempts <n>   most runs per target after the warm-ups, excluded ones included (default 4 x --runs)
-  --screenshots        save each target's dashboard before and after the filter in <work>/screens`;
+  --screenshots        save every run's dashboard before and after the filter, and at a failure, in <work>/screens`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -237,11 +237,9 @@ if (command === "dataset") {
               threshold,
               timeoutMs: 180_000,
               quietMs: 2000,
-              quietCapMs: 15_000,
+              quietCapMs: 120_000,
               oracle,
-              ...(values.screenshots && run === warmups
-                ? { screenshots: join(work, "screens") }
-                : {}),
+              ...(values.screenshots ? { screenshots: join(work, "screens") } : {}),
             });
             const label = warmup ? "warm-up" : `run ${run - warmups + 1}`;
             if (result.error) {

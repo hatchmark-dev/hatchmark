@@ -17,13 +17,13 @@ export interface Bytes {
   jsBrotli: number;
   jsEncoded: number;
   inlineJs: number;
-  wasmDecoded: number;
   wasmEncoded: number;
   dataEncoded: number;
   totalEncoded: number;
   unreadBodies: number;
   pendingRequests: number;
   failedRequests: number;
+  abortedRequests: number;
 }
 
 export interface RunResult {
@@ -69,23 +69,26 @@ function classify(response: Response): Measured["kind"] {
 async function measureResponse(response: Response): Promise<Measured> {
   const kind = classify(response);
   let unread = false;
-  const sizes = await response
-    .request()
-    .sizes()
-    .catch(() => {
-      unread = true;
-      return { responseBodySize: 0 };
-    });
+  const sizes =
+    response.request().failure() !== null
+      ? { responseBodySize: 0 }
+      : await response
+          .request()
+          .sizes()
+          .catch(() => {
+            unread = true;
+            return { responseBodySize: 0 };
+          });
   let decoded = 0;
   let gzip = 0;
   let brotli = 0;
-  if (kind === "js" || kind === "wasm") {
+  if (kind === "js") {
     const body = await response.body().catch(() => {
       unread = true;
       return Buffer.alloc(0);
     });
     decoded = body.length;
-    if (kind === "js" && body.length > 0) {
+    if (body.length > 0) {
       gzip = gzipSync(body, { level: 9 }).length;
       brotli = brotliCompressSync(body).length;
     }
@@ -93,10 +96,134 @@ async function measureResponse(response: Response): Promise<Measured> {
   return { kind, decoded, gzip, brotli, encoded: sizes.responseBodySize, unread };
 }
 
+export const REQUEST_HEADER = "x-bench-request";
+
+declare global {
+  interface Window {
+    __benchCancels?: string[];
+  }
+}
+
+export function recordPageCancels(header: string): void {
+  const cancels: string[] = [];
+  Object.defineProperty(window, "__benchCancels", { value: cancels });
+  const namespace = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
+    n.toString(36),
+  ).join("");
+  let next = 0;
+  const sameOrigin = (url: string) => new URL(url).origin === location.origin;
+  const bodies = new WeakMap<ReadableStream, string>();
+  const readers = new WeakMap<object, ReadableStream>();
+  const nativeFetch = window.fetch;
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    const url = input instanceof Request ? input.url : new URL(String(input), location.href).href;
+    if (!sameOrigin(url)) return nativeFetch.call(this, input, init);
+    const id = `${namespace}-${++next}`;
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
+    headers.set(header, id);
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
+    if (signal && !signal.aborted)
+      signal.addEventListener("abort", () => cancels.push(id), { once: true });
+    return nativeFetch.call(this, input, { ...init, headers }).then((response) => {
+      if (response.body) bodies.set(response.body, id);
+      return response;
+    });
+  };
+  const cancelStream = ReadableStream.prototype.cancel;
+  ReadableStream.prototype.cancel = function (reason?: unknown) {
+    const id = bodies.get(this);
+    if (id) cancels.push(id);
+    return cancelStream.call(this, reason);
+  };
+  const getReader = ReadableStream.prototype.getReader as (
+    this: ReadableStream,
+    options?: unknown,
+  ) => object;
+  (ReadableStream.prototype as { getReader: unknown }).getReader = function (
+    this: ReadableStream,
+    options?: unknown,
+  ) {
+    const reader = getReader.call(this, options);
+    readers.set(reader, this);
+    return reader;
+  };
+  for (const Reader of [ReadableStreamDefaultReader, ReadableStreamBYOBReader]) {
+    const cancelReader = Reader.prototype.cancel;
+    Reader.prototype.cancel = function (reason?: unknown) {
+      const stream = readers.get(this);
+      const id = stream && bodies.get(stream);
+      if (id) cancels.push(id);
+      return cancelReader.call(this, reason);
+    };
+  }
+  const opened = new WeakMap<XMLHttpRequest, string>();
+  const ids = new WeakMap<XMLHttpRequest, string>();
+  const open = XMLHttpRequest.prototype.open as (this: XMLHttpRequest, ...args: unknown[]) => void;
+  (XMLHttpRequest.prototype as { open: unknown }).open = function (
+    this: XMLHttpRequest,
+    ...args: unknown[]
+  ) {
+    opened.set(this, new URL(String(args[1]), location.href).href);
+    ids.delete(this);
+    return open.apply(this, args);
+  };
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
+    const url = opened.get(this);
+    if (url && sameOrigin(url)) {
+      const id = `${namespace}-${++next}`;
+      ids.set(this, id);
+      this.setRequestHeader(header, id);
+    }
+    return send.call(this, body);
+  };
+  const abort = XMLHttpRequest.prototype.abort;
+  XMLHttpRequest.prototype.abort = function () {
+    const id = ids.get(this);
+    if (id && this.readyState !== XMLHttpRequest.DONE) cancels.push(id);
+    return abort.call(this);
+  };
+}
+
+export function readPageCancels(): string[] {
+  return [...(window.__benchCancels ?? [])];
+}
+
+export interface Failure {
+  id: string | null;
+  errorText: string;
+  responded: boolean;
+}
+
+export interface Attribution {
+  aborted: boolean[];
+  bytes: (number | null)[];
+  failed: number;
+}
+
+export function attributeFailures(
+  failures: Failure[],
+  pageCancels: string[],
+  cancelledBytes: Map<string, number>,
+): Attribution {
+  const evidence = new Set(pageCancels);
+  const claimed = new Set<string>();
+  const aborted = failures.map(({ id, errorText }) => {
+    if (id === null || errorText !== "net::ERR_ABORTED" || !evidence.has(id) || claimed.has(id))
+      return false;
+    claimed.add(id);
+    return true;
+  });
+  const bytes = failures.map(({ id, responded }, i) =>
+    aborted[i] && responded && id !== null ? (cancelledBytes.get(id) ?? null) : null,
+  );
+  return { aborted, bytes, failed: aborted.filter((a) => !a).length };
+}
+
 function tally(
   measured: Measured[],
   inlineScripts: string,
-  cutoff: { pending: number; failed: number },
+  cutoff: { pending: number; failed: number; aborted: number },
 ): Bytes {
   const sum = (kind: Measured["kind"] | null, pick: (m: Measured) => number) =>
     measured
@@ -113,13 +240,13 @@ function tally(
     jsBrotli: sum("js", (m) => m.brotli) + inlineBrotli,
     jsEncoded: sum("js", (m) => m.encoded),
     inlineJs: inline.length,
-    wasmDecoded: sum("wasm", (m) => m.decoded),
     wasmEncoded: sum("wasm", (m) => m.encoded),
     dataEncoded: sum("data", (m) => m.encoded),
     totalEncoded: sum(null, (m) => m.encoded),
     unreadBodies: measured.filter((m) => m.unread).length,
     pendingRequests: cutoff.pending,
     failedRequests: cutoff.failed,
+    abortedRequests: cutoff.aborted,
   };
 }
 
@@ -177,10 +304,11 @@ export async function measureOnce(
     const page = await context.newPage();
     opened = page;
     await page.addInitScript(installProbe, probeInput(target, options.oracle));
+    await page.addInitScript(recordPageCancels, REQUEST_HEADER);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuThrottle });
+    await cdp.send("Network.enable");
     if (profile.network) {
-      await cdp.send("Network.enable");
       await cdp.send("Network.emulateNetworkConditions", {
         offline: false,
         latency: profile.network.latencyMs,
@@ -189,7 +317,11 @@ export async function measureOnce(
       });
     }
     const pending = new Set<Request>();
-    let failed = 0;
+    const failures: Request[] = [];
+    const transfers = new Map<
+      string,
+      { id: string | null; responded: boolean; bytes: number; failed: boolean }
+    >();
     const responses: Response[] = [];
     let lastActivity = Date.now();
     context.on("request", (request) => {
@@ -202,8 +334,28 @@ export async function measureOnce(
     };
     context.on("requestfinished", settle);
     context.on("requestfailed", (request) => {
-      if (["script", "fetch", "xhr"].includes(request.resourceType())) failed++;
+      failures.push(request);
       settle(request);
+    });
+    cdp.on("Network.requestWillBeSent", (event) =>
+      transfers.set(event.requestId, {
+        id: event.request.headers?.[REQUEST_HEADER] ?? null,
+        responded: false,
+        bytes: 0,
+        failed: false,
+      }),
+    );
+    cdp.on("Network.responseReceived", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.responded = true;
+    });
+    cdp.on("Network.dataReceived", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.bytes += event.encodedDataLength;
+    });
+    cdp.on("Network.loadingFailed", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.failed = true;
     });
     context.on("response", (response) => {
       responses.push(response);
@@ -216,13 +368,23 @@ export async function measureOnce(
       ) {
         await sleep(100);
       }
-      return { responses: [...responses], pending: pending.size, failed };
+      return {
+        responses: [...responses],
+        pending: pending.size,
+        failures: [...failures],
+        cancelledBytes: new Map(
+          [...transfers.values()]
+            .filter((t) => t.failed && t.responded && t.id !== null)
+            .map((t) => [t.id as string, t.bytes]),
+        ),
+        pageCancels: await page.evaluate(readPageCancels),
+      };
     };
     const shot = async (state: string) => {
       if (!options.screenshots) return;
       mkdirSync(options.screenshots, { recursive: true });
       await page.screenshot({
-        path: join(options.screenshots, `${target.name}-${state}.png`),
+        path: join(options.screenshots, `${target.name}-${run}-${state}.png`),
         fullPage: true,
       });
     };
@@ -249,8 +411,36 @@ export async function measureOnce(
     const loadAfter = sampleLoad();
     await shot("filtered");
 
-    const measured: Measured[] = [];
-    for (const response of final.responses) measured.push(await measureResponse(response));
+    const measured = new Map<Response, Measured>();
+    for (const response of final.responses) measured.set(response, await measureResponse(response));
+    const bytesAt = (cutoff: Awaited<ReturnType<typeof quiet>>, inlineScripts: string) => {
+      const responded = new Set(cutoff.responses.map((r) => r.request()));
+      const attribution = attributeFailures(
+        cutoff.failures.map((request) => ({
+          id: request.headers()[REQUEST_HEADER] ?? null,
+          errorText: request.failure()?.errorText ?? "",
+          responded: responded.has(request),
+        })),
+        cutoff.pageCancels,
+        cutoff.cancelledBytes,
+      );
+      const failureIndex = new Map(cutoff.failures.map((request, i) => [request, i]));
+      return tally(
+        cutoff.responses.map((response) => {
+          const m = measured.get(response) as Measured;
+          const i = failureIndex.get(response.request());
+          if (i === undefined) return m;
+          const bytes = attribution.bytes[i] ?? null;
+          return { ...m, encoded: bytes ?? 0, unread: m.unread || bytes === null };
+        }),
+        inlineScripts,
+        {
+          pending: cutoff.pending,
+          failed: attribution.failed,
+          aborted: attribution.aborted.filter(Boolean).length,
+        },
+      );
+    };
 
     const charts = new Set(
       target.visuals.filter((v) => v.kind === "line" || v.kind === "bars").map((v) => v.name),
@@ -276,15 +466,20 @@ export async function measureOnce(
       interactionMaxEventMs: probe.interaction.maxEventDuration,
       interactionLongTaskMs: probe.interaction.longTaskMs,
       visuals: probe.visuals,
-      initialBytes: tally(
-        measured.slice(0, initial.responses.length),
-        initialProbe.inlineScripts,
-        initial,
-      ),
-      totalBytes: tally(measured, probe.inlineScripts, final),
+      initialBytes: bytesAt(initial, initialProbe.inlineScripts),
+      totalBytes: bytesAt(final, probe.inlineScripts),
     };
   } catch (error) {
     const loadAfter = sampleLoad();
+    if (options.screenshots && opened) {
+      mkdirSync(options.screenshots, { recursive: true });
+      await opened
+        .screenshot({
+          path: join(options.screenshots, `${target.name}-error-${run}.png`),
+          fullPage: true,
+        })
+        .catch(() => {});
+    }
     return {
       run,
       warmup,

@@ -76,7 +76,7 @@ export function renderReport(results: Results): string {
   }
   lines.push(
     "",
-    "| Target | Version | Quiet runs (excluded: load, failed) | JS gzip, load | JS gzip, after filter | JS raw, after filter | WASM | Encoded bodies, load | First chart | Whole dashboard | Apply to settled | Longest event |",
+    "| Target | Version | Quiet runs (excluded: load, failed) | JS gzip, load | JS gzip, after filter | JS raw, after filter | WASM, encoded | Encoded bodies, load | First chart | Whole dashboard | Apply to settled | Longest event |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   );
   const notes: string[] = [];
@@ -97,7 +97,7 @@ export function renderReport(results: Results): string {
         `${name}: ${runs.length - withBytes.length} runs had incomplete bytes (a request pending at the network cutoff, a failed request or an unread body) and are left out of byte columns.`,
       );
     lines.push(
-      `| ${name} | ${target.version} | ${runs.length} (${loaded}, ${failed}) | ${bytes((b) => b.jsGzip, "initialBytes")} | ${bytes((b) => b.jsGzip, "totalBytes")} | ${bytes((b) => b.jsDecoded, "totalBytes")} | ${bytes((b) => b.wasmDecoded, "totalBytes")} | ${bytes((b) => b.totalEncoded, "initialBytes")} | ${ms(summarize(runs.map((r) => r.firstChartMs)))} | ${ms(summarize(runs.map((r) => r.allVisualsMs)))} | ${ms(summarize(runs.map((r) => r.applyToSettledMs)))} | ${ms(summarize(runs.map((r) => r.interactionMaxEventMs)))} |`,
+      `| ${name} | ${target.version} | ${runs.length} (${loaded}, ${failed}) | ${bytes((b) => b.jsGzip, "initialBytes")} | ${bytes((b) => b.jsGzip, "totalBytes")} | ${bytes((b) => b.jsDecoded, "totalBytes")} | ${bytes((b) => b.wasmEncoded, "totalBytes")} | ${bytes((b) => b.totalEncoded, "initialBytes")} | ${ms(summarize(runs.map((r) => r.firstChartMs)))} | ${ms(summarize(runs.map((r) => r.allVisualsMs)))} | ${ms(summarize(runs.map((r) => r.applyToSettledMs)))} | ${ms(summarize(runs.map((r) => r.interactionMaxEventMs)))} |`,
     );
   }
   lines.push(
