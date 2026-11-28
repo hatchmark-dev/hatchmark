@@ -9,7 +9,7 @@ import {
 } from "./format.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
-import { hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
+import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
 
 export function renderKpi(block: KpiData, ctx: RenderContext): string {
   const locale = ctx.data.locale;
@@ -206,9 +206,9 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
       ? metric.format.type === "percent"
         ? (formatChange(Math.abs(gap), "points", locale) ?? "").replace(/^\+/, "")
         : value(Math.abs(gap))
-      : Math.round(Math.abs(share - 1) * 100) === 0
+      : attainmentPercent(share) === 100
         ? "less than 1%"
-        : percentText(Math.abs(share - 1), locale);
+        : percentText(Math.abs(attainmentPercent(share) - 100) / 100, locale);
   const phrase = `its ${value(against)} ${isNumber(pace ?? null) ? "pace" : target.label}`;
   const relation =
     gap === 0

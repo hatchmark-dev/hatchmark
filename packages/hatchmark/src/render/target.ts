@@ -121,8 +121,18 @@ export function targetExtent(targets: ChartTargets | undefined): number[] {
   return [...drawn.flatMap((t) => [...t.values, ...(t.pace ?? [])]), ...window].filter(isNumber);
 }
 
+/** A share as the whole percent every label prints: 0.705 is 71, and -0.705 is -71. */
+export function attainmentPercent(share: number): number {
+  return Math.sign(share) * Math.round(Math.abs(share) * 100) || 0;
+}
+
 export function percentText(share: number, locale: string): string {
-  return formatValue(share, { format: { ...SHARE.format, decimals: 0 } }, locale, "full");
+  return formatValue(
+    attainmentPercent(share) / 100,
+    { format: { ...SHARE.format, decimals: 0 } },
+    locale,
+    "full",
+  );
 }
 
 /** A hollow diamond: the pace a partial bucket is compared with. */
