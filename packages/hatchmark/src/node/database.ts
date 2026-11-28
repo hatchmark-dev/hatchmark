@@ -1,0 +1,917 @@
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
+import { canonicalJson, quote } from "../compiler/index.js";
+import type { DatabaseSchema, DatabaseSource, Filter } from "../spec/index.js";
+
+export const DATABASE_DIR = ".hatchmark/cache/v1/s";
+
+const FORMAT = 1;
+
+const CHECKS = ".checks.json";
+
+const CONNECT_TIMEOUT_MS = 30_000;
+
+export type DatabaseCode =
+  | "HM2015"
+  | "HM2040"
+  | "HM2041"
+  | "HM2042"
+  | "HM2043"
+  | "HM2044"
+  | "HM2045"
+  | "HM2046";
+
+/** A failure to reach or read a database, with its diagnostic code and a redacted message. */
+export class DatabaseError extends Error {
+  constructor(
+    readonly code: DatabaseCode,
+    message: string,
+    readonly help?: string,
+  ) {
+    super(message);
+  }
+}
+
+/** A Parquet copy of a database source's rows. */
+export interface DatabaseCopy extends DatabaseSchema {
+  /** Project-relative POSIX path of the copy. */
+  file: string;
+  stored_at: string;
+}
+
+interface Header {
+  format: number;
+  key: string;
+  source: string;
+  select: Select;
+  stored_at: string;
+  columns: { name: string; type: string }[];
+  decimals: string[];
+  /** MySQL text columns, checked against the collation per use (HM2046). */
+  texts: string[];
+  /** Date-times of a MySQL query that are DATETIME or TIMESTAMP, which is unknown (HM2045). */
+  ambiguous: string[];
+}
+
+/** The text columns a query compares, and how, for checking a MySQL collation (HM2046). */
+export interface TextUse {
+  /** Columns the query groups by or counts distinct values of. */
+  grouped: string[];
+  filters: Filter[];
+}
+
+interface Select {
+  type: DatabaseSource["type"];
+  table?: string;
+  query_sha256?: string;
+}
+
+export interface DatabaseStore {
+  /** The copy of the source's rows, fetched when no copy is young enough. */
+  copy(name: string, source: DatabaseSource): Promise<DatabaseCopy>;
+  /**
+   * The source's columns without fetching rows: from the database when its variable is set, else
+   * from the newest local copy of the same table or query. Throws DatabaseError.
+   */
+  describe(name: string, source: DatabaseSource): Promise<DatabaseSchema>;
+  /**
+   * Stops with HM2046 when MySQL's collation would group, count or filter the copied rows of these
+   * columns differently from their bytes. Connects only for checks the copy has not passed yet.
+   */
+  verify(name: string, source: DatabaseSource, use: TextUse): Promise<void>;
+  close(): Promise<void>;
+}
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+const selectOf = (source: DatabaseSource): Select => ({
+  type: source.type,
+  ...(source.table !== undefined ? { table: source.table } : {}),
+  ...(source.query !== undefined ? { query_sha256: sha256(source.query) } : {}),
+});
+
+const maxAgeMs = (source: DatabaseSource): number | undefined => {
+  const age = source.max_age;
+  if (age === undefined) return undefined;
+  if ("minutes" in age) return age.minutes * 60_000;
+  if ("hours" in age) return age.hours * 3_600_000;
+  return age.days * 86_400_000;
+};
+
+const PASSWORD_PARAM = /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|\S+)/gi;
+
+function urlPassword(connection: string): string | undefined {
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
+  if (scheme === null) return undefined;
+  const rest = connection.slice(scheme[0].length).split(/[?#]/)[0] ?? "";
+  const at = rest.lastIndexOf("@");
+  if (at < 0) return undefined;
+  const colon = rest.slice(0, at).indexOf(":");
+  return colon < 0 ? undefined : rest.slice(colon + 1, at);
+}
+
+function hasPassword(connection: string): boolean {
+  if ((urlPassword(connection) ?? "") !== "") return true;
+  return [...connection.matchAll(PASSWORD_PARAM)].some((m) => !/^(''|"")?$/.test(m[2] ?? ""));
+}
+
+/** The secret parts of a connection string: the whole string and any password in it. */
+export function secretsOf(connection: string): string[] {
+  const out = new Set<string>([connection]);
+  const raw = urlPassword(connection);
+  if (raw !== undefined) {
+    out.add(raw);
+    for (const piece of raw.split(/[@/]/)) if (piece.length >= 4) out.add(piece);
+  }
+  try {
+    const url = new URL(connection);
+    if (url.password !== "") {
+      out.add(url.password);
+      out.add(decodeURIComponent(url.password));
+    }
+    const param = url.searchParams.get("password");
+    if (param) out.add(param);
+  } catch {}
+  for (const match of connection.matchAll(PASSWORD_PARAM)) {
+    const value = match[2] ?? "";
+    out.add(value);
+    if (value.startsWith("'")) out.add(value.slice(1, -1).replace(/\\(.)/g, "$1"));
+  }
+  return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
+}
+
+/** Replaces the connection string and every password in a message with "***". */
+export function redact(message: string, connection: string | undefined): string {
+  let out = message;
+  if (connection !== undefined) {
+    for (const secret of secretsOf(connection)) out = out.split(secret).join("***");
+  }
+  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
+}
+
+/**
+ * The parameters of a key=value connection string as the drivers read them: a value may be quoted
+ * with backslash escapes, and a repeated key keeps its last value.
+ */
+function keywordParameters(connection: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of connection.matchAll(
+    /([A-Za-z_][\w.-]*)\s*=\s*('((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|\S*)/g,
+  )) {
+    const value = m[3] ?? m[4] ?? m[2] ?? "";
+    out.set((m[1] ?? "").toLowerCase(), value.replace(/\\(.)/g, "$1"));
+  }
+  return out;
+}
+
+/**
+ * libpq and DuckDB's mysql extension read PG* and MYSQL_* variables from the process for anything
+ * the connection string leaves out, a user, a password or a service file among them; only the
+ * named variable may say where to connect and as whom.
+ */
+function clearAmbientVariables(): void {
+  for (const key of Object.keys(process.env)) {
+    if (/^(PG[A-Z]|MYSQL_)/.test(key)) delete process.env[key];
+  }
+}
+
+/**
+ * The one statement of a source's query without a final ';' and the comments around it, read with
+ * the engine's lexical rules, so it can be wrapped as a subquery; undefined when the query holds
+ * more than one statement, null when it holds a MySQL executable comment or optimizer hint.
+ */
+export function singleStatement(
+  type: DatabaseSource["type"],
+  query: string,
+): string | undefined | null {
+  const mysql = type === "mysql";
+  let end = 0;
+  let semicolon: number | undefined;
+  let i = 0;
+  const quoted = (close: string, backslash: boolean) => {
+    i++;
+    while (i < query.length) {
+      const c = query[i];
+      if (backslash && c === "\\") i += 2;
+      else if (c === close && query[i + 1] === close) i += 2;
+      else if (c === close) return void i++;
+      else i++;
+    }
+  };
+  while (i < query.length) {
+    const c = query[i] as string;
+    const next = query[i + 1];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (
+      (c === "-" && next === "-" && (!mysql || /\s|^$/.test(query[i + 2] ?? ""))) ||
+      (mysql && c === "#")
+    ) {
+      const newline = query.indexOf("\n", i);
+      i = newline === -1 ? query.length : newline + 1;
+      continue;
+    }
+    if (mysql && c === "/" && next === "*" && (query[i + 2] === "!" || query[i + 2] === "+")) {
+      return null;
+    }
+    if (c === "/" && next === "*") {
+      let depth = 1;
+      i += 2;
+      while (i < query.length && depth > 0) {
+        if (!mysql && query.startsWith("/*", i)) {
+          depth++;
+          i += 2;
+        } else if (query.startsWith("*/", i)) {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      continue;
+    }
+    if (semicolon !== undefined) return undefined;
+    const start = i;
+    const tag = mysql ? null : /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(query.slice(i));
+    if (c === ";") {
+      semicolon = i;
+      i++;
+      continue;
+    }
+    if (c === "'")
+      quoted("'", mysql || (/[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")));
+    else if (c === '"') quoted('"', mysql);
+    else if (mysql && c === "`") quoted("`", false);
+    else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
+      const close = query.indexOf(tag[0], i + tag[0].length);
+      i = close === -1 ? query.length : close + tag[0].length;
+    } else i++;
+    end = Math.max(end, i, start + 1);
+  }
+  return query.slice(0, end);
+}
+
+const oneStatement = (name: string, source: DatabaseSource, query: string): string => {
+  const statement = singleStatement(source.type, query);
+  if (typeof statement === "string") return statement;
+  if (statement === null) {
+    throw new DatabaseError(
+      "HM2015",
+      `the query of database source "${name}" holds a MySQL executable comment or optimizer hint (/*! or /*+), which Hatchmark does not read`,
+      "write the condition or hint as plain SQL, or remove it",
+    );
+  }
+  throw new DatabaseError(
+    "HM2015",
+    `the query of database source "${name}" holds more than one statement`,
+    "keep one SELECT in query; a final ';' and comments around it are fine",
+  );
+};
+
+const stringLiteral = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+const backtick = (name: string) => `\`${name.replaceAll("`", "``")}\``;
+
+const URL_FORM = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+const NO_PASSFILE = path.join(tmpdir(), `hatchmark-${randomUUID()}.pgpass`).replaceAll("\\", "/");
+
+/**
+ * libpq falls back to ~/.pgpass when the connection string has no password, and a passfile that
+ * does not exist turns that off. DuckDB's mysql extension needs an explicit empty password.
+ */
+export function namedOnly(type: DatabaseSource["type"], connection: string): string {
+  const missing = !hasPassword(connection);
+  if (type === "mysql") {
+    if (!missing) return connection;
+    if (URL_FORM.test(connection)) {
+      return connection.replace(/^([a-z][a-z0-9+.-]*:\/\/[^:@/]*)@/i, "$1:@");
+    }
+    // DuckDB's mysql extension reads password='' as the two quote characters.
+    const empty = connection.replace(/\b(password|passwd|pwd)\s*=\s*''(?=\s|$)/gi, '$1=""');
+    const keywords = keywordParameters(empty);
+    return ["password", "passwd", "pwd"].some((k) => keywords.has(k))
+      ? empty
+      : empty + ' password=""';
+  }
+  if (URL_FORM.test(connection)) {
+    const params = `passfile=${encodeURIComponent(NO_PASSFILE)}`;
+    return `${connection}${connection.includes("?") ? "&" : "?"}${params}`;
+  }
+  return `${connection} passfile='${NO_PASSFILE}'`;
+}
+
+interface Relation {
+  sql: string;
+  schema?: string;
+  table?: string;
+}
+
+const missingTable = (name: string, table: string) =>
+  new DatabaseError(
+    "HM2042",
+    `table "${table}" of database source "${name}" is not in the database`,
+    "check the table name and its schema, and that the database user may read it",
+  );
+
+async function relationOf(
+  connection: DuckDBConnection,
+  name: string,
+  source: DatabaseSource,
+): Promise<Relation> {
+  if (source.query !== undefined) {
+    const fn = source.type === "postgres" ? "postgres_query" : "mysql_query";
+    return { sql: `${fn}('hm_db', ${stringLiteral(oneStatement(name, source, source.query))})` };
+  }
+  const parts = (source.table ?? "").split(".");
+  const table = parts.at(-1) ?? "";
+  let schema = parts.length > 1 ? parts[0] : undefined;
+  if (schema === undefined && source.type === "postgres") {
+    const inner = `SELECT n.nspname::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = to_regclass(quote_ident(${stringLiteral(table)}))`;
+    const found = (
+      await connection.runAndReadAll(
+        `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`,
+      )
+    ).getRows()[0]?.[0];
+    if (typeof found !== "string") throw missingTable(name, source.table ?? table);
+    schema = found;
+  }
+  return {
+    sql: ["hm_db", ...(schema !== undefined ? [schema] : []), table]
+      .map((p, i) => (i === 0 ? p : quote(p)))
+      .join("."),
+    ...(schema !== undefined ? { schema } : {}),
+    table,
+  };
+}
+
+function catalogQuery(source: DatabaseSource, relation: Relation): string | undefined {
+  if (relation.table === undefined) return undefined;
+  const table = stringLiteral(relation.table);
+  const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
+  if (source.type === "postgres") {
+    const inner = `SELECT column_name::text, data_type::text, numeric_precision::int FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "current_schema()"}`;
+    return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
+  }
+  const inner = `SELECT CAST(column_name AS CHAR), CAST(data_type AS CHAR), CAST(numeric_precision AS SIGNED) FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "DATABASE()"}`;
+  return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
+}
+
+const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$/;
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
+ * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted.
+ */
+async function withDatabase<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: DatabaseSource,
+  use: (connection: DuckDBConnection) => Promise<T>,
+): Promise<T> {
+  const secret = env[source.env];
+  if (secret === undefined || secret === "") {
+    throw new DatabaseError(
+      "HM2040",
+      `the environment variable ${source.env} for database source "${name}" is not set`,
+      `set ${source.env} to the connection string, such as ${source.type === "postgres" ? "postgresql://user:password@host:5432/db" : "host=db.example.com user=reader password=... database=shop"}`,
+    );
+  }
+  if (source.type === "postgres" && keywordParameters(secret).has("service")) {
+    throw new DatabaseError(
+      "HM2041",
+      `the connection string in ${source.env} for database source "${name}" names a service`,
+      "put the host, port, database, user and password in the variable itself; Hatchmark reads no service file",
+    );
+  }
+  if (/[@/]/.test(urlPassword(secret) ?? "")) {
+    throw new DatabaseError(
+      "HM2041",
+      `the connection string in ${source.env} for database source "${name}" has an unencoded "@" or "/" in its password`,
+      "percent-encode them in the password: @ as %40 and / as %2F",
+    );
+  }
+  const fail = (code: DatabaseCode, text: string, help?: string): never => {
+    throw new DatabaseError(code, redact(text, secret).trim(), help);
+  };
+  clearAmbientVariables();
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  try {
+    await connection.run("SET TimeZone = 'UTC'");
+    try {
+      await connection.run(`INSTALL ${source.type}`);
+      await connection.run(`LOAD ${source.type}`);
+    } catch (error) {
+      fail(
+        "HM2044",
+        `cannot load DuckDB's ${source.type} extension for source "${name}": ${message(error)}`,
+        `DuckDB downloads the ${source.type} extension once from extensions.duckdb.org; let this machine reach it`,
+      );
+    }
+    if (source.type === "mysql") await connection.run("SET mysql_session_time_zone = '+00:00'");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        connection.interrupt();
+        reject(new Error(`no answer within ${CONNECT_TIMEOUT_MS / 1000} s`));
+      }, CONNECT_TIMEOUT_MS);
+    });
+    try {
+      await Promise.race([
+        connection.run(
+          `ATTACH ${stringLiteral(namedOnly(source.type, secret))} AS hm_db (TYPE ${source.type}, READ_ONLY)`,
+        ),
+        timeout,
+      ]);
+    } catch (error) {
+      fail(
+        "HM2041",
+        `cannot connect to the ${source.type} database of source "${name}" (${source.env}): ${message(error)}`,
+        "check the host, port, user and password in the connection string, and that this machine can reach the database",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    try {
+      return await use(connection);
+    } catch (error) {
+      if (error instanceof DatabaseError)
+        throw new DatabaseError(error.code, redact(error.message, secret), error.help);
+      const text = message(error);
+      if (source.table !== undefined && /^Catalog Error: Table with name/.test(text)) {
+        throw missingTable(name, source.table);
+      }
+      return fail("HM2015", `database source "${name}": ${text}`);
+    }
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+interface Described {
+  columns: { name: string; type: string }[];
+  decimals: string[];
+  texts: string[];
+  ambiguous: string[];
+  relation: Relation;
+  select: string;
+}
+
+async function describeRemote(
+  connection: DuckDBConnection,
+  sourceName: string,
+  source: DatabaseSource,
+): Promise<Described> {
+  const relation = await relationOf(connection, sourceName, source);
+  const read = (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation.sql}`))
+    .getRows()
+    .map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+  const remote = new Map<string, string>();
+  const catalog = catalogQuery(source, relation);
+  if (catalog !== undefined) {
+    for (const row of (await connection.runAndReadAll(catalog)).getRows()) {
+      remote.set(String(row[0]), String(row[1]).toLowerCase());
+    }
+  }
+  const decimals: string[] = [];
+  const texts: string[] = [];
+  const ambiguous: string[] = [];
+  const columns: { name: string; type: string }[] = [];
+  const select: string[] = [];
+  for (const { name, type } of read) {
+    const declared = remote.get(name);
+    const column = quote(name);
+    const at = `column "${name}" of database source "${sourceName}"`;
+    if ((declared === "numeric" || declared === "decimal") && type === "DOUBLE")
+      decimals.push(name);
+    const decimal = /^DECIMAL\((\d+),(\d+)\)$/.exec(type);
+    const width = Number(decimal?.[1]);
+    const scale = Number(decimal?.[2]);
+    if (decimal !== null && scale > 38) {
+      throw new DatabaseError(
+        "HM2043",
+        scale > 128
+          ? `${at} is a numeric with a negative scale, which DuckDB's postgres extension misreads`
+          : `${at} is a numeric with scale ${scale}, more than the 38 digits DuckDB keeps`,
+        scale > 128
+          ? `cast it in the source's query, such as SELECT ${name}::numeric(38,0) AS ${name}`
+          : `cast it in the source's query, such as SELECT ${name}::numeric(38,38) AS ${name}, or to a float`,
+      );
+    }
+    if (TEXT_TYPES.test(type)) {
+      columns.push({ name, type: "VARCHAR" });
+      select.push(`CAST(${column} AS VARCHAR) AS ${column}`);
+    } else if (decimal !== null && scale > width) {
+      columns.push({ name, type: `DECIMAL(${scale},${scale})` });
+      select.push(`CAST(${column} AS DECIMAL(${scale},${scale})) AS ${column}`);
+    } else if (source.type === "mysql" && declared === "timestamp" && type === "TIMESTAMP") {
+      columns.push({ name, type: "TIMESTAMP WITH TIME ZONE" });
+      select.push(`timezone('UTC', ${column}) AS ${column}`);
+    } else {
+      if (source.type === "mysql" && source.query !== undefined && type === "TIMESTAMP")
+        ambiguous.push(name);
+      if (source.type === "mysql" && type === "VARCHAR") texts.push(name);
+      columns.push({ name, type });
+      select.push(column);
+    }
+  }
+  checkAmbiguous(sourceName, source, ambiguous);
+  return {
+    columns,
+    decimals,
+    texts,
+    ambiguous,
+    relation,
+    select: `SELECT ${select.length > 0 ? select.join(", ") : "*"} FROM ${relation.sql}`,
+  };
+}
+
+function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[]): void {
+  const column = ambiguous[0];
+  if (column === undefined || (source.timezone ?? "UTC") === "UTC") return;
+  throw new DatabaseError(
+    "HM2045",
+    `column "${column}" of database source "${name}" is a MySQL DATETIME or TIMESTAMP, and a query does not say which, so Hatchmark cannot tell a ${source.timezone} wall-clock time from an instant`,
+    `read it with table:, which knows the column type, or convert it to UTC in the query, such as CONVERT_TZ(${column}, '${source.timezone}', '+00:00') for a DATETIME, and remove timezone from the source`,
+  );
+}
+
+const mysqlString = (text: string) =>
+  `_utf8mb4'${text.replaceAll("\\", "\\\\").replaceAll("'", "''")}'`;
+
+const bytesOf = (sql: string) => `CAST(CONVERT(${sql} USING utf8mb4) AS BINARY)`;
+
+const EQUALITIES = { eq: "=", neq: "<>" } as const;
+
+const collationError = (name: string, detail: string) =>
+  new DatabaseError(
+    "HM2046",
+    `database source "${name}" has text that MySQL's collation compares differently from its bytes, in case, accents or trailing spaces, so the numbers would not match MySQL: ${detail}`,
+    "write filter values exactly as the data stores them, normalize the column in the source's query, such as SELECT LOWER(region) AS region, or make it case- and accent-sensitive, such as SELECT region COLLATE utf8mb4_0900_as_cs AS region",
+  );
+
+function predicatesOf(
+  name: string,
+  column: string,
+  filter: Filter,
+): { label: string; collated: string; bytes: string } | undefined {
+  const quoted = backtick(column);
+  const label = `"${column}" ${filter.op}`;
+  if (filter.op in EQUALITIES && "value" in filter && typeof filter.value === "string") {
+    const op = EQUALITIES[filter.op as keyof typeof EQUALITIES];
+    const value = mysqlString(filter.value);
+    return {
+      label: `${label} ${JSON.stringify(filter.value)}`,
+      collated: `${quoted} ${op} ${value}`,
+      bytes: `${bytesOf(quoted)} ${op} ${bytesOf(value)}`,
+    };
+  }
+  if ((filter.op === "in" || filter.op === "not_in") && "values" in filter) {
+    const values = filter.values.filter((v): v is string => typeof v === "string");
+    if (values.length === 0) return undefined;
+    const not = filter.op === "not_in" ? "NOT " : "";
+    return {
+      label: `${label} ${JSON.stringify(values)}`,
+      collated: `${quoted} ${not}IN (${values.map(mysqlString).join(", ")})`,
+      bytes: `${bytesOf(quoted)} ${not}IN (${values.map((v) => bytesOf(mysqlString(v))).join(", ")})`,
+    };
+  }
+  if (filter.op === "in_table" || filter.op === "not_in_table") {
+    throw collationError(
+      name,
+      `filter ${label} matches text against another table, which MySQL compares by the collation and Hatchmark by bytes`,
+    );
+  }
+  const ordered =
+    ((filter.op === "gt" || filter.op === "gte" || filter.op === "lt" || filter.op === "lte") &&
+      "value" in filter &&
+      typeof filter.value === "string") ||
+    (filter.op === "between" && (typeof filter.from === "string" || typeof filter.to === "string"));
+  if (ordered) {
+    throw collationError(
+      name,
+      `filter ${label} orders text, which MySQL orders by the collation and Hatchmark by bytes`,
+    );
+  }
+  return undefined;
+}
+
+interface Check {
+  key: string;
+  label: string;
+  mismatch: string;
+}
+
+function checksOf(name: string, texts: readonly string[], use: TextUse): Check[] {
+  const resolve = (column: string): string | undefined => {
+    const found = texts.filter((t) => t.toLowerCase() === column.toLowerCase());
+    if (found.length > 1) {
+      throw collationError(
+        name,
+        `column "${column}" matches ${found.map((f) => `"${f}"`).join(" and ")}`,
+      );
+    }
+    return found[0];
+  };
+  const checks: Check[] = [];
+  for (const c of [...new Set(use.grouped.map(resolve))].sort()) {
+    if (c === undefined) continue;
+    checks.push({
+      key: `group:${c}`,
+      label: `"${c}" grouped or counted distinct`,
+      mismatch: `COUNT(DISTINCT ${bytesOf(backtick(c))}) - COUNT(DISTINCT ${backtick(c)})`,
+    });
+  }
+  for (const filter of use.filters) {
+    const column = resolve(filter.column);
+    if (column === undefined) continue;
+    const p = predicatesOf(name, column, filter);
+    if (p === undefined) continue;
+    checks.push({
+      key: `filter:${p.collated}`,
+      label: `filter ${p.label}`,
+      mismatch: `SUM(CASE WHEN (${p.collated}) <=> (${p.bytes}) THEN 0 ELSE 1 END)`,
+    });
+  }
+  return [...new Map(checks.map((c) => [c.key, c])).values()];
+}
+
+async function runChecks(
+  connection: DuckDBConnection,
+  name: string,
+  source: DatabaseSource,
+  checks: readonly Check[],
+): Promise<void> {
+  const { schema, table } = await relationOf(connection, name, source);
+  const from =
+    source.query !== undefined
+      ? oneStatement(name, source, source.query)
+      : `SELECT * FROM ${[schema, table]
+          .filter((p) => p !== undefined)
+          .map(backtick)
+          .join(".")}`;
+  const inner = `SELECT ${checks.map((c) => `CAST(${c.mismatch} AS CHAR)`).join(", ")} FROM (\n${from}\n) AS hm_q`;
+  const row =
+    (
+      await connection.runAndReadAll(`SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`)
+    ).getRows()[0] ?? [];
+  const failed = checks.flatMap((c, i) => {
+    const mismatched = Number(row[i] ?? 0);
+    return mismatched === 0 ? [] : [`${c.label} (${mismatched} rows or groups differ)`];
+  });
+  if (failed.length > 0) throw collationError(name, failed.join(", "));
+}
+
+async function readHeader(file: string): Promise<Header | undefined> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  try {
+    const text = (
+      await connection.runAndReadAll(
+        "SELECT decode(value) FROM parquet_kv_metadata($file) WHERE decode(key) = 'hatchmark'",
+        { file },
+      )
+    ).getRows()[0]?.[0];
+    if (typeof text !== "string") return undefined;
+    const header = JSON.parse(Buffer.from(text, "base64").toString("utf8")) as Header;
+    return header.format === FORMAT ? header : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+/** A store of database copies for one project directory. env holds the connection strings. */
+export function createDatabaseStore(options: {
+  root: string;
+  env: Readonly<Record<string, string | undefined>>;
+  /** Fetch into .hatchmark/tmp and remove the copies on close, leaving the cache as it was. */
+  readOnly?: boolean;
+  now?: () => Date;
+}): DatabaseStore {
+  const { root } = options;
+  const env = { ...options.env };
+  const now = options.now ?? (() => new Date());
+  const fetched = new Map<string, Promise<DatabaseCopy>>();
+  const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
+  let wroteTemporary = false;
+  const dir = path.join(root, ...DATABASE_DIR.split("/"));
+  const absolute = (relative: string) => path.join(root, ...relative.split("/"));
+
+  const copiesOf = async (name: string) =>
+    (await readdir(dir).catch(() => [] as string[])).filter(
+      (n) => n.startsWith(`${name}.`) && n.endsWith(".parquet"),
+    );
+
+  const headers = new Map<string, Header>();
+  const toCopy = (file: string, header: Header, origin: DatabaseCopy["origin"]): DatabaseCopy => {
+    headers.set(file, header);
+    return {
+      file,
+      stored_at: header.stored_at,
+      columns: header.columns,
+      decimals: header.decimals,
+      origin,
+    };
+  };
+
+  let secret: Promise<string> | undefined;
+  const keyFile = path.join(root, ".hatchmark", "copy-key");
+  const readKey = async (): Promise<string | undefined> => {
+    const text = await readFile(keyFile, "utf8").catch(() => undefined);
+    if (text === undefined) return undefined;
+    if (/^[0-9a-f]{64}$/.test(text)) return text;
+    throw new DatabaseError(
+      "HM2015",
+      "the key that names database copies, .hatchmark/copy-key, is damaged",
+      "delete .hatchmark/copy-key and .hatchmark/cache; the next command creates them again",
+    );
+  };
+  const keySecret = (): Promise<string> =>
+    (secret ??= (async () => {
+      const known = await readKey();
+      if (known !== undefined) return known;
+      const fresh = randomBytes(32).toString("hex");
+      if (options.readOnly) return fresh;
+      await mkdir(path.dirname(keyFile), { recursive: true });
+      const staged = `${keyFile}.${randomUUID()}.tmp`;
+      await writeFile(staged, fresh, { mode: 0o600 });
+      try {
+        await link(staged, keyFile);
+        return fresh;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        const winner = await readKey();
+        if (winner === undefined) throw error;
+        return winner;
+      } finally {
+        await rm(staged, { force: true });
+      }
+    })());
+  const keyOf = async (source: DatabaseSource) =>
+    createHmac("sha256", await keySecret())
+      .update(canonicalJson({ format: FORMAT, source, connection: env[source.env] ?? null }))
+      .digest("hex");
+
+  const described = new Map<string, string>();
+  const pinned = new Set<string>();
+
+  const fetch = (name: string, source: DatabaseSource, key: string): Promise<DatabaseCopy> =>
+    withDatabase(env, name, source, async (connection) => {
+      const remote = await describeRemote(connection, name, source);
+      const seen = described.get(name);
+      if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
+        throw new DatabaseError(
+          "HM2015",
+          `the columns of database source "${name}" changed while the command ran`,
+          "run the command again",
+        );
+      }
+      const header: Header = {
+        format: FORMAT,
+        key,
+        source: name,
+        select: selectOf(source),
+        stored_at: now().toISOString(),
+        columns: remote.columns,
+        decimals: remote.decimals,
+        texts: remote.texts,
+        ambiguous: remote.ambiguous,
+      };
+      const relative = options.readOnly
+        ? `${temporary}/${name}.parquet`
+        : `${DATABASE_DIR}/${name}.${key.slice(0, 32)}.parquet`;
+      const final = absolute(relative);
+      await mkdir(path.dirname(final), { recursive: true });
+      if (options.readOnly) wroteTemporary = true;
+      const fresh = `${final}.${randomUUID()}.tmp`;
+      const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
+      try {
+        await connection.run(
+          `COPY (${remote.select}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
+        );
+        await rm(`${final}${CHECKS}`, { force: true });
+        await rename(fresh, final);
+      } catch (error) {
+        await rm(fresh, { force: true });
+        throw error;
+      }
+      if (!options.readOnly) {
+        for (const other of await copiesOf(name)) {
+          const file = path.join(dir, other);
+          if (file === final) continue;
+          await rm(file, { force: true });
+          await rm(`${file}${CHECKS}`, { force: true });
+        }
+      }
+      return toCopy(relative, header, "database");
+    });
+
+  const usable = (name: string, source: DatabaseSource, copy: DatabaseCopy): DatabaseCopy => {
+    checkAmbiguous(name, source, headers.get(copy.file)?.ambiguous ?? []);
+    return copy;
+  };
+
+  const reusable = async (
+    name: string,
+    source: DatabaseSource,
+    key: string,
+  ): Promise<DatabaseCopy | undefined> => {
+    const limit = maxAgeMs(source);
+    if (limit === undefined) return undefined;
+    const relative = `${DATABASE_DIR}/${name}.${key.slice(0, 32)}.parquet`;
+    const info = await stat(absolute(relative)).catch(() => undefined);
+    if (!info?.isFile()) return undefined;
+    const header = await readHeader(absolute(relative));
+    if (header?.key !== key) return undefined;
+    const age = now().getTime() - Date.parse(header.stored_at);
+    return age >= 0 && age < limit
+      ? usable(name, source, toCopy(relative, header, "cached"))
+      : undefined;
+  };
+
+  const passed = new Map<string, Set<string>>();
+  const passedChecks = async (file: string): Promise<Set<string>> => {
+    const known = passed.get(file);
+    if (known !== undefined) return known;
+    const text = await readFile(`${absolute(file)}${CHECKS}`, "utf8").catch(() => "[]");
+    const loaded = new Set<string>(JSON.parse(text) as string[]);
+    passed.set(file, loaded);
+    return loaded;
+  };
+
+  const store: DatabaseStore = {
+    async copy(name, source) {
+      const key = await keyOf(source);
+      const memo = `${name}\n${key}`;
+      const limit = maxAgeMs(source);
+      const existing = fetched.get(memo);
+      const loading = (async () => {
+        const previous = await existing?.catch(() => undefined);
+        if (previous !== undefined) {
+          const age = now().getTime() - Date.parse(previous.stored_at);
+          if (pinned.has(memo) || limit === undefined || age < limit) return previous;
+        }
+        return (await reusable(name, source, key)) ?? fetch(name, source, key);
+      })();
+      fetched.set(memo, loading);
+      return loading;
+    },
+    async describe(name, source) {
+      const key = await keyOf(source);
+      const memo = `${name}\n${key}`;
+      const young = await reusable(name, source, key);
+      if (young !== undefined) {
+        fetched.set(memo, Promise.resolve(young));
+        pinned.add(memo);
+        return young;
+      }
+      pinned.delete(memo);
+      const secret = env[source.env];
+      if (secret === undefined || secret === "") {
+        const select = canonicalJson(selectOf(source));
+        let newest: DatabaseCopy | undefined;
+        for (const file of await copiesOf(name)) {
+          const header = await readHeader(path.join(dir, file));
+          if (header === undefined || canonicalJson(header.select) !== select) continue;
+          if (newest === undefined || header.stored_at > newest.stored_at) {
+            newest = toCopy(`${DATABASE_DIR}/${file}`, header, "copy");
+          }
+        }
+        if (newest !== undefined) return usable(name, source, newest);
+      }
+      return withDatabase(env, name, source, async (connection) => {
+        const { columns, decimals } = await describeRemote(connection, name, source);
+        described.set(name, JSON.stringify(columns));
+        return { columns, decimals, origin: "database" as const };
+      });
+    },
+    async verify(name, source, use) {
+      if (source.type !== "mysql") return;
+      const copy = await store.copy(name, source);
+      const done = await passedChecks(copy.file);
+      const checks = checksOf(name, headers.get(copy.file)?.texts ?? [], use).filter(
+        (c) => !done.has(c.key),
+      );
+      if (checks.length === 0) return;
+      await withDatabase(env, name, source, (connection) =>
+        runChecks(connection, name, source, checks),
+      );
+      for (const c of checks) done.add(c.key);
+      await writeFile(`${absolute(copy.file)}${CHECKS}`, JSON.stringify([...done].sort()));
+    },
+    async close() {
+      if (wroteTemporary) await rm(absolute(temporary), { recursive: true, force: true });
+    },
+  };
+  return store;
+}

@@ -17,6 +17,7 @@ import {
   CONFIG_FILE,
   checkReferences,
   fileColumns,
+  isDatabaseSource,
   loadProject,
   type Project,
   parseDiagnostics,
@@ -77,7 +78,7 @@ async function withFixtureColumns(
   const swapped = withTestData(project, data);
   for (const name of Object.keys(data)) {
     const source = swapped.config.spec?.sources[name];
-    if (source === undefined || source.type === "lookup") continue;
+    if (source === undefined || source.type === "lookup" || isDatabaseSource(source)) continue;
     const columns = await fileColumns(host, source);
     if (columns !== undefined) swapped.columns.set(name, columns);
   }
