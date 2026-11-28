@@ -224,7 +224,11 @@ read-only, and copy the table or query into `.hatchmark/cache/v1/s/<source>.<key
 `read: window`, only the columns that the dashboards' metrics, dimensions, filters, segments and
 time columns read (every column when a metric of type `sql` reads the source, since its SQL may
 name any column; `dev` and `hatchmark data` always copy every column). A new column in a dashboard
-fetches a new copy. Every
+fetches a new copy. The copy lists the rows in the order of the table's primary key, or of all its
+columns when it has none, whichever columns it keeps, so `read: window` and `read: copy` add floats
+in the same order. On a large table without a primary key that sort reads every column of every
+row, so the database sends every column even though the copy keeps fewer; a primary key keeps the
+sort to the key. Every
 query of the command then reads that copy as it reads a Parquet file: the same SQL, the same
 [numbers rules](numbers.md), and one set of rows in one order, so a build never mixes rows fetched
 at different moments and float sums come out the same on every run over the same copy. The

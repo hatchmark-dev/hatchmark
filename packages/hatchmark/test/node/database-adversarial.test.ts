@@ -2430,6 +2430,146 @@ describe.skipIf(PG === undefined)("window copies", () => {
     );
     expect((await cliRun(root, ["check", "--json"], {})).out).toContain("HM2018");
   });
+  it("keeps the same row order in a warm full copy of a PostgreSQL table with no primary key after the dashboard changes", async () => {
+    const loose = table + "_nokey";
+    const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + loose);
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " +
+        loose +
+        " (position INT, amount double precision, at DATE NOT NULL, payload VARCHAR(300))",
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        loose +
+        " VALUES " +
+        values.map((v, i) => "(" + (i + 1) + ", " + v + ", '2025-01-01', 'unused')").join(", "),
+    );
+    try {
+      const metrics = {
+        rev: metric({
+          type: "aggregate",
+          table: "s",
+          aggregate: "sum",
+          column: "amount",
+          time: "at",
+        }),
+        positions: metric({ type: "aggregate", table: "s", aggregate: "sum", column: "position" }),
+      };
+      const board = (more: Record<string, unknown>[]) => ({
+        title: "T",
+        period: { asOf: "2025-02-01", range: "all_time", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "k", metric: "rev" },
+          { type: "line", id: "m", metrics: ["rev"], grain: "month" },
+          ...more,
+        ],
+      });
+      const expanded = board([{ type: "kpi", id: "p", metric: "positions" }]);
+      const source = (read: string) => ({
+        s: {
+          type: "postgres",
+          env: "DB",
+          table: loose,
+          read,
+          max_age: { hours: 1 },
+          freshness: { through: "as_of" },
+        },
+      });
+      const pageOf = async (root: string) => {
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], { DB: url });
+        expect(built.code, built.out).toBe(0);
+        return readFile(path.join(out, "t", "index.html"), "utf8").catch(() =>
+          readFile(path.join(out, "t.html"), "utf8"),
+        );
+      };
+      const warm = await project(source("copy"), metrics, { t: board([]) });
+      await pageOf(warm);
+      await writeFile(path.join(warm, "dashboards", "t.yaml"), toYaml(expanded));
+      const warmPage = await pageOf(warm);
+      const windowPage = await pageOf(await project(source("window"), metrics, { t: expanded }));
+      expect(warmPage).toBe(windowPage);
+    } finally {
+      await remote("postgres", url, "DROP TABLE IF EXISTS " + loose);
+    }
+  });
+  it("gives a read: copy source the same numbers whichever dashboards fetched its young copy, on a table without a primary key", async () => {
+    const t = "adv_window_nopk";
+    const values = [8e32, 7, -2e32, 5, -8e32, -7, 2e32, 12];
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    await remote(
+      "postgres",
+      url,
+      "CREATE TABLE " + t + " (note text, amount double precision, at timestamptz)",
+    );
+    await remote(
+      "postgres",
+      url,
+      "INSERT INTO " +
+        t +
+        " VALUES " +
+        values
+          .map(
+            (v, i) => "('n" + i + "', " + v + ", TIMESTAMPTZ '2025-01-0" + (i + 1) + " 12:00:00Z')",
+          )
+          .join(", "),
+    );
+    const plain = metric({
+      type: "aggregate",
+      table: "s",
+      aggregate: "sum",
+      column: "amount",
+      time: "at",
+    });
+    const noted = metric({
+      type: "aggregate",
+      table: "s",
+      aggregate: "sum",
+      column: "amount",
+      time: "at",
+      filters: [{ column: "note", op: "not_null" }],
+    });
+    const sums: Record<string, unknown> = {};
+    for (const [label, read, history] of [
+      ["window", "window", false],
+      ["copy fresh", "copy", false],
+      ["copy after a note filter", "copy", true],
+    ] as const) {
+      const root = await project(
+        {
+          s: {
+            type: "postgres",
+            env: "DB",
+            table: t,
+            read,
+            max_age: { hours: 1 },
+            freshness: { through: "as_of" },
+          },
+        },
+        { rev: history ? noted : plain },
+        kpi("rev"),
+      );
+      if (history) {
+        expect(
+          (await cliRun(root, ["build", "--out", path.join(root, "dist")], { DB: url })).code,
+        ).toBe(0);
+        await writeFile(path.join(root, "metrics", "rev.yaml"), toYaml(plain));
+      }
+      const out = path.join(root, "dist");
+      const built = await cliRun(root, ["build", "--out", out], { DB: url });
+      expect(built.code, built.out).toBe(0);
+      const html = await readFile(path.join(out, "t", "index.html"), "utf8");
+      sums[label] = /<[^>]*class="hm-kpi-value[^"]*"[^>]*>([^<]*)</.exec(html)?.[1];
+    }
+    await remote("postgres", url, "DROP TABLE IF EXISTS " + t);
+    expect(sums["copy fresh"]).toBe(sums.window);
+    expect(sums["copy after a note filter"], JSON.stringify(sums)).toBe(sums.window);
+  });
 });
 
 describe.skipIf(MY === undefined)("window copies on MySQL", () => {
@@ -2504,5 +2644,72 @@ describe.skipIf(MY === undefined)("window copies on MySQL", () => {
       }
     }
     expect(pages[0]).toBe(pages[1]);
+  });
+  it("keeps the same row order in a warm full copy of a table with no primary key after the dashboard changes", async () => {
+    const loose = table + "_nokey";
+    await remote("mysql", url, "DROP TABLE IF EXISTS " + loose);
+    await remote(
+      "mysql",
+      url,
+      "CREATE TABLE " +
+        loose +
+        " (position INT, amount DOUBLE, at DATE NOT NULL, payload VARCHAR(300))",
+    );
+    await remote(
+      "mysql",
+      url,
+      "INSERT INTO " +
+        loose +
+        " VALUES " +
+        values.map((v, i) => "(" + (i + 1) + ", " + v + ", '2025-01-01', 'unused')").join(", "),
+    );
+    try {
+      const metrics = {
+        rev: metric({
+          type: "aggregate",
+          table: "s",
+          aggregate: "sum",
+          column: "amount",
+          time: "at",
+        }),
+        positions: metric({ type: "aggregate", table: "s", aggregate: "sum", column: "position" }),
+      };
+      const board = (more: Record<string, unknown>[]) => ({
+        title: "T",
+        period: { asOf: "2025-02-01", range: "all_time", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "k", metric: "rev" },
+          { type: "line", id: "m", metrics: ["rev"], grain: "month" },
+          ...more,
+        ],
+      });
+      const expanded = board([{ type: "kpi", id: "p", metric: "positions" }]);
+      const source = (read: string) => ({
+        s: {
+          type: "mysql",
+          env: "DB",
+          table: loose,
+          read,
+          max_age: { hours: 1 },
+          freshness: { through: "as_of" },
+        },
+      });
+      const pageOf = async (root: string) => {
+        const out = path.join(root, "dist");
+        const built = await cliRun(root, ["build", "--out", out], { DB: url });
+        expect(built.code, built.out).toBe(0);
+        return readFile(path.join(out, "t", "index.html"), "utf8").catch(() =>
+          readFile(path.join(out, "t.html"), "utf8"),
+        );
+      };
+      const warm = await project(source("copy"), metrics, { t: board([]) });
+      await pageOf(warm);
+      await writeFile(path.join(warm, "dashboards", "t.yaml"), toYaml(expanded));
+      const warmPage = await pageOf(warm);
+      const windowPage = await pageOf(await project(source("window"), metrics, { t: expanded }));
+      expect(warmPage).toBe(windowPage);
+    } finally {
+      await remote("mysql", url, "DROP TABLE IF EXISTS " + loose);
+    }
   });
 });

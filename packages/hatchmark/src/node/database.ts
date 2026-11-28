@@ -497,7 +497,7 @@ interface Described {
   texts: string[];
   ambiguous: string[];
   relation: Relation;
-  select: (only?: readonly string[], first?: readonly string[]) => string;
+  select: (only?: readonly string[]) => string;
 }
 
 async function describeRemote(
@@ -570,15 +570,10 @@ async function describeRemote(
     texts,
     ambiguous,
     relation,
-    select: (only?: readonly string[], first: readonly string[] = []) => {
+    select: (only?: readonly string[]) => {
       const picked =
         only === undefined ? select : select.filter((_, i) => only.includes(read[i]?.name ?? ""));
-      const names = read.map((c) => c.name);
-      const leading = names.filter((n) => first.some((f) => f.toLowerCase() === n.toLowerCase()));
-      const order =
-        primary.length > 0
-          ? primary
-          : [...leading, ...(only ?? names).filter((n) => !leading.includes(n))];
+      const order = primary.length > 0 ? primary : read.map((c) => c.name);
       return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} ORDER BY ${order.map((n) => `${quote(n)} NULLS LAST`).join(", ")}`;
     },
   };
@@ -867,7 +862,7 @@ export function createDatabaseStore(options: {
       const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
       try {
         await connection.run(
-          `COPY (${remote.select(copied, projection[name] ?? [])}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
+          `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
         );
         await rm(`${final}${CHECKS}`, { force: true });
         await rename(fresh, final);

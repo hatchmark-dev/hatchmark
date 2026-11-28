@@ -97,11 +97,6 @@ export async function explainDashboard(
 const CANONICAL = "explain";
 
 /**
- * The queries of one metric's canonical reading: no dashboard filters, the metric's own filters
- * and segments, by month over last_12_months as of latest_data. A metric without a time column is
- * read once over all rows, as a KPI, and has no asOf. The metric must exist in the project.
- */
-/**
  * The project with one dashboard that charts the metric by month, or as a KPI over all time when it
  * has no time column: the dashboard explainMetric explains.
  */
@@ -129,6 +124,11 @@ export function metricProject(
   return { project: canonical, timeless };
 }
 
+/**
+ * The queries of one metric's canonical reading: no dashboard filters, the metric's own filters
+ * and segments, by month over last_12_months as of latest_data. A metric without a time column is
+ * read once over all rows, as a KPI, and has no asOf. The metric must exist in the project.
+ */
 export async function explainMetric(
   project: Project,
   metric: string,
