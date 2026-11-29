@@ -268,7 +268,12 @@ describe("100% stacks of SQL metrics with a fallback for no rows", { timeout: 12
         const s = metrics[b.id.slice(2)] as string;
         const unshared = b.id.endsWith("fb99");
         const d = b as BarData;
-        const positions: unknown[] = d.axis.kind === "time" ? d.axis.buckets : d.axis.categories;
+        const positions: unknown[] =
+          d.axis.kind === "time"
+            ? d.axis.buckets
+            : d.axis.kind === "category"
+              ? d.axis.categories
+              : [];
         for (const [j, pos] of positions.entries()) {
           if (d.axis.kind === "time" && (String(pos) < "2026-10-01" || String(pos) > "2026-10-24"))
             continue;

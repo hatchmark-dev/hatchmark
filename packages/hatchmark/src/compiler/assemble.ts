@@ -1408,7 +1408,27 @@ class Assembler {
         ...(targeted.target ? { target: targeted.target } : {}),
       };
     }
-    const column = block.by ?? "";
+    if (block.by === undefined) {
+      const whole = this.stacked(
+        "percent",
+        this.tagGroups(
+          block,
+          plan,
+          this.splitSeries(first, plan.measures[first], [null], 0, 1, true),
+        ),
+        () => this.evaluate(plan.measures[first], 1, [null]),
+        plan,
+      );
+      return {
+        ...base,
+        orientation: "horizontal",
+        stack: true,
+        axis: { kind: "whole", column: block.split ?? "" },
+        series: groupOrder(whole.series),
+        ...whole.extra,
+      };
+    }
+    const column = block.by;
     const all = this.keys(expressions, 0).map((keys) => keys[0] ?? null);
     const categories = [...new Map(all.map((v) => [JSON.stringify(v), v])).values()];
     const sort = block.sort ?? { by: first, order: "desc" as const };

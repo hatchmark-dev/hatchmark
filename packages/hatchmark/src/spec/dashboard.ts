@@ -183,16 +183,20 @@ const barBlock = z
     type: z.literal("bar"),
     height,
     metrics: metricList,
-    by: columnName
-      .optional()
-      .meta({ description: "Category column on the axis. Use either by or grain." }),
+    by: columnName.optional().meta({
+      description:
+        "Category column on the axis. Use either by or grain, or neither with split for one bar of shares.",
+    }),
     grain: grainSchema
       .optional()
       .meta({ description: "Time buckets on the axis. Use either by or grain." }),
     grains: grainsField(),
     edges: edges.optional().meta({ description: "With grain only. Defaults to snap." }),
     incomplete: incomplete.optional().meta({ description: "With grain only. Defaults to mark." }),
-    split: columnName.optional(),
+    split: columnName.optional().meta({
+      description:
+        "Column that splits one metric into series. Without by or grain, the block is one bar stacked to 100% with a key of values and shares.",
+    }),
     groups: groupsField,
     stack: stackField,
     orientation: z.enum(["vertical", "horizontal"]).optional(),
@@ -201,16 +205,38 @@ const barBlock = z
     target,
   })
   .superRefine((b, ctx) => {
-    if ((b.by === undefined) === (b.grain === undefined)) {
+    if (b.by !== undefined && b.grain !== undefined) {
+      ctx.addIssue(customIssue("HM3007", ["grain"], 'use either "by" or "grain", not both'));
+    }
+    if (b.by === undefined && b.grain === undefined && b.split === undefined) {
       ctx.addIssue(
-        b.by === undefined
-          ? customIssue(
-              "HM3001",
-              ["by"],
-              'a bar block needs either "by" (a column) or "grain" (time buckets)',
-            )
-          : customIssue("HM3007", ["grain"], 'use either "by" or "grain", not both'),
+        customIssue(
+          "HM3001",
+          ["by"],
+          'a bar block needs "by" (a column), "grain" (time buckets), or "split" alone for one bar of shares',
+        ),
       );
+    }
+    if (b.by === undefined && b.grain === undefined && b.split !== undefined) {
+      for (const key of ["orientation", "sort", "limit", "target"] as const) {
+        if (b[key] === undefined) continue;
+        ctx.addIssue(
+          customIssue(
+            "HM3007",
+            [key],
+            `a bar with "split" and no "by" or "grain" is one bar of shares; remove "${key}", or add "by" for a bar per category`,
+          ),
+        );
+      }
+      if (b.stack !== undefined && b.stack !== "percent") {
+        ctx.addIssue(
+          customIssue(
+            "HM3007",
+            ["stack"],
+            'a bar with "split" and no "by" or "grain" always stacks to 100%; remove "stack" or set it to "percent"',
+          ),
+        );
+      }
     }
     if (b.grain === undefined) {
       for (const key of ["edges", "incomplete"] as const) {

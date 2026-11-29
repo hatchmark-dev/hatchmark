@@ -1362,18 +1362,21 @@ function checkStack(
   metrics: ReadonlyMap<string, Metric>,
   projectCurrency: string,
 ): void {
-  const percent = block.stack === "percent";
+  const whole = block.type === "bar" && block.by === undefined && block.grain === undefined;
+  const percent = whole || block.stack === "percent";
   if (!percent && block.split === undefined && block.metrics.length < 2) return;
-  const fix = optional(
-    "fix",
-    replaceValueFix(
-      file.document,
-      `${base}/stack`,
-      percent,
-      "unsafe",
-      percent ? "set stack: true" : "set stack: false",
-    ),
-  );
+  const fix = whole
+    ? {}
+    : optional(
+        "fix",
+        replaceValueFix(
+          file.document,
+          `${base}/stack`,
+          percent,
+          "unsafe",
+          percent ? "set stack: true" : "set stack: false",
+        ),
+      );
   block.metrics.forEach((name, i) => {
     const metric = metrics.get(name);
     if (metric === undefined || groupAdditive(name, metrics)) return;
@@ -1381,7 +1384,9 @@ function checkStack(
     if (percent) {
       r.report("HM4001", pointer, `a 100% stack is not meaningful for "${name}"`, {
         label: notAdditiveLabel(metric),
-        help: "shares need parts that add up to the total; stack a sum or a count, or use stack: true",
+        help: whole
+          ? 'shares need parts that add up to the total; show a sum or a count, or add "by" for a bar per category'
+          : "shares need parts that add up to the total; stack a sum or a count, or use stack: true",
         ...fix,
       });
       return;
@@ -1698,7 +1703,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       checkPie(r, file, block, base, metrics);
     }
 
-    if ((block.type === "bar" || block.type === "area") && block.stack) {
+    if (
+      (block.type === "bar" || block.type === "area") &&
+      (block.stack || (block.type === "bar" && block.by === undefined && block.grain === undefined))
+    ) {
       checkStack(r, file, block, base, metrics, project.config.spec?.currency ?? "USD");
     }
 

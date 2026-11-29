@@ -245,6 +245,13 @@ export interface CategoryAxis {
   categories: (string | number | boolean | null)[];
 }
 
+/** One bar for the whole window: a bar with split and neither by nor grain. */
+export interface WholeAxis {
+  kind: "whole";
+  /** The split column. */
+  column: string;
+}
+
 /** One grain a block or the dashboard's grain filter switches to. */
 export interface GrainOption {
   /** grainKey of the resolved grain, such as "month" or "week:sunday". */
@@ -291,7 +298,7 @@ export interface BarData extends BlockCommon, StackTotals {
   type: "bar";
   orientation: "vertical" | "horizontal";
   stack: boolean;
-  axis: TimeAxis | CategoryAxis;
+  axis: TimeAxis | CategoryAxis | WholeAxis;
   series: Series[];
   groups?: SeriesGroup[];
   /** Categories removed by limit, so the renderer can say "Top 10 of 51". */

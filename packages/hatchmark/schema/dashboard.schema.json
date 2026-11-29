@@ -803,7 +803,7 @@
           }
         },
         "by": {
-          "description": "Category column on the axis. Use either by or grain.",
+          "description": "Category column on the axis. Use either by or grain, or neither with split for one bar of shares.",
           "type": "string",
           "minLength": 1
         },
@@ -838,9 +838,9 @@
           ]
         },
         "split": {
+          "description": "Column that splits one metric into series. Without by or grain, the block is one bar stacked to 100% with a key of values and shares.",
           "type": "string",
-          "minLength": 1,
-          "description": "A column name in the source data."
+          "minLength": 1
         },
         "groups": {
           "description": "Series that belong together, such as actual, target and forecast of one metric. A group shares one hue and steps through its lightness in the order listed; ungrouped series keep their usual colours. At most 3 groups, and a series belongs to one group only.",
