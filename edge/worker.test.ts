@@ -185,6 +185,51 @@ describe("worker", () => {
     expect(response.headers.get("ETag")).toBeNull();
   });
 
+  it("asks the origin for the whole sitemap and drops validators it cannot keep", async () => {
+    const calls = upstream(
+      new Response("<loc>https://hatchmark.mintlify.dev/docs/a</loc>", {
+        headers: {
+          "Accept-Ranges": "bytes",
+          "Last-Modified": "Sun, 29 Nov 2026 03:32:16 GMT",
+          ETag: '"abc"',
+        },
+      }),
+    );
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/robots.txt", {
+        headers: {
+          Range: "bytes=0-1023",
+          "If-Range": '"abc"',
+          "If-Modified-Since": "Sun, 29 Nov 2026 03:32:16 GMT",
+          "If-None-Match": '"abc"',
+        },
+      }),
+      { ...env(ORIGIN), DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev" },
+    );
+    const sent = calls[0] as Request;
+    for (const name of ["Range", "If-Range", "If-Modified-Since", "If-None-Match"]) {
+      expect(sent.headers.get(name)).toBeNull();
+    }
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("<loc>https://hatchmark.dev/docs/a</loc>");
+    for (const name of ["Accept-Ranges", "Last-Modified", "ETag", "Content-Range"]) {
+      expect(response.headers.get(name)).toBeNull();
+    }
+  });
+
+  it("keeps range and conditional requests for other docs paths", async () => {
+    const calls = upstream(new Response("docs"));
+    await worker.fetch(
+      new Request("https://hatchmark.dev/docs/quickstart", {
+        headers: { Range: "bytes=0-10", "If-None-Match": '"abc"' },
+      }),
+      { ...env(ORIGIN), DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev" },
+    );
+    const sent = calls[0] as Request;
+    expect(sent.headers.get("Range")).toBe("bytes=0-10");
+    expect(sent.headers.get("If-None-Match")).toBe('"abc"');
+  });
+
   it("rewrites only the Sitemap URL in the docs robots.txt", async () => {
     upstream(
       new Response(

@@ -7,6 +7,14 @@ export interface Env {
 const DOCS_PATH = /^\/(?:docs(?:\/|$)|_mintlify\/|mintlify-assets\/)/;
 const DROPPED_REQUEST_HEADERS = ["Cookie", "Authorization", "Forwarded", "X-Forwarded-For"];
 const HOST_REWRITTEN_PATHS = new Set(["/docs/sitemap.xml", "/docs/robots.txt"]);
+const PARTIAL_REQUEST_HEADERS = ["Range", "If-Range", "If-Modified-Since", "If-None-Match"];
+const BODY_DERIVED_RESPONSE_HEADERS = [
+  "Content-Length",
+  "Content-Range",
+  "Accept-Ranges",
+  "ETag",
+  "Last-Modified",
+];
 
 function isDocsPath(pathname: string): boolean {
   return DOCS_PATH.test(pathname);
@@ -31,8 +39,7 @@ async function publicHostBody(
     `https://${publicHost}/`,
   );
   const rewritten = new Response(body, response);
-  rewritten.headers.delete("Content-Length");
-  rewritten.headers.delete("ETag");
+  for (const name of BODY_DERIVED_RESPONSE_HEADERS) rewritten.headers.delete(name);
   return rewritten;
 }
 
@@ -46,6 +53,8 @@ async function proxyDocs(
   const target = new URL(url.pathname + url.search, `https://${origin}`);
   const headers = new Headers(request.headers);
   for (const name of DROPPED_REQUEST_HEADERS) headers.delete(name);
+  const rewritesHost = Boolean(deploymentHost) && HOST_REWRITTEN_PATHS.has(url.pathname);
+  if (rewritesHost) for (const name of PARTIAL_REQUEST_HEADERS) headers.delete(name);
   headers.set("Host", origin);
   headers.set("X-Forwarded-Host", publicHost);
   headers.set("X-Forwarded-Proto", "https");
@@ -55,7 +64,7 @@ async function proxyDocs(
   response.headers.delete("Set-Cookie");
   const location = publicLocation(upstream.headers.get("Location"), target, publicHost);
   if (location !== null) response.headers.set("Location", location);
-  if (deploymentHost && upstream.status === 200 && HOST_REWRITTEN_PATHS.has(url.pathname)) {
+  if (rewritesHost && deploymentHost && upstream.status === 200) {
     return publicHostBody(response, deploymentHost, publicHost);
   }
   return response;
