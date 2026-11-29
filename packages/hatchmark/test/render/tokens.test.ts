@@ -542,7 +542,7 @@ describe.each(PALETTES.flatMap((p) => MODES.map((mode) => [p.name, mode, p] as c
     const lead = stroke[0] as string;
     const names = p.data.categoricalNames;
 
-    test("the palette sets only its own tokens", () => {
+    test("the palette carries only accent, series, group and map tokens", () => {
       expect(Object.keys(p).sort()).toEqual(["checks", "color", "data", "id", "name"]);
       expect(palettes.palettes[p.id as keyof typeof palettes.palettes]).toBe(p);
       expect(Object.keys(p.color[mode]).sort()).toEqual(["accent", "accentContrast"]);
