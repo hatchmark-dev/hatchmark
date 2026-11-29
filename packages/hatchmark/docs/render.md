@@ -103,13 +103,14 @@ browser adds about 14 MB to the install (`playwright-core`, with no browser insi
 ## Accuracy
 
 The test suite renders pages and cards with filters, themes and widths from 390 to 1440 pixels, and
-compares each PNG with a screenshot of the page `build` wrote, opened in the browser:
+compares each PNG with a screenshot of the page `build` wrote, opened in the same browser. This is
+done twice, with the Chromium headless shell and with a full Chrome build through
+`HATCHMARK_BROWSER`. The PNG must have exactly the browser's size, and at most 0.1% of its pixels may
+differ by more than 24 of 255 on any colour channel. In practice none do.
 
-- In the same browser build, the PNG has exactly the browser's size, and at most 0.1% of its pixels
-  may differ by more than 24 of 255 on any colour channel. In practice none do.
-- Rendered with a full Chrome build through `HATCHMARK_BROWSER` and compared with the headless
-  shell, the size is the same, and at most 0.1% of pixels may differ by more than 64 of 255. The
-  difference is anti-aliasing at the edges of lines and text.
+Different browser builds draw text slightly differently, and on Linux the headless shell and full
+Chrome place glyphs a fraction of a pixel apart. To match a particular browser exactly, point
+`HATCHMARK_BROWSER` at it.
 
 ## Exit codes
 

@@ -7,8 +7,7 @@ import { run } from "../../src/cli/main.js";
 import { buildProject, EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
 import { fromYaml, toYaml } from "../yaml.js";
 
-const SAME_BUILD = { channel: 24, share: 0.001 };
-const OTHER_BUILD = { channel: 64, share: 0.001 };
+const TOLERANCE = { channel: 24, share: 0.001 };
 
 interface Case {
   name: string;
@@ -21,6 +20,7 @@ interface Case {
 }
 
 let browser: Browser;
+let chrome: Browser;
 let root: string;
 
 const card = (title: string) => (page: Page) =>
@@ -121,15 +121,17 @@ beforeAll(async () => {
   }
   expect((await buildProject(root)).code).toBe(0);
   browser = await chromium.launch();
+  chrome = await chromium.launch({ executablePath: chromium.executablePath() });
 });
 
 afterAll(async () => {
   await browser?.close();
+  await chrome?.close();
   await removeProjects();
 });
 
-async function inBrowser(c: Case): Promise<Buffer> {
-  const context = await browser.newContext({
+async function inBrowser(c: Case, using = browser): Promise<Buffer> {
+  const context = await using.newContext({
     viewport: { width: c.width, height: 800 },
     deviceScaleFactor: c.scale,
     colorScheme: c.theme,
@@ -240,26 +242,27 @@ async function compare(a: Buffer, b: Buffer, channelTolerance: number): Promise<
   }
 }
 
-function expectClose(difference: Difference, tolerance: { share: number }) {
+function expectClose(difference: Difference) {
   const [width, height, renderedWidth, renderedHeight] = difference.sizes;
   expect([renderedWidth, renderedHeight]).toEqual([width, height]);
-  expect(difference.differing / difference.total).toBeLessThanOrEqual(tolerance.share);
+  expect(difference.differing / difference.total).toBeLessThanOrEqual(TOLERANCE.share);
 }
 
 describe("hatchmark render matches the built page in a browser", () => {
   it.each(CASES)("$name", async (c) => {
-    const [reference, { png, json }, chrome] = await Promise.all([
+    const [reference, chromeReference, { png, json }, chromeRender] = await Promise.all([
       inBrowser(c),
+      inBrowser(c, chrome),
       rendered(c),
       rendered(c, {
         env: { HATCHMARK_BROWSER: chromium.executablePath() },
         out: `${c.name.replaceAll(/\W+/g, "-")}-chrome`,
       }),
     ]);
-    const difference = await compare(reference, png, SAME_BUILD.channel);
-    expectClose(difference, SAME_BUILD);
-    expectClose(await compare(reference, chrome.png, OTHER_BUILD.channel), OTHER_BUILD);
-    expect(chrome.json.browser).toMatchObject({ source: "HATCHMARK_BROWSER" });
+    const difference = await compare(reference, png, TOLERANCE.channel);
+    expectClose(difference);
+    expectClose(await compare(chromeReference, chromeRender.png, TOLERANCE.channel));
+    expect(chromeRender.json.browser).toMatchObject({ source: "HATCHMARK_BROWSER" });
     const [width, height] = difference.sizes;
     expect(json).toMatchObject({
       ok: true,
@@ -281,7 +284,7 @@ describe("hatchmark render matches the built page in a browser", () => {
       rendered(withFilters),
       rendered(withFilters, { filters: {}, out: "unfiltered" }),
     ]);
-    const difference = await compare(filtered.png, plain.png, SAME_BUILD.channel);
+    const difference = await compare(filtered.png, plain.png, TOLERANCE.channel);
     expect(difference.differing / difference.total).toBeGreaterThan(0.01);
   });
 });
