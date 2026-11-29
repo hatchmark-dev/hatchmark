@@ -6,6 +6,7 @@ export default defineConfig({
       "packages/*/test/**/*.test.ts",
       "scripts/**/*.test.ts",
       "edge/**/*.test.ts",
+      "site/src/**/*.test.ts",
       "bench/test/**/*.test.ts",
     ],
     globalSetup: ["packages/hatchmark/test/setup-runtime.ts"],
