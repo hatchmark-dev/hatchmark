@@ -105,6 +105,22 @@ const DASHBOARDS = {
       },
     ],
   },
+  unshown: {
+    title: "Unshown",
+    period: PERIOD,
+    blocks: [
+      {
+        type: "text",
+        id: "unshown",
+        markdown: `Growth {{orders.change_pct}} against a threshold of ${JUNE_ORDERS} points.`,
+      },
+      {
+        type: "text",
+        id: "shown",
+        markdown: `{{orders.previous}} orders in May, and ${JUNE_ORDERS} is a threshold.`,
+      },
+    ],
+  },
   filtered: {
     title: "Filtered",
     period: PERIOD,
@@ -231,6 +247,11 @@ describe("text block values against a SQL oracle", () => {
         `"${JUNE_ORDERS.toLocaleString("en-US")}" is typed into the text and equals orders on this page, so it will not follow the data or the filters`,
       ],
     ]);
+  });
+
+  it("HM5054 compares typed numbers only with the values the page prints", async () => {
+    const unshown = await run(project.root, project.project, "unshown");
+    expect(unshown.diagnostics.map((d) => d.code)).toEqual([]);
   });
 
   it("carries style and markdown, and a text block without references reads nothing", () => {

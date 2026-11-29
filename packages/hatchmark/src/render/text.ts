@@ -9,7 +9,7 @@ import {
 } from "../spec/text.js";
 import { metricOf, type RenderContext } from "./chart.js";
 import { formatChange, formatValue } from "./format.js";
-import { textWidth, wrapLines } from "./measure.js";
+import { type TextStyle, textWidth } from "./measure.js";
 import { esc, langAttr } from "./svg.js";
 
 type Inline = (raw: string) => string;
@@ -62,6 +62,40 @@ export function placeholder(raw: string): string {
   return textReferences(raw)[0]?.field === "change_pct" ? "+00.0%" : "$0,000.0";
 }
 
+const IDEOGRAPHIC = /([\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF])/u;
+
+/**
+ * Lines a paragraph takes at width, breaking as .hm-prose does: at spaces, between CJK
+ * characters, and inside a word wider than the line (overflow-wrap: anywhere).
+ */
+export function proseLines(text: string, width: number, style: TextStyle): number {
+  const units = text.split(" ").flatMap((word, w) =>
+    word
+      .split(IDEOGRAPHIC)
+      .filter((part) => part !== "")
+      .map((part, k) => ({ text: part, space: w > 0 && k === 0 })),
+  );
+  let lines = 1;
+  let line = "";
+  for (const unit of units) {
+    const joined = line === "" ? unit.text : `${line}${unit.space ? " " : ""}${unit.text}`;
+    if (textWidth(joined, style) <= width) {
+      line = joined;
+      continue;
+    }
+    if (line !== "") lines += 1;
+    let rest = Array.from(unit.text);
+    while (rest.length > 1 && textWidth(rest.join(""), style) > width) {
+      let fit = 1;
+      while (fit < rest.length && textWidth(rest.slice(0, fit + 1).join(""), style) <= width) fit++;
+      rest = rest.slice(fit);
+      lines += 1;
+    }
+    line = rest.join("");
+  }
+  return lines;
+}
+
 /**
  * The height of a text card whose content box is width pixels wide, from the bundled font metrics:
  * its title, then every paragraph and list item wrapped at the card width or MEASURE, whichever is
@@ -76,8 +110,7 @@ export function textCardHeight(
 ): number {
   const type = TEXT_TYPE[style];
   const measure = Math.min(width, MEASURE * textWidth("0", type));
-  const lines = (text: string, at: number) =>
-    text === "" ? 1 : wrapLines(text, at, type, Number.POSITIVE_INFINITY).lines.length;
+  const lines = (text: string, at: number) => proseLines(text, at, type);
   const plain = (text: string) => proseText(text, placeholder)[0] ?? "";
   const blocks = markdownBlocks(markdown).map((b) =>
     b.kind === "p"

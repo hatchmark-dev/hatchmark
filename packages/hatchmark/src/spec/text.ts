@@ -15,9 +15,32 @@ export interface TextReference {
   field?: string;
 }
 
-/** The {{metric}} and {{metric.field}} references in a text block's markdown, in order. */
+function escaped(text: string, index: number): boolean {
+  let slashes = 0;
+  while (text[index - 1 - slashes] === "\\") slashes += 1;
+  return slashes % 2 === 1;
+}
+
+function linkTargets(markdown: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  for (let i = markdown.indexOf("]("); i >= 0; i = markdown.indexOf("](", i + 1)) {
+    if (escaped(markdown, i)) continue;
+    const end = closing(markdown, i + 1, "()");
+    if (end >= 0) ranges.push([i + 2, end]);
+  }
+  return ranges;
+}
+
+/**
+ * The {{metric}} and {{metric.field}} references in a text block's markdown, in order. Escaped
+ * braces and link targets are text, not references.
+ */
 export function textReferences(markdown: string): TextReference[] {
-  return [...markdown.matchAll(TEXT_REFERENCE)].map((match) => {
+  const targets = linkTargets(markdown);
+  const matches = [...markdown.matchAll(TEXT_REFERENCE)].filter(
+    (m) => !escaped(markdown, m.index) && !targets.some(([s, e]) => m.index >= s && m.index < e),
+  );
+  return matches.map((match) => {
     const parsed = TEXT_REFERENCE_BODY.exec((match[1] ?? "").trim());
     return {
       index: match.index,
@@ -99,7 +122,8 @@ export type InlineToken =
 
 /** A link target a page may follow: http(s), mailto, or a path or fragment on the same site. */
 export function safeHref(url: string): boolean {
-  if (/[\s<>"]/.test(url) || url === "") return false;
+  if (url === "" || /[\s<>"\\]/.test(url)) return false;
+  if ([...url].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) return false;
   if (/^(https?:\/\/|mailto:)/i.test(url)) return true;
   return !/^[^/?#]*:/.test(url) && !url.startsWith("//");
 }
@@ -227,7 +251,9 @@ export const LITERAL_AMOUNT =
   /(?:[$\u20AC\u00A3\u00A5]\s?\d[\d,]*(?:\.\d+)?\s?[KMBT]?|\b\d[\d,]*(?:\.\d+)?\s?(?:%|pp\b))/g;
 
 const PLAIN_NUMBER =
-  /(?<![\w.,\-/:$\u20AC\u00A3\u00A5])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,})\s?([KMB])?(?![\w.,\-/:%]|\s?pp\b)/g;
+  /(?<![\w.,\-/:$\u20AC\u00A3\u00A5])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,})\s?([KMB])?(?![\w,\-/:%]|\.\d|\s?pp\b)/g;
+const MONTH_BEFORE =
+  /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?$/i;
 const SCALE = { K: 1e3, M: 1e6, B: 1e9 } as const;
 
 /**
@@ -240,7 +266,10 @@ export function plainNumbers(text: string): { text: string; value: number; step:
     const digits = (m[1] ?? "").replaceAll(",", "");
     const scale = m[2] === undefined ? 1 : SCALE[m[2] as keyof typeof SCALE];
     const value = Number(digits) * scale;
-    const year = m[2] === undefined && /^\d{4}$/.test(digits) && value >= 1900 && value <= 2100;
+    const year =
+      m[2] === undefined &&
+      /^\d{4}$/.test(digits) &&
+      ((value >= 1900 && value <= 2100) || MONTH_BEFORE.test(text.slice(0, m.index)));
     if (year || !Number.isFinite(value)) return [];
     const decimals = digits.split(".")[1]?.length ?? 0;
     return [{ text: m[0], value, step: 10 ** -decimals * scale }];

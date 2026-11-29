@@ -53,7 +53,8 @@ by category belong in a table block, and HTML would not follow the theme. Anythi
 - **The same numbers as a KPI.** Each reference reads the metric over the page's period, with its
   filters and segments, through the same planner as a `kpi` block, and is formatted with the
   metric's own `format` at the KPI's headline precision. A KPI and a reference to the same metric
-  always print the same text.
+  print the same value. They print the same previous value and change when the KPI uses the page's
+  comparison; a KPI with its own `compare` shows that comparison instead.
 - **The comparison** is the dashboard's `period.compare`. A comparison reference with `compare: none`
   is an error (HM2011), and so is one on a metric with no time column (HM2005).
 - **No value** prints a dash: no data in the period, no previous value, or a previous value of zero

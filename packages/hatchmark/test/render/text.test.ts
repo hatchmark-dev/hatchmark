@@ -41,6 +41,11 @@ describe("text block markdown", () => {
       "vbscript:x",
       "//evil.example",
       'https://x.example/"onmouseover="a',
+      "/\\evil.example",
+      "\\\\evil.example",
+      "java\tscript:alert(1)",
+      "/docs\u0000x",
+      "/docs\u007F",
       "",
     ]) {
       expect(safeHref(href), href).toBe(false);

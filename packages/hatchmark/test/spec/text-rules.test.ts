@@ -4,7 +4,13 @@ import { plainNumbers, sentenceCount, unsupportedMarkdown } from "../../src/spec
 import { applyFix, projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
-const line = (span = 8) => ({ type: "line", metrics: ["revenue"], grain: "month", span });
+const line = (span = 8, height?: string) => ({
+  type: "line",
+  metrics: ["revenue"],
+  grain: "month",
+  span,
+  ...(height === undefined ? {} : { height }),
+});
 const text = (markdown: string, extra: Record<string, unknown> = {}) => ({
   type: "text",
   markdown,
@@ -111,6 +117,22 @@ describe("text block rules", () => {
     expect(check([line(8), text(NOTES)], "HM5051").found).toEqual([]);
   });
 
+  it("HM5051: wraps an unbroken word and CJK prose the way the browser does", () => {
+    const japanese =
+      "海外店舗の売上と注文数が増え、配送にかかる時間は短くなりました。各地域の傾向を比較して、来月の販売計画を見直します。";
+    for (const markdown of ["W".repeat(500), japanese.repeat(8)]) {
+      const found = check([line(8, "compact"), text(markdown, { title: "Notes" })], "HM5051").found;
+      expect(found, markdown.slice(0, 10)).toHaveLength(1);
+    }
+  });
+
+  it("HM2003: escaped braces and link targets are not references", () => {
+    expect(
+      check([text("\\{{missing}} and [Docs](/metrics/{{other}})", { span: 12 })], "HM2003").found,
+    ).toEqual([]);
+    expect(check([text("{{missing}}", { span: 12 })], "HM2003").found).toHaveLength(1);
+  });
+
   it("HM5052: a text block narrower than 4 columns, with a safe fix", () => {
     const { found, source } = check([text(NOTES, { span: 3 })], "HM5052");
     expect(found.map((d) => [d.severity, d.pointer, d.message])).toEqual([
@@ -183,6 +205,10 @@ describe("text helpers", () => {
       ["21,874", 21874, 1],
       ["1.84M", 1840000, 10000],
       ["312", 312, 1],
+    ]);
+    expect(plainNumbers("On April 1, 1800 (archive) and in Sept. 1850 and May 1880.")).toEqual([]);
+    expect(plainNumbers("Revenue is 1350. Orders were 1,200.").map((n) => n.value)).toEqual([
+      1350, 1200,
     ]);
   });
 });

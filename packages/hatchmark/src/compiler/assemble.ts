@@ -9,7 +9,7 @@ import type {
   ResolvedGrain,
 } from "../spec/index.js";
 import type { HeightPreset } from "../spec/layout.js";
-import { plainNumbers, proseText, textMetrics } from "../spec/text.js";
+import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
 import { blockId, grainKey, PIE_DEFAULT_LIMIT, resolveGrain } from "../spec/units.js";
 import {
   type BarData,
@@ -1187,10 +1187,13 @@ class Assembler {
             { metric: b.metric, value: b.previousValue ?? null },
           ]
         : b.type === "text"
-          ? Object.entries(b.values).flatMap(([metric, v]) => [
-              { metric, value: v.value },
-              { metric, value: v.previousValue ?? null },
-            ])
+          ? textReferences(b.markdown).flatMap(({ name, field = "value" }) => {
+              const v = name === undefined ? undefined : b.values[name];
+              if (name === undefined || v === undefined) return [];
+              if (field === "value") return [{ metric: name, value: v.value }];
+              if (field === "previous") return [{ metric: name, value: v.previousValue ?? null }];
+              return [];
+            })
           : [],
     );
     const file = this.project.dashboards.get(this.plan.dashboard);
