@@ -57,7 +57,6 @@ const plans = [
     name: "Open source",
     price: "$0",
     unit: "free forever",
-    summary: "Build on your machine. Host anywhere.",
     features: [
       "Every chart, map and table",
       "Your database or warehouse",
@@ -70,7 +69,6 @@ const plans = [
     name: "Team",
     price: "$1,000",
     unit: "per month",
-    summary: "Your team's pages, hosted. No servers to run.",
     features: TEAM_FEATURES,
     cta: { label: "Talk to us", href: LINKS.contact, primary: true },
   },
@@ -215,7 +213,6 @@ const nav = [
                   <span class="plan-amount">{plan.price}</span>
                   <span class="plan-unit">{plan.unit}</span>
                 </p>
-                <p class="plan-summary">{plan.summary}</p>
               </div>
               <ul class="plan-features">
                 {plan.features.map((feature) => (
@@ -625,8 +622,7 @@ const nav = [
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
-  .plan-unit,
-  .plan-summary {
+  .plan-unit {
     color: var(--color-text-muted);
     font-size: 15px;
     line-height: 22px;
