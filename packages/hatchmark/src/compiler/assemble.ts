@@ -1825,7 +1825,7 @@ class Assembler {
     const colored = block.color === undefined ? undefined : this.scatterColors(points);
     if (block.color !== undefined) {
       const colorsOf = new Map<string, { label: string; colors: Set<string> }>();
-      for (const p of all) {
+      for (const p of points) {
         const id = JSON.stringify(p.key);
         const found = colorsOf.get(id) ?? { label: p.label, colors: new Set<string>() };
         colorsOf.set(id, { ...found, colors: found.colors.add(JSON.stringify(p.color ?? null)) });
@@ -1896,12 +1896,30 @@ class Assembler {
     const own = ranked.length > SCATTER_COLORS ? ranked.slice(0, SCATTER_COLORS - 1) : ranked;
     const rest = ranked.slice(own.length);
     const slots = new Map(own.map((c, i) => [JSON.stringify(c.key), i]));
+    const taken = new Set(
+      own.flatMap((c) => (c.key === null || String(c.key) === "(empty)" ? [] : [String(c.key)])),
+    );
+    const unique = (...candidates: string[]) => {
+      const [first] = candidates;
+      let label = candidates.find((c) => !taken.has(c));
+      for (let n = 2; label === undefined; n++) {
+        if (!taken.has(`${first} #${n}`)) label = `${first} #${n}`;
+      }
+      taken.add(label);
+      return label;
+    };
+    const labels = own.map((c) =>
+      c.key === null
+        ? undefined
+        : String(c.key) === "(empty)"
+          ? unique('"(empty)"')
+          : String(c.key),
+    );
     return {
       colors: [
         ...own.map((c, i) => ({
           key: c.key,
-          label:
-            c.key === null ? "(empty)" : String(c.key) === "(empty)" ? '"(empty)"' : String(c.key),
+          label: labels[i] ?? unique("(empty)"),
           slot: i + 1,
           points: c.points,
         })),
@@ -1909,7 +1927,7 @@ class Assembler {
           ? []
           : [
               {
-                label: `Other (${rest.length} more)`,
+                label: unique(`Other (${rest.length} more)`, `Other (${rest.length} more values)`),
                 slot: 0,
                 points: rest.reduce((n, c) => n + c.points, 0),
               },

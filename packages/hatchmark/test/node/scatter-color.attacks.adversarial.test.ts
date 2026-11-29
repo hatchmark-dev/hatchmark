@@ -215,18 +215,27 @@ describe("scatter colour against SQL", () => {
     expect(blockOf(result.data, "plain_limited").points).toHaveLength(5);
   });
 
-  it("warns about a split category whose other part has no y", async () => {
+  it("warns about split categories from the points drawn, and counts undrawn parts in HM4070", async () => {
     const rows = await grouped("country", "region");
     const parts = new Map<string | null, number>();
-    for (const r of rows) parts.set(k(r.k), (parts.get(k(r.k)) ?? 0) + 1);
+    for (const r of rows.filter((x) => Number(x.orders) > 0)) {
+      parts.set(k(r.k), (parts.get(k(r.k)) ?? 0) + 1);
+    }
     const want = [...parts].filter(([, n]) => n > 1).length;
     const b = blockOf(result.data, "nulls");
     expect(b.points.filter((p) => p.key === "Mexico").length).toBe(1);
     const split = result.diagnostics.find(
       (d) => d.code === "HM4072" && d.pointer === "/blocks/0/color",
     );
-    expect(split?.message).toContain(`${want} categories`);
-    expect(split?.message).toContain("Mexico");
+    expect(want).toBeGreaterThan(0);
+    expect(split?.message).toContain(`draws ${want} ${want === 1 ? "category" : "categories"}`);
+    expect(split?.message).not.toContain("Mexico");
+    const left = result.diagnostics.find(
+      (d) => d.code === "HM4070" && d.message.includes('"nulls"'),
+    );
+    expect(left?.message).toContain(
+      `leaves out ${rows.length - b.points.length} of ${rows.length} points`,
+    );
   });
 
   it("keeps the key consistent with the points in every segment state", async () => {

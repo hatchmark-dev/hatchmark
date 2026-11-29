@@ -48,13 +48,16 @@ color: region
 Each value takes one of the eight series colours, most points first and then by name, and the key
 lists them in that order. With more than eight values the first seven keep their colours and the
 rest share a grey entry labelled "Other (N more)", so no two values ever share a colour. An empty
-value is its own colour, labelled "(empty)"; a value that is itself the text "(empty)" is quoted. The tooltip names the point's value under its category, and the hidden table has
-a column for it.
+value is its own colour, labelled "(empty)"; a value that is itself the text "(empty)" is quoted.
+No two entries of the key show the same label: a real value keeps its text, and when it reads like
+the grey entry, the grey entry becomes "Other (N more values)", then "Other (N more) #2". The
+tooltip names the point's value under its category, and the hidden table has a column for it.
 
 The points are grouped by `by` and `color` together, and each one's metrics come from its own rows.
 `color` should have one value per category, such as a region for a country. When a category has
 rows under several values it becomes one point per value, each with part of its rows, and the build
-warns (HM4072).
+warns (HM4072) when more than one of those points is drawn, after `limit` and the filters. A part
+left out because its x or y has no value is counted by HM4070 instead.
 
 ## What it draws
 
@@ -88,6 +91,6 @@ warns (HM4072).
 | `HM5021` | Warning. `size` repeats the `x` or `y` metric.                                                                | Size by a third metric, or remove `size`.                                  |
 | `HM4070` | Build warning. Some points have no `x` or `y` value (a ratio divided by zero, no rows), so they are left out. | Use metrics defined for every category, or narrow `by`.                    |
 | `HM4071` | Build warning. `size` has negative values; those points are drawn at the smallest size.                       | Size by a metric that is zero or more, and show the signed one on an axis. |
-| `HM4072` | Build warning. A category has rows under more than one `color` value, so it is drawn as several points.       | Colour by a column with one value per category, or fix the data.           |
+| `HM4072` | Build warning. A category is drawn as several points, one per `color` value it has rows under.                | Colour by a column with one value per category, or fix the data.           |
 | `HM5022` | Build warning. More than 500 points and no `limit`: the 500 largest are drawn.                                | Set `limit`, filter the dashboard, or plot a coarser column.               |
 | `HM2024` | Warning. `span` under 3; the chart is drawn 3 columns wide.                                                   | Set `span` to 3 or more.                                                   |

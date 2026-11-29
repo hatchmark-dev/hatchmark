@@ -131,7 +131,7 @@ it("labels a literal Other distinctly from the synthetic Other", async () => {
   expect(synthetic).toBeDefined();
   expect(real?.label).not.toBe(synthetic?.label);
 });
-it("warns when a plotted category's other color has undefined x/y", async () => {
+it("warns only about categories drawn as more than one point", async () => {
   const out = await build("full");
   const full = find(out, "full");
   expect(full.points.filter((p) => p.key === "A").map((p) => [p.color, p.x, p.y])).toEqual([
@@ -139,5 +139,5 @@ it("warns when a plotted category's other color has undefined x/y", async () => 
   ]);
   expect(
     out.diagnostics.find((d) => d.code === "HM4072" && d.pointer === "/blocks/0/color")?.message,
-  ).toContain("2 categories");
+  ).toContain('draws 1 category of "k" as several points, one per value of "c", such as B');
 });
