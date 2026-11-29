@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import type { Browser, Page, Request, Response } from "playwright";
+import { PERIOD_START } from "./dataset.ts";
 import { type LoadSample, sampleLoad } from "./machine.ts";
 import type { Oracle } from "./oracle.ts";
 import { type Expectation, installProbe, type ProbeInput, type ProbeResult } from "./probe.ts";
@@ -265,7 +266,17 @@ export function probeInput(target: Target, oracle: Oracle): ProbeInput {
       },
     },
   });
-  return { visuals: target.visuals, load: expect(oracle.all), filtered: expect(oracle.emea) };
+  const year = Number(PERIOD_START.slice(0, 4));
+  const month = Number(PERIOD_START.slice(5, 7)) - 1;
+  const monthStarts = Array.from({ length: 12 }, (_, m) => Date.UTC(year, month + m, 1));
+  if (target.expectations)
+    return { visuals: target.visuals, monthStarts, ...target.expectations(oracle) };
+  return {
+    visuals: target.visuals,
+    monthStarts,
+    load: expect(oracle.all),
+    filtered: expect(oracle.emea),
+  };
 }
 
 export interface MeasureOptions {
@@ -289,7 +300,7 @@ export async function measureOnce(
   const { profile } = options;
   const loadBefore = sampleLoad();
   const context = await browser.newContext({
-    viewport: profile.viewport,
+    viewport: { ...profile.viewport, height: target.viewportHeight ?? profile.viewport.height },
     deviceScaleFactor: profile.deviceScaleFactor,
     isMobile: profile.isMobile,
     hasTouch: profile.hasTouch,

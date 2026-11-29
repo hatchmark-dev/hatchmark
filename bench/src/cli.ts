@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { DEFAULT_ROWS, writeOrders } from "./dataset.ts";
+import { computeHeavyOracle } from "./heavy.ts";
 import { defaultThreshold, host, sampleLoad, waitForLowLoad } from "./machine.ts";
 import { measureOnce, type RunResult } from "./measure.ts";
 import { computeOracle } from "./oracle.ts";
@@ -11,14 +12,23 @@ import { PROFILES } from "./profiles.ts";
 import { type BuildSample, type Conditions, type Results, renderReport } from "./report.ts";
 import { collectRuns, mismatch } from "./runs.ts";
 import type { BenchContext, Dataset, Target } from "./target.ts";
-import { evidence } from "./targets/evidence.ts";
-import { hatchmark } from "./targets/hatchmark.ts";
-import { metabase } from "./targets/metabase.ts";
-import { superset } from "./targets/superset.ts";
+import { evidence, evidenceHeavy } from "./targets/evidence.ts";
+import { hatchmark, hatchmarkHeavy } from "./targets/hatchmark.ts";
+import { metabase, metabaseHeavy } from "./targets/metabase.ts";
+import { superset, supersetHeavy } from "./targets/superset.ts";
 import { run, sha256File } from "./util.ts";
 import { checkArtifact, saveArtifact } from "./verify.ts";
 
-const TARGETS: Record<string, Target> = { hatchmark, evidence, metabase, superset };
+const TARGETS: Record<string, Target> = {
+  hatchmark,
+  evidence,
+  metabase,
+  superset,
+  "hatchmark-heavy": hatchmarkHeavy,
+  "evidence-heavy": evidenceHeavy,
+  "metabase-heavy": metabaseHeavy,
+  "superset-heavy": supersetHeavy,
+};
 const USAGE = `Usage: node bench/src/cli.ts <command> [targets...] [options]
 
 Commands:
@@ -203,7 +213,10 @@ if (command === "dataset") {
   const profile =
     PROFILES[values.profile ?? "phone"] ?? fail(`unknown profile "${values.profile}"`);
   const wanted = Number(values.runs ?? 7);
-  const oracle = await computeOracle(dataFile);
+  const oracle = {
+    ...(await computeOracle(dataFile)),
+    ...(targets.some((t) => t.expectations) ? { heavy: await computeHeavyOracle(dataFile) } : {}),
+  };
   const results = loadResults(conditionsFor(data));
   const browser = await chromium.launch({ args: ["--disable-extensions"] });
   const measureConditions = {

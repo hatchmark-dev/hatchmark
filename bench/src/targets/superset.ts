@@ -11,7 +11,9 @@ import {
   startPostgres,
   verifyPostgres,
 } from "../docker.ts";
-import { KPI_SQL, PERIOD } from "../sql.ts";
+import { HEAVY, HEAVY_VIEWPORT_HEIGHT, type Metric } from "../heavy.ts";
+import type { Visual } from "../probe.ts";
+import { KPI_SQL, METRIC_SQL, PERIOD } from "../sql.ts";
 import type { BenchContext, Target } from "../target.ts";
 import { run, waitUntil } from "../util.ts";
 import { hashTree } from "../verify.ts";
@@ -126,7 +128,6 @@ async function provision(): Promise<State> {
   const dashboard = await client.json<{ id: number }>("/api/v1/dashboard/", {
     body: { dashboard_title: "Global sales", published: true },
   });
-  const base = { datasource: `${dataset.id}__table`, time_range: "No filter", adhoc_filters: [] };
   const paid = [{ expressionType: "SQL", sqlExpression: "status = 'paid'", clause: "WHERE" }];
   const charts = [
     {
@@ -211,6 +212,37 @@ async function provision(): Promise<State> {
       },
     },
   ];
+  const ids = await createCharts(client, dataset.id, dashboard.id, charts);
+  await layOut(
+    client,
+    dashboard.id,
+    "Global sales",
+    charts,
+    ids,
+    [[0, 1, 2, 3], [4, 5], [6]],
+    dataset.id,
+  );
+  return {
+    dashboardId: dashboard.id,
+    chartData: await captureChartData(dashboard.id, charts.length),
+  };
+}
+
+interface ChartSpec {
+  name: string;
+  viz: string;
+  width: number;
+  height: number;
+  params: Record<string, unknown>;
+}
+
+async function createCharts(
+  client: Client,
+  datasetId: number,
+  dashboardId: number,
+  charts: ChartSpec[],
+): Promise<number[]> {
+  const base = { datasource: `${datasetId}__table`, time_range: "No filter", adhoc_filters: [] };
   const ids: number[] = [];
   for (const chart of charts) {
     const params = { ...base, viz_type: chart.viz, ...chart.params };
@@ -218,15 +250,26 @@ async function provision(): Promise<State> {
       body: {
         slice_name: chart.name,
         viz_type: chart.viz,
-        datasource_id: dataset.id,
+        datasource_id: datasetId,
         datasource_type: "table",
         params: JSON.stringify(params),
-        dashboards: [dashboard.id],
+        dashboards: [dashboardId],
       },
     });
     ids.push(created.id);
   }
-  const rows = [[0, 1, 2, 3], [4, 5], [6]];
+  return ids;
+}
+
+async function layOut(
+  client: Client,
+  dashboardId: number,
+  title: string,
+  charts: ChartSpec[],
+  ids: number[],
+  rows: number[][],
+  datasetId: number,
+) {
   const position: Record<string, unknown> = {
     DASHBOARD_VERSION_KEY: "v2",
     ROOT_ID: { type: "ROOT", id: "ROOT_ID", children: ["GRID_ID"] },
@@ -236,7 +279,7 @@ async function provision(): Promise<State> {
       children: rows.map((_, i) => `ROW-${i}`),
       parents: ["ROOT_ID"],
     },
-    HEADER_ID: { id: "HEADER_ID", type: "HEADER", meta: { text: "Global sales" } },
+    HEADER_ID: { id: "HEADER_ID", type: "HEADER", meta: { text: title } },
   };
   rows.forEach((members, r) => {
     position[`ROW-${r}`] = {
@@ -269,7 +312,7 @@ async function provision(): Promise<State> {
         name: "Region",
         filterType: "filter_select",
         type: "NATIVE_FILTER",
-        targets: [{ datasetId: dataset.id, column: { name: "region" } }],
+        targets: [{ datasetId, column: { name: "region" } }],
         controlValues: {
           enableEmptyFilter: false,
           defaultToFirstItem: false,
@@ -293,21 +336,21 @@ async function provision(): Promise<State> {
     label_colors: {},
     timed_refresh_immune_slices: [],
   };
-  await client.request(`/api/v1/dashboard/${dashboard.id}`, {
+  await client.request(`/api/v1/dashboard/${dashboardId}`, {
     method: "PUT",
     body: { position_json: JSON.stringify(position), json_metadata: JSON.stringify(metadata) },
   });
-  return {
-    dashboardId: dashboard.id,
-    chartData: await captureChartData(dashboard.id, charts.length),
-  };
 }
 
-async function captureChartData(dashboardId: number, count: number): Promise<string[]> {
+async function captureChartData(
+  dashboardId: number,
+  count: number,
+  height = 2400,
+): Promise<string[]> {
   const session = await new Client().loginBrowser();
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 2400 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height } });
     await context.addCookies([{ name: "session", value: session, url: BASE }]);
     const page = await context.newPage();
     const bodies: string[] = [];
@@ -360,6 +403,7 @@ export const superset: Target = {
     run("docker", [
       "build",
       "--quiet",
+      "--provenance=false",
       "--tag",
       SUPERSET_IMAGE,
       join(ctx.root, "bench/docker/superset"),
@@ -446,5 +490,188 @@ export const superset: Target = {
   },
   async teardown() {
     removeServer(CONTAINER);
+  },
+};
+
+const heavyStatePath = (ctx: BenchContext) => join(ctx.work, "superset-heavy.json");
+const FORMAT: Record<Metric, string> = {
+  revenue: "$,.3s",
+  orders: ",d",
+  placed_orders: ",d",
+  refunded_orders: ",d",
+  customers: ",d",
+  aov: "$,.2f",
+  refund_rate: ".1%",
+};
+
+function heavyChart(visual: (typeof HEAVY)[number]): ChartSpec {
+  switch (visual.kind) {
+    case "number":
+      return {
+        name: visual.title,
+        viz: "big_number_total",
+        width: 2,
+        height: 25,
+        params: {
+          metric: metric(visual.title, METRIC_SQL[visual.metric]),
+          y_axis_format: FORMAT[visual.metric],
+        },
+      };
+    case "line":
+    case "area":
+      return {
+        name: visual.title,
+        viz: visual.kind === "line" ? "echarts_timeseries_line" : "echarts_area",
+        width: 6,
+        height: 50,
+        params: {
+          x_axis: "ordered_at",
+          time_grain_sqla: "P1M",
+          metrics: [metric(visual.title, METRIC_SQL[visual.metric])],
+          groupby: [visual.split],
+          row_limit: 10000,
+          y_axis_format: FORMAT[visual.metric],
+          ...(visual.kind === "area" ? { stack: "Stack" } : {}),
+        },
+      };
+    case "bars":
+      return {
+        name: visual.title,
+        viz: "echarts_timeseries_bar",
+        width: 4,
+        height: 50,
+        params: {
+          x_axis: visual.by,
+          metrics: [metric(visual.title, METRIC_SQL[visual.metric])],
+          groupby: [],
+          orientation: "horizontal",
+          x_axis_sort: visual.title,
+          x_axis_sort_asc: false,
+          row_limit: visual.limit ?? 1000,
+          y_axis_format: FORMAT[visual.metric],
+        },
+      };
+    case "table":
+      return {
+        name: visual.title,
+        viz: "table",
+        width: 6,
+        height: 60,
+        params: {
+          query_mode: "aggregate",
+          groupby: [visual.by],
+          metrics: visual.columns.map((c) => metric(c, METRIC_SQL[c])),
+          timeseries_limit_metric: metric("revenue", METRIC_SQL.revenue),
+          order_desc: true,
+          row_limit: visual.limit,
+          server_pagination: false,
+        },
+      };
+  }
+}
+
+async function provisionHeavy(): Promise<State> {
+  const client = new Client();
+  await client.loginApi();
+  const { result } = await client.json<{ result: { id: number; table_name: string }[] }>(
+    `/api/v1/dataset/?q=${encodeURIComponent("(filters:!((col:table_name,opr:eq,value:orders_period)))")}`,
+  );
+  const dataset = result[0];
+  if (!dataset) throw new Error("superset has no orders_period dataset; run setup superset first");
+  const dashboard = await client.json<{ id: number }>("/api/v1/dashboard/", {
+    body: { dashboard_title: "Global sales, detailed", published: true },
+  });
+  const charts = HEAVY.map(heavyChart);
+  const ids = await createCharts(client, dataset.id, dashboard.id, charts);
+  const rows: number[][] = [];
+  const widths = charts.map((c) => c.width);
+  let row: number[] = [];
+  let used = 0;
+  widths.forEach((width, i) => {
+    if (used + width > 12) {
+      rows.push(row);
+      row = [];
+      used = 0;
+    }
+    row.push(i);
+    used += width;
+  });
+  rows.push(row);
+  await layOut(client, dashboard.id, "Global sales, detailed", charts, ids, rows, dataset.id);
+  return {
+    dashboardId: dashboard.id,
+    chartData: await captureChartData(dashboard.id, charts.length, HEAVY_VIEWPORT_HEIGHT),
+  };
+}
+
+const heavyVisuals = (): Visual[] => {
+  let kpi = 0;
+  let chart = 0;
+  let table = 0;
+  return HEAVY.map((visual): Visual => {
+    if (visual.kind === "number")
+      return { name: visual.name, kind: "number", selector: ".header-line", index: kpi++ };
+    if (visual.kind === "table")
+      return {
+        name: visual.name,
+        kind: "table",
+        selector: ".dashboard-component-chart-holder tbody",
+        index: table++,
+        rows: "tr",
+      };
+    return {
+      name: visual.name,
+      kind: visual.kind === "bars" ? "bars" : "line",
+      canvas: true,
+      area: visual.kind === "area",
+      legendHeight: 40,
+      selector: CHART,
+      index: chart++,
+    };
+  });
+};
+
+export const supersetHeavy: Target = {
+  ...superset,
+  name: "superset-heavy",
+  visuals: heavyVisuals(),
+  viewportHeight: HEAVY_VIEWPORT_HEIGHT,
+  expectations(oracle) {
+    if (!oracle.heavy) throw new Error("the heavy page needs the heavy oracle");
+    return { load: oracle.heavy.all, filtered: oracle.heavy.emea };
+  },
+  async setup(ctx) {
+    const fresh = !containerRunning(CONTAINER);
+    await superset.setup(ctx);
+    if (fresh || !existsSync(heavyStatePath(ctx)))
+      writeFileSync(heavyStatePath(ctx), JSON.stringify(await provisionHeavy(), null, 2));
+  },
+  async artifact(ctx) {
+    return {
+      ...(await superset.artifact(ctx)),
+      spec: await hashTree([
+        fileURLToPath(import.meta.url),
+        join(ctx.root, "bench/src/sql.ts"),
+        join(ctx.root, "bench/src/heavy.ts"),
+        heavyStatePath(ctx),
+      ]),
+    };
+  },
+  async start(ctx) {
+    const session = await superset.start(ctx);
+    const state: State = JSON.parse(readFileSync(heavyStatePath(ctx), "utf8"));
+    return {
+      ...session,
+      url: `${BASE}/superset/dashboard/${state.dashboardId}/`,
+      async serverQueries() {
+        const client = new Client();
+        await client.loginApi();
+        const started = performance.now();
+        await Promise.all(
+          state.chartData.map((body) => client.request("/api/v1/chart/data", { body })),
+        );
+        return performance.now() - started;
+      },
+    };
   },
 };

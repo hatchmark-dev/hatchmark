@@ -54,7 +54,12 @@ const input = (
   visuals: Visual[],
   load: Record<string, Expectation> = {},
   filtered: Record<string, Expectation> = {},
-): ProbeInput => ({ visuals, load, filtered });
+): ProbeInput => ({
+  visuals,
+  load,
+  filtered,
+  monthStarts: Array.from({ length: 12 }, (_, m) => Date.UTC(2025, 10 + m, 1)),
+});
 
 describe("probe readiness", () => {
   it("counts a chart as ready only when its data marks match the oracle, and as visible only in the viewport", async () => {

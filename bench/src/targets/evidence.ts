@@ -1,6 +1,8 @@
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pauseOthers } from "../docker.ts";
+import { HEAVY, HEAVY_VIEWPORT_HEIGHT } from "../heavy.ts";
+import type { Visual } from "../probe.ts";
 import { serveStaticProcess } from "../static-server.ts";
 import type { BenchContext, Target } from "../target.ts";
 import { run, sha256File, timed } from "../util.ts";
@@ -97,5 +99,45 @@ export const evidence: Target = {
   },
   async commitInteraction(page) {
     await page.getByRole("option", { name: "EMEA", exact: true }).click();
+  },
+};
+
+const heavyVisuals = (): Visual[] => {
+  let kpi = 0;
+  let chart = 0;
+  return HEAVY.map((visual): Visual => {
+    if (visual.kind === "number")
+      return { name: visual.name, kind: "number", selector: KPI, index: kpi++ };
+    if (visual.kind === "table")
+      return {
+        name: visual.name,
+        kind: "table",
+        selector: `[data-testid="DataTable-${visual.name}"] table`,
+        rows: "tr:has(td)",
+      };
+    return {
+      name: visual.name,
+      kind: visual.kind === "bars" ? "bars" : "line",
+      canvas: true,
+      area: visual.kind === "area",
+      ...(visual.kind === "bars" ? {} : { legendHeight: 40 }),
+      selector: CHART,
+      index: chart++,
+    };
+  });
+};
+
+export const evidenceHeavy: Target = {
+  ...evidence,
+  name: "evidence-heavy",
+  visuals: heavyVisuals(),
+  viewportHeight: HEAVY_VIEWPORT_HEIGHT,
+  expectations(oracle) {
+    if (!oracle.heavy) throw new Error("the heavy page needs the heavy oracle");
+    return { load: oracle.heavy.all, filtered: oracle.heavy.emea };
+  },
+  async start(ctx) {
+    const session = await evidence.start(ctx);
+    return { ...session, url: `${session.url}heavy` };
   },
 };

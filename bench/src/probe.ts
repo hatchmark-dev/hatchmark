@@ -6,6 +6,7 @@ export interface Visual {
   selector: string;
   index?: number;
   canvas?: boolean;
+  area?: boolean;
   legendHeight?: number;
   rows?: string;
 }
@@ -15,6 +16,7 @@ export interface Expectation {
   firstRow?: { label: string; numbers: number[] };
   bars?: number[];
   series?: number[][];
+  stacked?: number[][];
 }
 
 export interface VisualTiming {
@@ -42,6 +44,7 @@ export interface ProbeInput {
   visuals: Visual[];
   load: Record<string, Expectation>;
   filtered: Record<string, Expectation>;
+  monthStarts: number[];
 }
 
 declare global {
@@ -61,6 +64,7 @@ export function installProbe(input: ProbeInput): void {
   const TABLE_ROWS = 5;
   const BAR_TOLERANCE = 0.04;
   const LINE_TOLERANCE = 0.06;
+  const X_UNCERTAINTY = 1.5;
   const DATA_CHROMA = 40;
   type Point = [number, number];
   type Rect = { left: number; top: number; right: number; bottom: number };
@@ -200,20 +204,33 @@ export function installProbe(input: ProbeInput): void {
       rect.top < box.bottom;
     return inside ? rect : null;
   };
-  const resample = (points: Point[]): number[] => {
+  const SAMPLES = 23;
+  const origin = input.monthStarts[0] ?? 0;
+  const span = (input.monthStarts.at(-1) ?? origin) - origin;
+  const spacings = [
+    Array.from({ length: SAMPLES }, (_, k) => k / (SAMPLES - 1)),
+    input.monthStarts.flatMap((start, m) => {
+      const next = input.monthStarts[m + 1];
+      const at = (start - origin) / span;
+      return next === undefined ? [at] : [at, ((start + next) / 2 - origin) / span];
+    }),
+  ];
+  const resample = (points: Point[], extent?: [number, number]): number[] => {
     const sorted = [...points].sort((a, b) => a[0] - b[0]);
-    const first = sorted[0];
-    const last = sorted[sorted.length - 1];
-    if (!first || !last || last[0] - first[0] < 1) return [];
+    const [left, right] = extent ?? [sorted[0]?.[0] ?? 0, sorted.at(-1)?.[0] ?? 0];
+    if (sorted.length < 2 || right - left < 1) return [];
     const out: number[] = [];
-    let j = 0;
-    for (let k = 0; k < 12; k++) {
-      const x = first[0] + ((last[0] - first[0]) * k) / 11;
-      while (j < sorted.length - 2 && (sorted[j + 1] as Point)[0] < x) j++;
-      const [x0, y0] = sorted[j] as Point;
-      const [x1, y1] = sorted[j + 1] ?? (sorted[j] as Point);
-      out.push(x1 === x0 ? y0 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
+    for (const fractions of spacings) {
+      let j = 0;
+      for (const fraction of fractions) {
+        const x = left + (right - left) * fraction;
+        while (j < sorted.length - 2 && (sorted[j + 1] as Point)[0] < x) j++;
+        const [x0, y0] = sorted[j] as Point;
+        const [x1, y1] = sorted[j + 1] ?? (sorted[j] as Point);
+        out.push(x1 === x0 ? y0 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0));
+      }
     }
+    out.push(right - left);
     return out;
   };
   const permutations = (n: number): number[][] =>
@@ -222,25 +239,69 @@ export function installProbe(input: ProbeInput): void {
       : permutations(n - 1).flatMap((p) =>
           Array.from({ length: n }, (_, i) => [...p.slice(0, i), n - 1, ...p.slice(i)]),
         );
-  const seriesMatch = (shown: number[][], expected: number[][]) => {
-    if (shown.length !== expected.length || shown.some((s) => s.length !== 12)) return false;
-    const ys = shown.flat();
+  const seriesMatch = (sampled: number[][], vertices: number[][]) => {
+    if (
+      sampled.length !== vertices.length ||
+      sampled.some((s) => s.length !== SAMPLES * spacings.length + 1)
+    )
+      return false;
+    const expected = vertices.map((s) => s.slice(1).map((v, m) => ((s[m] as number) + v) / 2));
+    return spacings.some((fractions, i) => {
+      const midpoints = sampled.map((s) => {
+        const width = s.at(-1) as number;
+        const ys = s.slice(i * SAMPLES, (i + 1) * SAMPLES);
+        return Array.from({ length: (SAMPLES - 1) / 2 }, (_, m) => {
+          const rise = Math.abs((ys[2 * m + 2] as number) - (ys[2 * m] as number));
+          const run = width * ((fractions[2 * m + 2] as number) - (fractions[2 * m] as number));
+          return { y: ys[2 * m + 1] as number, slack: (rise / run) * X_UNCERTAINTY };
+        });
+      });
+      return fits(midpoints, expected);
+    });
+  };
+  const fits = (shown: { y: number; slack: number }[][], expected: number[][]) => {
+    const ys = shown.flat().map(({ y }) => y);
     const range = Math.max(...ys) - Math.min(...ys);
     if (range < 4) return false;
     return permutations(expected.length).some((order) => {
       const pairs = shown.flatMap((series, i) =>
-        series.map((y, m) => [(expected[order[i] as number] as number[])[m] as number, y] as Point),
+        series.map(({ y, slack }, m) => [
+          (expected[order[i] as number] as number[])[m] as number,
+          y,
+          slack,
+        ]),
       );
       const n = pairs.length;
-      const mx = pairs.reduce((t, [v]) => t + v, 0) / n;
-      const my = pairs.reduce((t, [, y]) => t + y, 0) / n;
-      const sxx = pairs.reduce((t, [v]) => t + (v - mx) ** 2, 0);
+      const mx = pairs.reduce((t, [v]) => t + (v as number), 0) / n;
+      const my = pairs.reduce((t, [, y]) => t + (y as number), 0) / n;
+      const sxx = pairs.reduce((t, [v]) => t + ((v as number) - mx) ** 2, 0);
       if (sxx === 0) return false;
-      const a = pairs.reduce((t, [v, y]) => t + (v - mx) * (y - my), 0) / sxx;
+      const a =
+        pairs.reduce((t, [v, y]) => t + ((v as number) - mx) * ((y as number) - my), 0) / sxx;
       const b = my - a * mx;
-      return a < 0 && pairs.every(([v, y]) => Math.abs(a * v + b - y) <= LINE_TOLERANCE * range);
+      return (
+        a < 0 &&
+        pairs.every(
+          ([v, y, slack]) =>
+            Math.abs(a * (v as number) + b - (y as number)) <=
+            LINE_TOLERANCE * range + (slack as number),
+        )
+      );
     });
   };
+  const stackedMatch = (shown: number[][], expected: number[][]) =>
+    permutations(expected.length).some((order) => {
+      const running = new Array<number>(12).fill(0);
+      return seriesMatch(
+        shown,
+        order.map((i) => {
+          (expected[i] as number[]).forEach((v, m) => {
+            running[m] = (running[m] as number) + v;
+          });
+          return [...running];
+        }),
+      );
+    });
   const barsMatch = (lengths: number[], expected: number[]) => {
     if (lengths.length < expected.length || expected.length === 0) return false;
     const top = [...lengths].sort((a, b) => b - a).slice(0, expected.length);
@@ -313,7 +374,12 @@ export function installProbe(input: ProbeInput): void {
     for (let i = 0; i < pixels.length; i++) hash = (Math.imul(hash, 31) + (pixels[i] ?? 0)) | 0;
     return `${canvas.width}x${canvas.height}:${hash}`;
   };
-  const canvasChart = (canvas: HTMLCanvasElement, kind: "line" | "bars", legendHeight: number) => {
+  const canvasChart = (
+    canvas: HTMLCanvasElement,
+    kind: "line" | "bars",
+    legendHeight: number,
+    area: boolean,
+  ) => {
     const hash = canvasHash(canvas);
     if (hash === "") return null;
     const cached = canvasCache.get(canvas);
@@ -441,12 +507,25 @@ export function installProbe(input: ProbeInput): void {
             }
             return best.length < 2
               ? []
-              : [[x, ((best[0] as number) + (best[best.length - 1] as number)) / 2]];
+              : [
+                  [
+                    x,
+                    area
+                      ? (best[0] as number)
+                      : ((best[0] as number) + (best[best.length - 1] as number)) / 2,
+                  ],
+                ];
           });
           const xs = points.map(([x]) => x);
-          if (xs.length === 0 || Math.max(...xs) - Math.min(...xs) < (plot.right - plot.left) * 0.5)
-            return [];
-          return [resample(points)];
+          const left = Math.min(...xs);
+          const right = Math.max(...xs);
+          if (xs.length === 0 || right - left < (plot.right - plot.left) * 0.5) return [];
+          return [
+            resample(
+              points.filter(([x]) => x >= left + 2 && x <= right - 2),
+              [left, right],
+            ),
+          ];
         });
         values = values.filter(
           (series, i) =>
@@ -540,7 +619,7 @@ export function installProbe(input: ProbeInput): void {
       const canvas =
         element instanceof HTMLCanvasElement ? element : element.querySelector("canvas");
       if (!(canvas instanceof HTMLCanvasElement) || !laidOut(canvas)) return null;
-      const result = canvasChart(canvas, kind, visual.legendHeight ?? 0);
+      const result = canvasChart(canvas, kind, visual.legendHeight ?? 0, visual.area === true);
       if (!result) return null;
       if (result.values === null) return { signature: result.hash, matches: false, visible: false };
       chart = { values: result.values, visible: result.visible, since: result.since };
@@ -553,8 +632,10 @@ export function installProbe(input: ProbeInput): void {
     const matches =
       kind === "bars"
         ? expectation.bars === undefined || barsMatch(chart.values as number[], expectation.bars)
-        : expectation.series === undefined ||
-          seriesMatch(chart.values as number[][], expectation.series);
+        : expectation.stacked !== undefined
+          ? stackedMatch(chart.values as number[][], expectation.stacked)
+          : expectation.series === undefined ||
+            seriesMatch(chart.values as number[][], expectation.series);
     return { signature, matches, visible: chart.visible, since: chart.since };
   };
 
