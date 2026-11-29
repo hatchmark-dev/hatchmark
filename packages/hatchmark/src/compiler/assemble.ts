@@ -1653,22 +1653,54 @@ class Assembler {
   }
 
   map(block: Block & { type: "map" }, plan: BlockPlan, common: Common): MapData {
-    const names = mapValues(block);
-    const shown = names[0] as string;
-    const expression = plan.measures[shown];
-    const emptyWindow = this.empty(expression);
-    const values = names.map((name) =>
-      this.mapValue(block, name, plan.measures[name], emptyWindow),
-    );
+    const values = mapValues(block).map((name) => {
+      const value = this.mapValue(block, name, plan.measures[name]);
+      return { ...value, match: this.mapMatch(plan, name, value) };
+    });
     const first = values[0] as MapValue;
-    const report = plan.report?.measures[shown];
-    const rowRefs: MeasureExpression[] = (plan.report?.rows ?? []).map((queryId) => ({
-      op: "ref",
-      queryId,
-      metric: "__rows",
-    }));
-    const drawn = new Set(first.regions.map((r) => r.id));
-    const match: MapMatch[] = (emptyWindow ? [] : this.keys(rowRefs, 0)).flatMap((keys) => {
+    const merged = new Map<string, MapMatch>();
+    for (const v of values) {
+      for (const m of v.match) {
+        const id = JSON.stringify(m.key);
+        const seen = merged.get(id);
+        merged.set(
+          id,
+          seen === undefined
+            ? { ...m, value: v === first ? m.value : null }
+            : { ...seen, region: seen.region ?? m.region, rows: Math.max(seen.rows, m.rows) },
+        );
+      }
+    }
+    const match = [...merged.values()].sort((a, b) => compareKey(a.key, b.key, this.compareText));
+    return {
+      ...common,
+      type: "map",
+      geo: block.geo,
+      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
+      metric: first.metric,
+      column: block.region,
+      pair: block.pair ?? "bars",
+      regions: first.regions,
+      total: first.total,
+      additive: first.additive,
+      scale: first.scale,
+      match: block.values === undefined ? first.match : match,
+      ...(block.values === undefined ? {} : { values }),
+      ...(first.window === undefined ? {} : { window: first.window }),
+      ...(first.empty === undefined ? {} : { empty: first.empty }),
+    };
+  }
+
+  private mapMatch(plan: BlockPlan, metric: string, value: Omit<MapValue, "match">): MapMatch[] {
+    if (value.empty !== undefined) return [];
+    const report = plan.report?.measures[metric];
+    const rowRefs: MeasureExpression[] = (
+      plan.report?.rowsOf?.[metric] ??
+      plan.report?.rows ??
+      []
+    ).map((queryId) => ({ op: "ref", queryId, metric: "__rows" }));
+    const drawn = new Set(value.regions.map((r) => r.id));
+    return this.keys(rowRefs, 0).flatMap((keys) => {
       const key = keys[0] ?? null;
       const region = keys[1] ?? null;
       const rows = rowRefs.reduce((sum, ref) => sum + (this.evaluate(ref, 0, keys) ?? 0), 0);
@@ -1682,28 +1714,15 @@ class Assembler {
         },
       ];
     });
-    const window = span(this.bounds(expression), this.context.timezone);
-    return {
-      ...common,
-      type: "map",
-      geo: block.geo,
-      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
-      ...first,
-      column: block.region,
-      pair: block.pair ?? "bars",
-      match,
-      ...(block.values === undefined ? {} : { values }),
-      ...(window && !emptyWindow ? { window } : {}),
-      ...(emptyWindow ? { empty: emptyWindow } : {}),
-    };
   }
 
   private mapValue(
     block: Block & { type: "map" },
     metric: string,
     expression: MeasureExpression | undefined,
-    emptyWindow: EmptyWindow | undefined,
-  ): MapValue {
+  ): Omit<MapValue, "match"> {
+    const emptyWindow = this.empty(expression);
+    const window = span(this.bounds(expression), this.context.timezone);
     const additive = this.additive(expression);
     const total = emptyWindow ? null : this.evaluate(expression, 1, [null]);
     const found = (emptyWindow ? [] : this.keys([expression], 0)).flatMap((keys) => {
@@ -1732,7 +1751,15 @@ class Assembler {
         class: classOf(r.value, scale.breaks),
       };
     });
-    return { metric, regions, total, additive, scale };
+    return {
+      metric,
+      regions,
+      total,
+      additive,
+      scale,
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
   }
 
   table(block: Block & { type: "table" }, plan: BlockPlan, common: Common): TableData {

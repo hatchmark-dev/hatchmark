@@ -94,6 +94,15 @@ interface Reading {
   rows?: string[];
 }
 
+function mergeReadings(readings: Reading[]): Reading {
+  const rows = readings.flatMap((r) => r.rows ?? []);
+  return {
+    queries: [...new Map(readings.flatMap((r) => r.queries).map((q) => [q.id, q])).values()],
+    measures: Object.assign({}, ...readings.map((r) => r.measures)),
+    ...(readings.some((r) => r.rows !== undefined) ? { rows: [...new Set(rows)] } : {}),
+  };
+}
+
 function component(
   id: string,
   aggregate: MeasureComponent["aggregate"],
@@ -571,6 +580,7 @@ function planBlockAt(
     sparkline?: Reading;
     domain?: Reading;
     report?: Reading;
+    rowsOf?: Record<string, string[]>;
     grain?: ResolvedGrain;
     grains?: { grain: ResolvedGrain; reading: Reading }[];
   } = (() => {
@@ -662,11 +672,11 @@ function planBlockAt(
       }
       case "map": {
         const region = { kind: "region", column: block.region, geo: block.geo } as const;
-        return {
-          measures: planReading(ctx, mapValues(block), [region], [[0], []], "none"),
-          report: planReading(
+        const names = mapValues(block);
+        const reports = names.map((name) =>
+          planReading(
             ctx,
-            mapValues(block),
+            [name],
             [
               { kind: "column", column: block.region },
               { ...region, unmatched: "keep" },
@@ -678,6 +688,17 @@ function planBlockAt(
             false,
             true,
           ),
+        );
+        return {
+          measures: mergeReadings(
+            names.map((name) => planReading(ctx, [name], [region], [[0], []], "none")),
+          ),
+          report: mergeReadings(reports),
+          ...(block.values === undefined
+            ? {}
+            : {
+                rowsOf: Object.fromEntries(names.map((name, i) => [name, reports[i]?.rows ?? []])),
+              }),
         };
       }
       case "text": {
@@ -745,6 +766,7 @@ function planBlockAt(
               queryIds: readings.report.queries.map((q) => q.id),
               measures: readings.report.measures,
               rows: readings.report.rows ?? [],
+              ...(readings.rowsOf ? { rowsOf: readings.rowsOf } : {}),
             },
           }
         : {}),

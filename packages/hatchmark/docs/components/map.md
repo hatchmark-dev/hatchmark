@@ -45,8 +45,11 @@ region: issuer_country
 values: [payment_volume, auth_rate, chargeback_rate]
 ```
 
-Each metric is drawn as if it had its own map: its own colour classes, legend, ranked bar list,
-tooltip and screen-reader table, all computed at build time, so switching needs no query. A volume
+Each metric is drawn exactly as its own one-metric map would be: its own window (each ends at its
+own sources' latest data), colour classes, legend labels, ranked bar list, note on rows that are
+not on the map, tooltip and screen-reader table, all computed at build time, so switching needs no
+query. The legend keeps one position and width across the metrics, so switching changes only its
+colours and labels. A volume
 in dollars and a rate in percent never share a scale. `scale.type` and `scale.classes` apply to
 every metric; `breaks` and `midpoint` are in one metric's unit, so with `values` they are an error
 (HM3007). Map a metric on its own with `value` when it needs them.
@@ -54,8 +57,9 @@ every metric; `breaks` and `midpoint` are in one metric's unit, so with `values`
 The heading follows the chosen metric: without a `title` it reads "Payment volume by country",
 "Authorization rate by country" and so on, and with one the subtitle names the metric. The switch
 is local to the card, like a card's own `grains`, and keeps its choice when the period or a filter
-changes. HM5040 checks each metric in `values` on its own. The note on rows that are not on the map
-counts the rows of every source the metrics read.
+changes. HM5040 checks each metric in `values` on its own. The match report in
+`hatchmark build --json` lists every value any of the metrics reads once, with the most rows any
+one metric counts for it.
 
 ## Tile grid
 

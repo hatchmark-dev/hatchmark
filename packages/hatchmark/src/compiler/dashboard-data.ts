@@ -562,6 +562,12 @@ export interface MapValue {
   /** True when the metric adds up across regions, so shares of total are meaningful. */
   additive: boolean;
   scale: MapScale;
+  /** The window this metric reads; its own sources set where it ends. */
+  window?: DateSpan;
+  /** Set when this metric's window is empty: no regions, and the total is null. */
+  empty?: EmptyWindow;
+  /** This metric's match report, its rows counted in its own window, as on a one-metric map. */
+  match: MapMatch[];
 }
 
 /**
@@ -586,13 +592,15 @@ export interface MapData extends BlockCommon {
   additive: boolean;
   scale: MapScale;
   /**
-   * Every distinct value of the region column in the window, in key order. With values, rows count
-   * every source the metrics read, and value is the first metric's.
+   * Every distinct value of the region column in the window, in key order. With values, every
+   * value any metric reads: rows is the most rows any one metric counts for it, region is the
+   * region it matched, and value is the first metric's (null when only another metric reads it).
    */
   match: MapMatch[];
   /**
    * Set when the card switches between metrics: one reading per metric, in spec order. metric,
-   * regions, total, additive and scale above repeat the first, which the page shows first.
+   * regions, total, additive, scale, window and empty above repeat the first, which the page
+   * shows first.
    */
   values?: MapValue[];
   window?: DateSpan;

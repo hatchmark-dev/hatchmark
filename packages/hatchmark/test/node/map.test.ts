@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
+import { usedGeographies } from "../../src/geo/index.js";
+import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -167,6 +169,8 @@ describe("map numbers against plain SQL", () => {
         total: single.total,
         additive: single.additive,
         scale: single.scale,
+        window: single.window,
+        match: single.match,
       });
     },
   );
@@ -669,5 +673,154 @@ describe("hatchmark check on a map block", () => {
     expect(code).not.toBe(0);
     expect(report.ok).toBe(false);
     expect(report.diagnostics.some((d) => d.severity === "error")).toBe(true);
+  });
+});
+
+describe("map that switches values over metrics with different windows", () => {
+  afterAll(removeProjects);
+
+  it("gives each metric its own window, empty state and panel", async () => {
+    const { root, project } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Windows",
+        sources: { o: { type: "csv", path: "o.csv" } },
+      },
+      "o.csv": [
+        "booked,shipped,state",
+        "2026-05-10,2026-06-02,CA",
+        "2026-05-12,2026-06-03,CA",
+        "2026-05-14,2026-06-04,TX",
+        "2026-05-20,2026-06-05,TX",
+        "2026-05-28,2026-06-06,TX",
+      ].join("\n"),
+      "metrics/booked.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "booked",
+        aggregate: "count",
+      }),
+      "metrics/shipped.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "shipped",
+        aggregate: "count",
+      }),
+      "dashboards/m.yaml": {
+        title: "Windows",
+        period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+        blocks: [
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["booked", "shipped"],
+          },
+          { type: "map", id: "shipped", geo: "us-states", region: "state", value: "shipped" },
+        ],
+      },
+    });
+    const out = await run(root, project, "m");
+    const [switched, alone] = (out.data?.blocks ?? []) as MapData[];
+    const [booked, shipped] = switched?.values ?? [];
+    expect(booked?.empty).toBe("no_data");
+    expect(booked?.regions).toEqual([]);
+    expect(shipped?.empty).toBeUndefined();
+    expect(shipped?.regions.map((r) => [r.id, r.value])).toEqual([
+      ["TX", 3],
+      ["CA", 2],
+    ]);
+    expect(shipped).toEqual({
+      metric: "shipped",
+      regions: alone?.regions,
+      total: alone?.total,
+      additive: alone?.additive,
+      scale: alone?.scale,
+      window: alone?.window,
+      match: alone?.match,
+    });
+    expect(booked?.match).toEqual([]);
+    expect(switched?.empty).toBe("no_data");
+    expect(switched?.match).toEqual(alone?.match.map((m) => ({ ...m, value: null })));
+    const data = out.data as NonNullable<typeof out.data>;
+    const page = renderFragment(
+      { ...data, blocks: [switched as MapData] },
+      undefined,
+      usedGeographies(data.blocks),
+    );
+    const panels = page.split('class="hm-grain-panel"').slice(1);
+    expect(panels).toHaveLength(2);
+    expect(panels[0]).toContain('class="hm-map-empty"');
+    expect(panels[1]).not.toContain('class="hm-map-empty"');
+    expect(panels[1]).toContain('data-hm-r="TX"');
+  });
+});
+
+describe("map that switches values over metrics that end on different days", () => {
+  afterAll(removeProjects);
+
+  it("ends each panel's window and match report at its own metric's horizon", async () => {
+    const { root, project } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Horizons",
+        sources: { o: { type: "csv", path: "o.csv" } },
+      },
+      "o.csv": [
+        "booked,shipped,state",
+        "2026-06-02,2026-06-05,CA",
+        "2026-06-10,2026-06-12,TX",
+        "2026-06-04,2026-06-19,Narnia",
+        "2026-06-03,2026-06-15,TX",
+      ].join("\n"),
+      "metrics/booked.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "booked",
+        aggregate: "count",
+      }),
+      "metrics/shipped.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "shipped",
+        aggregate: "count",
+      }),
+      "dashboards/m.yaml": {
+        title: "Horizons",
+        period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+        blocks: [
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["booked", "shipped"],
+          },
+          { type: "map", id: "booked", geo: "us-states", region: "state", value: "booked" },
+          { type: "map", id: "shipped", geo: "us-states", region: "state", value: "shipped" },
+        ],
+      },
+    });
+    const out = await run(root, project, "m");
+    const [switched, booked, shipped] = (out.data?.blocks ?? []) as MapData[];
+    for (const [i, alone] of [booked, shipped].entries()) {
+      const v = switched?.values?.[i];
+      expect(v?.window).toEqual(alone?.window);
+      expect(v?.regions).toEqual(alone?.regions);
+      expect(v?.match).toEqual(alone?.match);
+    }
+    expect(switched?.values?.[0]?.window).not.toEqual(switched?.values?.[1]?.window);
+    expect(switched?.values?.[1]?.match.some((m) => m.key === "Narnia")).toBe(true);
+    const keys = (m: MapData) => Object.keys(m).filter((k) => k !== "values");
+    expect(keys(switched as MapData)).toEqual(keys(booked as MapData));
+    const data = out.data as NonNullable<typeof out.data>;
+    const page = renderFragment(
+      { ...data, blocks: [switched as MapData] },
+      undefined,
+      usedGeographies(data.blocks),
+    );
+    const panels = page.split('class="hm-grain-panel"').slice(1);
+    expect(panels[1]).toContain("Not on the map: 1 row with Narnia");
   });
 });

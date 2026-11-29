@@ -149,12 +149,14 @@ function switching(s: Spec, values: Pick<Spec, "metric" | "value" | "additive">[
   const first = views[0] as MapData;
   return {
     ...first,
-    values: views.map(({ metric, regions, total, additive, scale }) => ({
+    values: views.map(({ metric, regions, total, additive, scale, window, match }) => ({
       metric,
       regions,
       total,
       additive,
       scale,
+      ...(window === undefined ? {} : { window }),
+      match,
     })),
   };
 }

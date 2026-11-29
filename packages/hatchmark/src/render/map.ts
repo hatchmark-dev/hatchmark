@@ -277,20 +277,43 @@ const SWATCH_MIN = 36;
 const SWATCH_MAX = 64;
 const LEGEND_STAGGER = 320;
 
-function legend(block: MapData, ctx: RenderContext): string {
-  const { paint } = ctx;
-  const colors = classColors(block.scale);
+/** The geometry of a map's legend: swatch width, the indent for half a label, and strip width. */
+export interface LegendFrame {
+  swatch: number;
+  pad: number;
+  width: number;
+}
+
+export function legendFrame(block: MapData, ctx: RenderContext): LegendFrame {
   const labels = breakLabels(block, ctx);
   const style = { size: CAPTION } as const;
   const swatch = Math.min(
     SWATCH_MAX,
     Math.max(SWATCH_MIN, ...labels.map((l) => Math.ceil(textWidth(l, style)) + 8)),
   );
-  const width = colors.length * swatch;
-  const stagger = width > LEGEND_STAGGER && labels.length > 1;
+  const pad = Math.ceil(Math.max(0, ...labels.map((l) => textWidth(l, style))) / 2);
+  return { swatch, pad, width: classColors(block.scale).length * swatch };
+}
+
+/** One frame that holds every frame given, so legends switched in place keep their position. */
+export function sharedLegendFrame(frames: LegendFrame[]): LegendFrame {
+  const swatch = Math.max(...frames.map((f) => f.swatch));
+  return {
+    swatch,
+    pad: Math.max(...frames.map((f) => f.pad)),
+    width: Math.max(...frames.map((f) => (f.width / f.swatch) * swatch)),
+  };
+}
+
+function legend(block: MapData, ctx: RenderContext, frame = legendFrame(block, ctx)): string {
+  const { paint } = ctx;
+  const colors = classColors(block.scale);
+  const labels = breakLabels(block, ctx);
+  const style = { size: CAPTION } as const;
+  const { swatch, pad, width } = frame;
+  const stagger = width > LEGEND_STAGGER;
   const top = stagger ? 16 : 0;
   const height = top + 10 + 4 + 16;
-  const pad = Math.ceil(Math.max(0, ...labels.map((l) => textWidth(l, style))) / 2);
   const boxes = colors.map(
     (c, k) =>
       `<rect x="${pad + k * swatch}" y="${top}" width="${swatch - 1}" height="10"${paint.attrs(c)}/>`,
@@ -410,6 +433,7 @@ export function mapBody(
   caption: string,
   widths: number[],
   geography: Geography | undefined,
+  frame?: LegendFrame,
 ): string {
   if (geography === undefined) {
     return `<p class="hm-map-note">The ${esc(block.geo)} boundaries are not loaded on this page.</p>`;
@@ -451,7 +475,7 @@ export function mapBody(
   return [
     `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}">`,
     `<script type="application/json">${scriptJson(runtimeData(block, ctx, names))}</script>`,
-    legend(block, ctx),
+    legend(block, ctx, frame),
     `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot">${tiles ? empty + plot : plot + empty}</div>`,
     list || note
       ? `<div class="hm-map-side"><div class="hm-map-side-in">${list}${note}</div></div>`

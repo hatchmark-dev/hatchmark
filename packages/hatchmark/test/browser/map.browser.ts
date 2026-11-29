@@ -293,6 +293,28 @@ describe("map that switches values in a browser", () => {
     await page.close();
   });
 
+  it("keeps the legend and the map in place when the metric changes", async () => {
+    for (const [name, width] of [
+      ["map-world-switch", 1440],
+      ["map-world-switch-narrow", 390],
+    ] as const) {
+      const page = await open(name, width);
+      const boxes = async () =>
+        Promise.all(
+          [".hm-map-classes", ".hm-map-none", ".hm-map-frame"].map((s) =>
+            box(page, `${shown} ${s}`),
+          ),
+        );
+      const first = await boxes();
+      const buttons = page.locator(".hm-map-card .hm-seg button");
+      for (const i of [1, 2]) {
+        await buttons.nth(i).click();
+        expect(await boxes(), `${name} metric ${i}`).toEqual(first);
+      }
+      await page.close();
+    }
+  });
+
   it("moves between metrics from the keyboard", async () => {
     const page = await open("map-world-switch", 1440);
     await page.locator(".hm-map-card .hm-seg button").first().focus();
