@@ -134,7 +134,7 @@ function loadResults(conditions: Conditions): Results {
 async function certify(ctx: BenchContext, target: Target, results?: Results) {
   await target.verify(ctx);
   const artifact = await target.artifact(ctx);
-  checkArtifact(ctx, target.name, artifact);
+  checkArtifact(ctx, target.manifest ?? target.name, artifact);
   const difference = mismatch(results?.targets[target.name]?.artifact, artifact);
   if (difference) {
     fail(
@@ -165,7 +165,7 @@ if (command === "dataset") {
   for (const target of targets) {
     log(`setup ${target.name}`);
     await target.setup(ctx);
-    saveArtifact(ctx, target.name, await target.artifact(ctx));
+    saveArtifact(ctx, target.manifest ?? target.name, await target.artifact(ctx));
     await certify(ctx, target);
     log(`${target.name} ready: ${target.version(ctx)}`);
   }
@@ -197,7 +197,7 @@ if (command === "dataset") {
         return { run, warmup, ms, loadBefore, loadAfter, underLoad };
       },
     });
-    saveArtifact(ctx, target.name, await target.artifact(ctx));
+    saveArtifact(ctx, target.manifest ?? target.name, await target.artifact(ctx));
     const artifact = await certify(ctx, target, results);
     const entry = results.targets[target.name] ?? { version: target.version(ctx) };
     entry.version = target.version(ctx);

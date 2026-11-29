@@ -32,6 +32,7 @@ export interface Session {
 
 export interface Target {
   name: string;
+  manifest?: string;
   version(ctx: BenchContext): string;
   visuals: Visual[];
   viewportHeight?: number;

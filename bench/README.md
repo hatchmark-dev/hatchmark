@@ -55,8 +55,8 @@ Each tool builds the page the way its documentation suggests: Hatchmark from one
 with one SQL query per visual that applies the region input itself
 ([`dashboards/evidence/pages/heavy.md`](dashboards/evidence/pages/heavy.md)), and Metabase and Superset
 with one native SQL question or chart per visual on one dashboard, at default settings. Both Evidence pages live in one
-Evidence project, so `setup` builds it once and skips the build while the pages and the dataset
-are unchanged. The filter
+Evidence project with one build, so they share one manifest: setting up either page rebuilds the
+project and records the output it just built for both. The filter
 control is the same as on the first page. The viewport is 12,000 px tall so the whole page is laid
 out, and "whole dashboard" and "apply to settled" wait for all 24 visuals. Each run records the
 viewport it used, and the report names it when it differs from the profile's. "First chart" on this

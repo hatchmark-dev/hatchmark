@@ -1,4 +1,4 @@
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pauseOthers } from "../docker.ts";
 import { HEAVY, HEAVY_VIEWPORT_HEIGHT } from "../heavy.ts";
@@ -52,14 +52,9 @@ export const evidence: Target = {
       ctx.log("evidence: npm ci (pinned template lockfile)");
       run("nice", ["-n", "10", "npm", "ci", "--no-audit", "--no-fund"], { cwd: target, env });
     }
-    const inputs = `${await specOf(join(ctx.root, "bench/dashboards/evidence"))} ${ctx.dataset.sha256}\n`;
-    const built = join(target, "build-inputs.txt");
-    if (existsSync(built) && readFileSync(built, "utf8") === inputs) return;
-    rmSync(built, { force: true });
     cpSync(join(ctx.root, "bench/dashboards/evidence"), target, { recursive: true });
     cpSync(ctx.dataFile, join(target, "sources/orders/orders.csv"));
     await this.build?.(ctx);
-    writeFileSync(built, inputs);
   },
   async verify(ctx) {
     await verifyStaticBuild(
@@ -135,6 +130,7 @@ const heavyVisuals = (): Visual[] => {
 export const evidenceHeavy: Target = {
   ...evidence,
   name: "evidence-heavy",
+  manifest: "evidence",
   visuals: heavyVisuals(),
   viewportHeight: HEAVY_VIEWPORT_HEIGHT,
   expectations(oracle) {
