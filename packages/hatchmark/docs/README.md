@@ -12,6 +12,7 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [theme.md](theme.md): the Default theme's series colours, light and dark.
 - [numbers.md](numbers.md): exactly how every number is computed.
 - [diagnostics.md](diagnostics.md): the diagnostic format; `hatchmark explain <code>` explains one code.
+- [benchmark.md](benchmark.md): how fast dashboards load against Evidence, Metabase and Apache Superset, and how to rerun it.
 
 Every spec file is YAML with the `.yaml` extension ([diagnostics.md](diagnostics.md#yaml-syntax)
 has the rules). `hatchmark schema <project|metric|dashboard>` prints the JSON Schema of each file

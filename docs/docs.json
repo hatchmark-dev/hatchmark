@@ -74,6 +74,10 @@
           "components/table",
           "components/map"
         ]
+      },
+      {
+        "group": "Performance",
+        "pages": ["benchmark"]
       }
     ]
   }
