@@ -194,6 +194,13 @@ export function secretsOf(connection: string): string[] {
     const param = url.searchParams.get("password");
     if (param) out.add(param);
   } catch {}
+  for (const match of connection.matchAll(
+    /(?:^|;)\s*(?:password|pwd)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)/gi,
+  )) {
+    const value = (match[1] ?? "").trim();
+    out.add(value);
+    if (value.startsWith("{")) out.add(value.slice(1, -1).replaceAll("}}", "}"));
+  }
   for (const match of connection.matchAll(PASSWORD_PARAM)) {
     const value = match[2] ?? "";
     out.add(value);
@@ -249,6 +256,7 @@ export function singleStatement(
   backslashEscapes = true,
 ): string | undefined | null {
   const mysql = type === "mysql";
+  const pg = type === "postgres";
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -296,7 +304,7 @@ export function singleStatement(
     }
     if (semicolon !== undefined) return undefined;
     const start = i;
-    const tag = mysql ? null : /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(query.slice(i));
+    const tag = pg ? /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(query.slice(i)) : null;
     if (c === ";") {
       semicolon = i;
       i++;
@@ -306,10 +314,11 @@ export function singleStatement(
       quoted(
         "'",
         (mysql && backslashEscapes) ||
-          (!mysql && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
+          (pg && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
       );
     else if (c === '"') quoted('"', mysql && backslashEscapes);
     else if (mysql && c === "`") quoted("`", false);
+    else if (type === "sqlserver" && c === "[") quoted("]", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
       const close = query.indexOf(tag[0], i + tag[0].length);
       i = close === -1 ? query.length : close + tag[0].length;
@@ -354,6 +363,7 @@ const NO_PASSFILE = path.join(tmpdir(), `hatchmark-${randomUUID()}.pgpass`).repl
  * does not exist turns that off. DuckDB's mysql extension needs an explicit empty password.
  */
 export function namedOnly(type: DatabaseSource["type"], connection: string): string {
+  if (type === "sqlserver") return connection;
   const missing = !hasPassword(connection);
   if (type === "mysql") {
     if (!missing) return connection;
@@ -394,6 +404,10 @@ async function relationOf(
   source: DatabaseSource,
 ): Promise<Relation> {
   if (source.query !== undefined) {
+    if (source.type === "sqlserver") {
+      const statement = oneStatement(name, source, source.query, false);
+      return { sql: `mssql_scan('hm_db', ${stringLiteral(statement)})`, statement };
+    }
     if (source.type === "postgres") {
       const statement = oneStatement(name, source, source.query, true);
       return { sql: `postgres_query('hm_db', ${stringLiteral(statement)})`, statement };
@@ -418,6 +432,14 @@ async function relationOf(
     if (typeof found !== "string") throw missingTable(name, source.table ?? table);
     schema = found;
   }
+  if (schema === undefined && source.type === "sqlserver") {
+    const inner = `SELECT OBJECT_SCHEMA_NAME(OBJECT_ID(QUOTENAME(N${stringLiteral(table)})))`;
+    const found = (
+      await connection.runAndReadAll(`SELECT * FROM mssql_scan('hm_db', ${stringLiteral(inner)})`)
+    ).getRows()[0]?.[0];
+    if (typeof found !== "string") throw missingTable(name, source.table ?? table);
+    schema = found;
+  }
   return {
     sql: ["hm_db", ...(schema !== undefined ? [schema] : []), table]
       .map((p, i) => (i === 0 ? p : quote(p)))
@@ -435,6 +457,10 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
     const inner = `SELECT column_name::text, data_type::text, numeric_precision::int FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "current_schema()"}`;
     return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
   }
+  if (source.type === "sqlserver") {
+    const inner = `SELECT CAST(COLUMN_NAME AS nvarchar(128)), CAST(DATA_TYPE AS nvarchar(128)), CAST(NUMERIC_PRECISION AS int) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = N${table} AND TABLE_SCHEMA = ${schema === undefined ? "SCHEMA_NAME()" : `N${schema}`}`;
+    return `SELECT * FROM mssql_scan('hm_db', ${stringLiteral(inner)})`;
+  }
   const inner = `SELECT CAST(column_name AS CHAR), CAST(data_type AS CHAR), CAST(numeric_precision AS SIGNED) FROM information_schema.columns WHERE table_name = ${table} AND table_schema = ${schema ?? "DATABASE()"}`;
   return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
 }
@@ -447,9 +473,19 @@ function primaryKeyQuery(source: DatabaseSource, relation: Relation): string | u
     const inner = `SELECT a.attname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indisprimary AND i.indrelid = to_regclass(quote_ident(${schema ?? "current_schema()"}) || '.' || quote_ident(${table})) ORDER BY array_position(i.indkey::int2[], a.attnum)`;
     return `SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`;
   }
+  if (source.type === "sqlserver") {
+    const inner = `SELECT CAST(k.COLUMN_NAME AS nvarchar(128)) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS c JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k ON k.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND k.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA WHERE c.CONSTRAINT_TYPE = 'PRIMARY KEY' AND c.TABLE_NAME = N${table} AND c.TABLE_SCHEMA = ${schema === undefined ? "SCHEMA_NAME()" : `N${schema}`} ORDER BY k.ORDINAL_POSITION`;
+    return `SELECT * FROM mssql_scan('hm_db', ${stringLiteral(inner)})`;
+  }
   const inner = `SELECT CAST(column_name AS CHAR) FROM information_schema.key_column_usage WHERE constraint_name = 'PRIMARY' AND table_name = ${table} AND table_schema = ${schema ?? "DATABASE()"} ORDER BY ordinal_position`;
   return `SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`;
 }
+
+const CONNECTION_EXAMPLES: Record<DatabaseSource["type"], string> = {
+  postgres: "postgresql://user:password@host:5432/db",
+  mysql: "host=db.example.com user=reader password=... database=shop",
+  sqlserver: "Server=db.example.com,1433;Database=shop;User Id=reader;Password=...;Encrypt=yes",
+};
 
 const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$/;
 
@@ -470,7 +506,7 @@ async function withDatabase<T>(
     throw new DatabaseError(
       "HM2040",
       `the environment variable ${source.env} for database source "${name}" is not set`,
-      `set ${source.env} to the connection string, such as ${source.type === "postgres" ? "postgresql://user:password@host:5432/db" : "host=db.example.com user=reader password=... database=shop"}`,
+      `set ${source.env} to the connection string, such as ${CONNECTION_EXAMPLES[source.type]}`,
     );
   }
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
@@ -491,20 +527,24 @@ async function withDatabase<T>(
     throw new DatabaseError(code, redact(text, secret).trim(), help);
   };
   clearAmbientVariables();
+  const extension = source.type === "sqlserver" ? "mssql" : source.type;
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
   try {
     await connection.run("SET TimeZone = 'UTC'");
     try {
-      await connection.run(`INSTALL ${source.type}`);
-      await connection.run(`LOAD ${source.type}`);
+      await connection.run(
+        `INSTALL ${extension}${source.type === "sqlserver" ? " FROM community" : ""}`,
+      );
+      await connection.run(`LOAD ${extension}`);
     } catch (error) {
       fail(
         "HM2044",
-        `cannot load DuckDB's ${source.type} extension for source "${name}": ${message(error)}`,
-        `DuckDB downloads the ${source.type} extension once from extensions.duckdb.org; let this machine reach it`,
+        `cannot load DuckDB's ${extension} extension for source "${name}": ${message(error)}`,
+        `DuckDB downloads the ${extension} extension once from ${source.type === "sqlserver" ? "community-extensions.duckdb.org" : "extensions.duckdb.org"}; let this machine reach it`,
       );
     }
+    if (source.type === "sqlserver") await connection.run("SET mssql_remote_pushdown = false");
     if (source.type === "mysql") await connection.run("SET mysql_session_time_zone = '+00:00'");
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
@@ -516,7 +556,7 @@ async function withDatabase<T>(
     try {
       await Promise.race([
         connection.run(
-          `ATTACH ${stringLiteral(namedOnly(source.type, secret))} AS hm_db (TYPE ${source.type}, READ_ONLY)`,
+          `ATTACH ${stringLiteral(namedOnly(source.type, secret))} AS hm_db (TYPE ${extension}, READ_ONLY)`,
         ),
         timeout,
       ]);
@@ -561,10 +601,20 @@ async function describeRemote(
   sourceName: string,
   source: DatabaseSource,
 ): Promise<Described> {
-  const relation = await relationOf(connection, sourceName, source);
+  let relation = await relationOf(connection, sourceName, source);
   const read = (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation.sql}`))
     .getRows()
     .map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+  if (source.type === "sqlserver" && relation.statement !== undefined) {
+    const quoted = DIALECTS.sqlserver.quote;
+    const columns = read.map(({ name, type }) =>
+      type === "VARCHAR"
+        ? `CAST(${quoted(name)} AS nvarchar(max)) AS ${quoted(name)}`
+        : quoted(name),
+    );
+    const inner = `SELECT ${columns.join(", ")} FROM (\n${relation.statement}\n) AS hm_q`;
+    relation = { ...relation, sql: `mssql_scan('hm_db', ${stringLiteral(inner)})` };
+  }
   const remote = new Map<string, string>();
   const catalog = catalogQuery(source, relation);
   if (catalog !== undefined) {
@@ -605,9 +655,13 @@ async function describeRemote(
       );
     }
     if (declared === '"char"' || resultTypes.get(name) === '"char"') chars.push(name);
-    if (TEXT_TYPES.test(type)) {
+    if (TEXT_TYPES.test(type) || /^MSSQL_N?VARCHAR\(\d+\)$/.test(type)) {
+      if (type.startsWith("MSSQL_")) texts.push(name);
       columns.push({ name, type: "VARCHAR" });
       select.push(`CAST(${column} AS VARCHAR) AS ${column}`);
+    } else if (type === "TIMESTAMP_S" || type === "TIMESTAMP_MS") {
+      columns.push({ name, type: "TIMESTAMP" });
+      select.push(`CAST(${column} AS TIMESTAMP) AS ${column}`);
     } else if (decimal !== null && scale > width) {
       columns.push({ name, type: `DECIMAL(${scale},${scale})` });
       select.push(`CAST(${column} AS DECIMAL(${scale},${scale})) AS ${column}`);
@@ -617,7 +671,7 @@ async function describeRemote(
     } else {
       if (source.type === "mysql" && source.query !== undefined && type === "TIMESTAMP")
         ambiguous.push(name);
-      if (source.type === "mysql" && type === "VARCHAR") texts.push(name);
+      if (source.type !== "postgres" && type === "VARCHAR") texts.push(name);
       columns.push({ name, type });
       select.push(column);
     }
@@ -685,26 +739,59 @@ function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[
   );
 }
 
-const mysqlString = (text: string) =>
-  `_utf8mb4'${text.replaceAll("\\", "\\\\").replaceAll("'", "''")}'`;
+type Collating = Exclude<DatabaseSource["type"], "postgres">;
 
-const bytesOf = (sql: string) => `CAST(CONVERT(${sql} USING utf8mb4) AS BINARY)`;
+interface Dialect {
+  engine: string;
+  quote(name: string): string;
+  text(value: string): string;
+  bytes(sql: string): string;
+  same(a: string, b: string): string;
+  scan: string;
+  count: string;
+  sensitive: string;
+}
+
+const DIALECTS: Record<Collating, Dialect> = {
+  mysql: {
+    engine: "MySQL",
+    quote: backtick,
+    text: (text) => `_utf8mb4'${text.replaceAll("\\", "\\\\").replaceAll("'", "''")}'`,
+    bytes: (sql) => `CAST(CONVERT(${sql} USING utf8mb4) AS BINARY)`,
+    same: (a, b) => `(${a}) <=> (${b})`,
+    scan: "mysql_query",
+    count: "CHAR",
+    sensitive: "SELECT region COLLATE utf8mb4_0900_as_cs AS region",
+  },
+  sqlserver: {
+    engine: "SQL Server",
+    quote: (name) => `[${name.replaceAll("]", "]]")}]`,
+    text: (text) => `N${stringLiteral(text)}`,
+    bytes: (sql) => `CAST(CAST(${sql} AS nvarchar(max)) AS varbinary(max))`,
+    same: (a, b) => `(CASE WHEN ${a} THEN 1 ELSE 0 END) = (CASE WHEN ${b} THEN 1 ELSE 0 END)`,
+    scan: "mssql_scan",
+    count: "nvarchar(40)",
+    sensitive: "SELECT region COLLATE Latin1_General_100_CS_AS AS region",
+  },
+};
 
 const EQUALITIES = { eq: "=", neq: "<>" } as const;
 
-const collationError = (name: string, detail: string) =>
+const collationError = (name: string, dialect: Dialect, detail: string) =>
   new DatabaseError(
     "HM2046",
-    `database source "${name}" has text that MySQL's collation compares differently from its bytes, in case, accents or trailing spaces, so the numbers would not match MySQL: ${detail}`,
-    "write filter values exactly as the data stores them, normalize the column in the source's query, such as SELECT LOWER(region) AS region, or make it case- and accent-sensitive, such as SELECT region COLLATE utf8mb4_0900_as_cs AS region",
+    `database source "${name}" has text that ${dialect.engine}'s collation compares differently from its bytes, in case, accents or trailing spaces, so the numbers would not match ${dialect.engine}: ${detail}`,
+    `write filter values exactly as the data stores them, normalize the column in the source's query, such as SELECT LOWER(region) AS region, or make it case- and accent-sensitive, such as ${dialect.sensitive}`,
   );
 
 function predicatesOf(
   name: string,
+  dialect: Dialect,
   column: string,
   filter: Filter,
 ): { label: string; collated: string; bytes: string } | undefined {
-  const quoted = backtick(column);
+  const { bytes: bytesOf, text: mysqlString } = dialect;
+  const quoted = dialect.quote(column);
   const label = `"${column}" ${filter.op}`;
   if (filter.op in EQUALITIES && "value" in filter && typeof filter.value === "string") {
     const op = EQUALITIES[filter.op as keyof typeof EQUALITIES];
@@ -728,7 +815,8 @@ function predicatesOf(
   if (filter.op === "in_table" || filter.op === "not_in_table") {
     throw collationError(
       name,
-      `filter ${label} matches text against another table, which MySQL compares by the collation and Hatchmark by bytes`,
+      dialect,
+      `filter ${label} matches text against another table, which ${dialect.engine} compares by the collation and Hatchmark by bytes`,
     );
   }
   const ordered =
@@ -739,7 +827,8 @@ function predicatesOf(
   if (ordered) {
     throw collationError(
       name,
-      `filter ${label} orders text, which MySQL orders by the collation and Hatchmark by bytes`,
+      dialect,
+      `filter ${label} orders text, which ${dialect.engine} orders by the collation and Hatchmark by bytes`,
     );
   }
   return undefined;
@@ -751,12 +840,13 @@ interface Check {
   mismatch: string;
 }
 
-function checksOf(name: string, texts: readonly string[], use: TextUse): Check[] {
+function checksOf(name: string, dialect: Dialect, texts: readonly string[], use: TextUse): Check[] {
   const resolve = (column: string): string | undefined => {
     const found = texts.filter((t) => t.toLowerCase() === column.toLowerCase());
     if (found.length > 1) {
       throw collationError(
         name,
+        dialect,
         `column "${column}" matches ${found.map((f) => `"${f}"`).join(" and ")}`,
       );
     }
@@ -768,18 +858,18 @@ function checksOf(name: string, texts: readonly string[], use: TextUse): Check[]
     checks.push({
       key: `group:${c}`,
       label: `"${c}" grouped or counted distinct`,
-      mismatch: `COUNT(DISTINCT ${bytesOf(backtick(c))}) - COUNT(DISTINCT ${backtick(c)})`,
+      mismatch: `COUNT(DISTINCT ${dialect.bytes(dialect.quote(c))}) - COUNT(DISTINCT ${dialect.quote(c)})`,
     });
   }
   for (const filter of use.filters) {
     const column = resolve(filter.column);
     if (column === undefined) continue;
-    const p = predicatesOf(name, column, filter);
+    const p = predicatesOf(name, dialect, column, filter);
     if (p === undefined) continue;
     checks.push({
       key: `filter:${p.collated}`,
       label: `filter ${p.label}`,
-      mismatch: `SUM(CASE WHEN (${p.collated}) <=> (${p.bytes}) THEN 0 ELSE 1 END)`,
+      mismatch: `SUM(CASE WHEN ${dialect.same(p.collated, p.bytes)} THEN 0 ELSE 1 END)`,
     });
   }
   return [...new Map(checks.map((c) => [c.key, c])).values()];
@@ -789,6 +879,7 @@ async function runChecks(
   connection: DuckDBConnection,
   name: string,
   source: DatabaseSource,
+  dialect: Dialect,
   checks: readonly Check[],
 ): Promise<void> {
   const { schema, table, statement } = await relationOf(connection, name, source);
@@ -797,18 +888,20 @@ async function runChecks(
       ? statement
       : `SELECT * FROM ${[schema, table]
           .filter((p) => p !== undefined)
-          .map(backtick)
+          .map(dialect.quote)
           .join(".")}`;
-  const inner = `SELECT ${checks.map((c) => `CAST(${c.mismatch} AS CHAR)`).join(", ")} FROM (\n${from}\n) AS hm_q`;
+  const inner = `SELECT ${checks.map((c) => `CAST(${c.mismatch} AS ${dialect.count})`).join(", ")} FROM (\n${from}\n) AS hm_q`;
   const row =
     (
-      await connection.runAndReadAll(`SELECT * FROM mysql_query('hm_db', ${stringLiteral(inner)})`)
+      await connection.runAndReadAll(
+        `SELECT * FROM ${dialect.scan}('hm_db', ${stringLiteral(inner)})`,
+      )
     ).getRows()[0] ?? [];
   const failed = checks.flatMap((c, i) => {
     const mismatched = Number(row[i] ?? 0);
     return mismatched === 0 ? [] : [`${c.label} (${mismatched} rows or groups differ)`];
   });
-  if (failed.length > 0) throw collationError(name, failed.join(", "));
+  if (failed.length > 0) throw collationError(name, dialect, failed.join(", "));
 }
 
 async function readHeader(file: string): Promise<Header | undefined> {
@@ -1137,14 +1230,15 @@ export function createDatabaseStore(options: {
     async verify(name, source, use) {
       const copy = await store.copy(name, source);
       checkChars(name, source, headers.get(copy.file)?.chars ?? [], use);
-      if (source.type !== "mysql") return;
+      if (source.type === "postgres") return;
+      const dialect = DIALECTS[source.type];
       const done = await passedChecks(copy.file);
-      const checks = checksOf(name, headers.get(copy.file)?.texts ?? [], use).filter(
+      const checks = checksOf(name, dialect, headers.get(copy.file)?.texts ?? [], use).filter(
         (c) => !done.has(c.key),
       );
       if (checks.length === 0) return;
       await withDatabase(env, name, source, (connection) =>
-        runChecks(connection, name, source, checks),
+        runChecks(connection, name, source, dialect, checks),
       );
       for (const c of checks) done.add(c.key);
       await writeFile(`${absolute(copy.file)}${CHECKS}`, JSON.stringify([...done].sort()));

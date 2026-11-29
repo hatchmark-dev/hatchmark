@@ -108,6 +108,30 @@ jobs:
       - name: MySQL suites on MariaDB
         run: env -u HM_TEST_POSTGRES_URL HM_TEST_MYSQL_URL="host=127.0.0.1 port=3307 user=root password=hatchmark database=shop" pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/database-adversarial.test.ts
 
+  sqlserver:
+    runs-on: ubuntu-latest
+    env:
+      HM_TEST_SQLSERVER_URL: Server=127.0.0.1,1433;Database=shop;User Id=sa;Password=Hatchmark-ci-2026!;TrustServerCertificate=yes
+      TZ: UTC
+    steps:
+      - name: Start SQL Server 2022
+        run: |
+          docker run -d --name mssql -p 1433:1433 -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Hatchmark-ci-2026!" mcr.microsoft.com/mssql/server@sha256:4525e3efac9f3e241cb003bb2ff2a82818b502f37e12049d788b1a9fa7e13b7f
+          for i in $(seq 1 60); do
+            docker exec mssql /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "Hatchmark-ci-2026!" -Q "CREATE DATABASE shop" && exit 0
+            sleep 2
+          done
+          docker logs mssql
+          exit 1
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/sqlserver.test.ts
+
   object-storage:
     runs-on: ubuntu-latest
     env:
