@@ -2,34 +2,41 @@
 
 How long a reader waits for a dashboard in Hatchmark, Evidence, Metabase and Apache Superset: the same
 sales dashboard built in each tool from the same data, loaded in the same browser under the same
-network and CPU limits, and timed by the same script. This page explains the method and gives every
-result. The code lives in [`bench/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench), and
+network and CPU limits, and timed by the same script. This page explains the method and gives the
+timing medians and load bytes. The code lives in [`bench/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench), and
 you can rerun it.
 
 ## In short
 
-On a 24-visual dashboard, on a mid-range phone over good 4G, Hatchmark has every visual on screen in
-172 ms. The other three tools take 5 to 8 seconds, much of it spent loading about 3 MB of compressed
-JavaScript before their first chart.
+On a 24-visual dashboard, on a simulated mid-range phone over good 4G, Hatchmark had all 24 visuals
+on screen in 236 ms. The other three tools took 5 to 8 seconds, much of it spent loading about 3 MB of
+compressed JavaScript before their first chart. The fastest of them, Metabase, took 21 times as long.
 
-| Tool                  | All 24 visuals on screen |
-| --------------------- | ------------------------ |
-| Hatchmark             | 172 ms                   |
-| Metabase 0.65.7.4     | 4.96 s                   |
-| Evidence 40.1.8       | 5.48 s                   |
-| Apache Superset 6.1.0 | 7.78 s                   |
+"All 24 visuals on screen" is the later of two moments in the same run: the browser's first
+contentful paint, and the first animation frame in which every visual is laid out with the right data
+(checked before that frame is painted). For Hatchmark the paint comes later, at 236 ms against
+172 ms; for the other tools the visuals come later.
+
+| Tool                  | First paint | All 24 ready | All 24 on screen |
+| --------------------- | ----------- | ------------ | ---------------- |
+| Hatchmark             | 236 ms      | 172 ms       | 236 ms           |
+| Metabase 0.65.7.4     | 2.40 s      | 4.96 s       | 4.96 s           |
+| Evidence 40.1.8       | 212 ms      | 5.48 s       | 5.48 s           |
+| Apache Superset 6.1.0 | 2.26 s      | 7.78 s       | 7.78 s           |
 
 Medians of 7 runs on the `phone-4g` profile: 412 px wide, CPU slowed 4×, 10 Mbps down, 5 Mbps up,
-40 ms latency. The full tables, other profiles and the caveats follow.
+40 ms latency. The viewport is 12,000 px tall so the whole page is laid out at once; a real phone
+would show only the top of it. Evidence paints first, at 212 ms, so Hatchmark's lead is in visuals
+showing the right data, not in first paint. The full tables, other profiles and the caveats follow.
 
 ## The tools
 
-| Tool            | Version                                                     | How it serves the dashboard                                |
-| --------------- | ----------------------------------------------------------- | ---------------------------------------------------------- |
-| Hatchmark       | the checkout under test                                     | `hatchmark build` writes static files                      |
-| Evidence        | `@evidence-dev/evidence` 40.1.8, from the official template | `evidence sources` and `evidence build` write static files |
-| Metabase        | `metabase/metabase:v0.65.7.4`, H2 application database      | a server in Docker that queries Postgres 17 on every view  |
-| Apache Superset | `apache/superset:6.1.0` with `psycopg2-binary`, 2 workers   | a server in Docker that queries Postgres 17 on every view  |
+| Tool            | Version and deployment                                                                                       | How it serves the dashboard                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Hatchmark       | the checkout under test                                                                                      | `hatchmark build` writes static files                      |
+| Evidence        | `@evidence-dev/evidence` 40.1.8, from the official template at commit `ec9e0f5`, installed from its lockfile | `evidence sources` and `evidence build` write static files |
+| Metabase        | `metabase/metabase:v0.65.7.4`, Java heap `-Xmx2g`, H2 application database                                   | a server in Docker that queries Postgres 17 on every view  |
+| Apache Superset | `apache/superset:6.1.0` with `psycopg2-binary`, SQLite metadata database, 2 Gunicorn workers                 | a server in Docker that queries Postgres 17 on every view  |
 
 Hatchmark's and Evidence's static files are served by the same small static server, which gzips text.
 Evidence's newer CLI has no static export, so the benchmark uses the last open-source release that
@@ -54,11 +61,13 @@ interaction timed is "show EMEA only".
 
 ## How each tool is set up
 
-Each tool builds the dashboards the way its own documentation suggests, with default settings.
+Each tool builds the dashboards the way its own documentation suggests. Apart from the deployment
+settings in the table above, each keeps its default chart and query cache behaviour.
 
 - **Hatchmark:** metrics in YAML and one dashboard file per page. The region filter is a segment
   toggle, because this version does not draw dropdowns yet.
-- **Evidence:** one SQL query per visual, each filtering the orders table itself with
+- **Evidence:** on the heavy page one SQL query per visual, and on the light page one query for the
+  four KPIs and one for each other visual. Each query filters the orders table itself with
   `where region like '${inputs.region.value}'`, the pattern in Evidence's filters guide. The region
   filter is a `Dropdown` bound to that input. Evidence runs these queries in the browser with
   DuckDB-WASM, so it ships the orders table as Parquet and the WASM build to every reader.
@@ -67,10 +76,9 @@ Each tool builds the dashboards the way its own documentation suggests, with def
 - **Apache Superset:** a virtual dataset, one chart per visual on one dashboard, created through its
   API, with a native Select filter on `region`.
 
-Metabase and Superset run uncached, as they do by default, so every page view runs its queries. That
-costs each of them well under a second of server time per view (below), small next to their phone
-load times, so caching would not change the picture much. The Postgres table has a primary key and
-no other index.
+Metabase and Superset cache no query results by default, so every page view runs its queries. The
+benchmark does not measure them with caching turned on. The Postgres table has a primary key and no
+other index.
 
 ## Device profiles
 
@@ -108,14 +116,17 @@ they are painted. When a tool's charts are in its HTML, as Hatchmark's are, firs
 before first paint. Animated chart updates count, because the reader waits for them too.
 
 Each tool on each profile has 7 quiet runs after 1 warm-up, and the tables show medians. Before each
-run the script checks the machine's load average and waits when it is high; runs under load or that
+run the script checks the machine's 1-minute load average and waits while it is above 4.5; runs under load or that
 failed are kept in the results file but left out of the medians. All runs were on one Apple M5 Pro Mac
-mini, with Metabase, Superset and Postgres in a Docker VM with 4 CPUs and 6 GB of memory.
+mini with Chromium 159, with Metabase, Superset and Postgres in a Docker VM with 4 CPUs and 6 GB of
+memory.
 
 ## Results: heavy page
 
-Measured on Nov 29, 2026 with the benchmark code as merged in
-[#101](https://github.com/hatchmark-dev/hatchmark/pull/101).
+Measured on Nov 29, 2026 at commit `1ea5ee8`, the final commit of
+[#101](https://github.com/hatchmark-dev/hatchmark/pull/101), whose `bench/` directory is the one on main.
+On good 4G Evidence paints first (212 ms against Hatchmark's 236 ms), and it also paints first on the
+desktop and ties on the laptop. Hatchmark's lead is in charts with the right data, not in first paint.
 
 **Phone on good 4G** (`phone-4g`)
 
@@ -153,15 +164,15 @@ Measured on Nov 29, 2026 with the benchmark code as merged in
 | Metabase 0.65.7.4     | 300 ms      | 607 ms      | 1.41 s         | 684 ms           |
 | Apache Superset 6.1.0 | 236 ms      | 2.20 s      | 2.35 s         | 2.01 s           |
 
-**Bytes at load**, the same on every profile apart from Metabase, which sends about 3% less at phone
-width:
+**Bytes at load**, the same on every profile apart from Metabase, which sends less at phone width:
 
-| Tool                  | JS gzip  | Encoded bodies |
-| --------------------- | -------- | -------------- |
-| Hatchmark             | 11 KB    | 124 KB         |
-| Evidence 40.1.8       | 3,043 KB | 17,641 KB      |
-| Metabase 0.65.7.4     | 2,911 KB | 2,635 KB       |
-| Apache Superset 6.1.0 | 2,735 KB | 2,876 KB       |
+| Tool                             | JS gzip  | Encoded bodies |
+| -------------------------------- | -------- | -------------- |
+| Hatchmark                        | 11 KB    | 124 KB         |
+| Evidence 40.1.8                  | 3,043 KB | 17,641 KB      |
+| Metabase 0.65.7.4, 1,440 px wide | 2,911 KB | 2,635 KB       |
+| Metabase 0.65.7.4, 412 px wide   | 2,842 KB | 2,559 KB       |
+| Apache Superset 6.1.0            | 2,735 KB | 2,876 KB       |
 
 Evidence's encoded bodies include its DuckDB-WASM build and the orders table as Parquet, which it
 needs for filtering. Run the 24 queries of one view straight against each server's API, from the
@@ -169,9 +180,9 @@ first request to the last response, and Metabase takes about 0.6 s and Superset 
 
 ## Results: light page
 
-Measured on Nov 28, 2026 with the benchmark code as of
-[#94](https://github.com/hatchmark-dev/hatchmark/pull/94). The good-4G and laptop runs add only those
-two profiles. #101 later made the line-chart check stricter; these tables were taken before that
+Measured on Nov 28, 2026: the slow-4G and desktop runs at commit `32f08cf`, the final commit of
+[#94](https://github.com/hatchmark-dev/hatchmark/pull/94), and the good-4G and laptop runs at
+`6c8dc8e`, which adds only those two profiles. #101 later made the line-chart check stricter; these tables were taken before that
 change.
 
 **Phone on good 4G** (`phone-4g`)
@@ -216,15 +227,20 @@ Metabase about 0.36 s and Superset about 0.44 s on the server.
 
 ## Caveats
 
-- **The heavy page is laid out in a 12,000 px tall viewport,** so all 24 visuals are on screen at
-  once and "all settled" can be measured for every tool. On a real phone most of them would be below
-  the fold, and "first chart" here means the first chart in that tall viewport.
+- **The heavy page is laid out in a 12,000 px tall viewport,** so all 24 visuals are laid out at once
+  and "all settled" can be measured for every tool. On a real phone most of them would be below the
+  fold, and "first chart" here means the first chart in that tall viewport.
+- **Readiness is checked before paint.** "First chart" and "all settled" are taken on the animation
+  frame where the marks are laid out with the right data, before the browser paints that frame. First
+  paint is the only paint time in the tables.
 - **Servers are not throttled.** Metabase's and Superset's queries run in the Docker VM at full speed;
   only the browser's CPU and network are limited.
 - **Evidence's worker may be favoured.** Evidence filters in a Web Worker, and whether Chromium's CPU
   slowdown reaches dedicated workers is not verified, so its apply times may be optimistic.
-- **The filter controls differ.** Hatchmark's toggle commits with one click. For the others the
-  dropdown is opened and EMEA chosen before the timer starts, and only the commit is timed.
+- **The filter controls differ, and so does what is timed.** Hatchmark's toggle commits with one
+  click. In Evidence the dropdown is opened before the timer starts, and the timed click picks EMEA.
+  In Metabase and Superset the dropdown is opened and EMEA chosen before the timer starts, and the
+  timed click is the button that applies the filter.
 - **Superset does not adapt its grid to a phone.** At 412 px it lays out its desktop grid and
   scrolls sideways.
 - **Each tool keeps its own formatting and chart styling,** so the pages do not look identical.
@@ -233,8 +249,10 @@ Metabase about 0.36 s and Superset about 0.44 s on the server.
 
 ## Run it yourself
 
-You need Node 22.18 or later, pnpm, and Docker with at least 4 CPUs and 6 GB of memory for Metabase
-and Superset. From the repository root:
+You need Git, a Node version the repository supports (`^22.18.0 || >=23.6.0`), pnpm, and Docker with
+at least 4 CPUs and 6 GB of memory for Metabase and Superset; the
+[bench README](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/README.md#running-it) lists
+the rest. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile && pnpm build
@@ -249,7 +267,9 @@ node src/cli.ts teardown metabase-heavy superset-heavy
 ```
 
 The light page uses the same targets without `-heavy`, and `--profile` takes `phone`, `phone-4g`,
-`laptop` or `desktop`. Each results file keeps every run with its timings, byte counts and the
-machine's load, so the medians can be recomputed. The
-[bench README](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/README.md) has every option
-and the exact rule for each check.
+`laptop` or `desktop`. A results file holds one set of conditions and refuses runs from another
+commit or profile, so use a new `--out` file, or a clean `--work` directory, for each checkout and
+profile. Each results file keeps every run with its timings, byte counts and the machine's load, so the
+medians can be recomputed. The Markdown report does not show first paint; read it from the saved run
+JSON. The [bench README](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/README.md) has every
+option and the exact rule for each check.

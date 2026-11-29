@@ -2,7 +2,7 @@
 import { LINKS } from "../links.ts";
 
 const TOOLS = [
-  { name: "Hatchmark", ms: 172, own: true },
+  { name: "Hatchmark", ms: 236, own: true },
   { name: "Metabase", ms: 4960 },
   { name: "Evidence", ms: 5480 },
   { name: "Superset", ms: 7780 },
@@ -21,10 +21,10 @@ const rows = TOOLS.map((t) => ({
   fill: t.own ? "var(--color-fill-c1)" : "var(--color-context)",
   share: t.ms / slowest,
 }));
-const title = `Hatchmark has all 24 visuals on screen ${times}× sooner`;
-const subtitle = "Time until every visual is on screen · phone on good 4G · lower is better";
+const title = `${times}× faster loading`;
+const subtitle = "A 24-visual dashboard on a phone";
 const others = rows.filter((r) => !r.own).map((r) => `${r.name} ${r.label}`);
-const summary = `On a 24-visual dashboard on a phone over good 4G, Hatchmark had every visual on screen in ${time(own)}, against ${others.join(", ")}. ${CONDITIONS}.`;
+const summary = `On a 24-visual dashboard on a phone over good 4G, Hatchmark had all 24 visuals on screen in ${time(own)}, against ${others.join(", ")}. On screen is the later of first paint and every visual showing its data. ${CONDITIONS}.`;
 ---
 
 <p class="sr">{summary}</p>
@@ -48,8 +48,7 @@ const summary = `On a 24-visual dashboard on a phone over good 4G, Hatchmark had
           ))
         }
       </div>
-      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:space-between;padding-top:8px">
-        <div aria-hidden="true" style="color:var(--color-text-subtle);font-family:var(--font-sans);font-size:12px;line-height:16px">{CONDITIONS}</div>
+      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:flex-end;padding-top:8px">
         <a href={LINKS.benchmarkMethod} style="color:var(--color-text);font-family:var(--font-sans);font-size:12px;font-weight:500;line-height:16px;white-space:pre">See the benchmark →</a>
       </div>
     </div>
@@ -75,8 +74,7 @@ const summary = `On a 24-visual dashboard on a phone over good 4G, Hatchmark had
           ))
         }
       </div>
-      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:space-between;padding-top:8px">
-        <div aria-hidden="true" style="color:var(--color-text-subtle);font-family:var(--font-sans);font-size:12px;line-height:16px">{CONDITIONS}</div>
+      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:flex-end;padding-top:8px">
         <a href={LINKS.benchmarkMethod} style="color:var(--color-text);font-family:var(--font-sans);font-size:12px;font-weight:500;line-height:16px;white-space:pre">See the benchmark →</a>
       </div>
     </div>
