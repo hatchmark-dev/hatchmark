@@ -6,7 +6,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
-    "DOCS_ORIGIN": "hatchmark.mintlify.site"
+    "DOCS_ORIGIN": "hatchmark.mintlify.site",
+    "DOCS_DEPLOYMENT_HOST": "hatchmark.mintlify.dev"
   },
   "assets": {
     "directory": "dist",
