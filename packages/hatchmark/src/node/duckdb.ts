@@ -132,7 +132,7 @@ export function textUse(query: PlannedQuery): TextUse {
     }
     if (p.kind === "segment") filters.push(...p.segments.flatMap((s) => s.filters));
   }
-  return { grouped, filters };
+  return { grouped, filters, sql: readsRawSql(query) };
 }
 
 export async function createDuckDbExecutor(options: {
@@ -236,6 +236,7 @@ export async function createDuckDbExecutor(options: {
       await (databases as DatabaseStore).verify(f.table, keys, {
         grouped: [],
         filters: [{ ...f, column: f.key }],
+        sql: false,
       });
     }
     if (query.tables === undefined) {
@@ -288,6 +289,7 @@ export async function createDuckDbExecutor(options: {
     const configured = pushable(query.source);
     if (configured === undefined) return undefined;
     const pushing = await target(query.source, configured);
+    (databases as DatabaseStore).checkChars(query.source, configured, textUse(query));
     const extents: Record<string, ColumnExtent> = {};
     const read = new Set([
       ...columnsNeedingExtent(query),
@@ -295,7 +297,9 @@ export async function createDuckDbExecutor(options: {
       ...query.dimensions.flatMap((d) => (d.kind === "column" ? [d.column] : [])),
     ]);
     for (const name of read) {
-      const extent = await extentOf(pushing, name);
+      const extent = await extentOf(pushing, name).catch(() => null);
+      if (extent === null)
+        return { reason: `PostgreSQL could not read the range of column "${name}"` };
       if (extent?.infinite) return { reason: `column "${name}" holds infinite values` };
       if (extent === undefined) continue;
       const { infinite: _infinite, ...bounds } = extent;
@@ -356,7 +360,9 @@ export async function createDuckDbExecutor(options: {
     async horizon({ source, column }: TimeColumn) {
       const configured = pushable(source);
       if (configured !== undefined) {
-        const latest = await pushedHorizon(await target(source, configured), column);
+        const latest = await pushedHorizon(await target(source, configured), column).catch(
+          () => undefined,
+        );
         if (latest !== undefined) return latest;
       }
       const { text, params, date, naive } = horizonSql(await load(source), column);

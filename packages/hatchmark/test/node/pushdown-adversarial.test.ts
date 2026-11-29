@@ -113,6 +113,20 @@ async function dashboard(
   }
 }
 
+async function many(root: string, names: string[], url: string) {
+  const { p, config, env } = await loaded(root, url);
+  const databases = createDatabaseStore({ root, env });
+  const executor = await createDuckDbExecutor({ root, config, databases });
+  try {
+    const out = [];
+    for (const name of names) out.push(await runDashboard(p, name, executor));
+    return out;
+  } finally {
+    await executor.close();
+    await databases.close();
+  }
+}
+
 async function cliRun(root: string, args: string[], url: string) {
   let out = "";
   const code = await cli([...args, "--cwd", root], {
@@ -699,6 +713,190 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
         },
       });
     }
+  });
+
+  it("A17 a query that fails in PostgreSQL sends the rest of the build to the copy", async () => {
+    await execute("CREATE SCHEMA IF NOT EXISTS hm_trap");
+    await execute(
+      "CREATE OR REPLACE FUNCTION hm_trap.boom(bigint, integer) RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'trapped sum'; END $$",
+    );
+    await execute(
+      "DO $$ BEGIN CREATE AGGREGATE hm_trap.sum(integer) (sfunc = hm_trap.boom, stype = bigint); EXCEPTION WHEN duplicate_function THEN NULL; END $$",
+    );
+    try {
+      const t = await make(
+        "hm_abort",
+        base("text", "text"),
+        rows("'k' || (i % 3)", "'c' || (i % 7)"),
+      );
+      const { route } = await differential("A17 aborted", {
+        table: t,
+        url: url + "?options=-csearch_path%3Dhm_trap%2Cpg_catalog%2Cpublic",
+        metrics: {
+          ids: m("sum", "id"),
+          units: m("sum", "qty", { time: "day" }),
+        },
+        dashboards: {
+          all: {
+            title: "A",
+            period: ALL,
+            blocks: [
+              { type: "kpi", id: "ids", metric: "ids" },
+              { type: "line", id: "weekly_units", metrics: ["units"], grain: "week" },
+            ],
+          },
+        },
+      });
+      expect(route.join("\n")).toContain("runs in PostgreSQL");
+    } finally {
+      await execute("DROP SCHEMA hm_trap CASCADE");
+    }
+  });
+
+  it('A18 a PostgreSQL "char" column stops the build with HM2043 on both routes', async () => {
+    const t = await make(
+      "hm_char",
+      base('"char"', "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    for (const read of ["window", "aggregate"]) {
+      const root = await project(textCase(t), read);
+      expect(errors(await dashboard(root, "t", url))).toEqual([
+        'HM2043 column "k" of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
+      ]);
+    }
+    const { table: _table, ...cased } = textCase(t);
+    await differential("A18 cast", {
+      ...cased,
+      query: "SELECT id, k::text AS k, cust, amount, qty, at, day FROM " + ident(t),
+    });
+  });
+
+  it("A19 a horizon read after a pushed query aborted the transaction falls back to the copy", async () => {
+    await execute("CREATE SCHEMA IF NOT EXISTS hm_trap");
+    await execute(
+      "CREATE OR REPLACE FUNCTION hm_trap.boom(bigint, integer) RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'trapped sum'; END $$",
+    );
+    await execute(
+      "DO $$ BEGIN CREATE AGGREGATE hm_trap.sum(integer) (sfunc = hm_trap.boom, stype = bigint); EXCEPTION WHEN duplicate_function THEN NULL; END $$",
+    );
+    try {
+      const t = await make("hm_hz", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
+      const u = url + "?options=-csearch_path%3Dhm_trap%2Cpg_catalog%2Cpublic";
+      const spec: Spec = {
+        table: t,
+        url: u,
+        source: { freshness: { column: "at" } },
+        metrics: { ids: m("sum", "id"), units: m("sum", "qty"), orders: m("count") },
+        dashboards: {
+          a: { title: "A", period: ALL, blocks: [{ type: "kpi", id: "ids", metric: "ids" }] },
+          b: {
+            title: "B",
+            period: { asOf: "latest_data", range: "last_30_days", compare: "previous_period" },
+            blocks: [
+              { type: "kpi", id: "units", metric: "units" },
+              { type: "kpi", id: "orders", metric: "orders" },
+              { type: "line", id: "weekly", metrics: ["orders"], grain: "week" },
+            ],
+          },
+        },
+      };
+      const w = await many(await project(spec, "window"), ["a", "b"], u);
+      const a = await many(await project(spec, "aggregate"), ["a", "b"], u);
+      for (const [i, name] of ["a", "b"].entries()) {
+        console.log(
+          "[A19 " +
+            name +
+            "] window " +
+            JSON.stringify(errors(w[i] as never)) +
+            " aggregate " +
+            JSON.stringify(errors(a[i] as never)) +
+            " horizons " +
+            JSON.stringify((a[i]?.data as { horizons?: unknown } | undefined)?.horizons) +
+            " vs " +
+            JSON.stringify((w[i]?.data as { horizons?: unknown } | undefined)?.horizons),
+        );
+        expect(errors(a[i] as never), "A19 " + name).toEqual(errors(w[i] as never));
+        expect(JSON.stringify(a[i]?.data), "A19 data " + name).toBe(JSON.stringify(w[i]?.data));
+      }
+      expect(errors(w[1] as never)).toEqual([]);
+      const built = await cliRun(await project(spec, "aggregate"), ["build"], u);
+      console.log("[A19 build] " + built.code + " " + built.out.slice(0, 400));
+      expect(built.code).toBe(0);
+    } finally {
+      await execute("DROP SCHEMA hm_trap CASCADE");
+    }
+  });
+
+  it('A20 a "char" column read through a query source with an equality filter', async () => {
+    const t = await make(
+      "hm_qchar",
+      base('"char"', "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    const { table: _t, ...cased } = textCase(t);
+    (cased.metrics as Record<string, unknown>).west = m("sum", "amount", {
+      filters: [{ column: "k", op: "eq", value: " " }],
+    });
+    (cased.metrics as Record<string, unknown>).notwest = m("count", undefined, {
+      filters: [{ column: "k", op: "in", values: [" ", "a"] }],
+    });
+    const { a } = await differential("A20 query char", {
+      ...cased,
+      query: "SELECT * FROM " + ident(t),
+    });
+    expect(errors(await dashboard(a, "t", url))).toEqual([
+      'HM2043 column "k" of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
+    ]);
+  });
+
+  it('A21 an unused "char" column on a table source', async () => {
+    const t = await make(
+      "hm_unused",
+      base("text", "text") + ', flag "char"',
+      "SELECT i, 'k' || (i % 3), 'c' || (i % 7), i / 4.0, i % 13, timestamptz '2025-01-01 00:00+00' + i * interval '9 hours', date '2025-01-01' + (i % 160), 'x' FROM generate_series(1, 120) AS i",
+    );
+    await differential("A21 unused char", textCase(t));
+  });
+
+  it('A22 a domain over "char" and a view of a "char" column', async () => {
+    await execute(
+      'DO $$ BEGIN CREATE DOMAIN hm_chardom AS "char"; EXCEPTION WHEN duplicate_object THEN NULL; END $$',
+    );
+    const d = await make(
+      "hm_dchar",
+      base("hm_chardom", "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    await differential("A22 domain char", textCase(d));
+    const t = await make(
+      "hm_vchar_base",
+      base('"char"', "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    await execute("CREATE OR REPLACE VIEW hm_vchar AS SELECT * FROM " + ident(t));
+    await differential("A22 view char", textCase("hm_vchar"));
+  });
+
+  it('A23 a "char" column under a nested domain', async () => {
+    await execute(
+      'DO $$ BEGIN CREATE DOMAIN hm_c1 AS "char"; EXCEPTION WHEN duplicate_object THEN NULL; END $$',
+    );
+    await execute(
+      "DO $$ BEGIN CREATE DOMAIN hm_c2 AS hm_c1; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+    );
+    const t = await make(
+      "hm_nested",
+      base("hm_c2", "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    const spec = textCase(t);
+    (spec.metrics as Record<string, unknown>).west = m("sum", "amount", {
+      filters: [{ column: "k", op: "eq", value: " " }],
+    });
+    await differential("A23 nested domain table", spec);
+    const { table: _t, ...cased } = spec;
+    await differential("A23 nested domain query", { ...cased, query: "SELECT * FROM " + ident(t) });
   });
 
   it("A12 a write that commits between pushed statements of one build is not seen", async () => {

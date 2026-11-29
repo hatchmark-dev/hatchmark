@@ -366,6 +366,31 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     expect(other.log).toEqual([]);
   });
 
+  it("never follows a redirect to another bucket on the same endpoint", async () => {
+    const elsewhere = `hm-${randomUUID().slice(0, 8)}`;
+    await s3Put(bucket, "", "").catch(() => undefined);
+    await s3Put(elsewhere, "", "");
+    await s3Put(bucket, "moved/a.csv", csv([[10, "2025-01-05"]]));
+    await s3Put(elsewhere, "moved/a.csv", csv([[999, "2025-01-05"]]));
+    const front: { endpoint: string; log: string[] } = await spy(S3, (url) =>
+      url.startsWith(`/${bucket}/moved/a.csv`)
+        ? "http://" + front.endpoint + url.replace(`/${bucket}/`, `/${elsewhere}/`)
+        : undefined,
+    );
+    const root = await project({
+      path: `s3://${bucket}/moved/*.csv`,
+      storage: { ...s3Storage, endpoint: front.endpoint },
+    });
+    const built = await command(root, ["build"], s3Env);
+    expect(built.code).not.toBe(0);
+    expect(built.errors.map((e) => e.code + " " + e.message).join(" ")).toContain(
+      "the store sent the request on to " +
+        front.endpoint +
+        `/${elsewhere}/moved/a.csv, outside the source's bucket, and Hatchmark reads only that bucket`,
+    );
+    expect(front.log.some((l) => l.includes(`/${elsewhere}/`))).toBe(false);
+  });
+
   it("ignores the proxy variables of the process, NO_PROXY included", async () => {
     await s3Put(bucket, "", "").catch(() => undefined);
     await s3Put(bucket, "proxied/a.csv", csv([[10, "2025-01-05"]]));
@@ -484,6 +509,24 @@ describe.skipIf(AZURE === undefined)("Azure sources", () => {
     const built = await withAmbient(() => command(root, ["build"], { SHOP_AZURE: AZURE ?? "" }));
     expect(built.code, built.out).toBe(0);
     expect(built.kpi).toBe(total(rows));
+  });
+
+  it("names BlobEndpoint when the connection string does not write it as an http(s) URL", async () => {
+    const root = await project({
+      path: "az://shop/sales/*.csv",
+      storage: { connection_string_env: "SHOP_AZURE" },
+    });
+    const host = /BlobEndpoint=https?:\/\/([^;]+)/.exec(AZURE ?? "")?.[1] ?? "";
+    for (const blob of [host, "ftp://" + host, "//" + host, "https://"]) {
+      const connection = (AZURE ?? "").replace(/BlobEndpoint=[^;]+/, "BlobEndpoint=" + blob);
+      const built = await command(root, ["build"], { SHOP_AZURE: connection });
+      expect(
+        built.errors.map((e) => e.code + " " + e.message),
+        blob,
+      ).toEqual([
+        'HM2015 cannot measure source horizons: the connection string in SHOP_AZURE for cloud storage source "s" sets BlobEndpoint to a value that is not an http:// or https:// URL',
+      ]);
+    }
   });
 
   it("never follows a redirect off the blob endpoint, whatever the proxy variables say", async () => {
