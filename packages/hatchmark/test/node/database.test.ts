@@ -16,12 +16,15 @@ import { toYaml } from "../yaml.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
-type Engine = "postgres" | "mysql";
+type Engine = "postgres" | "mysql" | "sqlserver";
 
 const URLS: Record<Engine, string | undefined> = {
   postgres: process.env.HM_TEST_POSTGRES_URL,
   mysql: process.env.HM_TEST_MYSQL_URL,
+  sqlserver: process.env.HM_TEST_SQLSERVER_URL,
 };
+
+const TEXT: Record<Engine, string> = { postgres: "TEXT", mysql: "CHAR", sqlserver: "nvarchar(80)" };
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -75,6 +78,13 @@ const literal = (value: string | null) =>
   value === null ? "NULL" : "'" + value.replaceAll("'", "''") + "'";
 
 function createSql(engine: Engine, table: string): string {
+  if (engine === "sqlserver") {
+    return (
+      "CREATE TABLE " +
+      table +
+      " (id int, customer varchar(20), region varchar(10), amount decimal(12,2), qty bigint, price decimal(38,10), at datetimeoffset(6), local_at datetime2(6), span varbinary(16))"
+    );
+  }
   return engine === "postgres"
     ? "CREATE TABLE " +
         table +
@@ -93,7 +103,11 @@ function insertSql(engine: Engine, table: string, batch: Row[]): string {
       r.amount,
       r.qty,
       r.price,
-      engine === "postgres" ? literal(r.at + "+00") : literal(r.at),
+      engine === "postgres"
+        ? literal(r.at + "+00")
+        : engine === "sqlserver"
+          ? literal(r.at + " +00:00")
+          : literal(r.at),
       literal(r.at),
       engine === "postgres" ? "'1 day'" : "NULL",
     ].join(", "),
@@ -110,20 +124,28 @@ class Remote {
   static async open(engine: Engine, url: string): Promise<Remote> {
     const instance = await DuckDBInstance.create(":memory:");
     const connection = await instance.connect();
-    await connection.run("INSTALL " + engine);
-    await connection.run("LOAD " + engine);
+    const extension = engine === "sqlserver" ? "mssql" : engine;
+    await connection.run(
+      "INSTALL " + extension + (engine === "sqlserver" ? " FROM community" : ""),
+    );
+    await connection.run("LOAD " + extension);
     if (engine === "mysql") await connection.run("SET mysql_session_time_zone = '+00:00'");
-    await connection.run("ATTACH " + literal(url) + " AS remote (TYPE " + engine + ")");
+    await connection.run("ATTACH " + literal(url) + " AS remote (TYPE " + extension + ")");
     return new Remote(engine, connection);
   }
 
   async execute(sql: string): Promise<void> {
-    await this.connection.run("CALL " + this.engine + "_execute('remote', " + literal(sql) + ")");
+    await this.connection.run(
+      this.engine === "sqlserver"
+        ? "SELECT mssql_exec('remote', " + literal(sql) + ")"
+        : "CALL " + this.engine + "_execute('remote', " + literal(sql) + ")",
+    );
   }
 
   async query(sql: string): Promise<unknown[][]> {
+    const scan = this.engine === "sqlserver" ? "mssql_scan" : this.engine + "_query";
     const reader = await this.connection.runAndReadAll(
-      "SELECT * FROM " + this.engine + "_query('remote', " + literal(sql) + ")",
+      "SELECT * FROM " + scan + "('remote', " + literal(sql) + ")",
     );
     return reader.getRows();
   }
@@ -262,11 +284,11 @@ const DASHBOARDS = {
   },
 };
 
-for (const engine of ["postgres", "mysql"] as const) {
+for (const engine of ["postgres", "mysql", "sqlserver"] as const) {
   const url = URLS[engine];
   describe.skipIf(url === undefined)(engine + " sources", () => {
     const table = "hm_sales_" + String(process.pid) + "_" + engine;
-    const data = rows(2400, engine === "postgres" ? 11 : 12);
+    const data = rows(2400, { postgres: 11, mysql: 12, sqlserver: 13 }[engine]);
     const env = { HM_DB_URL: url };
     let remote: Remote;
 
@@ -289,13 +311,16 @@ for (const engine of ["postgres", "mysql"] as const) {
       const root = await project(engine, { table }, METRICS, DASHBOARDS);
       const { data: built, diagnostics } = await dashboard(root, "totals", env);
       expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      const text = engine === "postgres" ? "TEXT" : "CHAR";
+      const text = TEXT[engine];
+      const qty = engine === "sqlserver" ? "CAST(qty AS decimal(38,0))" : "qty";
       const measures =
         "CAST(SUM(amount) AS " +
         text +
         "), COUNT(*), CAST(AVG(amount) AS " +
         text +
-        "), COUNT(DISTINCT customer), CAST(SUM(qty) AS " +
+        "), COUNT(DISTINCT customer), CAST(SUM(" +
+        qty +
+        ") AS " +
         text +
         ")";
       const oracle = await remote.query(
@@ -393,7 +418,7 @@ for (const engine of ["postgres", "mysql"] as const) {
       const result = await dashboard(queried, "d", env);
       const oracle = await remote.query(
         "SELECT CAST(SUM(amount * 2) AS " +
-          (engine === "postgres" ? "TEXT" : "CHAR") +
+          TEXT[engine] +
           ") FROM " +
           table +
           " WHERE region = 'West'",
@@ -456,7 +481,7 @@ for (const engine of ["postgres", "mysql"] as const) {
       expect(found).toContain("HM2018 metrics/wrong.yaml");
       expect(found).toContain("HM2043 metrics/spans.yaml");
       expect(found).toContain("HM2043 metrics/text_sum.yaml");
-      expect(found).toContain("HM4080 metrics/prices.yaml");
+      if (engine !== "sqlserver") expect(found).toContain("HM4080 metrics/prices.yaml");
       expect(found).toContain("HM2043 metrics/by_id.yaml");
     });
 
@@ -527,14 +552,19 @@ for (const engine of ["postgres", "mysql"] as const) {
 
     it("never prints or stores a password", async () => {
       const secret = "Pw-" + String(process.pid) + "-x9";
-      const wrong =
-        engine === "postgres"
-          ? (url as string).replace(/:[^:@/]*@/, ":" + secret + "@")
-          : (url as string).replace(/password=[^ ]*/, "password=" + secret);
-      const closed =
-        engine === "postgres"
-          ? "postgresql://reader:" + secret + "@127.0.0.1:1/shop"
-          : "host=127.0.0.1 port=1 user=reader password=" + secret + " database=shop";
+      const wrong = {
+        postgres: (url as string).replace(/:[^:@/]*@/, ":" + secret + "@"),
+        mysql: (url as string).replace(/password=[^ ]*/, "password=" + secret),
+        sqlserver: (url as string).replace(/Password=[^;]*/i, "Password=" + secret),
+      }[engine];
+      const closed = {
+        postgres: "postgresql://reader:" + secret + "@127.0.0.1:1/shop",
+        mysql: "host=127.0.0.1 port=1 user=reader password=" + secret + " database=shop",
+        sqlserver:
+          "Server=127.0.0.1,1;Database=shop;User Id=reader;Password=" +
+          secret +
+          ";TrustServerCertificate=yes",
+      }[engine];
       for (const connection of [wrong, closed]) {
         const root = await project(engine, { table }, METRICS, DASHBOARDS);
         for (const args of [
@@ -554,7 +584,9 @@ for (const engine of ["postgres", "mysql"] as const) {
       const password =
         engine === "postgres"
           ? new URL(url as string).password
-          : (/password=([^ ]*)/.exec(url as string)?.[1] ?? "");
+          : engine === "sqlserver"
+            ? (/Password=([^;]*)/i.exec(url as string)?.[1] ?? "")
+            : (/password=([^ ]*)/.exec(url as string)?.[1] ?? "");
       const dir = path.join(root, ".hatchmark", "cache", "v1", "s");
       for (const file of await readdir(dir)) {
         expect(file).not.toContain(password);

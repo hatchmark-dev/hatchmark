@@ -321,6 +321,19 @@ const mysqlSource = z
   })
   .meta({ description: "A table or query in a MySQL or MariaDB database." });
 
+const sqlserverSource = z
+  .strictObject({
+    type: z.literal("sqlserver"),
+    ...databaseOptions,
+    read: z
+      .enum(["window", "copy"])
+      .optional()
+      .meta({
+        description: `How much of the source the local copy holds. "window": ${readCopy.window}. "copy": ${readCopy.copy}.`,
+      }),
+  })
+  .meta({ description: "A table or query in a Microsoft SQL Server or Azure SQL database." });
+
 const lookupSchema = z
   .strictObject({
     table: identifier.meta({ description: "A file source to join onto the base table." }),
@@ -371,6 +384,7 @@ export const sourceSchema = z
     sqliteSource,
     postgresSource,
     mysqlSource,
+    sqlserverSource,
     lookupSource,
   ])
   .meta({
@@ -385,7 +399,7 @@ export type FileSource = Extract<
   Source,
   { type: "csv" | "parquet" | "json" | "duckdb" | "sqlite" }
 >;
-export type DatabaseSource = Extract<Source, { type: "postgres" | "mysql" }>;
+export type DatabaseSource = Extract<Source, { type: "postgres" | "mysql" | "sqlserver" }>;
 /** A CSV, Parquet or JSON source whose path is in cloud storage. */
 export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
   storage: NonNullable<Extract<Source, { type: "csv" }>["storage"]>;
@@ -400,7 +414,7 @@ export function isRemoteSource(source: Source | undefined): source is RemoteSour
 }
 
 export function isDatabaseSource(source: Source | undefined): source is DatabaseSource {
-  return source?.type === "postgres" || source?.type === "mysql";
+  return source?.type === "postgres" || source?.type === "mysql" || source?.type === "sqlserver";
 }
 
 export function isFileSource(source: Source | undefined): source is FileSource {
