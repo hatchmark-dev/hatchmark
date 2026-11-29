@@ -29,6 +29,49 @@ numbers, and `test/render/tokens.test.ts` recomputes them.
 
 Categorical colours are adapted from the FT's g-chartcolour.
 
+## Palettes
+
+`palette` in hatchmark.yaml picks one of eight curated palettes. A palette sets the series strokes
+and fills, the group families, the sequential map classes and the accent (the selected day in the
+date picker, primary buttons and the header square). Type, radius, density, the good and bad
+colours, greys, the diverging ramp and every other token stay on Default.
+
+```yaml
+palette: fern
+brand:
+  logo: assets/meridian.svg
+```
+
+| Palette | Lead, light / dark    | Slots 2 to 8                                        |
+| ------- | --------------------- | --------------------------------------------------- |
+| Default | `#0f5499` / `#afd3fe` | pink, cyan, green, blue, claret, warm grey, red     |
+| Iris    | `#4f3fd6` / `#dac9fe` | pink, cyan, green, blue, claret, warm grey, red     |
+| Moss    | `#537138` / `#b1c762` | navy blue, cyan, pink, blue, claret, warm grey, red |
+| Berry   | `#54003d` / `#ebafcd` | green, pink, cyan, navy blue, blue, warm grey, red  |
+| Ochre   | `#a87c0d` / `#d0b35d` | navy blue, pink, cyan, blue, claret, warm grey, red |
+
+Slot 1 holds the palette's lead colour, which is also the accent. Slots 2 to 8 are Default
+colours, and a slot keeps the same hue in light and dark, so a series keeps its colour when the
+viewer switches modes. Each palette drops the Default colour that sits closest to its lead and
+reorders the rest only where that keeps the checks. Each palette retints one group family to the
+lead's hue; that family takes slot 1 when a dashboard uses groups. The map classes run through the
+lead's hue.
+
+Every palette passes the same checks as Default, recorded in `checks.<mode>` of
+[src/render/themes/palettes.json](../src/render/themes/palettes.json) and recomputed by
+`test/render/tokens.test.ts`: series, group and map contrast and colour-vision separation, plus
+checks on the lead and the ramp. The lead is at least ΔE2000 15 from every other slot (20 when the
+two are within 30° of hue), and at least 8 from good, bad, context, no-data and text under every
+simulation; as the accent it carries its text at 4.5:1 or better and stands 3:1 off the card. Every
+slot is 3:1 or better on the page (light) and cardAlt (dark) as well as the card, and each sequential
+ramp changes lightness monotonically with steps at least as far apart as Default's. A palette cannot fail on a user's project, because each one is checked when it
+is added, so there is no palette diagnostic.
+
+`brand.logo` replaces the header square with an SVG file from the project, drawn 20 px tall and at
+most 160 px wide. It is inlined into every page as an image, so scripts and external references in
+it never run or load; it must be at most 64 KiB (`HM2060` when the file is missing, `HM2061` when
+it is not an SVG or too large). Pick a logo that reads on both the light and the dark card.
+
 ## Block heights
 
 `blockHeight` in the tokens file sets what each `height` preset means, separately for desktop

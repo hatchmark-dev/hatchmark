@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import tokens from "../../src/render/themes/default.json" with { type: "json" };
+import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 
 type Rgb = [number, number, number];
 type Matrix = [Rgb, Rgb, Rgb];
@@ -110,6 +111,21 @@ const ciede2000 = ([L1, a1, b1]: Rgb, [L2, a2, b2]: Rgb) => {
   return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
 };
 
+const oklab = ([r, g, b]: Rgb): Rgb => {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+};
+const oklchHue = (hex: string) => {
+  const [, a, b] = oklab(linear(hex));
+  return ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
+};
+
 const simulate = (m: Matrix) => (rgb: Rgb) =>
   apply(m, rgb).map((v) => Math.min(1, Math.max(0, v))) as Rgb;
 
@@ -143,6 +159,38 @@ const within = (n: number): [number, number][] =>
 const adjacent = (n: number): [number, number][] =>
   Array.from({ length: n - 1 }, (_, i) => [i, i + 1] as [number, number]);
 
+type Tokens = typeof tokens;
+const defaultTokens = tokens;
+const MODES = ["light", "dark"] as const;
+const PALETTES = Object.values(palettes.palettes);
+
+const withPalette = (p: (typeof PALETTES)[number]): Tokens => ({
+  ...tokens,
+  name: p.name,
+  color: {
+    light: { ...tokens.color.light, ...p.color.light },
+    dark: { ...tokens.color.dark, ...p.color.dark },
+  },
+  data: {
+    ...tokens.data,
+    light: { ...tokens.data.light, ...p.data.light },
+    dark: { ...tokens.data.dark, ...p.data.dark },
+    categoricalNames: p.data.categoricalNames,
+    categoricalFillNames: p.data.categoricalFillNames,
+    groups: p.data.groups,
+  },
+  checks: {
+    light: { ...tokens.checks.light, ...p.checks.light },
+    dark: { ...tokens.checks.dark, ...p.checks.dark },
+  },
+});
+
+const THEMES: [string, Tokens][] = [
+  ["Default theme", tokens],
+  ...PALETTES.map((p): [string, Tokens] => [`${p.name} palette`, withPalette(p)]),
+];
+const CASES = THEMES.flatMap(([label, t]) => MODES.map((mode) => [label, mode, t] as const));
+
 const BAR = { first3: 12, first6: 8, all8: 8, adjacent: 8 } as const;
 
 const SETS = [
@@ -150,7 +198,7 @@ const SETS = [
   ["categoricalFill", "seriesFillContrastVsCard", "categoricalFillCVD"],
 ] as const;
 
-describe.each(["light", "dark"] as const)("Default theme tokens, %s", (mode: Mode) => {
+describe.each(CASES)("%s tokens, %s", (_, mode: Mode, tokens) => {
   const card = tokens.color[mode].card;
   const checks = tokens.checks[mode];
 
@@ -170,6 +218,12 @@ describe.each(["light", "dark"] as const)("Default theme tokens, %s", (mode: Mod
       );
       expect(measured).toEqual(checks[contrastKey]);
       for (const value of Object.values(measured)) expect(value).toBeGreaterThanOrEqual(3);
+    });
+
+    test("every slot is at least 3:1 against the page (light) and cardAlt (dark)", () => {
+      const surface = tokens.color[mode][mode === "light" ? "page" : "cardAlt"];
+      for (const [i, h] of hexes.entries())
+        expect(contrast(h, surface), `c${i + 1}`).toBeGreaterThanOrEqual(3);
     });
 
     test("pairs stay apart under every colour-vision simulation, as recorded", () => {
@@ -213,7 +267,7 @@ const cross = (a: number, b: number): [number, number][] =>
     Array.from({ length: b }, (_, j) => [i, a + j] as [number, number]),
   ).flat();
 
-describe.each(["light", "dark"] as const)("Default theme group tokens, %s", (mode: Mode) => {
+describe.each(CASES)("%s group tokens, %s", (_, mode: Mode, tokens) => {
   const { families, steps } = tokens.data.groups;
   const checks = tokens.checks[mode];
   const surfaces = (mode === "light" ? ["card", "page"] : ["card", "cardAlt"]) as (
@@ -392,7 +446,13 @@ const noDataMean = (mode: Mode) => {
 
 const floorOf = (pairs: Pairs) => Math.min(...Object.values(pairs).map((p) => p.min));
 
-describe.each(["light", "dark"] as const)("Map class tokens, %s", (mode: Mode) => {
+describe.each(
+  CASES.map(([label, mode, t]) => [
+    label === "Default theme" ? "Map class" : `${label} map class`,
+    mode,
+    t,
+  ]) as [string, Mode, Tokens][],
+)("%s tokens, %s", (_, mode: Mode, tokens) => {
   const { card, land } = tokens.color[mode];
   const sequential = Object.entries(tokens.data[mode].sequentialClasses);
   const diverging = Object.entries(tokens.data[mode].divergingClasses);
@@ -404,6 +464,25 @@ describe.each(["light", "dark"] as const)("Map class tokens, %s", (mode: Mode) =
     expect(diverging.map(([n, h]) => [n, h.length])).toEqual(
       [4, 5, 6, 7].map((n) => [String(n), n]),
     );
+  });
+
+  test("the sequential ramp darkens (light) or lightens (dark) step by step, at least as far apart as Default's", () => {
+    const ramp = tokens.data[mode].sequential;
+    const lightness = ramp.map((h) => oklab(linear(h))[0]);
+    for (let i = 1; i < lightness.length; i++)
+      expect(
+        mode === "light"
+          ? (lightness[i] as number) < (lightness[i - 1] as number)
+          : (lightness[i] as number) > (lightness[i - 1] as number),
+        `step ${i + 1}`,
+      ).toBe(true);
+    const floor = floorOf(closest(defaultTokens.data[mode].sequential, adjacent(7)));
+    expect(floorOf(closest(ramp, adjacent(ramp.length)))).toBeGreaterThanOrEqual(floor);
+    const top = ramp.at(-1) as string;
+    expect(contrast(top, card)).toBeGreaterThanOrEqual(3);
+    expect(
+      contrast(top, tokens.color[mode][mode === "light" ? "page" : "cardAlt"]),
+    ).toBeGreaterThanOrEqual(3);
   });
 
   test.each([...sequential, ...diverging])(
@@ -441,3 +520,75 @@ describe.each(["light", "dark"] as const)("Map class tokens, %s", (mode: Mode) =
         expect(hexes[(hexes.length - 1) / 2], n).toBe(tokens.data[mode].divergingNeutral);
   });
 });
+
+const LEAD_BARS = {
+  otherSlots: 15,
+  otherSlotsSameHue: 20,
+  sameHue: 30,
+  semantic: 8,
+  accentText: 4.5,
+  accentOnCard: 3,
+} as const;
+
+describe.each(PALETTES.flatMap((p) => MODES.map((mode) => [p.name, mode, p] as const)))(
+  "%s palette lead, %s",
+  (_, mode: Mode, p) => {
+    const stroke = p.data[mode].categorical;
+    const fill = p.data[mode].categoricalFill;
+    const lead = stroke[0] as string;
+    const names = p.data.categoricalNames;
+
+    test("the lead is slot 1 of both sets and the accent", () => {
+      expect(fill[0]).toBe(lead);
+      expect(p.color[mode].accent).toBe(lead);
+      expect(p.data.categoricalFillNames[0]).toBe(names[0]);
+    });
+
+    test("slots 2 to 8 are Default colours, the same hue in light and dark", () => {
+      const rest = names.slice(1);
+      expect(new Set(rest).size).toBe(7);
+      expect(names[0]).not.toBeOneOf(tokens.data.categoricalNames);
+      rest.forEach((name, i) => {
+        const k = tokens.data.categoricalNames.indexOf(name);
+        expect(k, name).toBeGreaterThanOrEqual(0);
+        expect(stroke[i + 1], name).toBe(tokens.data[mode].categorical[k]);
+        expect(fill[i + 1], name).toBe(tokens.data[mode].categoricalFill[k]);
+        expect(p.data.categoricalFillNames[i + 1], name).toBe(tokens.data.categoricalFillNames[k]);
+      });
+    });
+
+    test("the lead stays off every other slot's hue family", () => {
+      for (const [i, hex] of stroke.slice(1).entries()) {
+        const turn = Math.abs(((oklchHue(lead) - oklchHue(hex) + 540) % 360) - 180);
+        const bar = turn < LEAD_BARS.sameHue ? LEAD_BARS.otherSlotsSameHue : LEAD_BARS.otherSlots;
+        expect(ciede2000(lab(linear(lead)), lab(linear(hex))), names[i + 1]).toBeGreaterThanOrEqual(
+          bar,
+        );
+      }
+    });
+
+    test("the lead does not read as good, bad, context, no-data or text under any simulation", () => {
+      const colors = tokens.color[mode];
+      const others = {
+        good: colors.good,
+        bad: colors.bad,
+        context: colors.context,
+        noData: noDataMean(mode),
+        text: colors.text,
+        textMuted: colors.textMuted,
+      };
+      for (const [key, hex] of Object.entries(others))
+        expect(floorOf(closest([lead, hex], [[0, 1]])), key).toBeGreaterThanOrEqual(
+          LEAD_BARS.semantic,
+        );
+    });
+
+    test("the accent holds its text and stands off the card", () => {
+      const { accent, accentContrast } = p.color[mode];
+      expect(contrast(accentContrast, accent)).toBeGreaterThanOrEqual(LEAD_BARS.accentText);
+      expect(contrast(accent, tokens.color[mode].card)).toBeGreaterThanOrEqual(
+        LEAD_BARS.accentOnCard,
+      );
+    });
+  },
+);

@@ -22,6 +22,10 @@ const relativePath = z
     },
   );
 
+/** The curated colour palettes a project can pick with palette in hatchmark.yaml. */
+export const PALETTE_NAMES = ["default", "iris", "moss", "berry", "ochre"] as const;
+export type PaletteName = (typeof PALETTE_NAMES)[number];
+
 const supported = (key: "timeZone"): Set<string> => new Set(Intl.supportedValuesOf(key));
 const timeZones = supported("timeZone");
 
@@ -524,6 +528,21 @@ export const projectConfigSchema = z
           "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
       }),
     theme: identifier.meta({ description: "Theme id." }),
+    palette: z.enum(PALETTE_NAMES).optional().meta({
+      description:
+        "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, moss, berry or ochre. Default default.",
+    }),
+    brand: z
+      .strictObject({
+        logo: relativePath
+          .refine((p) => p.toLowerCase().endsWith(".svg"), { error: "must be an .svg file" })
+          .meta({
+            description:
+              "SVG file shown before the project name in the page header, in place of the accent square. Drawn 20 px tall.",
+          }),
+      })
+      .optional()
+      .meta({ description: "Brand assets shown in the page header." }),
     telemetry: z.boolean().meta({ description: "Send anonymous usage data. Off unless set true." }),
     sources: z
       .record(identifier, sourceSchema)

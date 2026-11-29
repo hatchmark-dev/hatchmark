@@ -1,5 +1,7 @@
+import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
 import defaultTokens from "./themes/default.json" with { type: "json" };
+import paletteTokens from "./themes/palettes.json" with { type: "json" };
 
 export const CHROME_COLORS = [
   "page",
@@ -84,6 +86,7 @@ export interface BlockHeight {
 export interface Theme {
   id: string;
   version: string;
+  palette: PaletteName;
   font: { family: string; fallback: string };
   color: Record<Mode, Record<ChromeColor | "land", string>>;
   categorical: Record<Mode, string[]>;
@@ -165,6 +168,7 @@ function groupTheme(tokens: GroupTokens | undefined): GroupTheme | undefined {
 export const DEFAULT_THEME: Theme = {
   id: defaultTokens.id,
   version: defaultTokens.version,
+  palette: "default",
   font: { family: defaultTokens.font.sans.family, fallback: defaultTokens.font.sans.fallback },
   color: defaultTokens.color,
   categorical: {
@@ -241,6 +245,29 @@ export const DEFAULT_THEME: Theme = {
     meterHeight: defaultTokens.chart.target.meter.height,
   },
 };
+
+/**
+ * The Default theme with one of the curated palettes: its series strokes and fills, group families,
+ * sequential map classes and the accent. Type, radius, density and every other colour stay Default.
+ */
+export function paletteTheme(name: PaletteName): Theme {
+  if (name === "default") return DEFAULT_THEME;
+  const p = paletteTokens.palettes[name];
+  const color = (mode: Mode) => ({ ...DEFAULT_THEME.color[mode], ...p.color[mode] });
+  const classes = (mode: Mode) => ({
+    ...DEFAULT_THEME.mapClasses[mode],
+    sequential: p.data[mode].sequentialClasses,
+  });
+  return {
+    ...DEFAULT_THEME,
+    palette: name,
+    color: { light: color("light"), dark: color("dark") },
+    categorical: { light: p.data.light.categorical, dark: p.data.dark.categorical },
+    categoricalFill: { light: p.data.light.categoricalFill, dark: p.data.dark.categoricalFill },
+    ...optionalGroups(groupTheme(p.data.groups)),
+    mapClasses: { light: classes("light"), dark: classes("dark") },
+  };
+}
 
 function optionalGroups(groups: GroupTheme | undefined): { groups?: GroupTheme } {
   return groups === undefined ? {} : { groups };

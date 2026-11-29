@@ -8,6 +8,7 @@ import {
   type BuildDeps,
   bundledAssets,
   type Page,
+  pageLook,
   periodPage,
   sourceNames,
 } from "../cli/commands/build.js";
@@ -218,6 +219,7 @@ export async function startDevServer(
     const geographies = usedGeographies(data.blocks);
     const html = renderDashboardPage(data, {
       assets: assets.assetsFrom("../"),
+      ...(project ? pageLook(project) : {}),
       sources: config ? sourceNames(config) : [],
       geographies,
       ...(periods ? { periods } : {}),
@@ -225,7 +227,7 @@ export async function startDevServer(
     });
     const items = gridItems(data.blocks, {
       data,
-      theme: DEFAULT_THEME,
+      theme: project ? pageLook(project).theme : DEFAULT_THEME,
       paint: cssPaint,
       geographies,
     });

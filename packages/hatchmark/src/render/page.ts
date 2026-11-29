@@ -124,6 +124,8 @@ export interface PageAssets {
 export interface PageOptions {
   assets: PageAssets;
   theme?: Theme;
+  /** The project's SVG logo (brand.logo), drawn in the header in place of the accent square. */
+  logo?: string;
   sources?: string[];
   periods?: PeriodData;
   /** Every combination of the segment filter, embedded in the page (runSegmentData). */
@@ -628,7 +630,7 @@ export function pageStyles(
     `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);font:400 13px/18px var(--hm-font);font-variant-numeric:tabular-nums}`,
     `.hm-root{container:hm/inline-size}.hm-root :where(h1,h2,p,ul,li,section,header,footer,main,figure,figcaption){margin:0;padding:0;border:0;max-width:none}.hm-page{margin:0 auto;display:flex;flex-direction:column;gap:${d.gap}px}`,
     `.hm-header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:4px 0 8px}`,
-    `.hm-titles{display:flex;flex-direction:column;gap:12px}.hm-brand{display:flex;align-items:center;gap:8px;font-weight:600}.hm-logo{width:16px;height:16px;border-radius:3px;background:var(--hm-accent);flex-shrink:0}`,
+    `.hm-titles{display:flex;flex-direction:column;gap:12px}.hm-brand{display:flex;align-items:center;gap:8px;font-weight:600}.hm-logo{width:16px;height:16px;border-radius:3px;background:var(--hm-accent);flex-shrink:0}img.hm-logo{width:auto;max-width:160px;height:20px;border-radius:0;background:none;object-fit:contain}`,
     `.hm-title{display:flex;flex-direction:column;gap:2px}.hm-root h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-0.01em}`,
     `.hm-caption,.hm-asof,.hm-footer{font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-asof,.hm-footer{color:var(--hm-text-subtle)}.hm-description{max-width:720px;color:var(--hm-text-muted)}`,
     `.hm-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:${d.gap}px;align-items:stretch}`,
@@ -792,7 +794,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
     : "";
-  const header = `<header class="hm-header"><div class="hm-titles"><div class="hm-brand"><span class="hm-logo" aria-hidden="true"></span>${esc(data.project)}</div><div class="hm-title"><h1>${esc(data.title)}</h1><p class="hm-caption" data-hm-caption>${esc(periodCaption(data))}</p>${note}${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}</div></div>${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
+  const header = `<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(data.project)}</div><div class="hm-title"><h1>${esc(data.title)}</h1><p class="hm-caption" data-hm-caption>${esc(periodCaption(data))}</p>${note}${data.description ? `<p class="hm-description">${esc(data.description)}</p>` : ""}</div></div>${controls ? `<div class="hm-header-side">${controls}${asOf}</div>` : asOf}</header>`;
   const embedded = [
     options.periods
       ? `<script type="application/json" data-hm-periods>${scriptJson(options.periods)}</script>`
@@ -805,7 +807,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const sources = options.sources?.length
     ? `Source: ${options.sources.join(", ")}`
     : `Source: ${data.project}`;
-  const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(theme.id === "default" ? "Default theme" : theme.id)}</span></footer>`;
+  const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
   const body = `<div class="hm-page">${header}<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
@@ -822,6 +824,17 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   );
 }
 
+function logoHtml(svg: string | undefined): string {
+  if (svg === undefined) return '<span class="hm-logo" aria-hidden="true"></span>';
+  return `<img class="hm-logo" src="data:image/svg+xml,${esc(encodeURIComponent(svg))}" alt="">`;
+}
+
+function themeLabel(theme: Theme): string {
+  const name = theme.id === "default" ? "Default theme" : theme.id;
+  if (theme.palette === "default") return name;
+  return `${name}, ${theme.palette[0]?.toUpperCase()}${theme.palette.slice(1)} palette`;
+}
+
 export function renderIndexPage(
   project: string,
   dashboards: { name: string; title: string; description?: string }[],
@@ -834,7 +847,7 @@ export function renderIndexPage(
         `<li class="hm-card"><h2><a href="./${esc(encodeURIComponent(d.name))}/">${esc(d.title)}</a></h2>${d.description ? `<p class="hm-caption">${esc(d.description)}</p>` : ""}</li>`,
     )
     .join("");
-  const body = `<div class="hm-page"><header class="hm-header"><div class="hm-titles"><div class="hm-brand"><span class="hm-logo" aria-hidden="true"></span>${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>`;
+  const body = `<div class="hm-page"><header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>`;
   const head = `${pageHead(options.assets, theme)}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
   return document(`Dashboards \u00B7 ${project}`, head, body);
 }

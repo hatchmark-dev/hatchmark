@@ -89,6 +89,8 @@ export interface Project {
   columnTypes: Map<string, { name: string; type: string }[]>;
   /** The schema of each database source whose columns the host could read (ProjectHost.database). */
   databases: Map<string, DatabaseSchema>;
+  /** The SVG text of brand.logo, when it is set and readable; filled by loadProject. */
+  logo?: string;
 }
 
 /**
@@ -425,6 +427,7 @@ export async function loadProject(
       docs: docsCommand("HM2010"),
     });
   }
+  diagnostics.push(...(await readLogo(host, project)));
   return { project, diagnostics };
 }
 
@@ -668,4 +671,50 @@ export function projectSources(project: Project): Map<string, string> {
     sources.set(spec.file, spec.document.text);
   }
   return sources;
+}
+
+/** Largest brand.logo accepted; the SVG is inlined into every page. */
+export const LOGO_LIMIT = 64 * 1024;
+
+async function readLogo(host: ProjectHost, project: Project): Promise<Diagnostic[]> {
+  const logo = project.config.spec?.brand?.logo;
+  if (logo === undefined) return [];
+  const pointer = "/brand/logo";
+  const at = {
+    file: CONFIG_FILE,
+    pointer,
+    ...project.config.document.locationOf(pointer),
+  };
+  const text = await host.readText(normalizePath(logo));
+  if (text === undefined) {
+    return [
+      {
+        code: "HM2060",
+        severity: "error",
+        message: `brand logo "${logo}" not found`,
+        ...at,
+        help: "check the path, which is relative to hatchmark.yaml",
+        docs: docsCommand("HM2060"),
+      },
+    ];
+  }
+  const problem = !/<svg[\s>]/i.test(text)
+    ? "is not an SVG document"
+    : new TextEncoder().encode(text).length > LOGO_LIMIT
+      ? `is larger than ${LOGO_LIMIT / 1024} KiB`
+      : undefined;
+  if (problem !== undefined) {
+    return [
+      {
+        code: "HM2061",
+        severity: "error",
+        message: `brand logo "${logo}" ${problem}`,
+        ...at,
+        help: "export the logo as an optimised SVG, such as with SVGO",
+        docs: docsCommand("HM2061"),
+      },
+    ];
+  }
+  project.logo = text;
+  return [];
 }

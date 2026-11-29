@@ -1,3 +1,4 @@
+import { PALETTE_NAMES } from "../../hatchmark/src/spec/config.js";
 import type { GalleryEntry } from "./entries.js";
 
 export interface BuildInfo {
@@ -177,6 +178,9 @@ body[data-width="mobile"] iframe { width: 390px; border-inline: 1px solid var(--
   details ul a { padding-left: 26px; }
 }`;
 
+/** Palettes the example dashboard is also built in, each with a sample brand logo. */
+export const PREVIEW_PALETTES: readonly string[] = PALETTE_NAMES;
+
 const SHELL_SCRIPT = `const frame = document.getElementById("frame");
 const nav = document.getElementById("nav");
 const search = document.getElementById("search");
@@ -185,9 +189,11 @@ const themeButton = document.getElementById("theme");
 const copyButton = document.getElementById("copy");
 const menuButton = document.getElementById("menu");
 const localeSelect = document.getElementById("locale");
+const paletteSelect = document.getElementById("palette");
 const LOCALES = ["en-US", "de-DE", "ja-JP"];
+const PALETTES = ${JSON.stringify(PREVIEW_PALETTES)};
 const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US" };
+const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US", palette: "" };
 let openComponent = "";
 let userScrolled = false;
 function link(route) {
@@ -206,10 +212,10 @@ function anchorOf(route) {
 function componentPage(component) {
   return component ? "components/" + component + "/" : "components/";
 }
-function localize(path, locale) {
-  return locale !== "en-US" && path.startsWith("dashboard/")
-    ? "dashboard-" + locale + path.slice("dashboard".length)
-    : path;
+function localize(path, locale, palette) {
+  if (!path.startsWith("dashboard/")) return path;
+  if (palette) return "dashboard-palette-" + palette + path.slice("dashboard".length);
+  return locale !== "en-US" ? "dashboard-" + locale + path.slice("dashboard".length) : path;
 }
 function read() {
   const hash = location.hash.startsWith("#/") ? location.hash.slice(2) : "";
@@ -223,14 +229,18 @@ function read() {
   state.width = params.get("width") === "mobile" ? "mobile" : "desktop";
   const locale = params.get("locale");
   state.locale = LOCALES.includes(locale) ? locale : "en-US";
+  const palette = params.get("palette");
+  state.palette = PALETTES.includes(palette) ? palette : "";
+  if (state.palette) state.locale = "en-US";
 }
 function params() {
   const params = new URLSearchParams({ theme: state.theme, width: state.width });
   if (state.locale !== "en-US") params.set("locale", state.locale);
+  if (state.palette) params.set("palette", state.palette);
   return "?" + params;
 }
 function frameSrc() {
-  if (isPage(state.route)) return localize(PAGES[state.route], state.locale) + location.search;
+  if (isPage(state.route)) return localize(PAGES[state.route], state.locale, state.palette) + location.search;
   const page = componentPage(state.route.split("/")[0]) + location.search;
   return state.route.includes("/") ? page + "#" + anchorOf(state.route) : page;
 }
@@ -282,6 +292,8 @@ function paint() {
   }
   localeSelect.value = state.locale;
   localeSelect.hidden = !(isPage(state.route) && PAGES[state.route].startsWith("dashboard/"));
+  paletteSelect.value = state.palette;
+  paletteSelect.hidden = localeSelect.hidden;
   paintCrumb();
   paintNav();
   history.replaceState(null, "", "#/" + state.route + params());
@@ -301,9 +313,19 @@ function follow(inner) {
   const path = inner.location.pathname.slice(1);
   for (const [route, base] of Object.entries(PAGES)) {
     for (const locale of LOCALES) {
-      if (path !== localize(base, locale)) continue;
+      if (path !== localize(base, locale, "")) continue;
       state.route = route;
-      if (base.startsWith("dashboard/")) state.locale = locale;
+      if (base.startsWith("dashboard/")) {
+        state.locale = locale;
+        state.palette = "";
+      }
+      return;
+    }
+    for (const palette of PALETTES) {
+      if (path !== localize(base, "en-US", palette)) continue;
+      state.route = route;
+      state.locale = "en-US";
+      state.palette = palette;
       return;
     }
   }
@@ -408,6 +430,12 @@ for (const button of document.querySelectorAll("button[data-width]")) {
 }
 localeSelect.addEventListener("change", () => {
   state.locale = localeSelect.value;
+  state.palette = "";
+  apply();
+});
+paletteSelect.addEventListener("change", () => {
+  state.palette = paletteSelect.value;
+  state.locale = "en-US";
   apply();
 });
 copyButton.addEventListener("click", () => copy(copyButton, navigator.clipboard));
@@ -486,6 +514,9 @@ ${groups.size > 0 ? `<h2>Components</h2>\n${components.join("\n")}\n` : ""}<h2>P
 function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
   const label = buildLabel(input.build);
   const locales = ["en-US", "de-DE", "ja-JP"].map((locale) => `<option>${locale}</option>`);
+  const palettes = PREVIEW_PALETTES.map(
+    (p) => `<option value="${p}">${p[0]?.toUpperCase()}${p.slice(1)} palette</option>`,
+  );
   const pages = Object.fromEntries(PAGES.map(([id, , path]) => [id, path]));
   const body = `<header>
 <button type="button" id="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false">${icon("menu")}</button>
@@ -494,6 +525,7 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
 <span class="divider"></span>
 <span id="crumb"></span>
 <select id="locale" aria-label="Dashboard locale" hidden>${locales.join("")}</select>
+<select id="palette" aria-label="Dashboard palette" hidden><option value="">No brand</option>${palettes.join("")}</select>
 <button type="button" id="theme" aria-label="Dark theme" aria-pressed="false" title="Dark theme (T)">${icon("sun")}${icon("moon")}</button>
 <div role="group" aria-label="Width"><button type="button" data-width="desktop" aria-label="Desktop" aria-pressed="false" title="Desktop">${icon("desktop")}</button><button type="button" data-width="mobile" aria-label="390 px" aria-pressed="false" title="390 px wide">${icon("phone")}</button></div>
 <button type="button" id="copy" aria-label="Copy link" title="Copy a link that reopens this view">${icon("link")}<span>Copy link</span></button>
