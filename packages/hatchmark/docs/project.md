@@ -264,6 +264,13 @@ matches no object, stops the build with `HM2048`; objects that change while they
 with `HM2049`. `check` does not contact the store, so it does not check the columns of a cloud
 storage source; `build` does.
 
+Requests reach only the configured endpoint: for S3 and GCS the `endpoint` (and the bucket's
+virtual host under it), for Azure the connection string's `BlobEndpoint` or its account's blob host.
+Each command sends them through a proxy that Hatchmark runs on `127.0.0.1`, which forwards to that
+host and port only. A redirect to another host fails with `HM2015` and names the host. Proxy
+variables in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and their
+lower-case forms) are ignored for cloud storage sources.
+
 The tests run against S3-compatible, GCS-compatible and Azure emulators, not the hosted services.
 
 ## Database sources

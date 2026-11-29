@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -195,6 +196,53 @@ async function withAmbient<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+async function spy(target: string | undefined, redirect?: (url: string) => string | undefined) {
+  const log: string[] = [];
+  const server = createServer((req, res) => {
+    log.push(String(req.method) + " " + String(req.url));
+    const location = redirect?.(String(req.url));
+    if (location !== undefined || target === undefined) {
+      res.writeHead(location === undefined ? 502 : 307, location === undefined ? {} : { location });
+      res.end();
+      return;
+    }
+    const [host, port] = target.split(":");
+    const upstream = request(
+      { host, port: Number(port), method: req.method, path: req.url, headers: req.headers },
+      (reply) => {
+        res.writeHead(reply.statusCode ?? 502, reply.headers);
+        reply.pipe(res);
+      },
+    );
+    req.pipe(upstream);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  const address = server.address();
+  return {
+    endpoint: "127.0.0.1:" + (typeof address === "object" && address ? address.port : 0),
+    log,
+  };
+}
+
+const servers: Server[] = [];
+afterAll(async () => {
+  for (const server of servers.splice(0)) await new Promise((resolve) => server.close(resolve));
+});
+
+async function withVariables<T>(vars: Record<string, string>, work: () => Promise<T>): Promise<T> {
+  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, vars);
+  try {
+    return await work();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
 const s3Storage = {
   key_id_env: "SHOP_KEY_ID",
   secret_env: "SHOP_SECRET",
@@ -294,6 +342,65 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     expect(built.kpi).toBe("2");
   });
 
+  it("never follows a redirect off the configured endpoint", async () => {
+    await s3Put(bucket, "", "").catch(() => undefined);
+    await s3Put(bucket, "redirect/a.csv", csv([[10, "2025-01-05"]]));
+    const other = await spy(S3);
+    const front = await spy(S3, (url) =>
+      url.includes("/redirect/a.csv") && !url.includes("list-type")
+        ? "http://" + other.endpoint + url
+        : undefined,
+    );
+    const root = await project({
+      path: `s3://${bucket}/redirect/*.csv`,
+      storage: { ...s3Storage, endpoint: front.endpoint },
+    });
+    const built = await command(root, ["build"], s3Env);
+    expect(built.code).not.toBe(0);
+    expect(built.errors.map((e) => e.code + " " + e.message).join(" ")).toContain(
+      "the store sent the request on to " +
+        other.endpoint +
+        ", and Hatchmark reaches only the configured endpoint",
+    );
+    expect(front.log.some((l) => l.includes("/redirect/a.csv"))).toBe(true);
+    expect(other.log).toEqual([]);
+  });
+
+  it("ignores the proxy variables of the process, NO_PROXY included", async () => {
+    await s3Put(bucket, "", "").catch(() => undefined);
+    await s3Put(bucket, "proxied/a.csv", csv([[10, "2025-01-05"]]));
+    const sink = await spy(undefined);
+    const other = await spy(S3);
+    const front = await spy(S3, (url) =>
+      url.includes("/proxied/a.csv") && !url.includes("list-type")
+        ? "http://" + other.endpoint + url
+        : undefined,
+    );
+    const proxy = "http://" + sink.endpoint;
+    const variables = {
+      HTTP_PROXY: proxy,
+      http_proxy: proxy,
+      HTTPS_PROXY: proxy,
+      https_proxy: proxy,
+      ALL_PROXY: proxy,
+      all_proxy: proxy,
+    };
+    const root = await project({ path: `s3://${bucket}/proxied/*.csv`, storage: s3Storage });
+    const built = await withVariables(variables, () => command(root, ["build"], s3Env));
+    expect(built.code, built.out).toBe(0);
+    expect(built.kpi).toBe("10");
+    const bypass = await project({
+      path: `s3://${bucket}/proxied/*.csv`,
+      storage: { ...s3Storage, endpoint: front.endpoint },
+    });
+    const redirected = await withVariables({ ...variables, NO_PROXY: "*", no_proxy: "*" }, () =>
+      command(bypass, ["build"], s3Env),
+    );
+    expect(redirected.code).not.toBe(0);
+    expect(other.log).toEqual([]);
+    expect(sink.log).toEqual([]);
+  });
+
   it("warns in check and stops the build with HM2047 when a named variable is unset or empty", async () => {
     const root = await project({ path: `s3://${bucket}/sales/*.csv`, storage: s3Storage });
     const checked = await command(root, ["check"], { SHOP_KEY_ID: S3_KEY });
@@ -377,5 +484,40 @@ describe.skipIf(AZURE === undefined)("Azure sources", () => {
     const built = await withAmbient(() => command(root, ["build"], { SHOP_AZURE: AZURE ?? "" }));
     expect(built.code, built.out).toBe(0);
     expect(built.kpi).toBe(total(rows));
+  });
+
+  it("never follows a redirect off the blob endpoint, whatever the proxy variables say", async () => {
+    const container = `hm-${randomUUID().slice(0, 8)}`;
+    await azurePut(container, "", "");
+    await azurePut(container, "sales/a.csv", csv([[3, "2025-01-05"]]));
+    const blob = /BlobEndpoint=http:\/\/([^/;]+)/.exec(AZURE ?? "")?.[1] ?? "";
+    const other = await spy(blob);
+    const front = await spy(blob, (url) =>
+      url.includes("/sales/a.csv") && !url.includes("comp=list")
+        ? "http://" + other.endpoint + url
+        : undefined,
+    );
+    const sink = await spy(undefined);
+    const root = await project({
+      path: `az://${container}/sales/*.csv`,
+      storage: { connection_string_env: "SHOP_AZURE" },
+    });
+    const connection = (AZURE ?? "").replace(blob, front.endpoint);
+    const proxy = "http://" + sink.endpoint;
+    const built = await withVariables(
+      {
+        HTTP_PROXY: proxy,
+        http_proxy: proxy,
+        HTTPS_PROXY: proxy,
+        ALL_PROXY: proxy,
+        NO_PROXY: "*",
+        no_proxy: "*",
+      },
+      () => command(root, ["build"], { SHOP_AZURE: connection }),
+    );
+    expect(front.log.length).toBeGreaterThan(0);
+    expect(other.log).toEqual([]);
+    expect(sink.log).toEqual([]);
+    expect(built.code).not.toBe(0);
   });
 });
