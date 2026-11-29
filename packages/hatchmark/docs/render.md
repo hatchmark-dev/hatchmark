@@ -41,7 +41,8 @@ filter's `id` in the dashboard file (see [dashboards.md](dashboards.md)).
 
 A browser silently falls back to the default for a value it does not know. Render refuses it
 instead, with `HM0002` and the values the filter accepts, so an agent can correct the call.
-Filters that are not set keep their defaults.
+Filters that are not set keep their defaults. The theme is always `--theme`: `theme` is the page's own
+URL parameter, and no filter may use it as its id (`HM2050`).
 
 ## Output
 

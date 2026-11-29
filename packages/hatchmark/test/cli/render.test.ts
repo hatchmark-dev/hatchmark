@@ -15,10 +15,10 @@ let root: string;
 beforeAll(async () => {
   const dashboard = async (name: string) =>
     fromYaml(await readFile(path.join(EXAMPLE, "dashboards", `${name}.yaml`), "utf8"));
-  root = await writeExample(
-    {},
-    { explorer: await dashboard("explorer"), sales: await dashboard("sales") },
-  );
+  const explorer = await dashboard("explorer");
+  const themed = structuredClone(explorer) as { filters: { id: string }[] };
+  for (const filter of themed.filters) if (filter.id === "grain") filter.id = "theme";
+  root = await writeExample({}, { explorer, sales: await dashboard("sales"), themed });
 });
 
 afterAll(removeProjects);
@@ -76,12 +76,18 @@ describe("hatchmark render arguments", { timeout: 30_000 }, () => {
     expect(codeOf(extra.out)).toBe("HM0002");
   });
 
+  it("refuses a dashboard whose filter id is the reserved theme parameter", async () => {
+    const { code, out } = await cli(["themed", "--theme", "dark", "--filter", "theme=day"]);
+    expect(code).toBe(1);
+    expect(out.diagnostics.map((d: { code: string }) => d.code)).toContain("HM2050");
+  });
+
   it("names the dashboards when the name is unknown", async () => {
     const { code, out } = await cli(["sale"]);
     expect(code).toBe(2);
     expect(out.diagnostics[0]).toMatchObject({
       code: "HM0002",
-      expected: ["explorer", "sales"],
+      expected: ["explorer", "sales", "themed"],
       help: 'did you mean "sales"?',
     });
   });
@@ -186,7 +192,11 @@ describe("hatchmark render without a browser", { timeout: 30_000 }, () => {
   });
 
   it("does not fall back when HATCHMARK_BROWSER names something that will not start", async () => {
-    const result = await launchBrowser({ HATCHMARK_BROWSER: path.join(root, "no-such-browser") });
+    const result = await launchBrowser(
+      { HATCHMARK_BROWSER: path.join(root, "no-such-browser") },
+      path.join(root, "launch"),
+      {},
+    );
     expect(result).toMatchObject({ ok: false, installable: false });
     if (!result.ok) expect(result.reason).toContain("HATCHMARK_BROWSER is set to");
   });

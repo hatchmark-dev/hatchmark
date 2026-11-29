@@ -135,6 +135,9 @@ A pixel value or another string is an error that lists the presets. `height` on 
 `filters` declares controls a reader can change: `select` on a column, `period` with a list of
 ranges, `grain` with a list of grains, or `segment` with a list of segments.
 
+A filter's `id` is its query parameter in the page URL, such as `?period=last_30_days`. The page
+reads `theme` (`light` or `dark`) itself, so no filter may use that id (`HM2050`).
+
 ```yaml
 filters:
   - type: select

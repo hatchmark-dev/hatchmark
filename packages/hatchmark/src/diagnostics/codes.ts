@@ -315,6 +315,11 @@ export const CODES = {
     explanation:
       "Hatchmark lists the objects of a cloud storage path, downloads each one, and lists them again. An object's size, key or modification time changed in between, so the copy could mix old and new data. Run the command again once the writer has finished.",
   },
+  HM2050: {
+    title: "filter id is a reserved page parameter",
+    explanation:
+      "A filter's id is its query parameter in the page URL, and the page already reads some parameters for itself: theme picks light or dark. A filter with such an id would be ambiguous, so ?theme=light could mean either the colour theme or the filter's value. Rename the filter.",
+  },
   HM3001: {
     title: "missing required property",
     explanation:

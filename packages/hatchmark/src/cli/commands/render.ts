@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { projectColumns } from "../../compiler/index.js";
 import { parseDaysKey } from "../../compiler/periods.js";
@@ -7,12 +8,7 @@ import { usedGeographies } from "../../geo/index.js";
 import { createDatabaseStore, nodeProjectHost } from "../../node/index.js";
 import { renderDashboardPage } from "../../render/index.js";
 import { type GeographyId, loadProject, parseDiagnostics } from "../../spec/index.js";
-import {
-  installHeadlessShell,
-  type LaunchedBrowser,
-  launchBrowser,
-  withScratchTemp,
-} from "../browser.js";
+import { installHeadlessShell, type LaunchedBrowser, launchBrowser } from "../browser.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { usageError } from "../usage.js";
@@ -297,24 +293,28 @@ export async function render(
 
   const kpis = page.data.blocks.filter((b) => b.type === "kpi").map((b) => b.id);
   const block = flags.block;
-  const drawn = await withScratchTemp(async () => {
-    let launch = await deps.launchBrowser(ctx.io.env);
+  const colorScheme: "light" | "dark" = theme;
+  const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-render-"));
+  const drawn = await (async () => {
+    const contextOptions = {
+      viewport: { width, height: VIEWPORT_HEIGHT },
+      deviceScaleFactor: scale,
+      colorScheme,
+    };
+    let launch = await deps.launchBrowser(ctx.io.env, dir, contextOptions);
     if (!launch.ok && launch.installable && flags.installBrowser) {
       ctx.io.stderr("Downloading the Chromium headless shell for hatchmark render, once\n");
       try {
-        await deps.installHeadlessShell((text) => ctx.io.stderr(text));
+        await deps.installHeadlessShell((text) => ctx.io.stderr(text), dir);
       } catch (error) {
         return browserError(error instanceof Error ? error.message : String(error), false);
       }
-      launch = await deps.launchBrowser(ctx.io.env);
+      launch = await deps.launchBrowser(ctx.io.env, dir, contextOptions);
     }
     if (!launch.ok) return browserError(launch.reason, launch.installable);
     const shot = await screenshot(launch.launched, {
       files,
-      url: `${ORIGIN}/${encodeURIComponent(name)}/?${new URLSearchParams([...filters])}`,
-      width,
-      scale,
-      theme,
+      url: `${ORIGIN}/${encodeURIComponent(name)}/?${new URLSearchParams([["theme", theme], ...filters])}`,
       ...(block === undefined
         ? {}
         : {
@@ -324,7 +324,7 @@ export async function render(
           }),
     });
     return { ...shot, source: launch.launched.source };
-  });
+  })().finally(() => rm(dir, { recursive: true, force: true }));
   if ("exitCode" in drawn) return drawn;
   const shot = drawn;
   const target = path.resolve(
@@ -390,19 +390,11 @@ async function screenshot(
   options: {
     files: Map<string, Uint8Array | string>;
     url: string;
-    width: number;
-    scale: number;
-    theme: "light" | "dark";
     selector?: { css: string; nth: number };
   },
 ): Promise<{ png: Uint8Array; version: string }> {
-  const { browser } = launched;
+  const { context } = launched;
   try {
-    const context = await browser.newContext({
-      viewport: { width: options.width, height: VIEWPORT_HEIGHT },
-      deviceScaleFactor: options.scale,
-      colorScheme: options.theme,
-    });
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url());
       const file = decodeURIComponent(url.pathname.slice(1));
@@ -418,7 +410,7 @@ async function screenshot(
         body: typeof body === "string" ? body : Buffer.from(body),
       });
     });
-    const page = await context.newPage();
+    const page = context.pages()[0] ?? (await context.newPage());
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.setDefaultTimeout(READY_MS);
@@ -433,19 +425,18 @@ async function screenshot(
       READY_MS,
     );
     if (errors.length > 0) throw new Error(`the page failed while rendering: ${errors[0]}`);
+    const agent = String(await page.evaluate("navigator.userAgent"));
+    const version = /Chrome\/([\d.]+)/.exec(agent)?.[1] ?? agent;
     const shot = { type: "png", animations: "disabled", caret: "hide" } as const;
     if (options.selector === undefined) {
-      return {
-        png: await page.screenshot({ ...shot, fullPage: true }),
-        version: browser.version(),
-      };
+      return { png: await page.screenshot({ ...shot, fullPage: true }), version };
     }
     const element = page.locator(options.selector.css).nth(options.selector.nth);
     if ((await element.count()) === 0) {
       throw new Error(`no element on the rendered page matches ${options.selector.css}`);
     }
-    return { png: await element.screenshot(shot), version: browser.version() };
+    return { png: await element.screenshot(shot), version };
   } finally {
-    await browser.close();
+    await context.close();
   }
 }

@@ -1,8 +1,13 @@
 /// <reference lib="dom" />
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { installHeadlessShell, launchBrowser } from "../../src/cli/browser.js";
+import { defaultDeps } from "../../src/cli/commands/build.js";
+import { type RenderDeps, render } from "../../src/cli/commands/render.js";
+import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
 import { buildProject, EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
 import { fromYaml, toYaml } from "../yaml.js";
@@ -63,14 +68,6 @@ const CASES: Case[] = [
     block: { id: "by_country", find: card("Top countries by revenue") },
   },
   {
-    name: "a filter whose id is theme, dark",
-    dashboard: "themed",
-    width: 390,
-    scale: 2,
-    theme: "dark",
-    filters: { theme: "day" },
-  },
-  {
     name: "map page with a segment filter",
     dashboard: "regions",
     width: 1280,
@@ -89,12 +86,6 @@ const CASES: Case[] = [
   },
 ];
 
-function themed(explorer: unknown): unknown {
-  const spec = structuredClone(explorer) as { filters: { id: string }[] };
-  for (const filter of spec.filters) if (filter.id === "grain") filter.id = "theme";
-  return spec;
-}
-
 beforeAll(async () => {
   const dashboard = async (name: string) =>
     fromYaml(await readFile(path.join(EXAMPLE, "dashboards", `${name}.yaml`), "utf8"));
@@ -104,7 +95,6 @@ beforeAll(async () => {
     {
       sales: await dashboard("sales"),
       explorer: await dashboard("explorer"),
-      themed: themed(await dashboard("explorer")),
       regions: {
         title: "Regions",
         period,
@@ -301,5 +291,68 @@ describe("hatchmark render matches the built page in a browser", () => {
     ]);
     const difference = await compare(filtered.png, plain.png, TOLERANCE.channel);
     expect(difference.differing / difference.total).toBeGreaterThan(0.01);
+  });
+});
+
+describe("overlapping renders", () => {
+  it("both succeed and both clean up, one finishing while the other is held", async () => {
+    const temp = await mkdtemp(path.join(tmpdir(), "hatchmark-render-overlap-"));
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = temp;
+    try {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let held = () => {};
+      const reached = new Promise<void>((resolve) => {
+        held = resolve;
+      });
+      const ctx = (): CommandContext => ({
+        io: {
+          stdout: () => {},
+          stderr: () => {},
+          cwd: root,
+          env: {},
+          stdoutIsTTY: false,
+          isAgent: async () => false,
+        },
+        root,
+        mode: "json",
+        color: false,
+        quiet: false,
+      });
+      const holding: RenderDeps = {
+        ...defaultDeps,
+        installHeadlessShell,
+        launchBrowser: async (...args) => {
+          held();
+          await gate;
+          return launchBrowser(...args);
+        },
+      };
+      const plain: RenderDeps = { ...defaultDeps, installHeadlessShell, launchBrowser };
+      const first = render(
+        ctx(),
+        ["sales"],
+        { block: "orders", out: "overlap-first.png", filters: [], installBrowser: false },
+        holding,
+      );
+      await reached;
+      const second = await render(
+        ctx(),
+        ["sales"],
+        { block: "revenue", out: "overlap-second.png", filters: [], installBrowser: false },
+        plain,
+      );
+      expect(second.exitCode).toBe(0);
+      release();
+      expect((await first).exitCode).toBe(0);
+      expect(await readdir(temp)).toEqual([]);
+    } finally {
+      if (saved === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = saved;
+      await rm(temp, { recursive: true, force: true });
+    }
   });
 });
