@@ -9,4 +9,4 @@ export interface GalleryEntry {
 
 export const entries: readonly GalleryEntry[] = galleryEntries();
 
-export const head = galleryHead("../_hatchmark/");
+export const head = galleryHead("/_hatchmark/");

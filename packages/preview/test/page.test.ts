@@ -27,7 +27,7 @@ describe("preview site", () => {
         "map",
       ]),
     );
-    expect(renderSite({ entries, head, build }).get("components/index.html")).toContain(
+    expect(renderSite({ entries, head, build }).get("components/kpi/index.html")).toContain(
       'class="hm-root"',
     );
   });
@@ -52,20 +52,30 @@ describe("preview site", () => {
     expect(renderSite(input)).toEqual(renderSite(input));
   });
 
-  it("groups variants under their component in registration order", () => {
+  it("writes one page per component in registration order and an index of them", () => {
     const line = { component: "line", variant: "plain", title: "Plain", html: "<svg></svg>" };
-    const gallery =
-      renderSite({ ...empty, entries: [kpi("b"), line, kpi("a")] }).get("components/index.html") ??
-      "";
-    expect(gallery).not.toContain("No components yet");
-    expect(gallery.indexOf('id="kpi--b"')).toBeLessThan(gallery.indexOf('id="kpi--a"'));
-    expect(gallery.indexOf('id="kpi--a"')).toBeLessThan(gallery.indexOf('id="line"'));
+    const site = renderSite({ ...empty, entries: [kpi("b"), line, kpi("a")] });
+    expect([...site.keys()]).toEqual([
+      "index.html",
+      "components/index.html",
+      "components/kpi/index.html",
+      "components/line/index.html",
+      "404.html",
+    ]);
+    const kpis = site.get("components/kpi/index.html") ?? "";
+    expect(kpis.indexOf('id="kpi--b"')).toBeLessThan(kpis.indexOf('id="kpi--a"'));
+    expect(kpis).not.toContain("line--plain");
+    const index = site.get("components/index.html") ?? "";
+    expect(index).not.toContain("No components yet");
+    expect(index).toContain("3 entries in 2 components.");
+    expect(index).toContain('<a href="kpi/#kpi--a">a</a>');
+    expect(index.indexOf('href="kpi/"')).toBeLessThan(index.indexOf('href="line/"'));
   });
 
   it("escapes titles and inserts entry html as is", () => {
     const gallery =
       renderSite({ ...empty, entries: [kpi("plain", "<b>Revenue</b>")] }).get(
-        "components/index.html",
+        "components/kpi/index.html",
       ) ?? "";
     expect(gallery).toContain("&lt;b&gt;Revenue&lt;/b&gt;");
     expect(gallery).toContain('<div class="kpi">plain</div>');
@@ -74,16 +84,34 @@ describe("preview site", () => {
   it("rejects duplicate and malformed ids", () => {
     expect(() => renderSite({ ...empty, entries: [kpi("a"), kpi("a")] })).toThrow(/twice/);
     expect(() => renderSite({ ...empty, entries: [kpi("Bad Id")] })).toThrow(/lowercase/);
+    expect(() =>
+      renderSite({ ...empty, entries: [{ ...kpi("a"), component: "dashboard" }] }),
+    ).toThrow(/preview page/);
   });
 
-  it("frames the gallery and offers the theme and width toggles", () => {
+  it("frames the gallery and offers the theme, width and locale controls", () => {
     const shell = renderSite(empty).get("index.html") ?? "";
     expect(shell).toContain('<iframe id="frame" title="Preview" src="components/">');
-    expect(shell).toContain('value="dark"');
-    expect(shell).toContain('value="mobile"');
-    expect(shell).toContain('value="dashboard"');
+    expect(shell).toContain('id="theme" aria-label="Dark theme"');
+    expect(shell).toContain('data-width="mobile"');
     expect(shell).toContain('aria-label="Dashboard locale"');
-    expect(shell).toContain('value="ja-JP"');
+    expect(shell).toContain("<option>ja-JP</option>");
+    expect(shell).toContain('id="copy" aria-label="Copy link"');
+  });
+
+  it("lists every entry and page in the navigation with its own link", () => {
+    const line = { component: "line", variant: "plain", title: "Plain & <simple>", html: "" };
+    const site = renderSite({ ...empty, entries: [kpi("a"), kpi("b"), line] });
+    const shell = site.get("index.html") ?? "";
+    expect(shell).toContain('placeholder="Search 3 entries"');
+    expect(shell).toContain('<a href="#/kpi" data-route="kpi">kpi</a><code>2</code>');
+    expect(shell).toContain('<a href="#/kpi/b" data-route="kpi/b" title="b">b</a>');
+    expect(shell).toContain('data-route="line/plain" title="Plain &amp; &lt;simple&gt;"');
+    expect(shell).toContain('<a href="#/period" data-route="period">Date range picker</a>');
+    expect(site.get("components/line/index.html")).toContain(
+      'data-copy="line/plain" aria-label="Copy link to Plain &amp; &lt;simple&gt;"',
+    );
+    expect(renderSite(empty).get("index.html")).not.toContain("<h2>Components</h2>");
   });
 
   it("puts the head markup into the gallery", () => {

@@ -8,11 +8,11 @@ import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderSite } from "../../src/page.js";
 
-const tall = (component: string) => ({
+const tall = (component: string, variant = "plain") => ({
   component,
-  variant: "plain",
-  title: "Plain",
-  html: `<div style="height: 1600px">${component}</div>`,
+  variant,
+  title: `${component} ${variant}`,
+  html: `<div style="height: 1600px">${component} ${variant}</div>`,
 });
 let browser: Browser;
 let dir: string;
@@ -22,7 +22,7 @@ let origin: string;
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "hatchmark-preview-shell-"));
   const site = renderSite({
-    entries: [tall("alpha"), tall("pie"), tall("omega")],
+    entries: [tall("alpha"), tall("pie"), tall("pie", "donut"), tall("omega")],
     head: "",
     build: { pr: 12, sha: "1a5224b64c0ffee0000000000000000000000000" },
   });
@@ -52,15 +52,22 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const hash = (page: Page) =>
-  Object.fromEntries(new URLSearchParams(new URL(page.url()).hash.slice(1)));
+function hash(page: Page): Record<string, string> {
+  const raw = new URL(page.url()).hash;
+  const cut = raw.indexOf("?");
+  return {
+    route: raw.slice(2, cut < 0 ? undefined : cut),
+    ...Object.fromEntries(new URLSearchParams(cut < 0 ? "" : raw.slice(cut + 1))),
+  };
+}
 const gallery = (page: Page) => page.frameLocator("#frame");
-const shownPath = (page: Page) =>
-  page
-    .locator("#frame")
-    .evaluate((frame: HTMLIFrameElement) => frame.contentWindow?.location.pathname);
+const shown = (page: Page) =>
+  page.locator("#frame").evaluate((frame: HTMLIFrameElement) => {
+    const at = frame.contentWindow?.location;
+    return at ? at.pathname + at.search + at.hash : "";
+  });
 
-async function sectionTop(page: Page, id: string): Promise<number> {
+async function top(page: Page, id: string): Promise<number> {
   const frame = page.frame({ url: /\/components\// }) as Frame;
   return frame.evaluate((target) => {
     const el = document.getElementById(target);
@@ -76,119 +83,172 @@ function countNavigations(page: Page): () => number {
   return () => count;
 }
 
-describe("preview shell deep links", () => {
-  it("frames the section from its hash and keeps it when the toolbar changes", async () => {
+describe("preview shell links", () => {
+  it("opens an entry from its link and keeps it when the toolbar changes", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    await page.goto(`${origin}/#section=pie&theme=dark&width=mobile`);
-    await expect.poll(() => page.locator("#frame").getAttribute("src")).toBe("components/#pie");
-    await expect.poll(() => sectionTop(page, "pie")).toBeLessThan(2);
-    expect(await sectionTop(page, "pie")).toBeGreaterThan(-2);
+    await page.goto(`${origin}/#/pie/donut?theme=dark&width=mobile`);
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    await expect.poll(() => top(page, "pie--donut")).toBe(16);
     expect(await page.locator("body").getAttribute("data-width")).toBe("mobile");
     expect(await gallery(page).locator("html").getAttribute("data-theme")).toBe("dark");
+    expect(await gallery(page).locator("figure:target").getAttribute("id")).toBe("pie--donut");
+    expect(await page.locator("#crumb").textContent()).toBe("pie › pie donut");
+    expect(await page.getByRole("link", { name: "pie donut" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
 
-    await page.getByRole("button", { name: "Light" }).click();
+    await page.getByRole("button", { name: "Dark theme" }).click();
     await page.getByRole("button", { name: "Desktop" }).click();
-    expect(hash(page)).toEqual({
-      view: "components",
-      theme: "light",
-      width: "desktop",
-      section: "pie",
-    });
+    expect(hash(page)).toEqual({ route: "pie/donut", theme: "light", width: "desktop" });
     expect(await gallery(page).locator("html").getAttribute("data-theme")).toBe("light");
-    expect(await sectionTop(page, "pie")).toBeLessThan(2);
+    expect(await top(page, "pie--donut")).toBe(16);
 
-    await gallery(page).getByRole("link", { name: "omega" }).click();
-    await expect.poll(() => hash(page).section).toBe("omega");
-    await page.getByRole("button", { name: "Dark" }).click();
-    expect(hash(page)).toMatchObject({ theme: "dark", section: "omega" });
-    await expect.poll(() => sectionTop(page, "omega")).toBeLessThan(2);
+    await page.getByRole("link", { name: "pie plain" }).click();
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--plain");
+    await expect.poll(() => top(page, "pie--plain")).toBe(16);
+
+    await page.getByRole("link", { name: "omega", exact: true }).click();
+    await expect.poll(() => shown(page)).toBe("/components/omega/");
+    expect(hash(page)).toEqual({ route: "omega", theme: "light", width: "desktop" });
+    expect(await gallery(page).locator("html").getAttribute("data-theme")).toBe("light");
     await page.close();
   });
 
-  it("switches the example dashboard's locale and leaves en-US out of the hash", async () => {
-    const page = await browser.newPage();
-    await page.goto(`${origin}/#view=dashboard&locale=de-DE`);
-    await expect
-      .poll(() => page.locator("#frame").getAttribute("src"))
-      .toBe("dashboard-de-DE/sales/");
-    await page.getByRole("button", { name: "ja-JP" }).click();
-    expect(await page.locator("#frame").getAttribute("src")).toBe("dashboard-ja-JP/sales/");
-    await page.getByRole("button", { name: "Date range picker" }).click();
-    expect(await page.locator("#frame").getAttribute("src")).toBe("dashboard-ja-JP/explorer/");
-    await page.getByRole("button", { name: "Picker variants" }).click();
-    expect(await page.locator("#frame").getAttribute("src")).toBe("periods/");
-    await page.getByRole("button", { name: "en-US" }).click();
-    await page.getByRole("button", { name: "Example dashboard" }).click();
-    expect(await page.locator("#frame").getAttribute("src")).toBe("dashboard/sales/");
-    expect(hash(page)).not.toHaveProperty("locale");
-    await page.close();
-  });
-
-  it("keeps the toolbar on the page the frame shows after Back", async () => {
-    const page = await browser.newPage();
-    await page.goto(`${origin}/#view=dashboard&locale=de-DE`);
-    await expect.poll(() => shownPath(page)).toBe("/dashboard-de-DE/sales/");
-    await page.getByRole("button", { name: "ja-JP" }).click();
-    await expect.poll(() => shownPath(page)).toBe("/dashboard-ja-JP/sales/");
-    await page.getByRole("button", { name: "Date range picker" }).click();
-    await expect.poll(() => shownPath(page)).toBe("/dashboard-ja-JP/explorer/");
-    await page.evaluate(() => history.back());
-    await expect.poll(() => shownPath(page)).toBe("/dashboard-ja-JP/sales/");
-    await expect.poll(() => hash(page)).toMatchObject({ view: "dashboard", locale: "ja-JP" });
-    await page.evaluate(() => history.back());
-    await expect.poll(() => shownPath(page)).toBe("/dashboard-de-DE/sales/");
-    await expect.poll(() => hash(page)).toMatchObject({ view: "dashboard", locale: "de-DE" });
-    expect(await page.getByRole("button", { name: "de-DE" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    expect(
-      await page.getByRole("button", { name: "Example dashboard" }).getAttribute("aria-pressed"),
-    ).toBe("true");
-    await page.close();
-  });
-
-  it("reads the locale from every hash change and ignores locales it did not build", async () => {
-    const page = await browser.newPage();
-    await page.goto(`${origin}/#view=dashboard&locale=de-DE`);
-    await expect
-      .poll(() => page.locator("#frame").getAttribute("src"))
-      .toBe("dashboard-de-DE/sales/");
-    await page.evaluate(() => {
-      location.hash = "#view=dashboard";
+  it("copies links that reopen the entry in the same theme and width", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      permissions: ["clipboard-read", "clipboard-write"],
     });
-    await expect.poll(() => page.locator("#frame").getAttribute("src")).toBe("dashboard/sales/");
-    expect(hash(page)).not.toHaveProperty("locale");
-    expect(await page.getByRole("button", { name: "en-US" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
+    const page = await context.newPage();
+    await page.goto(`${origin}/#/pie?theme=dark&width=mobile`);
+    await expect.poll(() => shown(page)).toBe("/components/pie/");
+    await gallery(page).locator("#pie--plain").hover();
+    await gallery(page).getByRole("button", { name: "Copy link to pie plain" }).click();
+    const copied = `${origin}/#/pie/plain?theme=dark&width=mobile`;
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(copied);
+    expect(page.url()).toBe(copied);
 
-    await page.goto(`${origin}/#view=dashboard&locale=fr-FR`);
-    await expect.poll(() => "locale" in hash(page)).toBe(false);
-    expect(await page.locator("#frame").getAttribute("src")).toBe("dashboard/sales/");
-    expect(await page.getByRole("button", { name: "en-US" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    await page.close();
-  });
-
-  it("leaves the section out of the hash when there is none", async () => {
-    const page = await browser.newPage();
-    await page.goto(`${origin}/#theme=light`);
+    await page.getByRole("button", { name: "Dark theme" }).click();
+    await page.getByRole("button", { name: "Copy link", exact: true }).click();
     await expect
-      .poll(() => hash(page))
-      .toEqual({ view: "components", theme: "light", width: "desktop" });
-    expect(await page.locator("#frame").getAttribute("src")).toBe("components/");
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(`${origin}/#/pie/plain?theme=light&width=mobile`);
+    const reopened = await context.newPage();
+    await reopened.goto(await page.evaluate(() => navigator.clipboard.readText()));
+    await expect.poll(() => shown(reopened)).toBe("/components/pie/#pie--plain");
+    expect(await reopened.locator("html").getAttribute("data-theme")).toBe("light");
+    await context.close();
+  });
+
+  it("follows the entry the reader scrolls to", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(`${origin}/#/pie/plain?theme=light`);
+    await expect.poll(() => top(page, "pie--plain")).toBe(16);
+    await page.mouse.move(800, 400);
+    await page.mouse.wheel(0, 1900);
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    expect(await page.locator("#crumb").textContent()).toBe("pie › pie donut");
+    await page.getByRole("button", { name: "Dark theme" }).click();
+    expect(hash(page).route).toBe("pie/donut");
+    expect(await top(page, "pie--donut")).toBeLessThan(80);
     await page.close();
   });
 
-  it("sends a gallery opened on its own to the shell with the same section", async () => {
+  it("narrows the navigation to matching entries and opens the first on Enter", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/#/?theme=light`);
+    await page.keyboard.press("/");
+    await page.keyboard.type("donut");
+    expect(await page.locator("nav li:visible a").allTextContents()).toEqual(["pie donut"]);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    await page.locator("#search").fill("nothing like this");
+    expect(await page.locator("#none").isVisible()).toBe(true);
+    await page.locator("#search").press("Escape");
+    expect(await page.locator("nav li:visible a").count()).toBeGreaterThan(4);
+    await page.close();
+  });
+
+  it("switches the example dashboard's locale and shows the locale only there", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/#/dashboard?locale=de-DE`);
+    await expect.poll(() => shown(page)).toBe("/dashboard-de-DE/sales/");
+    await page.getByLabel("Dashboard locale").selectOption("ja-JP");
+    await expect.poll(() => shown(page)).toBe("/dashboard-ja-JP/sales/");
+    await page.getByRole("link", { name: "Date range picker" }).click();
+    await expect.poll(() => shown(page)).toBe("/dashboard-ja-JP/explorer/");
+    await page.getByRole("link", { name: "Picker variants" }).click();
+    await expect.poll(() => shown(page)).toBe("/periods/");
+    expect(await page.getByLabel("Dashboard locale").isVisible()).toBe(false);
+    await page.getByRole("link", { name: "Example dashboard" }).click();
+    await expect.poll(() => shown(page)).toBe("/dashboard-ja-JP/sales/");
+    await page.getByLabel("Dashboard locale").selectOption("en-US");
+    await expect.poll(() => shown(page)).toBe("/dashboard/sales/");
+    expect(hash(page)).not.toHaveProperty("locale");
+    await page.close();
+  });
+
+  it("goes back to the previous page and its locale in one step", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/#/dashboard?locale=de-DE`);
+    await expect.poll(() => shown(page)).toBe("/dashboard-de-DE/sales/");
+    await page.getByRole("link", { name: "Date range picker" }).click();
+    await expect.poll(() => shown(page)).toBe("/dashboard-de-DE/explorer/");
+    await page.getByLabel("Dashboard locale").selectOption("ja-JP");
+    await expect.poll(() => shown(page)).toBe("/dashboard-ja-JP/explorer/");
+    await page.evaluate(() => history.back());
+    await expect.poll(() => shown(page)).toBe("/dashboard-de-DE/sales/");
+    expect(hash(page)).toMatchObject({ route: "dashboard", locale: "de-DE" });
+    expect(await page.getByLabel("Dashboard locale").inputValue()).toBe("de-DE");
+    expect(
+      await page.getByRole("link", { name: "Example dashboard" }).getAttribute("aria-current"),
+    ).toBe("page");
+    await page.close();
+  });
+
+  it("reads every hash change and drops routes and locales it did not build", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/#/dashboard?locale=de-DE`);
+    await expect.poll(() => shown(page)).toBe("/dashboard-de-DE/sales/");
+    await page.evaluate(() => {
+      location.hash = "#/dashboard";
+    });
+    await expect.poll(() => shown(page)).toBe("/dashboard/sales/");
+    expect(hash(page)).not.toHaveProperty("locale");
+
+    await page.goto(`${origin}/#/dashboard?locale=fr-FR`);
+    await expect.poll(() => "locale" in hash(page)).toBe(false);
+    expect(await shown(page)).toBe("/dashboard/sales/");
+
+    await page.goto(`${origin}/#/pie/nothing?theme=light`);
+    await expect.poll(() => hash(page)).toEqual({ route: "", theme: "light", width: "desktop" });
+    expect(await shown(page)).toBe("/components/");
+    expect(await page.locator("#crumb").textContent()).toBe("All components");
+    await page.close();
+  });
+
+  it("puts the navigation in a drawer on a phone", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(`${origin}/#/alpha?theme=light`);
+    expect(await page.locator("nav").isVisible()).toBe(false);
+    expect(await page.getByRole("group", { name: "Width" }).isVisible()).toBe(false);
+    await page.getByRole("button", { name: "Menu" }).click();
+    expect(await page.locator("nav").isVisible()).toBe(true);
+    await page.getByRole("link", { name: "omega", exact: true }).click();
+    await expect.poll(() => shown(page)).toBe("/components/omega/");
+    expect(await page.locator("nav").isVisible()).toBe(false);
+    await page.close();
+  });
+});
+
+describe("gallery pages opened on their own", () => {
+  it("sends a component page to the shell at the same entry", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const navigations = countNavigations(page);
-    await page.goto(`${origin}/components/#pie`);
-    await page.waitForURL(`${origin}/#*`);
-    expect(hash(page)).toMatchObject({ view: "components", section: "pie" });
-    await expect.poll(() => page.locator("#frame").getAttribute("src")).toBe("components/#pie");
-    await expect.poll(() => sectionTop(page, "pie")).toBeLessThan(2);
+    await page.goto(`${origin}/components/pie/#pie--donut`);
+    await page.waitForURL((url) => url.pathname === "/" && url.hash.startsWith("#/"));
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
     await page.waitForTimeout(500);
     expect(navigations()).toBe(2);
     expect(new URL(page.url()).pathname).toBe("/");
@@ -197,59 +257,93 @@ describe("preview shell deep links", () => {
 
   it("carries the gallery's query string through the redirect into the frame", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    await page.goto(`${origin}/components/?scroll=thin#pie`);
-    await page.waitForURL(`${origin}/?scroll=thin#*`);
-    expect(hash(page)).toMatchObject({ section: "pie" });
-    await expect
-      .poll(() => page.locator("#frame").getAttribute("src"))
-      .toBe("components/?scroll=thin#pie");
-    const frame = page.frame({ url: /\/components\// }) as Frame;
-    expect(await frame.evaluate(() => location.search)).toBe("?scroll=thin");
-    await page.getByRole("button", { name: "Dark" }).click();
+    await page.goto(`${origin}/components/pie/?scroll=thin`);
+    await page.waitForURL((url) => url.search === "?scroll=thin" && url.hash.startsWith("#/"));
+    await expect.poll(() => hash(page).route).toBe("pie");
+    await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin");
+    await page.getByRole("button", { name: "Dark theme" }).click();
     expect(new URL(page.url()).search).toBe("?scroll=thin");
-    expect(await page.locator("#frame").getAttribute("src")).toBe("components/?scroll=thin#pie");
-    await page.getByRole("button", { name: "Example dashboard" }).click();
-    expect(await page.locator("#frame").getAttribute("src")).toBe("dashboard/sales/?scroll=thin");
+    expect(await shown(page)).toBe("/components/pie/?scroll=thin");
+    await page.getByRole("link", { name: "Example dashboard" }).click();
+    await expect.poll(() => shown(page)).toBe("/dashboard/sales/?scroll=thin");
     await page.close();
   });
 
-  it("shows only the embedded component, in the theme the embedding page asks for", async () => {
+  it("sends an embed link opened on its own to the shell at what it embeds", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/components/pie/?embed&theme=dark&scroll=thin`);
+    await page.waitForURL((url) => url.search === "?scroll=thin" && url.hash.startsWith("#/"));
+    await expect.poll(() => hash(page).route).toBe("pie");
+    await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin");
+    await page.goto(`${origin}/components/pie/?embed=donut&theme=dark`);
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    await page.close();
+  });
+
+  it("opens an entry from the index of all components", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/#/?theme=light`);
+    await expect.poll(() => shown(page)).toBe("/components/");
+    await gallery(page).getByRole("link", { name: "pie donut" }).click();
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    await page.close();
+  });
+
+  it("sends the bare gallery to the shell at all components", async () => {
+    const page = await browser.newPage();
+    const navigations = countNavigations(page);
+    await page.goto(`${origin}/components/`);
+    await page.waitForURL((url) => url.pathname === "/" && url.hash.startsWith("#/"));
+    expect(hash(page).route).toBe("");
+    expect(await shown(page)).toBe("/components/");
+    await page.waitForTimeout(500);
+    expect(navigations()).toBe(2);
+    await page.close();
+  });
+});
+
+describe("embedded gallery", () => {
+  async function embedded(query: string) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.setContent(
-      `<iframe src="${origin}/components/?embed=pie&theme=dark" style="width: 800px; height: 600px"></iframe>`,
+      `<iframe src="${origin}/components/pie/?${query}&theme=dark" style="width: 800px; height: 600px"></iframe>`,
     );
     await expect.poll(() => page.frame({ url: /\/components\// }) !== null).toBe(true);
     const frame = page.frame({ url: /\/components\// }) as Frame;
     await frame.waitForLoadState();
-    const state = await frame.evaluate(() => ({
-      theme: document.documentElement.dataset.theme,
-      shown: [...document.querySelectorAll("main > *")]
-        .filter((el) => getComputedStyle(el).display !== "none")
-        .map((el) => el.id || el.tagName.toLowerCase()),
-      heading: getComputedStyle(document.querySelector("#pie > h2") as Element).display,
-    }));
-    expect(state).toEqual({ theme: "dark", shown: ["pie"], heading: "none" });
+    const state = await frame.evaluate(() => {
+      const visible = (el: Element) => el.checkVisibility();
+      return {
+        theme: document.documentElement.dataset.theme,
+        shown: [...document.querySelectorAll("main > *")].filter(visible).map((el) => el.id),
+        figures: [...document.querySelectorAll(".entry")].filter(visible).map((el) => el.id),
+        heading: getComputedStyle(document.querySelector("#pie > h2") as Element).display,
+        copy: [...document.querySelectorAll(".copy")].filter(visible).length,
+      };
+    });
     await page.close();
+    return state;
+  }
+
+  it("shows only the embedded component, in the theme the embedding page asks for", async () => {
+    expect(await embedded("embed")).toEqual({
+      theme: "dark",
+      shown: ["pie"],
+      figures: ["pie--plain", "pie--donut"],
+      heading: "none",
+      copy: 0,
+    });
   });
 
-  it("sends an embed link opened on its own to the shell at that component", async () => {
-    const page = await browser.newPage();
-    await page.goto(`${origin}/components/?embed=pie&theme=dark&scroll=thin`);
-    await page.waitForURL(`${origin}/?scroll=thin#*`);
-    expect(hash(page)).toMatchObject({ section: "pie" });
-    expect(await page.locator("#frame").getAttribute("src")).toBe("components/?scroll=thin#pie");
-    await page.close();
-  });
-
-  it("sends the bare gallery to the shell without a section", async () => {
-    const page = await browser.newPage();
-    const navigations = countNavigations(page);
-    await page.goto(`${origin}/components/`);
-    await page.waitForURL(`${origin}/#*`);
-    expect(hash(page).section).toBeUndefined();
-    expect(await page.locator("#frame").getAttribute("src")).toBe("components/");
-    await page.waitForTimeout(500);
-    expect(navigations()).toBe(2);
-    await page.close();
+  it("shows a single entry when the embed names one", async () => {
+    expect(await embedded("embed=donut")).toEqual({
+      theme: "dark",
+      shown: ["pie"],
+      figures: ["pie--donut"],
+      heading: "none",
+      copy: 0,
+    });
   });
 });
