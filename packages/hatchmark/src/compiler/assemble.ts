@@ -1658,20 +1658,6 @@ class Assembler {
       return { ...value, match: this.mapMatch(plan, name, value) };
     });
     const first = values[0] as MapValue;
-    const merged = new Map<string, MapMatch>();
-    for (const v of values) {
-      for (const m of v.match) {
-        const id = JSON.stringify(m.key);
-        const seen = merged.get(id);
-        merged.set(
-          id,
-          seen === undefined
-            ? { ...m, value: v === first ? m.value : null }
-            : { ...seen, region: seen.region ?? m.region, rows: Math.max(seen.rows, m.rows) },
-        );
-      }
-    }
-    const match = [...merged.values()].sort((a, b) => compareKey(a.key, b.key, this.compareText));
     return {
       ...common,
       type: "map",
@@ -1684,7 +1670,7 @@ class Assembler {
       total: first.total,
       additive: first.additive,
       scale: first.scale,
-      match: block.values === undefined ? first.match : match,
+      match: first.match,
       ...(block.values === undefined ? {} : { values }),
       ...(first.window === undefined ? {} : { window: first.window }),
       ...(first.empty === undefined ? {} : { empty: first.empty }),

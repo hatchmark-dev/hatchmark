@@ -57,9 +57,10 @@ every metric; `breaks` and `midpoint` are in one metric's unit, so with `values`
 The heading follows the chosen metric: without a `title` it reads "Payment volume by country",
 "Authorization rate by country" and so on, and with one the subtitle names the metric. The switch
 is local to the card, like a card's own `grains`, and keeps its choice when the period or a filter
-changes. HM5040 checks each metric in `values` on its own. The match report in
-`hatchmark build --json` lists every value any of the metrics reads once, with the most rows any
-one metric counts for it.
+changes. HM5040 checks each metric in `values` on its own. Each metric also gets its own match
+report in `hatchmark build --json`, marked with `metric`, and its own HM5041 to HM5043 warnings,
+naming the metric (`map "volume" (auth_rate) leaves out 2 rows`). Each report and the note under
+each panel count exactly the rows that metric's one-metric map would.
 
 ## Tile grid
 

@@ -690,9 +690,7 @@ function planBlockAt(
           ),
         );
         return {
-          measures: mergeReadings(
-            names.map((name) => planReading(ctx, [name], [region], [[0], []], "none")),
-          ),
+          measures: planReading(ctx, names, [region], [[0], []], "none"),
           report: mergeReadings(reports),
           ...(block.values === undefined
             ? {}

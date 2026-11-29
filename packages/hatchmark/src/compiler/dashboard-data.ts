@@ -592,9 +592,8 @@ export interface MapData extends BlockCommon {
   additive: boolean;
   scale: MapScale;
   /**
-   * Every distinct value of the region column in the window, in key order. With values, every
-   * value any metric reads: rows is the most rows any one metric counts for it, region is the
-   * region it matched, and value is the first metric's (null when only another metric reads it).
+   * Every distinct value of the region column in the window, in key order. With values, the first
+   * metric's, as in its own reading; each metric's match is in values.
    */
   match: MapMatch[];
   /**

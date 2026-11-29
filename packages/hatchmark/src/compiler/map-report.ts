@@ -26,6 +26,8 @@ export interface MatchReportEntry {
 export interface MapMatchReport {
   dashboard: string;
   block: string;
+  /** With values: the metric this report counts, one report per metric. */
+  metric?: string;
   geo: MapData["geo"];
   column: string;
   rows: { total: number; matched: number; notDrawn: number; ambiguous: number; unmatched: number };
@@ -90,9 +92,23 @@ export function matchReport(dashboard: string, data: MapData): MapMatchReport {
   };
 }
 
-/** Every map block's match report in a dashboard. */
+/**
+ * Every map block's match report in a dashboard. A map with values reports each metric on its own,
+ * with exactly the rows that metric reads, as its one-metric map would.
+ */
 export function matchReports(data: DashboardData): MapMatchReport[] {
-  return data.blocks.flatMap((b) => (b.type === "map" ? [matchReport(data.name, b)] : []));
+  return data.blocks.flatMap((b) => {
+    if (b.type !== "map") return [];
+    if (b.values === undefined) return [matchReport(data.name, b)];
+    return b.values.map((v) => {
+      const { dashboard, block, ...rest } = matchReport(data.name, {
+        ...b,
+        regions: v.regions,
+        match: v.match,
+      });
+      return { dashboard, block, metric: v.metric, ...rest };
+    });
+  });
 }
 
 const quoted = (key: MatchReportEntry["key"]) =>
@@ -112,6 +128,7 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
     const index = spec.blocks.findIndex((b, i) => blockId(b, i) === report.block);
     const pointer = `/blocks/${index}/region`;
     const at = { file: file.file, pointer, ...file.document.locationOf(pointer) };
+    const map = `map "${report.block}"${report.metric === undefined ? "" : ` (${report.metric})`}`;
     const listed = (status: MatchReportEntry["status"]) =>
       report.entries.filter((e) => e.status === status).sort((a, b) => b.rows - a.rows);
     const unmatched = listed("unmatched");
@@ -123,7 +140,7 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
       out.push({
         code: "HM5041",
         severity: "warning",
-        message: `map "${report.block}" leaves out ${plural(report.rows.unmatched, "row")}: ${plural(unmatched.length, "value")} of "${report.column}" match no region of ${report.geo}: ${shown.join(", ")}${unmatched.length > 5 ? `, and ${unmatched.length - 5} more` : ""}`,
+        message: `${map} leaves out ${plural(report.rows.unmatched, "row")}: ${plural(unmatched.length, "value")} of "${report.column}" match no region of ${report.geo}: ${shown.join(", ")}${unmatched.length > 5 ? `, and ${unmatched.length - 5} more` : ""}`,
         ...at,
         help: "fix the values in the data, or filter those rows out; build --json and check --json list every value in the match report",
         docs: docsCommand("HM5041"),
@@ -140,7 +157,7 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
       out.push({
         code: "HM5042",
         severity: "warning",
-        message: `map "${report.block}" leaves out ${plural(report.rows.ambiguous, "row")} with ambiguous regions: ${shown.join("; ")}`,
+        message: `${map} leaves out ${plural(report.rows.ambiguous, "row")} with ambiguous regions: ${shown.join("; ")}`,
         ...at,
         help: "use a code or the full name in the data",
         docs: docsCommand("HM5042"),
@@ -158,7 +175,7 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
       out.push({
         code: "HM5043",
         severity: "warning",
-        message: `map "${report.block}" does not draw ${hidden.length === 1 ? "a region" : `${hidden.length} regions`} with rows: ${shown.join(", ")}${hidden.length > 5 ? `, and ${hidden.length - 5} more` : ""}; they are left out of the map, the bar list and the totals`,
+        message: `${map} does not draw ${hidden.length === 1 ? "a region" : `${hidden.length} regions`} with rows: ${shown.join(", ")}${hidden.length > 5 ? `, and ${hidden.length - 5} more` : ""}; they are left out of the map, the bar list and the totals`,
         ...at,
         help: "show them in a table beside the map, or filter them out on purpose",
         docs: docsCommand("HM5043"),
