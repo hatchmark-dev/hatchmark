@@ -320,6 +320,11 @@ export const CODES = {
     explanation:
       "A filter's id is its query parameter in the page URL, and the page already reads some parameters for itself: theme picks light or dark. A filter with such an id would be ambiguous, so ?theme=light could mean either the colour theme or the filter's value. Rename the filter.",
   },
+  HM2051: {
+    title: "database query fails",
+    explanation:
+      "The database refused the query of a database source, so Hatchmark could not read its columns. The message carries the database's own error. A SQL Server query is read as SELECT * FROM (<query>) AS hm_q, with any WITH clause kept in front: it must be one SELECT that names every column, and it cannot end in ORDER BY without TOP or OFFSET. Run the query in the database to fix it.",
+  },
   HM3001: {
     title: "missing required property",
     explanation:

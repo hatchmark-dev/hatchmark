@@ -32,7 +32,8 @@ export type DatabaseCode =
   | "HM2046"
   | "HM2047"
   | "HM2048"
-  | "HM2049";
+  | "HM2049"
+  | "HM2051";
 
 /** A failure to reach or read a database, with its diagnostic code and a redacted message. */
 export class DatabaseError extends Error {
@@ -384,6 +385,98 @@ export function namedOnly(type: DatabaseSource["type"], connection: string): str
   return `${connection} passfile='${NO_PASSFILE}'`;
 }
 
+function sqlserverTokens(statement: string): { text: string; start: number }[] {
+  const tokens: { text: string; start: number }[] = [];
+  const wordChar = /[\p{L}\p{N}_@#$]/u;
+  let i = 0;
+  while (i < statement.length) {
+    const c = statement[i] as string;
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (statement.startsWith("--", i)) {
+      const newline = statement.indexOf("\n", i);
+      i = newline === -1 ? statement.length : newline + 1;
+      continue;
+    }
+    if (statement.startsWith("/*", i)) {
+      let depth = 1;
+      i += 2;
+      while (i < statement.length && depth > 0) {
+        if (statement.startsWith("/*", i)) {
+          depth++;
+          i += 2;
+        } else if (statement.startsWith("*/", i)) {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      continue;
+    }
+    const start = i;
+    const close = c === "[" ? "]" : c === "'" || c === '"' ? c : undefined;
+    if (close !== undefined) {
+      i++;
+      while (i < statement.length) {
+        if (statement[i] === close && statement[i + 1] === close) i += 2;
+        else if (statement[i++] === close) break;
+      }
+    } else if (wordChar.test(c)) {
+      while (i < statement.length && wordChar.test(statement[i] as string)) i++;
+    } else i++;
+    tokens.push({ text: statement.slice(start, i), start });
+  }
+  return tokens;
+}
+
+/**
+ * The CTEs and the final query of a SQL Server statement that starts with WITH, so the final query
+ * can be wrapped while the CTEs stay in front: T-SQL refuses a WITH inside a derived table.
+ */
+function splitCtes(statement: string): { ctes: string; main: string } | undefined {
+  const tokens = sqlserverTokens(statement);
+  const is = (k: number, text: string) => tokens[k]?.text.toUpperCase() === text;
+  const pastGroup = (from: number): number | undefined => {
+    let depth = 0;
+    for (let k = from; k < tokens.length; k++) {
+      if (is(k, "(")) depth++;
+      else if (is(k, ")") && --depth === 0) return k + 1;
+    }
+    return undefined;
+  };
+  if (!is(0, "WITH") || tokens[1] === undefined) return undefined;
+  let k = 1;
+  for (;;) {
+    if (!/^[\p{L}_@#["]/u.test(tokens[k]?.text ?? "")) return undefined;
+    k++;
+    if (is(k, "(")) {
+      const next = pastGroup(k);
+      if (next === undefined) return undefined;
+      k = next;
+    }
+    if (!is(k, "AS") || !is(k + 1, "(")) return undefined;
+    const next = pastGroup(k + 1);
+    if (next === undefined) return undefined;
+    k = next;
+    if (!is(k, ",")) break;
+    k++;
+  }
+  const main = tokens[k];
+  if (main === undefined) return undefined;
+  return {
+    ctes: statement.slice(tokens[1].start, main.start).trimEnd(),
+    main: statement.slice(main.start),
+  };
+}
+
+function sqlserverQuery(statement: string, select: string): string {
+  const split = splitCtes(statement);
+  return split === undefined
+    ? `${select} FROM (\n${statement}\n) AS hm_q`
+    : `WITH ${split.ctes},\nhm_q AS (\n${split.main}\n)\n${select} FROM hm_q`;
+}
+
 interface Relation {
   sql: string;
   statement?: string;
@@ -406,7 +499,22 @@ async function relationOf(
   if (source.query !== undefined) {
     if (source.type === "sqlserver") {
       const statement = oneStatement(name, source, source.query, false);
-      return { sql: `mssql_scan('hm_db', ${stringLiteral(statement)})`, statement };
+      let depth = 0;
+      for (const { text } of sqlserverTokens(statement)) {
+        depth += text === "(" ? 1 : text === ")" ? -1 : 0;
+        if (depth < 0) break;
+      }
+      if (depth !== 0) {
+        throw new DatabaseError(
+          "HM2051",
+          `the query of database source "${name}" does not pair its parentheses`,
+          "close every ( that the query opens, and open every ) it closes",
+        );
+      }
+      return {
+        sql: `mssql_scan('hm_db', ${stringLiteral(sqlserverQuery(statement, "SELECT *"))})`,
+        statement,
+      };
     }
     if (source.type === "postgres") {
       const statement = oneStatement(name, source, source.query, true);
@@ -602,17 +710,34 @@ async function describeRemote(
   source: DatabaseSource,
 ): Promise<Described> {
   let relation = await relationOf(connection, sourceName, source);
+  const serverTypes = new Map<string, string>();
+  if (source.type === "sqlserver" && relation.statement !== undefined) {
+    const probe = `SELECT CAST(name AS nvarchar(128)), CAST(system_type_name AS nvarchar(256)), CAST(error_message AS nvarchar(4000)) FROM sys.dm_exec_describe_first_result_set(${DIALECTS.sqlserver.text(sqlserverQuery(relation.statement, "SELECT *"))}, NULL, 0)`;
+    const rows = (
+      await connection.runAndReadAll(`SELECT * FROM mssql_scan('hm_db', ${stringLiteral(probe)})`)
+    ).getRows();
+    const failure = rows.find((row) => row[2] !== null)?.[2];
+    if (failure !== undefined) {
+      throw new DatabaseError(
+        "HM2051",
+        `the query of database source "${sourceName}" fails in SQL Server: ${String(failure)}`,
+        "run the query in SQL Server to fix it. Hatchmark reads it as SELECT * FROM (<query>) AS hm_q, so it must be one SELECT, after WITH if it has CTEs, and cannot end in ORDER BY without TOP or OFFSET",
+      );
+    }
+    for (const row of rows) serverTypes.set(String(row[0]), String(row[1]).toLowerCase());
+  }
   const read = (await connection.runAndReadAll(`DESCRIBE SELECT * FROM ${relation.sql}`))
     .getRows()
     .map((row) => ({ name: String(row[0]), type: String(row[1]) }));
   if (source.type === "sqlserver" && relation.statement !== undefined) {
     const quoted = DIALECTS.sqlserver.quote;
-    const columns = read.map(({ name, type }) =>
-      type === "VARCHAR"
-        ? `CAST(${quoted(name)} AS nvarchar(max)) AS ${quoted(name)}`
-        : quoted(name),
-    );
-    const inner = `SELECT ${columns.join(", ")} FROM (\n${relation.statement}\n) AS hm_q`;
+    const columns = read.map(({ name, type }) => {
+      const column = quoted(name);
+      if (/^n?char\(/.test(serverTypes.get(name) ?? ""))
+        return `RTRIM(CAST(${column} AS nvarchar(max))) AS ${column}`;
+      return type === "VARCHAR" ? `CAST(${column} AS nvarchar(max)) AS ${column}` : column;
+    });
+    const inner = sqlserverQuery(relation.statement, `SELECT ${columns.join(", ")}`);
     relation = { ...relation, sql: `mssql_scan('hm_db', ${stringLiteral(inner)})` };
   }
   const remote = new Map<string, string>();
@@ -744,6 +869,7 @@ type Collating = Exclude<DatabaseSource["type"], "postgres">;
 interface Dialect {
   engine: string;
   quote(name: string): string;
+  column(name: string): string;
   text(value: string): string;
   bytes(sql: string): string;
   same(a: string, b: string): string;
@@ -756,6 +882,7 @@ const DIALECTS: Record<Collating, Dialect> = {
   mysql: {
     engine: "MySQL",
     quote: backtick,
+    column: backtick,
     text: (text) => `_utf8mb4'${text.replaceAll("\\", "\\\\").replaceAll("'", "''")}'`,
     bytes: (sql) => `CAST(CONVERT(${sql} USING utf8mb4) AS BINARY)`,
     same: (a, b) => `(${a}) <=> (${b})`,
@@ -766,6 +893,7 @@ const DIALECTS: Record<Collating, Dialect> = {
   sqlserver: {
     engine: "SQL Server",
     quote: (name) => `[${name.replaceAll("]", "]]")}]`,
+    column: (name) => `CAST([${name.replaceAll("]", "]]")}] AS nvarchar(max))`,
     text: (text) => `N${stringLiteral(text)}`,
     bytes: (sql) => `CAST(CAST(${sql} AS nvarchar(max)) AS varbinary(max))`,
     same: (a, b) => `(CASE WHEN ${a} THEN 1 ELSE 0 END) = (CASE WHEN ${b} THEN 1 ELSE 0 END)`,
@@ -791,7 +919,7 @@ function predicatesOf(
   filter: Filter,
 ): { label: string; collated: string; bytes: string } | undefined {
   const { bytes: bytesOf, text: mysqlString } = dialect;
-  const quoted = dialect.quote(column);
+  const quoted = dialect.column(column);
   const label = `"${column}" ${filter.op}`;
   if (filter.op in EQUALITIES && "value" in filter && typeof filter.value === "string") {
     const op = EQUALITIES[filter.op as keyof typeof EQUALITIES];
@@ -858,7 +986,7 @@ function checksOf(name: string, dialect: Dialect, texts: readonly string[], use:
     checks.push({
       key: `group:${c}`,
       label: `"${c}" grouped or counted distinct`,
-      mismatch: `COUNT(DISTINCT ${dialect.bytes(dialect.quote(c))}) - COUNT(DISTINCT ${dialect.quote(c)})`,
+      mismatch: `COUNT(DISTINCT ${dialect.bytes(dialect.column(c))}) - COUNT(DISTINCT ${dialect.column(c)})`,
     });
   }
   for (const filter of use.filters) {
@@ -890,7 +1018,11 @@ async function runChecks(
           .filter((p) => p !== undefined)
           .map(dialect.quote)
           .join(".")}`;
-  const inner = `SELECT ${checks.map((c) => `CAST(${c.mismatch} AS ${dialect.count})`).join(", ")} FROM (\n${from}\n) AS hm_q`;
+  const select = `SELECT ${checks.map((c) => `CAST(${c.mismatch} AS ${dialect.count})`).join(", ")}`;
+  const inner =
+    statement !== undefined && source.type === "sqlserver"
+      ? sqlserverQuery(statement, select)
+      : `${select} FROM (\n${from}\n) AS hm_q`;
   const row =
     (
       await connection.runAndReadAll(

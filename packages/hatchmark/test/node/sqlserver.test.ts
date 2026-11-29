@@ -155,6 +155,144 @@ describe.skipIf(URL === undefined)("sqlserver sources", () => {
     expect(((east.data?.blocks ?? [])[0] as KpiData).value).toBe(40);
   });
 
+  const keysOf = (built: Awaited<ReturnType<typeof dashboard>>, id: string) =>
+    ((built.data?.blocks ?? []).find((b) => b.id === id) as TableData).rows.map((r) => [
+      r.keys[0],
+      r.values.revenue,
+    ]);
+
+  it("reads a query that starts with WITH, comments and column lists included, as SQL Server runs it", async () => {
+    const t = await make(
+      "hm_cte",
+      "id int PRIMARY KEY, region varchar(10), amount int, at datetimeoffset",
+      "VALUES (1, 'West', 10, '2025-01-05T00:00:00+00:00'), (2, 'East', 4, '2025-01-06T00:00:00+00:00'), (3, 'West', 7, '2025-01-07T00:00:00+00:00'), (4, 'North', 9, '2025-01-08T00:00:00+00:00')",
+    );
+    const cte =
+      "-- regions with a large order\nWITH r (region, amount, at) AS (SELECT region, amount, at FROM " +
+      t +
+      "), [big] AS (SELECT region FROM r /* , x AS (y) */ WHERE amount > 5 GROUP BY region)\nSELECT r.region, r.amount, r.at FROM r JOIN [big] ON [big].region = r.region";
+    const built = await dashboard(
+      await project({ query: cte }, { revenue: metric("sum", "amount") }, [
+        { type: "table", id: "by", by: ["region"], metrics: ["revenue"] },
+      ]),
+    );
+    expect(errors(built)).toEqual([]);
+    const truth = await query(
+      cte.replace("SELECT r.region, r.amount, r.at FROM", "SELECT r.region, SUM(r.amount) FROM") +
+        " GROUP BY r.region",
+    );
+    const sorted = (rows: unknown[][]) =>
+      rows
+        .map((r) => [String(r[0]), Number(r[1])])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    expect(sorted(keysOf(built, "by"))).toEqual(sorted(truth));
+    const ordered = await dashboard(
+      await project({ query: cte + " ORDER BY r.region" }, { revenue: metric("sum", "amount") }, [
+        { type: "kpi", id: "k", metric: "revenue" },
+      ]),
+    );
+    expect(errors(ordered)).toEqual([
+      expect.stringMatching(
+        /^HM2051 the query of database source "sales" fails in SQL Server: .*ORDER BY/,
+      ),
+    ]);
+  });
+
+  it("names SQL Server's error for a query that fails, and never runs a lone SELECT INTO", async () => {
+    const t = await make(
+      "hm_bad",
+      "id int PRIMARY KEY, amount int, at datetimeoffset",
+      "VALUES (1, 5, '2025-01-05T00:00:00+00:00')",
+    );
+    const kpi = [{ type: "kpi", id: "k", metric: "revenue" }];
+    const missing = await dashboard(
+      await project(
+        { query: "SELECT id, nope, amount, at FROM " + t },
+        { revenue: metric("sum", "amount") },
+        kpi,
+      ),
+    );
+    expect(errors(missing)).toEqual([
+      "HM2051 the query of database source \"sales\" fails in SQL Server: Invalid column name 'nope'.",
+    ]);
+    tables.push("hm_into");
+    await execute("DROP TABLE IF EXISTS hm_into");
+    const into = await dashboard(
+      await project(
+        { query: "SELECT id, amount, at INTO hm_into FROM " + t },
+        { revenue: metric("sum", "amount") },
+        kpi,
+      ),
+    );
+    expect(errors(into).map((e) => e.slice(0, 6))).toEqual(["HM2051"]);
+    expect(await query("SELECT CAST(OBJECT_ID('hm_into') AS int)")).toEqual([[null]]);
+  });
+
+  it("reads char(n) and nchar(n) keys without their padding through a table and a query", async () => {
+    const t = await make(
+      "hm_pad",
+      "id int PRIMARY KEY, code char(6), wide nchar(6), amount int, at datetimeoffset",
+      "VALUES (1, 'ab', N'ab', 5, '2025-01-05T00:00:00+00:00'), (2, 'cde', N'cde', 7, '2025-01-06T00:00:00+00:00')",
+    );
+    for (const source of [{ table: t }, { query: "SELECT id, code, wide, amount, at FROM " + t }]) {
+      const built = await dashboard(
+        await project(source, { revenue: metric("sum", "amount") }, [
+          { type: "table", id: "code", by: ["code"], metrics: ["revenue"] },
+          { type: "table", id: "wide", by: ["wide"], metrics: ["revenue"] },
+        ]),
+      );
+      expect(errors(built)).toEqual([]);
+      for (const id of ["code", "wide"]) {
+        expect(keysOf(built, id).sort(), JSON.stringify(source) + " " + id).toEqual([
+          ["ab", 5],
+          ["cde", 7],
+        ]);
+      }
+    }
+  });
+
+  it("checks text, ntext and xml columns that a dashboard groups, as it checks varchar", async () => {
+    const t = await make(
+      "hm_legacy",
+      "id int PRIMARY KEY, note text, wide ntext, doc xml, folded text, amount int, at datetimeoffset",
+      "VALUES (1, 'x', N'x', '<a/>', 'West', 5, '2025-01-05T00:00:00+00:00'), (2, 'y', N'y', '<b/>', 'west', 7, '2025-01-06T00:00:00+00:00')",
+    );
+    for (const source of [
+      { table: t },
+      { query: "SELECT id, note, wide, doc, folded, amount, at FROM " + t },
+    ]) {
+      const built = await dashboard(
+        await project(source, { revenue: metric("sum", "amount") }, [
+          { type: "table", id: "note", by: ["note"], metrics: ["revenue"] },
+          { type: "table", id: "wide", by: ["wide"], metrics: ["revenue"] },
+          { type: "table", id: "doc", by: ["doc"], metrics: ["revenue"] },
+        ]),
+      );
+      expect(errors(built), JSON.stringify(source)).toEqual([]);
+      expect(keysOf(built, "note").sort()).toEqual([
+        ["x", 5],
+        ["y", 7],
+      ]);
+      expect(keysOf(built, "wide").sort()).toEqual([
+        ["x", 5],
+        ["y", 7],
+      ]);
+      expect(keysOf(built, "doc").sort()).toEqual([
+        ["<a/>", 5],
+        ["<b/>", 7],
+      ]);
+      const folded = await dashboard(
+        await project(source, { revenue: metric("sum", "amount") }, [
+          { type: "table", id: "f", by: ["folded"], metrics: ["revenue"] },
+        ]),
+      );
+      expect(
+        errors(folded).map((e) => e.slice(0, 6)),
+        JSON.stringify(source),
+      ).toEqual(["HM2046"]);
+    }
+  });
+
   it("reads non-ASCII varchar and nvarchar text the same through a table and a query", async () => {
     const t = await make(
       "hm_text",
