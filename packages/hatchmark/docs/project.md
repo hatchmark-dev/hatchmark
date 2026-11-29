@@ -278,9 +278,10 @@ The tests run against S3-compatible, GCS-compatible and Azure emulators, not the
 
 ## Database sources
 
-A `postgres` or `mysql` source reads a table, a view or a query from PostgreSQL, or from MySQL or
-MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4). Metrics use it exactly like a file
-source.
+A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query from PostgreSQL, from MySQL or
+MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
+(`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). Metrics
+use it exactly like a file source.
 
 ```yaml
 sources:
@@ -312,6 +313,7 @@ The variable holds the connection string in the form DuckDB's extensions take:
 
 - PostgreSQL: a URL or a libpq string, such as `postgresql://reader:secret@db.example.com:5432/shop?sslmode=require`.
 - MySQL: `host=db.example.com port=3306 user=reader password=secret database=shop`.
+- SQL Server: `Server=db.example.com,1433;Database=shop;User Id=reader;Password=secret;Encrypt=yes`.
 
 Percent-encode `@`, `/`, `?` and `#` in a URL password (`%40`, `%2F`, `%3F`, `%23`); a URL
 password with a raw `@` or `/` fails with `HM2041` before Hatchmark connects, because PostgreSQL
@@ -338,8 +340,9 @@ read the tables it needs.
 
 ### How queries run
 
-`build`, `dev`, `explain` and `check --sql` load DuckDB's `postgres` or `mysql` extension
-(downloaded once from extensions.duckdb.org; `HM2044` when that fails), attach the database
+`build`, `dev`, `explain` and `check --sql` load DuckDB's `postgres`, `mysql` or `mssql` extension
+(downloaded once from extensions.duckdb.org, `mssql` from community-extensions.duckdb.org; `HM2044`
+when that fails), attach the database
 read-only, and copy the table or query into `.hatchmark/cache/v1/s/<source>.<key>.parquet`: with
 `read: window`, only the columns that the dashboards' metrics, dimensions, filters, segments and
 time columns read (every column when a metric of type `sql` reads the source, since its SQL may
@@ -441,6 +444,40 @@ A text column no metric groups, counts or filters never stops a build. Write fil
 make it case- and accent-sensitive, such as `SELECT region COLLATE utf8mb4_0900_as_cs AS region`. A
 binary collation such as `utf8mb4_bin` reaches DuckDB as `BLOB` (`HM2043`). Each comparison is
 checked once per copy, all of a query's in one MySQL read.
+
+### SQL Server
+
+A `sqlserver` source reads SQL Server 2019 or later and Azure SQL Database through DuckDB's
+community `mssql` extension. It is a preview: `read` takes `window` (default) or `copy`, and
+`read: aggregate` is not available yet. SQL Server logins (`User Id` and `Password`) are supported;
+Microsoft Entra ID sign-in is not.
+
+**Use a login that may only read.** Hatchmark attaches the database read-only, but the extension
+does not stop a `query` from writing: a statement such as `INSERT ...; SELECT 1` runs. Create a
+login whose user is only in `db_datareader`, or has `SELECT` on the tables Hatchmark reads.
+
+A `query` source runs inside an outer `SELECT`, so SQL Server's own rules for derived tables
+apply: it cannot end in `ORDER BY` unless it also has `TOP` or `OFFSET`, which fails with
+SQL Server's own error. Hatchmark orders the copy itself, so leave the `ORDER BY` out.
+
+| SQL Server type                               | Read as                          | Numbers rule                                                                                                          |
+| --------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `tinyint`, `smallint`, `int`, `bigint`        | DuckDB integers                  | Summed exactly (as `HUGEINT`).                                                                                        |
+| `decimal(p,s)`, `numeric(p,s)`                | `DECIMAL(p,s)`                   | Exact, as for PostgreSQL.                                                                                             |
+| `money`, `smallmoney`                         | `DECIMAL(19,4)`, `DECIMAL(10,4)` | Exact.                                                                                                                |
+| `float`, `real`                               | `DOUBLE`, `FLOAT`                | Float rules (`HM4004`).                                                                                               |
+| `bit`                                         | `BOOLEAN`                        |                                                                                                                       |
+| `date`                                        | `DATE`                           | A calendar date.                                                                                                      |
+| `datetime`, `smalldatetime`, `datetime2`      | `TIMESTAMP`                      | Wall-clock time in the source's `timezone` (default UTC). `datetime2(7)` keeps microseconds.                          |
+| `datetimeoffset`                              | `TIMESTAMP WITH TIME ZONE`       | An instant.                                                                                                           |
+| `char`, `varchar`, `nchar`, `nvarchar`, `xml` | `VARCHAR`                        | Text, read as Unicode whatever the column's code page. Must not collide under its collation (`HM2046`, as for MySQL). |
+| `uniqueidentifier`                            | `UUID`                           |                                                                                                                       |
+| `binary`, `varbinary`                         | `BLOB`                           | A metric that uses one fails `check` with `HM2043`.                                                                   |
+
+SQL Server compares text with the column's collation, and the default, such as
+`SQL_Latin1_General_CP1_CI_AS`, ignores case and trailing spaces. Hatchmark checks a SQL Server
+text column as it checks a MySQL one (see above), and suggests a case- and accent-sensitive
+collation such as `SELECT region COLLATE Latin1_General_100_CS_AS AS region`.
 
 ### Checking without a connection
 
