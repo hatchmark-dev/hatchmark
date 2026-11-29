@@ -1223,9 +1223,9 @@ class Assembler {
     });
   }
 
-  tableFits(blocks: readonly BlockData[]): void {
+  tableFits(blocks: readonly BlockData[], split: ReadonlySet<string>): void {
     const file = this.project.dashboards.get(this.plan.dashboard);
-    for (const fit of tableFits(blocks)) {
+    for (const fit of tableFits(blocks, split)) {
       const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);
       if (at === undefined) continue;
       const pointer = `${at.pointer}/markdown`;
@@ -2161,7 +2161,12 @@ export function assembleWith(
   }
 
   assembler.literalNumbers(spec.blocks, blocks);
-  assembler.tableFits(blocks);
+  assembler.tableFits(
+    blocks,
+    new Set(
+      spec.blocks.flatMap((b, i) => ("split" in b && b.split !== undefined ? [blockId(b, i)] : [])),
+    ),
+  );
 
   const metrics: Record<string, MetricInfo> = {};
   for (const name of [...shown].sort()) {

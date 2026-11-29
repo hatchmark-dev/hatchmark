@@ -3,7 +3,6 @@ import { cardWidth, LAYOUTS } from "../../src/render/page.js";
 import { renderMarkdown, textCardHeight } from "../../src/render/text.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { textMetrics } from "../../src/spec/text.js";
-import { fixedHeightChart } from "../../src/spec/text-fit.js";
 import { projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
@@ -79,11 +78,6 @@ describe("text block attacks", () => {
         [],
       );
     }
-  });
-
-  it("reads a split from built series as well as from the spec", () => {
-    expect(fixedHeightChart({ type: "line", series: [{ key: "revenue" }] })).toBe(true);
-    expect(fixedHeightChart({ type: "line", series: [{ key: "revenue:West" }] })).toBe(false);
   });
 
   it("HM5051 still warns beside fixed-height charts", () => {

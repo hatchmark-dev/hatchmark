@@ -1,6 +1,6 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, KpiData, TextData } from "../../src/compiler/index.js";
+import type { DashboardData, KpiData, LineData, TextData } from "../../src/compiler/index.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -69,6 +69,12 @@ const NOTES = [
   "- {{customers}} customers placed {{orders}} orders.",
   "- The refund rate moved {{refund_rate.change_pct}} to {{refund_rate}}.",
 ].join("\n");
+
+const NOTE_BULLETS = Array.from(
+  { length: 6 },
+  (_, i) =>
+    `- Point ${i + 1}: revenue moved as the catalog reached more stores in the West, orders held.`,
+).join("\n");
 
 const PERIOD = {
   asOf: "2026-07-01",
@@ -154,6 +160,46 @@ const DASHBOARDS = {
         id: "nbsp",
         markdown: "Use [ when editing.\n\u00A0\nThe figure was ]({{orders}}).",
       },
+    ],
+  },
+  empty_split: {
+    title: "Empty split charts beside a table",
+    period: { asOf: "2027-03-15", range: "month_to_date", compare: "none" },
+    blocks: [
+      {
+        type: "line",
+        id: "split_line",
+        metrics: ["revenue"],
+        grain: "day",
+        split: "channel",
+        height: "compact",
+        span: 4,
+      },
+      {
+        type: "text",
+        id: "line_note",
+        span: 4,
+        title: "Notes",
+        markdown: NOTE_BULLETS,
+      },
+      { type: "table", id: "line_table", metrics: ["revenue"], by: ["channel"], span: 4 },
+      {
+        type: "bar",
+        id: "split_bar",
+        metrics: ["revenue"],
+        grain: "day",
+        split: "channel",
+        height: "compact",
+        span: 4,
+      },
+      {
+        type: "text",
+        id: "bar_note",
+        span: 4,
+        title: "Notes",
+        markdown: NOTE_BULLETS,
+      },
+      { type: "table", id: "bar_table", metrics: ["revenue"], by: ["channel"], span: 4 },
     ],
   },
   unshown: {
@@ -308,6 +354,13 @@ describe("text block values against a SQL oracle", () => {
     expect(built.diagnostics[0]?.message).toMatch(
       /^this text card is about 354 px tall at 1280 px, taller than the \d+ px cards in its row, so it stretches the row$/,
     );
+  });
+
+  it("HM5051 takes split from the spec, so an empty split chart still counts as data-dependent", async () => {
+    const built = await run(project.root, project.project, "empty_split");
+    const keys = find<LineData>(built.data, "split_line").series.map((s) => s.key);
+    expect(keys.some((k) => k.includes(":"))).toBe(false);
+    expect(built.diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
   });
 
   it("HM5051 stays silent when a taller card in the row sets its height", async () => {

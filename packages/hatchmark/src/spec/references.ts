@@ -2348,9 +2348,11 @@ function checkTextLayout(
 
   const item = layout.find((i) => i.blocks.includes(index));
   const mates = layout.filter((i) => i.row === item?.row && i !== item && i.kind !== "text");
-  const fixed = mates.every(
-    (i) => i.kind === "chart" && fixedHeightChart(dashboard.blocks[i.blocks[0] as number]),
-  );
+  const fixed = mates.every((i) => {
+    const chart = dashboard.blocks[i.blocks[0] as number];
+    const split = chart !== undefined && "split" in chart && chart.split !== undefined;
+    return i.kind === "chart" && fixedHeightChart(chart, split);
+  });
   if (item !== undefined && mates.length > 0 && fixed) {
     const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height)));
     const height = textFitHeight(block.markdown, style, item.span, block.title);

@@ -21,18 +21,10 @@ export function chartCardHeight(preset: HeightPreset): number {
  * categories, and pies and maps with their keys and lists.
  */
 export function fixedHeightChart(
-  block:
-    | {
-        type: string;
-        orientation?: string | undefined;
-        split?: string | undefined;
-        series?: { key: string }[];
-      }
-    | undefined,
+  block: { type: string; orientation?: string | undefined } | undefined,
+  split: boolean,
 ): boolean {
-  if (block === undefined) return false;
-  const split = block.split !== undefined || block.series?.some((s) => s.key.includes(":"));
-  if (split) return false;
+  if (block === undefined || split) return false;
   if (block.type === "bar") return block.orientation !== "horizontal";
   return block.type === "line" || block.type === "area" || block.type === "scatter";
 }
@@ -73,8 +65,10 @@ export interface TableFit {
  * Text cards taller than every card in a row that holds a table, once the table's rows are known.
  * Rows with a card whose height this cannot know (KPIs, horizontal bars, pies, maps) are skipped.
  */
-export function tableFits(blocks: readonly BlockData[]): TableFit[] {
+export function tableFits(blocks: readonly BlockData[], split: ReadonlySet<string>): TableFit[] {
   const layout = layoutItems(blocks);
+  const fixedChartAt = (b: BlockData | undefined) =>
+    fixedHeightChart(b, b !== undefined && split.has(b.id));
   return layout.flatMap((item) => {
     const block = blocks[item.blocks[0] as number];
     if (block?.type !== "text") return [];
@@ -97,7 +91,7 @@ export function tableFits(blocks: readonly BlockData[]): TableFit[] {
       (i) =>
         i.kind === "text" ||
         i.kind === "table" ||
-        (i.kind === "chart" && fixedHeightChart(blocks[i.blocks[0] as number])),
+        (i.kind === "chart" && fixedChartAt(blocks[i.blocks[0] as number])),
     );
     if (!known) return [];
     const others = charts.map((i) => chartCardHeight(i.height));
