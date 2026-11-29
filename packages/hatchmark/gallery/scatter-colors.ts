@@ -84,7 +84,13 @@ function colored(points: (ScatterPoint & { color: string })[]): {
       ...own.map(([key, n], i) => ({ key, label: key, slot: i + 1, points: n })),
       ...(rest.length === 0
         ? []
-        : [{ label: "Other", slot: 0, points: rest.reduce((n, [, c]) => n + c, 0) }]),
+        : [
+            {
+              label: `Other (${rest.length} more)`,
+              slot: 0,
+              points: rest.reduce((n, [, c]) => n + c, 0),
+            },
+          ]),
     ],
     points: points.map((p) => ({ ...p, group: slots.get(p.color) ?? own.length })),
   };

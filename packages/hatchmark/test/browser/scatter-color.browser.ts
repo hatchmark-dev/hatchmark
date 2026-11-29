@@ -85,7 +85,8 @@ describe("scatter coloured by a column in a browser", () => {
           .locator(".hm-key text")
           .allTextContents()
       ).at(-1),
-    ).toBe("Other");
+    ).toBe(block.colors?.at(-1)?.label);
+    expect(block.colors?.at(-1)?.label).toMatch(/^Other \(\d+ more\)$/);
     await page.close();
   });
 

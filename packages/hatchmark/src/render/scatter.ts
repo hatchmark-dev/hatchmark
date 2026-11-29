@@ -35,7 +35,6 @@ export function scatterPoints(block: ScatterData): Placeable[] {
   return block.points.filter((p): p is Placeable => isNumber(p.x) && isNumber(p.y));
 }
 
-/** The colour of a point: its colour entry's series slot, the context grey for Other, else c1. */
 export function scatterColor(block: ScatterData, p: ScatterPoint): ColorKey {
   const slot = p.group === undefined ? 1 : (block.colors?.[p.group]?.slot ?? 0);
   return slot === 0 ? "context" : seriesColor(slot - 1);
@@ -109,6 +108,7 @@ export function renderScatter(
       fill: c.slot === 0 ? "context" : seriesColor(c.slot - 1),
     })),
     size.width,
+    1,
   );
   const head = colorKey.height;
   const sizeKey = ms ? `Bubble size: ${ms.label}` : "";

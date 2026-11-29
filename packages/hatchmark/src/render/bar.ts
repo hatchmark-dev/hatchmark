@@ -100,8 +100,9 @@ export function drawKey(
   paint: Paint,
   items: readonly KeyItem[],
   width: number,
+  fewest = 2,
 ): { svg: string; height: number } {
-  if (items.length < 2) return { svg: "", height: 0 };
+  if (items.length < fewest) return { svg: "", height: 0 };
   const parts: string[] = [];
   let x = 0;
   let row = 0;

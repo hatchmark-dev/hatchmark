@@ -170,7 +170,7 @@ describe("scatter colour against a SQL oracle", () => {
     expect(colors).toHaveLength(8);
     expect(colors.map((c) => c.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 0]);
     expect(colors[7]).toEqual({
-      label: "Other",
+      label: "Other (4 more)",
       slot: 0,
       points: b.points.filter((p) => p.group === 7).length,
     });

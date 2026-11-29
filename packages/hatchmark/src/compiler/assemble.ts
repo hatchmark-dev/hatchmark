@@ -1799,7 +1799,7 @@ class Assembler {
       warn(
         "HM4070",
         "",
-        `block "${plan.blockId}" leaves out ${omittedPoints} of ${all.length} ${all.length === 1 ? "category" : "categories"}, whose x or y has no value`,
+        `block "${plan.blockId}" leaves out ${omittedPoints} of ${all.length} ${block.color === undefined ? (all.length === 1 ? "category" : "categories") : all.length === 1 ? "point" : "points"}, whose x or y has no value`,
         "pick metrics defined for every category, or narrow by to categories with data",
       );
     }
@@ -1825,7 +1825,7 @@ class Assembler {
     const colored = block.color === undefined ? undefined : this.scatterColors(points);
     if (block.color !== undefined) {
       const colorsOf = new Map<string, { label: string; colors: Set<string> }>();
-      for (const p of placed) {
+      for (const p of all) {
         const id = JSON.stringify(p.key);
         const found = colorsOf.get(id) ?? { label: p.label, colors: new Set<string>() };
         colorsOf.set(id, { ...found, colors: found.colors.add(JSON.stringify(p.color ?? null)) });
@@ -1900,13 +1900,20 @@ class Assembler {
       colors: [
         ...own.map((c, i) => ({
           key: c.key,
-          label: c.key === null ? "(empty)" : String(c.key),
+          label:
+            c.key === null ? "(empty)" : String(c.key) === "(empty)" ? '"(empty)"' : String(c.key),
           slot: i + 1,
           points: c.points,
         })),
         ...(rest.length === 0
           ? []
-          : [{ label: "Other", slot: 0, points: rest.reduce((n, c) => n + c.points, 0) }]),
+          : [
+              {
+                label: `Other (${rest.length} more)`,
+                slot: 0,
+                points: rest.reduce((n, c) => n + c.points, 0),
+              },
+            ]),
       ],
       points: points.map((p) => ({
         ...p,
