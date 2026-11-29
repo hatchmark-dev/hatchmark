@@ -121,7 +121,7 @@ describe.skipIf(URL === undefined)("sqlserver adversarial query shapes", () => {
     return name;
   };
 
-  const READER = (URL as string)
+  const READER = (URL ?? "")
     .replace(/User Id=[^;]*/i, "User Id=hm_reader_adv")
     .replace(/Password=[^;]*/i, "Password=Rd-adv-Only-2026!");
   const kpi = (built: Awaited<ReturnType<typeof dashboard>>, id: string) =>
