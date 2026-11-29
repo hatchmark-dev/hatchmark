@@ -72,7 +72,9 @@ the CSV, and Postgres loads it with `COPY`. The results record the file's SHA-25
 - Network shaped with `Network.emulateNetworkConditions`: 150 ms latency, 1,638.4 Kbps down and
   750 Kbps up (the reference throughput of Lighthouse's mobile profile).
 
-`desktop` turns both throttles off at 1,440 px wide.
+`phone-4g` keeps the phone's viewport and 4x CPU slowdown on a good 4G link: 40 ms latency, 10,240 Kbps
+down and 5,120 Kbps up. `laptop` is 1,440 px wide with no CPU slowdown on ordinary broadband: 20 ms
+latency, 51,200 Kbps down and 10,240 Kbps up. `desktop` turns both throttles off at 1,440 px wide.
 
 ## Metrics
 
