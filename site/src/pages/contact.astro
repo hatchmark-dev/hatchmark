@@ -4,6 +4,7 @@ import wordmarkLight from "../../../assets/brand/hatchmark-wordmark-light.svg?ur
 import { TEAM_SIZES } from "../../../edge/contact.ts";
 import Landing from "../layouts/Landing.astro";
 import { url } from "../links.ts";
+import { TEAM_FEATURES } from "../plans.ts";
 
 const sizeLabel = (size: string): string =>
   size.replace("-", "–").replace(/\d{4}/, (n) => Number(n).toLocaleString("en-US"));
@@ -29,7 +30,18 @@ const sizeLabel = (size: string): string =>
       <div class="plan">
         <p class="plan-name">Team</p>
         <p class="plan-price"><span>$1,000</span> per month for your whole team</p>
-        <p class="plan-detail">Hosted pages behind your sign-in, scheduled refreshes, live queries and hosted MCP.</p>
+        <ul class="plan-features">
+          {
+            TEAM_FEATURES.map((feature) => (
+              <li>
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+                {feature}
+              </li>
+            ))
+          }
+        </ul>
       </div>
     </div>
 
@@ -241,10 +253,24 @@ const sizeLabel = (size: string): string =>
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .plan-detail {
-    color: var(--color-text-muted);
-    font-size: 14px;
-    line-height: 21px;
+  .plan-features {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .plan-features li {
+    display: flex;
+    gap: 10px;
+  }
+  .plan-features svg {
+    flex: none;
+    margin-top: 3px;
+    color: var(--color-text-subtle);
   }
   .card {
     padding: 32px;

@@ -10,6 +10,7 @@ import Gallery from "../components/Gallery.astro";
 import TruthProof from "../components/TruthProof.astro";
 import Landing from "../layouts/Landing.astro";
 import { LINKS, url } from "../links.ts";
+import { TEAM_FEATURES } from "../plans.ts";
 import parquetMark from "../sources/apacheparquet.svg?raw";
 import csvMark from "../sources/csv.svg?raw";
 import duckDbMark from "../sources/duckdb.svg?raw";
@@ -70,13 +71,7 @@ const plans = [
     price: "$1,000",
     unit: "per month for your whole team",
     summary: "Your team's pages, hosted. No servers to run.",
-    features: [
-      "Everything in Open source",
-      "Private links behind your team's sign-in",
-      "Scheduled refreshes and live queries",
-      "Caching we run for you",
-      "Hosted MCP, so agents read the same numbers",
-    ],
+    features: TEAM_FEATURES,
     cta: { label: "Talk to us", href: LINKS.contact, primary: true },
   },
 ];
