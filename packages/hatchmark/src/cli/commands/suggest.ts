@@ -393,24 +393,25 @@ async function send(
         EXIT.environment,
         "HM0012",
         timedOut
-          ? `no answer from ${url} within ${timeoutMs / 1000} seconds; the suggestion may have arrived`
-          : `the connection to ${url} failed before an answer (${reason}); the suggestion may have arrived`,
-        "sending it again may deliver it twice; send it again only if it matters that it arrived",
+          ? `delivery unconfirmed: no answer from ${url} within ${timeoutMs / 1000} seconds`
+          : `delivery unconfirmed: the connection to ${url} failed before an answer (${reason})`,
+        "the suggestion may have arrived, and sending it again may deliver it twice; send it again only if it matters that it arrived",
       ),
       unconfirmed: true,
     };
   }
   const status = response.status;
+  const rejected = `rejected by the service (${status})`;
+  if (status === 201) {
+    return { ok: true, id: isRecord(body) && typeof body.id === "string" ? body.id : null };
+  }
   if (status >= 300 && status < 400) {
     return failure(
       EXIT.environment,
       "HM0012",
-      `the suggestion was not accepted: the service answered with a redirect (HTTP ${status}), which Hatchmark does not follow`,
+      `${rejected}: it answered with a redirect, which Hatchmark does not follow`,
       "check HATCHMARK_API_URL if it is set, or try again later",
     );
-  }
-  if (status === 201) {
-    return { ok: true, id: isRecord(body) && typeof body.id === "string" ? body.id : null };
   }
   if (status === 422) {
     const fields = isRecord(body) && isRecord(body.fields) ? Object.entries(body.fields) : [];
@@ -421,7 +422,7 @@ async function send(
         ([field, message]): Diagnostic => ({
           code: "HM0002",
           severity: "error",
-          message: `the suggestion was rejected: ${field}: ${String(message)}`,
+          message: `${rejected}: ${field}: ${String(message)}`,
           help: "fix the field and run the command again",
           docs: docsCommand("HM0002"),
         }),
@@ -433,27 +434,24 @@ async function send(
     return failure(
       EXIT.environment,
       "HM0012",
-      "the suggestion was not accepted: too many suggestions from this network for now",
+      `${rejected}: too many suggestions from this network for now`,
       seconds === undefined
         ? "try again later"
         : `try again in ${seconds} seconds, after ${new Date(Date.now() + seconds * 1000).toISOString()}`,
     );
   }
   if (status >= 500) {
-    return {
-      ...failure(
-        EXIT.environment,
-        "HM0012",
-        `the suggestion service failed (HTTP ${status}); the suggestion may have arrived`,
-        "sending it again may deliver it twice; try again later only if it matters that it arrived",
-      ),
-      unconfirmed: true,
-    };
+    return failure(
+      EXIT.environment,
+      "HM0012",
+      `${rejected}: the service is unavailable`,
+      "try again later",
+    );
   }
   return failure(
     EXIT.internal,
     "HM9001",
-    `the suggestion was not accepted: the service refused the request as malformed (HTTP ${status})`,
+    `${rejected}: the request is malformed`,
     "this is a bug in Hatchmark: please report it at https://github.com/hatchmark-dev/hatchmark/issues",
   );
 }

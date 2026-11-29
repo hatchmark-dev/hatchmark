@@ -404,14 +404,32 @@ describe("hatchmark suggest --yes", () => {
       { error: "invalid", fields: { title: "Too short.", email: "Enter an email." } },
       {},
       2,
-      "the suggestion was rejected: title: Too short.",
+      "rejected by the service (422): title: Too short.",
     ],
-    [429, { error: "rate_limited" }, { "retry-after": "120" }, 3, "too many suggestions"],
-    [503, { error: "unavailable" }, {}, 3, "the suggestion service failed (HTTP 503)"],
-    [500, {}, {}, 3, "failed (HTTP 500); the suggestion may have arrived"],
-    [400, { error: "invalid_json" }, {}, 4, "refused the request as malformed (HTTP 400)"],
-    [413, { error: "too_large" }, {}, 4, "(HTTP 413)"],
-    [415, { error: "unsupported_media_type" }, {}, 4, "(HTTP 415)"],
+    [
+      429,
+      { error: "rate_limited" },
+      { "retry-after": "120" },
+      3,
+      "rejected by the service (429): too many suggestions",
+    ],
+    [
+      503,
+      { error: "unavailable" },
+      {},
+      3,
+      "rejected by the service (503): the service is unavailable",
+    ],
+    [500, {}, {}, 3, "rejected by the service (500)"],
+    [
+      400,
+      { error: "invalid_json" },
+      {},
+      4,
+      "rejected by the service (400): the request is malformed",
+    ],
+    [413, { error: "too_large" }, {}, 4, "rejected by the service (413)"],
+    [415, { error: "unsupported_media_type" }, {}, 4, "rejected by the service (415)"],
   ])("maps HTTP %i to its exit code", async (status, body, headers, exitCode, message) => {
     const server = respond(status, body, headers);
     const result = await cli(["suggest", "--title", TITLE, "--body", BODY, "--yes"], {
@@ -420,7 +438,7 @@ describe("hatchmark suggest --yes", () => {
     });
     expect(result.code).toBe(exitCode);
     const json = result.json();
-    expect(json).toMatchObject({ ok: false, sent: status >= 500 ? null : false });
+    expect(json).toMatchObject({ ok: false, sent: false });
     expect(json.diagnostics[0].message).not.toContain("nothing was sent");
     expect(json.draft).toBeUndefined();
     expect(json.diagnostics.map((d: { message: string }) => d.message).join("\n")).toContain(
@@ -431,8 +449,8 @@ describe("hatchmark suggest --yes", () => {
     );
     if (status === 422) {
       expect(json.diagnostics.map((d: { message: string }) => d.message)).toEqual([
-        "the suggestion was rejected: email: Enter an email.",
-        "the suggestion was rejected: title: Too short.",
+        "rejected by the service (422): email: Enter an email.",
+        "rejected by the service (422): title: Too short.",
       ]);
     }
     if (status === 429) {
@@ -480,7 +498,7 @@ describe("hatchmark suggest --yes", () => {
     );
     expect(result.exitCode).toBe(3);
     expect((result.json as { diagnostics: { message: string }[] }).diagnostics[0]?.message).toBe(
-      "no answer from https://api.hatchmark.dev/v1/suggest within 0.05 seconds; the suggestion may have arrived",
+      "delivery unconfirmed: no answer from https://api.hatchmark.dev/v1/suggest within 0.05 seconds",
     );
   });
 });
@@ -600,7 +618,7 @@ describe("hatchmark suggest run by a person in a terminal", () => {
     });
     expect(result.code).toBe(3);
     expect(result.stdout).toContain(
-      "error[HM0012]: the suggestion was not accepted: too many suggestions from this network for now",
+      "error[HM0012]: rejected by the service (429): too many suggestions from this network for now",
     );
     const match = /To send it later, run:\n {2}hatchmark suggest --from (\S+)$/.exec(
       result.stdout.trim(),
@@ -760,7 +778,9 @@ describe("hatchmark suggest sends only where the preview said", () => {
       expect(server.requests).toEqual(["POST /v1/suggest"]);
       const json = JSON.parse(out.stdout);
       expect(json.sent).toBe(false);
-      expect(json.diagnostics[0].message).toContain("redirect (HTTP 307)");
+      expect(json.diagnostics[0].message).toBe(
+        "rejected by the service (307): it answered with a redirect, which Hatchmark does not follow",
+      );
     } finally {
       await server.close();
     }
@@ -826,7 +846,7 @@ describe("hatchmark suggest says when delivery is unconfirmed", () => {
         diagnostics: { message: string; help: string }[];
       };
       expect(json.sent).toBeNull();
-      expect(json.diagnostics[0]?.message).toContain("the suggestion may have arrived");
+      expect(json.diagnostics[0]?.message).toMatch(/^delivery unconfirmed: no answer from /);
       expect(json.diagnostics[0]?.message).not.toContain("nothing was sent");
       expect(json.diagnostics[0]?.help).toContain("may deliver it twice");
     } finally {
@@ -858,7 +878,7 @@ describe("hatchmark suggest says when delivery is unconfirmed", () => {
       fetch,
     });
     expect(result.code).toBe(3);
-    expect(result.stdout).toContain("the suggestion may have arrived");
+    expect(result.stdout).toContain("delivery unconfirmed: the connection to");
     const match =
       /To send it again if it did not arrive, run:\n {2}hatchmark suggest --from (\S+)$/.exec(
         result.stdout.trim(),

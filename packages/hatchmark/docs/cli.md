@@ -129,7 +129,7 @@ HM2015 error on that dashboard. A block the planner leaves out, such as a metric
 | `HM0009` | `data query` failed in DuckDB; the message is DuckDB's. An unknown table lists the source names. Exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `HM0010` | `skills install` (or `init`) found a symlink, FIFO or other entry that is not a regular file or directory on the way to a skill directory or inside it, a path it cannot read or write (`EACCES`, `EPERM`, `EROFS`, `ENOSPC`), a copy changed since it was installed, a `hatchmark` skill directory without `.hatchmark-skill.json` (Hatchmark did not write it), or `--scope user` without `HOME`. It wrote nothing. The diagnostic lists the paths. `--force` replaces a changed copy or one Hatchmark did not write; nothing writes through a symlink. Exits 2.                                |
 | `HM0011` | `render` found no Chromium-based browser to draw with: `HATCHMARK_BROWSER` does not start, or there is no Chromium headless shell, Chrome or Edge. Exits 3. Install Chrome, set `HATCHMARK_BROWSER`, or rerun with `--install-browser` to download the Chromium headless shell once.                                                                                                                                                                                                                                                                                                              |
-| `HM0012` | `suggest` could not confirm delivery: no network, a redirect, too many suggestions from this network (the help line says when to try again), a failed service (5xx), or no answer within 10 seconds. The message says whether nothing was sent, the service did not accept it, or it may have arrived. Exits 3.                                                                                                                                                                                                                                                                                   |
+| `HM0012` | `suggest` did not get the suggestion accepted: no network (nothing was sent), an answer other than 201 (rejected by the service, with the status; for 429 the help line says when to try again), or no answer within 10 seconds (delivery unconfirmed). Exits 3.                                                                                                                                                                                                                                                                                                                                  |
 
 ## data
 
@@ -531,13 +531,15 @@ have arrived without an answer:
 | ----------------------------------------------------------------------------------------------- | ---- | -------- |
 | The service rejected a field (HTTP 422)                                                         | 2    | `HM0002` |
 | Too many suggestions from this network (429)                                                    | 3    | `HM0012` |
-| The service failed (5xx): `sent: null`                                                          | 3    | `HM0012` |
+| The service is unavailable (5xx)                                                                | 3    | `HM0012` |
 | The service answered with a redirect (3xx)                                                      | 3    | `HM0012` |
 | No network (DNS, connection refused, TLS)                                                       | 3    | `HM0012` |
 | No answer within 10 seconds, or the connection dropped after the request went out: `sent: null` | 3    | `HM0012` |
 | The request was malformed (400, 413, 415): a bug                                                | 4    | `HM9001` |
 
-For 429 the help line says when to try again. When delivery is unconfirmed, the message says the
-suggestion may have arrived, because sending it again may deliver it twice. Nothing is queued or sent later. When a person typed
+Only a connection that fails before the request goes out says "nothing was sent". Any answer
+other than 201 says "rejected by the service (<status>)"; for 429 the help line says when to try
+again. No answer says "delivery unconfirmed", and the help line warns that sending it again may
+deliver it twice. Nothing is queued or sent later. When a person typed
 the suggestion at the prompts, it is saved as JSON in the system temporary directory, and the output
 ends with the `hatchmark suggest --from <path>` command that sends it.
