@@ -312,6 +312,17 @@ function isCI(env: CommandContext["io"]["env"]): boolean {
   return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
+/** True when hatchmark suggest would ask a person for missing fields and confirmation. */
+export async function asksInTerminal(ctx: CommandContext): Promise<boolean> {
+  return (
+    ctx.mode === "human" &&
+    ctx.io.stdinIsTTY === true &&
+    ctx.io.stdoutIsTTY &&
+    !isCI(ctx.io.env) &&
+    !(await ctx.io.isAgent())
+  );
+}
+
 type Sent =
   | { ok: true; id: string | null }
   | { ok: false; exitCode: ExitCode; diagnostics: Diagnostic[]; unconfirmed?: true };
@@ -600,13 +611,7 @@ export async function suggest(
   if (problems.length > 0) return usage("HM0002", problems, "run hatchmark suggest --help");
 
   const url = endpoint.url;
-  const interactive =
-    ctx.mode === "human" &&
-    ctx.io.stdinIsTTY === true &&
-    ctx.io.stdoutIsTTY &&
-    flags.body !== "-" &&
-    !isCI(ctx.io.env) &&
-    !(await ctx.io.isAgent());
+  const interactive = flags.body !== "-" && (await asksInTerminal(ctx));
   if (!interactive) {
     const missing = [
       ...(draft.title === undefined ? ["--title"] : []),

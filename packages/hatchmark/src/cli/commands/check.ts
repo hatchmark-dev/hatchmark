@@ -30,7 +30,7 @@ import {
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "../io.js";
 import { type CreateSqlExecutor, renderQueries } from "./explain.js";
-import { suggestHint } from "./suggest.js";
+import { asksInTerminal, suggestHint } from "./suggest.js";
 
 export const checkHelp: CommandHelp = {
   name: "check",
@@ -199,9 +199,12 @@ export async function check(
   const printed = sql.map(
     (b) => `-- block "${b.block}" of dashboard "${b.dashboard}"\n${renderQueries(b.queries)}`,
   );
+  const guidance = (await asksInTerminal(ctx))
+    ? "It asks for a title and a description, and sends only after you confirm."
+    : "Add --title and --body to it; without --yes it prints a preview and sends nothing.";
   const hint =
     unsupported.length > 0
-      ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)}`
+      ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)}\n${guidance}`
       : "";
   const human = quietOk ? "" : `${renderHuman(report, { color: ctx.color })}${hint}`;
   return {

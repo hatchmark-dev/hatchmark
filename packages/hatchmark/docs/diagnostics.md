@@ -90,7 +90,9 @@ Each diagnostic:
 `hatchmark check` also ends its human output with one line when such a diagnostic was emitted:
 `Missing something? Suggest it: hatchmark suggest ...`,
 with every such code, and `--component` only when every one of them names the same block type.
-The command ends the line, so it can be copied as it is.
+The command ends the line, so it can be copied as it is. The next line says what to do with it: in
+a person's terminal that it asks for a title and a description and sends only after they confirm,
+and anywhere else to add `--title` and `--body`, since without `--yes` it previews and sends nothing.
 Run by a person in a terminal, that command asks for the title, the description and an optional
 email, shows the request, and sends only after an explicit `Send? [y/N]` answer, no `--yes`
 needed. The codes are

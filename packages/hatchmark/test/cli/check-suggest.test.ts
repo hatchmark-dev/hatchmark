@@ -66,9 +66,10 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     expect(diagnostics.filter((d) => "suggest" in d)).toHaveLength(1);
     const human = await cli(["check", "--format", "human"], root);
     const lines = human.stdout.trimEnd().split("\n");
-    expect(lines.at(-1)).toBe(
+    expect(lines.slice(-2)).toEqual([
       "Missing something? Suggest it: hatchmark suggest --component map --code HM5040",
-    );
+      "Add --title and --body to it; without --yes it prints a preview and sends nothing.",
+    ]);
     expect(human.stdout.match(/Missing something\?/g)).toHaveLength(1);
   });
 
@@ -80,7 +81,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     );
     const human = await cli(["check", "--format", "human"], root);
     expect(human.code).toBe(1);
-    expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
+    expect(human.stdout.trimEnd().split("\n").at(-2)).toBe(
       "Missing something? Suggest it: hatchmark suggest --component map --code HM2033 --code HM5040",
     );
     expect(human.stdout.match(/Missing something\?/g)).toHaveLength(1);
@@ -110,7 +111,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
       expect.objectContaining({ code: "HM2016", suggest: "hatchmark suggest --code HM2016" }),
     ]);
     const human = await cli(["check", "--format", "human"], root);
-    expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
+    expect(human.stdout.trimEnd().split("\n").at(-2)).toBe(
       "Missing something? Suggest it: hatchmark suggest --code HM2016",
     );
   });
@@ -128,7 +129,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
       "  - type: map\n    id: world\n    geo: world-countries\n    shape: tiles\n    region: state\n    value: avg_order_value\n    span: 12\n",
     );
     const human = await cli(["check", "--format", "human"], root);
-    expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
+    expect(human.stdout.trimEnd().split("\n").at(-2)).toBe(
       "Missing something? Suggest it: hatchmark suggest --code HM2016 --code HM2033",
     );
     const json = await cli(["check", "--json"], root);
@@ -170,23 +171,36 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     });
   });
 
-  it("ends the hint with a command a shell can parse, the same in a pipe and in CI", async () => {
+  it("ends the command line with a command a shell can parse, with guidance on its own line", async () => {
     const root = await sample();
     await addBlocks(root, map("revenue_map"));
-    for (const env of [{}, { CI: "true" }]) {
+    const output = async (opts: { terminal: boolean; env: Record<string, string> }) => {
       let stdout = "";
-      await run(["check", "--format", "human"], {
+      await run(["check", "--format", "human", "--no-color"], {
         stdout: (t) => {
           stdout += t;
         },
         stderr: () => {},
         cwd: root,
-        env,
-        stdoutIsTTY: false,
+        env: opts.env,
+        stdoutIsTTY: opts.terminal,
+        stdinIsTTY: opts.terminal,
         isAgent: async () => false,
       });
-      const line = stdout.trimEnd().split("\n").at(-1) ?? "";
-      const command = line.replace(/^Missing something\? Suggest it: /, "");
+      return stdout.trimEnd().split("\n").slice(-2);
+    };
+    const quiet =
+      "Add --title and --body to it; without --yes it prints a preview and sends nothing.";
+    const asks = "It asks for a title and a description, and sends only after you confirm.";
+    for (const [opts, guidance] of [
+      [{ terminal: false, env: {} }, quiet],
+      [{ terminal: true, env: { CI: "true" } }, quiet],
+      [{ terminal: true, env: {} }, asks],
+    ] as const) {
+      const [line = "", next] = await output(opts);
+      expect(next).toBe(guidance);
+      expect(line.startsWith("Missing something? Suggest it: ")).toBe(true);
+      const command = line.replace("Missing something? Suggest it: ", "");
       expect(command).toBe("hatchmark suggest --component map --code HM5040");
       expect(() => execFileSync("sh", ["-n", "-c", command])).not.toThrow();
     }
