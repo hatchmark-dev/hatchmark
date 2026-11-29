@@ -262,3 +262,59 @@ describe("map in a browser", () => {
     },
   );
 });
+
+describe("map that switches values in a browser", () => {
+  const shown = ".hm-grain-panel:not([hidden])";
+
+  it("shows one metric at a time, with its own key, list and tooltip", async () => {
+    const page = await open("map-world-switch", 1440);
+    const buttons = page.locator(".hm-map-card .hm-seg button");
+    expect(await buttons.allTextContents()).toEqual([
+      "Payment volume",
+      "Authorization rate",
+      "Chargeback rate",
+    ]);
+    expect(await page.locator(`${shown} svg[data-hm-kind=map]`).count()).toBe(1);
+    const firstLegend = await page.locator(`${shown} .hm-map-classes`).innerHTML();
+    await buttons.nth(1).click();
+    expect(await buttons.nth(1).getAttribute("aria-checked")).toBe("true");
+    expect(await page.locator(".hm-card-head p span:not([hidden])").textContent()).toContain(
+      "Authorization rate by country",
+    );
+    expect(await page.locator(`${shown} .hm-map-classes`).innerHTML()).not.toBe(firstLegend);
+    const usa = await box(page, `${shown} svg[data-hm-kind=map] [data-hm-r="USA"]`);
+    await page.mouse.move(usa.x + usa.width / 2, usa.y + usa.height / 2);
+    const tip = page.locator(`${shown} .hm-tip`);
+    expect(await tip.locator(".hm-tip-h").textContent()).toBe("United States");
+    expect(await tip.locator(".hm-tip-n").textContent()).toBe("Authorization rate");
+    expect(await page.locator(`${shown} .hm-map-list li.hm-on`).getAttribute("data-hm-r")).toBe(
+      "USA",
+    );
+    await page.close();
+  });
+
+  it("moves between metrics from the keyboard", async () => {
+    const page = await open("map-world-switch", 1440);
+    await page.locator(".hm-map-card .hm-seg button").first().focus();
+    await page.keyboard.press("ArrowLeft");
+    expect(await page.locator(".hm-seg button[aria-checked=true]").textContent()).toBe(
+      "Chargeback rate",
+    );
+    expect(await page.locator(`${shown} .hm-map-list`).getAttribute("aria-label")).toBe(
+      "Chargeback rate, ranked",
+    );
+    await page.close();
+  });
+
+  it("keeps the switch in the card head at 390 px", async () => {
+    const page = await open("map-world-switch-narrow", 390, true);
+    const card = await box(page, ".hm-map-card");
+    const seg = await box(page, ".hm-map-card .hm-seg");
+    expect(seg.x + seg.width).toBeLessThanOrEqual(card.x + card.width);
+    await page.locator(".hm-map-card .hm-seg button").nth(2).tap();
+    expect(await page.locator(".hm-card-head h2 span:not([hidden])").textContent()).toBe(
+      "Chargeback rate by country",
+    );
+    await page.close();
+  });
+});

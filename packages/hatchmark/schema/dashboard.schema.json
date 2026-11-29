@@ -1319,9 +1319,20 @@
           "description": "Column naming the region of each row: a code (ISO 3166 alpha-2, alpha-3 or numeric, USPS, FIPS) or a name, matched case- and accent-insensitively."
         },
         "value": {
+          "description": "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040). Use either value or values.",
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*$",
-          "description": "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040)."
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "values": {
+          "description": "Metrics the card switches between, such as [payment_volume, auth_rate, chargeback_rate], at most 4. Each one is drawn with its own scale, key and ranked list; the first is shown first. Use either value or values.",
+          "minItems": 2,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "A metric name, the file name under metrics/."
+          }
         },
         "shape": {
           "description": "\"regions\" (default): the real boundaries. \"tiles\": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only.",
@@ -1361,11 +1372,22 @@
       "required": [
         "type",
         "geo",
-        "region",
-        "value"
+        "region"
       ],
       "additionalProperties": false,
-      "description": "A filled (choropleth) map of one metric by region."
+      "description": "A filled (choropleth) map of one metric by region, or of several metrics the card switches between.",
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "values"
+          ]
+        }
+      ]
     },
     "MapScale": {
       "type": "object",

@@ -90,6 +90,13 @@ describe("map numbers against plain SQL", () => {
           { type: "map", id: "sum", geo: "us-states", region: "state", value: "revenue" },
           { type: "map", id: "ratio", geo: "us-states", region: "state", value: "rpc" },
           { type: "map", id: "distinct", geo: "us-states", region: "state", value: "customers" },
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["revenue", "rpc", "customers"],
+          },
         ],
       },
     });
@@ -137,6 +144,42 @@ describe("map numbers against plain SQL", () => {
   it.each(ORACLE)("%s: the total covers matched, drawn rows only", async (id, expr) => {
     const [total] = await rows(`SELECT ${expr} AS v FROM m`);
     expect(Number((maps[id] as MapData).total)).toBeCloseTo(Number(total?.v), 9);
+  });
+
+  it.each(ORACLE)(
+    "%s: a map that switches values reads each one on its own, against SQL",
+    async (id, expr) => {
+      const switched = maps.switch as MapData;
+      const metric = { sum: "revenue", ratio: "rpc", distinct: "customers" }[id];
+      const value = switched.values?.find((v) => v.metric === metric);
+      const expected = Object.fromEntries(
+        (await rows(`SELECT id, ${expr} AS v FROM m GROUP BY id`)).map((r) => [r.id, Number(r.v)]),
+      );
+      expect(value?.regions.map((r) => r.id).sort()).toEqual(Object.keys(expected).sort());
+      for (const r of value?.regions ?? [])
+        expect(Number(r.value), r.id).toBeCloseTo(expected[r.id] as number, 9);
+      const [total] = await rows(`SELECT ${expr} AS v FROM m`);
+      expect(Number(value?.total)).toBeCloseTo(Number(total?.v), 9);
+      const single = maps[id] as MapData;
+      expect(value).toEqual({
+        metric,
+        regions: single.regions,
+        total: single.total,
+        additive: single.additive,
+        scale: single.scale,
+      });
+    },
+  );
+
+  it("a map that switches values shows the first one first, with its match report", () => {
+    const switched = maps.switch as MapData;
+    const sum = maps.sum as MapData;
+    expect(switched.values?.map((v) => v.metric)).toEqual(["revenue", "rpc", "customers"]);
+    expect(switched.metric).toBe("revenue");
+    expect(switched.regions).toEqual(sum.regions);
+    expect(switched.scale).toEqual(sum.scale);
+    expect(switched.match).toEqual(sum.match);
+    expect(sum.values).toBeUndefined();
   });
 
   it("a distinct count is not the sum of its regions and has no shares", () => {
@@ -379,6 +422,13 @@ describe("map match report across date columns of one source", () => {
           { type: "map", id: "rate", geo: "us-states", region: "state", value: "ship_rate" },
           { type: "map", id: "paid", geo: "us-states", region: "state", value: "paid" },
           { type: "map", id: "share", geo: "us-states", region: "state", value: "paid_share" },
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["ship_rate", "paid"],
+          },
         ],
       },
     });
@@ -415,6 +465,10 @@ describe("map match report across date columns of one source", () => {
     const late = range("2026-06-04", "2026-07-01");
     expect(rows(late[0])).toEqual({ TX: 1, Atlantis: 1 });
     expect(rows(late[1])).toEqual({ TX: 1 });
+    for (const maps of [june, late]) {
+      expect(maps[3]?.values?.map((v) => v.regions)).toEqual([maps[0]?.regions, maps[1]?.regions]);
+      expect(maps[3]?.values?.map((v) => v.scale)).toEqual([maps[0]?.scale, maps[1]?.scale]);
+    }
     expect(rows(june[2])).toEqual({ CA: 1, California: 1, TX: 1, Narnia: 1 });
     expect(Object.values(custom.cubes).filter((c) => c.sets !== undefined)).toHaveLength(1);
   });

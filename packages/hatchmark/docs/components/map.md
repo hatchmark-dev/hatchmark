@@ -16,6 +16,7 @@ value: revenue_per_customer
 | `geo`     | `us-states` (50 states, DC and Puerto Rico) or `world-countries`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn.                                       |
 | `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing. |
 | `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040).                                                      |
+| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                     |
 | `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below.                                  |
 | `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                             |
 | `scale`   | Optional. How values become colour classes; see below.                                                                                                                                  |
@@ -30,6 +31,31 @@ total, and each case gets its own warning. The dashboard period and select filte
 block, except that a select filter on the map's own region column keeps every spelling of the
 picked region: with `California` selected, rows spelled `CA` and `06` stay in, on the map and in
 every other block on that column. A picked value that names no region keeps only that exact value.
+
+## Switching metrics
+
+`values` puts a switch in the card head, one button per metric, so one map answers several
+questions about the same regions without a card for each.
+
+```yaml
+type: map
+title: Where card payments come from
+geo: world-countries
+region: issuer_country
+values: [payment_volume, auth_rate, chargeback_rate]
+```
+
+Each metric is drawn as if it had its own map: its own colour classes, legend, ranked bar list,
+tooltip and screen-reader table, all computed at build time, so switching needs no query. A volume
+in dollars and a rate in percent never share a scale. `scale.type` and `scale.classes` apply to
+every metric; `breaks` and `midpoint` are in one metric's unit, so with `values` they are an error
+(HM3007). Map a metric on its own with `value` when it needs them.
+
+The heading follows the chosen metric: without a `title` it reads "Payment volume by country",
+"Authorization rate by country" and so on, and with one the subtitle names the metric. The switch
+is local to the card, like a card's own `grains`, and keeps its choice when the period or a filter
+changes. HM5040 checks each metric in `values` on its own. The note on rows that are not on the map
+counts the rows of every source the metrics read.
 
 ## Tile grid
 
@@ -100,3 +126,5 @@ and shipped per paid order counts a row shipped in the window even if it was ord
 | `HM2034` | Warning. `tile` on a map that draws boundaries.                                                                                                           | Add `shape: tiles`, or remove `tile`.                                                |
 | `HM2032` | Error. A threshold scale's midpoint leaves more classes on one side than the other.                                                                       | Make the midpoint the middle break, or put it inside the middle class.               |
 | `HM3007` | Error. `breaks` without `type: threshold`, `classes` that disagree with `breaks`, or a diverging scale with too few or an odd number of quantile classes. | Follow the message.                                                                  |
+| `HM3007` | Error. Both `value` and `values`, a metric listed twice in `values`, or `breaks` or `midpoint` with `values`.                                             | Follow the message.                                                                  |
+| `HM3001` | Error. Neither `value` nor `values`.                                                                                                                      | Add one.                                                                             |

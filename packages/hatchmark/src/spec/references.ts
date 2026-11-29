@@ -85,7 +85,7 @@ import {
   TEXT_TOLERANCE,
   textFitHeight,
 } from "./text-fit.js";
-import { GROUP_MAX_COUNT, GROUP_MAX_SIZE, rangeKey } from "./units.js";
+import { GROUP_MAX_COUNT, GROUP_MAX_SIZE, mapValues, rangeKey } from "./units.js";
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
   return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
@@ -1184,7 +1184,9 @@ function blockMetricRefs(block: Block): { pointer: string; name: string }[] {
         ...(block.size === undefined ? [] : [{ pointer: "/size", name: block.size }]),
       ];
     case "map":
-      return [{ pointer: "/value", name: block.value }];
+      return block.values === undefined
+        ? [{ pointer: "/value", name: block.value ?? "" }]
+        : block.values.map((name, i) => ({ pointer: `/values/${i}`, name }));
     case "text":
       return [];
   }
@@ -1454,19 +1456,19 @@ function checkMap(
   base: string,
   metrics: ReadonlyMap<string, Metric>,
 ): void {
-  const metric = metrics.get(block.value);
-  if (metric !== undefined && groupAdditive(block.value, metrics)) {
+  mapValues(block).forEach((name, i) => {
+    if (metrics.get(name) === undefined || !groupAdditive(name, metrics)) return;
     r.report(
       "HM5040",
-      `${base}/value`,
-      `"${block.value}" adds up across rows, so a filled map of it mostly shows where most people or customers are`,
+      block.values === undefined ? `${base}/value` : `${base}/values/${i}`,
+      `"${name}" adds up across rows, so a filled map of it mostly shows where most people or customers are`,
       {
         severity: "warning",
         label: "a sum or count colours large regions darkest",
-        help: `map a ratio instead, such as "${block.value}" per customer or per capita (a ratio metric with numerator: ${block.value}); bubble maps, which suit totals, are not available yet`,
+        help: `map a ratio instead, such as "${name}" per customer or per capita (a ratio metric with numerator: ${name}); bubble maps, which suit totals, are not available yet`,
       },
     );
-  }
+  });
   if (block.shape === "tiles" && block.geo !== "us-states") {
     r.report("HM2033", `${base}/shape`, `there is no tile layout for ${block.geo}`, {
       label: "tile maps are available for us-states only",

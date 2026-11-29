@@ -15,6 +15,7 @@ import {
   BAR_LIST_DEFAULT_LIMIT,
   blockId,
   grainKey,
+  mapValues,
   PIE_DEFAULT_LIMIT,
   resolveGrain,
 } from "../spec/units.js";
@@ -36,6 +37,7 @@ import {
   type MapData,
   type MapMatch,
   type MapRegion,
+  type MapValue,
   type MetricInfo,
   type PartialBucket,
   type PeriodFilter,
@@ -1651,8 +1653,57 @@ class Assembler {
   }
 
   map(block: Block & { type: "map" }, plan: BlockPlan, common: Common): MapData {
-    const expression = plan.measures[block.value];
+    const names = mapValues(block);
+    const shown = names[0] as string;
+    const expression = plan.measures[shown];
     const emptyWindow = this.empty(expression);
+    const values = names.map((name) =>
+      this.mapValue(block, name, plan.measures[name], emptyWindow),
+    );
+    const first = values[0] as MapValue;
+    const report = plan.report?.measures[shown];
+    const rowRefs: MeasureExpression[] = (plan.report?.rows ?? []).map((queryId) => ({
+      op: "ref",
+      queryId,
+      metric: "__rows",
+    }));
+    const drawn = new Set(first.regions.map((r) => r.id));
+    const match: MapMatch[] = (emptyWindow ? [] : this.keys(rowRefs, 0)).flatMap((keys) => {
+      const key = keys[0] ?? null;
+      const region = keys[1] ?? null;
+      const rows = rowRefs.reduce((sum, ref) => sum + (this.evaluate(ref, 0, keys) ?? 0), 0);
+      if (rows === 0) return [];
+      return [
+        {
+          key,
+          region: typeof region === "string" && drawn.has(region) ? region : null,
+          rows,
+          value: this.evaluate(report, 0, keys),
+        },
+      ];
+    });
+    const window = span(this.bounds(expression), this.context.timezone);
+    return {
+      ...common,
+      type: "map",
+      geo: block.geo,
+      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
+      ...first,
+      column: block.region,
+      pair: block.pair ?? "bars",
+      match,
+      ...(block.values === undefined ? {} : { values }),
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
+  }
+
+  private mapValue(
+    block: Block & { type: "map" },
+    metric: string,
+    expression: MeasureExpression | undefined,
+    emptyWindow: EmptyWindow | undefined,
+  ): MapValue {
     const additive = this.additive(expression);
     const total = emptyWindow ? null : this.evaluate(expression, 1, [null]);
     const found = (emptyWindow ? [] : this.keys([expression], 0)).flatMap((keys) => {
@@ -1681,44 +1732,7 @@ class Assembler {
         class: classOf(r.value, scale.breaks),
       };
     });
-    const report = plan.report?.measures[block.value];
-    const rowRefs: MeasureExpression[] = (plan.report?.rows ?? []).map((queryId) => ({
-      op: "ref",
-      queryId,
-      metric: "__rows",
-    }));
-    const drawn = new Set(regions.map((r) => r.id));
-    const match: MapMatch[] = (emptyWindow ? [] : this.keys(rowRefs, 0)).flatMap((keys) => {
-      const key = keys[0] ?? null;
-      const region = keys[1] ?? null;
-      const rows = rowRefs.reduce((sum, ref) => sum + (this.evaluate(ref, 0, keys) ?? 0), 0);
-      if (rows === 0) return [];
-      return [
-        {
-          key,
-          region: typeof region === "string" && drawn.has(region) ? region : null,
-          rows,
-          value: this.evaluate(report, 0, keys),
-        },
-      ];
-    });
-    const window = span(this.bounds(expression), this.context.timezone);
-    return {
-      ...common,
-      type: "map",
-      geo: block.geo,
-      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
-      metric: block.value,
-      column: block.region,
-      pair: block.pair ?? "bars",
-      regions,
-      total,
-      additive,
-      scale,
-      match,
-      ...(window && !emptyWindow ? { window } : {}),
-      ...(emptyWindow ? { empty: emptyWindow } : {}),
-    };
+    return { metric, regions, total, additive, scale };
   }
 
   table(block: Block & { type: "table" }, plan: BlockPlan, common: Common): TableData {
@@ -2287,7 +2301,7 @@ export function assembleWith(
       for (const m of block.metrics) shown.add(m);
       blocks.push(assembler.table(block, blockPlan, common));
     } else if (block.type === "map") {
-      shown.add(block.value);
+      for (const m of mapValues(block)) shown.add(m);
       blocks.push(assembler.map(block, blockPlan, common));
     } else if (block.type === "scatter") {
       shown.add(block.x).add(block.y);

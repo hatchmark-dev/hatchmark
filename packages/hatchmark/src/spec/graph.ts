@@ -5,6 +5,7 @@ import type { Filter, Metric, Target } from "./metric.js";
 import type { Project } from "./project.js";
 import { metricDeps } from "./semantics.js";
 import { textMetrics } from "./text.js";
+import { mapValues } from "./units.js";
 
 export interface DashboardDependencies {
   /** Metrics the dashboard uses, including those reached through ratios, formulas and per_entity. */
@@ -30,7 +31,7 @@ function metricRefs(project: Project, name: string): string[] {
     else if (block.type === "scatter") {
       out.push(block.x, block.y, ...(block.size === undefined ? [] : [block.size]));
     } else if (block.type === "map") {
-      out.push(block.value);
+      out.push(...mapValues(block));
     } else if (block.type === "text") {
       out.push(...textMetrics(block.markdown));
     } else out.push(...block.metrics);

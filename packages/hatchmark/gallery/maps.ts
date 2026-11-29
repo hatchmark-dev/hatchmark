@@ -24,6 +24,24 @@ const MAP_METRICS: Record<string, MetricInfo> = {
     format: { type: "percent", decimals: 1 },
     better: "up",
   },
+  payment_volume: {
+    name: "payment_volume",
+    label: "Payment volume",
+    format: { type: "currency", currency: "USD", compact: true },
+    better: "up",
+  },
+  auth_rate: {
+    name: "auth_rate",
+    label: "Authorization rate",
+    format: { type: "percent", decimals: 1 },
+    better: "up",
+  },
+  chargeback_rate: {
+    name: "chargeback_rate",
+    label: "Chargeback rate",
+    format: { type: "percent", decimals: 2 },
+    better: "down",
+  },
   margin_vs_target: {
     name: "margin_vs_target",
     label: "Margin vs target",
@@ -126,8 +144,28 @@ function block(s: Spec): MapData {
   };
 }
 
-const map = (variant: string, title: string, s: Spec): GalleryVariant => {
-  const data = dashboard(variant, title, [block(s)]);
+function switching(s: Spec, values: Pick<Spec, "metric" | "value" | "additive">[]): MapData {
+  const views = values.map((v) => block({ ...s, ...v }));
+  const first = views[0] as MapData;
+  return {
+    ...first,
+    values: views.map(({ metric, regions, total, additive, scale }) => ({
+      metric,
+      regions,
+      total,
+      additive,
+      scale,
+    })),
+  };
+}
+
+function untitled(data: MapData): MapData {
+  const { title: _, ...rest } = data;
+  return rest;
+}
+
+const map = (variant: string, title: string, s: Spec, shown = block(s)): GalleryVariant => {
+  const data = dashboard(variant, title, [shown]);
   return {
     component: "map",
     variant,
@@ -140,6 +178,48 @@ const rpc = (id: string) =>
   Math.round((92 + noise(id, 1) * 38 + (id === "DC" ? 60 : 0)) * 100) / 100;
 const conversion = (id: string) => Math.round((0.028 + noise(id, 2) * 0.016) * 10_000) / 10_000;
 const growth = (id: string) => Math.round(noise(id, 3) * 0.18 * 1000) / 1000;
+const PAYMENT_WEIGHT: Record<string, number> = {
+  USA: 420,
+  GBR: 96,
+  DEU: 88,
+  JPN: 74,
+  FRA: 61,
+  CAN: 55,
+  BRA: 47,
+  AUS: 41,
+  MEX: 33,
+  IND: 31,
+  ESP: 29,
+  ITA: 27,
+  NLD: 24,
+  KOR: 22,
+  SWE: 14,
+};
+const PAYMENT_COUNTRIES = Object.keys(PAYMENT_WEIGHT);
+const paymentVolume = (id: string) =>
+  Math.round((PAYMENT_WEIGHT[id] ?? 1.2 + Math.abs(noise(id, 6)) * 9) * 1_000_000);
+const authRate = (id: string) =>
+  Math.round(((PAYMENT_COUNTRIES.includes(id) ? 0.93 : 0.885) + noise(id, 7) * 0.035) * 10_000) /
+  10_000;
+const chargebackRate = (id: string) =>
+  Math.round(
+    ((PAYMENT_COUNTRIES.includes(id) ? 0.0042 : 0.0071) + noise(id, 8) * 0.0032) * 100_000,
+  ) / 100_000;
+const PAYMENT_VALUES = [
+  { metric: "payment_volume", value: paymentVolume, additive: true },
+  { metric: "auth_rate", value: authRate },
+  { metric: "chargeback_rate", value: chargebackRate },
+];
+const PAYMENTS_MAP: Spec = {
+  id: "map_payments",
+  title: "Where card payments come from",
+  geo: "world-countries",
+  metric: "payment_volume",
+  value: paymentVolume,
+  span: 12,
+  extra: [{ key: "Hong Kong SAR", region: null, rows: 118, value: 2_140_000 }],
+};
+
 const stateRevenue = (id: string) =>
   Math.round((STATE_WEIGHT[id] ?? 1.5 + Math.abs(noise(id, 4)) * 7) * 41_000);
 
@@ -237,6 +317,18 @@ export const MAPS: GalleryVariant[] = [
     span: 6,
     tile: "square",
   }),
+  map(
+    "map-world-switch",
+    "Metric switch: payment volume, authorization rate and chargeback rate, each on its own scale",
+    PAYMENTS_MAP,
+    switching(PAYMENTS_MAP, PAYMENT_VALUES),
+  ),
+  map(
+    "map-world-switch-narrow",
+    "Metric switch on a narrow card (span 6), untitled: the heading follows the metric",
+    { ...PAYMENTS_MAP, id: "map_payments_narrow", span: 6 },
+    untitled(switching({ ...PAYMENTS_MAP, id: "map_payments_narrow", span: 6 }, PAYMENT_VALUES)),
+  ),
   map("map-world-empty", "Empty period", {
     id: "map_world_empty",
     title: "Conversion rate by country",

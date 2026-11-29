@@ -14,6 +14,7 @@ import {
   groupAdditive,
   hasColumn,
   type Metric,
+  mapValues,
   type Project,
   plainAggregate,
   planningSources,
@@ -662,10 +663,10 @@ function planBlockAt(
       case "map": {
         const region = { kind: "region", column: block.region, geo: block.geo } as const;
         return {
-          measures: planReading(ctx, [block.value], [region], [[0], []], "none"),
+          measures: planReading(ctx, mapValues(block), [region], [[0], []], "none"),
           report: planReading(
             ctx,
-            [block.value],
+            mapValues(block),
             [
               { kind: "column", column: block.region },
               { ...region, unmatched: "keep" },
@@ -926,7 +927,7 @@ function shownMetrics(block: Block): string[] {
   if (block.type === "scatter") {
     return [...new Set([block.x, block.y, ...(block.size === undefined ? [] : [block.size])])];
   }
-  if (block.type === "map") return [block.value];
+  if (block.type === "map") return mapValues(block);
   if (block.type === "text") return textMetrics(block.markdown);
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }

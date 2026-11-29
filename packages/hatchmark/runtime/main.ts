@@ -562,8 +562,7 @@ function start(): void {
       if (!buttons.some((b) => b.dataset.hmGrain === key)) return;
       checkButton(buttons, key);
       grains.page = key;
-      grains.cards.clear();
-      for (const card of cards()) selectGrain(card, key);
+      for (const card of cards()) if (selectGrain(card, key)) grains.cards.delete(cardKey(card));
       writeParam(id, key === initial ? undefined : key);
     };
     segmented(group, choose);
