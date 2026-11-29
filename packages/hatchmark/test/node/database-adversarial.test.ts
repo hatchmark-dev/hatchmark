@@ -1285,6 +1285,7 @@ describe.skipIf(MY === undefined)("mysql executable comments and in_table keys",
     "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*!80000 WHERE 1 = 0 */;",
     "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 7 AS amount, CAST('2025-01-10' AS DATE) AS at",
     "SELECT 7 AS amount, CAST('2025-01-10' AS DATE) AS at /*M!100100 WHERE 1 = 0 */",
+    "SELECT 7 -- x\r'\n/*!50000 + 1000 */ AS amount, CAST('2025-01-10' AS DATE) AS at -- '",
   ]) {
     it("refuses an executable comment in check and build: " + JSON.stringify(query), async () => {
       const root = await project(
@@ -1310,6 +1311,19 @@ describe.skipIf(MY === undefined)("mysql executable comments and in_table keys",
       }
     });
   }
+  it("ends a -- comment at a carriage return in SQL Server and PostgreSQL, and only at a newline in MySQL", () => {
+    const hidden = "SELECT id, amount -- x\r'\n/*!50000 + 1000 */ AS amount, at FROM t -- '";
+    expect(singleStatement("mysql", hidden, false)).toBeNull();
+    expect(singleStatement("mysql", hidden, true)).toBeNull();
+    const columns = "SELECT 1 AS a -- c\r, 2 AS bb";
+    expect(singleStatement("sqlserver", columns)).toBe(columns);
+    expect(singleStatement("postgres", columns)).toBe(columns);
+    expect(singleStatement("mysql", columns, true)).toBe("SELECT 1 AS a");
+    const batch = "SELECT 1 AS a -- x\r; DELETE FROM t";
+    expect(singleStatement("sqlserver", batch)).toBeUndefined();
+    expect(singleStatement("postgres", batch)).toBeUndefined();
+    expect(singleStatement("mysql", batch, true)).toBe("SELECT 1 AS a");
+  });
   it("reads a string's end with the session's backslash rule", () => {
     for (const marker of ["/*! + 100 */", "/*M!100100 + 100 */"]) {
       const query = "SELECT 'a\\' AS marker, 7 " + marker + " AS amount";

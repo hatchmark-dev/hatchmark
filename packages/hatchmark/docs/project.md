@@ -335,8 +335,8 @@ The copy stores a SHA-256 of a source's query rather than its text.
 
 Hatchmark attaches the database read-only. PostgreSQL runs every read in a read-only transaction,
 so a query that writes fails. DuckDB's MySQL extension refuses statements that return no rows, such
-as `DELETE`, but MySQL itself does not enforce read-only reads. Give Hatchmark a user that may only
-read the tables it needs.
+as `DELETE`, but MySQL itself does not enforce read-only reads. SQL Server does not either (see
+[SQL Server](#sql-server)). Give Hatchmark a user that may only read the tables it needs.
 
 ### How queries run
 
@@ -452,32 +452,31 @@ community `mssql` extension. It is a preview: `read` takes `window` (default) or
 `read: aggregate` is not available yet. SQL Server logins (`User Id` and `Password`) are supported;
 Microsoft Entra ID sign-in is not.
 
-**Use a login that may only read.** Hatchmark attaches the database read-only, but the extension
-does not stop a `query` from writing: a single `SELECT ... INTO new_table FROM orders` passes as one
-statement and creates a table under a login that may write. Create a
-login whose user is only in `db_datareader`, or has `SELECT` on the tables Hatchmark reads.
+A `query` source reaches SQL Server only inside an outer `SELECT`, as
+`SELECT * FROM (<query>) AS hm_q`, with a `WITH` clause and its common table expressions kept in
+front. So the query must be one `SELECT` that names every column, and it cannot end in `ORDER BY`
+without `TOP` or `OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
+that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs.
 
-A `query` source runs inside an outer `SELECT`, so SQL Server's own rules for derived tables
-apply, and the build fails on two kinds of query:
+**Use a login that may only read: it is the security boundary.** Hatchmark attaches the database
+read-only, wraps the query in an outer `SELECT` and rolls back the transaction of every read, but
+none of these stops a query written to change data, since the extension does not enforce read-only
+access and a query can commit its own transaction. Create a login whose user is only in
+`db_datareader`, or has `SELECT` on the tables Hatchmark reads.
 
-- A query that starts with `WITH` (a common table expression). Move each CTE into the `FROM`
-  clause as a subquery, or create a view and point `table` at it.
-- A query that ends in `ORDER BY` without `TOP` or `OFFSET`. Hatchmark orders the copy itself,
-  so leave the `ORDER BY` out.
-
-| SQL Server type                               | Read as                          | Numbers rule                                                                                                          |
-| --------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `tinyint`, `smallint`, `int`, `bigint`        | DuckDB integers                  | Summed exactly (as `HUGEINT`).                                                                                        |
-| `decimal(p,s)`, `numeric(p,s)`                | `DECIMAL(p,s)`                   | Exact, as for PostgreSQL.                                                                                             |
-| `money`, `smallmoney`                         | `DECIMAL(19,4)`, `DECIMAL(10,4)` | Exact.                                                                                                                |
-| `float`, `real`                               | `DOUBLE`, `FLOAT`                | Float rules (`HM4004`).                                                                                               |
-| `bit`                                         | `BOOLEAN`                        |                                                                                                                       |
-| `date`                                        | `DATE`                           | A calendar date.                                                                                                      |
-| `datetime`, `smalldatetime`, `datetime2`      | `TIMESTAMP`                      | Wall-clock time in the source's `timezone` (default UTC). `datetime2(7)` keeps microseconds.                          |
-| `datetimeoffset`                              | `TIMESTAMP WITH TIME ZONE`       | An instant.                                                                                                           |
-| `char`, `varchar`, `nchar`, `nvarchar`, `xml` | `VARCHAR`                        | Text, read as Unicode whatever the column's code page. Must not collide under its collation (`HM2046`, as for MySQL). |
-| `uniqueidentifier`                            | `UUID`                           |                                                                                                                       |
-| `binary`, `varbinary`                         | `BLOB`                           | A metric that uses one fails `check` with `HM2043`.                                                                   |
+| SQL Server type                                                | Read as                          | Numbers rule                                                                                                                                                          |
+| -------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tinyint`, `smallint`, `int`, `bigint`                         | DuckDB integers                  | Summed exactly (as `HUGEINT`).                                                                                                                                        |
+| `decimal(p,s)`, `numeric(p,s)`                                 | `DECIMAL(p,s)`                   | Exact, as for PostgreSQL.                                                                                                                                             |
+| `money`, `smallmoney`                                          | `DECIMAL(19,4)`, `DECIMAL(10,4)` | Exact.                                                                                                                                                                |
+| `float`, `real`                                                | `DOUBLE`, `FLOAT`                | Float rules (`HM4004`).                                                                                                                                               |
+| `bit`                                                          | `BOOLEAN`                        |                                                                                                                                                                       |
+| `date`                                                         | `DATE`                           | A calendar date.                                                                                                                                                      |
+| `datetime`, `smalldatetime`, `datetime2`                       | `TIMESTAMP`                      | Wall-clock time in the source's `timezone` (default UTC). `datetime2(7)` keeps microseconds.                                                                          |
+| `datetimeoffset`                                               | `TIMESTAMP WITH TIME ZONE`       | An instant.                                                                                                                                                           |
+| `char`, `varchar`, `nchar`, `nvarchar`, `text`, `ntext`, `xml` | `VARCHAR`                        | Text, read as Unicode whatever the column's code page; `char(n)` and `nchar(n)` without their padding. Must not collide under its collation (`HM2046`, as for MySQL). |
+| `uniqueidentifier`                                             | `UUID`                           |                                                                                                                                                                       |
+| `binary`, `varbinary`                                          | `BLOB`                           | A metric that uses one fails `check` with `HM2043`.                                                                                                                   |
 
 SQL Server compares text with the column's collation, and the default, such as
 `SQL_Latin1_General_CP1_CI_AS`, ignores case and trailing spaces. Hatchmark checks a SQL Server

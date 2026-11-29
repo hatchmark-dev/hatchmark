@@ -130,7 +130,7 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/sqlserver.test.ts
+      - run: pnpm vitest run packages/hatchmark/test/node/database.test.ts packages/hatchmark/test/node/sqlserver.test.ts packages/hatchmark/test/node/sqlserver-adversarial.test.ts packages/hatchmark/test/node/sqlserver-query-shapes.test.ts
 
   object-storage:
     runs-on: ubuntu-latest
