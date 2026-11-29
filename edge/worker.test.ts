@@ -166,6 +166,69 @@ describe("worker", () => {
     }
   });
 
+  it("rewrites the deployment host to the public host in the docs sitemap", async () => {
+    upstream(
+      new Response(
+        `<urlset><url><loc>https://hatchmark.mintlify.dev/docs/quickstart</loc></url><url><loc>https://hatchmark.mintlify.dev/docs/guides/build</loc></url></urlset>`,
+        { headers: { "Content-Type": "text/xml", "Content-Length": "999", ETag: '"abc"' } },
+      ),
+    );
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/sitemap.xml"), {
+      ...env(ORIGIN),
+      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+    });
+    expect(await response.text()).toBe(
+      `<urlset><url><loc>https://hatchmark.dev/docs/quickstart</loc></url><url><loc>https://hatchmark.dev/docs/guides/build</loc></url></urlset>`,
+    );
+    expect(response.headers.get("Content-Type")).toBe("text/xml");
+    expect(response.headers.get("Content-Length")).toBeNull();
+    expect(response.headers.get("ETag")).toBeNull();
+  });
+
+  it("rewrites only the Sitemap URL in the docs robots.txt", async () => {
+    upstream(
+      new Response(
+        "User-agent: *\nDisallow: /_next/\nSitemap: https://hatchmark.mintlify.dev/docs/sitemap.xml\n",
+      ),
+    );
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/robots.txt"), {
+      ...env(ORIGIN),
+      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+    });
+    expect(await response.text()).toBe(
+      "User-agent: *\nDisallow: /_next/\nSitemap: https://hatchmark.dev/docs/sitemap.xml\n",
+    );
+  });
+
+  it.each([
+    ["/docs/quickstart", 200],
+    ["/docs/sitemap.xml", 304],
+  ])("leaves the body of %s with status %i untouched", async (path, status) => {
+    const page = `<meta property="og:image" content="https://hatchmark.mintlify.dev/docs/og">`;
+    upstream(new Response(status === 304 ? null : page, { status }));
+    const response = await worker.fetch(new Request(`https://hatchmark.dev${path}`), {
+      ...env(ORIGIN),
+      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+    });
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe(status === 304 ? "" : page);
+  });
+
+  it("rewrites only the exact deployment host prefix", async () => {
+    upstream(
+      new Response(
+        "<loc>https://hatchmark.mintlify.dev.evil.example/x</loc><loc>http://hatchmark.mintlify.dev/docs/a</loc><loc>https://hatchmark.mintlify.site/docs/b</loc>",
+      ),
+    );
+    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/sitemap.xml"), {
+      ...env(ORIGIN),
+      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+    });
+    expect(await response.text()).toBe(
+      "<loc>https://hatchmark.mintlify.dev.evil.example/x</loc><loc>http://hatchmark.mintlify.dev/docs/a</loc><loc>https://hatchmark.mintlify.site/docs/b</loc>",
+    );
+  });
+
   it("passes an unparseable Location through unchanged", async () => {
     upstream(new Response(null, { status: 302, headers: { Location: "http://[" } }));
     const response = await worker.fetch(new Request("https://hatchmark.dev/docs/x"), env(ORIGIN));

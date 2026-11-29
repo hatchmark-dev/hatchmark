@@ -1,10 +1,12 @@
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DOCS_ORIGIN?: string;
+  DOCS_DEPLOYMENT_HOST?: string;
 }
 
 const DOCS_PATH = /^\/(?:docs(?:\/|$)|_mintlify\/|mintlify-assets\/)/;
 const DROPPED_REQUEST_HEADERS = ["Cookie", "Authorization", "Forwarded", "X-Forwarded-For"];
+const HOST_REWRITTEN_PATHS = new Set(["/docs/sitemap.xml", "/docs/robots.txt"]);
 
 function isDocsPath(pathname: string): boolean {
   return DOCS_PATH.test(pathname);
@@ -19,7 +21,26 @@ function publicLocation(location: string | null, target: URL, publicHost: string
   return redirect.href;
 }
 
-async function proxyDocs(request: Request, origin: string): Promise<Response> {
+async function publicHostBody(
+  response: Response,
+  deploymentHost: string,
+  publicHost: string,
+): Promise<Response> {
+  const body = (await response.text()).replaceAll(
+    `https://${deploymentHost}/`,
+    `https://${publicHost}/`,
+  );
+  const rewritten = new Response(body, response);
+  rewritten.headers.delete("Content-Length");
+  rewritten.headers.delete("ETag");
+  return rewritten;
+}
+
+async function proxyDocs(
+  request: Request,
+  origin: string,
+  deploymentHost: string | undefined,
+): Promise<Response> {
   const url = new URL(request.url);
   const publicHost = url.host;
   const target = new URL(url.pathname + url.search, `https://${origin}`);
@@ -34,6 +55,9 @@ async function proxyDocs(request: Request, origin: string): Promise<Response> {
   response.headers.delete("Set-Cookie");
   const location = publicLocation(upstream.headers.get("Location"), target, publicHost);
   if (location !== null) response.headers.set("Location", location);
+  if (deploymentHost && upstream.status === 200 && HOST_REWRITTEN_PATHS.has(url.pathname)) {
+    return publicHostBody(response, deploymentHost, publicHost);
+  }
   return response;
 }
 
@@ -42,6 +66,6 @@ export default {
     if (!isDocsPath(new URL(request.url).pathname)) return env.ASSETS.fetch(request);
     const origin = env.DOCS_ORIGIN?.trim();
     if (!origin) return new Response("Not Found", { status: 404 });
-    return proxyDocs(request, origin);
+    return proxyDocs(request, origin, env.DOCS_DEPLOYMENT_HOST?.trim());
   },
 };
