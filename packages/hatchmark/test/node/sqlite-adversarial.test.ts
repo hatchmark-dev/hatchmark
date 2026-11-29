@@ -61,7 +61,7 @@ async function project(
   metrics: Record<string, unknown>,
   file = "shop.db",
 ) {
-  const root = await scratch("hm162-sqlite-");
+  const root = await scratch("hm-sqlite-");
   await mkdir(path.join(root, "data"));
   await seed(path.join(root, "data", file));
   const names = Object.keys(metrics);
@@ -242,7 +242,7 @@ describe("sqlite adversarial: isolation", () => {
     ["read_csv", (other: string) => "read_csv('" + other.replace(/db$/, "csv") + "')"],
   ] as const) {
     it("never reads another file from a SQLite view through " + label, async () => {
-      const outside = await scratch("hm162-outside-");
+      const outside = await scratch("hm-outside-");
       const other = path.join(outside, "secret.db");
       exec(other, [
         "CREATE TABLE t (g TEXT, v INTEGER, at DATETIME)",
@@ -276,7 +276,7 @@ describe("sqlite adversarial: the file set is never written, journals included",
   async function crashedWal(withShm: boolean) {
     return project(
       async (file) => {
-        const live = path.join(await scratch("hm162-live-"), "live.db");
+        const live = path.join(await scratch("hm-live-"), "live.db");
         exec(live, [
           "CREATE TABLE t (id INTEGER, g TEXT, v INTEGER, at DATETIME)",
           "INSERT INTO t VALUES (1, 'a', 1, '2025-01-10 12:00:00')",
@@ -304,7 +304,7 @@ describe("sqlite adversarial: the file set is never written, journals included",
         const root = await crashedWal(withShm);
         const data = path.join(root, "data");
         const before = await digest(data);
-        const probe = await scratch("hm162-probe-");
+        const probe = await scratch("hm-probe-");
         await copyDir(data, probe);
         let truth: string;
         try {
@@ -341,7 +341,7 @@ describe("sqlite adversarial: the file set is never written, journals included",
     let torn = "";
     const root = await project(
       async (file) => {
-        const live = path.join(await scratch("hm162-live-"), "live.db");
+        const live = path.join(await scratch("hm-live-"), "live.db");
         const pad = "x".repeat(400);
         exec(live, [
           "CREATE TABLE t (id INTEGER, g TEXT, v INTEGER, pad TEXT, at DATETIME)",
@@ -358,7 +358,7 @@ describe("sqlite adversarial: the file set is never written, journals included",
         await copyFile(live + "-journal", file + "-journal");
         writer.exec("ROLLBACK");
         writer.close();
-        const alone = path.join(await scratch("hm162-torn-"), "x.db");
+        const alone = path.join(await scratch("hm-torn-"), "x.db");
         await copyFile(file, alone);
         torn = String(oracle(alone, "SELECT sum(v) AS s FROM t")[0]?.s);
       },
@@ -367,13 +367,13 @@ describe("sqlite adversarial: the file set is never written, journals included",
     );
     const data = path.join(root, "data");
     const before = await digest(data);
-    const rolled = await scratch("hm162-rolled-");
+    const rolled = await scratch("hm-rolled-");
     await copyDir(data, rolled);
     const writable = new DatabaseSync(path.join(rolled, "shop.db"));
     const committed = String(writable.prepare("SELECT sum(v) AS s FROM t").get()?.s);
     writable.close();
     let readOnly: string;
-    const ro = await scratch("hm162-ro-");
+    const ro = await scratch("hm-ro-");
     await copyDir(data, ro);
     try {
       readOnly = String(oracle(path.join(ro, "shop.db"), "SELECT sum(v) AS s FROM t")[0]?.s);
@@ -411,7 +411,7 @@ describe("sqlite adversarial: DuckDB file follow-ups", () => {
     ],
   ] as const) {
     it("names a DuckDB view that " + label + " with HM2015, in check and build", async () => {
-      const outside = await scratch("hm162-outside-");
+      const outside = await scratch("hm-outside-");
       const other = path.join(outside, "o.db");
       exec(other, [
         "CREATE TABLE t (g TEXT, v INTEGER, at DATETIME)",
