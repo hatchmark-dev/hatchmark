@@ -453,12 +453,17 @@ community `mssql` extension. It is a preview: `read` takes `window` (default) or
 Microsoft Entra ID sign-in is not.
 
 **Use a login that may only read.** Hatchmark attaches the database read-only, but the extension
-does not stop a `query` from writing: a statement such as `INSERT ...; SELECT 1` runs. Create a
+does not stop a `query` from writing: a single `SELECT ... INTO new_table FROM orders` passes as one
+statement and creates a table under a login that may write. Create a
 login whose user is only in `db_datareader`, or has `SELECT` on the tables Hatchmark reads.
 
 A `query` source runs inside an outer `SELECT`, so SQL Server's own rules for derived tables
-apply: it cannot end in `ORDER BY` unless it also has `TOP` or `OFFSET`, which fails with
-SQL Server's own error. Hatchmark orders the copy itself, so leave the `ORDER BY` out.
+apply, and the build fails on two kinds of query:
+
+- A query that starts with `WITH` (a common table expression). Move each CTE into the `FROM`
+  clause as a subquery, or create a view and point `table` at it.
+- A query that ends in `ORDER BY` without `TOP` or `OFFSET`. Hatchmark orders the copy itself,
+  so leave the `ORDER BY` out.
 
 | SQL Server type                               | Read as                          | Numbers rule                                                                                                          |
 | --------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
