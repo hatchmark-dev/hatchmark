@@ -8,7 +8,6 @@ import {
   type SpecDocument,
 } from "../diagnostics/index.js";
 import { cardWidth, LAYOUTS } from "../render/page.js";
-import { textCardHeight } from "../render/text.js";
 import { DEFAULT_THEME } from "../render/theme.js";
 import {
   foldColumn,
@@ -76,8 +75,16 @@ import {
   TEXT_REFERENCE_FIELDS,
   textMetrics,
   textReferences,
+  unclosedReferences,
   unsupportedMarkdown,
 } from "./text.js";
+import {
+  chartCardHeight,
+  FIT_LAYOUT,
+  stripHeight,
+  TEXT_TOLERANCE,
+  textFitHeight,
+} from "./text-fit.js";
 import { GROUP_MAX_COUNT, GROUP_MAX_SIZE, rangeKey } from "./units.js";
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
@@ -1719,6 +1726,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       const pointer = `${base}/markdown`;
       const node = file.document.locate(pointer)?.node;
       checkTextLayout(r, file, dashboard, index, layout);
+      const compared = new Set<string>();
       for (const { index, raw, name, field } of textReferences(block.markdown)) {
         const range =
           node && node.kind === "string"
@@ -1772,7 +1780,45 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
             `"${raw}" needs a comparison, but metric "${name}" has no time column`,
             at,
           );
+          continue;
         }
+        const page = dashboard.period?.compare ?? DEFAULT_PERIOD.compare;
+        const kpi = dashboard.blocks.findIndex(
+          (b) =>
+            b.type === "kpi" && b.metric === name && b.compare !== undefined && b.compare !== page,
+        );
+        const other = dashboard.blocks[kpi];
+        if (other?.type === "kpi" && !compared.has(name)) {
+          compared.add(name);
+          r.report(
+            "HM5055",
+            pointer,
+            `"${raw}" compares with the page's ${page}, but the KPI of ${name} (block ${kpi}) compares with ${other.compare}, so they show different changes`,
+            {
+              ...at,
+              severity: "warning",
+              help: `drop "compare" from the KPI so both use ${page}, or say in the text which comparison it uses`,
+            },
+          );
+        }
+      }
+      for (const open of unclosedReferences(block.markdown)) {
+        r.report(
+          "HM2007",
+          pointer,
+          "a reference opened with {{ does not close in the same paragraph",
+          {
+            ...(node && node.kind === "string"
+              ? {
+                  range: file.document.rangeAt(
+                    file.document.stringOffset(node, open),
+                    file.document.stringOffset(node, open + 2, "end"),
+                  ),
+                }
+              : {}),
+            help: "close it with }} on the same line, or write \\{{ to show the braces",
+          },
+        );
       }
     }
   });
@@ -2194,14 +2240,6 @@ const MARKDOWN_NAMES = {
   html: "raw HTML",
 } as const;
 
-/** The desktop layout text heights are compared at: 1280 px wide, the common laptop width. */
-const ROW_LAYOUT = LAYOUTS[1];
-
-function chartCardHeight(preset: HeightPreset): number {
-  const { cardPadding } = DEFAULT_THEME.density;
-  return 2 + 2 * cardPadding + 38 + 14 + DEFAULT_THEME.height[preset].desktop.chart;
-}
-
 /**
  * The rules that keep a text block in proportion with the page: Markdown it does not draw (HM3020),
  * length (HM5050), height against the charts in its row (HM5051), width (HM5052), where a lede
@@ -2318,23 +2356,24 @@ function checkTextLayout(
   }
 
   const item = layout.find((i) => i.blocks.includes(index));
-  const charts = layout.filter((i) => i.row === item?.row && i.kind === "chart");
-  if (item !== undefined && charts.length > 0) {
-    const { cardPadding } = DEFAULT_THEME.density;
-    const tallest = Math.max(...charts.map((c) => chartCardHeight(c.height)));
-    const width = cardWidth(ROW_LAYOUT, item.span) - 2 * cardPadding - 2;
-    const height = textCardHeight(
-      block.markdown,
-      style,
-      width,
-      block.title !== undefined,
-      cardPadding,
-    );
-    if (height > tallest) {
+  const mates = layout.flatMap((i) => {
+    if (i.row !== item?.row || i === item) return [];
+    if (i.kind === "chart") return [{ kind: "charts", height: chartCardHeight(i.height) }];
+    if (i.kind !== "strip") return [];
+    const sparkline = i.blocks.some((k) => {
+      const kpi = dashboard.blocks[k];
+      return kpi?.type === "kpi" && kpi.sparkline === true;
+    });
+    return [{ kind: "KPIs", height: stripHeight(sparkline, i.height) }];
+  });
+  if (item !== undefined && mates.length > 0) {
+    const tallest = mates.reduce((x, y) => (y.height > x.height ? y : x));
+    const height = textFitHeight(block.markdown, style, item.span, block.title);
+    if (height > tallest.height + TEXT_TOLERANCE) {
       r.report(
         "HM5051",
         pointer,
-        `this text card is about ${Math.round(height)} px tall at ${ROW_LAYOUT.min} px, taller than the ${Math.round(tallest)} px charts in its row, so it stretches the row`,
+        `this text card is about ${Math.round(height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(tallest.height)} px ${tallest.kind} in its row, so it stretches the row`,
         {
           severity: "warning",
           help: `shorten it, widen it (span ${item.span} now), or move it to its own row with span: 12`,

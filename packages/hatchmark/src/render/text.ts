@@ -64,11 +64,26 @@ export function placeholder(raw: string): string {
 
 const IDEOGRAPHIC = /([\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF])/u;
 
+// CJK text draws in the platform's fallback font, which the bundled metrics do not cover. These
+// are its advances in Chromium on macOS, in em: kana, CJK punctuation, and the rest.
+function cjkAdvance(cp: number): number {
+  if (cp >= 0x3040 && cp <= 0x30ff) return 0.865;
+  if ((cp >= 0x3000 && cp <= 0x303f) || (cp >= 0xff01 && cp <= 0xff0f)) return 0.71;
+  return 0.962;
+}
+
+function unitWidth(text: string, style: TextStyle): number {
+  return IDEOGRAPHIC.test(text) && text.length === 1
+    ? cjkAdvance(text.codePointAt(0) as number) * style.size
+    : textWidth(text, style);
+}
+
 /**
  * Lines a paragraph takes at width, breaking as .hm-prose does: at spaces, between CJK
  * characters, and inside a word wider than the line (overflow-wrap: anywhere).
  */
 export function proseLines(text: string, width: number, style: TextStyle): number {
+  const space = textWidth(" ", style);
   const units = text.split(" ").flatMap((word, w) =>
     word
       .split(IDEOGRAPHIC)
@@ -76,14 +91,15 @@ export function proseLines(text: string, width: number, style: TextStyle): numbe
       .map((part, k) => ({ text: part, space: w > 0 && k === 0 })),
   );
   let lines = 1;
-  let line = "";
+  let used = 0;
   for (const unit of units) {
-    const joined = line === "" ? unit.text : `${line}${unit.space ? " " : ""}${unit.text}`;
-    if (textWidth(joined, style) <= width) {
-      line = joined;
+    const own = unitWidth(unit.text, style);
+    const add = used === 0 ? own : own + (unit.space ? space : 0);
+    if (used + add <= width) {
+      used += add;
       continue;
     }
-    if (line !== "") lines += 1;
+    if (used > 0) lines += 1;
     let rest = Array.from(unit.text);
     while (rest.length > 1 && textWidth(rest.join(""), style) > width) {
       let fit = 1;
@@ -91,10 +107,12 @@ export function proseLines(text: string, width: number, style: TextStyle): numbe
       rest = rest.slice(fit);
       lines += 1;
     }
-    line = rest.join("");
+    used = rest.length === Array.from(unit.text).length ? own : textWidth(rest.join(""), style);
   }
   return lines;
 }
+
+const TITLE_TYPE = { size: 14, weight: 500 } as const;
 
 /**
  * The height of a text card whose content box is width pixels wide, from the bundled font metrics:
@@ -105,7 +123,7 @@ export function textCardHeight(
   markdown: string,
   style: "note" | "lede",
   width: number,
-  titled: boolean,
+  title: string | undefined,
   padding: number,
 ): number {
   const type = TEXT_TYPE[style];
@@ -123,7 +141,12 @@ export function textCardHeight(
   );
   const prose =
     blocks.reduce((sum, h) => sum + h, 0) + PARAGRAPH_GAP * Math.max(0, blocks.length - 1);
-  return 2 + 2 * padding + (titled ? TITLE + HEAD_GAP : 0) + prose;
+  return (
+    2 +
+    2 * padding +
+    (title === undefined ? 0 : proseLines(title, width, TITLE_TYPE) * TITLE + HEAD_GAP) +
+    prose
+  );
 }
 
 function signed(value: number, metric: MetricInfo, locale: string): string {

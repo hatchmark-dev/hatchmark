@@ -105,6 +105,26 @@ const DASHBOARDS = {
       },
     ],
   },
+  beside_table: {
+    title: "Beside a table",
+    period: PERIOD,
+    blocks: [
+      { type: "table", id: "by_channel", metrics: ["revenue"], by: ["channel"], span: 8 },
+      {
+        type: "text",
+        id: "long",
+        title: "Notes",
+        span: 4,
+        markdown: Array.from(
+          { length: 5 },
+          (_, i) =>
+            `- Point ${i + 1}: revenue moved as the spring catalog reached more stores in the West and the Midwest, while orders held steady.`,
+        ).join("\n"),
+      },
+      { type: "table", id: "short_by_channel", metrics: ["revenue"], by: ["channel"], span: 8 },
+      { type: "text", id: "short", span: 4, markdown: "Online leads." },
+    ],
+  },
   unshown: {
     title: "Unshown",
     period: PERIOD,
@@ -247,6 +267,16 @@ describe("text block values against a SQL oracle", () => {
         `"${JUNE_ORDERS.toLocaleString("en-US")}" is typed into the text and equals orders on this page, so it will not follow the data or the filters`,
       ],
     ]);
+  });
+
+  it("HM5051 at build: a text card taller than the table beside it, once its rows are known", async () => {
+    const built = await run(project.root, project.project, "beside_table");
+    expect(built.diagnostics.map((d) => [d.code, d.pointer])).toEqual([
+      ["HM5051", "/blocks/1/markdown"],
+    ]);
+    expect(built.diagnostics[0]?.message).toMatch(
+      /^this text card is about 354 px tall at 1280 px, taller than the \d+ px table in its row, so it stretches the row$/,
+    );
   });
 
   it("HM5054 compares typed numbers only with the values the page prints", async () => {

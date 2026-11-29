@@ -1,0 +1,96 @@
+import type { BlockData } from "../compiler/dashboard-data.js";
+import { cardWidth, LAYOUTS } from "../render/page.js";
+import { textCardHeight } from "../render/text.js";
+import { DEFAULT_THEME } from "../render/theme.js";
+import { type HeightPreset, layoutItems } from "./layout.js";
+
+/** The desktop layout text heights are compared at: 1280 px wide, the common laptop width. */
+export const FIT_LAYOUT = LAYOUTS[1];
+
+/** How much taller than the cards beside it a text card may be before HM5051 warns, in px. */
+export const TEXT_TOLERANCE = 8;
+
+export function chartCardHeight(preset: HeightPreset): number {
+  const { cardPadding } = DEFAULT_THEME.density;
+  return 2 + 2 * cardPadding + 38 + 14 + DEFAULT_THEME.height[preset].desktop.chart;
+}
+
+export function stripHeight(sparkline: boolean, preset: HeightPreset): number {
+  const { kpiPadding } = DEFAULT_THEME.density;
+  const h = DEFAULT_THEME.height[preset].desktop;
+  return (
+    2 + 2 * kpiPadding + 16 + 4 + h.kpiLineHeight + 4 + 16 + (sparkline ? 4 + 8 + h.sparkline : 0)
+  );
+}
+
+/** A table card's height from its rows: the head, the column header, the rows up to the preset's cap, and the total. */
+export function tableCardHeight(
+  rows: number,
+  total: boolean,
+  preset: HeightPreset,
+  capped: boolean,
+): number {
+  const { cardPadding, tableRow } = DEFAULT_THEME.density;
+  const cap = Math.round(DEFAULT_THEME.height[preset].desktop.tableRows * tableRow);
+  const body = capped ? Math.min(rows * tableRow, cap) : rows * tableRow;
+  return 2 + 2 * cardPadding + 38 + 11 + tableRow - 4 + body + (total ? tableRow : 0);
+}
+
+export function textFitHeight(
+  markdown: string,
+  style: "note" | "lede",
+  span: number,
+  title: string | undefined,
+): number {
+  const { cardPadding } = DEFAULT_THEME.density;
+  const width = cardWidth(FIT_LAYOUT, span) - 2 * cardPadding - 2;
+  return textCardHeight(markdown, style, width, title, cardPadding);
+}
+
+export interface TableFit {
+  /** Index of the text block in the built blocks. */
+  index: number;
+  height: number;
+  table: number;
+}
+
+/**
+ * Text cards taller than a table in their row, once the table's rows are known. Rows whose charts or
+ * KPIs already make the text too tall are left to check, which reports them without data.
+ */
+export function tableFits(blocks: readonly BlockData[]): TableFit[] {
+  const layout = layoutItems(blocks);
+  return layout.flatMap((item) => {
+    const block = blocks[item.blocks[0] as number];
+    if (block?.type !== "text") return [];
+    const mates = layout.filter((i) => i.row === item.row && i !== item);
+    const tables = mates.flatMap((i) => {
+      const t = blocks[i.blocks[0] as number];
+      if (t?.type !== "table") return [];
+      return [
+        tableCardHeight(
+          t.rows.length,
+          t.total !== undefined,
+          t.height ?? "default",
+          t.overflow !== "page",
+        ),
+      ];
+    });
+    if (tables.length === 0) return [];
+    const others = mates.flatMap((i) => {
+      if (i.kind === "chart") return [chartCardHeight(i.height)];
+      if (i.kind !== "strip") return [];
+      const sparkline = i.blocks.some((b) => {
+        const k = blocks[b];
+        return k?.type === "kpi" && k.sparkline !== undefined;
+      });
+      return [stripHeight(sparkline, i.height)];
+    });
+    const height = textFitHeight(block.markdown, block.style, item.span, block.title);
+    const table = Math.max(...tables);
+    const limit = Math.max(table, ...others);
+    if (height <= limit + TEXT_TOLERANCE) return [];
+    if (others.length > 0 && height > Math.max(...others) + TEXT_TOLERANCE) return [];
+    return [{ index: item.blocks[0] as number, height, table }];
+  });
+}

@@ -71,17 +71,20 @@ scale and a 1280 px wide page.
   characters, one line at full width. A note holds about five list items: at most 7 paragraphs or
   list items and 600 characters, which fills a default-height row beside a chart. A reference counts
   as 5 characters.
-- **Height** (HM5051, warning). Cards in a row share one height. When a text card would be taller
-  than the tallest chart in its row, check says by how much and how to fix it: shorten the text,
-  widen its `span`, or move it to its own row.
+- **Height** (HM5051, warning). Cards in a row share one height. When a text card, title included,
+  would be more than 8 px taller than the charts or KPI strip in its row at a 1280 px page, check
+  says by how much and how to fix it: shorten the text, widen its `span`, or move it to its own row.
+  Beside a table, build makes the same comparison once the table's rows are known.
 - **Width** (HM5052, warning). A text block takes at least 4 of the 12 columns; a smaller `span` is
   drawn 4 wide. In wider cards a line stops at 70 characters, so long lines stay readable.
 - **The lede opens the page** (HM5053, warning). A page has at most one lede, and it is the first
   block.
 - **Typed numbers** (HM5054, warning). A currency amount or a percentage written into the prose
   (`$1.2M`, `12%`, `0.4 pp`) stays the same when the data or the filters change. Build also warns
-  when a plain number such as `21,874` equals a value a KPI or reference on the page shows. Dates,
+  when a plain number such as `21,874` equals a value a KPI or reference on the page prints. Dates,
   years, times, list numbers and small counts are never flagged. Use a reference instead.
+- **One comparison** (HM5055, warning). References compare with the page's `period.compare`. When a
+  KPI of the same metric sets its own `compare`, the page would state two changes for one metric.
 
 ## What it draws
 
@@ -95,11 +98,12 @@ scale and a 1280 px wide page.
 | -------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | `HM3020` | Error. A heading, image, table or raw HTML.                                                | Put a heading in `title`, numbers in a table block; escape a literal `<` as `\<`. |
 | `HM2003` | Error. A reference names no metric.                                                        | Use a metric name from `metrics/`.                                                |
-| `HM2007` | Error. A reference is malformed or names an unknown field.                                 | Write `{{metric}}` or `{{metric.previous}}`, `.change`, `.change_pct`.            |
+| `HM2007` | Error. A reference is malformed, names an unknown field, or does not close on its line.    | Write `{{metric}}` or `{{metric.previous}}`, `.change`, `.change_pct`.            |
 | `HM2011` | Error. A comparison reference on a dashboard with `compare: none`.                         | Set `period.compare`, or use `{{metric}}` alone.                                  |
 | `HM2005` | Error. A comparison reference on a metric with no time column.                             | Use `{{metric}}` alone.                                                           |
 | `HM5050` | Warning. A lede over 2 sentences or 140 characters; a note over 7 parts or 600 characters. | Keep one finding in the lede; split a long note in two.                           |
-| `HM5051` | Warning. The text card is taller than the charts in its row.                               | Shorten it, widen `span`, or give it its own row.                                 |
+| `HM5051` | Warning. The text card is taller than the charts, KPI strip or table in its row.           | Shorten it, widen `span`, or give it its own row.                                 |
 | `HM5052` | Warning. `span` is below 4.                                                                | Set `span: 4` (the fix, safe).                                                    |
 | `HM5053` | Warning. A lede that is not the first block, or a second lede.                             | Move it to the top, or set `style: note` (the fix, unsafe).                       |
 | `HM5054` | Warning. A number typed into the prose.                                                    | Use `{{metric}}`, `.previous`, `.change` or `.change_pct`.                        |
+| `HM5055` | Warning. A comparison reference to a metric whose KPI sets its own `compare`.              | Drop `compare` from the KPI, or say in the text which comparison it uses.         |

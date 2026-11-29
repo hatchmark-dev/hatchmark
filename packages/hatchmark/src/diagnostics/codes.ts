@@ -521,9 +521,9 @@ export const CODES = {
       "A text block sits among charts, so it keeps to a length the page can hold. A lede (style: lede) is the page's one finding: one or two sentences of at most 140 characters in one paragraph. A note (the default style) holds about five list items: at most 7 paragraphs or list items and 600 characters of visible text, which fills a default-height row beside a chart at 1280 px. Each {{metric}} counts as 5 characters. Keep the points a reader needs next to the charts, and split a longer note into two text blocks.",
   },
   HM5051: {
-    title: "text card taller than the charts in its row",
+    title: "text card taller than the cards in its row",
     explanation:
-      "Cards in a grid row share one height, so a text card taller than the charts beside it stretches every card in the row and leaves empty space under each chart. Check estimates the card's height at a 1280 px wide page from the bundled font metrics: the title, then every paragraph and list item wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. It compares that with the tallest chart in the row at its height preset. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
+      "Cards in a grid row share one height, so a text card taller than the cards beside it stretches every card in the row and leaves empty space under each one. Hatchmark estimates the card's height at a 1280 px wide page from the bundled font metrics: the title and every paragraph and list item, wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. Check compares that with the charts and KPI strips in the row at their height presets; build also compares it with tables, whose height depends on their rows. It warns when the text is more than 8 px taller. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
   },
   HM5052: {
     title: "text block narrower than 4 columns",
@@ -539,6 +539,11 @@ export const CODES = {
     title: "number typed into a text block",
     explanation:
       "A currency amount or a percentage written into a text block's markdown, such as $1.2M or 12%, stays the same when the data changes or the reader picks another period or filter, so the text soon disagrees with the charts. Insert the value with a reference instead: {{revenue}}, {{revenue.previous}}, {{revenue.change}} or {{revenue.change_pct}} take the number from the same query as the KPI of that metric and format it with the metric's format. Dates, years and plain counts such as 3 regions are not flagged.",
+  },
+  HM5055: {
+    title: "text compares differently from the KPI of the same metric",
+    explanation:
+      "A text reference such as {{revenue.change_pct}} compares with the dashboard's period.compare. A kpi block of the same metric that sets its own compare shows a different previous value and change, so the page states two changes for one metric. Drop compare from the KPI so both use the page's comparison, or say in the text which comparison it uses.",
   },
   HM5010: {
     title: "too many slices",

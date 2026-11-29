@@ -10,6 +10,7 @@ import type {
 } from "../spec/index.js";
 import type { HeightPreset } from "../spec/layout.js";
 import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
+import { FIT_LAYOUT, tableFits } from "../spec/text-fit.js";
 import { blockId, grainKey, PIE_DEFAULT_LIMIT, resolveGrain } from "../spec/units.js";
 import {
   type BarData,
@@ -1222,6 +1223,23 @@ class Assembler {
     });
   }
 
+  tableFits(blocks: readonly BlockData[]): void {
+    const file = this.project.dashboards.get(this.plan.dashboard);
+    for (const fit of tableFits(blocks)) {
+      const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);
+      if (at === undefined) continue;
+      const pointer = `${at.pointer}/markdown`;
+      this.diagnostics.push({
+        code: "HM5051",
+        severity: "warning",
+        message: `this text card is about ${Math.round(fit.height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(fit.table)} px table in its row, so it stretches the row`,
+        ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+        help: `shorten it, widen it (span ${blocks[fit.index]?.span} now), or move it to its own row with span: 12`,
+        docs: docsCommand("HM5051"),
+      });
+    }
+  }
+
   text(block: Block & { type: "text" }, plan: BlockPlan, common: Common): TextData {
     const values: Record<string, TextValue> = {};
     for (const name of textMetrics(block.markdown)) {
@@ -2143,6 +2161,7 @@ export function assembleWith(
   }
 
   assembler.literalNumbers(spec.blocks, blocks);
+  assembler.tableFits(blocks);
 
   const metrics: Record<string, MetricInfo> = {};
   for (const name of [...shown].sort()) {

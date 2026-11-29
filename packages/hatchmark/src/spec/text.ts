@@ -1,7 +1,7 @@
 export const TEXT_REFERENCE_FIELDS = ["value", "previous", "change", "change_pct"] as const;
 export type TextReferenceField = (typeof TEXT_REFERENCE_FIELDS)[number];
 
-export const TEXT_REFERENCE = /\{\{([^{}]*)\}\}/g;
+export const TEXT_REFERENCE = /\{\{([^{}\n]*)\}\}/g;
 const TEXT_REFERENCE_BODY = /^([a-z][a-z0-9_]*)(?:\.([a-z_]+))?$/;
 
 export interface TextReference {
@@ -23,10 +23,14 @@ function escaped(text: string, index: number): boolean {
 
 function linkTargets(markdown: string): [number, number][] {
   const ranges: [number, number][] = [];
-  for (let i = markdown.indexOf("]("); i >= 0; i = markdown.indexOf("](", i + 1)) {
+  for (let i = markdown.indexOf("["); i >= 0; i = markdown.indexOf("[", i + 1)) {
     if (escaped(markdown, i)) continue;
-    const end = closing(markdown, i + 1, "()");
-    if (end >= 0) ranges.push([i + 2, end]);
+    const close = closing(markdown, i, "[]");
+    if (close < 0 || markdown[close + 1] !== "(") continue;
+    const end = closing(markdown, close + 1, "()");
+    if (end < 0) continue;
+    ranges.push([close + 2, end]);
+    i = end;
   }
   return ranges;
 }
@@ -49,6 +53,19 @@ export function textReferences(markdown: string): TextReference[] {
       ...(parsed?.[2] === undefined ? {} : { field: parsed[2] }),
     };
   });
+}
+
+/** Offsets of each {{ that opens no reference: no }} before the end of its line. */
+export function unclosedReferences(markdown: string): number[] {
+  const targets = linkTargets(markdown);
+  const taken = textReferences(markdown).map((r) => [r.index, r.index + r.raw.length]);
+  const out: number[] = [];
+  for (let i = markdown.indexOf("{{"); i >= 0; i = markdown.indexOf("{{", i + 2)) {
+    const inside = (ranges: number[][]) => ranges.some(([s = 0, e = 0]) => i >= s && i < e);
+    if (escaped(markdown, i) || inside(targets) || inside(taken)) continue;
+    out.push(i);
+  }
+  return out;
 }
 
 /** The metrics a text block's markdown references, each once, in order of first use. */
@@ -251,7 +268,7 @@ export const LITERAL_AMOUNT =
   /(?:[$\u20AC\u00A3\u00A5]\s?\d[\d,]*(?:\.\d+)?\s?[KMBT]?|\b\d[\d,]*(?:\.\d+)?\s?(?:%|pp\b))/g;
 
 const PLAIN_NUMBER =
-  /(?<![\w.,\-/:$\u20AC\u00A3\u00A5])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,})\s?([KMB])?(?![\w,\-/:%]|\.\d|\s?pp\b)/g;
+  /(?<![\w.,\-/:$\u20AC\u00A3\u00A5])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d{3,})\s?([KMB])?(?![\w\-/:%]|[.,]\d|\s?pp\b)/g;
 const MONTH_BEFORE =
   /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?$/i;
 const SCALE = { K: 1e3, M: 1e6, B: 1e9 } as const;
