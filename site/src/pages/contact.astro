@@ -1,0 +1,412 @@
+---
+import wordmarkDark from "../../../assets/brand/hatchmark-wordmark-dark.svg?url";
+import wordmarkLight from "../../../assets/brand/hatchmark-wordmark-light.svg?url";
+import { TEAM_SIZES } from "../../../edge/contact.ts";
+import Landing from "../layouts/Landing.astro";
+import { url } from "../links.ts";
+
+const sizeLabel = (size: string): string =>
+  size.replace("-", "–").replace(/\d{4}/, (n) => Number(n).toLocaleString("en-US"));
+---
+
+<Landing
+  title="Talk to us: Hatchmark for teams"
+  description="Tell us about your team, and we will get back to you about hosted Hatchmark."
+>
+  <header class="nav">
+    <a href={url()} class="wordmark" aria-label="Hatchmark home">
+      <picture>
+        <source srcset={wordmarkDark} media="(prefers-color-scheme: dark)" />
+        <img src={wordmarkLight} alt="Hatchmark" width="104" height="16" />
+      </picture>
+    </a>
+  </header>
+
+  <main class="contact">
+    <div class="intro">
+      <h1>Talk to us.</h1>
+      <p class="lead">Tell us about your team and the pages you want to share. We reply by email.</p>
+      <div class="plan">
+        <p class="plan-name">Team</p>
+        <p class="plan-price"><span>$1,000</span> per month for your whole team</p>
+        <p class="plan-detail">Hosted pages behind your sign-in, scheduled refreshes, live queries and hosted MCP.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <form id="contact-form" novalidate>
+        <div class="field">
+          <label for="name">Name</label>
+          <input id="name" name="name" autocomplete="name" maxlength="100" aria-describedby="name-error" />
+          <p class="field-error" id="name-error"></p>
+        </div>
+        <div class="field">
+          <label for="email">Work email</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            maxlength="254"
+            placeholder="you@company.com"
+            aria-describedby="email-error"
+          />
+          <p class="field-error" id="email-error"></p>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="company">Company</label>
+            <input
+              id="company"
+              name="company"
+              autocomplete="organization"
+              maxlength="100"
+              aria-describedby="company-error"
+            />
+            <p class="field-error" id="company-error"></p>
+          </div>
+          <div class="field">
+            <label for="teamSize">Team size</label>
+            <select id="teamSize" name="teamSize" aria-describedby="teamSize-error">
+              <option value="">Choose</option>
+              {TEAM_SIZES.map((size) => <option value={size}>{sizeLabel(size)}</option>)}
+            </select>
+            <p class="field-error" id="teamSize-error"></p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="note">Anything else? <span class="optional">Optional</span></label>
+          <textarea id="note" name="note" rows="4" maxlength="2000" aria-describedby="note-error"></textarea>
+          <p class="field-error" id="note-error"></p>
+        </div>
+        <div class="trap" aria-hidden="true">
+          <label for="website">Website</label>
+          <input id="website" name="website" tabindex="-1" autocomplete="off" />
+        </div>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <button class="button" type="submit">Send</button>
+        <p class="fine">We use your details only to reply to you.</p>
+      </form>
+
+      <div class="sent" id="contact-sent" hidden tabindex="-1">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
+          <path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="1.5"></path>
+        </svg>
+        <h2>Thanks. We got your message.</h2>
+        <p>We'll reply to <strong id="sent-email"></strong>.</p>
+        <a class="back" href={url()}>Back to the home page</a>
+      </div>
+    </div>
+  </main>
+</Landing>
+
+<script>
+  import { type ContactField, parseContact } from "../../../edge/contact.ts";
+
+  const FIELDS: ContactField[] = ["name", "email", "company", "teamSize", "note"];
+  const MESSAGES: Record<number, string> = {
+    429: "Too many messages from your network. Try again in an hour.",
+  };
+  const FALLBACK = "We couldn't send that. Check your connection and try again.";
+
+  const form = document.getElementById("contact-form") as HTMLFormElement;
+  const sent = document.getElementById("contact-sent") as HTMLElement;
+  const formError = document.getElementById("form-error") as HTMLElement;
+  const button = form.querySelector("button") as HTMLButtonElement;
+
+  function showErrors(errors: Partial<Record<ContactField, string>>): void {
+    for (const field of FIELDS) {
+      const input = form.elements.namedItem(field) as HTMLInputElement;
+      const message = errors[field] ?? "";
+      input.toggleAttribute("aria-invalid", message !== "");
+      (document.getElementById(`${field}-error`) as HTMLElement).textContent = message;
+    }
+    const first = FIELDS.find((field) => errors[field]);
+    if (first) (form.elements.namedItem(first) as HTMLElement).focus();
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form));
+    formError.textContent = "";
+    const parsed = parseContact(values);
+    showErrors(parsed.ok ? {} : parsed.errors);
+    if (!parsed.ok) return;
+
+    button.disabled = true;
+    button.textContent = "Sending…";
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      if (response.ok) {
+        (document.getElementById("sent-email") as HTMLElement).textContent = parsed.contact.email;
+        form.hidden = true;
+        sent.hidden = false;
+        sent.focus();
+        return;
+      }
+      const body = (await response.json().catch(() => ({}))) as { fields?: Record<ContactField, string> };
+      if (response.status === 422 && body.fields) showErrors(body.fields);
+      else formError.textContent = MESSAGES[response.status] ?? FALLBACK;
+    } catch {
+      formError.textContent = FALLBACK;
+    }
+    button.disabled = false;
+    button.textContent = "Send";
+  });
+</script>
+
+<style>
+  h1,
+  h2,
+  p {
+    margin: 0;
+  }
+  .nav,
+  .contact {
+    --gutter: max(16px, calc((100% - 1200px) / 2));
+    padding-inline: var(--gutter);
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    padding-block: 20px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .wordmark img {
+    display: block;
+    width: 104px;
+    height: 16px;
+  }
+  .contact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 520px;
+    gap: 64px;
+    align-items: start;
+    padding-block: 96px 144px;
+  }
+  .intro {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-top: 8px;
+  }
+  h1 {
+    font-size: 56px;
+    font-weight: 600;
+    line-height: 60px;
+    letter-spacing: -0.035em;
+  }
+  .lead {
+    max-width: 460px;
+    color: var(--color-text-muted);
+    font-size: 17px;
+    line-height: 27px;
+  }
+  .plan {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 460px;
+    margin-top: 16px;
+    padding-top: 24px;
+    border-top: 1px solid var(--color-border);
+  }
+  .plan-name {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--color-text-muted);
+  }
+  .plan-price {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .plan-price span {
+    color: var(--color-text);
+    font-size: 20px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .plan-detail {
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .card {
+    padding: 32px;
+    background: var(--color-card-alt);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 160px;
+    gap: 12px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  label {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+  }
+  .optional {
+    color: var(--color-text-subtle);
+    font-weight: 400;
+  }
+  input,
+  select,
+  textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 9px 12px;
+    background: var(--color-card);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  input,
+  select {
+    height: 40px;
+  }
+  textarea {
+    resize: vertical;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-text-subtle);
+    opacity: 1;
+  }
+  [aria-invalid] {
+    border-color: var(--color-bad);
+  }
+  .field-error,
+  .form-error {
+    color: var(--color-bad);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .field-error:empty,
+  .form-error:empty {
+    display: none;
+  }
+  .trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding-inline: 18px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    cursor: pointer;
+  }
+  .button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  .fine {
+    color: var(--color-text-subtle);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .sent {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-block: 24px;
+    outline: none;
+  }
+  form[hidden],
+  .sent[hidden] {
+    display: none;
+  }
+  .sent svg {
+    color: var(--color-good);
+  }
+  .sent h2 {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 30px;
+    letter-spacing: -0.02em;
+  }
+  .sent p {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .sent strong {
+    color: var(--color-text);
+    font-weight: 500;
+  }
+  .back {
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+
+  @media (max-width: 1099px) {
+    .contact {
+      grid-template-columns: 1fr;
+      gap: 48px;
+      max-width: 640px;
+      margin-inline: auto;
+      padding-inline: 16px;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .contact {
+      gap: 40px;
+      padding-block: 48px 96px;
+    }
+    h1 {
+      font-size: 44px;
+      line-height: 48px;
+    }
+    .lead {
+      font-size: 16px;
+      line-height: 24px;
+    }
+    .card {
+      padding: 20px;
+    }
+    .row {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .button {
+      width: 100%;
+    }
+  }
+</style>
