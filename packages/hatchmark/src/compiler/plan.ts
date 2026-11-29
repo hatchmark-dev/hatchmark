@@ -439,6 +439,12 @@ export interface QueryResult {
    * shows one as an HM4004 warning.
    */
   large?: { metric: string; maxAbs: number }[];
+  /** Measure columns of a floating SQL type, which the executor keeps to 15 significant digits. */
+  floats?: string[];
+  /** Measure columns of a DECIMAL SQL type, by name, with the number of digits after the point. */
+  decimals?: Record<string, number>;
+  /** Each DECIMAL measure column's cells as unscaled integers (value × 10^scale) in text, aligned with rows. */
+  scaled?: Record<string, (string | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
    * dimension keeps its value for PlannedQuery.among, and a measure marks a group whose value is

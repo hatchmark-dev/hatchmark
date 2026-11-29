@@ -37,6 +37,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Series groups mark which series of a chart belong together, such as actual, target and forecast, so they share one hue and step through its lightness.",
   },
+  "components/bar-list.md": {
+    sidebarTitle: "Bar list",
+    description:
+      "The bar_list block ranks categories by one metric, each row with its rank, name, a bar and the value, highest first or lowest first, with a limit.",
+  },
   "components/kpi.md": {
     description:
       "The kpi block shows a headline number with its change against the previous period or year, coloured by whether the change is good, and an optional sparkline.",

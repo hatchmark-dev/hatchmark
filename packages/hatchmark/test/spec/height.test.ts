@@ -273,7 +273,8 @@ describe("layoutItems", () => {
       ["chart", [5], 4, 2, false, "default"],
       ["table", [6], 4, 3, false, "tall"],
       ["chart", [7], 4, 3, false, "tall"],
-      ["chart", [9], 9, 4, true, "compact"],
+      ["table", [8], 12, 4, true, "default"],
+      ["chart", [9], 9, 5, true, "compact"],
     ]);
   });
 });

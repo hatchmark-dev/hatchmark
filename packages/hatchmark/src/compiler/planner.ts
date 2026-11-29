@@ -56,6 +56,7 @@ export const PLANNED_BLOCK_TYPES = [
   "bar",
   "pie",
   "donut",
+  "bar_list",
   "table",
   "scatter",
   "map",
@@ -514,7 +515,7 @@ function planBlockAt(
           file: ctx.file.file,
           pointer,
           ...ctx.file.document.locationOf(pointer),
-          help: "use a bar block with by and a limit for now, or keep it and build without it",
+          help: "keep it and build without it, or use a block type this version builds",
           docs: docsCommand("HM4002"),
         },
       ],
@@ -639,6 +640,16 @@ function planBlockAt(
             [block.metric],
             [{ kind: "column", column: block.by }],
             [[0], []],
+            "none",
+          ),
+        };
+      case "bar_list":
+        return {
+          measures: planReading(
+            ctx,
+            [block.metric],
+            [{ kind: "column", column: block.by }],
+            [[0]],
             "none",
           ),
         };

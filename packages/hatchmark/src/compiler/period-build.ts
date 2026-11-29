@@ -118,6 +118,11 @@ function snapshotCubeFrom(
     keys: query.dimensions.slice(2).map(() => []),
     values: Object.fromEntries(components.map((id) => [id, []])),
     snapshots: { days: [], instants: [] },
+    ...(result.floats ? { floats: result.floats } : {}),
+    ...(result.decimals ? { decimals: result.decimals } : {}),
+    ...(result.scaled
+      ? { scaled: Object.fromEntries(Object.keys(result.scaled).map((id) => [id, []])) }
+      : {}),
   };
   const markers = query.groupingSets.length - 1;
   result.rows.forEach((row, r) => {
@@ -136,6 +141,7 @@ function snapshotCubeFrom(
     for (const id of components) {
       const raw = row[at.get(id) ?? -1];
       cube.values[id]?.push(typeof raw === "number" ? raw : null);
+      cube.scaled?.[id]?.push(result.scaled?.[id]?.[r] ?? null);
     }
   });
   return cube;
@@ -153,8 +159,13 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
     ...(lead > 1 ? { sets: Array.from({ length: lead }, () => []) } : {}),
     keys: query.dimensions.slice(lead).map(() => []),
     values: Object.fromEntries(components.map((id) => [id, []])),
+    ...(result.floats ? { floats: result.floats } : {}),
+    ...(result.decimals ? { decimals: result.decimals } : {}),
+    ...(result.scaled
+      ? { scaled: Object.fromEntries(Object.keys(result.scaled).map((id) => [id, []])) }
+      : {}),
   };
-  for (const row of result.rows) {
+  for (const [r, row] of result.rows.entries()) {
     const days = row
       .slice(0, lead)
       .map((v) => (typeof v === "string" && dayNumber(v) <= last ? dayNumber(v) - start : null));
@@ -166,6 +177,7 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
     for (const id of components) {
       const raw = row[at.get(id) ?? -1];
       cube.values[id]?.push(typeof raw === "number" ? raw : null);
+      cube.scaled?.[id]?.push(result.scaled?.[id]?.[r] ?? null);
     }
   }
   return cube;

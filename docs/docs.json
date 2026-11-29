@@ -70,6 +70,7 @@
           "components/stacked",
           "components/groups",
           "components/pie",
+          "components/bar-list",
           "components/scatter",
           "components/table",
           "components/map",

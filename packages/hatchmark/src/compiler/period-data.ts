@@ -1,6 +1,7 @@
 import type { Dashboard, Format, Project } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
 import type { DashboardData, DateSpan, Value } from "./dashboard-data.js";
+import { decimalNumber } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type {
   ExecutionContext,
@@ -56,6 +57,12 @@ export interface DayCube {
   values: Record<string, Value[]>;
   /** What SQL components that add up give over no rows (QueryResult.empty). */
   empty?: Record<string, number | null>;
+  /** Components of a floating SQL type (QueryResult.floats). */
+  floats?: string[];
+  /** Components of a DECIMAL SQL type, with their scale (QueryResult.decimals). */
+  decimals?: Record<string, number>;
+  /** Each DECIMAL component's values as unscaled integers in text, aligned with days. */
+  scaled?: Record<string, (string | null)[]>;
 }
 
 /** The part of a metric assembly reads: its label, format and direction. */
@@ -191,6 +198,8 @@ export function cubeResult(
   const aggregate = (c: MeasureComponent, rows: number[]): Value => {
     const values = cube.values[c.id] ?? [];
     if (c.reaggregate === "none") return null;
+    const exact = c.reaggregate === "sum" ? exactSum(cube, c, rows) : undefined;
+    if (exact !== undefined) return exact;
     let acc: number | null = null;
     for (const i of rows) {
       const v = values[i] ?? null;
@@ -204,7 +213,7 @@ export function cubeResult(
               ? Math.min(acc, v)
               : Math.max(acc, v);
     }
-    if (acc !== null) return acc;
+    if (acc !== null) return c.reaggregate === "sum" ? executorFloat(acc, cube, c) : acc;
     if (rows.length === 0 && cube.empty?.[c.id] !== undefined) return cube.empty[c.id] ?? null;
     return c.aggregate === "sum" || c.aggregate === "count" ? 0 : null;
   };
@@ -315,17 +324,27 @@ function snapshotCubeResult(
       domain.set(JSON.stringify(keys), keys);
     }
     const acc = new Map<string, (number | null)[]>();
+    const exact = new Map<string, (bigint | null)[]>();
     for (const i of entries) {
       const instant = cube.instants?.[i] ?? "";
       const bucket = JSON.stringify(bucketOf(cube.days[i] ?? 0));
       if (!chosen.get(bucket)?.instants.includes(instant)) continue;
       const id = JSON.stringify([bucket, instant, JSON.stringify(groupOf(i))]);
       const sums = acc.get(id) ?? components.map(() => null);
+      const units = exact.get(id) ?? components.map(() => null);
       components.forEach((c, j) => {
         const v = cube.values[c.id]?.[i] ?? null;
         const combine = innerCombine(c);
         const prior = sums[j] ?? null;
         if (v === null || combine === undefined) return;
+        const scale = cube.decimals?.[c.id];
+        const unscaled = cube.scaled?.[c.id]?.[i];
+        if (combine === "sum" && scale !== undefined && typeof unscaled === "string") {
+          const total = (units[j] ?? 0n) + BigInt(unscaled);
+          units[j] = total;
+          sums[j] = decimalNumber(total, scale);
+          return;
+        }
         sums[j] =
           prior === null
             ? v
@@ -336,6 +355,7 @@ function snapshotCubeResult(
                 : Math.max(prior, v);
       });
       acc.set(id, sums);
+      exact.set(id, units);
     }
     const found: Key[][] = [];
     const values: Value[][] = [];
@@ -357,10 +377,12 @@ function snapshotCubeResult(
               .map((instant) => acc.get(JSON.stringify([bucketId, instant, groupId]))?.[j] ?? empty)
               .filter((v): v is number => v !== null);
             if (at.length === 0) return null;
-            if (evaluation.pick === "avg") return at.reduce((a, v) => a + v, 0) / at.length;
+            if (evaluation.pick === "avg") {
+              return executorFloat(at.reduce((a, v) => a + v, 0) / at.length, cube, c, true);
+            }
             if (evaluation.pick === "min") return Math.min(...at);
             if (evaluation.pick === "max") return Math.max(...at);
-            return at[0] ?? null;
+            return executorFloat(at[0] ?? 0, cube, c);
           }),
         );
       }
@@ -383,6 +405,28 @@ function snapshotCubeResult(
     rows,
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
   };
+}
+
+// DuckDB adds DECIMAL values exactly, so day sums of one add their unscaled integers.
+function exactSum(cube: DayCube, c: MeasureComponent, rows: number[]): number | undefined {
+  const scale = cube.decimals?.[c.id];
+  const unscaled = cube.scaled?.[c.id];
+  if (scale === undefined || unscaled === undefined) return undefined;
+  let total: bigint | undefined;
+  for (const i of rows) {
+    const v = unscaled[i];
+    if (typeof v === "string") total = (total ?? 0n) + BigInt(v);
+  }
+  return total === undefined ? undefined : decimalNumber(total, scale);
+}
+
+// DuckDB adds floats in a thread-dependent order, so the executor keeps 15 significant digits of a
+// floating column (and of a DECIMAL's average, which it returns as a DOUBLE).
+function executorFloat(value: number, cube: DayCube, c: MeasureComponent, mean = false): number {
+  if (!Number.isFinite(value)) return value;
+  const decimal = cube.decimals?.[c.id] !== undefined;
+  if (!cube.floats?.includes(c.id) && !(decimal && mean)) return value;
+  return Number(value.toPrecision(15));
 }
 
 function compareRow(a: Key[], b: Key[]): number {
