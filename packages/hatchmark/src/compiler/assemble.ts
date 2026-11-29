@@ -693,15 +693,19 @@ class Assembler {
     if (!stack) return { series, extra: {} };
     const n = series[0]?.values.length ?? 0;
     const totals = Array.from({ length: n }, (_, i): Value => {
-      if (total) return total(i);
       const values = series.map((s) => s.values[i] ?? null).filter((v) => v !== null);
-      return values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
+      const sum = total ? total(i) : values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
+      const scale = Math.max(0, ...values.map(Math.abs));
+      return sum !== null && Math.abs(sum) <= scale * ZERO_TOTAL ? 0 : sum;
     });
     if (stack === "percent") {
       const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
-    const unshared = this.fallbackShares(plan, series);
+    const unshared = this.fallbackShares(
+      plan,
+      series.map((s) => s.metric),
+    );
     if (unshared && stack !== "percent") return { series, extra: { totals } };
     return {
       series: series.map((s) => ({
@@ -712,8 +716,8 @@ class Assembler {
     };
   }
 
-  private fallbackShares(plan: BlockPlan, series: Series[]): boolean {
-    const metric = [...new Set(series.map((s) => s.metric))].find((m) => {
+  fallbackShares(plan: BlockPlan, metrics: string[]): boolean {
+    const metric = [...new Set(metrics)].find((m) => {
       const empty = this.noRowsValue(plan.measures[m]);
       return empty !== undefined && empty !== 0;
     });
@@ -1409,16 +1413,23 @@ class Assembler {
       };
     }
     if (block.by === undefined) {
+      const parts = this.splitSeries(first, plan.measures[first], [null], 0, 1, true);
+      const rest = parts.slice(PIE_DEFAULT_LIMIT);
+      const values = rest.flatMap((s) => s.values.filter((v) => v !== null));
+      const other: Series = {
+        key: `${first}~other`,
+        metric: first,
+        label: `Other (${rest.length} more)`,
+        values: [values.length === 0 ? null : values.reduce((a, b) => a + b, 0)],
+      };
+      const shown = rest.length === 0 ? parts : [...parts.slice(0, PIE_DEFAULT_LIMIT), other];
       const whole = this.stacked(
         "percent",
-        this.tagGroups(
-          block,
-          plan,
-          this.splitSeries(first, plan.measures[first], [null], 0, 1, true),
-        ),
+        this.tagGroups(block, plan, shown),
         () => this.evaluate(plan.measures[first], 1, [null]),
         plan,
       );
+      if (whole.series.length === 0) this.fallbackShares(plan, [first]);
       return {
         ...base,
         orientation: "horizontal",
@@ -1426,6 +1437,11 @@ class Assembler {
         axis: { kind: "whole", column: block.split ?? "" },
         series: groupOrder(whole.series),
         ...whole.extra,
+        totals: whole.extra.totals?.length
+          ? whole.extra.totals
+          : [this.evaluate(plan.measures[first], 1, [null])],
+        percent: true,
+        ...(rest.length > 0 ? { otherParts: rest.length } : {}),
       };
     }
     const column = block.by;
@@ -2104,6 +2120,8 @@ class Assembler {
 type Common = { id: string; title?: string; span: number; height?: HeightPreset };
 
 const MAX_POINTS = 1000;
+/** A stack's total within this fraction of its largest part is float noise around 0 and counts as 0. */
+const ZERO_TOTAL = 1e-12;
 const GRAIN_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4 } as const;
 const MAX_SCATTER_POINTS = 500;
 const SCATTER_COLORS = 8;

@@ -301,6 +301,8 @@ export interface BarData extends BlockCommon, StackTotals {
   axis: TimeAxis | CategoryAxis | WholeAxis;
   series: Series[];
   groups?: SeriesGroup[];
+  /** With a whole axis: how many parts the last series, Other, holds past the first five. */
+  otherParts?: number;
   /** Categories removed by limit, so the renderer can say "Top 10 of 51". */
   omittedCategories?: number;
   /** Only with a time axis. */

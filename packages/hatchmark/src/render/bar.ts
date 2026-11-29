@@ -613,7 +613,7 @@ function wholeLayout(block: BarData, ctx: RenderContext, width: number) {
   });
   const totalRow =
     totalText === undefined || rows.length === 0 ? undefined : { y, height: WHOLE_ROW };
-  if (totalRow) y += WHOLE_ROW;
+  if (totalRow || rows.length === 0) y += WHOLE_ROW;
   return { metric, values, totalText, rows, totalRow, height: y };
 }
 
@@ -628,7 +628,10 @@ function renderWhole(
   const series = block.series;
   const layout = wholeLayout(block, ctx, size.width);
   const paints = seriesPaints(ctx.theme, series, block.groups?.length);
-  const fillOf = (k: number) => (paints[k] as SeriesPaint).fill;
+  const fillOf = (k: number): ColorKey =>
+    block.otherParts !== undefined && k === series.length - 1
+      ? "context"
+      : (paints[k] as SeriesPaint).fill;
   const parts: string[] = [];
   const empty = !hasValues(block);
   const ext = extents(block, true).map((e) => e[0] as [number, number]);
@@ -638,7 +641,13 @@ function renderWhole(
   if (empty) {
     parts.push(
       `<rect x="0" y="0" width="${r(size.width)}" height="${WHOLE_THICKNESS}" rx="${ctx.theme.radius.bar}"${paint.attrs("grid")}/>`,
-      emptyNote(paint, series, ctx, size.width / 2, WHOLE_THICKNESS + WHOLE_KEY_TOP),
+      emptyNote(
+        paint,
+        series,
+        ctx,
+        size.width / 2,
+        WHOLE_THICKNESS + WHOLE_KEY_TOP + WHOLE_ROW / 2,
+      ),
     );
   }
   ext.forEach(([a, b], k) => {

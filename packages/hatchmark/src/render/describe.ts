@@ -399,6 +399,9 @@ export function chartRuntimeData(
       : undefined;
   const paints = seriesPaints(ctx.theme, block.series, block.groups?.length);
   const color = (k: number) => {
+    if (block.type === "bar" && block.otherParts !== undefined && k === block.series.length - 1) {
+      return 0;
+    }
     const slot = (paints[k] as SeriesPaint).stroke.slice(1);
     return /^\d+$/.test(slot) ? Number(slot) : slot;
   };

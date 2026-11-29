@@ -62,6 +62,17 @@ const METRICS = {
     },
     usd,
   ),
+  floor: metric(
+    {
+      label: "Floor",
+      type: "sql",
+      table: "orders",
+      sql: "coalesce(sum(amount), 99)",
+      additive: true,
+      time: "ordered_at",
+    },
+    usd,
+  ),
 };
 
 const PERIOD = { asOf: "2026-06-30", range: "year_to_date", compare: "none" };
@@ -73,6 +84,12 @@ const share = (id: string, name: string, extra: Record<string, unknown> = {}) =>
   ...extra,
 });
 const DASHBOARDS = {
+  nothing: {
+    title: "Nothing",
+    period: PERIOD,
+    filters: [{ type: "select", id: "region", column: "region", default: "Antarctica" }],
+    blocks: [share("orders_none", "orders"), share("floor_none", "floor")],
+  },
   shares: {
     title: "Shares",
     period: PERIOD,
@@ -161,6 +178,25 @@ afterAll(async () => {
 });
 
 describe("one bar of shares against a SQL oracle", () => {
+  it("keeps the SQL grand total when a filter leaves no parts", async () => {
+    const result = await run(project.root, project.project, "nothing");
+    expect(result.diagnostics.map((d) => [d.code, d.pointer])).toEqual([
+      ["HM4063", "/blocks/1/stack"],
+    ]);
+    for (const [id, sql] of [
+      ["orders_none", "count(*)"],
+      ["floor_none", "coalesce(sum(amount), 99)"],
+    ] as const) {
+      const b = block(result.data, id);
+      const [total] = await oracle.rows(
+        `SELECT CAST(${sql} AS DOUBLE) AS v FROM read_csv('${csv}') WHERE ${WINDOW} AND region = 'Antarctica'`,
+      );
+      expect(b.series, id).toEqual([]);
+      expect(b.percent, id).toBe(true);
+      close(b.totals?.[0], total?.v as number);
+    }
+  });
+
   it("checks cleanly except the 100% bar of a distinct count (HM4001)", () => {
     expect(project.diagnostics).toEqual([]);
     expect(
@@ -204,9 +240,9 @@ describe("one bar of shares against a SQL oracle", () => {
     );
   });
 
-  it("leaves a 100% bar of a distinct count out of the build", async () => {
+  it("refuses to build a 100% bar of a distinct count (HM4001)", async () => {
     const result = await run(project.root, project.project, "distinct");
-    expect(result.data?.blocks.find((b) => b.id === "customer_mix")).toBeUndefined();
+    expect(result.data).toBeUndefined();
     expect(result.diagnostics.map((d) => d.code)).toContain("HM4001");
   });
 

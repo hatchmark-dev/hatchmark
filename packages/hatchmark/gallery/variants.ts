@@ -891,16 +891,25 @@ const paymentSeries = ["Card", "PayPal", "Apple Pay", "Local methods"].map((name
   ),
 );
 
-const share = (id: string, title: string, column: string, parts: [string, number][], span = 12) =>
-  stacked(
+const share = (id: string, title: string, column: string, parts: [string, number][], span = 12) => {
+  const rest = parts.slice(5);
+  const other = rest.reduce((sum, [, value]) => sum + value, 0);
+  return stacked(
     bar(id, title, {
       orientation: "horizontal",
       span,
       axis: { kind: "whole", column },
-      series: parts.map(([name, value]) => series("orders", name, [value], name)),
+      series: [
+        ...parts.slice(0, 5).map(([name, value]) => series("orders", name, [value], name)),
+        ...(rest.length > 0
+          ? [{ ...series("orders", `Other (${rest.length} more)`, [other]), key: "orders~other" }]
+          : []),
+      ],
+      ...(rest.length > 0 ? { otherParts: rest.length } : {}),
     }),
     true,
   );
+};
 
 const PAYMENT_TOTALS = paymentSeries
   .map((s): [string, number] => [s.label, s.values.reduce<number>((a, v) => a + (v ?? 0), 0)])
@@ -932,6 +941,10 @@ const SHARE_BARS: GalleryVariant[] = [
       ["Other", 121],
     ]),
   ),
+  one("stacked", "bar-share-empty", "One bar of shares with no data in the period", {
+    ...share("refund_mix", "Refunds by reason", "refund_reason", []),
+    totals: [0],
+  }),
   one(
     "stacked",
     "bar-share-row",
