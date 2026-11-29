@@ -1,5 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { type Project, parseSpecFile, blockId as specBlockId } from "../spec/index.js";
+import { leafBlocks, type Project, parseSpecFile, blockId as specBlockId } from "../spec/index.js";
 import type { ExecutionContext, PlannedQuery } from "./plan.js";
 import { planDashboard } from "./planner.js";
 import { blockingErrors, type DashboardExecutor, dataFailure, executionContext } from "./run.js";
@@ -55,9 +55,11 @@ export async function explainDashboard(
   if (plan === undefined) return { diagnostics };
   const blocks = plan.blocks.filter((b) => blockId === undefined || b.blockId === blockId);
   const spec = project.dashboards.get(dashboard)?.spec;
-  const index = spec?.blocks.findIndex((b, i) => specBlockId(b, i) === blockId) ?? -1;
-  if (blockId !== undefined && blocks.length === 0 && index >= 0) {
-    const pointer = `/blocks/${index}`;
+  const placed = leafBlocks(spec?.blocks ?? []).find(
+    (p) => specBlockId(p.block, p.index) === blockId,
+  );
+  if (blockId !== undefined && blocks.length === 0 && placed !== undefined) {
+    const { pointer } = placed;
     return { diagnostics: diagnostics.filter((d) => d.pointer === pointer) };
   }
   if (blockId !== undefined && blocks.length === 0) {

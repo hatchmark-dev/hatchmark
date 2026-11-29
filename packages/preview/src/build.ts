@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { entries, head } from "./entries.js";
+import { layoutProject } from "./layouts.js";
 import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
@@ -136,6 +137,12 @@ try {
   buildDashboards(periods, join(site, "periods"));
 } finally {
   rmSync(periods, { recursive: true, force: true });
+}
+const layouts = layoutProject();
+try {
+  buildDashboards(layouts, join(site, "layouts"));
+} finally {
+  rmSync(layouts, { recursive: true, force: true });
 }
 const segments = segmentProject(example);
 try {

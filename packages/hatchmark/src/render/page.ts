@@ -15,7 +15,17 @@ import type {
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
 import { tileGeography } from "../geo/us-tiles.js";
-import { type HeightPreset, layoutItems, MIN_CHART_SPAN } from "../spec/layout.js";
+import {
+  type GroupDirection,
+  type HeightPreset,
+  LAYOUTS,
+  type LayoutItem,
+  layoutItems,
+  MIN_CHART_SPAN,
+  nestBlocks,
+  rowWidths,
+  stripFits,
+} from "../spec/layout.js";
 import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
@@ -59,15 +69,7 @@ import {
   type Theme,
 } from "./theme.js";
 
-export const LAYOUTS = [
-  { min: 1440, content: 1392, page: 24, grid: true, mobile: false },
-  { min: 1280, content: 1232, page: 24, grid: true, mobile: false },
-  { min: 1024, content: 976, page: 24, grid: true, mobile: false },
-  { min: 768, content: 720, page: 24, grid: false, mobile: false },
-  { min: 600, content: 552, page: 24, grid: false, mobile: false },
-  { min: 390, content: 358, page: 16, grid: false, mobile: true },
-  { min: 0, content: 328, page: 16, grid: false, mobile: true },
-] as const;
+export { LAYOUTS };
 export type Layout = (typeof LAYOUTS)[number];
 
 const WEEK_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -239,10 +241,6 @@ function scatterHeading(
   };
 }
 
-function chartSpan(block: LineData | BarData | PieData | ScatterData): number {
-  return Math.max(block.span, MIN_CHART_SPAN);
-}
-
 export function cardWidth(layout: Layout, span: number, theme: Theme = DEFAULT_THEME): number {
   if (!layout.grid) return layout.content;
   const gap = theme.density.gap;
@@ -255,11 +253,12 @@ function chartBody(
   ctx: RenderContext,
   label: string,
   rowHeight: HeightPreset,
+  slot: Slot,
 ): string {
   const { theme } = ctx;
   const variants = new Map<string, { svg: string; layouts: number[] }>();
   LAYOUTS.forEach((layout, index) => {
-    const width = cardWidth(layout, chartSpan(block), theme) - 2 * theme.density.cardPadding - 2;
+    const width = (slot.outerWidths[index] ?? 0) - 2 * theme.density.cardPadding - 2;
     const preset = layout.grid ? rowHeight : (block.height ?? "default");
     const sizes = theme.height[preset][layout.mobile ? "phone" : "desktop"];
     const base = sizes.chart;
@@ -321,6 +320,7 @@ function grainCard(
   block: (LineData | BarData) & { grains: GrainSwitch },
   ctx: RenderContext,
   rowHeight: HeightPreset,
+  slot: Slot,
 ): string {
   const id = `hm-${block.id}-t`;
   const { selected, options } = block.grains;
@@ -341,7 +341,7 @@ function grainCard(
       subtitle: subtitle
         ? `<span data-hm-grain="${esc(o.key)}"${hidden}>${esc(subtitle)}</span>`
         : "",
-      body: `<div class="hm-grain-panel" data-hm-grain="${esc(o.key)}"${hidden}>${chartBody(variant, ctx, title, rowHeight)}</div>`,
+      body: `<div class="hm-grain-panel" data-hm-grain="${esc(o.key)}"${hidden}>${chartBody(variant, ctx, title, rowHeight, slot)}</div>`,
     };
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
@@ -356,7 +356,7 @@ function grainCard(
       )
     }`,
   )}</header>`;
-  return `<section class="hm-card hm-${block.type}" style="--span:${chartSpan(block)}" aria-labelledby="${esc(id)}" data-hm-grains>${head}${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains>${head}${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): string {
@@ -379,18 +379,15 @@ function barListCard(block: BarListData, ctx: RenderContext): string {
   return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
 }
 
-function mapCard(block: MapData, ctx: RenderContext): string {
+function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  const span = Math.max(block.span, MIN_CHART_SPAN);
-  const widths = LAYOUTS.map(
-    (layout) => cardWidth(layout, span, ctx.theme) - 2 * ctx.theme.density.cardPadding - 2,
-  );
+  const widths = slot.outerWidths.map((w) => w - 2 * ctx.theme.density.cardPadding - 2);
   const geography =
     block.shape === "tiles" ? tileGeography(block.tile ?? "square") : ctx.geographies?.[block.geo];
   if (block.values === undefined) {
     const body = mapBody(block, ctx, title, widths, geography);
-    return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+    return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
   }
   const { values, window: _, empty: __, ...one } = block;
   const options = values.map((v, i) => ({
@@ -412,7 +409,7 @@ function mapCard(block: MapData, ctx: RenderContext): string {
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
   const control = grainControl(options, selected, `Metric: ${block.title ?? title}`);
-  return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}" data-hm-grains><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function card(
@@ -420,28 +417,33 @@ function card(
   ctx: RenderContext,
   alone: boolean,
   rowHeight: HeightPreset,
+  slot: Slot,
 ): string {
   if ((block.type === "line" || block.type === "area" || block.type === "bar") && block.grains) {
-    return grainCard(block as (LineData | BarData) & { grains: GrainSwitch }, ctx, rowHeight);
+    return grainCard(block as (LineData | BarData) & { grains: GrainSwitch }, ctx, rowHeight, slot);
   }
   const { title, subtitle } = blockHeading(block, ctx);
   const id = `hm-${block.id}-t`;
   const body =
     block.type === "table"
       ? renderTable(block, ctx, alone, subtitle !== "") + tableStyle(block, ctx, alone)
-      : chartBody(block, ctx, title, rowHeight);
+      : chartBody(block, ctx, title, rowHeight, slot);
   if (block.type === "table") {
     const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download ${esc(title)} as CSV" hidden>Download CSV</button>`;
-    return `<section class="hm-card hm-table" style="--span:${block.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
+    return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
   }
-  return `<section class="hm-card hm-${block.type}" style="--span:${chartSpan(block)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
 }
 
-function strip(kpis: KpiData[], ctx: RenderContext, height: HeightPreset): GridItem {
-  const span = Math.min(
-    12,
-    kpis.reduce((sum, k) => sum + k.span, 0),
-  );
+function strip(
+  kpis: KpiData[],
+  ctx: RenderContext,
+  height: HeightPreset,
+  span: number,
+  direction: GroupDirection,
+  grouped: boolean,
+  stacks: readonly number[] = [],
+): GridItem {
   const parts = kpis.map((k) => renderKpi(k, ctx));
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
@@ -459,7 +461,7 @@ function strip(kpis: KpiData[], ctx: RenderContext, height: HeightPreset): GridI
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
     kpis: parts,
   };
 }
@@ -476,23 +478,127 @@ export function renderBlocks(blocks: readonly BlockData[], ctx: RenderContext): 
     .join("");
 }
 
+interface Slot {
+  span: number;
+  outerWidths: readonly number[];
+}
+
 export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): GridItem[] {
-  return layoutItems(blocks).map((item) => {
-    const shown = item.blocks.map((i) => blocks[i] as BlockData);
-    if (item.kind === "strip") return strip(shown as KpiData[], ctx, item.height);
-    const block = shown[0] as Exclude<BlockData, KpiData>;
+  return layoutItems(nestBlocks(blocks, ctx.data.layoutGroups)).map((item) =>
+    gridItem(item, blocks, ctx, {
+      span: item.span,
+      outerWidths: LAYOUTS.map((layout) => cardWidth(layout, item.span, ctx.theme)),
+    }),
+  );
+}
+
+function gridItem(
+  item: LayoutItem,
+  blocks: readonly BlockData[],
+  ctx: RenderContext,
+  slot: Slot,
+  inCard = false,
+  grouped = false,
+): GridItem {
+  if (item.kind === "group") return groupItem(item, blocks, ctx, slot, inCard);
+  const shown = item.blocks.map((i) => blocks[i] as BlockData);
+  if (item.kind === "strip") {
+    const stacks = grouped
+      ? LAYOUTS.flatMap((layout, i) =>
+          layout.grid &&
+          !stripFits(item, slot.outerWidths[i] ?? 0, {
+            ...ctx.theme.density,
+            content: layout.content,
+          })
+            ? [i]
+            : [],
+        )
+      : [];
+    return strip(
+      shown as KpiData[],
+      ctx,
+      item.height,
+      item.span,
+      item.direction ?? "row",
+      grouped,
+      stacks,
+    );
+  }
+  const block = shown[0] as Exclude<BlockData, KpiData>;
+  return {
+    blocks: [block.id],
+    html:
+      block.type === "map"
+        ? mapCard(block, ctx, slot)
+        : block.type === "text"
+          ? renderText(block, ctx)
+          : block.type === "bar_list"
+            ? barListCard(block, ctx)
+            : card(block, ctx, item.alone, item.height, slot),
+  };
+}
+
+function groupItem(
+  item: LayoutItem,
+  blocks: readonly BlockData[],
+  ctx: RenderContext,
+  slot: Slot,
+  inCard: boolean,
+): GridItem {
+  const children = item.children ?? [];
+  const card = item.card === true;
+  const widths = LAYOUTS.map((layout, i) =>
+    layout.grid
+      ? rowWidths(
+          item,
+          slot.outerWidths[i] ?? 0,
+          { ...ctx.theme.density, content: layout.content },
+          inCard,
+        )
+      : undefined,
+  );
+  const stacks = LAYOUTS.flatMap((layout, i) =>
+    layout.grid && widths[i] === undefined ? [i] : [],
+  );
+  const row = widths.some((w) => w !== undefined);
+  const parts = children.map((child, j) =>
+    gridItem(
+      child,
+      blocks,
+      ctx,
+      {
+        span: child.span,
+        outerWidths: LAYOUTS.map(
+          (_, i) => widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card ? 2 : 0),
+        ),
+      },
+      inCard || card,
+      true,
+    ),
+  );
+  const ids = parts.flatMap((p) => p.blocks);
+  const inner = parts.map((p) => p.html).join("");
+  const body = row
+    ? `hm-group-body hm-group-row${stacks.map((i) => ` hm-gs${i}`).join("")}`
+    : "hm-group-body hm-group-col";
+  const tracks = row
+    ? `;--tracks:${children.map((c) => `minmax(0,${Number((c.share ?? 1).toFixed(4))}fr)`).join(" ")}`
+    : "";
+  if (!card) {
     return {
-      blocks: [block.id],
-      html:
-        block.type === "map"
-          ? mapCard(block, ctx)
-          : block.type === "text"
-            ? renderText(block, ctx)
-            : block.type === "bar_list"
-              ? barListCard(block, ctx)
-              : card(block, ctx, item.alone, item.height),
+      blocks: ids,
+      html: `<div class="hm-group ${body}" style="--span:${slot.span}${tracks}">${inner}</div>`,
     };
-  });
+  }
+  const head = `hm-${ids[0] ?? "group"}-g`;
+  const title =
+    item.title === undefined
+      ? ""
+      : `<header class="hm-card-head hm-group-head"><h2 id="${esc(head)}">${esc(item.title)}</h2></header>`;
+  return {
+    blocks: ids,
+    html: `<section class="hm-group hm-group-card" style="--span:${slot.span}"${title ? ` aria-labelledby="${esc(head)}"` : ""}>${title}<div class="${body}"${tracks ? ` style="${tracks.slice(1)}"` : ""}>${inner}</div></section>`,
+  };
 }
 
 function themeVariables(theme: Theme, mode: Mode, maps: boolean): string {
@@ -525,6 +631,15 @@ function groupStyles(theme: Theme): string {
       .join(""),
     ".hm-tip-g{font-size:12px;line-height:16px;font-weight:500;color:var(--hm-text);margin-bottom:-2px}",
   ].join("\n");
+}
+
+function layoutGroupStyles(theme: Theme): string {
+  const d = theme.density;
+  return [
+    `.hm-strip-col{display:flex;flex-direction:column}.hm-strip-col>.hm-kpi{flex:1 1 auto}`,
+    `.hm-group{grid-column:span var(--span);display:flex;flex-direction:column;min-width:0}.hm-group-body{display:flex;flex:1 1 auto;gap:${d.gap}px;min-width:0}.hm-group-row{display:grid;grid-template-columns:var(--tracks)}.hm-group-body>*{grid-column:auto;min-width:0}.hm-group-col{flex-direction:column}.hm-group-col>*{flex:1 1 auto}`,
+    `.hm-group-card{background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${theme.radius.card}px;overflow:hidden}.hm-group-card .hm-group-body{gap:0}.hm-group-card :is(.hm-card,.hm-strip){border:0;border-radius:0;background:none}.hm-group-card .hm-group-col>*+*{border-top:1px solid var(--hm-border)}.hm-group-card .hm-group-row>*+*{border-left:1px solid var(--hm-border)}.hm-group-head{padding:${d.cardPadding}px ${d.cardPadding}px 0}`,
+  ].join("");
 }
 
 function tileStyles(theme: Theme): string {
@@ -568,6 +683,7 @@ export function usesGroups(data: DashboardData): boolean {
 
 export interface PageFeatures {
   groups?: boolean;
+  layoutGroups?: boolean;
   segments?: boolean;
   maps?: boolean;
   tiles?: boolean;
@@ -581,6 +697,7 @@ export function pageStyles(
   theme: Theme = DEFAULT_THEME,
   {
     groups = false,
+    layoutGroups = false,
     segments = false,
     maps = false,
     tiles = false,
@@ -612,8 +729,10 @@ export function pageStyles(
         ? `width:${layout.content}px;max-width:calc(100% - ${2 * layout.page}px)`
         : `width:${layout.content}px`;
     const column = layout.grid
-      ? ""
-      : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}`;
+      ? layoutGroups
+        ? `.hm-ss${i}{display:flex;flex-direction:column}.hm-ss${i}>.hm-kpi{flex:1 1 auto}.hm-gs${i}{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-gs${i}>*+*{border-left:0;border-top:1px solid var(--hm-border)}`
+        : ""
+      : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}${layoutGroups ? ".hm-strip-col{display:grid}.hm-strip-one{--cols:1}.hm-group-row{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-group-row>*+*{border-left:0;border-top:1px solid var(--hm-border)}" : ""}`;
     const mobile = layout.mobile
       ? `${PERIOD_MOBILE}.hm-header{flex-direction:column;align-items:flex-start}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:-webkit-box}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;font-size:12px;line-height:16px;font-weight:400;color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
       : "";
@@ -681,6 +800,7 @@ export function pageStyles(
           `.hm-b-${k}{background:var(${cssVar(k)})}.hm-tip i.hm-h-${k}{color:var(${cssVar(k)})}`,
       )
       .join(""),
+    ...(layoutGroups ? [layoutGroupStyles(theme)] : []),
     layouts,
     ...(groups ? [groupStyles(theme)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
@@ -813,6 +933,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     `${data.title} \u00B7 ${data.project}`,
     pageHead(options.assets, theme, {
       groups: usesGroups(data),
+      layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
       maps: data.blocks.some((b) => b.type === "map"),
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),

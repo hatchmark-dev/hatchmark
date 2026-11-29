@@ -91,6 +91,7 @@ describe("spec schemas", () => {
         "scatter",
         "map",
         "text",
+        "group",
       ],
       fix: { text: "line", applicability: "unsafe" },
     });

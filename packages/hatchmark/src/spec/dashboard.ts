@@ -11,7 +11,7 @@ import {
   scalar,
   schemaRef,
 } from "./common.js";
-import { HEIGHT_PRESETS } from "./layout.js";
+import { type GroupDirection, HEIGHT_PRESETS } from "./layout.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   GEOGRAPHIES,
@@ -601,23 +601,108 @@ const textBlock = z
   })
   .meta({ id: "TextBlock", description: "Prose with live metric values." });
 
+const leafBlocksSchemas = [
+  kpiBlock,
+  lineBlock,
+  areaBlock,
+  barBlock,
+  pieBlock,
+  donutBlock,
+  barListBlock,
+  tableBlock,
+  scatterBlock,
+  mapBlock,
+  textBlock,
+] as const;
+
+export const GROUP_DIRECTIONS = ["row", "column"] as const satisfies readonly GroupDirection[];
+
+const groupDirection = z.enum(GROUP_DIRECTIONS).optional().meta({
+  description:
+    '"row" (default): the blocks sit side by side and share the width in proportion to their span. "column": the blocks stack, such as a rail of KPIs beside a map. On phones a row stacks, and KPIs in a column become a two-up strip.',
+});
+
+function groupRules(
+  g: { direction?: GroupDirection | undefined; blocks: readonly { type: string }[] },
+  ctx: z.RefinementCtx,
+): void {
+  if ((g.direction ?? "row") !== "column") return;
+  g.blocks.forEach((b, i) => {
+    if (b.type !== "table") return;
+    ctx.addIssue(
+      customIssue(
+        "HM3007",
+        ["blocks", i],
+        "a column group stacks its blocks in one narrow column, too narrow for a table; move the table out of the group, or set direction: row",
+      ),
+    );
+  });
+}
+
+const groupBlocksDescription =
+  "The blocks in the group, at least 2. Consecutive KPIs form one strip that follows the group's direction.";
+
+const nestedGroupBlock = z
+  .strictObject({
+    type: z.literal("group"),
+    span: blockCommon.span.meta({
+      description: "Share of the outer row group's width, relative to the other blocks' spans.",
+    }),
+    direction: groupDirection,
+    blocks: z
+      .array(z.discriminatedUnion("type", leafBlocksSchemas))
+      .min(2)
+      .meta({
+        description: `${groupBlocksDescription} A group inside a group holds no further groups.`,
+      }),
+  })
+  .superRefine(groupRules)
+  .meta({
+    id: "NestedGroupBlock",
+    description: "A group inside a group, such as a row of KPIs under a headline figure.",
+  });
+
+const groupBlock = z
+  .strictObject({
+    type: z.literal("group"),
+    title: z.string().optional().meta({ description: "Card title, for a group drawn as a card." }),
+    span: blockCommon.span,
+    direction: groupDirection,
+    card: z.boolean().optional().meta({
+      description:
+        "true (default): one card holds the blocks, divided by hairlines. false: each block keeps its own card and the group only arranges them.",
+    }),
+    blocks: z
+      .array(z.discriminatedUnion("type", [...leafBlocksSchemas, nestedGroupBlock]))
+      .min(2)
+      .meta({ description: groupBlocksDescription }),
+  })
+  .superRefine((g, ctx) => {
+    groupRules(g, ctx);
+    if (g.card === false && g.title !== undefined) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["title"],
+          'a group with card: false draws no card to hold a title; remove "title", or remove card: false',
+        ),
+      );
+    }
+  })
+  .meta({
+    id: "GroupBlock",
+    description:
+      "Blocks laid out together in one grid cell, in a row or a column. The group is as tall as the tallest card in its grid row.",
+  });
+
 export const blockSchema = z
-  .discriminatedUnion("type", [
-    kpiBlock,
-    lineBlock,
-    areaBlock,
-    barBlock,
-    pieBlock,
-    donutBlock,
-    barListBlock,
-    tableBlock,
-    scatterBlock,
-    mapBlock,
-    textBlock,
-  ])
+  .discriminatedUnion("type", [...leafBlocksSchemas, groupBlock])
   .meta({ id: "Block" });
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block["type"];
+export type GroupBlock = Extract<Block, { type: "group" }>;
+export type NestedGroupBlock = z.infer<typeof nestedGroupBlock>;
+export type LeafBlock = Exclude<Block, { type: "group" }>;
 
 export const dashboardFilterSchema = z
   .discriminatedUnion("type", [
@@ -717,7 +802,10 @@ export {
   blockId,
   GEOGRAPHIES,
   type GeographyId,
+  groupLayouts,
+  leafBlocks,
   MAP_DEFAULT_CLASSES,
   MAP_MAX_VALUES,
   mapValues,
+  type PlacedBlock,
 } from "./units.js";

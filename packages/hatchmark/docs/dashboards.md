@@ -70,16 +70,17 @@ Windows are calendar dates in the project time zone; [numbers.md](numbers.md#tim
 
 ## Blocks
 
-| `type`         | Shows                                                            | Docs                                             |
-| -------------- | ---------------------------------------------------------------- | ------------------------------------------------ |
-| `kpi`          | One metric with its change. Consecutive KPIs share one strip.    | [components/kpi.md](components/kpi.md)           |
-| `line`, `area` | Metrics over time.                                               | [components/line.md](components/line.md)         |
-| `bar`          | Metrics by category (`by`) or time bucket (`grain`).             | [components/bar.md](components/bar.md)           |
-| `table`        | Metrics by one to three columns, with a total row.               | [components/table.md](components/table.md)       |
-| `scatter`      | Two metrics per category as points, optionally sized by a third. | [components/scatter.md](components/scatter.md)   |
-| `map`          | Metrics per US state or country, with a ranked bar list.         | [components/map.md](components/map.md)           |
-| `bar_list`     | One metric by category as a ranked list with a bar on each row.  | [components/bar-list.md](components/bar-list.md) |
-| `text`         | Notes or a headline sentence with live metric values.            | [components/text.md](components/text.md)         |
+| `type`         | Shows                                                                 | Docs                                             |
+| -------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
+| `kpi`          | One metric with its change. Consecutive KPIs share one strip.         | [components/kpi.md](components/kpi.md)           |
+| `line`, `area` | Metrics over time.                                                    | [components/line.md](components/line.md)         |
+| `bar`          | Metrics by category (`by`) or time bucket (`grain`).                  | [components/bar.md](components/bar.md)           |
+| `table`        | Metrics by one to three columns, with a total row.                    | [components/table.md](components/table.md)       |
+| `scatter`      | Two metrics per category as points, optionally sized by a third.      | [components/scatter.md](components/scatter.md)   |
+| `map`          | Metrics per US state or country, with a ranked bar list.              | [components/map.md](components/map.md)           |
+| `group`        | Blocks in a row or a column inside one grid cell, in one card or not. | [components/layout.md](components/layout.md)     |
+| `bar_list`     | One metric by category as a ranked list with a bar on each row.       | [components/bar-list.md](components/bar-list.md) |
+| `text`         | Notes or a headline sentence with live metric values.                 | [components/text.md](components/text.md)         |
 
 Fields every block takes:
 
@@ -89,6 +90,8 @@ Fields every block takes:
 | `title`  | Optional card title. State the finding ("Revenue reached a record in October"); the subtitle Hatchmark adds says what is measured.                                                                                                                                            |
 | `span`   | Width in the 12-column grid, 1–12. Default 3 for `kpi` (four to a row) and 12 for the rest. Line, area, bar and scatter charts and bar lists take at least 3 columns; a smaller span gets warning HM2024 and is drawn 3 wide. Below 1024 px every block takes the full width. |
 | `height` | Optional card height: `compact`, `default` (when unset) or `tall`. Every block type but `text` and `bar_list` takes it. See [Heights](#heights).                                                                                                                              |
+
+A `group` takes `title` and `span` but no `id` or `height`: its blocks keep their own.
 
 Metric names in blocks are metric file names (see [metrics.md](metrics.md)); columns in `by` and
 `split` are source columns. `line`, `area` and `bar` blocks with several series take `groups` to colour
@@ -124,7 +127,8 @@ and 180, 230 or 320 px on phones; [theme.md](theme.md#block-heights) lists every
 
 Cards side by side end level. On screens 1024 px and wider, the charts in one grid row are drawn at
 the tallest preset among them, and a KPI strip at the tallest preset of its KPIs, so a compact
-chart is never drawn beside a tall one. A card set lower gets warning HM2028. Below 1024 px cards
+chart is never drawn beside a tall one. A group is as tall as its row, and the charts of a row
+group count among the row's charts ([components/layout.md](components/layout.md)). A card set lower gets warning HM2028. Below 1024 px cards
 stack, and every card, each KPI included, keeps its own preset. Tables keep their own height in any row.
 
 A pixel value or another string is an error that lists the presets. `height` on a `text` or

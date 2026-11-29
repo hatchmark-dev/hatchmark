@@ -2,13 +2,14 @@ import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { yamlText } from "../spec/fixes.js";
 import {
   type Anchors,
-  type Block,
   blockTarget,
   type Dashboard,
   DEFAULT_PERIOD,
   dashboardDependencies,
   type Grain,
   groupAdditive,
+  type LeafBlock,
+  leafBlocks,
   type Metric,
   type Project,
   projectAnchors,
@@ -58,7 +59,7 @@ export function explainDefaults(project: Project): Diagnostic[] {
         rangeAnchored.add(unit);
       }
     }
-    for (const block of dashboard.blocks) {
+    for (const { block } of leafBlocks(dashboard.blocks)) {
       const found = blockTarget(block, metrics);
       const metricFile = found && project.metrics.get(found.metric);
       if (found === undefined || metricFile === undefined) continue;
@@ -92,7 +93,7 @@ export function explainDefaults(project: Project): Diagnostic[] {
         );
       }
     }
-    dashboard.blocks.forEach((block, index) => {
+    leafBlocks(dashboard.blocks).forEach(({ block, pointer: base }) => {
       const grains = timeGrains(block);
       if (grains.length === 0) return;
       for (const g of grains) {
@@ -108,7 +109,7 @@ export function explainDefaults(project: Project): Diagnostic[] {
         grains[0] as Grain,
         "grains" in block ? block.grains : undefined,
       );
-      const pointer = `/blocks/${index}/grain`;
+      const pointer = `${base}/grain`;
       const edged =
         shown.unit === "day"
           ? grains.map((g) => resolveGrain(g, anchors)).find((g) => g.unit !== "day")
@@ -248,7 +249,7 @@ function ranges(dashboard: Dashboard): RangeSpec[] {
   return filter?.options ?? [(dashboard.period ?? DEFAULT_PERIOD).range];
 }
 
-function timeGrains(block: Block): Grain[] {
+function timeGrains(block: LeafBlock): Grain[] {
   if (block.type !== "line" && block.type !== "area" && block.type !== "bar") return [];
   if (block.grain === undefined) return [];
   return [block.grain, ...(block.grains ?? []).filter((g) => !same(g, block.grain as Grain))];

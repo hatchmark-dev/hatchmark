@@ -1,6 +1,6 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion, regionName } from "../geo/aliases.js";
-import type { Project } from "../spec/index.js";
+import { leafBlocks, type Project } from "../spec/index.js";
 import { blockId } from "../spec/units.js";
 import type { DashboardData, MapData } from "./dashboard-data.js";
 
@@ -125,8 +125,9 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
   if (file === undefined || spec === undefined) return [];
   const out: Diagnostic[] = [];
   for (const report of matchReports(data)) {
-    const index = spec.blocks.findIndex((b, i) => blockId(b, i) === report.block);
-    const pointer = `/blocks/${index}/region`;
+    const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === report.block);
+    if (placed === undefined) continue;
+    const pointer = `${placed.pointer}/region`;
     const at = { file: file.file, pointer, ...file.document.locationOf(pointer) };
     const map = `map "${report.block}"${report.metric === undefined ? "" : ` (${report.metric})`}`;
     const listed = (status: MatchReportEntry["status"]) =>

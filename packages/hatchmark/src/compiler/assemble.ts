@@ -8,15 +8,18 @@ import type {
   RangeSpec,
   ResolvedGrain,
 } from "../spec/index.js";
-import type { HeightPreset } from "../spec/layout.js";
+import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
 import { FIT_LAYOUT, tableFits } from "../spec/text-fit.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   blockId,
   grainKey,
+  groupLayouts,
+  leafBlocks,
   mapValues,
   PIE_DEFAULT_LIMIT,
+  type PlacedBlock,
   resolveGrain,
 } from "../spec/units.js";
 import {
@@ -1200,7 +1203,7 @@ class Assembler {
    * HM5054 for a plain number in a text block that equals, at the precision written, the value or
    * previous value of a metric a KPI or text block on the page shows.
    */
-  literalNumbers(specs: readonly Block[], blocks: readonly BlockData[]): void {
+  literalNumbers(specs: readonly PlacedBlock[], blocks: readonly BlockData[]): void {
     const shown = blocks.flatMap((b): { metric: string; value: Value }[] =>
       b.type === "kpi"
         ? [
@@ -1218,8 +1221,8 @@ class Assembler {
           : [],
     );
     const file = this.project.dashboards.get(this.plan.dashboard);
-    specs.forEach((block, index) => {
-      if (block.type !== "text") return;
+    for (const { block, pointer: at } of specs) {
+      if (block.type !== "text") continue;
       for (const part of proseText(block.markdown, () => "")) {
         for (const literal of plainNumbers(part)) {
           const same = shown.find(
@@ -1229,7 +1232,7 @@ class Assembler {
               Math.round(s.value / literal.step) === Math.round(literal.value / literal.step),
           );
           if (same === undefined) continue;
-          const pointer = `/blocks/${index}/markdown`;
+          const pointer = `${at}/markdown`;
           this.diagnostics.push({
             code: "HM5054",
             severity: "warning",
@@ -1240,12 +1243,16 @@ class Assembler {
           });
         }
       }
-    });
+    }
   }
 
-  tableFits(blocks: readonly BlockData[], split: ReadonlySet<string>): void {
+  tableFits(
+    blocks: readonly BlockData[],
+    split: ReadonlySet<string>,
+    groups: readonly GroupLayout[],
+  ): void {
     const file = this.project.dashboards.get(this.plan.dashboard);
-    for (const fit of tableFits(blocks, split)) {
+    for (const fit of tableFits(blocks, split, groups)) {
       const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);
       if (at === undefined) continue;
       const pointer = `${at.pointer}/markdown`;
@@ -2338,9 +2345,9 @@ export function assembleWith(
   const period = assembler.dashboardPeriod();
   const blocks: BlockData[] = [];
   const shown = new Set<string>();
+  const leaves = leafBlocks(spec.blocks);
   for (const blockPlan of plan.blocks) {
-    const at = spec.blocks.findIndex((b, i) => blockId(b, i) === blockPlan.blockId);
-    const block = spec.blocks[at];
+    const block = leaves.find((p) => blockId(p.block, p.index) === blockPlan.blockId)?.block;
     if (block === undefined) continue;
     const common: Common = {
       id: blockPlan.blockId,
@@ -2383,12 +2390,16 @@ export function assembleWith(
     }
   }
 
-  assembler.literalNumbers(spec.blocks, blocks);
+  assembler.literalNumbers(leaves, blocks);
+  const layoutGroups = groupLayouts(spec.blocks);
   assembler.tableFits(
     blocks,
     new Set(
-      spec.blocks.flatMap((b, i) => ("split" in b && b.split !== undefined ? [blockId(b, i)] : [])),
+      leaves.flatMap(({ block: b, index: i }) =>
+        "split" in b && b.split !== undefined ? [blockId(b, i)] : [],
+      ),
     ),
+    layoutGroups,
   );
 
   const metrics: Record<string, MetricInfo> = {};
@@ -2442,6 +2453,7 @@ export function assembleWith(
     ...segmentFilter(plan, context),
     metrics,
     blocks,
+    ...(layoutGroups.length > 0 ? { layoutGroups } : {}),
   };
   const others = [...assembler.requests.values()];
   return { data, diagnostics: assembler.diagnostics, ...(others.length > 0 ? { others } : {}) };

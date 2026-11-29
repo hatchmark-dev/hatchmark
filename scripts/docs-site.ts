@@ -50,6 +50,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "The line block shows one or more metrics over time by day, week, month, quarter or year, split by a column, as lines or areas, with incomplete periods marked.",
   },
+  "components/layout.md": {
+    sidebarTitle: "Group",
+    description:
+      "The group block lays out blocks in a row or a column inside one grid cell, in one card or as separate cards, such as a rail of KPIs beside a map or a headline card.",
+  },
   "components/map.md": {
     description:
       "The map block fills US states or countries by one metric in colour classes, with a ranked bar list of the same values beside it and forgiving region matching.",

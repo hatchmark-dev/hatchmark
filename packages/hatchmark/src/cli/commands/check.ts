@@ -21,6 +21,7 @@ import {
   CONFIG_FILE,
   checkReferences,
   dashboardDependencies,
+  leafBlocks,
   loadProject,
   parseDiagnostics,
   sourceTables,
@@ -144,7 +145,7 @@ export async function check(
   const mapped = [...project.dashboards].filter(
     ([name, file]) =>
       selected(file.file) &&
-      (file.spec?.blocks ?? []).some((b) => b.type === "map") &&
+      leafBlocks(file.spec?.blocks ?? []).some(({ block }) => block.type === "map") &&
       !unread(name),
   );
   if (

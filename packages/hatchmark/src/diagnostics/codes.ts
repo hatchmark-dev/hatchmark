@@ -265,6 +265,11 @@ export const CODES = {
     explanation:
       'tile chooses the tile of shape: "tiles" (square or hex). On a map that draws its boundaries it has no effect. Add shape: tiles, or remove tile.',
   },
+  HM2035: {
+    title: "row group too narrow for its blocks",
+    explanation:
+      'A group with direction: row gives each block a share of its width in proportion to "span". A chart needs at least 3 grid columns and a KPI its tile; when a share falls below that at 1440 px, the row is drawn as a column there, one block above the other. Widen the group, widen the narrow block inside it, or set direction: column to say what the page will show. Narrower pages may stack a row that fits at 1440 px.',
+  },
   HM2040: {
     title: "database credentials not set",
     explanation:

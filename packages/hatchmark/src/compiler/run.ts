@@ -2,6 +2,7 @@ import { type Diagnostic, docsCommand, isDiagnosticCode } from "../diagnostics/i
 import {
   blockId,
   checkReferences,
+  leafBlocks,
   type Metric,
   type Project,
   parseDiagnostics,
@@ -391,7 +392,9 @@ export async function executionContext(
   const local = (text: string) =>
     text.endsWith("Z") ? toLocal(parseInstant(text), tz) : parseInstant(text);
   for (const block of plan.blocks) {
-    const spec = file?.spec?.blocks.find((b, i) => blockId(b, i) === block.blockId);
+    const spec = leafBlocks(file?.spec?.blocks ?? []).find(
+      (p) => blockId(p.block, p.index) === block.blockId,
+    )?.block;
     if (spec === undefined || !("incomplete" in spec) || spec.incomplete !== "show") continue;
     const grain = block.grain ?? (spec.grain && resolveGrain(spec.grain, plan.anchors));
     const readings = block.grains ?? (grain ? [{ grain, measures: block.measures }] : []);
