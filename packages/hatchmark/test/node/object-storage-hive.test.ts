@@ -29,7 +29,7 @@ afterAll(async () => {
 });
 
 async function scratch(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "hm162-storage-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "hm-storage-"));
   roots.push(dir);
   return dir;
 }
@@ -323,16 +323,16 @@ async function command(root: string, args: string[], env: Record<string, string>
 }
 
 const AMBIENT = {
-  AWS_ACCESS_KEY_ID: "AKIAAMBIENTKEY162",
-  AWS_SECRET_ACCESS_KEY: "ambient-secret-162",
-  AWS_SESSION_TOKEN: "ambient-token-162",
+  AWS_ACCESS_KEY_ID: "AKIAAMBIENTKEY",
+  AWS_SECRET_ACCESS_KEY: "ambient-secret",
+  AWS_SESSION_TOKEN: "ambient-token",
   AWS_DEFAULT_REGION: "eu-west-9",
   AWS_REGION: "eu-west-9",
-  AWS_PROFILE: "hm162",
-  GOOGLE_APPLICATION_CREDENTIALS: "/nonexistent/hm162.json",
+  AWS_PROFILE: "hm",
+  GOOGLE_APPLICATION_CREDENTIALS: "/nonexistent/hm.json",
   AZURE_STORAGE_CONNECTION_STRING:
-    "DefaultEndpointsProtocol=http;AccountName=ambient162;AccountKey=YW1iaWVudA==;BlobEndpoint=http://127.0.0.1:1/ambient162",
-  AZURE_STORAGE_ACCOUNT: "ambient162",
+    "DefaultEndpointsProtocol=http;AccountName=ambientacct;AccountKey=YW1iaWVudA==;BlobEndpoint=http://127.0.0.1:1/ambientacct",
+  AZURE_STORAGE_ACCOUNT: "ambientacct",
   AZURE_STORAGE_KEY: "YW1iaWVudA==",
   AZURE_CLIENT_ID: "ambient-client",
   AZURE_TENANT_ID: "ambient-tenant",
@@ -360,7 +360,7 @@ const s3Storage = (endpoint = S3) => ({
   url_style: "path",
   use_ssl: false,
 });
-const bucket = "hm162-" + randomUUID().slice(0, 8);
+const bucket = "hm-" + randomUUID().slice(0, 8);
 const T = "2025-01-05";
 
 const pq = (sql: string) => "PARQUET:" + sql;

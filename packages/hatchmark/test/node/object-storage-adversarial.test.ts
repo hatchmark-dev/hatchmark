@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,7 +29,7 @@ afterAll(async () => {
 });
 
 async function scratch(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "hm162-storage-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "hm-storage-"));
   roots.push(dir);
   return dir;
 }
@@ -321,16 +321,16 @@ async function command(root: string, args: string[], env: Record<string, string>
 }
 
 const AMBIENT = {
-  AWS_ACCESS_KEY_ID: "AKIAAMBIENTKEY162",
-  AWS_SECRET_ACCESS_KEY: "ambient-secret-162",
-  AWS_SESSION_TOKEN: "ambient-token-162",
+  AWS_ACCESS_KEY_ID: "AKIAAMBIENTKEY",
+  AWS_SECRET_ACCESS_KEY: "ambient-secret",
+  AWS_SESSION_TOKEN: "ambient-token",
   AWS_DEFAULT_REGION: "eu-west-9",
   AWS_REGION: "eu-west-9",
-  AWS_PROFILE: "hm162",
-  GOOGLE_APPLICATION_CREDENTIALS: "/nonexistent/hm162.json",
+  AWS_PROFILE: "hm",
+  GOOGLE_APPLICATION_CREDENTIALS: "/nonexistent/hm.json",
   AZURE_STORAGE_CONNECTION_STRING:
-    "DefaultEndpointsProtocol=http;AccountName=ambient162;AccountKey=YW1iaWVudA==;BlobEndpoint=http://127.0.0.1:1/ambient162",
-  AZURE_STORAGE_ACCOUNT: "ambient162",
+    "DefaultEndpointsProtocol=http;AccountName=ambientacct;AccountKey=YW1iaWVudA==;BlobEndpoint=http://127.0.0.1:1/ambientacct",
+  AZURE_STORAGE_ACCOUNT: "ambientacct",
   AZURE_STORAGE_KEY: "YW1iaWVudA==",
   AZURE_CLIENT_ID: "ambient-client",
   AZURE_TENANT_ID: "ambient-tenant",
@@ -358,7 +358,7 @@ const s3Storage = (endpoint = S3) => ({
   url_style: "path",
   use_ssl: false,
 });
-const bucket = "hm162-" + randomUUID().slice(0, 8);
+const bucket = "hm-" + randomUUID().slice(0, 8);
 const T = "2025-01-05";
 
 describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network", () => {
@@ -398,7 +398,7 @@ describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network
 
   for (const scheme of ["gs", "gcs"]) {
     it("signs every GCS request for a " + scheme + ":// path with the named key only", async () => {
-      const gb = "hm162g" + scheme + randomUUID().slice(0, 6);
+      const gb = "hmg" + scheme + randomUUID().slice(0, 6);
       await gcsPut(gb, "", "");
       await gcsPut(gb, "c/a.csv", csv([[10, T]]));
       const p = await proxy(GCS, undefined, true);
@@ -413,7 +413,7 @@ describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network
         },
       });
       const built = await withAmbient(() =>
-        command(root, ["build"], { G_KEY: "GOOG1NAMEDKEY162", G_SECRET: "named-gcs-secret" }),
+        command(root, ["build"], { G_KEY: "GOOG1NAMEDKEY", G_SECRET: "named-gcs-secret" }),
       );
       const seen = JSON.stringify({
         code: built.code,
@@ -423,7 +423,7 @@ describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network
       });
       expect(built.kpi, seen).toBe("10");
       for (const r of p.log) {
-        expect(r.auth, seen).toContain("GOOG1NAMEDKEY162");
+        expect(r.auth, seen).toContain("GOOG1NAMEDKEY");
         expect(r.auth, seen).not.toContain("AKIAAMBIENT");
         expect(r.token, seen).toBe("");
       }
@@ -436,7 +436,7 @@ describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network
         scheme +
         ":// path with the named connection string only",
       async () => {
-        const container = "hm162a" + scheme + randomUUID().slice(0, 6);
+        const container = "hma" + scheme + randomUUID().slice(0, 6);
         await azurePut(container, "", "");
         await azurePut(container, "c/a.csv", csv([[10, T]]));
         const fields = azureFields();
@@ -478,23 +478,23 @@ describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network
         log: p.log.slice(0, 3),
       });
       for (const r of p.log) expect(r.auth, seen).not.toContain("AKIAAMBIENT");
-      expect(seen).not.toContain("ambient-token-162");
+      expect(seen).not.toContain("ambient-token");
     });
   }
 
   it("never prints, caches or writes the credentials, wrong or right", async () => {
     const wrong = await project({ path: "s3://" + bucket + "/c/*.csv", storage: s3Storage() });
     const runs = [
-      await command(wrong, ["build"], { SHOP_KEY_ID: S3_KEY, SHOP_SECRET: "wrong-secret-hm162" }),
-      await command(wrong, ["build"], { SHOP_KEY_ID: "WRONGKEYID162", SHOP_SECRET: S3_SECRET }),
+      await command(wrong, ["build"], { SHOP_KEY_ID: S3_KEY, SHOP_SECRET: "wrong-secret-value" }),
+      await command(wrong, ["build"], { SHOP_KEY_ID: "WRONGKEYID", SHOP_SECRET: S3_SECRET }),
       await command(wrong, ["build"], s3Env),
       await command(wrong, ["data", "describe", "s"], s3Env),
     ];
     const az = await project({
-      path: "az://nope162/c/*.csv",
+      path: "az://nopecontainer/c/*.csv",
       storage: { connection_string_env: "AZ_CONN" },
     });
-    const azKey = "QUJDREVGc2VjcmV0a2V5aG0xNjI=";
+    const azKey = "QUJDREVGc2VjcmV0a2V5bmV1dHJhbA==";
     for (const conn of [
       "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=" +
         azKey +
@@ -519,7 +519,7 @@ describe.skipIf(!EMULATORS)("object storage adversarial: credentials and network
     let disk = "";
     for (const f of files) disk += (await readFile(f)).toString("latin1");
     const seen = JSON.stringify(runs.map((r) => [r.code, r.errors, r.warnings]));
-    for (const secret of [S3_SECRET, "wrong-secret-hm162", azKey, azKey.slice(0, 12)]) {
+    for (const secret of [S3_SECRET, "wrong-secret-value", azKey, azKey.slice(0, 12)]) {
       expect(runs.map((r) => r.out).join(" "), seen).not.toContain(secret);
       expect(disk.includes(secret), secret).toBe(false);
     }
@@ -706,7 +706,7 @@ describe.skipIf(!EMULATORS)(
     it("refuses an empty match and a missing bucket with HM2048", async () => {
       const empty = await project({ path: "s3://" + bucket + "/none/*.csv", storage: s3Storage() });
       const missing = await project({
-        path: "s3://hm162-missing-bucket/x/*.csv",
+        path: "s3://hm-missing-bucket/x/*.csv",
         storage: s3Storage(),
       });
       const a = await command(empty, ["build"], s3Env);
@@ -831,5 +831,94 @@ describe.skipIf(!EMULATORS)("object storage adversarial: staleness and HM2049", 
       /HM2049|100010|^ ?100000/,
     );
     expect(built.kpi === "10" && again.kpi === "10", seen).toBe(false);
+  });
+});
+
+describe.skipIf(!EMULATORS)("object storage adversarial: process configuration", () => {
+  async function withEnv<T>(vars: Record<string, string>, work: () => Promise<T>): Promise<T> {
+    const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, vars);
+    try {
+      return await work();
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }
+
+  it("never reads ~/.aws or a persistent DuckDB secret from the home directory", async () => {
+    await s3Put(bucket, "", "").catch(() => undefined);
+    await s3Put(bucket, "home/a.csv", csv([[7, T]]));
+    const sink = await proxy("127.0.0.1:1");
+    const upstream = await proxy(S3);
+    const home = await scratch();
+    await mkdir(path.join(home, ".aws"), { recursive: true });
+    await writeFile(
+      path.join(home, ".aws", "credentials"),
+      "[default]" +
+        NL +
+        "aws_access_key_id = AKIAHOMEKEY" +
+        NL +
+        "aws_secret_access_key = home-secret" +
+        NL,
+    );
+    await writeFile(
+      path.join(home, ".aws", "config"),
+      "[default]" + NL + "region = eu-west-9" + NL + "endpoint_url = http://" + sink.endpoint + NL,
+    );
+    const realHome = process.env.HOME ?? "";
+    await cp(
+      path.join(realHome, ".duckdb", "extensions"),
+      path.join(home, ".duckdb", "extensions"),
+      {
+        recursive: true,
+      },
+    ).catch(() => undefined);
+    const instance = await DuckDBInstance.create(":memory:", {
+      secret_directory: path.join(home, ".duckdb", "stored_secrets"),
+    });
+    const connection = await instance.connect();
+    await connection.run("LOAD httpfs");
+    await connection.run(
+      "CREATE PERSISTENT SECRET home_secret (TYPE s3, KEY_ID 'AKIAHOMEKEY', SECRET 'home-secret', ENDPOINT '" +
+        sink.endpoint +
+        "', URL_STYLE 'path', USE_SSL false, SCOPE 's3://" +
+        bucket +
+        "/home')",
+    );
+    connection.closeSync();
+    instance.closeSync();
+    const root = await project({
+      path: "s3://" + bucket + "/home/*.csv",
+      storage: s3Storage(upstream.endpoint),
+    });
+    const built = await withEnv({ HOME: home, AWS_PROFILE: "default" }, () =>
+      command(root, ["build"], s3Env),
+    );
+    expect(built.code, built.out).toBe(0);
+    expect(built.kpi).toBe("7");
+    expect(sink.log).toEqual([]);
+    for (const r of upstream.log) expect(r.auth).toContain("Credential=" + S3_KEY + "/");
+  });
+
+  it("never prints the credentials from check or explain, right, wrong or unreachable", async () => {
+    await s3Put(bucket, "", "").catch(() => undefined);
+    await s3Put(bucket, "ex/a.csv", csv([[3, T]]));
+    const wrong = "wrong-secret-'\"-value";
+    const cases: [Record<string, unknown>, Record<string, string>, string][] = [
+      [s3Storage(), s3Env, S3_SECRET],
+      [s3Storage(), { SHOP_KEY_ID: S3_KEY, SHOP_SECRET: wrong }, wrong],
+      [s3Storage("127.0.0.1:1"), s3Env, S3_SECRET],
+    ];
+    for (const [storage, env, secret] of cases) {
+      const root = await project({ path: "s3://" + bucket + "/ex/*.csv", storage });
+      for (const args of [["check"], ["explain", "revenue"], ["build"]]) {
+        const run = await command(root, args, env);
+        expect(run.out, args.join(" ")).not.toContain(secret);
+        expect(run.out, args.join(" ")).not.toContain(secret.slice(2, 14));
+      }
+    }
   });
 });

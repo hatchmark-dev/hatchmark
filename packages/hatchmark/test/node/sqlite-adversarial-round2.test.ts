@@ -61,7 +61,7 @@ async function project(
   metrics: Record<string, unknown>,
   file = "shop.db",
 ) {
-  const root = await scratch("hm162-sqlite-");
+  const root = await scratch("hm-sqlite-");
   await mkdir(path.join(root, "data"));
   await seed(path.join(root, "data", file));
   const names = Object.keys(metrics);
@@ -234,7 +234,7 @@ describe("sqlite round 2: new paths", () => {
         exec(file, [
           "CREATE TABLE base (id INTEGER, g TEXT, v INTEGER, at DATETIME)",
           "INSERT INTO base VALUES (1, 'a', 5, '2025-01-10 12:00:00')",
-          "CREATE VIEW t AS SELECT id, g, v, at, load_extension('/tmp/hm162-nope') AS x FROM base",
+          "CREATE VIEW t AS SELECT id, g, v, at, load_extension('/tmp/hm-nope') AS x FROM base",
         ]),
       { table: "t" },
       { sv: metric({ aggregate: "sum", column: "v" }) },
@@ -286,7 +286,7 @@ describe("sqlite round 2: new paths", () => {
   });
 
   it("leaves no private SQLite copy behind, after a build, a refused value and a missing table", async () => {
-    const own = await scratch("hm162-tmpdir-");
+    const own = await scratch("hm-tmpdir-");
     const previous = process.env.TMPDIR;
     process.env.TMPDIR = own;
     try {

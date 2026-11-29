@@ -61,7 +61,7 @@ async function project(
   metrics: Record<string, unknown>,
   file = "shop.db",
 ) {
-  const root = await scratch("hm162-sqlite-");
+  const root = await scratch("hm-sqlite-");
   await mkdir(path.join(root, "data"));
   await seed(path.join(root, "data", file));
   const names = Object.keys(metrics);

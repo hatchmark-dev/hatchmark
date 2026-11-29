@@ -822,7 +822,7 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
   });
 
   it("A14 a pushed error names no secret", async () => {
-    const secret = "S3cretPw_162_zq";
+    const secret = "S3cretPw_zq";
     await execute(
       "DO $$ BEGIN CREATE ROLE hm_reader LOGIN PASSWORD '" +
         secret +
@@ -931,12 +931,13 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
   });
 
   it("A16 hatchmark dev with idle_in_transaction_session_timeout on the role", async () => {
-    const secret = "S3cretPw_162_zq";
+    const secret = "S3cretPw_zq";
     await execute(
       "DO $$ BEGIN CREATE ROLE hm_reader LOGIN PASSWORD '" +
         secret +
         "'; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
     );
+    await execute("ALTER ROLE hm_reader PASSWORD '" + secret + "'");
     await execute("ALTER ROLE hm_reader SET idle_in_transaction_session_timeout = '3s'");
     const u = url.replace(/\/\/[^@]+@/, "//hm_reader:" + secret + "@");
     const t = await make("hm_idle", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
@@ -1004,4 +1005,76 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
     await execute("ALTER ROLE hm_reader RESET idle_in_transaction_session_timeout");
   });
+
+  for (const [label, expr, sample] of [
+    [
+      "inet",
+      "(ARRAY['10.0.0.1','10.0.0.1/32','::ffff:10.0.0.1', NULL])[1 + i % 4]::inet",
+      "10.0.0.1",
+    ],
+    ["cidr", "(ARRAY['10.0.0.0/8','10.0.0.0/16', NULL])[1 + i % 3]::cidr", "10.0.0.0/8"],
+    [
+      "macaddr",
+      "(ARRAY['08:00:2b:01:02:03','08-00-2B-01-02-04'])[1 + i % 2]::macaddr",
+      "08:00:2b:01:02:03",
+    ],
+    ["name", "(ARRAY['West','west','é'])[1 + i % 3]::name", "West"],
+    [
+      "uuid",
+      "(ARRAY['A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11','a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12'])[1 + i % 2]::uuid",
+      "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+    ],
+    ["json", "(ARRAY['{\"a\": 1}','{\"a\":1}','[1, 2]'])[1 + i % 3]::json", '{"a": 1}'],
+    ["jsonb", "(ARRAY['{\"a\": 1}','{\"a\":1}','[1, 2]'])[1 + i % 3]::jsonb", '{"a": 1}'],
+    ["textarr", "(ARRAY['{a,b}','{\"a b\",c}','{}'])[1 + i % 3]::text[]", "{a,b}"],
+    ["interval", "(ARRAY['1 day','24 hours','1 mon'])[1 + i % 3]::interval", "1 day"],
+    ["money", "((i % 5) * 1.25)::money", "$1.25"],
+    ["varbit", "(ARRAY['101','0101'])[1 + i % 2]::varbit", "101"],
+    ["tsvector", "(ARRAY['a fat cat','cat fat a','rat'])[1 + i % 3]::tsvector", "'a' 'cat' 'fat'"],
+    ["int4range", "(ARRAY['[1,5)','[1,4]','empty'])[1 + i % 3]::int4range", "[1,5)"],
+    ["domain", "(ARRAY['West','west'])[1 + i % 2]::hm_dom", "West"],
+    ["xml", "(ARRAY['<a>x</a>','<a>y</a>'])[1 + i % 2]::xml", "<a>x</a>"],
+    ["bpchar3", "(ARRAY['ab','ab ','a'])[1 + i % 3]::char(3)", "ab"],
+    [
+      "varchar_c",
+      "(ARRAY['West','west','WEST','é','é'])[1 + i % 5]::varchar(10) COLLATE \"en-x-icu\"",
+      "West",
+    ],
+  ] as [string, string, string][]) {
+    it("R1 column type " + label + ": dimension, distinct count and equality filter", async () => {
+      await execute(
+        "DO $$ BEGIN CREATE DOMAIN hm_dom AS text COLLATE hm_ci; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+      );
+      const pgType = (
+        await query(
+          "SELECT pg_typeof(" +
+            expr.replaceAll("i % ", "1 % ").replaceAll("i)", "1)") +
+            ")::text FROM (SELECT 1) AS z",
+        )
+      )[0]?.[0];
+      const t = await make(
+        "hm_type_" + label,
+        "id integer, k " +
+          (label === "bpchar3" ? "char(3)" : String(pgType)) +
+          (label === "varchar_c" ? ' COLLATE "en-x-icu"' : "") +
+          ", cust " +
+          (label === "bpchar3" ? "char(3)" : String(pgType)) +
+          (label === "varchar_c" ? ' COLLATE "en-x-icu"' : "") +
+          ", amount numeric(12,2), qty bigint, at timestamptz, day date",
+        "SELECT i, " +
+          expr +
+          ", " +
+          expr +
+          ", (i % 97) / 4.0, i % 13, timestamptz '2025-01-01 00:00+00' + i * interval '9 hours', date '2025-01-01' + (i % 160) FROM generate_series(1, 120) AS i",
+      );
+      const spec = textCase(t);
+      (spec.metrics as Record<string, unknown>).west = m("sum", "amount", {
+        filters: [{ column: "k", op: "eq", value: sample }],
+      });
+      (spec.metrics as Record<string, unknown>).notwest = m("count", undefined, {
+        filters: [{ column: "k", op: "in", values: [sample, "zz"] }],
+      });
+      await differential("R1 " + label + " (" + String(pgType) + ")", spec);
+    });
+  }
 });
