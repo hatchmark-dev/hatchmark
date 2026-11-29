@@ -8,26 +8,29 @@ you can rerun it.
 
 ## In short
 
-On a 24-visual dashboard, on a simulated mid-range phone over good 4G, Hatchmark had all 24 visuals
-on screen in 236 ms. The other three tools took 5 to 8 seconds, much of it spent loading about 3 MB of
-compressed JavaScript before their first chart. The fastest of them, Metabase, took 21 times as long.
+On a 24-visual dashboard, on a simulated mid-range phone over good 4G, Hatchmark's dashboard was ready
+in an estimated 236 ms. The other three tools took 5 to 8 seconds, much of it spent loading about 3 MB
+of compressed JavaScript before their first chart. The fastest of them, Metabase, took 21 times as
+long.
 
-"All 24 visuals on screen" is the later of two moments in the same run: the browser's first
-contentful paint, and the first animation frame in which every visual is laid out with the right data
-(checked before that frame is painted). For Hatchmark the paint comes later, at 236 ms against
-172 ms; for the other tools the visuals come later.
+| Tool                  | First paint | All 24 ready | Ready estimate |
+| --------------------- | ----------- | ------------ | -------------- |
+| Hatchmark             | 236 ms      | 172 ms       | 236 ms         |
+| Metabase 0.65.7.4     | 2.40 s      | 4.96 s       | 4.96 s         |
+| Evidence 40.1.8       | 212 ms      | 5.48 s       | 5.48 s         |
+| Apache Superset 6.1.0 | 2.26 s      | 7.78 s       | 7.78 s         |
 
-| Tool                  | First paint | All 24 ready | All 24 on screen |
-| --------------------- | ----------- | ------------ | ---------------- |
-| Hatchmark             | 236 ms      | 172 ms       | 236 ms           |
-| Metabase 0.65.7.4     | 2.40 s      | 4.96 s       | 4.96 s           |
-| Evidence 40.1.8       | 212 ms      | 5.48 s       | 5.48 s           |
-| Apache Superset 6.1.0 | 2.26 s      | 7.78 s       | 7.78 s           |
+Each column is a median of 7 runs on the `phone-4g` profile: 412 px wide, CPU slowed 4×, 10 Mbps
+down, 5 Mbps up, 40 ms latency. "All 24 ready" is the first animation frame in which every visual is
+laid out with the right data, checked before that frame is painted. The ready estimate is the larger of
+the two medians, median first contentful paint and median all-24-ready, so it never comes before the
+first paint. It is an estimate, not a measured time at which all 24 visuals were painted: first paint
+may be a title rather than a chart, and the readiness check runs before paint. For Hatchmark the paint
+median is the larger one; for the other tools readiness is.
 
-Medians of 7 runs on the `phone-4g` profile: 412 px wide, CPU slowed 4×, 10 Mbps down, 5 Mbps up,
-40 ms latency. The viewport is 12,000 px tall so the whole page is laid out at once; a real phone
-would show only the top of it. Evidence paints first, at 212 ms, so Hatchmark's lead is in visuals
-showing the right data, not in first paint. The full tables, other profiles and the caveats follow.
+The viewport is 12,000 px tall so the whole page is laid out at once; a real phone would show only the
+top of it. Evidence paints first, at 212 ms, so Hatchmark's lead is in visuals showing the right data,
+not in first paint. The full tables, other profiles and the caveats follow.
 
 ## The tools
 
