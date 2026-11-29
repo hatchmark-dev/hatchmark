@@ -3,6 +3,11 @@
   "theme": "mint",
   "name": "Hatchmark",
   "description": "Agent-first dashboard renderer: short YAML specs in, correct and consistent dashboards out.",
+  "seo": {
+    "metatags": {
+      "canonical": "https://hatchmark.dev/docs"
+    }
+  },
   "colors": {
     "primary": "#171717",
     "light": "#ededed",
