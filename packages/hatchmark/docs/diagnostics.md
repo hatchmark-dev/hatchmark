@@ -88,8 +88,9 @@ Each diagnostic:
 | `suggest`  | no       | Only on codes that describe a feature Hatchmark does not offer yet, or by design. The start of the `hatchmark suggest` command that asks for it, with `--component` when the block type is known, such as `hatchmark suggest --component map --code HM5040`. Add `--title` and `--body` to run it: without them it is a usage error, except for a person in a terminal, where it asks for them. Added within format version 1. |
 
 `hatchmark check` also ends its human output with one line when such a diagnostic was emitted:
-`Missing something? Suggest it: hatchmark suggest ... (it asks for a title and a description, and sends only after you confirm)`,
+`Missing something? Suggest it: hatchmark suggest ...`,
 with every such code, and `--component` only when every one of them names the same block type.
+The command ends the line, so it can be copied as it is.
 Run by a person in a terminal, that command asks for the title, the description and an optional
 email, shows the request, and sends only after an explicit `Send? [y/N]` answer, no `--yes`
 needed. The codes are

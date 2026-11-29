@@ -201,7 +201,7 @@ export async function check(
   );
   const hint =
     unsupported.length > 0
-      ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)} (it asks for a title and a description, and sends only after you confirm)`
+      ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)}`
       : "";
   const human = quietOk ? "" : `${renderHuman(report, { color: ctx.color })}${hint}`;
   return {

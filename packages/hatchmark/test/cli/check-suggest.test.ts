@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -66,7 +67,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     const human = await cli(["check", "--format", "human"], root);
     const lines = human.stdout.trimEnd().split("\n");
     expect(lines.at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --component map --code HM5040 (it asks for a title and a description, and sends only after you confirm)",
+      "Missing something? Suggest it: hatchmark suggest --component map --code HM5040",
     );
     expect(human.stdout.match(/Missing something\?/g)).toHaveLength(1);
   });
@@ -80,7 +81,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     const human = await cli(["check", "--format", "human"], root);
     expect(human.code).toBe(1);
     expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --component map --code HM2033 --code HM5040 (it asks for a title and a description, and sends only after you confirm)",
+      "Missing something? Suggest it: hatchmark suggest --component map --code HM2033 --code HM5040",
     );
     expect(human.stdout.match(/Missing something\?/g)).toHaveLength(1);
     const json = await cli(["check", "--json"], root);
@@ -110,7 +111,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     ]);
     const human = await cli(["check", "--format", "human"], root);
     expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --code HM2016 (it asks for a title and a description, and sends only after you confirm)",
+      "Missing something? Suggest it: hatchmark suggest --code HM2016",
     );
   });
 
@@ -128,7 +129,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     );
     const human = await cli(["check", "--format", "human"], root);
     expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --code HM2016 --code HM2033 (it asks for a title and a description, and sends only after you confirm)",
+      "Missing something? Suggest it: hatchmark suggest --code HM2016 --code HM2033",
     );
     const json = await cli(["check", "--json"], root);
     expect(
@@ -167,5 +168,27 @@ describe("hatchmark check suggests hatchmark suggest", () => {
       sent: false,
       payload: { context: { component: "map", codes: ["HM5040"] } },
     });
+  });
+
+  it("ends the hint with a command a shell can parse, the same in a pipe and in CI", async () => {
+    const root = await sample();
+    await addBlocks(root, map("revenue_map"));
+    for (const env of [{}, { CI: "true" }]) {
+      let stdout = "";
+      await run(["check", "--format", "human"], {
+        stdout: (t) => {
+          stdout += t;
+        },
+        stderr: () => {},
+        cwd: root,
+        env,
+        stdoutIsTTY: false,
+        isAgent: async () => false,
+      });
+      const line = stdout.trimEnd().split("\n").at(-1) ?? "";
+      const command = line.replace(/^Missing something\? Suggest it: /, "");
+      expect(command).toBe("hatchmark suggest --component map --code HM5040");
+      expect(() => execFileSync("sh", ["-n", "-c", command])).not.toThrow();
+    }
   });
 });
