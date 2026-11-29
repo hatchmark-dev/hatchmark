@@ -13,6 +13,7 @@ import {
   createReport,
   type Diagnostic,
   docsCommand,
+  isUnsupportedFeature,
   renderHuman,
 } from "../../diagnostics/index.js";
 import { nodeProjectHost } from "../../node/host.js";
@@ -29,6 +30,7 @@ import {
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "../io.js";
 import { type CreateSqlExecutor, renderQueries } from "./explain.js";
+import { suggestHint } from "./suggest.js";
 
 export const checkHelp: CommandHelp = {
   name: "check",
@@ -177,12 +179,29 @@ export async function check(
   await databases.close();
   if (projectErrors || diagnostics.some((d) => d.severity === "error"))
     diagnostics = diagnostics.filter((d) => d.code !== "HM4040");
+  const blockType = (d: Diagnostic) => {
+    const index = /^\/blocks\/(\d+)(?:\/|$)/.exec(d.pointer ?? "")?.[1];
+    if (index === undefined) return undefined;
+    const dashboard = [...project.dashboards.values()].find((f) => f.file === d.file);
+    const type = dashboard?.spec?.blocks?.[Number(index)]?.type;
+    return typeof type === "string" ? type : undefined;
+  };
+  const unsupported = diagnostics
+    .filter((d) => isUnsupportedFeature(d.code))
+    .map((d) => ({ code: d.code, component: blockType(d) }));
+  diagnostics = diagnostics.map((d) =>
+    isUnsupportedFeature(d.code)
+      ? { ...d, suggest: suggestHint([{ code: d.code, component: blockType(d) }]) }
+      : d,
+  );
   const report = createReport(diagnostics);
   const quietOk = ctx.quiet && report.ok && report.warning_count === 0;
   const printed = sql.map(
     (b) => `-- block "${b.block}" of dashboard "${b.dashboard}"\n${renderQueries(b.queries)}`,
   );
-  const human = quietOk ? "" : renderHuman(report, { color: ctx.color });
+  const hint =
+    unsupported.length > 0 ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)}` : "";
+  const human = quietOk ? "" : `${renderHuman(report, { color: ctx.color })}${hint}`;
   return {
     exitCode: exitCodeFor(report.diagnostics, flags.strict === true),
     json: {

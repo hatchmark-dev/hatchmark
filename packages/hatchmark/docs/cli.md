@@ -524,6 +524,10 @@ It never follows a redirect.
 Every field is checked before anything is shown or sent, with the same rules as the service (exit 2,
 `HM0002`), and so is the size of the whole request: at most 16384 bytes of UTF-8 JSON.
 
+`hatchmark check` points here: a diagnostic about a feature Hatchmark does not offer carries a
+`suggest` field with the command to run, and human output ends with one
+`Missing something? Suggest it: ...` line (see [diagnostics.md](diagnostics.md#json-form-format_version-1)).
+
 A failed send prints a diagnostic report with `sent: false`, or `sent: null` when the request may
 have arrived without an answer:
 

@@ -85,6 +85,11 @@ Each diagnostic:
 | `help`     | no       | One line of advice.                                                                                                                                                                                                                                                                                                                                      |
 | `fix`      | no       | A proposed repair, below.                                                                                                                                                                                                                                                                                                                                |
 | `docs`     | yes      | The command that explains the code, such as `hatchmark explain HM2003`.                                                                                                                                                                                                                                                                                  |
+| `suggest`  | no       | Only on codes that describe a feature Hatchmark does not offer yet, or by design. The `hatchmark suggest` command that asks for it, with `--component` when the block type is known, such as `hatchmark suggest --component map --code HM5040`. Added within format version 1.                                                                           |
+
+`hatchmark check` also ends its human output with one line when such a diagnostic was emitted:
+`Missing something? Suggest it: hatchmark suggest ...`, with every such code. The codes are
+`HM2016`, `HM2019`, `HM2033`, `HM4002`, `HM4023`, `HM4041` and `HM5040`.
 
 Code ranges: HM1xxx files and YAML syntax, HM2xxx references between files and to data, HM3xxx
 spec shape, HM4xxx data rules, HM5xxx design rules, HM9xxx internal errors.

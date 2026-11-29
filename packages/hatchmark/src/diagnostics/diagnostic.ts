@@ -62,6 +62,8 @@ export interface Diagnostic {
   fix?: Fix;
   /** Command that prints the long explanation of the code. */
   docs: string;
+  /** For a feature Hatchmark does not offer: the hatchmark suggest command that asks for it. */
+  suggest?: string;
 }
 
 export const DIAGNOSTICS_FORMAT_VERSION = "1";
