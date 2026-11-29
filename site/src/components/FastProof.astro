@@ -7,7 +7,7 @@ const TOOLS = [
   { name: "Evidence", ms: 5480 },
   { name: "Superset", ms: 7780 },
 ];
-const CONDITIONS = "Median of 7 runs · 412\u00a0px, 4×\u00a0CPU, 10\u00a0Mbps, 40\u00a0ms";
+const CONDITIONS = "24 visuals · mid-range phone on standard\u00a04G (10\u00a0Mbps) · 7\u00a0runs";
 
 const slowest = Math.max(...TOOLS.map((t) => t.ms));
 const own = TOOLS.find((t) => t.own)?.ms ?? 1;
@@ -21,20 +21,15 @@ const rows = TOOLS.map((t) => ({
   fill: t.own ? "var(--color-fill-c1)" : "var(--color-context)",
   share: t.ms / slowest,
 }));
-const title = `${times}× faster loading`;
-const subtitle = "A 24-visual dashboard on a phone";
+const lead = `${times}× faster loading`;
 const others = rows.filter((r) => !r.own).map((r) => `${r.name} ${r.label}`);
-const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hatchmark's dashboard-ready time was ${time(own)}, against ${others.join(", ")}. Dashboard-ready time is the larger of the median first paint and the median all-visuals-ready time, in a 12,000 px tall test viewport. ${CONDITIONS}.`;
+const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hatchmark loads ${times}× faster: its dashboard-ready time was ${time(own)}, against ${others.join(", ")}. Dashboard-ready time is the larger of the median first paint and the median all-visuals-ready time, over 7 runs in a 12,000 px tall test viewport.`;
 ---
 
 <p class="sr">{summary}</p>
 <div class="desktop">
   <div style="display:flex;overflow-wrap:anywhere;padding-top:20px">
     <div style="display:flex;flex-direction:column;flex-shrink:0;gap:16px;width:520px">
-      <div aria-hidden="true" style="display:flex;flex-direction:column;gap:2px">
-        <div style="color:var(--color-text);font-family:var(--font-sans);font-size:14px;font-weight:500;line-height:20px">{title}</div>
-        <div style="color:var(--color-text-muted);font-family:var(--font-sans);font-size:12px;line-height:16px">{subtitle}</div>
-      </div>
       <div aria-hidden="true" style="display:flex;flex-direction:column;gap:6px">
         {
           rows.map((r) => (
@@ -42,13 +37,15 @@ const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hat
               <div style={`color:var(--color-text);flex-shrink:0;font-family:var(--font-sans);font-size:13px;${r.weight}line-height:18px;width:120px`}>{r.name}</div>
               <div style="display:flex;flex-shrink:0;height:18px;width:304px">
                 <div style={`background-color:${r.fill};border-radius:1px;flex-shrink:0;height:18px;width:${Math.max(3, Math.round(r.share * 304))}px`} />
+                {r.own && <span style="color:var(--color-c1);flex-shrink:0;font-family:var(--font-sans);font-size:13px;font-weight:600;line-height:18px;margin-left:8px;white-space:nowrap">{lead}</span>}
               </div>
               <div style={`color:var(--color-text);flex-shrink:0;font-family:var(--font-sans);font-feature-settings:"tnum";font-size:13px;${r.weight}line-height:18px;text-align:right;width:72px`}>{r.label}</div>
             </div>
           ))
         }
       </div>
-      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:flex-end;padding-top:8px">
+      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:space-between;padding-top:8px">
+        <div aria-hidden="true" style="color:var(--color-text-subtle);font-family:var(--font-sans);font-size:12px;line-height:16px">{CONDITIONS}</div>
         <a href={LINKS.benchmarkMethod} style="color:var(--color-text);font-family:var(--font-sans);font-size:12px;font-weight:500;line-height:16px;white-space:pre">See the benchmark →</a>
       </div>
     </div>
@@ -57,10 +54,6 @@ const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hat
 <div class="mobile">
   <div style="display:block;overflow-wrap:anywhere;padding-top:12px">
     <div style="display:flex;flex-direction:column;flex-shrink:0;gap:16px;width:100%;max-width:358px">
-      <div aria-hidden="true" style="display:flex;flex-direction:column;gap:2px">
-        <div style="color:var(--color-text);font-family:var(--font-sans);font-size:14px;font-weight:500;line-height:20px">{title}</div>
-        <div style="color:var(--color-text-muted);font-family:var(--font-sans);font-size:12px;line-height:16px">{subtitle}</div>
-      </div>
       <div aria-hidden="true" style="display:flex;flex-direction:column;gap:6px">
         {
           rows.map((r) => (
@@ -68,13 +61,15 @@ const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hat
               <div style={`color:var(--color-text);flex-shrink:0;font-family:var(--font-sans);font-size:13px;${r.weight}line-height:18px;width:84px`}>{r.name}</div>
               <div style="display:flex;height:18px;flex:0 1 190px;min-width:0px">
                 <div style={`background-color:${r.fill};border-radius:1px;flex-shrink:0;height:18px;min-width:3px;width:${(r.share * 100).toFixed(2)}%`} />
+                {r.own && <span style="color:var(--color-c1);flex-shrink:0;font-family:var(--font-sans);font-size:13px;font-weight:600;line-height:18px;margin-left:8px;white-space:nowrap">{lead}</span>}
               </div>
               <div style={`color:var(--color-text);flex-shrink:0;font-family:var(--font-sans);font-feature-settings:"tnum";font-size:13px;${r.weight}line-height:18px;text-align:right;width:60px`}>{r.label}</div>
             </div>
           ))
         }
       </div>
-      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:flex-end;padding-top:8px">
+      <div style="align-items:center;border-top-color:var(--color-grid);border-top-style:solid;border-top-width:1px;display:flex;gap:12px;justify-content:space-between;padding-top:8px">
+        <div aria-hidden="true" style="color:var(--color-text-subtle);font-family:var(--font-sans);font-size:12px;line-height:16px">{CONDITIONS}</div>
         <a href={LINKS.benchmarkMethod} style="color:var(--color-text);font-family:var(--font-sans);font-size:12px;font-weight:500;line-height:16px;white-space:pre">See the benchmark →</a>
       </div>
     </div>
