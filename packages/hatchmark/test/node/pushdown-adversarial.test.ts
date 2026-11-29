@@ -933,6 +933,91 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     });
   });
 
+  it('A25 a "char" column bound through a select control with no default', async () => {
+    const t = await make(
+      "hm_sel",
+      base('"char"', "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    const spec: Spec = {
+      table: t,
+      metrics: { revenue: m("sum", "amount"), orders: m("count") },
+      dashboards: {
+        s: {
+          title: "S",
+          period: ALL,
+          filters: [{ type: "select", id: "kf", label: "K", column: "k", multiple: true }],
+          blocks: [
+            { type: "kpi", id: "rev", metric: "revenue" },
+            { type: "kpi", id: "orders", metric: "orders" },
+          ],
+        },
+      },
+    };
+    await differential("A25 unbound", spec);
+    await differential("A25 bound space", spec, { kf: [" "] });
+    await differential("A25 bound empty", spec, { kf: [""] });
+    for (const read of ["window", "aggregate"]) {
+      const b = await cliRun(await project(spec, read), ["build"], url);
+      console.log("[A25 build " + read + "] code " + b.code + " " + b.out.slice(0, 300));
+    }
+  });
+
+  it('A26 every sql metric on a source with a "char" column stops, however its SQL reaches the column', async () => {
+    const t = await make(
+      "hm_sqlchar",
+      base('"char"', "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    await execute("DROP TABLE IF EXISTS hm_sqlchar_u");
+    await execute(
+      'CREATE TABLE hm_sqlchar_u AS SELECT id, k AS "código", cust, amount, qty, at, day FROM ' +
+        ident(t),
+    );
+    tables.push("hm_sqlchar_u");
+    const cases: [string, string, string][] = [
+      [t, "k", "sum(amount)"],
+      [t, "k", "count(DISTINCT k)"],
+      [t, "k", 'count(DISTINCT "K")'],
+      [t, "k", "count(*) FILTER (WHERE COLUMNS('^[j-l]$') = ' ')"],
+      [t, "k", "sum(CASE WHEN COLUMNS('^[j-l]$') = ' ' THEN amount ELSE 0 END)"],
+      [t, "k", "count(DISTINCT COLUMNS(lambda c: length(c) = 1))"],
+      ["hm_sqlchar_u", "código", "count(DISTINCT código)"],
+      ["hm_sqlchar_u", "código", "sum(CASE WHEN código = ' ' THEN amount ELSE 0 END)"],
+      ["hm_sqlchar_u", "código", "sum(CASE WHEN \"CÓDIGO\" = ' ' THEN amount ELSE 0 END)"],
+    ];
+    for (const [table, column, sql] of cases) {
+      const spec: Spec = {
+        table,
+        metrics: {
+          raw: {
+            label: "M",
+            format: { type: "number" },
+            better: "up",
+            type: "sql",
+            table: "sales",
+            sql,
+            time: "at",
+            additive: true,
+          },
+        },
+        dashboards: {
+          d: { title: "D", period: ALL, blocks: [{ type: "kpi", id: "raw", metric: "raw" }] },
+        },
+      };
+      for (const read of ["window", "aggregate"]) {
+        expect(
+          errors(await dashboard(await project(spec, read), "d", url)),
+          read + " " + sql,
+        ).toEqual([
+          "HM2043 column " +
+            JSON.stringify(column) +
+            ' of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
+        ]);
+      }
+    }
+  });
+
   it("A12 a write that commits between pushed statements of one build is not seen", async () => {
     const t = await make("hm_snap", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
     const spec = textCase(t);
