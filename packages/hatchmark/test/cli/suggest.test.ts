@@ -54,6 +54,7 @@ function io(opts: {
   env?: Record<string, string>;
   lines?: string[];
   stdin?: string;
+  stdinTTY?: boolean;
   fetch?: typeof globalThis.fetch;
 }) {
   const out = { stdout: "", stderr: "", prompts: [] as string[] };
@@ -68,7 +69,7 @@ function io(opts: {
     cwd: tmpdir(),
     env: opts.env ?? {},
     stdoutIsTTY: opts.terminal ?? false,
-    stdinIsTTY: opts.terminal ?? false,
+    stdinIsTTY: opts.stdinTTY ?? opts.terminal ?? false,
     isAgent: async () => opts.agent ?? false,
     readStdin: async () => opts.stdin ?? "",
     readLine: async (prompt) => {
@@ -132,6 +133,7 @@ describe("hatchmark suggest without a person at a terminal", () => {
     expect(json).toEqual({
       format_version: "1",
       sent: false,
+      endpoint: "https://api.hatchmark.dev/v1/suggest",
       payload: expected,
       privacy: SUGGEST_PRIVACY_NOTICE,
       send: json.send,
@@ -142,7 +144,12 @@ describe("hatchmark suggest without a person at a terminal", () => {
     const server = created();
     const sent = await cli(words.slice(1), { agent: true, fetch: server.fetch });
     expect(sent.code).toBe(0);
-    expect(sent.json()).toEqual({ format_version: "1", sent: true, id: "sg_01TEST" });
+    expect(sent.json()).toEqual({
+      format_version: "1",
+      sent: true,
+      id: "sg_01TEST",
+      endpoint: "https://api.hatchmark.dev/v1/suggest",
+    });
     expect(server.sent()).toEqual([expected]);
   });
 
@@ -232,6 +239,18 @@ describe("hatchmark suggest without a person at a terminal", () => {
       '"HM50400" is not a diagnostic code',
     ],
     ["more than 10 codes", codes(11), "at most 10 codes can be sent (got 11)"],
+    ["a title of two emoji", ["--title", "🌍🌏"], "(got 2)"],
+    ["a title of 121 emoji", ["--title", "🌍".repeat(121)], "(got 121)"],
+    ["a body of 9 emoji", ["--body", "🌍".repeat(9)], "(got 9)"],
+    ["a body of 5001 emoji", ["--body", "🌍".repeat(5001)], "(got 5001)"],
+    [
+      "a body with 6 links",
+      [
+        "--body",
+        "See https://a.example http://b.example HTTPS://c.example https://d.example https://e.example https://f.example",
+      ],
+      "the description may hold at most 5 links (got 6)",
+    ],
     ["an argument", ["extra"], 'unexpected argument "extra"'],
   ])("rejects %s before sending anything", async (_name, args, message) => {
     const base: Record<string, string> = { "--title": TITLE, "--body": BODY };
@@ -241,6 +260,32 @@ describe("hatchmark suggest without a person at a terminal", () => {
     expect(result.code).toBe(2);
     expect(result.json().diagnostics[0]).toMatchObject({ code: "HM0002", severity: "error" });
     expect(result.json().diagnostics[0].message).toContain(message);
+  });
+
+  it("counts characters as code points and accepts 5 links", async () => {
+    const result = await cli(
+      ["suggest", "--title", "🌍🌏🌎", "--body", `${"🌍".repeat(4982)} https://a.example`],
+      { agent: true },
+    );
+    expect(result.code).toBe(0);
+    const longest = await cli(
+      ["suggest", "--title", "🌍".repeat(120), "--body", "🌍".repeat(5000)],
+      {
+        agent: true,
+      },
+    );
+    expect(longest.code).toBe(0);
+    const links = await cli(
+      [
+        "suggest",
+        "--title",
+        TITLE,
+        "--body",
+        Array.from({ length: 5 }, (_, i) => `https://${i}.example`).join(" "),
+      ],
+      { agent: true },
+    );
+    expect(links.code).toBe(0);
   });
 
   it("accepts the limits themselves", async () => {
@@ -317,7 +362,12 @@ describe("hatchmark suggest --yes", () => {
       delete value.fetch;
       const code = await run(["suggest", "--title", TITLE, "--body", BODY, "--yes"], value);
       expect(code).toBe(0);
-      expect(JSON.parse(out.stdout)).toEqual({ format_version: "1", sent: true, id: "sg_REAL" });
+      expect(JSON.parse(out.stdout)).toEqual({
+        format_version: "1",
+        sent: true,
+        id: "sg_REAL",
+        endpoint: `http://127.0.0.1:${port}/v1/suggest`,
+      });
       expect(seen.method).toBe("POST");
       expect(seen.url).toBe("/v1/suggest");
       expect(seen.headers?.["content-type"]).toBe("application/json");
@@ -381,7 +431,9 @@ describe("hatchmark suggest --yes", () => {
   it("exits 3 when the network fails", async () => {
     const fetch = (async () => {
       throw new TypeError("fetch failed", {
-        cause: new Error("getaddrinfo ENOTFOUND api.hatchmark.dev"),
+        cause: Object.assign(new Error("getaddrinfo ENOTFOUND api.hatchmark.dev"), {
+          code: "ENOTFOUND",
+        }),
       });
     }) as typeof globalThis.fetch;
     const result = await cli(["suggest", "--title", TITLE, "--body", BODY, "--yes"], { fetch });
@@ -407,7 +459,7 @@ describe("hatchmark suggest --yes", () => {
     );
     expect(result.exitCode).toBe(3);
     expect((result.json as { diagnostics: { message: string }[] }).diagnostics[0]?.message).toBe(
-      "no answer from https://api.hatchmark.dev/v1/suggest within 0.05 seconds; nothing was sent",
+      "no answer from https://api.hatchmark.dev/v1/suggest within 0.05 seconds; the suggestion may have arrived",
     );
   });
 });
@@ -621,5 +673,176 @@ describe("hatchmark suggest help", () => {
       "Nothing prompts, except\nhatchmark suggest run by a person in a terminal.",
     );
     expect(top.stdout).toMatch(/^ {2}suggest +Suggest a feature/m);
+  });
+});
+
+async function listen(
+  handler: Parameters<typeof createServer>[1],
+): Promise<{ base: string; close: () => Promise<void>; requests: string[] }> {
+  const requests: string[] = [];
+  const server = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url}`);
+    handler?.(req, res);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    base: `http://127.0.0.1:${port}`,
+    requests,
+    close: () => {
+      server.closeAllConnections();
+      return new Promise((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+describe("hatchmark suggest sends only where the preview said", () => {
+  it("names the endpoint in the preview and pins an override in the send command", async () => {
+    const result = await cli(["suggest", "--title", TITLE, "--body", BODY], {
+      env: { HATCHMARK_API_URL: "http://127.0.0.1:8787/" },
+    });
+    expect(result.json().endpoint).toBe("http://127.0.0.1:8787/v1/suggest");
+    const words = shellWords(result.json().send);
+    expect(words[0]).toBe("HATCHMARK_API_URL=http://127.0.0.1:8787");
+    expect(words[1]).toBe("hatchmark");
+  });
+
+  it.each([
+    ["a query", "http://127.0.0.1:8787?mode=staging"],
+    ["an empty query", "http://127.0.0.1:8787/?"],
+    ["a fragment", "http://127.0.0.1:8787/#x"],
+    ["a path", "http://127.0.0.1:8787/api"],
+    ["credentials", "http://user:pass@127.0.0.1:8787"],
+    ["another scheme", "ftp://127.0.0.1"],
+    ["text that is not a URL", "staging"],
+  ])("refuses a HATCHMARK_API_URL with %s before sending", async (_name, base) => {
+    const result = await cli(["suggest", "--title", TITLE, "--body", BODY, "--yes"], {
+      env: { HATCHMARK_API_URL: base },
+    });
+    expect(result.code).toBe(2);
+    expect(result.json().diagnostics[0].message).toContain("HATCHMARK_API_URL must be");
+  });
+
+  it("does not follow a redirect", async () => {
+    const server = await listen((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(307, { location: "/v1/suggest-elsewhere" });
+        res.end();
+      });
+    });
+    try {
+      const { value, out } = io({ env: { HATCHMARK_API_URL: server.base } });
+      delete value.fetch;
+      const code = await run(["suggest", "--title", TITLE, "--body", BODY, "--yes"], value);
+      expect(code).toBe(3);
+      expect(server.requests).toEqual(["POST /v1/suggest"]);
+      const json = JSON.parse(out.stdout);
+      expect(json.sent).toBe(false);
+      expect(json.diagnostics[0].message).toContain("redirect (HTTP 307)");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("hatchmark suggest asks only a person at a terminal", () => {
+  it.each([
+    ["in CI", { terminal: true, env: { CI: "true" } }, []],
+    [
+      "when stdout is not a terminal, even with --format human",
+      { stdinTTY: true },
+      ["--format", "human"],
+    ],
+    [
+      "when an agent runs it, even with --format human",
+      { terminal: true, agent: true },
+      ["--format", "human"],
+    ],
+  ])("never asks %s", async (_name, opts, extra) => {
+    const result = await cli(["suggest", "--title", TITLE, "--body", BODY, ...extra], opts);
+    expect(result.code).toBe(0);
+    expect(result.prompts).toEqual([]);
+    expect(result.stdout).toContain("Nothing was sent.");
+  });
+
+  it("treats CI=false as no CI", async () => {
+    const result = await cli(
+      ["suggest", "--title", TITLE, "--body", BODY, "--email", "you@example.com"],
+      {
+        terminal: true,
+        env: { CI: "false" },
+        lines: ["n"],
+      },
+    );
+    expect(result.prompts).toEqual(["Send? [y/N] "]);
+  });
+});
+
+describe("hatchmark suggest says when delivery is unconfirmed", () => {
+  it("does not claim nothing was sent when the service took the request and never answered", async () => {
+    const bodies: string[] = [];
+    const server = await listen((req) => {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => bodies.push(body));
+    });
+    try {
+      const { value } = io({ env: { HATCHMARK_API_URL: server.base } });
+      delete value.fetch;
+      const result = await suggest(
+        { io: value, root: tmpdir(), mode: "json", color: false, quiet: false },
+        [],
+        { title: TITLE, body: BODY, codes: [], yes: true },
+        300,
+      );
+      expect(bodies.map((b) => JSON.parse(b))).toEqual([payload()]);
+      expect(result.exitCode).toBe(3);
+      const json = result.json as {
+        sent: unknown;
+        diagnostics: { message: string; help: string }[];
+      };
+      expect(json.sent).toBeNull();
+      expect(json.diagnostics[0]?.message).toContain("the suggestion may have arrived");
+      expect(json.diagnostics[0]?.message).not.toContain("nothing was sent");
+      expect(json.diagnostics[0]?.help).toContain("may deliver it twice");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("says nothing was sent when the connection was refused", async () => {
+    const server = await listen(() => {});
+    await server.close();
+    const { value, out } = io({ env: { HATCHMARK_API_URL: server.base } });
+    delete value.fetch;
+    const code = await run(["suggest", "--title", TITLE, "--body", BODY, "--yes"], value);
+    expect(code).toBe(3);
+    const json = JSON.parse(out.stdout);
+    expect(json.sent).toBe(false);
+    expect(json.diagnostics[0].message).toMatch(/^cannot reach .*; nothing was sent$/);
+  });
+
+  it("offers the saved draft only for the case it did not arrive", async () => {
+    const fetch = (async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
+      });
+    }) as typeof globalThis.fetch;
+    const result = await cli(["suggest", "--no-color", "--title", TITLE, "--body", BODY], {
+      terminal: true,
+      lines: ["", "y"],
+      fetch,
+    });
+    expect(result.code).toBe(3);
+    expect(result.stdout).toContain("the suggestion may have arrived");
+    const match =
+      /To send it again if it did not arrive, run:\n {2}hatchmark suggest --from (\S+)$/.exec(
+        result.stdout.trim(),
+      );
+    expect(match).not.toBeNull();
+    cleanup.push(shellWords(match?.[1] ?? "")[0] as string);
   });
 });

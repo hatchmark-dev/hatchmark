@@ -51,7 +51,7 @@ export const suggestHelp: CommandHelp = {
     {
       flag: "--yes, -y",
       description:
-        "Send without asking. Without it, a person in a terminal is asked Send? [y/N], and anything else prints a preview and sends nothing.",
+        "Send without asking. Without it, a person in a terminal is asked Send? [y/N]; in CI, for an agent, or when stdin or stdout is not a terminal, it prints a preview and sends nothing.",
     },
   ],
   example: {
@@ -91,19 +91,29 @@ const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const COMPONENT = /^[a-z][a-z0-9_]{0,31}$/;
 const CODE = /^HM\d{4}$/;
 const MAX_CODES = 10;
+const MAX_LINKS = 5;
+
+function characters(text: string): number {
+  return [...text].length;
+}
 
 function titleProblem(title: string): string | undefined {
   const trimmed = title.trim();
   if (/[\r\n]/.test(trimmed)) return "the title must be one line";
-  if (trimmed.length < 3 || trimmed.length > 120)
-    return `the title must be 3 to 120 characters after trimming spaces (got ${trimmed.length})`;
+  const length = characters(trimmed);
+  if (length < 3 || length > 120)
+    return `the title must be 3 to 120 characters after trimming spaces (got ${length})`;
   return undefined;
 }
 
 function bodyProblem(body: string): string | undefined {
   const trimmed = body.trim();
-  if (trimmed.length < 10 || trimmed.length > 5000)
-    return `the description must be 10 to 5000 characters (got ${trimmed.length})`;
+  const length = characters(trimmed);
+  if (length < 10 || length > 5000)
+    return `the description must be 10 to 5000 characters (got ${length})`;
+  const links = trimmed.match(/https?:\/\//gi)?.length ?? 0;
+  if (links > MAX_LINKS)
+    return `the description may hold at most ${MAX_LINKS} links (got ${links})`;
   return undefined;
 }
 
@@ -146,7 +156,7 @@ function shellQuote(value: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function sendCommand(payload: SuggestPayload): string {
+function sendCommand(payload: SuggestPayload, endpoint: Endpoint): string {
   const flags: [string, string][] = [
     ["title", payload.title],
     ["body", payload.body],
@@ -155,6 +165,7 @@ function sendCommand(payload: SuggestPayload): string {
   if (payload.context.component !== undefined) flags.push(["component", payload.context.component]);
   for (const code of payload.context.codes ?? []) flags.push(["code", code]);
   return [
+    ...(endpoint.overridden ? [`HATCHMARK_API_URL=${shellQuote(endpoint.base)}`] : []),
     "hatchmark suggest",
     ...flags.map(([name, value]) => `--${name}=${shellQuote(value)}`),
     "--yes",
@@ -251,25 +262,73 @@ function preview(payload: SuggestPayload, url: string): string {
   ].join("\n");
 }
 
-function endpoint(ctx: CommandContext): string {
-  return `${(ctx.io.env.HATCHMARK_API_URL || SUGGEST_API).replace(/\/+$/, "")}/v1/suggest`;
+interface Endpoint {
+  base: string;
+  url: string;
+  overridden: boolean;
+}
+
+function resolveEndpoint(env: CommandContext["io"]["env"]): Endpoint | undefined {
+  const raw = env.HATCHMARK_API_URL;
+  if (raw === undefined || raw === "") {
+    return { base: SUGGEST_API, url: `${SUGGEST_API}/v1/suggest`, overridden: false };
+  }
+  if (!URL.canParse(raw) || /[?#]/.test(raw)) return undefined;
+  const parsed = new URL(raw);
+  if (
+    !["http:", "https:"].includes(parsed.protocol) ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.pathname !== "/"
+  ) {
+    return undefined;
+  }
+  return { base: parsed.origin, url: `${parsed.origin}/v1/suggest`, overridden: true };
+}
+
+function isCI(env: CommandContext["io"]["env"]): boolean {
+  const value = env.CI?.trim().toLowerCase();
+  return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
 type Sent =
   | { ok: true; id: string | null }
-  | { ok: false; exitCode: ExitCode; diagnostics: Diagnostic[] };
+  | { ok: false; exitCode: ExitCode; diagnostics: Diagnostic[]; unconfirmed?: true };
 
 function failure(
   exitCode: ExitCode,
   code: "HM0002" | "HM0012" | "HM9001",
   message: string,
   help: string,
-): Sent {
+): Sent & { ok: false } {
   return {
     ok: false,
     exitCode,
     diagnostics: [{ code, severity: "error", message, help, docs: docsCommand(code) }],
   };
+}
+
+const NOT_CONNECTED = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENETDOWN",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "CERT_HAS_EXPIRED",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
+function errorCode(error: unknown): string | undefined {
+  const cause = error instanceof Error ? error.cause : undefined;
+  for (const candidate of [cause, error]) {
+    if (isRecord(candidate) && typeof candidate.code === "string") return candidate.code;
+  }
+  return undefined;
 }
 
 function retryAfter(header: string | null, now: number): number | undefined {
@@ -289,10 +348,11 @@ async function readJson(response: Response): Promise<unknown> {
 
 async function send(
   ctx: CommandContext,
+  endpoint: Endpoint,
   payload: SuggestPayload,
   timeoutMs: number,
 ): Promise<Sent> {
-  const url = endpoint(ctx);
+  const url = endpoint.url;
   const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
   let body: unknown;
@@ -301,6 +361,7 @@ async function send(
       method: "POST",
       headers: { "content-type": "application/json", "user-agent": `hatchmark/${VERSION}` },
       body: JSON.stringify(payload),
+      redirect: "manual",
       signal,
     });
     body = await readJson(response);
@@ -312,16 +373,36 @@ async function send(
           ? error.cause.message
           : error.message
         : String(error);
+    const code = errorCode(error);
+    if (!timedOut && code !== undefined && NOT_CONNECTED.has(code)) {
+      return failure(
+        EXIT.environment,
+        "HM0012",
+        `cannot reach ${url} (${reason}); nothing was sent`,
+        "check the network connection and run the same command again",
+      );
+    }
+    return {
+      ...failure(
+        EXIT.environment,
+        "HM0012",
+        timedOut
+          ? `no answer from ${url} within ${timeoutMs / 1000} seconds; the suggestion may have arrived`
+          : `the connection to ${url} failed before an answer (${reason}); the suggestion may have arrived`,
+        "sending it again may deliver it twice; send it again only if it matters that it arrived",
+      ),
+      unconfirmed: true,
+    };
+  }
+  const status = response.status;
+  if (status >= 300 && status < 400) {
     return failure(
       EXIT.environment,
       "HM0012",
-      timedOut
-        ? `no answer from ${url} within ${timeoutMs / 1000} seconds; nothing was sent`
-        : `cannot reach ${url} (${reason}); nothing was sent`,
-      "check the network connection and run the same command again",
+      `the suggestion service answered with a redirect (HTTP ${status}), which Hatchmark does not follow; the suggestion was not accepted`,
+      "check HATCHMARK_API_URL if it is set, or try again later",
     );
   }
-  const status = response.status;
   if (status === 201) {
     return { ok: true, id: isRecord(body) && typeof body.id === "string" ? body.id : null };
   }
@@ -379,15 +460,16 @@ async function saveDraft(payload: SuggestPayload): Promise<string> {
 
 async function deliver(
   ctx: CommandContext,
+  endpoint: Endpoint,
   payload: SuggestPayload,
   typed: boolean,
   timeoutMs: number,
 ): Promise<CommandResult> {
-  const sent = await send(ctx, payload, timeoutMs);
+  const sent = await send(ctx, endpoint, payload, timeoutMs);
   if (sent.ok) {
     return {
       exitCode: EXIT.ok,
-      json: { format_version: "1", sent: true, id: sent.id },
+      json: { format_version: "1", sent: true, id: sent.id, endpoint: endpoint.url },
       human: `Sent. Thank you.${sent.id !== null ? ` Reference: ${sent.id}` : ""}`,
     };
   }
@@ -395,12 +477,17 @@ async function deliver(
   const draft = typed ? await saveDraft(payload) : undefined;
   return {
     exitCode: sent.exitCode,
-    json: { ...report, sent: false, ...(draft !== undefined ? { draft } : {}) },
+    json: {
+      ...report,
+      sent: sent.unconfirmed ? null : false,
+      endpoint: endpoint.url,
+      ...(draft !== undefined ? { draft } : {}),
+    },
     human: [
       renderHuman(report, { color: ctx.color }),
       ...(draft !== undefined
         ? [
-            `Your suggestion is saved. To send it later, run:\n  hatchmark suggest --from ${shellQuote(draft)}`,
+            `Your suggestion is saved. To send it ${sent.unconfirmed ? "again if it did not arrive" : "later"}, run:\n  hatchmark suggest --from ${shellQuote(draft)}`,
           ]
         : []),
     ].join("\n\n"),
@@ -461,6 +548,14 @@ export async function suggest(
       "run hatchmark suggest --help",
     );
   }
+  const endpoint = resolveEndpoint(ctx.io.env);
+  if (endpoint === undefined) {
+    return usage(
+      "HM0002",
+      ["HATCHMARK_API_URL must be an http or https origin, such as http://127.0.0.1:8787"],
+      "remove any path, query, fragment or credentials, or unset it to use https://api.hatchmark.dev",
+    );
+  }
   let draft: Draft = {};
   if (flags.from !== undefined) {
     const read = await readDraft(ctx, flags.from);
@@ -482,8 +577,14 @@ export async function suggest(
   ].filter((p): p is string => p !== undefined);
   if (problems.length > 0) return usage("HM0002", problems, "run hatchmark suggest --help");
 
-  const url = endpoint(ctx);
-  const interactive = ctx.mode === "human" && ctx.io.stdinIsTTY === true && flags.body !== "-";
+  const url = endpoint.url;
+  const interactive =
+    ctx.mode === "human" &&
+    ctx.io.stdinIsTTY === true &&
+    ctx.io.stdoutIsTTY &&
+    flags.body !== "-" &&
+    !isCI(ctx.io.env) &&
+    !(await ctx.io.isAgent());
   if (!interactive) {
     const missing = [
       ...(draft.title === undefined ? ["--title"] : []),
@@ -501,13 +602,14 @@ export async function suggest(
       title: draft.title as string,
       body: draft.body as string,
     });
-    if (flags.yes) return deliver(ctx, payload, false, timeoutMs);
-    const command = sendCommand(payload);
+    if (flags.yes) return deliver(ctx, endpoint, payload, false, timeoutMs);
+    const command = sendCommand(payload, endpoint);
     return {
       exitCode: EXIT.ok,
       json: {
         format_version: "1",
         sent: false,
+        endpoint: url,
         payload,
         privacy: SUGGEST_PRIVACY_NOTICE,
         send: command,
@@ -543,5 +645,5 @@ export async function suggest(
     const answer = await ctx.io.readLine?.("Send? [y/N] ");
     if (answer === undefined || !/^\s*y(es)?\s*$/i.test(answer)) return NOT_SENT;
   }
-  return deliver(ctx, payload, typed, timeoutMs);
+  return deliver(ctx, endpoint, payload, typed, timeoutMs);
 }
