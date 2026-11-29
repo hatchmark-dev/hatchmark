@@ -69,6 +69,8 @@ interface Header {
   ambiguous: string[];
   /** PostgreSQL "char" columns, whose space value DuckDB reads as "" (HM2043 when read). */
   chars?: string[];
+  /** SQL Server char(n) and nchar(n) columns, read without their padding and checked trimmed (HM2046). */
+  padded?: string[];
   base: string;
   copied?: string[];
 }
@@ -282,8 +284,8 @@ export function singleStatement(
       (c === "-" && next === "-" && (!mysql || /\s|^$/.test(query[i + 2] ?? ""))) ||
       (mysql && c === "#")
     ) {
-      const newline = query.indexOf("\n", i);
-      i = newline === -1 ? query.length : newline + 1;
+      const newline = query.slice(i).search(/[\r\n]/);
+      i = newline === -1 ? query.length : i + newline + 1;
       continue;
     }
     if (mysql && c === "/" && next === "*" && /^(!|\+|M!)/.test(query.slice(i + 2, i + 4))) {
@@ -396,8 +398,8 @@ function sqlserverTokens(statement: string): { text: string; start: number }[] {
       continue;
     }
     if (statement.startsWith("--", i)) {
-      const newline = statement.indexOf("\n", i);
-      i = newline === -1 ? statement.length : newline + 1;
+      const newline = statement.slice(i).search(/[\r\n]/);
+      i = newline === -1 ? statement.length : i + newline + 1;
       continue;
     }
     if (statement.startsWith("/*", i)) {
@@ -463,9 +465,10 @@ function splitCtes(statement: string): { ctes: string; main: string } | undefine
     k++;
   }
   const main = tokens[k];
-  if (main === undefined) return undefined;
+  const close = tokens[k - 1];
+  if (main === undefined || close === undefined) return undefined;
   return {
-    ctes: statement.slice(tokens[1].start, main.start).trimEnd(),
+    ctes: statement.slice(tokens[1].start, close.start + close.text.length),
     main: statement.slice(main.start),
   };
 }
@@ -677,6 +680,7 @@ async function withDatabase<T>(
     } finally {
       clearTimeout(timer);
     }
+    if (source.type === "sqlserver") await connection.run("BEGIN TRANSACTION");
     try {
       return await use(connection);
     } catch (error) {
@@ -687,6 +691,8 @@ async function withDatabase<T>(
         throw missingTable(name, source.table);
       }
       return fail("HM2015", `database source "${name}": ${text}`);
+    } finally {
+      if (source.type === "sqlserver") await connection.run("ROLLBACK").catch(() => undefined);
     }
   } finally {
     connection.closeSync();
@@ -700,6 +706,7 @@ interface Described {
   texts: string[];
   ambiguous: string[];
   chars: string[];
+  padded: string[];
   relation: Relation;
   select: (only?: readonly string[]) => string;
 }
@@ -756,6 +763,7 @@ async function describeRemote(
   const texts: string[] = [];
   const ambiguous: string[] = [];
   const chars: string[] = [];
+  const padded: string[] = [];
   const resultTypes = await postgresResultTypes(connection, source, relation, read);
   const columns: { name: string; type: string }[] = [];
   const select: string[] = [];
@@ -780,6 +788,11 @@ async function describeRemote(
       );
     }
     if (declared === '"char"' || resultTypes.get(name) === '"char"') chars.push(name);
+    if (
+      source.type === "sqlserver" &&
+      (/^n?char$/.test(declared ?? "") || /^n?char\(/.test(serverTypes.get(name) ?? ""))
+    )
+      padded.push(name);
     if (TEXT_TYPES.test(type) || /^MSSQL_N?VARCHAR\(\d+\)$/.test(type)) {
       if (type.startsWith("MSSQL_")) texts.push(name);
       columns.push({ name, type: "VARCHAR" });
@@ -808,6 +821,7 @@ async function describeRemote(
     texts,
     ambiguous,
     chars,
+    padded,
     relation,
     select: (only?: readonly string[]) => {
       const picked =
@@ -869,7 +883,7 @@ type Collating = Exclude<DatabaseSource["type"], "postgres">;
 interface Dialect {
   engine: string;
   quote(name: string): string;
-  column(name: string): string;
+  column(name: string, padded: boolean): string;
   text(value: string): string;
   bytes(sql: string): string;
   same(a: string, b: string): string;
@@ -893,7 +907,10 @@ const DIALECTS: Record<Collating, Dialect> = {
   sqlserver: {
     engine: "SQL Server",
     quote: (name) => `[${name.replaceAll("]", "]]")}]`,
-    column: (name) => `CAST([${name.replaceAll("]", "]]")}] AS nvarchar(max))`,
+    column: (name, padded) => {
+      const text = `CAST([${name.replaceAll("]", "]]")}] AS nvarchar(max))`;
+      return padded ? `RTRIM(${text})` : text;
+    },
     text: (text) => `N${stringLiteral(text)}`,
     bytes: (sql) => `CAST(CAST(${sql} AS nvarchar(max)) AS varbinary(max))`,
     same: (a, b) => `(CASE WHEN ${a} THEN 1 ELSE 0 END) = (CASE WHEN ${b} THEN 1 ELSE 0 END)`,
@@ -916,10 +933,10 @@ function predicatesOf(
   name: string,
   dialect: Dialect,
   column: string,
+  quoted: string,
   filter: Filter,
 ): { label: string; collated: string; bytes: string } | undefined {
   const { bytes: bytesOf, text: mysqlString } = dialect;
-  const quoted = dialect.column(column);
   const label = `"${column}" ${filter.op}`;
   if (filter.op in EQUALITIES && "value" in filter && typeof filter.value === "string") {
     const op = EQUALITIES[filter.op as keyof typeof EQUALITIES];
@@ -968,7 +985,14 @@ interface Check {
   mismatch: string;
 }
 
-function checksOf(name: string, dialect: Dialect, texts: readonly string[], use: TextUse): Check[] {
+function checksOf(
+  name: string,
+  dialect: Dialect,
+  texts: readonly string[],
+  padded: readonly string[],
+  use: TextUse,
+): Check[] {
+  const columnOf = (c: string) => dialect.column(c, padded.includes(c));
   const resolve = (column: string): string | undefined => {
     const found = texts.filter((t) => t.toLowerCase() === column.toLowerCase());
     if (found.length > 1) {
@@ -986,13 +1010,13 @@ function checksOf(name: string, dialect: Dialect, texts: readonly string[], use:
     checks.push({
       key: `group:${c}`,
       label: `"${c}" grouped or counted distinct`,
-      mismatch: `COUNT(DISTINCT ${dialect.bytes(dialect.column(c))}) - COUNT(DISTINCT ${dialect.column(c)})`,
+      mismatch: `COUNT(DISTINCT ${dialect.bytes(columnOf(c))}) - COUNT(DISTINCT ${columnOf(c)})`,
     });
   }
   for (const filter of use.filters) {
     const column = resolve(filter.column);
     if (column === undefined) continue;
-    const p = predicatesOf(name, dialect, column, filter);
+    const p = predicatesOf(name, dialect, column, columnOf(column), filter);
     if (p === undefined) continue;
     checks.push({
       key: `filter:${p.collated}`,
@@ -1221,6 +1245,7 @@ export function createDatabaseStore(options: {
         texts: remote.texts,
         ambiguous: remote.ambiguous,
         chars: remote.chars,
+        padded: remote.padded,
         base,
         ...(copied !== undefined ? { copied } : {}),
       };
@@ -1365,7 +1390,8 @@ export function createDatabaseStore(options: {
       if (source.type === "postgres") return;
       const dialect = DIALECTS[source.type];
       const done = await passedChecks(copy.file);
-      const checks = checksOf(name, dialect, headers.get(copy.file)?.texts ?? [], use).filter(
+      const header = headers.get(copy.file);
+      const checks = checksOf(name, dialect, header?.texts ?? [], header?.padded ?? [], use).filter(
         (c) => !done.has(c.key),
       );
       if (checks.length === 0) return;

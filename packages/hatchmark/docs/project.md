@@ -335,8 +335,8 @@ The copy stores a SHA-256 of a source's query rather than its text.
 
 Hatchmark attaches the database read-only. PostgreSQL runs every read in a read-only transaction,
 so a query that writes fails. DuckDB's MySQL extension refuses statements that return no rows, such
-as `DELETE`, but MySQL itself does not enforce read-only reads. Give Hatchmark a user that may only
-read the tables it needs.
+as `DELETE`, but MySQL itself does not enforce read-only reads. SQL Server does not either (see
+[SQL Server](#sql-server)). Give Hatchmark a user that may only read the tables it needs.
 
 ### How queries run
 
@@ -458,10 +458,11 @@ front. So the query must be one `SELECT` that names every column, and it cannot 
 without `TOP` or `OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
 that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs.
 
-**Use a login that may only read.** The outer `SELECT` keeps a query from being a statement that
-writes, such as `SELECT ... INTO`, `INSERT` or `EXEC`, but the extension does not attach the
-database read-only itself. Create a login whose user is only in `db_datareader`, or has `SELECT`
-on the tables Hatchmark reads.
+**Use a login that may only read: it is the security boundary.** Hatchmark attaches the database
+read-only, wraps the query in an outer `SELECT` and rolls back the transaction of every read, but
+none of these stops a query written to change data, since the extension does not enforce read-only
+access and a query can commit its own transaction. Create a login whose user is only in
+`db_datareader`, or has `SELECT` on the tables Hatchmark reads.
 
 | SQL Server type                                                | Read as                          | Numbers rule                                                                                                                                                          |
 | -------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

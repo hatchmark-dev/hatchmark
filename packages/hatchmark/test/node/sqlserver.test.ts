@@ -251,6 +251,39 @@ describe.skipIf(URL === undefined)("sqlserver sources", () => {
     }
   });
 
+  it("filters char(n) and nchar(n) columns by short and full-width values through a table and a query", async () => {
+    const t = await make(
+      "hm_padf",
+      "id int PRIMARY KEY, code char(6), wide nchar(6), amount int, at datetimeoffset",
+      "VALUES (1, 'ab', N'ab', 5, '2025-01-05T00:00:00+00:00'), (2, 'cdefgh', N'cdefgh', 7, '2025-01-06T00:00:00+00:00')",
+    );
+    const cases: [string, Record<string, unknown>, number][] = [];
+    for (const column of ["code", "wide"]) {
+      cases.push(
+        [column + "_short", { column, op: "eq", value: "ab" }, 5],
+        [column + "_full", { column, op: "eq", value: "cdefgh" }, 7],
+        [column + "_in_short", { column, op: "in", values: ["ab"] }, 5],
+        [column + "_in_both", { column, op: "in", values: ["ab", "cdefgh"] }, 12],
+      );
+    }
+    for (const source of [{ table: t }, { query: "SELECT id, code, wide, amount, at FROM " + t }]) {
+      const built = await dashboard(
+        await project(
+          source,
+          Object.fromEntries(
+            cases.map(([id, filter]) => [id, metric("sum", "amount", { filters: [filter] })]),
+          ),
+          cases.map(([id]) => ({ type: "kpi", id, metric: id })),
+        ),
+      );
+      expect(errors(built), JSON.stringify(source)).toEqual([]);
+      for (const [id, , value] of cases) {
+        const block = (built.data?.blocks ?? []).find((b) => b.id === id) as KpiData;
+        expect(block.value, JSON.stringify(source) + " " + id).toBe(value);
+      }
+    }
+  });
+
   it("checks text, ntext and xml columns that a dashboard groups, as it checks varchar", async () => {
     const t = await make(
       "hm_legacy",
