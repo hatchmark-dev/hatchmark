@@ -24,7 +24,7 @@ const rows = TOOLS.map((t) => ({
 const title = `${times}× faster loading`;
 const subtitle = "A 24-visual dashboard on a phone";
 const others = rows.filter((r) => !r.own).map((r) => `${r.name} ${r.label}`);
-const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hatchmark's dashboard was ready in an estimated ${time(own)}, against ${others.join(", ")}. The estimate is the larger of the median first paint and the median time until all 24 visuals show their data, in a 12,000 px tall test viewport. ${CONDITIONS}.`;
+const summary = `On a 24-visual dashboard on a simulated phone over good 4G, Hatchmark's dashboard-ready time was ${time(own)}, against ${others.join(", ")}. Dashboard-ready time is the larger of the median first paint and the median all-visuals-ready time, in a 12,000 px tall test viewport. ${CONDITIONS}.`;
 ---
 
 <p class="sr">{summary}</p>
