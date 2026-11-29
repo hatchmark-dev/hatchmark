@@ -129,7 +129,7 @@ HM2015 error on that dashboard. A block the planner leaves out, such as a metric
 | `HM0009` | `data query` failed in DuckDB; the message is DuckDB's. An unknown table lists the source names. Exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `HM0010` | `skills install` (or `init`) found a symlink, FIFO or other entry that is not a regular file or directory on the way to a skill directory or inside it, a path it cannot read or write (`EACCES`, `EPERM`, `EROFS`, `ENOSPC`), a copy changed since it was installed, a `hatchmark` skill directory without `.hatchmark-skill.json` (Hatchmark did not write it), or `--scope user` without `HOME`. It wrote nothing. The diagnostic lists the paths. `--force` replaces a changed copy or one Hatchmark did not write; nothing writes through a symlink. Exits 2.                                |
 | `HM0011` | `render` found no Chromium-based browser to draw with: `HATCHMARK_BROWSER` does not start, or there is no Chromium headless shell, Chrome or Edge. Exits 3. Install Chrome, set `HATCHMARK_BROWSER`, or rerun with `--install-browser` to download the Chromium headless shell once.                                                                                                                                                                                                                                                                                                              |
-| `HM0012` | `suggest` could not confirm delivery: no network, a redirect, the service is unavailable, too many suggestions came from this network (the help line says when to try again), or no answer within 10 seconds. The message says whether nothing was sent or the suggestion may have arrived. Exits 3.                                                                                                                                                                                                                                                                                              |
+| `HM0012` | `suggest` could not confirm delivery: no network, a redirect, too many suggestions from this network (the help line says when to try again), a failed service (5xx), or no answer within 10 seconds. The message says whether nothing was sent, the service did not accept it, or it may have arrived. Exits 3.                                                                                                                                                                                                                                                                                   |
 
 ## data
 
@@ -514,14 +514,15 @@ Run by an agent, in CI, with `--json`, or with stdin or stdout not a terminal, i
 `--title` or `--body` is a usage error (`HM0003`). Without `--yes` it sends nothing and prints
 `{"format_version": "1", "sent": false, "endpoint": "...", "payload": {...}, "privacy": "...", "send": "..."}` with
 exit 0: `endpoint` is the URL it would post to, `payload` is the exact request body, and `send` is
-the shell-quoted command that sends it there with `--yes`. Show the payload to the person, and run `send` only after they agree. With `--yes`
+the shell-quoted command that sends it there with `--yes` (it sets `HATCHMARK_API_URL` to that
+endpoint's origin, so it posts there whatever the shell has set). Show the payload to the person, and run `send` only after they agree. With `--yes`
 it sends and prints `{"format_version": "1", "sent": true, "id": "sg_...", "endpoint": "..."}`.
 It never follows a redirect.
 
 `--body -` reads the description from stdin, and a value that starts with `-`, such as a list, needs the `--body=<text>` form. `--from <file>` reads a JSON file shaped like
 `payload`; flags win over it, and its `context.version` is replaced by the running version.
-Every field is checked before anything is sent, with the same rules as the service (exit 2,
-`HM0002`).
+Every field is checked before anything is shown or sent, with the same rules as the service (exit 2,
+`HM0002`), and so is the size of the whole request: at most 16384 bytes of UTF-8 JSON.
 
 A failed send prints a diagnostic report with `sent: false`, or `sent: null` when the request may
 have arrived without an answer:
@@ -530,7 +531,7 @@ have arrived without an answer:
 | ----------------------------------------------------------------------------------------------- | ---- | -------- |
 | The service rejected a field (HTTP 422)                                                         | 2    | `HM0002` |
 | Too many suggestions from this network (429)                                                    | 3    | `HM0012` |
-| The service is unavailable (5xx)                                                                | 3    | `HM0012` |
+| The service failed (5xx): `sent: null`                                                          | 3    | `HM0012` |
 | The service answered with a redirect (3xx)                                                      | 3    | `HM0012` |
 | No network (DNS, connection refused, TLS)                                                       | 3    | `HM0012` |
 | No answer within 10 seconds, or the connection dropped after the request went out: `sent: null` | 3    | `HM0012` |

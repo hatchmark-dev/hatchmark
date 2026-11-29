@@ -139,10 +139,18 @@ describe("hatchmark suggest without a person at a terminal", () => {
       send: json.send,
     });
     const words = shellWords(json.send);
-    expect(words.slice(0, 2)).toEqual(["hatchmark", "suggest"]);
+    expect(words.slice(0, 3)).toEqual([
+      "HATCHMARK_API_URL=https://api.hatchmark.dev",
+      "hatchmark",
+      "suggest",
+    ]);
     expect(words.at(-1)).toBe("--yes");
     const server = created();
-    const sent = await cli(words.slice(1), { agent: true, fetch: server.fetch });
+    const sent = await cli(words.slice(2), {
+      agent: true,
+      env: { HATCHMARK_API_URL: (words[0] as string).split("=")[1] as string },
+      fetch: server.fetch,
+    });
     expect(sent.code).toBe(0);
     expect(sent.json()).toEqual({
       format_version: "1",
@@ -164,7 +172,7 @@ describe("hatchmark suggest without a person at a terminal", () => {
     );
     expect(human.stdout).toContain(SUGGEST_PRIVACY_NOTICE);
     expect(human.stdout).toContain(
-      "Nothing was sent. To send it, run:\n  hatchmark suggest --title=",
+      "Nothing was sent. To send it, run:\n  HATCHMARK_API_URL=https://api.hatchmark.dev hatchmark suggest --title=",
     );
   });
 
@@ -264,17 +272,11 @@ describe("hatchmark suggest without a person at a terminal", () => {
 
   it("counts characters as code points and accepts 5 links", async () => {
     const result = await cli(
-      ["suggest", "--title", "🌍🌏🌎", "--body", `${"🌍".repeat(4982)} https://a.example`],
+      ["suggest", "--title", "🌍".repeat(120), "--body", `${"🌍".repeat(3000)} https://a.example`],
       { agent: true },
     );
     expect(result.code).toBe(0);
-    const longest = await cli(
-      ["suggest", "--title", "🌍".repeat(120), "--body", "🌍".repeat(5000)],
-      {
-        agent: true,
-      },
-    );
-    expect(longest.code).toBe(0);
+    expect(result.json().payload.title).toBe("🌍".repeat(120));
     const links = await cli(
       [
         "suggest",
@@ -286,6 +288,24 @@ describe("hatchmark suggest without a person at a terminal", () => {
       { agent: true },
     );
     expect(links.code).toBe(0);
+  });
+
+  it("refuses a request over the service's 16384-byte limit before showing or sending it", async () => {
+    const result = await cli(["suggest", "--title", TITLE, "--body", "🌍".repeat(5000), "--yes"], {
+      agent: true,
+    });
+    expect(result.code).toBe(2);
+    expect(result.json().diagnostics[0].message).toMatch(
+      /^the suggestion is \d+ bytes once encoded as JSON, and at most 16384 can be sent/,
+    );
+    const room = 16384 - JSON.stringify(payload({ body: "" })).length;
+    const fits = `${"🌍".repeat(Math.floor(room / 4))}${"x".repeat(room % 4)}`;
+    expect((await cli(["suggest", "--title", TITLE, "--body", fits], { agent: true })).code).toBe(
+      0,
+    );
+    expect(
+      (await cli(["suggest", "--title", TITLE, "--body", `${fits}x`], { agent: true })).code,
+    ).toBe(2);
   });
 
   it("accepts the limits themselves", async () => {
@@ -387,8 +407,8 @@ describe("hatchmark suggest --yes", () => {
       "the suggestion was rejected: title: Too short.",
     ],
     [429, { error: "rate_limited" }, { "retry-after": "120" }, 3, "too many suggestions"],
-    [503, { error: "unavailable" }, {}, 3, "the suggestion service is unavailable (HTTP 503)"],
-    [500, {}, {}, 3, "unavailable (HTTP 500)"],
+    [503, { error: "unavailable" }, {}, 3, "the suggestion service failed (HTTP 503)"],
+    [500, {}, {}, 3, "failed (HTTP 500); the suggestion may have arrived"],
     [400, { error: "invalid_json" }, {}, 4, "refused the request as malformed (HTTP 400)"],
     [413, { error: "too_large" }, {}, 4, "(HTTP 413)"],
     [415, { error: "unsupported_media_type" }, {}, 4, "(HTTP 415)"],
@@ -400,7 +420,8 @@ describe("hatchmark suggest --yes", () => {
     });
     expect(result.code).toBe(exitCode);
     const json = result.json();
-    expect(json).toMatchObject({ ok: false, sent: false });
+    expect(json).toMatchObject({ ok: false, sent: status >= 500 ? null : false });
+    expect(json.diagnostics[0].message).not.toContain("nothing was sent");
     expect(json.draft).toBeUndefined();
     expect(json.diagnostics.map((d: { message: string }) => d.message).join("\n")).toContain(
       message,
@@ -575,11 +596,11 @@ describe("hatchmark suggest run by a person in a terminal", () => {
     const result = await cli(["suggest", "--no-color"], {
       terminal: true,
       lines: [...typed, "y"],
-      fetch: respond(503, { error: "unavailable" }).fetch,
+      fetch: respond(429, { error: "rate_limited" }).fetch,
     });
     expect(result.code).toBe(3);
     expect(result.stdout).toContain(
-      "error[HM0012]: the suggestion service is unavailable (HTTP 503); nothing was sent",
+      "error[HM0012]: the suggestion was not accepted: too many suggestions from this network for now",
     );
     const match = /To send it later, run:\n {2}hatchmark suggest --from (\S+)$/.exec(
       result.stdout.trim(),
@@ -842,6 +863,20 @@ describe("hatchmark suggest says when delivery is unconfirmed", () => {
       /To send it again if it did not arrive, run:\n {2}hatchmark suggest --from (\S+)$/.exec(
         result.stdout.trim(),
       );
+    expect(match).not.toBeNull();
+    cleanup.push(shellWords(match?.[1] ?? "")[0] as string);
+  });
+});
+
+describe("hatchmark suggest keeps a typed suggestion that is too large", () => {
+  it("saves it instead of sending", async () => {
+    const result = await cli(["suggest", "--no-color", "--title", TITLE], {
+      terminal: true,
+      lines: ["🌍".repeat(4500), "", ""],
+    });
+    expect(result.code).toBe(2);
+    expect(result.prompts).not.toContain("Send? [y/N] ");
+    const match = /run:\n {2}hatchmark suggest --from (\S+)$/.exec(result.stdout.trim());
     expect(match).not.toBeNull();
     cleanup.push(shellWords(match?.[1] ?? "")[0] as string);
   });

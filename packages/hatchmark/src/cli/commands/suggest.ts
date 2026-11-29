@@ -92,6 +92,7 @@ const COMPONENT = /^[a-z][a-z0-9_]{0,31}$/;
 const CODE = /^HM\d{4}$/;
 const MAX_CODES = 10;
 const MAX_LINKS = 5;
+const MAX_REQUEST_BYTES = 16_384;
 
 function characters(text: string): number {
   return [...text].length;
@@ -152,6 +153,12 @@ function payloadOf(draft: Required<Pick<Draft, "title" | "body">> & Draft): Sugg
   };
 }
 
+function sizeProblem(payload: SuggestPayload): string | undefined {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
+  if (bytes <= MAX_REQUEST_BYTES) return undefined;
+  return `the suggestion is ${bytes} bytes once encoded as JSON, and at most ${MAX_REQUEST_BYTES} can be sent; shorten the description`;
+}
+
 function shellQuote(value: string): string {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
@@ -165,7 +172,7 @@ function sendCommand(payload: SuggestPayload, endpoint: Endpoint): string {
   if (payload.context.component !== undefined) flags.push(["component", payload.context.component]);
   for (const code of payload.context.codes ?? []) flags.push(["code", code]);
   return [
-    ...(endpoint.overridden ? [`HATCHMARK_API_URL=${shellQuote(endpoint.base)}`] : []),
+    `HATCHMARK_API_URL=${shellQuote(endpoint.base)}`,
     "hatchmark suggest",
     ...flags.map(([name, value]) => `--${name}=${shellQuote(value)}`),
     "--yes",
@@ -265,13 +272,12 @@ function preview(payload: SuggestPayload, url: string): string {
 interface Endpoint {
   base: string;
   url: string;
-  overridden: boolean;
 }
 
 function resolveEndpoint(env: CommandContext["io"]["env"]): Endpoint | undefined {
   const raw = env.HATCHMARK_API_URL;
   if (raw === undefined || raw === "") {
-    return { base: SUGGEST_API, url: `${SUGGEST_API}/v1/suggest`, overridden: false };
+    return { base: SUGGEST_API, url: `${SUGGEST_API}/v1/suggest` };
   }
   if (!URL.canParse(raw) || /[?#]/.test(raw)) return undefined;
   const parsed = new URL(raw);
@@ -283,7 +289,7 @@ function resolveEndpoint(env: CommandContext["io"]["env"]): Endpoint | undefined
   ) {
     return undefined;
   }
-  return { base: parsed.origin, url: `${parsed.origin}/v1/suggest`, overridden: true };
+  return { base: parsed.origin, url: `${parsed.origin}/v1/suggest` };
 }
 
 function isCI(env: CommandContext["io"]["env"]): boolean {
@@ -399,7 +405,7 @@ async function send(
     return failure(
       EXIT.environment,
       "HM0012",
-      `the suggestion service answered with a redirect (HTTP ${status}), which Hatchmark does not follow; the suggestion was not accepted`,
+      `the suggestion was not accepted: the service answered with a redirect (HTTP ${status}), which Hatchmark does not follow`,
       "check HATCHMARK_API_URL if it is set, or try again later",
     );
   }
@@ -427,24 +433,27 @@ async function send(
     return failure(
       EXIT.environment,
       "HM0012",
-      "too many suggestions from this network for now; nothing was sent",
+      "the suggestion was not accepted: too many suggestions from this network for now",
       seconds === undefined
         ? "try again later"
         : `try again in ${seconds} seconds, after ${new Date(Date.now() + seconds * 1000).toISOString()}`,
     );
   }
   if (status >= 500) {
-    return failure(
-      EXIT.environment,
-      "HM0012",
-      `the suggestion service is unavailable (HTTP ${status}); nothing was sent`,
-      "try again later",
-    );
+    return {
+      ...failure(
+        EXIT.environment,
+        "HM0012",
+        `the suggestion service failed (HTTP ${status}); the suggestion may have arrived`,
+        "sending it again may deliver it twice; try again later only if it matters that it arrived",
+      ),
+      unconfirmed: true,
+    };
   }
   return failure(
     EXIT.internal,
     "HM9001",
-    `the suggestion service refused the request as malformed (HTTP ${status}); nothing was sent`,
+    `the suggestion was not accepted: the service refused the request as malformed (HTTP ${status})`,
     "this is a bug in Hatchmark: please report it at https://github.com/hatchmark-dev/hatchmark/issues",
   );
 }
@@ -602,6 +611,8 @@ export async function suggest(
       title: draft.title as string,
       body: draft.body as string,
     });
+    const tooLarge = sizeProblem(payload);
+    if (tooLarge !== undefined) return usage("HM0002", [tooLarge]);
     if (flags.yes) return deliver(ctx, endpoint, payload, false, timeoutMs);
     const command = sendCommand(payload, endpoint);
     return {
@@ -640,6 +651,16 @@ export async function suggest(
     typed = true;
   }
   const payload = payloadOf({ ...draft, title: draft.title, body: draft.body });
+  const tooLarge = sizeProblem(payload);
+  if (tooLarge !== undefined) {
+    const result = usage("HM0002", [tooLarge]);
+    if (!typed) return result;
+    const file = await saveDraft(payload);
+    return {
+      ...result,
+      human: `${result.human}\n\nYour suggestion is saved in ${file}. Shorten the body there, then run:\n  hatchmark suggest --from ${shellQuote(file)}`,
+    };
+  }
   ctx.io.stdout(`\n${preview(payload, url)}\n\n`);
   if (!flags.yes) {
     const answer = await ctx.io.readLine?.("Send? [y/N] ");

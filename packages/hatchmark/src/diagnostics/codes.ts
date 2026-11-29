@@ -64,7 +64,7 @@ export const CODES = {
   HM0012: {
     title: "suggestion not delivered",
     explanation:
-      "hatchmark suggest could not confirm that Hatchmark's suggestion endpoint accepted the suggestion. Nothing was sent when the network is down or blocks api.hatchmark.dev, the service is unavailable or answered with a redirect (never followed), or too many suggestions came from this network recently (the help line says when to try again); run the same command again later. When there was no answer within 10 seconds, or the connection dropped after the request went out, the suggestion may have arrived, and sending it again may deliver it twice; the JSON result then has sent: null. Hatchmark never queues a suggestion or resends it later. A suggestion typed at the prompt is saved as a draft that hatchmark suggest --from <path> sends.",
+      "hatchmark suggest could not confirm that Hatchmark's suggestion endpoint accepted the suggestion. Nothing was sent when the network is down or blocks api.hatchmark.dev. The service did not accept it when it answered with a redirect (never followed) or too many suggestions came from this network recently (the help line says when to try again); run the same command again later. When the service failed (HTTP 5xx), there was no answer within 10 seconds, or the connection dropped after the request went out, the suggestion may have arrived, and sending it again may deliver it twice; the JSON result then has sent: null. Hatchmark never queues a suggestion or resends it later. A suggestion typed at the prompt is saved as a draft that hatchmark suggest --from <path> sends.",
   },
   HM1010: {
     title: "report structure",
