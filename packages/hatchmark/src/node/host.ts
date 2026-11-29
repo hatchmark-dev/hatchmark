@@ -1,4 +1,4 @@
-import { open, readdir, readFile, stat } from "node:fs/promises";
+import { type FileHandle, open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ProjectHost } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
@@ -31,13 +31,23 @@ export function nodeProjectHost(
       const handle = await open(resolve(file), "r").catch(() => undefined);
       if (handle === undefined) return undefined;
       try {
-        const buffer = new Uint8Array(bytes + 1);
-        const { bytesRead } = await handle.read(buffer, 0, bytes + 1, 0);
-        const complete = bytesRead <= bytes;
-        return {
-          text: new TextDecoder().decode(buffer.subarray(0, Math.min(bytesRead, bytes))),
-          complete,
-        };
+        return await readStart(handle, bytes);
+      } finally {
+        await handle.close();
+      }
+    },
+    async readAsset(file, bytes) {
+      const [base, target] = await Promise.all([
+        realpath(root).catch(() => undefined),
+        realpath(resolve(file)).catch(() => undefined),
+      ]);
+      if (base === undefined || target === undefined) return undefined;
+      if (!target.startsWith(base + path.sep)) return undefined;
+      const handle = await open(target, "r").catch(() => undefined);
+      if (handle === undefined) return undefined;
+      try {
+        if (!(await handle.stat()).isFile()) return undefined;
+        return await readStart(handle, bytes);
       } finally {
         await handle.close();
       }
@@ -55,5 +65,17 @@ export function nodeProjectHost(
       databases ??= createDatabaseStore({ root, env });
       return databases.describe(name, source);
     },
+  };
+}
+
+async function readStart(
+  handle: FileHandle,
+  bytes: number,
+): Promise<{ text: string; complete: boolean }> {
+  const buffer = new Uint8Array(bytes + 1);
+  const { bytesRead } = await handle.read(buffer, 0, bytes + 1, 0);
+  return {
+    text: new TextDecoder().decode(buffer.subarray(0, Math.min(bytesRead, bytes))),
+    complete: bytesRead <= bytes,
   };
 }

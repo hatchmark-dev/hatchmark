@@ -1,4 +1,5 @@
 import { z } from "zod";
+import paletteTokens from "../render/themes/palettes.json" with { type: "json" };
 import {
   type Anchors,
   columnName,
@@ -22,9 +23,13 @@ const relativePath = z
     },
   );
 
+export type PaletteName = "default" | keyof typeof paletteTokens.palettes;
+
 /** The curated colour palettes a project can pick with palette in hatchmark.yaml. */
-export const PALETTE_NAMES = ["default", "iris", "moss", "berry", "ochre"] as const;
-export type PaletteName = (typeof PALETTE_NAMES)[number];
+export const PALETTE_NAMES = ["default", ...Object.keys(paletteTokens.palettes)] as [
+  "default",
+  ...Exclude<PaletteName, "default">[],
+];
 
 const supported = (key: "timeZone"): Set<string> => new Set(Intl.supportedValuesOf(key));
 const timeZones = supported("timeZone");
@@ -528,10 +533,12 @@ export const projectConfigSchema = z
           "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
       }),
     theme: identifier.meta({ description: "Theme id." }),
-    palette: z.enum(PALETTE_NAMES).optional().meta({
-      description:
-        "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, moss, berry or ochre. Default default.",
-    }),
+    palette: z
+      .enum(PALETTE_NAMES)
+      .optional()
+      .meta({
+        description: `Colour palette: series colours, group families, map ramps and the accent. One of ${PALETTE_NAMES.join(", ")}. Default default.`,
+      }),
     brand: z
       .strictObject({
         logo: relativePath

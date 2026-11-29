@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import {
 } from "../../src/render/index.js";
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 import { loadProject, PALETTE_NAMES, projectConfigSchema } from "../../src/spec/index.js";
+import { svgProblem } from "../../src/spec/svg.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";
 
@@ -32,7 +33,7 @@ async function project(config: object, files: Record<string, string> = {}) {
     await mkdir(path.dirname(path.join(root, name)), { recursive: true });
     await writeFile(path.join(root, name), text);
   }
-  return loadProject(nodeProjectHost(root));
+  return { root, ...(await loadProject(nodeProjectHost(root))) };
 }
 
 describe("palette", () => {
@@ -128,7 +129,7 @@ describe("brand logo", () => {
       { "assets/logo.svg": "<html><body>logo</body></html>" },
     );
     expect(notSvg.diagnostics).toContainEqual(
-      expect.objectContaining({ code: "HM2061", message: expect.stringContaining("not an SVG") }),
+      expect.objectContaining({ code: "HM2061", message: expect.stringContaining("<svg> root") }),
     );
     const large = await project(
       { ...CONFIG, brand: { logo: "assets/logo.svg" } },
@@ -141,10 +142,86 @@ describe("brand logo", () => {
     );
   });
 
+  it("reports a truncated SVG", async () => {
+    const { project: loaded, diagnostics } = await project(
+      { ...CONFIG, brand: { logo: "assets/logo.svg" } },
+      { "assets/logo.svg": '<svg xmlns="http://www.w3.org/2000/svg"><rect width="24"/>' },
+    );
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ code: "HM2061", message: expect.stringContaining("well-formed") }),
+    );
+    expect(loaded?.logo).toBeUndefined();
+  });
+
+  it("reads only regular files inside the project", async () => {
+    const outside = await mkdtemp(path.join(tmpdir(), "hatchmark-outside-"));
+    dirs.push(outside);
+    await writeFile(path.join(outside, "logo.svg"), LOGO);
+    const config = { ...CONFIG, brand: { logo: "assets/logo.svg" } };
+    const cases = [
+      async (root: string) => {
+        await mkdir(path.join(root, "assets"), { recursive: true });
+        await symlink(path.join(outside, "logo.svg"), path.join(root, "assets/logo.svg"));
+      },
+      async (root: string) => {
+        await symlink(outside, path.join(root, "assets"));
+      },
+      async (root: string) => {
+        await mkdir(path.join(root, "assets/logo.svg"), { recursive: true });
+      },
+    ];
+    for (const [i, prepare] of cases.entries()) {
+      const { root } = await project(config);
+      await prepare(root);
+      const { project: loaded, diagnostics } = await loadProject(nodeProjectHost(root));
+      expect(diagnostics, String(i)).toContainEqual(
+        expect.objectContaining({ code: "HM2060", pointer: "/brand/logo" }),
+      );
+      expect(loaded?.logo, String(i)).toBeUndefined();
+    }
+  });
+
+  it("follows links that stay inside the project", async () => {
+    const { root } = await project(
+      { ...CONFIG, brand: { logo: "assets/logo.svg" } },
+      {
+        "art/logo.svg": LOGO,
+      },
+    );
+    await mkdir(path.join(root, "assets"));
+    await symlink(path.join(root, "art/logo.svg"), path.join(root, "assets/logo.svg"));
+    const { project: loaded } = await loadProject(nodeProjectHost(root));
+    expect(loaded?.logo).toBe(LOGO);
+  });
+
   it("must be an SVG path inside the project", () => {
     for (const logo of ["logo.png", "../logo.svg", "/tmp/logo.svg"])
       expect(projectConfigSchema.safeParse({ ...CONFIG, brand: { logo } }).success, logo).toBe(
         false,
       );
+  });
+});
+
+describe("svgProblem", () => {
+  it.each([
+    '<?xml version="1.0"?>\n<!-- logo --><svg xmlns="http://www.w3.org/2000/svg"><title>A &amp; B</title></svg>',
+    '<!DOCTYPE svg [<!ENTITY a "b">]><svg><style><![CDATA[a<b]]></style></svg>',
+    "<svg:svg xmlns:svg='http://www.w3.org/2000/svg'/>",
+    "\uFEFF<svg></svg>\n",
+  ])("accepts %s", (source) => {
+    expect(svgProblem(source)).toBeUndefined();
+  });
+
+  it.each([
+    ['<svg xmlns="http://www.w3.org/2000/svg"><rect>', "is not well-formed XML"],
+    ["<!-- only a comment -->", "is not well-formed XML"],
+    ["", "is not well-formed XML"],
+    ["<svg><g></svg></g>", "is not well-formed XML"],
+    ["<svg></svg><svg></svg>", "is not well-formed XML"],
+    ["<svg><text>a & b</text></svg>", "is not well-formed XML"],
+    ['<svg width="1></svg>', "is not well-formed XML"],
+    ["<html><body>logo</body></html>", "does not have an <svg> root element"],
+  ])("rejects %s", (source, problem) => {
+    expect(svgProblem(source)).toBe(problem);
   });
 });

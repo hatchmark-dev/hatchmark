@@ -31,13 +31,13 @@ Categorical colours are adapted from the FT's g-chartcolour.
 
 ## Palettes
 
-`palette` in hatchmark.yaml picks one of eight curated palettes. A palette sets the series strokes
+`palette` in hatchmark.yaml picks one of the curated palettes in the table below (`default` unless set). A palette sets the series strokes
 and fills, the group families, the sequential map classes and the accent (the selected day in the
 date picker, primary buttons and the header square). Type, radius, density, the good and bad
 colours, greys, the diverging ramp and every other token stay on Default.
 
 ```yaml
-palette: fern
+palette: moss
 brand:
   logo: assets/meridian.svg
 ```
@@ -63,14 +63,15 @@ Every palette passes the same checks as Default, recorded in `checks.<mode>` of
 checks on the lead and the ramp. The lead is at least ΔE2000 15 from every other slot (20 when the
 two are within 30° of hue), and at least 8 from good, bad, context, no-data and text under every
 simulation; as the accent it carries its text at 4.5:1 or better and stands 3:1 off the card. Every
-slot is 3:1 or better on the page (light) and cardAlt (dark) as well as the card, and each sequential
-ramp changes lightness monotonically with steps at least as far apart as Default's. A palette cannot fail on a user's project, because each one is checked when it
+slot is 3:1 or better on the page (light) and cardAlt (dark) as well as the card, and the rendered sequential
+classes change lightness monotonically, with the 7 classes at least as far apart as Default's. A palette cannot fail on a user's project, because each one is checked when it
 is added, so there is no palette diagnostic.
 
 `brand.logo` replaces the header square with an SVG file from the project, drawn 20 px tall and at
 most 160 px wide. It is inlined into every page as an image, so scripts and external references in
-it never run or load; it must be at most 64 KiB (`HM2060` when the file is missing, `HM2061` when
-it is not an SVG or too large). Pick a logo that reads on both the light and the dark card.
+it never run or load; it must be a well-formed SVG document of at most 64 KiB. The path must lead to a regular file
+inside the project, after following links (`HM2060` otherwise); `HM2061` reports a file that is not
+well-formed, has no `<svg>` root or is too large. Pick a logo that reads on both the light and the dark card.
 
 ## Block heights
 

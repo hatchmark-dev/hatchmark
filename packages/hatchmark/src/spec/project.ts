@@ -29,6 +29,7 @@ import { type Dashboard, dashboardSchema } from "./dashboard.js";
 import { KEYWORDS } from "./expr.js";
 import { type Metric, metricSchema } from "./metric.js";
 import { type Segment, segmentSchema } from "./segment.js";
+import { svgProblem } from "./svg.js";
 import { issuesToDiagnostics } from "./zod-diagnostics.js";
 
 export const CONFIG_FILE = "hatchmark.yaml";
@@ -210,6 +211,13 @@ export interface ProjectHost {
   database?(name: string, source: DatabaseSource): Promise<DatabaseSchema>;
   /** Optional: whether an environment variable is set and not empty. */
   variableSet?(name: string): boolean;
+  /**
+   * Optional: up to the first bytes of a regular file inside the project, decoded as UTF-8, and
+   * whether that is the whole file; undefined when the path, after resolving links, leaves the
+   * project or is not a regular file. Brand assets such as brand.logo are read only through it, so
+   * hosts without it show no logo.
+   */
+  readAsset?(file: string, bytes: number): Promise<{ text: string; complete: boolean } | undefined>;
 }
 
 const FILTER_VALUE_KEYS = new Set(["value", "values", "from", "to"]);
@@ -685,24 +693,23 @@ async function readLogo(host: ProjectHost, project: Project): Promise<Diagnostic
     pointer,
     ...project.config.document.locationOf(pointer),
   };
-  const text = await host.readText(normalizePath(logo));
-  if (text === undefined) {
+  if (host.readAsset === undefined) return [];
+  const read = await host.readAsset(normalizePath(logo), LOGO_LIMIT);
+  if (read === undefined) {
     return [
       {
         code: "HM2060",
         severity: "error",
-        message: `brand logo "${logo}" not found`,
+        message: `brand logo "${logo}" is not a file inside the project`,
         ...at,
-        help: "check the path, which is relative to hatchmark.yaml",
+        help: "check the path, which is relative to hatchmark.yaml and may not lead outside the project",
         docs: docsCommand("HM2060"),
       },
     ];
   }
-  const problem = !/<svg[\s>]/i.test(text)
-    ? "is not an SVG document"
-    : new TextEncoder().encode(text).length > LOGO_LIMIT
-      ? `is larger than ${LOGO_LIMIT / 1024} KiB`
-      : undefined;
+  const problem = !read.complete
+    ? `is larger than ${LOGO_LIMIT / 1024} KiB`
+    : svgProblem(read.text);
   if (problem !== undefined) {
     return [
       {
@@ -715,6 +722,6 @@ async function readLogo(host: ProjectHost, project: Project): Promise<Diagnostic
       },
     ];
   }
-  project.logo = text;
+  project.logo = read.text;
   return [];
 }

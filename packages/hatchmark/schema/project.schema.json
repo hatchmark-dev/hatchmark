@@ -88,7 +88,7 @@
       "description": "Theme id."
     },
     "palette": {
-      "description": "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, moss, berry or ochre. Default default.",
+      "description": "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, moss, berry, ochre. Default default.",
       "type": "string",
       "enum": [
         "default",

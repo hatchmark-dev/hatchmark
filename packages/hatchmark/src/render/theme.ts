@@ -253,7 +253,11 @@ export const DEFAULT_THEME: Theme = {
 export function paletteTheme(name: PaletteName): Theme {
   if (name === "default") return DEFAULT_THEME;
   const p = paletteTokens.palettes[name];
-  const color = (mode: Mode) => ({ ...DEFAULT_THEME.color[mode], ...p.color[mode] });
+  const color = (mode: Mode) => ({
+    ...DEFAULT_THEME.color[mode],
+    accent: p.color[mode].accent,
+    accentContrast: p.color[mode].accentContrast,
+  });
   const classes = (mode: Mode) => ({
     ...DEFAULT_THEME.mapClasses[mode],
     sequential: p.data[mode].sequentialClasses,

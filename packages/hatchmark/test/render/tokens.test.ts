@@ -466,23 +466,27 @@ describe.each(
     );
   });
 
-  test("the sequential ramp darkens (light) or lightens (dark) step by step, at least as far apart as Default's", () => {
-    const ramp = tokens.data[mode].sequential;
-    const lightness = ramp.map((h) => oklab(linear(h))[0]);
-    for (let i = 1; i < lightness.length; i++)
-      expect(
-        mode === "light"
-          ? (lightness[i] as number) < (lightness[i - 1] as number)
-          : (lightness[i] as number) > (lightness[i - 1] as number),
-        `step ${i + 1}`,
-      ).toBe(true);
-    const floor = floorOf(closest(defaultTokens.data[mode].sequential, adjacent(7)));
-    expect(floorOf(closest(ramp, adjacent(ramp.length)))).toBeGreaterThanOrEqual(floor);
-    const top = ramp.at(-1) as string;
-    expect(contrast(top, card)).toBeGreaterThanOrEqual(3);
+  test.each(sequential)(
+    "%s sequential classes: each class darkens (light) or lightens (dark), and the top is 3:1 on cardAlt or the page",
+    (n, hexes) => {
+      const lightness = hexes.map((h) => oklab(linear(h))[0]);
+      for (let i = 1; i < lightness.length; i++)
+        expect(
+          mode === "light"
+            ? (lightness[i] as number) < (lightness[i - 1] as number)
+            : (lightness[i] as number) > (lightness[i - 1] as number),
+          `${n} classes, class ${i + 1}`,
+        ).toBe(true);
+      const surface = tokens.color[mode][mode === "light" ? "page" : "cardAlt"];
+      expect(contrast(hexes.at(-1) as string, surface)).toBeGreaterThanOrEqual(MAP_FLOOR.topVsCard);
+    },
+  );
+
+  test("7 sequential classes stay at least as far apart as Default's", () => {
+    const floor = floorOf(closest(defaultTokens.data[mode].sequentialClasses["7"], adjacent(7)));
     expect(
-      contrast(top, tokens.color[mode][mode === "light" ? "page" : "cardAlt"]),
-    ).toBeGreaterThanOrEqual(3);
+      floorOf(closest(tokens.data[mode].sequentialClasses["7"], adjacent(7))),
+    ).toBeGreaterThanOrEqual(floor);
   });
 
   test.each([...sequential, ...diverging])(
@@ -537,6 +541,24 @@ describe.each(PALETTES.flatMap((p) => MODES.map((mode) => [p.name, mode, p] as c
     const fill = p.data[mode].categoricalFill;
     const lead = stroke[0] as string;
     const names = p.data.categoricalNames;
+
+    test("the palette sets only its own tokens", () => {
+      expect(Object.keys(p).sort()).toEqual(["checks", "color", "data", "id", "name"]);
+      expect(palettes.palettes[p.id as keyof typeof palettes.palettes]).toBe(p);
+      expect(Object.keys(p.color[mode]).sort()).toEqual(["accent", "accentContrast"]);
+      expect(Object.keys(p.data).sort()).toEqual([
+        "categoricalFillNames",
+        "categoricalNames",
+        "dark",
+        "groups",
+        "light",
+      ]);
+      expect(Object.keys(p.data[mode]).sort()).toEqual([
+        "categorical",
+        "categoricalFill",
+        "sequentialClasses",
+      ]);
+    });
 
     test("the lead is slot 1 of both sets and the accent", () => {
       expect(fill[0]).toBe(lead);
