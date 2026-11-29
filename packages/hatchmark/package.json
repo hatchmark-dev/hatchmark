@@ -6,7 +6,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/superheavy-dev/hatchmark.git",
+    "url": "git+https://github.com/hatchmark-dev/hatchmark.git",
     "directory": "packages/hatchmark"
   },
   "engines": {

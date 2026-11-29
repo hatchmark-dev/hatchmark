@@ -3,7 +3,7 @@
 - Status: accepted for phase 1 (2026-11-27); draft 4 adds the two entity primitives and the SQL printer
 - Author: The Hatchmark Authors
 - Date: 2026-11-27
-- Base: superheavy-dev/hatchmark main at 1a5224b (metric schema in packages/hatchmark/src/spec/metric.ts, QueryPlan in src/compiler/plan.ts, windows in src/compiler/windows.ts)
+- Base: hatchmark-dev/hatchmark main at 1a5224b (metric schema in packages/hatchmark/src/spec/metric.ts, QueryPlan in src/compiler/plan.ts, windows in src/compiler/windows.ts)
 - Scope: phase 1. General grammar primitives for time semantics (flow, point-in-time, static), entity state, active intervals, trailing windows, scale, row expressions, lookups (including as-of lookups for currency), formulas, pinned tests, freshness and incomplete periods, time as two primitives (date ranges and anchored grains), targets, segments and granularity switching. ARR, MRR and other SaaS metrics are the expressiveness test, not features.
 
 ## 1. Summary

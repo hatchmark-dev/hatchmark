@@ -5,7 +5,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE = "packages/hatchmark/docs";
 const CONFIG = "docs/docs.json";
 const OUT = "dist/docs-site";
-const REPO_BLOB = "https://github.com/superheavy-dev/hatchmark/blob/main/";
+const REPO_BLOB = "https://github.com/hatchmark-dev/hatchmark/blob/main/";
 const PREVIEW = "https://hatchmark-preview.hatchmark.workers.dev";
 const ASSETS: Record<string, string> = {
   "assets/brand/hatchmark-mark-light.svg": "logo/hatchmark-mark-light.svg",

@@ -8,7 +8,7 @@ prompts so an agent can follow along.
 Hatchmark is not on npm yet. Build it from the repository (Node.js 22.18+ or 23.6+, pnpm):
 
 ```sh
-git clone https://github.com/superheavy-dev/hatchmark.git
+git clone https://github.com/hatchmark-dev/hatchmark.git
 cd hatchmark
 pnpm install
 pnpm build
