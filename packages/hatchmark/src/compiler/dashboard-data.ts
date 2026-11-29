@@ -552,7 +552,36 @@ export interface MapData extends BlockCommon {
   empty?: EmptyWindow;
 }
 
-export type BlockData = KpiData | LineData | BarData | PieData | TableData | ScatterData | MapData;
+/** One metric a text block references, over the same windows a KPI of that metric reads. */
+export interface TextValue {
+  value: Value;
+  /** Value over the previous window; present when the block references a comparison of it. */
+  previousValue?: Value;
+  change?: Value;
+  /** As KpiData.changePct: a fraction, or percentage points when changeKind is "points". */
+  changePct?: Value;
+  changeKind?: "relative" | "points";
+  /** As KpiData.presetOnly: the value cannot be added up for a custom range. */
+  presetOnly?: true;
+}
+
+export interface TextData extends BlockCommon {
+  type: "text";
+  markdown: string;
+  style: "note" | "lede";
+  /** Every metric the markdown references, by name. */
+  values: Record<string, TextValue>;
+}
+
+export type BlockData =
+  | KpiData
+  | LineData
+  | BarData
+  | PieData
+  | TableData
+  | ScatterData
+  | MapData
+  | TextData;
 
 /** One preset of a period filter. */
 export interface PeriodOption {

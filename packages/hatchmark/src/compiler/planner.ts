@@ -24,6 +24,8 @@ import {
   type SpecFile,
   sameColumn,
   type TableSource,
+  textMetrics,
+  textReferences,
   timeNature,
 } from "../spec/index.js";
 import { canonicalJson, sha256Hex } from "./hash.js";
@@ -57,6 +59,7 @@ export const PLANNED_BLOCK_TYPES = [
   "table",
   "scatter",
   "map",
+  "text",
 ] as const;
 
 type AxisDimension =
@@ -511,7 +514,7 @@ function planBlockAt(
           file: ctx.file.file,
           pointer,
           ...ctx.file.document.locationOf(pointer),
-          help: `use a ${block.type === "bar_list" ? "bar block with by and a limit" : "kpi block"} for now, or keep it and build without it`,
+          help: "use a bar block with by and a limit for now, or keep it and build without it",
           docs: docsCommand("HM4002"),
         },
       ],
@@ -663,6 +666,24 @@ function planBlockAt(
             false,
             true,
           ),
+        };
+      }
+      case "text": {
+        const names = textMetrics(block.markdown);
+        const compared = textReferences(block.markdown).flatMap((r) =>
+          r.name !== undefined &&
+          r.field !== undefined &&
+          r.field !== "value" &&
+          hasTime(ctx, r.name)
+            ? [r.name]
+            : [],
+        );
+        const previous = names.filter((name) => compared.includes(name));
+        return {
+          measures: planReading(ctx, names, [], [[]], "none"),
+          ...(ctx.compare !== "none" && previous.length > 0
+            ? { previous: planReading(ctx, previous, [], [[]], ctx.compare) }
+            : {}),
         };
       }
       case "scatter":
@@ -895,6 +916,7 @@ function shownMetrics(block: Block): string[] {
     return [...new Set([block.x, block.y, ...(block.size === undefined ? [] : [block.size])])];
   }
   if (block.type === "map") return [block.value];
+  if (block.type === "text") return textMetrics(block.markdown);
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }
 

@@ -20,6 +20,7 @@ describe("gallery entries", () => {
         "groups",
         "height",
         "map",
+        "text",
       ]),
     );
     for (const e of entries) {

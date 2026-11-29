@@ -266,12 +266,14 @@ describe("layoutItems", () => {
         height,
       ]),
     ).toEqual([
-      ["strip", [0, 1, 3], 9, 0, false, "tall"],
-      ["chart", [4], 3, 0, false, "compact"],
-      ["chart", [5], 4, 1, false, "tall"],
-      ["table", [6], 4, 1, false, "tall"],
-      ["chart", [7], 4, 1, false, "tall"],
-      ["chart", [9], 9, 2, true, "compact"],
+      ["strip", [0, 1], 6, 0, true, "tall"],
+      ["text", [2], 12, 1, true, "default"],
+      ["strip", [3], 3, 2, false, "default"],
+      ["chart", [4], 3, 2, false, "default"],
+      ["chart", [5], 4, 2, false, "default"],
+      ["table", [6], 4, 3, false, "tall"],
+      ["chart", [7], 4, 3, false, "tall"],
+      ["chart", [9], 9, 4, true, "compact"],
     ]);
   });
 });

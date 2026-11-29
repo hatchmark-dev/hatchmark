@@ -449,11 +449,19 @@ export function customRangeDashboard(
   const { data } = assembleWith(project, custom.plan, results, context, points, custom.textOrder);
   if (data === undefined) throw new Error("custom range assembly produced no data");
   const presetOnly = new Set(custom.presetOnly);
-  const blocks = data.blocks.map((b) =>
-    b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)
-      ? { ...b, presetOnly: true as const }
-      : b,
-  );
+  const blocks = data.blocks.map((b) => {
+    if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) {
+      return { ...b, presetOnly: true as const };
+    }
+    if (b.type !== "text") return b;
+    const values = Object.fromEntries(
+      Object.entries(b.values).map(([name, v]) => [
+        name,
+        dependsOn(custom, name, presetOnly) ? { value: null, presetOnly: true as const } : v,
+      ]),
+    );
+    return { ...b, values };
+  });
   return {
     ...data,
     blocks,

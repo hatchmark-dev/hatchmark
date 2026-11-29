@@ -10,3 +10,4 @@ export * from "./references.js";
 export * from "./segment.js";
 export * from "./semantics.js";
 export * from "./temporal.js";
+export * from "./text.js";

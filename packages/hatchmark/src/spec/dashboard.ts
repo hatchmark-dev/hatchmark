@@ -509,10 +509,14 @@ const textBlock = z
     type: z.literal("text"),
     markdown: z.string().meta({
       description:
-        "Markdown. {{metric}} inserts the current value; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert the comparison.",
+        "Paragraphs, - or 1. lists, **bold** and [links](https://example.com); raw HTML shows as written. {{metric}} inserts the current value in the metric's format; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert the comparison against the dashboard period's compare.",
+    }),
+    style: z.enum(["note", "lede"]).optional().meta({
+      description:
+        '"note" (default): notes in body text. "lede": one large headline sentence, the finding of the page, as its first block.',
     }),
   })
-  .meta({ id: "TextBlock" });
+  .meta({ id: "TextBlock", description: "Prose with live metric values." });
 
 export const blockSchema = z
   .discriminatedUnion("type", [

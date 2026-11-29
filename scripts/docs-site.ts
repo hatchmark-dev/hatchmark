@@ -62,6 +62,10 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Stacked bar and area charts show a total and each part of it; stack: percent stacks every bar or time bucket to 100% so each part reads as a share.",
   },
+  "components/text.md": {
+    description:
+      "The text block puts notes or a headline sentence between the charts, with metric values that come from the same queries and formats as the KPIs on the page.",
+  },
   "components/table.md": {
     description:
       "The table block shows metrics by one to three columns with a total row. Readers sort by any column and download the rows as CSV, and long tables scroll.",
