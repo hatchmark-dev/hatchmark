@@ -14,6 +14,11 @@ const ASSETS: Record<string, string> = {
 };
 
 const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
+  "benchmark.md": {
+    sidebarTitle: "Benchmark",
+    description:
+      "How long a reader waits for the same dashboard in Hatchmark, Evidence, Metabase and Apache Superset on a phone, a laptop and a desktop: the method, the timing medians and load bytes, and how to rerun it.",
+  },
   "build.md": {
     sidebarTitle: "Build",
     description:

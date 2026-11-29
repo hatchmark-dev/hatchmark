@@ -11,6 +11,7 @@ export const LINKS = {
   quickstart: DOCS_URL,
   examples: url("#examples"),
   benchmark: url("#fast"),
+  benchmarkMethod: `${DOCS_URL}/benchmark`,
   waitlist: url("waitlist/"),
   github: GITHUB,
   changelog: `${GITHUB}/releases`,
