@@ -76,13 +76,45 @@ async function ipKey(request: Request): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function isJson(contentType: string | null): boolean {
+  return contentType?.split(";")[0]?.trim().toLowerCase() === "application/json";
+}
+
+async function readBody(request: Request): Promise<string | null> {
+  const declared = Number(request.headers.get("Content-Length") ?? 0);
+  if (declared > MAX_BODY_BYTES) {
+    await request.body?.cancel();
+    return null;
+  }
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function readJson(request: Request): Promise<Record<string, unknown> | Response> {
-  if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) {
+  if (!isJson(request.headers.get("Content-Type"))) {
     return json({ error: "unsupported_media_type" }, 415);
   }
-  const body = await request.text();
-  if (new TextEncoder().encode(body).length > MAX_BODY_BYTES)
-    return json({ error: "too_large" }, 413);
+  const body = await readBody(request);
+  if (body === null) return json({ error: "too_large" }, 413);
   try {
     const value: unknown = JSON.parse(body);
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
@@ -118,17 +150,36 @@ async function store(
   return attempt?.meta.changes === 1;
 }
 
-async function notify(url: string, contact: Contact): Promise<void> {
+export function notification(contact: Contact): unknown {
   const lines = [
-    `New contact: ${contact.name} <${contact.email}>`,
+    `${contact.name} <${contact.email}>`,
     `${contact.company}, team of ${contact.teamSize}`,
-    ...(contact.note ? [contact.note] : []),
+    ...(contact.note ? ["", contact.note] : []),
   ];
-  await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: lines.join("\n") }),
-  });
+  return {
+    text: "New contact from hatchmark.dev",
+    unfurl_links: false,
+    unfurl_media: false,
+    blocks: [
+      { type: "section", text: { type: "plain_text", text: "New contact from hatchmark.dev" } },
+      { type: "section", text: { type: "plain_text", text: lines.join("\n"), emoji: false } },
+    ],
+  };
+}
+
+async function notify(url: string, contact: Contact): Promise<void> {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(notification(contact)),
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) console.error(`contact webhook answered ${response.status}`);
+  } catch (error) {
+    console.error(`contact webhook failed: ${error instanceof Error ? error.name : "unknown"}`);
+  }
 }
 
 export async function handleContact(
@@ -146,13 +197,19 @@ export async function handleContact(
   if (!parsed.ok) return json({ error: "invalid", fields: parsed.errors }, 422);
   const { contact } = parsed;
 
-  const stored = await store(env, contact, await ipKey(request), Math.floor(Date.now() / 1000));
+  let stored: boolean;
+  try {
+    stored = await store(env, contact, await ipKey(request), Math.floor(Date.now() / 1000));
+  } catch {
+    console.error("contact store failed");
+    return json({ error: "unavailable" }, 503);
+  }
   if (!stored) {
     return json({ error: "rate_limited" }, 429, {
       "Retry-After": String(RATE_LIMIT.windowSeconds),
     });
   }
   const webhook = env.CONTACT_WEBHOOK_URL?.trim();
-  if (webhook) waitUntil(notify(webhook, contact).catch(() => {}));
+  if (webhook) waitUntil(notify(webhook, contact));
   return json({ ok: true }, 201);
 }

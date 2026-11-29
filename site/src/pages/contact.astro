@@ -34,10 +34,12 @@ const sizeLabel = (size: string): string =>
     </div>
 
     <div class="card">
-      <form id="contact-form" novalidate>
+      <form id="contact-form" method="post" novalidate>
+        <p class="needs-js" id="needs-js">This form needs JavaScript. Turn it on and reload the page.</p>
+        <fieldset id="contact-fields" disabled>
         <div class="field">
           <label for="name">Name</label>
-          <input id="name" name="name" autocomplete="name" maxlength="100" aria-describedby="name-error" />
+          <input id="name" name="name" required autocomplete="name" maxlength="100" aria-describedby="name-error" />
           <p class="field-error" id="name-error"></p>
         </div>
         <div class="field">
@@ -45,6 +47,7 @@ const sizeLabel = (size: string): string =>
           <input
             id="email"
             name="email"
+            required
             type="email"
             autocomplete="email"
             maxlength="254"
@@ -59,6 +62,7 @@ const sizeLabel = (size: string): string =>
             <input
               id="company"
               name="company"
+              required
               autocomplete="organization"
               maxlength="100"
               aria-describedby="company-error"
@@ -67,7 +71,7 @@ const sizeLabel = (size: string): string =>
           </div>
           <div class="field">
             <label for="teamSize">Team size</label>
-            <select id="teamSize" name="teamSize" aria-describedby="teamSize-error">
+            <select id="teamSize" name="teamSize" required aria-describedby="teamSize-error">
               <option value="">Choose</option>
               {TEAM_SIZES.map((size) => <option value={size}>{sizeLabel(size)}</option>)}
             </select>
@@ -86,6 +90,7 @@ const sizeLabel = (size: string): string =>
         <p class="form-error" id="form-error" role="alert"></p>
         <button class="button" type="submit">Send</button>
         <p class="fine">We use your details only to reply to you.</p>
+        </fieldset>
       </form>
 
       <div class="sent" id="contact-sent" hidden tabindex="-1">
@@ -114,12 +119,15 @@ const sizeLabel = (size: string): string =>
   const sent = document.getElementById("contact-sent") as HTMLElement;
   const formError = document.getElementById("form-error") as HTMLElement;
   const button = form.querySelector("button") as HTMLButtonElement;
+  (document.getElementById("contact-fields") as HTMLFieldSetElement).disabled = false;
+  (document.getElementById("needs-js") as HTMLElement).hidden = true;
 
   function showErrors(errors: Partial<Record<ContactField, string>>): void {
     for (const field of FIELDS) {
       const input = form.elements.namedItem(field) as HTMLInputElement;
       const message = errors[field] ?? "";
-      input.toggleAttribute("aria-invalid", message !== "");
+      if (message) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
       (document.getElementById(`${field}-error`) as HTMLElement).textContent = message;
     }
     const first = FIELDS.find((field) => errors[field]);
@@ -244,10 +252,28 @@ const sizeLabel = (size: string): string =>
     border: 1px solid var(--color-border);
     border-radius: 6px;
   }
-  form {
+  form,
+  fieldset {
     display: flex;
     flex-direction: column;
     gap: 20px;
+  }
+  fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  fieldset:disabled {
+    opacity: 0.5;
+  }
+  .needs-js {
+    color: var(--color-text-muted);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .needs-js[hidden] {
+    display: none;
   }
   .row {
     display: grid;
@@ -294,7 +320,7 @@ const sizeLabel = (size: string): string =>
     color: var(--color-text-subtle);
     opacity: 1;
   }
-  [aria-invalid] {
+  [aria-invalid="true"] {
     border-color: var(--color-bad);
   }
   .field-error,

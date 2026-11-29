@@ -10,7 +10,9 @@ import {
 } from "./contact.ts";
 import worker from "./worker.ts";
 
-const MIGRATION = readFileSync(new URL("./migrations/0001_contacts.sql", import.meta.url), "utf8");
+const MIGRATION = ["0001_contacts.sql", "0002_contact_attempts_at.sql"]
+  .map((file) => readFileSync(new URL(`./migrations/${file}`, import.meta.url), "utf8"))
+  .join("\n");
 
 const VALID = {
   name: "Ada Lovelace",
@@ -60,6 +62,7 @@ beforeEach(async () => {
   await raw.prepare("DELETE FROM contact_attempts").run();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
@@ -181,10 +184,81 @@ describe("POST /api/contact", () => {
     ["broken JSON", post("{"), 400],
     ["a JSON array", post([VALID]), 400],
     ["a body over 16 KB", post({ ...VALID, note: "n".repeat(17 * 1024) }), 413],
+    [
+      "a media type that only starts with application/json",
+      post(VALID, { "Content-Type": "application/jsonx" }),
+      415,
+    ],
+    [
+      "JSON under a vendor media type",
+      post(VALID, { "Content-Type": "application/json-patch+json" }),
+      415,
+    ],
   ])("rejects %s", async (_, request, status) => {
     const response = await send(request);
     expect(response.status).toBe(status);
     expect(await rows()).toHaveLength(0);
+  });
+
+  it("accepts application/json in any case and with parameters", async () => {
+    const response = await send(
+      post(VALID, { "Content-Type": " Application/JSON ; charset=utf-8" }),
+    );
+    expect(response.status).toBe(201);
+  });
+
+  it("rejects a declared length over 16 KB without reading the body", async () => {
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    const request = new Request("https://hatchmark.dev/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": String(1024 * 1024) },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect((await send(request)).status).toBe(413);
+    expect(pulls).toBeLessThanOrEqual(1);
+  });
+
+  it("stops reading an undeclared stream once it passes 16 KB", async () => {
+    let pulls = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        controller.enqueue(new Uint8Array(1024).fill(32));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request("https://hatchmark.dev/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect((await send(request)).status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(pulls).toBeLessThan(24);
+  });
+
+  it("answers a generic 503 when the database fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken: D1Database = {
+      prepare: () => ({ bind: () => ({}) as never }),
+      batch: async () => {
+        throw new Error("D1_ERROR: ada@example.com");
+      },
+    };
+    const response = await handleContact(post(VALID), { CONTACTS: broken }, () => {});
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('{"error":"unavailable"}');
   });
 
   it("names POST in Allow on a 405", async () => {
@@ -239,17 +313,41 @@ describe("POST /api/contact", () => {
     expect(await rows()).toHaveLength(RATE_LIMIT.max);
   });
 
-  it("posts to the webhook when one is configured", async () => {
+  it("posts the contact to the webhook as plain text, without following redirects", async () => {
     const calls: Request[] = [];
     vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
       calls.push(new Request(input, init));
+      expect(init?.redirect).toBe("error");
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
       return new Response("ok");
     });
-    await send(post(VALID), { CONTACT_WEBHOOK_URL: "https://hooks.example.com/contact" });
+    await send(post({ ...VALID, name: "<!channel> *Ada*" }), {
+      CONTACT_WEBHOOK_URL: "https://hooks.example.com/contact",
+    });
     expect(calls.map((call) => call.url)).toEqual(["https://hooks.example.com/contact"]);
     expect(await calls[0]?.json()).toEqual({
-      text: "New contact: Ada Lovelace <ada@example.com>\nAnalytical Engines, team of 11-50\nWe want weekly revenue pages for the sales team.",
+      text: "New contact from hatchmark.dev",
+      unfurl_links: false,
+      unfurl_media: false,
+      blocks: [
+        { type: "section", text: { type: "plain_text", text: "New contact from hatchmark.dev" } },
+        {
+          type: "section",
+          text: {
+            type: "plain_text",
+            text: "<!channel> *Ada* <ada@example.com>\nAnalytical Engines, team of 11-50\n\nWe want weekly revenue pages for the sales team.",
+            emoji: false,
+          },
+        },
+      ],
     });
+  });
+
+  it("logs a failed webhook without contact details", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () => new Response("no", { status: 500 }));
+    await send(post(VALID), { CONTACT_WEBHOOK_URL: "https://hooks.example.com/secret" });
+    expect(errors.mock.calls).toEqual([["contact webhook answered 500"]]);
   });
 
   it.each([{}, { CONTACT_WEBHOOK_URL: "" }, { CONTACT_WEBHOOK_URL: "  " }])(
@@ -263,6 +361,7 @@ describe("POST /api/contact", () => {
   );
 
   it("still answers 201 when the webhook fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", async () => {
       throw new Error("down");
     });
