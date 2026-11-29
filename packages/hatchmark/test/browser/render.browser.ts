@@ -1,0 +1,287 @@
+/// <reference lib="dom" />
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { type Browser, chromium, type Locator, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { run } from "../../src/cli/main.js";
+import { buildProject, EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
+import { fromYaml, toYaml } from "../yaml.js";
+
+const SAME_BUILD = { channel: 24, share: 0.001 };
+const OTHER_BUILD = { channel: 64, share: 0.001 };
+
+interface Case {
+  name: string;
+  dashboard: string;
+  width: number;
+  scale: number;
+  theme: "light" | "dark";
+  filters?: Record<string, string>;
+  block?: { id: string; find(page: Page): Locator };
+}
+
+let browser: Browser;
+let root: string;
+
+const card = (title: string) => (page: Page) =>
+  page.locator("section.hm-card", { has: page.getByRole("heading", { name: title, exact: true }) });
+
+const CASES: Case[] = [
+  { name: "sales page, light, desktop", dashboard: "sales", width: 1280, scale: 1, theme: "light" },
+  { name: "sales page, dark, phone", dashboard: "sales", width: 390, scale: 2, theme: "dark" },
+  {
+    name: "explorer page with a custom range and a grain, dark",
+    dashboard: "explorer",
+    width: 1440,
+    scale: 1,
+    theme: "dark",
+    filters: { period: "2026-08-01..2026-09-30", grain: "week:sunday" },
+  },
+  {
+    name: "line block with a period preset and a grain, dark",
+    dashboard: "explorer",
+    width: 1024,
+    scale: 2,
+    theme: "dark",
+    filters: { period: "last_30_days", grain: "day" },
+    block: { id: "revenue_by_region", find: card("Revenue by region") },
+  },
+  {
+    name: "KPI block, light",
+    dashboard: "sales",
+    width: 1440,
+    scale: 2,
+    theme: "light",
+    block: { id: "orders", find: (page) => page.locator(".hm-kpi", { hasText: /^Orders/ }) },
+  },
+  {
+    name: "table block, tablet",
+    dashboard: "sales",
+    width: 768,
+    scale: 2,
+    theme: "light",
+    block: { id: "by_country", find: card("Top countries by revenue") },
+  },
+  {
+    name: "map page with a segment filter",
+    dashboard: "regions",
+    width: 1280,
+    scale: 1,
+    theme: "light",
+    filters: { segments: "americas" },
+  },
+  {
+    name: "map block with a segment filter, dark",
+    dashboard: "regions",
+    width: 1280,
+    scale: 2,
+    theme: "dark",
+    filters: { segments: "paid_marketing" },
+    block: { id: "countries", find: (page) => page.locator("section.hm-map-card") },
+  },
+];
+
+beforeAll(async () => {
+  const dashboard = async (name: string) =>
+    fromYaml(await readFile(path.join(EXAMPLE, "dashboards", `${name}.yaml`), "utf8"));
+  const period = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
+  root = await writeExample(
+    {},
+    {
+      sales: await dashboard("sales"),
+      explorer: await dashboard("explorer"),
+      regions: {
+        title: "Regions",
+        period,
+        filters: [{ type: "segment", id: "segments", segments: ["paid_marketing", "americas"] }],
+        blocks: [
+          { type: "kpi", id: "revenue", metric: "revenue" },
+          { type: "kpi", id: "orders", metric: "orders" },
+          {
+            type: "map",
+            id: "countries",
+            geo: "world-countries",
+            region: "country",
+            value: "revenue",
+          },
+        ],
+      },
+    },
+  );
+  await mkdir(path.join(root, "segments"));
+  const segments = {
+    paid_marketing: {
+      label: "Paid marketing",
+      filters: [{ column: "channel", op: "in", values: ["Paid search", "Social", "Affiliate"] }],
+    },
+    americas: { label: "Americas", filters: [{ column: "region", op: "eq", value: "Americas" }] },
+  };
+  for (const [name, spec] of Object.entries(segments)) {
+    await writeFile(path.join(root, "segments", `${name}.yaml`), toYaml(spec));
+  }
+  expect((await buildProject(root)).code).toBe(0);
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+  await removeProjects();
+});
+
+async function inBrowser(c: Case): Promise<Buffer> {
+  const context = await browser.newContext({
+    viewport: { width: c.width, height: 800 },
+    deviceScaleFactor: c.scale,
+    colorScheme: c.theme,
+  });
+  try {
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    const query = new URLSearchParams(c.filters).toString();
+    const file = path.join(root, "dist", c.dashboard, "index.html");
+    await page.goto(`file://${file}${query ? `?${query}` : ""}`);
+    await page.waitForFunction(
+      () => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"),
+    );
+    await page.evaluate(() => document.fonts.ready);
+    expect(errors).toEqual([]);
+    const shot = { animations: "disabled", caret: "hide" } as const;
+    if (!c.block) return await page.screenshot({ ...shot, fullPage: true });
+    const target = c.block.find(page);
+    expect(await target.count()).toBe(1);
+    return await target.screenshot(shot);
+  } finally {
+    await context.close();
+  }
+}
+
+async function rendered(
+  c: Case,
+  options: { filters?: Record<string, string>; env?: Record<string, string>; out?: string } = {},
+): Promise<{ png: Buffer; json: Record<string, unknown> }> {
+  const { filters = c.filters, env = {} } = options;
+  const out = path.join(root, "renders", `${options.out ?? c.name.replaceAll(/\W+/g, "-")}.png`);
+  const args = [
+    "render",
+    c.dashboard,
+    "--json",
+    "--cwd",
+    root,
+    "--out",
+    out,
+    "--width",
+    String(c.width),
+    "--scale",
+    String(c.scale),
+    "--theme",
+    c.theme,
+    ...(c.block ? ["--block", c.block.id] : []),
+    ...Object.entries(filters ?? {}).flatMap(([id, value]) => ["--filter", `${id}=${value}`]),
+  ];
+  let stdout = "";
+  const code = await run(args, {
+    stdout: (t) => {
+      stdout += t;
+    },
+    stderr: () => {},
+    cwd: root,
+    env,
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  });
+  const json = JSON.parse(stdout);
+  expect(code, stdout).toBe(0);
+  return { png: await readFile(out), json };
+}
+
+interface Difference {
+  sizes: [number, number, number, number];
+  differing: number;
+  total: number;
+}
+
+async function compare(a: Buffer, b: Buffer, channelTolerance: number): Promise<Difference> {
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(
+      async ([first, second, tolerance]) => {
+        const pixels = async (base64: string) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${base64}`;
+          await image.decode();
+          const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("no 2d context");
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const x = await pixels(first);
+        const y = await pixels(second);
+        const sizes: [number, number, number, number] = [x.width, x.height, y.width, y.height];
+        if (x.width !== y.width || x.height !== y.height) {
+          return { sizes, differing: x.width * x.height, total: x.width * x.height };
+        }
+        let differing = 0;
+        for (let i = 0; i < x.data.length; i += 4) {
+          for (let k = 0; k < 4; k++) {
+            if (Math.abs((x.data[i + k] ?? 0) - (y.data[i + k] ?? 0)) > tolerance) {
+              differing++;
+              break;
+            }
+          }
+        }
+        return { sizes, differing, total: x.width * x.height };
+      },
+      [a.toString("base64"), b.toString("base64"), channelTolerance] as const,
+    );
+  } finally {
+    await page.close();
+  }
+}
+
+function expectClose(difference: Difference, tolerance: { share: number }) {
+  const [width, height, renderedWidth, renderedHeight] = difference.sizes;
+  expect([renderedWidth, renderedHeight]).toEqual([width, height]);
+  expect(difference.differing / difference.total).toBeLessThanOrEqual(tolerance.share);
+}
+
+describe("hatchmark render matches the built page in a browser", () => {
+  it.each(CASES)("$name", async (c) => {
+    const [reference, { png, json }, chrome] = await Promise.all([
+      inBrowser(c),
+      rendered(c),
+      rendered(c, {
+        env: { HATCHMARK_BROWSER: chromium.executablePath() },
+        out: `${c.name.replaceAll(/\W+/g, "-")}-chrome`,
+      }),
+    ]);
+    const difference = await compare(reference, png, SAME_BUILD.channel);
+    expectClose(difference, SAME_BUILD);
+    expectClose(await compare(reference, chrome.png, OTHER_BUILD.channel), OTHER_BUILD);
+    expect(chrome.json.browser).toMatchObject({ source: "HATCHMARK_BROWSER" });
+    const [width, height] = difference.sizes;
+    expect(json).toMatchObject({
+      ok: true,
+      dashboard: c.dashboard,
+      width: c.width,
+      scale: c.scale,
+      theme: c.theme,
+      filters: c.filters ?? {},
+      pixel_width: width,
+      pixel_height: height,
+    });
+    if (!c.block) expect(width).toBe(c.width * c.scale);
+  });
+
+  it("applies filters: the same block without them is a different picture", async () => {
+    const withFilters = CASES.find((c) => c.block?.id === "revenue_by_region");
+    if (!withFilters) throw new Error("no filtered block case");
+    const [filtered, plain] = await Promise.all([
+      rendered(withFilters),
+      rendered(withFilters, { filters: {}, out: "unfiltered" }),
+    ]);
+    const difference = await compare(filtered.png, plain.png, SAME_BUILD.channel);
+    expect(difference.differing / difference.total).toBeGreaterThan(0.01);
+  });
+});

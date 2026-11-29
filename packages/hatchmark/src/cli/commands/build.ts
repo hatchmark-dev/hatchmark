@@ -92,7 +92,7 @@ export interface BuildDeps {
   runDashboard: typeof runDashboard;
 }
 
-const defaultDeps: BuildDeps = { createExecutor: createDuckDbExecutor, runDashboard };
+export const defaultDeps: BuildDeps = { createExecutor: createDuckDbExecutor, runDashboard };
 
 export interface Page {
   data: DashboardData;
@@ -508,7 +508,7 @@ export async function periodPage(
   };
 }
 
-async function runAll(
+export async function runAll(
   root: string,
   project: Project,
   config: ProjectConfig,
@@ -516,6 +516,7 @@ async function runAll(
   useCache: boolean,
   loaded: readonly Diagnostic[],
   databases: DatabaseStore,
+  only?: string,
 ): Promise<{ pages: Page[]; diagnostics: Diagnostic[]; cache?: CacheStats }> {
   const pages: Page[] = [];
   const diagnostics = new Map<string, Diagnostic>();
@@ -550,13 +551,13 @@ async function runAll(
         root,
         config,
         createInner: (at) => deps.createExecutor({ root: at, config, databases }),
-        sweep: true,
+        sweep: only === undefined,
         databases,
       })
     : undefined;
   const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
   try {
-    for (const name of [...project.dashboards.keys()].sort()) {
+    for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();
       const result = await deps.runDashboard(project, name, executor, now);
       for (const d of result.diagnostics) add(d);

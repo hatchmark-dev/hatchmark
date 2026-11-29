@@ -9,6 +9,7 @@ import { docs, docsHelp } from "./commands/docs.js";
 import { doctor, doctorHelp } from "./commands/doctor.js";
 import { explain, explainHelp } from "./commands/explain.js";
 import { init, initHelp } from "./commands/init.js";
+import { render, renderHelp } from "./commands/render.js";
 import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
 import { test, testFailed, testHelp } from "./commands/test.js";
@@ -25,7 +26,7 @@ import {
 import { usageError } from "./usage.js";
 
 type Options = NonNullable<ParseArgsConfig["options"]>;
-type Flags = Record<string, string | boolean | undefined>;
+type Flags = Record<string, string | boolean | string[] | undefined>;
 
 interface Command {
   help: CommandHelp;
@@ -98,6 +99,28 @@ const COMMANDS: Record<string, Command> = {
             ...(typeof flags.out === "string" ? { out: flags.out } : {}),
             cache: flags["no-cache"] !== true,
           }),
+  },
+  render: {
+    help: renderHelp,
+    options: {
+      block: { type: "string" },
+      out: { type: "string" },
+      width: { type: "string" },
+      scale: { type: "string" },
+      theme: { type: "string" },
+      filter: { type: "string", multiple: true },
+      "install-browser": { type: "boolean" },
+    },
+    run: (ctx, positionals, flags) =>
+      render(ctx, positionals, {
+        ...(typeof flags.block === "string" ? { block: flags.block } : {}),
+        ...(typeof flags.out === "string" ? { out: flags.out } : {}),
+        ...(typeof flags.width === "string" ? { width: flags.width } : {}),
+        ...(typeof flags.scale === "string" ? { scale: flags.scale } : {}),
+        ...(typeof flags.theme === "string" ? { theme: flags.theme } : {}),
+        filters: Array.isArray(flags.filter) ? flags.filter : [],
+        installBrowser: flags["install-browser"] === true,
+      }),
   },
   dev: {
     help: devHelp,
