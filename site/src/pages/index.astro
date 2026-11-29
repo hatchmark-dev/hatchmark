@@ -55,8 +55,7 @@ const footer = [
 const plans = [
   {
     name: "Open source",
-    price: "$0",
-    unit: "free forever",
+    price: "Free",
     features: [
       "Every chart, map and table",
       "Your database or warehouse",
@@ -211,7 +210,7 @@ const nav = [
                 <h3>{plan.name}</h3>
                 <p class="plan-price">
                   <span class="plan-amount">{plan.price}</span>
-                  <span class="plan-unit">{plan.unit}</span>
+                  {plan.unit && <span class="plan-unit">{plan.unit}</span>}
                 </p>
               </div>
               <ul class="plan-features">
