@@ -110,6 +110,8 @@ describe.skipIf(URL === undefined)("sqlserver adversarial query shapes", () => {
   });
   afterAll(async () => {
     for (const t of tables) await execute("DROP TABLE IF EXISTS " + t);
+    await execute("DROP USER IF EXISTS hm_reader_adv");
+    await execute("IF SUSER_ID('hm_reader_adv') IS NOT NULL DROP LOGIN hm_reader_adv");
     close();
   });
 
@@ -326,5 +328,77 @@ describe.skipIf(URL === undefined)("sqlserver adversarial query shapes", () => {
       expect(out[k + " by code"], k).toBe(JSON.stringify({ ab: 5, cd: 2 }));
       expect(out[k + " by region"], k).toMatch(/^HM2046/);
     }
+  });
+
+  it("C1: char and nchar keys with tabs, NBSP, ideographic space and leading spaces group as SQL Server groups them", async () => {
+    const t = await make(
+      "hm_adv2_c1",
+      "id int PRIMARY KEY, ch char(6) COLLATE Latin1_General_100_BIN2, nch nchar(6) COLLATE Latin1_General_100_BIN2, cci char(6), amount int, at datetimeoffset",
+      "VALUES (1, 'ab', N'ab', 'ab', 1, '2025-01-05T00:00:00+00:00'), (2, 'ab' + CHAR(9), N'ab' + NCHAR(160), 'AB', 2, '2025-01-06T00:00:00+00:00'), (3, 'ab' + CHAR(160), N'ab' + NCHAR(12288), 'ab', 4, '2025-01-07T00:00:00+00:00'), (4, ' ab', N' ab', 'cd', 8, '2025-01-08T00:00:00+00:00'), (5, 'ab' + CHAR(10), N'ab' + NCHAR(9), 'cd ', 16, '2025-01-09T00:00:00+00:00')",
+    );
+    const out: Record<string, unknown> = {};
+    for (const [k, source] of Object.entries({
+      table: { table: t },
+      query: { query: "SELECT * FROM " + t },
+      cte: { query: "WITH c AS (SELECT * FROM " + t + ") SELECT * FROM c" },
+    })) {
+      for (const c of ["ch", "nch"]) {
+        const want = await query(
+          "SELECT CAST(CAST(" +
+            c +
+            " AS varbinary(40)) AS nvarchar(80)), SUM(amount) FROM " +
+            t +
+            " GROUP BY " +
+            c,
+        );
+        const wantSums = want.map((r) => Number(r[1])).sort((a, b) => a - b);
+        const built = await dashboard(
+          await project(
+            source,
+            {
+              e: metric("sum", "amount"),
+              f: metric("sum", "amount", { filters: [{ column: c, op: "eq", value: "ab" }] }),
+            },
+            [
+              { type: "table", id: "g", by: [c], metrics: ["e"] },
+              { type: "kpi", id: "f", metric: "f" },
+            ],
+          ),
+        );
+        const errs = errors(built);
+        const wantF = Number(
+          (
+            await query("SELECT COALESCE(SUM(amount), 0) FROM " + t + " WHERE " + c + " = N'ab'")
+          )[0]?.[0],
+        );
+        if (errs.length > 0) {
+          out[k + " " + c] = "ERR " + errs.map((e) => e.slice(0, 140)).join(" | ");
+          continue;
+        }
+        const got = table(built, "g", "e");
+        const gotSums = Object.values(got).sort((a, b) => a - b);
+        out[k + " " + c] = {
+          keys: Object.keys(got).map((s) => JSON.stringify(s)),
+          sumsOk: JSON.stringify(gotSums) === JSON.stringify(wantSums),
+          gotSums,
+          wantSums,
+          filter: kpi(built, "f"),
+          wantFilter: wantF,
+        };
+        expect(gotSums, k + " " + c + " groups").toEqual(wantSums);
+        expect(kpi(built, "f"), k + " " + c + " eq ab").toBe(wantF);
+      }
+      const ci = await dashboard(
+        await project(source, { e: metric("sum", "amount") }, [
+          { type: "table", id: "g", by: ["cci"], metrics: ["e"] },
+        ]),
+      );
+      out[k + " cci"] =
+        errors(ci)
+          .map((e) => e.slice(0, 60))
+          .join(" | ") || JSON.stringify(table(ci, "g", "e"));
+      expect(out[k + " cci"], k + " cci").toMatch(/^HM2046/);
+    }
+    console.log("C1 outcomes " + JSON.stringify(out, null, 1));
   });
 });
