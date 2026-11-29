@@ -101,6 +101,20 @@ export function fromLocal(wall: bigint, timezone: string): bigint {
   return shown.reduce((a, b) => (a > b ? a : b));
 }
 
+/** The first instant whose wall time in the zone is at or after a wall time. */
+export function firstAtWall(wall: bigint, timezone: string): bigint {
+  const { before, shown } = readings(wall, timezone);
+  if (shown.length > 0) return shown.reduce((a, b) => (a < b ? a : b));
+  let low = before - DAY_NS;
+  let high = before;
+  while (high - low > 1n) {
+    const middle = low + (high - low) / 2n;
+    if (toLocal(middle, timezone) >= wall) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
 export function isRepeated(wall: bigint, timezone: string): boolean {
   return readings(wall, timezone).shown.length > 1;
 }

@@ -13,6 +13,7 @@ export * from "./period-data.js";
 export * from "./periods.js";
 export * from "./plan.js";
 export * from "./planner.js";
+export * from "./pushdown.js";
 export * from "./run.js";
 export * from "./segment-build.js";
 export * from "./sql.js";

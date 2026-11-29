@@ -286,13 +286,13 @@ sources:
       hours: 1
 ```
 
-| Option    | Meaning                                                                                                                                                                                                                                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `env`     | Required. The name of the environment variable that holds the connection string. The connection string never goes in `hatchmark.yaml`; `env` takes only a variable name.                                                                                                                                                                                                        |
-| `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                                                                                                      |
-| `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine; a second statement, or a MySQL or MariaDB executable comment or hint (`/*!`, `/*M!`, `/*+`), fails with `HM2015`. |
-| `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                                                                                                |
-| `read`    | `window` (default): the copy holds only the columns the project's dashboards read; for a `table` source, unused wide columns never leave the database, while a `query` source still sends its whole result, of which only those columns are kept. `copy`: every column, so adding a metric on another column does not fetch again.                                              |
+| Option    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env`     | Required. The name of the environment variable that holds the connection string. The connection string never goes in `hatchmark.yaml`; `env` takes only a variable name.                                                                                                                                                                                                                                                                                                           |
+| `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                                                                                                                                                                                                         |
+| `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine; a second statement, or a MySQL or MariaDB executable comment or hint (`/*!`, `/*M!`, `/*+`), fails with `HM2015`.                                                                                                    |
+| `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                                                                                                                                                                                                   |
+| `read`    | `window` (default): the copy holds only the columns the project's dashboards read; for a `table` source, unused wide columns never leave the database, while a `query` source still sends its whole result, of which only those columns are kept. `copy`: every column, so adding a metric on another column does not fetch again. `aggregate` (PostgreSQL only): queries run in the database where they can; see [Running queries in PostgreSQL](#running-queries-in-postgresql). |
 
 `timezone`, `freshness` and `snapshot` work as for file sources.
 
@@ -349,6 +349,38 @@ reuse their results exactly when the copy is reused (`max_age`). `hatchmark expl
 each copy was fetched. A copy holds the source's rows on the build machine: `.hatchmark/` is in the
 `.gitignore` that `hatchmark init` writes. Deleting `.hatchmark/` is always safe; the next command
 fetches again.
+
+### Running queries in PostgreSQL
+
+With `read: aggregate` on a `postgres` source, each query whose result PostgreSQL computes exactly
+runs there, and only its result rows are fetched. The others run on a `read: window` copy, query by
+query. A query runs in PostgreSQL when every part of it is exact and independent of row order:
+
+- `count`, `count_distinct`, and `sum`, `min` and `max` of integer and `numeric` columns (`avg` is
+  a sum and a count)
+- dimensions on text, boolean, integer and date columns, and time buckets of `date`, `timestamptz`
+  and UTC `timestamp` columns at any grain
+- `in`, `not_in`, `eq`, `neq`, `is_null` and `not_null` filters on text, boolean and integer columns,
+  in metrics, segments and filter controls
+
+A median, a quantile, a float sum, a metric of type `sql`, a snapshot metric, a map region, an
+Other row, an `in_table` filter, a filter on a time column or a range filter runs on the copy.
+`hatchmark explain` prints `-- runs in PostgreSQL` above the SQL of each query that runs there,
+or `-- runs on the local copy:` and the reason.
+
+Text is compared, grouped and counted by its bytes, as on the copy: PostgreSQL reads each text
+column as `text` in the `"C"` collation, so `citext`, enums and nondeterministic collations group and
+count as the copy does. A query whose time column holds `infinity` or `-infinity` runs on the copy, and
+so does a query whose pushed result cannot be read back, such as a `NaN` in a `numeric` column.
+`hatchmark dev` opens a new transaction for every rebuild.
+
+Time buckets are computed by Hatchmark: it reads the column's first and last value, lists the
+buckets between them in the project time zone, and sends their start instants, so PostgreSQL's own
+time zone data and `TimeZone` setting never place a row. Each result column is cast to the type the
+copy would give it, so a number reads the same on both routes. Every query of a command that runs
+in PostgreSQL reads one snapshot: they run in one `REPEATABLE READ` read-only transaction per
+source. A query that runs on the copy reads a copy fetched during the same command: `max_age` does not
+apply to a `read: aggregate` source, so one build never reuses rows from an earlier one. Results of a `read: aggregate` source are not kept in the query cache.
 
 ### Types
 

@@ -274,7 +274,10 @@ export async function startDevServer(
       const segmentsChanged = [
         ...new Set([...(project?.segments.keys() ?? []), ...next.segments.keys()]),
       ].some((name) => textOf(project?.segments, name) !== textOf(next.segments, name));
-      if (configChanged || dataChanged.size > 0 || executor === undefined) {
+      const pushes = Object.values(spec.sources).some(
+        (s) => s.type === "postgres" && s.read === "aggregate",
+      );
+      if (configChanged || dataChanged.size > 0 || executor === undefined || pushes) {
         await executor?.close();
         executor = undefined;
         executor = await deps.createExecutor({ root, config: spec, databases });

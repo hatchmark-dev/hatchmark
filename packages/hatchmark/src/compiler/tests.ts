@@ -60,7 +60,15 @@ export function withTestData(project: Project, data: Readonly<Record<string, str
     const source = sources[name];
     if (source === undefined || source.type === "lookup") continue;
     if (isDatabaseSource(source)) {
-      const { type: _, env: _env, table: _table, query: _query, max_age: _age, ...rest } = source;
+      const {
+        type: _,
+        env: _env,
+        table: _table,
+        query: _query,
+        max_age: _age,
+        read: _read,
+        ...rest
+      } = source;
       const type = file.endsWith(".parquet") ? "parquet" : file.endsWith(".json") ? "json" : "csv";
       sources[name] = { ...rest, type, path: file };
     } else if (

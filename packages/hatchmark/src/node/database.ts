@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
+import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import { canonicalJson, quote } from "../compiler/index.js";
 import {
   type DatabaseSchema,
@@ -104,6 +104,21 @@ export interface DatabaseStore {
    * columns differently from their bytes. Connects only for checks the copy has not passed yet.
    */
   verify(name: string, source: DatabaseSource, use: TextUse): Promise<void>;
+  /**
+   * A new read-only PostgreSQL session for queries pushed to the database: every query of one
+   * session sees one snapshot. Closed by its owner, or with the store.
+   */
+  session(name: string, source: DatabaseSource): Promise<DatabaseSession>;
+  close(): Promise<void>;
+}
+
+/** Queries pushed to one source's database, in one REPEATABLE READ READ ONLY transaction. */
+export interface DatabaseSession {
+  /** The source's rows in the database's own SQL: a schema-qualified table or a derived table. */
+  relation: string;
+  /** Runs DuckDB SQL that reads the database through postgres_query('hm_db', ...). */
+  query(sql: string): Promise<{ types: string[]; rows: DuckDBValue[][] }>;
+  /** Ends the transaction and the connection. */
   close(): Promise<void>;
 }
 
@@ -129,7 +144,9 @@ const selectOf = (source: DatabaseSource): Select => ({
 
 const maxAgeMs = (source: DatabaseSource): number | undefined => {
   const age = source.max_age;
-  if (age === undefined) return undefined;
+  if (age === undefined || (source.type === "postgres" && source.read === "aggregate")) {
+    return undefined;
+  }
   if ("minutes" in age) return age.minutes * 60_000;
   if ("hours" in age) return age.hours * 3_600_000;
   return age.days * 86_400_000;
@@ -779,6 +796,54 @@ export function createDatabaseStore(options: {
   const now = options.now ?? (() => new Date());
   const fetched = new Map<string, Promise<DatabaseCopy>>();
   const remote = createRemoteStore(options);
+  const sessions = new Set<DatabaseSession>();
+  const openSession = (name: string, source: DatabaseSource) =>
+    new Promise<DatabaseSession>((resolve, reject) => {
+      let finish = () => {};
+      const done = new Promise<void>((r) => {
+        finish = r;
+      });
+      const closed = withDatabase(env, name, source, async (connection) => {
+        const found = await relationOf(connection, name, source);
+        const relation =
+          found.statement !== undefined
+            ? `(${found.statement}) AS "hm_q"`
+            : [found.schema, found.table]
+                .filter((p): p is string => p !== undefined)
+                .map(quote)
+                .join(".");
+        await connection.run("BEGIN TRANSACTION");
+        const secret = env[source.env];
+        const session: DatabaseSession = {
+          relation,
+          async query(sql) {
+            try {
+              const reader = await connection.runAndReadAll(sql);
+              return { types: reader.columnTypes().map(String), rows: reader.getRows() };
+            } catch (error) {
+              throw new DatabaseError(
+                "HM2015",
+                redact(
+                  `a query pushed to database source "${name}" failed: ${message(error)}`,
+                  secret,
+                ),
+                "set read: window on the source to run this metric on a local copy",
+              );
+            }
+          },
+          async close() {
+            sessions.delete(session);
+            finish();
+            await closed.catch(() => undefined);
+          },
+        };
+        sessions.add(session);
+        resolve(session);
+        await done;
+        await connection.run("COMMIT").catch(() => undefined);
+      });
+      closed.catch(reject);
+    });
   const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
   let wroteTemporary = false;
   const dir = path.join(root, ...DATABASE_DIR.split("/"));
@@ -959,7 +1024,10 @@ export function createDatabaseStore(options: {
       const existing = fetched.get(memo);
       const loading = (async () => {
         const previous = await existing?.catch(() => undefined);
-        if (previous !== undefined) {
+        if (
+          previous !== undefined &&
+          !(source.type === "postgres" && source.read === "aggregate")
+        ) {
           const age = now().getTime() - Date.parse(previous.stored_at);
           if (pinned.has(name) || limit === undefined || age < limit) return previous;
         }
@@ -1020,7 +1088,11 @@ export function createDatabaseStore(options: {
       for (const c of checks) done.add(c.key);
       await writeFile(`${absolute(copy.file)}${CHECKS}`, JSON.stringify([...done].sort()));
     },
+    session(name, source) {
+      return openSession(name, source);
+    },
     async close() {
+      for (const session of [...sessions]) await session.close();
       await remote.close();
       if (wroteTemporary) await rm(absolute(temporary), { recursive: true, force: true });
     },

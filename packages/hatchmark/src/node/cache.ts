@@ -296,7 +296,9 @@ export async function createCachedExecutor(options: {
         const s = config.sources[name];
         if (s === undefined || s.type === "lookup") continue;
         if (isDatabaseSource(s) || isRemoteSource(s)) {
-          if (databases === undefined) return undefined;
+          if (databases === undefined || (s.type === "postgres" && s.read === "aggregate")) {
+            return undefined;
+          }
           const copy = await databases.copy(name, s);
           out.push({ ...(await fingerprint(name, copy.file)), fetched_at: copy.stored_at });
           continue;
