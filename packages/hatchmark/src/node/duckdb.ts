@@ -295,7 +295,9 @@ export async function createDuckDbExecutor(options: {
       ...query.dimensions.flatMap((d) => (d.kind === "column" ? [d.column] : [])),
     ]);
     for (const name of read) {
-      const extent = await extentOf(pushing, name);
+      const extent = await extentOf(pushing, name).catch(() => null);
+      if (extent === null)
+        return { reason: `PostgreSQL could not read the range of column "${name}"` };
       if (extent?.infinite) return { reason: `column "${name}" holds infinite values` };
       if (extent === undefined) continue;
       const { infinite: _infinite, ...bounds } = extent;
@@ -356,7 +358,9 @@ export async function createDuckDbExecutor(options: {
     async horizon({ source, column }: TimeColumn) {
       const configured = pushable(source);
       if (configured !== undefined) {
-        const latest = await pushedHorizon(await target(source, configured), column);
+        const latest = await pushedHorizon(await target(source, configured), column).catch(
+          () => undefined,
+        );
         if (latest !== undefined) return latest;
       }
       const { text, params, date, naive } = horizonSql(await load(source), column);

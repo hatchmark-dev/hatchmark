@@ -89,6 +89,23 @@ describe("egress guard", () => {
     expect(guard.refused).toEqual([other]);
   });
 
+  it("forwards plain HTTP under an allowed path prefix only, and tunnels to its host and port", async () => {
+    const allowed = await upstream();
+    const guard = await guarded([allowed + "/shop"]);
+    expect(await viaProxy(guard, "http://" + allowed + "/shop/a.csv")).toEqual({
+      status: 200,
+      body: "ok /shop/a.csv",
+    });
+    expect((await viaProxy(guard, "http://" + allowed + "/shop?list-type=2")).status).toBe(200);
+    expect((await viaProxy(guard, "http://" + allowed + "/shopping/a.csv")).status).toBe(403);
+    expect((await viaProxy(guard, "http://" + allowed + "/other/a.csv")).status).toBe(403);
+    expect(guard.refused).toEqual([allowed + "/shopping/a.csv", allowed + "/other/a.csv"]);
+    const tunnelled = await echo();
+    expect(await tunnel(await guarded([tunnelled + "/shop"]), tunnelled)).toBe(
+      "HTTP/1.1 200 Connection Established ping",
+    );
+  });
+
   it("tunnels CONNECT only to an allowed host and port", async () => {
     const allowed = await echo();
     const guard = await guarded([allowed]);

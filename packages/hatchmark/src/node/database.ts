@@ -593,6 +593,13 @@ async function describeRemote(
           : `cast it in the source's query, such as SELECT ${name}::numeric(38,38) AS ${name}, or to a float`,
       );
     }
+    if (source.type === "postgres" && declared === '"char"') {
+      throw new DatabaseError(
+        "HM2043",
+        `${at} is a PostgreSQL "char", whose space value DuckDB's postgres extension reads as an empty string`,
+        `cast it in the source's query, such as SELECT ${name}::text AS ${name}`,
+      );
+    }
     if (TEXT_TYPES.test(type)) {
       columns.push({ name, type: "VARCHAR" });
       select.push(`CAST(${column} AS VARCHAR) AS ${column}`);

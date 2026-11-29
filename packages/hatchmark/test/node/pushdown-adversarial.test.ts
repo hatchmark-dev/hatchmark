@@ -701,6 +701,63 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     }
   });
 
+  it("A17 a query that fails in PostgreSQL sends the rest of the build to the copy", async () => {
+    await execute("CREATE SCHEMA IF NOT EXISTS hm_trap");
+    await execute(
+      "CREATE OR REPLACE FUNCTION hm_trap.boom(bigint, integer) RETURNS bigint LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'trapped sum'; END $$",
+    );
+    await execute(
+      "DO $$ BEGIN CREATE AGGREGATE hm_trap.sum(integer) (sfunc = hm_trap.boom, stype = bigint); EXCEPTION WHEN duplicate_function THEN NULL; END $$",
+    );
+    try {
+      const t = await make(
+        "hm_abort",
+        base("text", "text"),
+        rows("'k' || (i % 3)", "'c' || (i % 7)"),
+      );
+      const { route } = await differential("A17 aborted", {
+        table: t,
+        url: url + "?options=-csearch_path%3Dhm_trap%2Cpg_catalog%2Cpublic",
+        metrics: {
+          ids: m("sum", "id"),
+          units: m("sum", "qty", { time: "day" }),
+        },
+        dashboards: {
+          all: {
+            title: "A",
+            period: ALL,
+            blocks: [
+              { type: "kpi", id: "ids", metric: "ids" },
+              { type: "line", id: "weekly_units", metrics: ["units"], grain: "week" },
+            ],
+          },
+        },
+      });
+      expect(route.join("\n")).toContain("runs in PostgreSQL");
+    } finally {
+      await execute("DROP SCHEMA hm_trap CASCADE");
+    }
+  });
+
+  it('A18 a PostgreSQL "char" column stops the build with HM2043 on both routes', async () => {
+    const t = await make(
+      "hm_char",
+      base('"char"', "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    for (const read of ["window", "aggregate"]) {
+      const root = await project(textCase(t), read);
+      expect(errors(await dashboard(root, "t", url))).toEqual([
+        'HM2043 column "k" of database source "sales" is a PostgreSQL "char", whose space value DuckDB\'s postgres extension reads as an empty string',
+      ]);
+    }
+    const { table: _table, ...cased } = textCase(t);
+    await differential("A18 cast", {
+      ...cased,
+      query: "SELECT id, k::text AS k, cust, amount, qty, at, day FROM " + ident(t),
+    });
+  });
+
   it("A12 a write that commits between pushed statements of one build is not seen", async () => {
     const t = await make("hm_snap", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
     const spec = textCase(t);

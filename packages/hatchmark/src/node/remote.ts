@@ -105,7 +105,7 @@ function secretOf(
       statement: `CREATE SECRET hm_source (TYPE azure, PROVIDER config, CONNECTION_STRING ${sqlText(connection)}, HTTP_PROXY ${sqlText(`http://${proxy}`)}, SCOPE ${scope})`,
       extension: "azure",
       secrets: [connection],
-      egress: azureEgress(connection),
+      egress: azureEgress(name, storage.connection_string_env, connection),
     };
   }
   const keyId = variable(name, env, storage.key_id_env, "storage.key_id_env");
@@ -127,15 +127,20 @@ function secretOf(
     .replace(/^https?:\/\//i, "")
     .replace(/\/.*$/, "");
   const port = /:\d+$/.test(endpoint) ? "" : storage.use_ssl === false ? ":80" : ":443";
+  const bucket = match?.[2] ?? "";
   return {
     statement: `CREATE SECRET hm_source (${fields.join(", ")})`,
     extension: "httpfs",
     secrets: [keyId, secret],
-    egress: [`${endpoint}${port}`, `${match?.[2] ?? ""}.${endpoint}${port}`],
+    egress: [
+      storage.url_style === "vhost" || (storage.url_style === undefined && !gcs)
+        ? `${bucket}.${endpoint}${port}`
+        : `${endpoint}${port}/${bucket}`,
+    ],
   };
 }
 
-function azureEgress(connection: string): string[] {
+function azureEgress(name: string, variableName: string | undefined, connection: string): string[] {
   const fields = new Map(
     connection
       .split(";")
@@ -146,12 +151,15 @@ function azureEgress(connection: string): string[] {
   );
   const blob = fields.get("blobendpoint");
   if (blob !== undefined && blob !== "") {
-    try {
-      const url = new URL(blob);
-      return [`${url.hostname}:${url.port || (url.protocol === "http:" ? "80" : "443")}`];
-    } catch {
-      return [];
+    const url = /^https?:\/\//i.test(blob) ? URL.parse(blob) : null;
+    if (url === null) {
+      throw new DatabaseError(
+        "HM2015",
+        `the connection string in ${variableName ?? "storage.connection_string_env"} for cloud storage source "${name}" sets BlobEndpoint without http:// or https://`,
+        "write BlobEndpoint with its scheme, such as BlobEndpoint=https://<account>.blob.core.windows.net",
+      );
     }
+    return [`${url.hostname}:${url.port || (url.protocol === "http:" ? "80" : "443")}`];
   }
   const account = fields.get("accountname") ?? "";
   const suffix = fields.get("endpointsuffix") || "core.windows.net";
@@ -170,6 +178,13 @@ function storageError(
   refused: readonly string[] = [],
 ) {
   if (error instanceof DatabaseError) return error;
+  const outside = refused[0];
+  if (outside?.includes("/")) {
+    return new DatabaseError(
+      "HM2015",
+      `cannot read ${source.path} for source "${name}": the store sent the request on to ${outside}, outside the source's bucket, and Hatchmark reads only that bucket`,
+    );
+  }
   if (refused.length > 0) {
     return new DatabaseError(
       "HM2015",

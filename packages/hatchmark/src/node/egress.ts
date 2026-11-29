@@ -1,7 +1,11 @@
 import { createServer, request } from "node:http";
 import { connect, type Socket } from "node:net";
 
-/** A local HTTP proxy that forwards only to the given host:port authorities and refuses the rest. */
+/**
+ * A local HTTP proxy that forwards only to the allowed destinations and refuses the rest. A
+ * destination is host:port, or host:port/prefix to allow only paths at or below /prefix in plain
+ * HTTP requests; a CONNECT tunnel to host:port is allowed by either, since its paths are encrypted.
+ */
 export interface EgressGuard {
   /** host:port to set as the proxy. */
   proxy: string;
@@ -14,8 +18,17 @@ const HOP = new Set(["proxy-connection", "proxy-authorization", "connection", "k
 
 const authorityOf = (host: string, port: string | number) => `${host}:${port}`.toLowerCase();
 
+const underPrefix = (path: string, prefix: string) =>
+  path === prefix || path.startsWith(prefix + "/") || path.startsWith(prefix + "?");
+
 export async function startEgressGuard(allowed: readonly string[]): Promise<EgressGuard> {
-  const allow = new Set(allowed.map((a) => a.toLowerCase()));
+  const rules = allowed.map((destination) => {
+    const slash = destination.indexOf("/");
+    return slash < 0
+      ? { authority: destination.toLowerCase() }
+      : { authority: destination.slice(0, slash).toLowerCase(), prefix: destination.slice(slash) };
+  });
+  const tunnels = new Set(rules.map((r) => r.authority));
   const refused: string[] = [];
   const sockets = new Set<Socket>();
   const server = createServer((req, res) => {
@@ -25,8 +38,19 @@ export async function startEgressGuard(allowed: readonly string[]): Promise<Egre
     } catch {}
     const authority =
       target?.protocol === "http:" ? authorityOf(target.hostname, target.port || 80) : undefined;
-    if (target === undefined || authority === undefined || !allow.has(authority)) {
-      refused.push(authority ?? String(req.url));
+    const allowed =
+      target !== undefined &&
+      rules.some(
+        (r) =>
+          r.authority === authority &&
+          (r.prefix === undefined || underPrefix(target.pathname, r.prefix)),
+      );
+    if (target === undefined || authority === undefined || !allowed) {
+      refused.push(
+        target !== undefined && authority !== undefined && tunnels.has(authority)
+          ? authority + target.pathname
+          : (authority ?? String(req.url)),
+      );
       res.writeHead(403, { connection: "close" });
       res.end();
       return;
@@ -59,7 +83,7 @@ export async function startEgressGuard(allowed: readonly string[]): Promise<Egre
     const colon = authority.lastIndexOf(":");
     const host = authority.slice(0, colon).replace(/^\[|\]$/g, "");
     const port = Number(authority.slice(colon + 1));
-    if (colon < 0 || !Number.isInteger(port) || !allow.has(authority)) {
+    if (colon < 0 || !Number.isInteger(port) || !tunnels.has(authority)) {
       refused.push(authority);
       client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
       return;
