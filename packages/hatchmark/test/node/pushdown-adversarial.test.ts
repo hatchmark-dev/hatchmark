@@ -899,6 +899,40 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     await differential("A23 nested domain query", { ...cased, query: "SELECT * FROM " + ident(t) });
   });
 
+  it('A24 a "char" column under three domains, and a text domain over a domain', async () => {
+    await execute(
+      'DO $$ BEGIN CREATE DOMAIN hm_d1 AS "char"; EXCEPTION WHEN duplicate_object THEN NULL; END $$',
+    );
+    await execute(
+      "DO $$ BEGIN CREATE DOMAIN hm_d2 AS hm_d1; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+    );
+    await execute(
+      "DO $$ BEGIN CREATE DOMAIN hm_d3 AS hm_d2 CHECK (VALUE IS NULL OR VALUE <> 'z'); EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+    );
+    await execute(
+      "DO $$ BEGIN CREATE DOMAIN hm_t1 AS text; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+    );
+    await execute(
+      "DO $$ BEGIN CREATE DOMAIN hm_t2 AS hm_t1; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+    );
+    const t = await make(
+      "hm_deep",
+      base("hm_d3", "hm_t2"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    const spec = textCase(t);
+    (spec.metrics as Record<string, unknown>).west = m("sum", "amount", {
+      filters: [{ column: "k", op: "eq", value: " " }],
+    });
+    await differential("A24 deep table", spec);
+    const { table: _t, ...cased } = spec;
+    await differential("A24 deep query", { ...cased, query: "SELECT * FROM " + ident(t) });
+    await differential("A24 deep query cast", {
+      ...cased,
+      query: "SELECT id, k::text AS k, cust, amount, qty, at, day FROM " + ident(t),
+    });
+  });
+
   it("A12 a write that commits between pushed statements of one build is not seen", async () => {
     const t = await make("hm_snap", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
     const spec = textCase(t);
