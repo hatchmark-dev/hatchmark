@@ -1,3 +1,5 @@
+export const CONTACT_ENDPOINT = "/api/contact";
+
 export const TEAM_SIZES = ["1-10", "11-50", "51-200", "201-1000", "1000+"] as const;
 
 const MAX_LENGTH = { name: 100, email: 254, company: 100, note: 2000 };

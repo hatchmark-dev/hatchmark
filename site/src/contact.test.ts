@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseContact } from "./contact.ts";
+import { CONTACT_ENDPOINT, parseContact } from "./contact.ts";
 
 const VALID = {
   name: "Ada Lovelace",
@@ -60,5 +61,15 @@ describe("parseContact", () => {
         note: "n".repeat(2000),
       }).ok,
     ).toBe(true);
+  });
+});
+
+describe("the contact form", () => {
+  it("posts to the bare /api/contact path, which is the exact route the endpoint serves", () => {
+    expect(CONTACT_ENDPOINT).toBe("/api/contact");
+    const page = readFileSync(new URL("./pages/contact.astro", import.meta.url), "utf8");
+    expect(page.match(/fetch\(/g)).toHaveLength(1);
+    expect(page).toContain("fetch(CONTACT_ENDPOINT, {");
+    expect(page).not.toMatch(/\/api\/contact/);
   });
 });

@@ -119,7 +119,7 @@ const sizeLabel = (size: string): string =>
 </Landing>
 
 <script>
-  import { type ContactField, parseContact } from "../contact.ts";
+  import { CONTACT_ENDPOINT, type ContactField, parseContact } from "../contact.ts";
 
   const FIELDS: ContactField[] = ["name", "email", "company", "teamSize", "note"];
   const MESSAGES: Record<number, string> = {
@@ -157,7 +157,7 @@ const sizeLabel = (size: string): string =>
     button.disabled = true;
     button.textContent = "Sending…";
     try {
-      const response = await fetch("/api/contact", {
+      const response = await fetch(CONTACT_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(values),
