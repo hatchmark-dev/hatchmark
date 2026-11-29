@@ -134,9 +134,10 @@ the types metrics see. The session time zone is UTC: timestamps with an offset p
 `number`, `boolean`, `text` or `other`), the number of nulls and of distinct non-null values, and
 the min and max of `time` and `number` columns. It also prints the row count and the first rows in
 file order (`--limit <n>`, default 5, `0` for none). A lookup source is not a file; describe the
-sources it joins. A `postgres` or `mysql` source is read from its copy, as `build` reads it: a
-copy younger than `max_age` is reused, otherwise the rows are fetched into `.hatchmark/tmp` and
-removed afterwards, and a missing or unreachable database gives `HM2040` or `HM2041`.
+sources it joins. A `postgres`, `mysql` or `sqlserver` source is read from its copy, as `build`
+reads it: a copy younger than `max_age` is reused, otherwise the rows are fetched into
+`.hatchmark/tmp` and removed afterwards, and a missing or unreachable database gives `HM2040` or
+`HM2041`.
 
 `hatchmark data query "<sql>"` runs one SELECT statement. Each file or database source is a table named
 after the source, and `sources` lists them; a CTE of the same name hides the source. A missing or unreadable
