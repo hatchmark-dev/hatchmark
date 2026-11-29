@@ -200,7 +200,9 @@ export async function check(
     (b) => `-- block "${b.block}" of dashboard "${b.dashboard}"\n${renderQueries(b.queries)}`,
   );
   const hint =
-    unsupported.length > 0 ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)}` : "";
+    unsupported.length > 0
+      ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)} (it asks for a title and a description, and sends only after you confirm)`
+      : "";
   const human = quietOk ? "" : `${renderHuman(report, { color: ctx.color })}${hint}`;
   return {
     exitCode: exitCodeFor(report.diagnostics, flags.strict === true),

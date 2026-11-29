@@ -179,19 +179,17 @@ function sendCommand(payload: SuggestPayload, endpoint: Endpoint): string {
   ].join(" ");
 }
 
-/** The command that suggests the features behind these diagnostics; --component only when every known block type agrees. */
+/** The command that suggests the features behind these diagnostics, before --title and --body; --component only when every diagnostic has the same block type. */
 export function suggestHint(
   found: readonly { code: string; component?: string | undefined }[],
 ): string {
   const components = new Set(
-    found.flatMap((f) =>
-      f.component !== undefined && COMPONENT.test(f.component) ? [f.component] : [],
-    ),
+    found.map((f) => (f.component !== undefined && COMPONENT.test(f.component) ? f.component : "")),
   );
   const codes = [...new Set(found.map((f) => f.code))].sort().slice(0, MAX_CODES);
   return [
     "hatchmark suggest",
-    ...(components.size === 1 ? [`--component ${[...components][0]}`] : []),
+    ...(components.size === 1 && !components.has("") ? [`--component ${[...components][0]}`] : []),
     ...codes.map((code) => `--code ${code}`),
   ].join(" ");
 }

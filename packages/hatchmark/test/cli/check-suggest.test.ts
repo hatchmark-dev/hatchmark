@@ -66,7 +66,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     const human = await cli(["check", "--format", "human"], root);
     const lines = human.stdout.trimEnd().split("\n");
     expect(lines.at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --component map --code HM5040",
+      "Missing something? Suggest it: hatchmark suggest --component map --code HM5040 (it asks for a title and a description, and sends only after you confirm)",
     );
     expect(human.stdout.match(/Missing something\?/g)).toHaveLength(1);
   });
@@ -80,7 +80,7 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     const human = await cli(["check", "--format", "human"], root);
     expect(human.code).toBe(1);
     expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --component map --code HM2033 --code HM5040",
+      "Missing something? Suggest it: hatchmark suggest --component map --code HM2033 --code HM5040 (it asks for a title and a description, and sends only after you confirm)",
     );
     expect(human.stdout.match(/Missing something\?/g)).toHaveLength(1);
     const json = await cli(["check", "--json"], root);
@@ -110,7 +110,62 @@ describe("hatchmark check suggests hatchmark suggest", () => {
     ]);
     const human = await cli(["check", "--format", "human"], root);
     expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
-      "Missing something? Suggest it: hatchmark suggest --code HM2016",
+      "Missing something? Suggest it: hatchmark suggest --code HM2016 (it asks for a title and a description, and sends only after you confirm)",
     );
+  });
+
+  it("leaves out --component when the diagnostics name different components", async () => {
+    const root = await sample();
+    await copyFile(path.join(root, "data/orders.csv"), path.join(root, "data/orders[1].csv"));
+    const config = path.join(root, "hatchmark.yaml");
+    await writeFile(
+      config,
+      (await readFile(config, "utf8")).replace("path: data/orders.csv", "path: data/orders[1].csv"),
+    );
+    await addBlocks(
+      root,
+      "  - type: map\n    id: world\n    geo: world-countries\n    shape: tiles\n    region: state\n    value: avg_order_value\n    span: 12\n",
+    );
+    const human = await cli(["check", "--format", "human"], root);
+    expect(human.stdout.trimEnd().split("\n").at(-1)).toBe(
+      "Missing something? Suggest it: hatchmark suggest --code HM2016 --code HM2033 (it asks for a title and a description, and sends only after you confirm)",
+    );
+    const json = await cli(["check", "--json"], root);
+    expect(
+      json
+        .json()
+        .diagnostics.filter((d: Found) => "suggest" in d)
+        .map((d: Found) => [d.code, d.suggest])
+        .sort(),
+    ).toEqual([
+      ["HM2016", "hatchmark suggest --code HM2016"],
+      ["HM2033", "hatchmark suggest --component map --code HM2033"],
+    ]);
+  });
+
+  it("gives agents a command that previews once --title and --body are added", async () => {
+    const root = await sample();
+    await addBlocks(root, map("revenue_map"));
+    const json = await cli(["check", "--json"], root);
+    const command: string = json.json().diagnostics.find((d: Found) => d.code === "HM5040").suggest;
+    const argv = command.split(" ").slice(1);
+    const missing = await cli([...argv, "--json"], root);
+    expect(missing.code).toBe(2);
+    const preview = await cli(
+      [
+        ...argv,
+        "--title",
+        "Bubble maps for totals",
+        "--body",
+        "Show totals by state as sized circles.",
+        "--json",
+      ],
+      root,
+    );
+    expect(preview.code).toBe(0);
+    expect(preview.json()).toMatchObject({
+      sent: false,
+      payload: { context: { component: "map", codes: ["HM5040"] } },
+    });
   });
 });
