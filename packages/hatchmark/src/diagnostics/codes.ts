@@ -523,7 +523,7 @@ export const CODES = {
   HM5051: {
     title: "text card taller than the cards in its row",
     explanation:
-      "Cards in a grid row share one height, so a text card taller than the cards beside it stretches every card in the row and leaves empty space under each one. Hatchmark estimates the card's height at a 1280 px wide page from the bundled font metrics: the title and every paragraph and list item, wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. Check compares that with the charts and KPI strips in the row at their height presets; build also compares it with tables, whose height depends on their rows. It warns when the text is more than 8 px taller. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
+      "Cards in a grid row share one height, so a text card taller than the cards beside it stretches every card in the row and leaves empty space under each one. Hatchmark estimates the card's height at a 1280 px wide page from the bundled font metrics: the title and every paragraph and list item, wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. Check compares that with line, area, scatter and vertical bar charts in the row, whose height is their preset; build compares it with tables once their rows are known. Rows with KPIs, horizontal bars, pies or maps, whose height depends on the data, are not checked. It warns when the text is more than 8 px taller than every other card in the row. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
   },
   HM5052: {
     title: "text block narrower than 4 columns",

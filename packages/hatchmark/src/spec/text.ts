@@ -1,11 +1,10 @@
 export const TEXT_REFERENCE_FIELDS = ["value", "previous", "change", "change_pct"] as const;
 export type TextReferenceField = (typeof TEXT_REFERENCE_FIELDS)[number];
 
-export const TEXT_REFERENCE = /\{\{([^{}\n]*)\}\}/g;
 const TEXT_REFERENCE_BODY = /^([a-z][a-z0-9_]*)(?:\.([a-z_]+))?$/;
 
 export interface TextReference {
-  /** Offset of the opening braces in the markdown. */
+  /** Offset of the opening braces in the markdown; -1 when line breaks inside it were joined. */
   index: number;
   /** The reference as written, braces included. */
   raw: string;
@@ -15,59 +14,46 @@ export interface TextReference {
   field?: string;
 }
 
-function escaped(text: string, index: number): boolean {
-  let slashes = 0;
-  while (text[index - 1 - slashes] === "\\") slashes += 1;
-  return slashes % 2 === 1;
-}
-
-const PART_BREAK = /\n[ \t]*(?:\n|[-*+][ \t]|\d{1,9}[.)][ \t])/;
-
-function linkTargets(markdown: string): [number, number][] {
-  const ranges: [number, number][] = [];
-  for (let i = markdown.indexOf("["); i >= 0; i = markdown.indexOf("[", i + 1)) {
-    if (escaped(markdown, i)) continue;
-    const close = closing(markdown, i, "[]");
-    if (close < 0 || markdown[close + 1] !== "(") continue;
-    const end = closing(markdown, close + 1, "()");
-    if (end < 0 || PART_BREAK.test(markdown.slice(i, end))) continue;
-    ranges.push([close + 2, end]);
-    i = end;
-  }
-  return ranges;
-}
-
 /**
- * The {{metric}} and {{metric.field}} references in a text block's markdown, in order. Escaped
- * braces and link targets are text, not references.
+ * The {{metric}} and {{metric.field}} references a text block draws, in order: the ones
+ * inlineTokens finds in each paragraph and list item, as the renderer does. index is the offset of
+ * each in the markdown, or -1 when line breaks inside it were joined.
  */
 export function textReferences(markdown: string): TextReference[] {
-  const targets = linkTargets(markdown);
-  const matches = [...markdown.matchAll(TEXT_REFERENCE)].filter(
-    (m) => !escaped(markdown, m.index) && !targets.some(([s, e]) => m.index >= s && m.index < e),
+  const raws = markdownBlocks(markdown).flatMap((b) =>
+    (b.kind === "p" ? [b.text] : b.items).flatMap((part) => refsIn(inlineTokens(part))),
   );
-  return matches.map((match) => {
-    const parsed = TEXT_REFERENCE_BODY.exec((match[1] ?? "").trim());
+  let from = 0;
+  return raws.map((raw) => {
+    const index = markdown.indexOf(raw, from);
+    if (index >= 0) from = index + raw.length;
+    const parsed = TEXT_REFERENCE_BODY.exec(raw.slice(2, -2).trim());
     return {
-      index: match.index,
-      raw: match[0],
+      index,
+      raw,
       ...(parsed?.[1] === undefined ? {} : { name: parsed[1] }),
       ...(parsed?.[2] === undefined ? {} : { field: parsed[2] }),
     };
   });
 }
 
-/** Offsets of each {{ that opens no reference: no }} before the end of its line. */
-export function unclosedReferences(markdown: string): number[] {
-  const targets = linkTargets(markdown);
-  const taken = textReferences(markdown).map((r) => [r.index, r.index + r.raw.length]);
-  const out: number[] = [];
-  for (let i = markdown.indexOf("{{"); i >= 0; i = markdown.indexOf("{{", i + 2)) {
-    const inside = (ranges: number[][]) => ranges.some(([s = 0, e = 0]) => i >= s && i < e);
-    if (escaped(markdown, i) || inside(targets) || inside(taken)) continue;
-    out.push(i);
-  }
-  return out;
+function refsIn(tokens: InlineToken[]): string[] {
+  return tokens.flatMap((t) =>
+    t.kind === "ref" ? [t.raw] : t.kind === "text" ? [] : refsIn(t.children),
+  );
+}
+
+function textIn(tokens: InlineToken[]): string[] {
+  return tokens.flatMap((t) =>
+    t.kind === "text" ? (t.literal ? [] : [t.text]) : t.kind === "ref" ? [] : textIn(t.children),
+  );
+}
+
+/** Paragraphs and list items that draw a {{ as text: one that opens no reference. */
+export function unclosedReferences(markdown: string): number {
+  return markdownBlocks(markdown)
+    .flatMap((b) => (b.kind === "p" ? [b.text] : b.items))
+    .filter((part) => textIn(inlineTokens(part)).some((t) => t.includes("{{"))).length;
 }
 
 /** The metrics a text block's markdown references, each once, in order of first use. */
@@ -134,7 +120,7 @@ export function markdownBlocks(markdown: string): MarkdownBlock[] {
 }
 
 export type InlineToken =
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; literal?: true }
   | { kind: "ref"; raw: string }
   | { kind: "strong"; children: InlineToken[] }
   | { kind: "link"; href: string; children: InlineToken[] };
@@ -168,14 +154,14 @@ export function inlineTokens(text: string): InlineToken[] {
   const out: InlineToken[] = [];
   const push = (chars: string) => {
     const last = out.at(-1);
-    if (last?.kind === "text") last.text += chars;
+    if (last?.kind === "text" && !last.literal) last.text += chars;
     else out.push({ kind: "text", text: chars });
   };
   let i = 0;
   while (i < text.length) {
     const ch = text[i] as string;
     if (ch === "\\" && ESCAPABLE.test(text[i + 1] ?? "")) {
-      push(text[i + 1] as string);
+      out.push({ kind: "text", text: text[i + 1] as string, literal: true });
       i += 2;
       continue;
     }

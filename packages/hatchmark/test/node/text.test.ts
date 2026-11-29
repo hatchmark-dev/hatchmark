@@ -140,6 +140,22 @@ const DASHBOARDS = {
       { type: "table", id: "by_channel", metrics: ["revenue"], by: ["channel"], span: 5 },
     ],
   },
+  breaks: {
+    title: "Paragraph breaks",
+    period: PERIOD,
+    blocks: [
+      {
+        type: "text",
+        id: "crlf",
+        markdown: "Use [ when editing.\r\n\r\nThe figure was ]({{orders}}).",
+      },
+      {
+        type: "text",
+        id: "nbsp",
+        markdown: "Use [ when editing.\n\u00A0\nThe figure was ]({{orders}}).",
+      },
+    ],
+  },
   unshown: {
     title: "Unshown",
     period: PERIOD,
@@ -297,6 +313,13 @@ describe("text block values against a SQL oracle", () => {
   it("HM5051 stays silent when a taller card in the row sets its height", async () => {
     const built = await run(project.root, project.project, "kpi_table");
     expect(built.diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
+  });
+
+  it("plans and fills a reference after a CRLF or whitespace-only paragraph break", async () => {
+    const built = await run(project.root, project.project, "breaks");
+    for (const id of ["crlf", "nbsp"]) {
+      expect(find<TextData>(built.data, id).values.orders?.value, id).toBe(JUNE_ORDERS);
+    }
   });
 
   it("HM5054 compares typed numbers only with the values the page prints", async () => {

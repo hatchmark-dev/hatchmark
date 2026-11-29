@@ -3,12 +3,7 @@ import path from "node:path";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import {
-  stripHeight,
-  TEXT_TOLERANCE,
-  tableCardHeight,
-  textFitHeight,
-} from "../../src/spec/text-fit.js";
+import { TEXT_TOLERANCE, tableCardHeight, textFitHeight } from "../../src/spec/text-fit.js";
 import { buildProject, metric, removeProjects, writeProject } from "../node/fixture.js";
 
 let browser: Browser;
@@ -90,12 +85,11 @@ const TEXTS: Record<string, unknown[]> = {
 
 interface Measured {
   texts: { natural: number }[];
-  strip?: number;
   table?: number;
 }
 
 describe("text card heights against Chromium at 1280 px", () => {
-  it("estimates the natural height of text cards, KPI strips and tables within the tolerance", async () => {
+  it("estimates the natural height of text cards and tables within the tolerance", async () => {
     const { root } = await writeProject({
       "hatchmark.yaml": {
         ...PROJECT_DEFAULTS,
@@ -130,11 +124,9 @@ describe("text card heights against Chromium at 1280 px", () => {
         const texts = [...document.querySelectorAll<HTMLElement>(".hm-text")].map((t) => ({
           natural: natural(t),
         }));
-        const strip = document.querySelector<HTMLElement>(".hm-strip");
         const table = document.querySelector<HTMLElement>(".hm-card.hm-table");
         return {
           texts,
-          ...(strip ? { strip: natural(strip) } : {}),
           ...(table ? { table: natural(table) } : {}),
         };
       });
@@ -147,11 +139,6 @@ describe("text card heights against Chromium at 1280 px", () => {
       expect(Math.abs(estimate - (measured.texts[0]?.natural ?? 0)), name).toBeLessThanOrEqual(
         TEXT_TOLERANCE,
       );
-      if (measured.strip !== undefined) {
-        expect(Math.abs(stripHeight(false, "default") - measured.strip), name).toBeLessThanOrEqual(
-          TEXT_TOLERANCE,
-        );
-      }
       if (measured.table !== undefined) {
         const rows = name === "table" ? 2 : 168;
         expect(

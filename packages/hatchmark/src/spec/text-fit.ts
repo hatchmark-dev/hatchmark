@@ -15,12 +15,16 @@ export function chartCardHeight(preset: HeightPreset): number {
   return 2 + 2 * cardPadding + 38 + 14 + DEFAULT_THEME.height[preset].desktop.chart;
 }
 
-export function stripHeight(sparkline: boolean, preset: HeightPreset): number {
-  const { kpiPadding } = DEFAULT_THEME.density;
-  const h = DEFAULT_THEME.height[preset].desktop;
-  return (
-    2 + 2 * kpiPadding + 16 + 4 + h.kpiLineHeight + 4 + 16 + (sparkline ? 4 + 8 + h.sparkline : 0)
-  );
+/**
+ * Charts whose card height is their preset whatever the data: line, area, scatter and vertical
+ * bars. Horizontal bars grow with their categories, pies and maps with their keys and lists.
+ */
+export function fixedHeightChart(
+  block: { type: string; orientation?: string | undefined } | undefined,
+): boolean {
+  if (block === undefined) return false;
+  if (block.type === "bar") return block.orientation !== "horizontal";
+  return block.type === "line" || block.type === "area" || block.type === "scatter";
 }
 
 /** A table card's height from its rows: the head, the column header, the rows up to the preset's cap, and the total. */
@@ -56,8 +60,8 @@ export interface TableFit {
 }
 
 /**
- * Text cards taller than the cards in a row that holds a table, once the table's rows are known. Check
- * KPIs already make the text too tall are left to check, which reports them without data.
+ * Text cards taller than every card in a row that holds a table, once the table's rows are known.
+ * Rows with a card whose height this cannot know (KPIs, horizontal bars, pies, maps) are skipped.
  */
 export function tableFits(blocks: readonly BlockData[]): TableFit[] {
   const layout = layoutItems(blocks);
@@ -78,15 +82,15 @@ export function tableFits(blocks: readonly BlockData[]): TableFit[] {
       ];
     });
     if (tables.length === 0) return [];
-    const others = mates.flatMap((i) => {
-      if (i.kind === "chart") return [chartCardHeight(i.height)];
-      if (i.kind !== "strip") return [];
-      const sparkline = i.blocks.some((b) => {
-        const k = blocks[b];
-        return k?.type === "kpi" && k.sparkline !== undefined;
-      });
-      return [stripHeight(sparkline, i.height)];
-    });
+    const charts = mates.filter((i) => i.kind === "chart");
+    const known = mates.every(
+      (i) =>
+        i.kind === "text" ||
+        i.kind === "table" ||
+        (i.kind === "chart" && fixedHeightChart(blocks[i.blocks[0] as number])),
+    );
+    if (!known) return [];
+    const others = charts.map((i) => chartCardHeight(i.height));
     const height = textFitHeight(block.markdown, block.style, item.span, block.title);
     const tallest = Math.max(...tables, ...others);
     if (height <= tallest + TEXT_TOLERANCE) return [];

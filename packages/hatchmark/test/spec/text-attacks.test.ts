@@ -45,14 +45,50 @@ describe("text block attacks", () => {
     expect(codes([line(8), text(bullets(5), { title })], "HM5051")).toHaveLength(1);
   });
 
-  it("HM5051 warns when a text card stretches a KPI strip (Chromium: KPIs 104 px -> 228 px)", () => {
-    const blocks = [
+  it("HM5051 stays silent beside cards whose height depends on the data", () => {
+    const kpis = [
       { type: "kpi", metric: "revenue" },
       { type: "kpi", metric: "orders" },
       text(bullets(5), { span: 6 }),
       { type: "kpi", metric: "avg_order_value" },
     ];
-    expect(codes(blocks, "HM5051")).toHaveLength(1);
+    expect(codes(kpis, "HM5051")).toEqual([]);
+    const narrow = [
+      { type: "kpi", metric: "revenue", span: 2 },
+      { type: "kpi", metric: "orders", span: 2 },
+      { type: "kpi", metric: "revenue", span: 2, title: "Revenue again" },
+      { type: "kpi", metric: "orders", span: 2, title: "Orders again" },
+      text(
+        "Revenue moved as the spring catalog reached more stores in the West and the Midwest, while orders held steady through the month and refunds stayed flat across every channel we track, with returns lower than usual and support tickets down for the third month running.",
+      ),
+    ];
+    expect(codes(narrow, "HM5051")).toEqual([]);
+    const bars = [
+      { type: "bar", metrics: ["revenue"], by: "region", orientation: "horizontal", span: 8 },
+      text(bullets(8), { title: "Notes" }),
+    ];
+    expect(codes(bars, "HM5051")).toEqual([]);
+    for (const other of [
+      { type: "pie", metric: "revenue", by: "region", span: 8 },
+      { type: "map", value: "revenue", region: "state", geo: "us-states", span: 8 },
+    ]) {
+      expect(codes([other, text(bullets(8), { title: "Notes" })], "HM5051"), other.type).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("HM5051 still warns beside fixed-height charts", () => {
+    for (const chart of [
+      line(8),
+      { type: "bar", metrics: ["revenue"], grain: "month", span: 8 },
+      { type: "area", metrics: ["revenue"], grain: "month", span: 8 },
+    ]) {
+      expect(
+        codes([chart, text(bullets(8), { title: "Notes" })], "HM5051"),
+        chart.type,
+      ).toHaveLength(1);
+    }
   });
 
   it("HM5051 leaves every row with a table to build, even when a KPI is shorter than the text", () => {
@@ -84,6 +120,18 @@ describe("text block attacks", () => {
     const across = "Use an opening bracket [ when editing.\n\nThe final figure was ]({{revenue}}).";
     expect(renderMarkdown(across, () => "VALUE")).toContain("VALUE");
     expect(textMetrics(across)).toEqual(["revenue"]);
+    const bold = "**Note [see** below](x {{revenue}}) for detail.";
+    expect(renderMarkdown(bold, () => "VALUE")).toContain("VALUE");
+    expect(textMetrics(bold)).toEqual(["revenue"]);
+    for (const gap of ["\r\n\r\n", "\r\r", "\n\u00A0\n", "\n \t\n", "\n- "]) {
+      const split = `Use [ when editing.${gap}The figure was ]({{revenue}}).`;
+      expect(
+        renderMarkdown(split, () => "VALUE"),
+        JSON.stringify(gap),
+      ).toContain("VALUE");
+      expect(textMetrics(split), JSON.stringify(gap)).toEqual(["revenue"]);
+    }
+    expect(textMetrics("A [link\r\nacross a line](/{{revenue}}) stays a link.")).toEqual([]);
   });
 
   it("HM5055: a comparison reference to a metric whose KPI compares differently", () => {

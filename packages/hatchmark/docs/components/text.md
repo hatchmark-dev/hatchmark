@@ -72,9 +72,11 @@ scale and a 1280 px wide page.
   list items and 600 characters, which fills a default-height row beside a chart. A reference counts
   as 5 characters.
 - **Height** (HM5051, warning). Cards in a row share one height. When a text card, title included,
-  would be more than 8 px taller than the charts or KPI strip in its row at a 1280 px page, check
-  says by how much and how to fix it: shorten the text, widen its `span`, or move it to its own row.
-  Beside a table, build makes the same comparison once the table's rows are known.
+  would be more than 8 px taller than every other card in its row at a 1280 px page, Hatchmark says
+  by how much and how to fix it: shorten the text, widen its `span`, or move it to its own row.
+  Check compares it with line, area, scatter and vertical bar charts, whose height is their preset.
+  Beside a table, build compares once the table's rows are known. Rows with KPIs, horizontal bars,
+  pies or maps, whose height depends on the data, are not checked.
 - **Width** (HM5052, warning). A text block takes at least 4 of the 12 columns; a smaller `span` is
   drawn 4 wide. In wider cards a line stops at 70 characters, so long lines stay readable.
 - **The lede opens the page** (HM5053, warning). A page has at most one lede, and it is the first
@@ -102,7 +104,7 @@ scale and a 1280 px wide page.
 | `HM2011` | Error. A comparison reference on a dashboard with `compare: none`.                         | Set `period.compare`, or use `{{metric}}` alone.                                  |
 | `HM2005` | Error. A comparison reference on a metric with no time column.                             | Use `{{metric}}` alone.                                                           |
 | `HM5050` | Warning. A lede over 2 sentences or 140 characters; a note over 7 parts or 600 characters. | Keep one finding in the lede; split a long note in two.                           |
-| `HM5051` | Warning. The text card is taller than the charts, KPI strip or table in its row.           | Shorten it, widen `span`, or give it its own row.                                 |
+| `HM5051` | Warning. The text card is taller than every other card in its row.                         | Shorten it, widen `span`, or give it its own row.                                 |
 | `HM5052` | Warning. `span` is below 4.                                                                | Set `span: 4` (the fix, safe).                                                    |
 | `HM5053` | Warning. A lede that is not the first block, or a second lede.                             | Move it to the top, or set `style: note` (the fix, unsafe).                       |
 | `HM5054` | Warning. A number typed into the prose.                                                    | Use `{{metric}}`, `.previous`, `.change` or `.change_pct`.                        |

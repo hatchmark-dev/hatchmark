@@ -81,7 +81,7 @@ import {
 import {
   chartCardHeight,
   FIT_LAYOUT,
-  stripHeight,
+  fixedHeightChart,
   TEXT_TOLERANCE,
   textFitHeight,
 } from "./text-fit.js";
@@ -1729,7 +1729,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       const compared = new Set<string>();
       for (const { index, raw, name, field } of textReferences(block.markdown)) {
         const range =
-          node && node.kind === "string"
+          node && node.kind === "string" && index >= 0
             ? file.document.rangeAt(
                 file.document.stringOffset(node, index),
                 file.document.stringOffset(node, index + raw.length, "end"),
@@ -1802,18 +1802,14 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           );
         }
       }
-      for (const open of unclosedReferences(block.markdown)) {
-        r.report("HM2007", pointer, "a reference opened with {{ does not close on the same line", {
-          ...(node && node.kind === "string"
-            ? {
-                range: file.document.rangeAt(
-                  file.document.stringOffset(node, open),
-                  file.document.stringOffset(node, open + 2, "end"),
-                ),
-              }
-            : {}),
-          help: "close it with }} on the same line, or write \\{{ to show the braces",
-        });
+      const unclosed = unclosedReferences(block.markdown);
+      if (unclosed > 0) {
+        r.report(
+          "HM2007",
+          pointer,
+          `${unclosed === 1 ? "a paragraph or list item opens" : `${unclosed} paragraphs or list items open`} a reference with {{ that does not close in it`,
+          { help: "close it with }} in the same paragraph, or write \\{{ to show the braces" },
+        );
       }
     }
   });
@@ -2351,25 +2347,18 @@ function checkTextLayout(
   }
 
   const item = layout.find((i) => i.blocks.includes(index));
-  const mates = layout.flatMap((i) => {
-    if (i.row !== item?.row || i === item) return [];
-    if (i.kind === "chart") return [{ kind: "charts", height: chartCardHeight(i.height) }];
-    if (i.kind !== "strip") return [];
-    const sparkline = i.blocks.some((k) => {
-      const kpi = dashboard.blocks[k];
-      return kpi?.type === "kpi" && kpi.sparkline === true;
-    });
-    return [{ kind: "KPIs", height: stripHeight(sparkline, i.height) }];
-  });
-  const table = layout.some((i) => i.row === item?.row && i.kind === "table");
-  if (item !== undefined && mates.length > 0 && !table) {
-    const tallest = mates.reduce((x, y) => (y.height > x.height ? y : x));
+  const mates = layout.filter((i) => i.row === item?.row && i !== item && i.kind !== "text");
+  const fixed = mates.every(
+    (i) => i.kind === "chart" && fixedHeightChart(dashboard.blocks[i.blocks[0] as number]),
+  );
+  if (item !== undefined && mates.length > 0 && fixed) {
+    const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height)));
     const height = textFitHeight(block.markdown, style, item.span, block.title);
-    if (height > tallest.height + TEXT_TOLERANCE) {
+    if (height > tallest + TEXT_TOLERANCE) {
       r.report(
         "HM5051",
         pointer,
-        `this text card is about ${Math.round(height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(tallest.height)} px ${tallest.kind} in its row, so it stretches the row`,
+        `this text card is about ${Math.round(height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(tallest)} px charts in its row, so it stretches the row`,
         {
           severity: "warning",
           help: `shorten it, widen it (span ${item.span} now), or move it to its own row with span: 12`,
