@@ -4,7 +4,7 @@ Hatchmark is open source under the [Apache License 2.0](LICENSE), but it is not 
 
 ## Issues are welcome
 
-Bug reports and feature requests are welcome. Please open a [GitHub issue](https://github.com/superheavy-dev/hatchmark/issues) and include what you expected, what happened, and the smallest spec or steps that reproduce it.
+Bug reports and feature requests are welcome. Please open a [GitHub issue](https://github.com/hatchmark-dev/hatchmark/issues) and include what you expected, what happened, and the smallest spec or steps that reproduce it.
 
 ## Pull requests
 

@@ -593,7 +593,7 @@ export const CODES = {
   HM9001: {
     title: "internal error",
     explanation:
-      "Hatchmark hit a bug, not a problem in your files. The details are on stderr; please open an issue at https://github.com/superheavy-dev/hatchmark/issues with them.",
+      "Hatchmark hit a bug, not a problem in your files. The details are on stderr; please open an issue at https://github.com/hatchmark-dev/hatchmark/issues with them.",
   },
 } as const satisfies Record<string, { title: string; explanation: string }>;
 

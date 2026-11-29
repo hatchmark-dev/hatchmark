@@ -28,12 +28,12 @@
   "navbar": {
     "primary": {
       "type": "github",
-      "href": "https://github.com/superheavy-dev/hatchmark"
+      "href": "https://github.com/hatchmark-dev/hatchmark"
     }
   },
   "footer": {
     "socials": {
-      "github": "https://github.com/superheavy-dev/hatchmark"
+      "github": "https://github.com/hatchmark-dev/hatchmark"
     }
   },
   "navigation": {
