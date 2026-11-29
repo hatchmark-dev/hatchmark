@@ -199,10 +199,14 @@ describe("worker", () => {
         { headers: { "Content-Type": "text/xml", "Content-Length": "999", ETag: '"abc"' } },
       ),
     );
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/sitemap.xml"), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/sitemap.xml"),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(await response.text()).toBe(
       `<urlset><url><loc>https://hatchmark.dev/docs/quickstart</loc></url><url><loc>https://hatchmark.dev/docs/guides/build</loc></url></urlset>`,
     );
@@ -231,6 +235,7 @@ describe("worker", () => {
         },
       }),
       { ...env(ORIGIN), DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev" },
+      ctx,
     );
     const sent = calls[0] as Request;
     for (const name of ["Range", "If-Range", "If-Modified-Since", "If-None-Match"]) {
@@ -250,6 +255,7 @@ describe("worker", () => {
         headers: { Range: "bytes=0-10", "If-None-Match": '"abc"' },
       }),
       { ...env(ORIGIN), DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev" },
+      ctx,
     );
     const sent = calls[0] as Request;
     expect(sent.headers.get("Range")).toBe("bytes=0-10");
@@ -262,10 +268,14 @@ describe("worker", () => {
         "User-agent: *\nDisallow: /_next/\nSitemap: https://hatchmark.mintlify.dev/docs/sitemap.xml\n",
       ),
     );
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/robots.txt"), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/robots.txt"),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(await response.text()).toBe(
       "User-agent: *\nDisallow: /_next/\nSitemap: https://hatchmark.dev/docs/sitemap.xml\n",
     );
@@ -277,10 +287,14 @@ describe("worker", () => {
   ])("leaves the body of %s with status %i untouched", async (path, status) => {
     const page = `<meta property="og:image" content="https://hatchmark.mintlify.dev/docs/og">`;
     upstream(new Response(status === 304 ? null : page, { status }));
-    const response = await worker.fetch(new Request(`https://hatchmark.dev${path}`), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request(`https://hatchmark.dev${path}`),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(response.status).toBe(status);
     expect(await response.text()).toBe(status === 304 ? "" : page);
   });
@@ -291,10 +305,14 @@ describe("worker", () => {
         "<loc>https://hatchmark.mintlify.dev.evil.example/x</loc><loc>http://hatchmark.mintlify.dev/docs/a</loc><loc>https://hatchmark.mintlify.site/docs/b</loc>",
       ),
     );
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/sitemap.xml"), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/sitemap.xml"),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(await response.text()).toBe(
       "<loc>https://hatchmark.mintlify.dev.evil.example/x</loc><loc>http://hatchmark.mintlify.dev/docs/a</loc><loc>https://hatchmark.mintlify.site/docs/b</loc>",
     );
