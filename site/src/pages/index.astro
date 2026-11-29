@@ -10,6 +10,7 @@ import Gallery from "../components/Gallery.astro";
 import TruthProof from "../components/TruthProof.astro";
 import Landing from "../layouts/Landing.astro";
 import { LINKS, url } from "../links.ts";
+import { TEAM_FEATURES } from "../plans.ts";
 import parquetMark from "../sources/apacheparquet.svg?raw";
 import csvMark from "../sources/csv.svg?raw";
 import duckDbMark from "../sources/duckdb.svg?raw";
@@ -51,8 +52,30 @@ const footer = [
   },
 ];
 
+const plans = [
+  {
+    name: "Open source",
+    price: "Free",
+    features: [
+      "Every chart, map and table",
+      "Your database or warehouse",
+      "Deploy to any static host",
+      "Apache-2.0",
+    ],
+    cta: { label: "Get started", href: LINKS.quickstart, primary: false },
+  },
+  {
+    name: "Team",
+    price: "$1,000",
+    unit: "per month",
+    features: TEAM_FEATURES,
+    cta: { label: "Talk to us", href: LINKS.contact, primary: true },
+  },
+];
+
 const nav = [
   { label: "Examples", href: LINKS.examples },
+  { label: "Pricing", href: LINKS.pricing },
   { label: "Docs", href: LINKS.docs },
   { label: "GitHub", href: LINKS.github },
 ];
@@ -177,17 +200,42 @@ const nav = [
       </ul>
     </section>
 
-    <section class="section hosted">
-      <div class="hosted-card">
-        <div class="hosted-copy">
-          <h2>Build your beautiful BI.</h2>
-          <p>Share it with your team, without running a server.</p>
-        </div>
-        <form class="waitlist" action={LINKS.waitlist} method="get">
-          <input type="email" placeholder="Work email" aria-label="Work email" autocomplete="email" />
-          <button class="button button-primary" type="submit">Join the waitlist</button>
-        </form>
+    <section class="section pricing" id="pricing">
+      <h2 class="display">Free to build. Hosted for your team.</h2>
+      <div class="plans">
+        {
+          plans.map((plan) => (
+            <article class:list={["plan", { "plan-featured": plan.cta.primary }]}>
+              <div class="plan-head">
+                <h3>{plan.name}</h3>
+                <p class="plan-price">
+                  <span class="plan-amount">{plan.price}</span>
+                  {plan.unit && <span class="plan-unit">{plan.unit}</span>}
+                </p>
+              </div>
+              <ul class="plan-features">
+                {plan.features.map((feature) => (
+                  <li>
+                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.5" />
+                    </svg>
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+              <a
+                class:list={["button", plan.cta.primary ? "button-primary" : "button-secondary"]}
+                href={plan.cta.href}
+              >
+                {plan.cta.label}
+              </a>
+            </article>
+          ))
+        }
       </div>
+      <p class="plans-note">
+        Need SSO, or embedding in your product? <a href={LINKS.contact}>Talk to us</a>.
+      </p>
     </section>
 
     <section class="final">
@@ -531,59 +579,85 @@ const nav = [
     height: 100%;
   }
 
-  .hosted-card {
+  .plans {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .plan {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    padding: 56px;
-    background: var(--color-card-alt);
+    flex-direction: column;
+    gap: 32px;
+    padding: 40px;
+    background: var(--color-card);
     border: 1px solid var(--color-border);
     border-radius: 6px;
   }
-  .hosted-copy {
+  .plan-featured {
+    background: var(--color-card-alt);
+    border-color: var(--color-border-strong);
+  }
+  .plan-head {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
-  .hosted h2 {
-    font-size: 40px;
-    font-weight: 600;
-    line-height: 46px;
-    letter-spacing: -0.02em;
+  .plan h3 {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
   }
-  .hosted p {
-    color: var(--color-text-muted);
-    font-size: 16px;
-    line-height: 26px;
-  }
-  .waitlist {
+  .plan-price {
     display: flex;
-    flex: 0 0 440px;
-    gap: 8px;
-    margin: 0;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
   }
-  .waitlist input {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 40px;
-    padding-inline: 12px;
-    background: var(--color-card);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-control);
-    color: var(--color-text);
-    font: inherit;
+  .plan-amount {
+    font-family: var(--font-num);
+    font-size: 48px;
+    font-weight: 600;
+    line-height: 52px;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .plan-unit {
+    color: var(--color-text-muted);
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .plan-features {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .plan-features li {
+    display: flex;
+    gap: 10px;
+  }
+  .plan-features svg {
+    flex: none;
+    margin-top: 3px;
+    color: var(--color-text-subtle);
+  }
+  .plan .button {
+    align-self: start;
+  }
+  .plans-note {
+    color: var(--color-text-muted);
     font-size: 14px;
     line-height: 20px;
   }
-  .waitlist input::placeholder {
-    color: var(--color-text-subtle);
-    opacity: 1;
-  }
-  .waitlist button {
-    border: 0;
-    font-family: inherit;
-    cursor: pointer;
+  .plans-note a {
+    color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .final {
@@ -750,26 +824,19 @@ const nav = [
     .source-grid li {
       height: 64px;
     }
-    .hosted-card {
-      flex-direction: column;
-      align-items: stretch;
+    .plans {
+      grid-template-columns: 1fr;
+    }
+    .plan {
+      gap: 28px;
       padding: 24px;
     }
-    .hosted h2 {
-      max-width: 274px;
-      font-size: 28px;
-      line-height: 32px;
+    .plan-amount {
+      font-size: 40px;
+      line-height: 44px;
     }
-    .hosted p {
-      font-size: 15px;
-      line-height: 23px;
-    }
-    .waitlist {
-      flex: none;
-      flex-direction: column;
-    }
-    .waitlist input {
-      flex: none;
+    .plan .button {
+      align-self: stretch;
     }
     .final {
       align-items: start;

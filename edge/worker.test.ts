@@ -8,6 +8,14 @@ function env(docsOrigin: string): Env & { assets: Request[] } {
   return {
     assets,
     DOCS_ORIGIN: docsOrigin,
+    CONTACTS: {
+      prepare() {
+        throw new Error("unexpected database use");
+      },
+      batch() {
+        throw new Error("unexpected database use");
+      },
+    },
     ASSETS: {
       async fetch(request) {
         assets.push(request);
@@ -16,6 +24,8 @@ function env(docsOrigin: string): Env & { assets: Request[] } {
     },
   };
 }
+
+const ctx = { waitUntil() {} };
 
 function upstream(response: Response) {
   const calls: Request[] = [];
@@ -42,7 +52,7 @@ describe("routing", () => {
   ])("proxies %s to the docs", async (path) => {
     const calls = upstream(new Response("docs"));
     const e = env(ORIGIN);
-    await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+    await worker.fetch(new Request(`https://hatchmark.dev${path}`), e, ctx);
     expect(calls.map((call) => call.url)).toEqual([`https://${ORIGIN}${path}`]);
     expect(e.assets).toHaveLength(0);
   });
@@ -53,14 +63,14 @@ describe("routing", () => {
     "/docs..",
     "//docs",
     "/docs%2Fguide",
-    "/waitlist/",
+    "/contact/",
     "/_astro/index.css",
     "/_mintlify",
     "/sitemap.xml",
   ])("serves %s from the site", async (path) => {
     const calls = upstream(new Response("unexpected"));
     const e = env(ORIGIN);
-    await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+    await worker.fetch(new Request(`https://hatchmark.dev${path}`), e, ctx);
     expect(calls).toHaveLength(0);
     expect(e.assets).toHaveLength(1);
   });
@@ -74,6 +84,7 @@ describe("worker", () => {
         headers: { Accept: "text/html" },
       }),
       env(ORIGIN),
+      ctx,
     );
     expect(await response.text()).toBe("docs");
     expect(calls).toHaveLength(1);
@@ -94,6 +105,7 @@ describe("worker", () => {
         headers: { "Content-Type": "application/json" },
       }),
       env(ORIGIN),
+      ctx,
     );
     const sent = calls[0] as Request;
     expect(sent.method).toBe("POST");
@@ -110,6 +122,7 @@ describe("worker", () => {
     const response = await worker.fetch(
       new Request("https://hatchmark.dev/docs/start"),
       env(ORIGIN),
+      ctx,
     );
     expect(response.status).toBe(308);
     expect(response.headers.get("Location")).toBe("https://hatchmark.dev/docs/quickstart");
@@ -117,13 +130,21 @@ describe("worker", () => {
 
   it("resolves relative redirects against the public host", async () => {
     upstream(new Response(null, { status: 301, headers: { Location: "/docs/" } }));
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs"), env(ORIGIN));
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs"),
+      env(ORIGIN),
+      ctx,
+    );
     expect(response.headers.get("Location")).toBe("https://hatchmark.dev/docs/");
   });
 
   it("keeps redirects to other hosts", async () => {
     upstream(new Response(null, { status: 302, headers: { Location: "https://github.com/x" } }));
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/gh"), env(ORIGIN));
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/gh"),
+      env(ORIGIN),
+      ctx,
+    );
     expect(response.headers.get("Location")).toBe("https://github.com/x");
   });
 
@@ -141,6 +162,7 @@ describe("worker", () => {
         },
       }),
       env(ORIGIN),
+      ctx,
     );
     const sent = calls[0] as Request;
     expect(sent.headers.get("Cookie")).toBeNull();
@@ -161,7 +183,11 @@ describe("worker", () => {
       }),
     ]) {
       upstream(response);
-      const proxied = await worker.fetch(new Request("https://hatchmark.dev/docs"), env(ORIGIN));
+      const proxied = await worker.fetch(
+        new Request("https://hatchmark.dev/docs"),
+        env(ORIGIN),
+        ctx,
+      );
       expect(proxied.headers.get("Set-Cookie")).toBeNull();
     }
   });
@@ -173,10 +199,14 @@ describe("worker", () => {
         { headers: { "Content-Type": "text/xml", "Content-Length": "999", ETag: '"abc"' } },
       ),
     );
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/sitemap.xml"), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/sitemap.xml"),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(await response.text()).toBe(
       `<urlset><url><loc>https://hatchmark.dev/docs/quickstart</loc></url><url><loc>https://hatchmark.dev/docs/guides/build</loc></url></urlset>`,
     );
@@ -205,6 +235,7 @@ describe("worker", () => {
         },
       }),
       { ...env(ORIGIN), DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev" },
+      ctx,
     );
     const sent = calls[0] as Request;
     for (const name of ["Range", "If-Range", "If-Modified-Since", "If-None-Match"]) {
@@ -224,6 +255,7 @@ describe("worker", () => {
         headers: { Range: "bytes=0-10", "If-None-Match": '"abc"' },
       }),
       { ...env(ORIGIN), DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev" },
+      ctx,
     );
     const sent = calls[0] as Request;
     expect(sent.headers.get("Range")).toBe("bytes=0-10");
@@ -236,10 +268,14 @@ describe("worker", () => {
         "User-agent: *\nDisallow: /_next/\nSitemap: https://hatchmark.mintlify.dev/docs/sitemap.xml\n",
       ),
     );
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/robots.txt"), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/robots.txt"),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(await response.text()).toBe(
       "User-agent: *\nDisallow: /_next/\nSitemap: https://hatchmark.dev/docs/sitemap.xml\n",
     );
@@ -251,10 +287,14 @@ describe("worker", () => {
   ])("leaves the body of %s with status %i untouched", async (path, status) => {
     const page = `<meta property="og:image" content="https://hatchmark.mintlify.dev/docs/og">`;
     upstream(new Response(status === 304 ? null : page, { status }));
-    const response = await worker.fetch(new Request(`https://hatchmark.dev${path}`), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request(`https://hatchmark.dev${path}`),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(response.status).toBe(status);
     expect(await response.text()).toBe(status === 304 ? "" : page);
   });
@@ -265,10 +305,14 @@ describe("worker", () => {
         "<loc>https://hatchmark.mintlify.dev.evil.example/x</loc><loc>http://hatchmark.mintlify.dev/docs/a</loc><loc>https://hatchmark.mintlify.site/docs/b</loc>",
       ),
     );
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/sitemap.xml"), {
-      ...env(ORIGIN),
-      DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
-    });
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/sitemap.xml"),
+      {
+        ...env(ORIGIN),
+        DOCS_DEPLOYMENT_HOST: "hatchmark.mintlify.dev",
+      },
+      ctx,
+    );
     expect(await response.text()).toBe(
       "<loc>https://hatchmark.mintlify.dev.evil.example/x</loc><loc>http://hatchmark.mintlify.dev/docs/a</loc><loc>https://hatchmark.mintlify.site/docs/b</loc>",
     );
@@ -276,7 +320,11 @@ describe("worker", () => {
 
   it("passes an unparseable Location through unchanged", async () => {
     upstream(new Response(null, { status: 302, headers: { Location: "http://[" } }));
-    const response = await worker.fetch(new Request("https://hatchmark.dev/docs/x"), env(ORIGIN));
+    const response = await worker.fetch(
+      new Request("https://hatchmark.dev/docs/x"),
+      env(ORIGIN),
+      ctx,
+    );
     expect(response.status).toBe(302);
     expect(response.headers.get("Location")).toBe("http://[");
   });
@@ -284,7 +332,7 @@ describe("worker", () => {
   it("serves the site's assets for every other path", async () => {
     const calls = upstream(new Response("unexpected"));
     const e = env(ORIGIN);
-    const response = await worker.fetch(new Request("https://hatchmark.dev/waitlist/"), e);
+    const response = await worker.fetch(new Request("https://hatchmark.dev/contact/"), e, ctx);
     expect(await response.text()).toBe("asset");
     expect(e.assets).toHaveLength(1);
     expect(calls).toHaveLength(0);
@@ -295,7 +343,7 @@ describe("worker", () => {
     async (path) => {
       const calls = upstream(new Response("unexpected"));
       const e = env("");
-      const response = await worker.fetch(new Request(`https://hatchmark.dev${path}`), e);
+      const response = await worker.fetch(new Request(`https://hatchmark.dev${path}`), e, ctx);
       expect(response.status).toBe(404);
       expect(e.assets).toHaveLength(0);
       expect(calls).toHaveLength(0);
