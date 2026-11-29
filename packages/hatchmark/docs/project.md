@@ -264,14 +264,17 @@ matches no object, stops the build with `HM2048`; objects that change while they
 with `HM2049`. `check` does not contact the store, so it does not check the columns of a cloud
 storage source; `build` does.
 
-Requests reach only the configured endpoint: for S3 and GCS the `endpoint` (and the bucket's
-virtual host under it), for Azure the connection string's `BlobEndpoint` or its account's blob host.
-Each command sends them through a proxy that Hatchmark runs on `127.0.0.1`, which forwards to that
-host and port only. A redirect to another host fails with `HM2015` and names the host. A
-virtual-host URL names the bucket in its host, so a redirect to another bucket fails the same way.
-With path-style URLs over plain HTTP (`use_ssl: false`) the proxy checks the bucket in the path
-and refuses an encoded `/` or `\` in it;
-over HTTPS the path is encrypted, so the proxy checks only the host and port. Proxy variables in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and their
+Requests reach only the source's bucket: for S3 and GCS the bucket's virtual host under the
+`endpoint` with virtual-host URLs (the S3 default), or the `endpoint` itself with path-style URLs
+(the GCS default), for Azure the connection string's `BlobEndpoint` or its account's blob host. A
+`BlobEndpoint` that is not an `http://` or `https://` URL, such as one without its scheme, fails
+with `HM2015`. Each command sends requests through a proxy that Hatchmark runs on `127.0.0.1`, which
+forwards to that host and port only. A redirect to another host fails with `HM2015` and names the
+host. A virtual-host URL names the bucket in its host, so a redirect to another bucket fails the
+same way. With path-style URLs over plain HTTP (`use_ssl: false`) the proxy checks the bucket in the
+path and refuses an encoded `/` or `\` in it; a request outside the bucket fails with `HM2015` and
+names the path. Over HTTPS the path is encrypted, so the proxy checks only the host and port.
+Proxy variables in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and their
 lower-case forms) are ignored for cloud storage sources.
 
 The tests run against S3-compatible, GCS-compatible and Azure emulators, not the hosted services.
@@ -408,7 +411,7 @@ apply to a `read: aggregate` source, so one build never reuses rows from an earl
 | `date`                                                                    | `DATE`                         | A calendar date.                                                                                                                                                                                      |
 | `text`, `varchar`, `char`, `uuid`, `json`, `jsonb`, `time`, enums         | `VARCHAR`                      | Text. MySQL text must not collide under its collation (`HM2046`, below).                                                                                                                              |
 | PostgreSQL `money`                                                        | `VARCHAR`, such as `$1,000.50` | Text: a metric that sums it fails with `HM2043`. Cast it in `query`, such as `cash::numeric(18,2)`.                                                                                                   |
-| PostgreSQL `"char"`                                                       | `VARCHAR`                      | DuckDB reads its space value as an empty string, so a query that groups, counts distinct or filters by it fails with `HM2043`. Cast it in `query`, such as `code::text`.                              |
+| PostgreSQL `"char"`                                                       | `VARCHAR`                      | DuckDB reads its space value as an empty string, so grouping, counting distinct, filtering by it or a metric of type `sql` fails with `HM2043`. Cast it in `query`, such as `code::text`.             |
 | `boolean`, MySQL `TINYINT(1)` and `BIT(1)`                                | `BOOLEAN`                      | A MySQL `TINYINT(1)` holding any value other than 0 reads as true; cast it in `query` to keep the number.                                                                                             |
 | `interval`, `bytea`/`BLOB`, arrays, composite types                       | kept as DuckDB reads them      | A metric that uses one fails `check` with `HM2043`.                                                                                                                                                   |
 
