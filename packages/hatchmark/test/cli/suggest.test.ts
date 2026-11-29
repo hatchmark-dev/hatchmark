@@ -612,7 +612,7 @@ describe("hatchmark suggest --from", () => {
 });
 
 describe("hatchmark suggest help", () => {
-  it("documents the command and the one exception to never prompting", async () => {
+  it("documents the command and that only a person in a terminal is asked", async () => {
     const help = await cli(["suggest", "--help"]);
     expect(help.json()).toMatchObject({ command: "suggest" });
     expect(help.json().example.command).toContain("hatchmark suggest --title");
