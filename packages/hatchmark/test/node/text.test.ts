@@ -125,6 +125,21 @@ const DASHBOARDS = {
       { type: "text", id: "short", span: 4, markdown: "Online leads." },
     ],
   },
+  kpi_table: {
+    title: "KPI, note and table",
+    period: PERIOD,
+    blocks: [
+      { type: "kpi", id: "k_revenue", metric: "revenue", span: 3 },
+      {
+        type: "text",
+        id: "beside",
+        title: "Notes",
+        span: 4,
+        markdown: "Revenue held steady across the West, while orders rose in the Midwest.",
+      },
+      { type: "table", id: "by_channel", metrics: ["revenue"], by: ["channel"], span: 5 },
+    ],
+  },
   unshown: {
     title: "Unshown",
     period: PERIOD,
@@ -275,8 +290,13 @@ describe("text block values against a SQL oracle", () => {
       ["HM5051", "/blocks/1/markdown"],
     ]);
     expect(built.diagnostics[0]?.message).toMatch(
-      /^this text card is about 354 px tall at 1280 px, taller than the \d+ px table in its row, so it stretches the row$/,
+      /^this text card is about 354 px tall at 1280 px, taller than the \d+ px cards in its row, so it stretches the row$/,
     );
+  });
+
+  it("HM5051 stays silent when a taller card in the row sets its height", async () => {
+    const built = await run(project.root, project.project, "kpi_table");
+    expect(built.diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
   });
 
   it("HM5054 compares typed numbers only with the values the page prints", async () => {

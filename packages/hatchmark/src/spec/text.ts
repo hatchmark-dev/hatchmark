@@ -21,6 +21,8 @@ function escaped(text: string, index: number): boolean {
   return slashes % 2 === 1;
 }
 
+const PART_BREAK = /\n[ \t]*(?:\n|[-*+][ \t]|\d{1,9}[.)][ \t])/;
+
 function linkTargets(markdown: string): [number, number][] {
   const ranges: [number, number][] = [];
   for (let i = markdown.indexOf("["); i >= 0; i = markdown.indexOf("[", i + 1)) {
@@ -28,7 +30,7 @@ function linkTargets(markdown: string): [number, number][] {
     const close = closing(markdown, i, "[]");
     if (close < 0 || markdown[close + 1] !== "(") continue;
     const end = closing(markdown, close + 1, "()");
-    if (end < 0) continue;
+    if (end < 0 || PART_BREAK.test(markdown.slice(i, end))) continue;
     ranges.push([close + 2, end]);
     i = end;
   }

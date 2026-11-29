@@ -1232,7 +1232,7 @@ class Assembler {
       this.diagnostics.push({
         code: "HM5051",
         severity: "warning",
-        message: `this text card is about ${Math.round(fit.height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(fit.table)} px table in its row, so it stretches the row`,
+        message: `this text card is about ${Math.round(fit.height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(fit.tallest)} px cards in its row, so it stretches the row`,
         ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
         help: `shorten it, widen it (span ${blocks[fit.index]?.span} now), or move it to its own row with span: 12`,
         docs: docsCommand("HM5051"),

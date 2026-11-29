@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cardWidth, LAYOUTS } from "../../src/render/page.js";
 import { renderMarkdown, textCardHeight } from "../../src/render/text.js";
 import { checkReferences } from "../../src/spec/index.js";
+import { textMetrics } from "../../src/spec/text.js";
 import { projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
@@ -54,6 +55,15 @@ describe("text block attacks", () => {
     expect(codes(blocks, "HM5051")).toHaveLength(1);
   });
 
+  it("HM5051 leaves every row with a table to build, even when a KPI is shorter than the text", () => {
+    const blocks = [
+      { type: "kpi", metric: "revenue", span: 3 },
+      text("Revenue held steady across the West.", { title: "Notes", span: 4 }),
+      { type: "table", metrics: ["revenue"], by: ["status"], span: 5 },
+    ];
+    expect(codes(blocks, "HM5051")).toEqual([]);
+  });
+
   it("HM5051 leaves a table row to build, where the table's rows are known", () => {
     const blocks = [
       { type: "table", metrics: ["revenue"], by: ["status"], span: 8 },
@@ -71,6 +81,9 @@ describe("text block attacks", () => {
     const stray = "Smile :-]( {{revenue}} ) and See ]({{revenue}}).";
     expect(renderMarkdown(stray, () => "VALUE")).not.toContain("{{");
     expect(codes([text(stray)], "HM2007")).toEqual([]);
+    const across = "Use an opening bracket [ when editing.\n\nThe final figure was ]({{revenue}}).";
+    expect(renderMarkdown(across, () => "VALUE")).toContain("VALUE");
+    expect(textMetrics(across)).toEqual(["revenue"]);
   });
 
   it("HM5055: a comparison reference to a metric whose KPI compares differently", () => {

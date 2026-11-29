@@ -1803,22 +1803,17 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         }
       }
       for (const open of unclosedReferences(block.markdown)) {
-        r.report(
-          "HM2007",
-          pointer,
-          "a reference opened with {{ does not close in the same paragraph",
-          {
-            ...(node && node.kind === "string"
-              ? {
-                  range: file.document.rangeAt(
-                    file.document.stringOffset(node, open),
-                    file.document.stringOffset(node, open + 2, "end"),
-                  ),
-                }
-              : {}),
-            help: "close it with }} on the same line, or write \\{{ to show the braces",
-          },
-        );
+        r.report("HM2007", pointer, "a reference opened with {{ does not close on the same line", {
+          ...(node && node.kind === "string"
+            ? {
+                range: file.document.rangeAt(
+                  file.document.stringOffset(node, open),
+                  file.document.stringOffset(node, open + 2, "end"),
+                ),
+              }
+            : {}),
+          help: "close it with }} on the same line, or write \\{{ to show the braces",
+        });
       }
     }
   });
@@ -2366,7 +2361,8 @@ function checkTextLayout(
     });
     return [{ kind: "KPIs", height: stripHeight(sparkline, i.height) }];
   });
-  if (item !== undefined && mates.length > 0) {
+  const table = layout.some((i) => i.row === item?.row && i.kind === "table");
+  if (item !== undefined && mates.length > 0 && !table) {
     const tallest = mates.reduce((x, y) => (y.height > x.height ? y : x));
     const height = textFitHeight(block.markdown, style, item.span, block.title);
     if (height > tallest.height + TEXT_TOLERANCE) {

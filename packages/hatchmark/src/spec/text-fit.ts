@@ -51,11 +51,12 @@ export interface TableFit {
   /** Index of the text block in the built blocks. */
   index: number;
   height: number;
-  table: number;
+  /** The tallest card beside it. */
+  tallest: number;
 }
 
 /**
- * Text cards taller than a table in their row, once the table's rows are known. Rows whose charts or
+ * Text cards taller than the cards in a row that holds a table, once the table's rows are known. Check
  * KPIs already make the text too tall are left to check, which reports them without data.
  */
 export function tableFits(blocks: readonly BlockData[]): TableFit[] {
@@ -87,10 +88,8 @@ export function tableFits(blocks: readonly BlockData[]): TableFit[] {
       return [stripHeight(sparkline, i.height)];
     });
     const height = textFitHeight(block.markdown, block.style, item.span, block.title);
-    const table = Math.max(...tables);
-    const limit = Math.max(table, ...others);
-    if (height <= limit + TEXT_TOLERANCE) return [];
-    if (others.length > 0 && height > Math.max(...others) + TEXT_TOLERANCE) return [];
-    return [{ index: item.blocks[0] as number, height, table }];
+    const tallest = Math.max(...tables, ...others);
+    if (height <= tallest + TEXT_TOLERANCE) return [];
+    return [{ index: item.blocks[0] as number, height, tallest }];
   });
 }
