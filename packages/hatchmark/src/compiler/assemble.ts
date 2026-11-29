@@ -689,17 +689,22 @@ class Assembler {
     series: Series[],
     total: ((i: number) => Value) | undefined,
     plan: BlockPlan,
+    signed: Series[] = series,
   ): { series: Series[]; extra: StackTotals } {
     if (!stack) return { series, extra: {} };
     const n = series[0]?.values.length ?? 0;
     const totals = Array.from({ length: n }, (_, i): Value => {
       const values = series.map((s) => s.values[i] ?? null).filter((v) => v !== null);
-      const sum = total ? total(i) : values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
-      const scale = Math.max(0, ...values.map(Math.abs));
-      return sum !== null && Math.abs(sum) <= scale * ZERO_TOTAL ? 0 : sum;
+      return total ? total(i) : values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
     });
+    const noise = totals.map((sum, i) =>
+      floatSumNoise(
+        sum,
+        series.map((s) => s.values[i] ?? null),
+      ),
+    );
     if (stack === "percent") {
-      const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
+      const negative = signed.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
     const unshared = this.fallbackShares(
@@ -710,7 +715,7 @@ class Assembler {
     return {
       series: series.map((s) => ({
         ...s,
-        share: s.values.map((v, i) => (unshared ? null : divide(v, totals[i] ?? null))),
+        share: s.values.map((v, i) => (unshared || noise[i] ? null : divide(v, totals[i] ?? null))),
       })),
       extra: { totals, ...(stack === "percent" ? { percent: true as const } : {}) },
     };
@@ -1415,19 +1420,28 @@ class Assembler {
     if (block.by === undefined) {
       const parts = this.splitSeries(first, plan.measures[first], [null], 0, 1, true);
       const rest = parts.slice(PIE_DEFAULT_LIMIT);
-      const values = rest.flatMap((s) => s.values.filter((v) => v !== null));
-      const other: Series = {
-        key: `${first}~other`,
-        metric: first,
-        label: `Other (${rest.length} more)`,
-        values: [values.length === 0 ? null : values.reduce((a, b) => a + b, 0)],
-      };
-      const shown = rest.length === 0 ? parts : [...parts.slice(0, PIE_DEFAULT_LIMIT), other];
+      const shown = groupOrder(this.tagGroups(block, plan, parts.slice(0, PIE_DEFAULT_LIMIT)));
+      if (rest.length > 0) {
+        shown.push({
+          key: `${first}~other`,
+          metric: first,
+          label: `Other (${rest.length} more)`,
+          values: [
+            this.other(
+              plan,
+              first,
+              rest.map((s) => [s.splitValue ?? null]),
+              "split",
+            ),
+          ],
+        });
+      }
       const whole = this.stacked(
         "percent",
-        this.tagGroups(block, plan, shown),
+        shown,
         () => this.evaluate(plan.measures[first], 1, [null]),
         plan,
+        parts,
       );
       if (whole.series.length === 0) this.fallbackShares(plan, [first]);
       return {
@@ -1435,7 +1449,7 @@ class Assembler {
         orientation: "horizontal",
         stack: true,
         axis: { kind: "whole", column: block.split ?? "" },
-        series: groupOrder(whole.series),
+        series: whole.series,
         ...whole.extra,
         totals: whole.extra.totals?.length
           ? whole.extra.totals
@@ -2120,8 +2134,13 @@ class Assembler {
 type Common = { id: string; title?: string; span: number; height?: HeightPreset };
 
 const MAX_POINTS = 1000;
-/** A stack's total within this fraction of its largest part is float noise around 0 and counts as 0. */
-const ZERO_TOTAL = 1e-12;
+
+function floatSumNoise(sum: Value, parts: Value[]): boolean {
+  if (sum === null) return false;
+  const values = parts.filter((v) => v !== null);
+  const magnitude = values.reduce((a, b) => a + Math.abs(b), 0);
+  return Math.abs(sum) <= values.length * Number.EPSILON * magnitude;
+}
 const GRAIN_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4 } as const;
 const MAX_SCATTER_POINTS = 500;
 const SCATTER_COLORS = 8;

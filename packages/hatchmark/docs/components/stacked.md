@@ -40,10 +40,11 @@ split: decline_reason
   are folded into one "Other (n more)" part in the context colour, so a column with hundreds of
   values still draws a short card.
 - The total is the metric over every row in the period, recomputed from rows like any other
-  stack's total, and each share is the part divided by it. Other is the sum of the parts it holds.
+  stack's total, and each share is the part divided by it. Other is the metric over the rows of
+  the parts it holds, computed the same way as a pie's Other.
 - It needs a metric whose parts add up to the total, like any 100% stack: a distinct count, an
   average or a ratio is error HM4001, and the dashboard does not build until it is fixed. A part
-  below zero gets warning HM4061.
+  below zero gets warning HM4061, also when it is folded into Other.
 - When the period or a filter leaves no rows, the bar says so and the block keeps the total its
   SQL gives over no rows.
 - Filters recompute the parts, the total and the shares together.
@@ -56,8 +57,9 @@ split: decline_reason
   every split value at that position, from the query's grouping set without the split column
   (SQL `ROLLUP`), never the sum of the segments. For several metrics, the total is their sum.
 - **A share is the segment divided by that total**, as a fraction (0.42 is 42%); it is empty when the
-  total is 0 or undefined. A total within a trillionth of its largest part is float rounding
-  around 0 and counts as 0. A 100% stack draws the shares and still prints and lists the values.
+  total is 0 or undefined, and also when the total is no larger than the rounding error of adding
+  its segments as floating-point numbers, so it may be 0. The total itself is always printed as
+  computed. A 100% stack draws the shares and still prints and lists the values.
 - A stack, plain or 100%, of a SQL metric that gives a number other than 0 over no rows, such as
   `coalesce(sum(amount), 99)`, or whose value over no rows could not be computed, shows no shares:
   a segment whose rows have only NULL inputs shows that number, which no share can tell from data.
