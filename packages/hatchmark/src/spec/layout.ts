@@ -1,4 +1,5 @@
 export const MIN_CHART_SPAN = 3;
+export const MIN_TEXT_SPAN = 4;
 
 export const HEIGHT_PRESETS = ["compact", "default", "tall"] as const;
 export type HeightPreset = (typeof HEIGHT_PRESETS)[number];
@@ -18,7 +19,7 @@ export interface LayoutBlock {
 }
 
 export interface LayoutItem {
-  kind: "strip" | "chart" | "table";
+  kind: "strip" | "chart" | "table" | "text";
   blocks: number[];
   span: number;
   row: number;
@@ -39,6 +40,12 @@ export function layoutItems(blocks: readonly LayoutBlock[]): LayoutItem[] {
       }
     } else if (block.type === "table") {
       items.push({ kind: "table", blocks: [index], span: block.span ?? 12 });
+    } else if (block.type === "text") {
+      items.push({
+        kind: "text",
+        blocks: [index],
+        span: Math.max(MIN_TEXT_SPAN, block.span ?? 12),
+      });
     } else if (CHART_TYPES.has(block.type)) {
       items.push({
         kind: "chart",

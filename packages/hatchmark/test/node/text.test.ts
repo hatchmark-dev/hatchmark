@@ -1,0 +1,244 @@
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { DashboardData, KpiData, TextData } from "../../src/compiler/index.js";
+import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
+
+const NY = "America/New_York";
+
+function random(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+function orders(): string {
+  const rand = random(2026);
+  const lines = ["order_id,ordered_at,channel,status,amount,customer_id"];
+  for (let i = 0; i < 900; i++) {
+    const month = rand() < 0.5 ? "05" : "06";
+    const day = String(1 + Math.floor(rand() * 28)).padStart(2, "0");
+    const hour = String(Math.floor(rand() * 24)).padStart(2, "0");
+    const channel = rand() < 0.6 ? "Online store" : rand() < 0.5 ? "Marketplace" : "";
+    const status = rand() < 0.12 ? "refunded" : "paid";
+    const amount = (12 + rand() * 240).toFixed(2);
+    lines.push(
+      `${i},2026-${month}-${day}T${hour}:30:00Z,${channel},${status},${amount},c${Math.floor(rand() * 150)}`,
+    );
+  }
+  lines.push("9000,2026-07-01T12:00:00Z,Online store,paid,40.00,c1");
+  return `${lines.join("\n")}\n`;
+}
+
+const usd = { type: "currency", currency: "USD" };
+const base = { type: "aggregate", table: "orders", time: "ordered_at" };
+const METRICS = {
+  revenue: metric(
+    {
+      ...base,
+      label: "Revenue",
+      aggregate: "sum",
+      column: "amount",
+      filters: [{ column: "status", op: "eq", value: "paid" }],
+    },
+    usd,
+  ),
+  orders: metric({ ...base, label: "Orders", aggregate: "count" }),
+  refunded: metric({
+    ...base,
+    label: "Refunded orders",
+    aggregate: "count",
+    filters: [{ column: "status", op: "eq", value: "refunded" }],
+  }),
+  refund_rate: metric(
+    { label: "Refund rate", type: "ratio", numerator: "refunded", denominator: "orders" },
+    { type: "percent", decimals: 1 },
+  ),
+  customers: metric({
+    ...base,
+    label: "Customers",
+    aggregate: "count_distinct",
+    column: "customer_id",
+  }),
+};
+
+const NOTES = [
+  "- Revenue was **{{revenue}}**, {{revenue.change}} ({{revenue.change_pct}}) on {{revenue.previous}}.",
+  "- {{customers}} customers placed {{orders}} orders.",
+  "- The refund rate moved {{refund_rate.change_pct}} to {{refund_rate}}.",
+].join("\n");
+
+const PERIOD = {
+  asOf: "2026-07-01",
+  range: { last_complete: "month" },
+  compare: "previous_period",
+};
+const blocks = [
+  { type: "text", id: "lede", style: "lede", markdown: "Revenue: {{revenue}}." },
+  { type: "kpi", id: "k_revenue", metric: "revenue" },
+  { type: "kpi", id: "k_customers", metric: "customers" },
+  { type: "kpi", id: "k_refunds", metric: "refund_rate" },
+  { type: "text", id: "notes", markdown: NOTES },
+  { type: "text", id: "plain", markdown: "No numbers here." },
+];
+const CSV = orders();
+const JUNE_ORDERS = CSV.split("\n")
+  .slice(1)
+  .filter((line) => {
+    const at = Date.parse(line.split(",")[1] ?? "");
+    return at >= Date.parse("2026-06-01T04:00:00Z") && at < Date.parse("2026-07-01T04:00:00Z");
+  }).length;
+
+const DASHBOARDS = {
+  notes: { title: "Notes", period: PERIOD, blocks },
+  typed: {
+    title: "Typed",
+    period: PERIOD,
+    blocks: [
+      { type: "kpi", id: "k_orders", metric: "orders" },
+      {
+        type: "text",
+        id: "typed",
+        markdown: `We took ${JUNE_ORDERS.toLocaleString("en-US")} orders in June 2026, across 3 channels.`,
+      },
+    ],
+  },
+  filtered: {
+    title: "Filtered",
+    period: PERIOD,
+    filters: [{ type: "select", id: "channel", column: "channel", default: "Marketplace" }],
+    blocks,
+  },
+};
+
+const CONFIG = {
+  ...PROJECT_DEFAULTS,
+  name: "Notes",
+  timezone: NY,
+  sources: { orders: { type: "csv", path: "data/orders.csv" } },
+};
+
+let oracle: Oracle;
+let project: Awaited<ReturnType<typeof writeProject>>;
+let notes: Awaited<ReturnType<typeof run>>;
+let filtered: Awaited<ReturnType<typeof run>>;
+let csv: string;
+
+function find<T>(data: DashboardData | undefined, id: string): T {
+  const found = data?.blocks.find((b) => b.id === id);
+  if (found === undefined) throw new Error(`no block ${id}`);
+  return found as T;
+}
+
+function close(actual: number | null | undefined, expected: number | null | undefined): void {
+  if (expected === null || expected === undefined) {
+    expect(actual ?? null).toBe(null);
+    return;
+  }
+  expect(Math.abs((actual ?? Number.NaN) - expected)).toBeLessThanOrEqual(
+    1e-9 * Math.max(1, Math.abs(expected)),
+  );
+}
+
+async function month(start: string, end: string, where: string) {
+  const local = `(ordered_at AT TIME ZONE '${NY}')`;
+  const [row] = await oracle.rows(
+    `SELECT CAST(sum(amount) FILTER (WHERE status = 'paid') AS DOUBLE) AS revenue,
+            count(*) AS orders,
+            count(*) FILTER (WHERE status = 'refunded') AS refunded,
+            count(DISTINCT customer_id) AS customers
+     FROM read_csv('${csv}')
+     WHERE ${local} >= TIMESTAMP '${start}' AND ${local} < TIMESTAMP '${end}' AND ${where}`,
+  );
+  const r = row as { revenue: number | null; orders: number; refunded: number; customers: number };
+  return { ...r, refund_rate: r.orders === 0 ? null : r.refunded / r.orders };
+}
+
+beforeAll(async () => {
+  oracle = await Oracle.open();
+  project = await writeProject({
+    "hatchmark.yaml": CONFIG,
+    "data/orders.csv": CSV,
+    ...Object.fromEntries(Object.entries(METRICS).map(([n, m]) => [`metrics/${n}.yaml`, m])),
+    ...Object.fromEntries(Object.entries(DASHBOARDS).map(([n, d]) => [`dashboards/${n}.yaml`, d])),
+  });
+  csv = path.join(project.root, "data/orders.csv");
+  notes = await run(project.root, project.project, "notes");
+  filtered = await run(project.root, project.project, "filtered");
+});
+afterAll(async () => {
+  oracle.close();
+  await removeProjects();
+});
+
+describe("text block values against a SQL oracle", () => {
+  it("checks and builds without warnings", () => {
+    expect(project.diagnostics).toEqual([]);
+    expect(checkReferences(project.project)).toEqual([]);
+    expect(notes.diagnostics).toEqual([]);
+    expect(filtered.diagnostics).toEqual([]);
+  });
+
+  for (const [name, where] of [
+    ["notes", "TRUE"],
+    ["filtered", "channel = 'Marketplace'"],
+  ] as const) {
+    it(`${name}: every reference equals SQL over June and May, and the KPI of the same metric`, async () => {
+      const data = name === "notes" ? notes.data : filtered.data;
+      const june = await month("2026-06-01", "2026-07-01", where);
+      const may = await month("2026-05-01", "2026-06-01", where);
+      const text = find<TextData>(data, "notes");
+      expect(Object.keys(text.values)).toEqual(["revenue", "customers", "orders", "refund_rate"]);
+      for (const metric of ["revenue", "customers", "orders", "refund_rate"] as const) {
+        close(text.values[metric]?.value, june[metric]);
+      }
+      const revenue = text.values.revenue;
+      const change = (june.revenue ?? 0) - (may.revenue ?? 0);
+      close(revenue?.previousValue, may.revenue);
+      close(revenue?.change, change);
+      close(revenue?.changePct, change / Math.abs(may.revenue ?? 1));
+      expect(revenue?.changeKind).toBe("relative");
+      const rate = text.values.refund_rate;
+      expect(rate?.changeKind).toBe("points");
+      close(rate?.changePct, (june.refund_rate ?? 0) - (may.refund_rate ?? 0));
+      expect(text.values.customers).not.toHaveProperty("previousValue");
+      expect(text.values.orders).not.toHaveProperty("previousValue");
+      for (const [id, metric] of [
+        ["k_revenue", "revenue"],
+        ["k_customers", "customers"],
+        ["k_refunds", "refund_rate"],
+      ] as const) {
+        expect(text.values[metric]?.value).toBe(find<KpiData>(data, id).value);
+      }
+      const kpi = find<KpiData>(data, "k_revenue");
+      expect([revenue?.previousValue, revenue?.change, revenue?.changePct]).toEqual([
+        kpi.previousValue,
+        kpi.change,
+        kpi.changePct,
+      ]);
+    });
+  }
+
+  it("warns once when a plain number in the prose equals a value shown on the page", async () => {
+    const typed = await run(project.root, project.project, "typed");
+    expect(find<KpiData>(typed.data, "k_orders").value).toBe(JUNE_ORDERS);
+    expect(typed.diagnostics.map((d) => [d.code, d.pointer, d.message])).toEqual([
+      [
+        "HM5054",
+        "/blocks/1/markdown",
+        `"${JUNE_ORDERS.toLocaleString("en-US")}" is typed into the text and equals orders on this page, so it will not follow the data or the filters`,
+      ],
+    ]);
+  });
+
+  it("carries style and markdown, and a text block without references reads nothing", () => {
+    expect(find<TextData>(notes.data, "lede").style).toBe("lede");
+    expect(find<TextData>(notes.data, "notes").style).toBe("note");
+    expect(find<TextData>(notes.data, "plain")).toMatchObject({
+      markdown: "No numbers here.",
+      values: {},
+    });
+  });
+});

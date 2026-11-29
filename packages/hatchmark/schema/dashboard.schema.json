@@ -1418,14 +1418,23 @@
         },
         "markdown": {
           "type": "string",
-          "description": "Markdown. {{metric}} inserts the current value; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert the comparison."
+          "description": "Paragraphs, - or 1. lists, **bold** and [links](https://example.com); raw HTML shows as written. {{metric}} inserts the current value in the metric's format; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert the comparison against the dashboard period's compare."
+        },
+        "style": {
+          "description": "\"note\" (default): notes in body text. \"lede\": one large headline sentence, the finding of the page, as its first block.",
+          "type": "string",
+          "enum": [
+            "note",
+            "lede"
+          ]
         }
       },
       "required": [
         "type",
         "markdown"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Prose with live metric values."
     }
   }
 }

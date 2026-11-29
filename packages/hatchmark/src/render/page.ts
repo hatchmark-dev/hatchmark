@@ -33,6 +33,7 @@ import { esc, scriptJson } from "./svg.js";
 export { scriptJson };
 
 import { renderTable, tableHeight } from "./table.js";
+import { renderText, textStyles } from "./text.js";
 import {
   type BlockHeight,
   COLOR_KEYS,
@@ -437,7 +438,12 @@ export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): Gri
     const block = shown[0] as Exclude<BlockData, KpiData>;
     return {
       blocks: [block.id],
-      html: block.type === "map" ? mapCard(block, ctx) : card(block, ctx, item.alone, item.height),
+      html:
+        block.type === "map"
+          ? mapCard(block, ctx)
+          : block.type === "text"
+            ? renderText(block, ctx)
+            : card(block, ctx, item.alone, item.height),
     };
   });
 }
@@ -519,6 +525,7 @@ export interface PageFeatures {
   maps?: boolean;
   tiles?: boolean;
   targets?: boolean;
+  text?: boolean;
 }
 
 export function pageStyles(
@@ -530,6 +537,7 @@ export function pageStyles(
     maps = false,
     tiles = false,
     targets = false,
+    text = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -628,6 +636,7 @@ export function pageStyles(
     ...(segments ? [segmentStyles(theme)] : []),
     ...(tiles ? [tileStyles(theme)] : []),
     ...(targets ? [targetStyles(theme)] : []),
+    ...(text ? [textStyles()] : []),
   ].join("\n");
 }
 
@@ -758,6 +767,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       maps: data.blocks.some((b) => b.type === "map"),
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
       targets: usesTargets(data),
+      text: data.blocks.some((b) => b.type === "text"),
     }),
     body,
   );

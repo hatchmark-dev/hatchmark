@@ -42,7 +42,7 @@ describe("planner", () => {
     expect(a.plan && planHash(a.plan)).toBe(b.plan && planHash(b.plan));
   });
 
-  it("leaves bar_list and text blocks out with an HM4002 warning", () => {
+  it("leaves bar_list blocks out with an HM4002 warning", () => {
     const result = planDashboard(projectFrom({}), "sales");
     expect(result.diagnostics.map((d) => [d.code, d.severity, d.pointer, d.message])).toEqual([
       [
@@ -50,12 +50,6 @@ describe("planner", () => {
         "warning",
         "/blocks/5",
         'bar_list blocks are not built yet; block "bar_list_5" is left out',
-      ],
-      [
-        "HM4002",
-        "warning",
-        "/blocks/7",
-        'text blocks are not built yet; block "text_7" is left out',
       ],
     ]);
     expect(result.diagnostics[0]?.range?.start.line).toBeGreaterThan(1);
@@ -66,7 +60,33 @@ describe("planner", () => {
       "area_3",
       "bar_4",
       "by_country",
+      "text_7",
     ]);
+  });
+
+  it("plans a text block's references as one-row readings, comparing only what it compares", () => {
+    const p = plan(
+      dash([
+        {
+          type: "text",
+          id: "t",
+          markdown:
+            "{{revenue}} on {{orders}} orders, {{revenue.change_pct}} on {{ revenue.previous }}.",
+        },
+        { type: "text", id: "plain", markdown: "No numbers." },
+      ]),
+    );
+    const [t, plain] = p.blocks;
+    expect(Object.keys(t?.measures ?? {})).toEqual(["revenue", "orders"]);
+    expect(Object.keys(t?.previous ?? {})).toEqual(["revenue"]);
+    expect(plain).toMatchObject({ blockId: "plain", queryIds: [], measures: {} });
+    expect(plain).not.toHaveProperty("previous");
+    const none = plan(
+      dash([{ type: "text", id: "t", markdown: "{{revenue}}" }], {
+        period: { asOf: "latest_data", range: "last_12_months", compare: "none" },
+      }),
+    );
+    expect(none.blocks[0]).not.toHaveProperty("previous");
   });
 
   it("shares one query between blocks that read the same shape, whatever the metric order", () => {
@@ -249,7 +269,7 @@ describe("planner", () => {
     expect(one?.block).toEqual(fromWhole);
     expect(one?.queries).toEqual(whole?.queries.filter((q) => fromWhole?.queryIds.includes(q.id)));
     expect(planBlock(project, "sales", "nope").diagnostics[0]?.code).toBe("HM1001");
-    expect(planBlock(project, "sales", "text_7").diagnostics[0]?.code).toBe("HM4002");
+    expect(planBlock(project, "sales", "bar_list_5").diagnostics[0]?.code).toBe("HM4002");
     expect(planDashboard(project, "missing").diagnostics[0]?.code).toBe("HM1001");
   });
 

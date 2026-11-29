@@ -9,6 +9,7 @@ import type {
   ResolvedGrain,
 } from "../spec/index.js";
 import type { HeightPreset } from "../spec/layout.js";
+import { plainNumbers, proseText, textMetrics } from "../spec/text.js";
 import { blockId, grainKey, PIE_DEFAULT_LIMIT, resolveGrain } from "../spec/units.js";
 import {
   type BarData,
@@ -41,6 +42,8 @@ import {
   type TableData,
   type TableRow,
   type TargetHidden,
+  type TextData,
+  type TextValue,
   type TimeAxis,
   type Value,
 } from "./dashboard-data.js";
@@ -1141,11 +1144,100 @@ class Assembler {
     }
   }
 
+  /** A metric's value over a block's one-row reading, and its change against the previous one. */
+  comparison(
+    name: string,
+    plan: BlockPlan,
+  ): { value: Value; empty?: EmptyWindow; previous?: TextValue & { previousValue: Value } } {
+    const empty = this.empty(plan.measures[name]);
+    const value = empty ? null : this.evaluate(plan.measures[name], 0, []);
+    const expression = plan.previous?.[name];
+    if (expression === undefined || this.bounds(expression) === undefined) {
+      return { value, ...(empty ? { empty } : {}) };
+    }
+    const previousValue = this.empty(expression) ? null : this.evaluate(expression, 0, []);
+    const change = value === null || previousValue === null ? null : value - previousValue;
+    const points = this.metric(name)?.format.type === "percent";
+    return {
+      value,
+      ...(empty ? { empty } : {}),
+      previous: {
+        value,
+        previousValue,
+        change,
+        changePct: points
+          ? change
+          : change === null || previousValue === null || previousValue === 0
+            ? null
+            : change / Math.abs(previousValue),
+        changeKind: points ? "points" : "relative",
+      },
+    };
+  }
+
+  /**
+   * HM5054 for a plain number in a text block that equals, at the precision written, the value or
+   * previous value of a metric a KPI or text block on the page shows.
+   */
+  literalNumbers(specs: readonly Block[], blocks: readonly BlockData[]): void {
+    const shown = blocks.flatMap((b): { metric: string; value: Value }[] =>
+      b.type === "kpi"
+        ? [
+            { metric: b.metric, value: b.value },
+            { metric: b.metric, value: b.previousValue ?? null },
+          ]
+        : b.type === "text"
+          ? Object.entries(b.values).flatMap(([metric, v]) => [
+              { metric, value: v.value },
+              { metric, value: v.previousValue ?? null },
+            ])
+          : [],
+    );
+    const file = this.project.dashboards.get(this.plan.dashboard);
+    specs.forEach((block, index) => {
+      if (block.type !== "text") return;
+      for (const part of proseText(block.markdown, () => "")) {
+        for (const literal of plainNumbers(part)) {
+          const same = shown.find(
+            (s) =>
+              s.value !== null &&
+              this.metric(s.metric)?.format.type !== "percent" &&
+              Math.round(s.value / literal.step) === Math.round(literal.value / literal.step),
+          );
+          if (same === undefined) continue;
+          const pointer = `/blocks/${index}/markdown`;
+          this.diagnostics.push({
+            code: "HM5054",
+            severity: "warning",
+            message: `"${literal.text.trim()}" is typed into the text and equals ${same.metric} on this page, so it will not follow the data or the filters`,
+            ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+            help: `insert the value with {{${same.metric}}}, or {{${same.metric}.previous}} for the previous period`,
+            docs: docsCommand("HM5054"),
+          });
+        }
+      }
+    });
+  }
+
+  text(block: Block & { type: "text" }, plan: BlockPlan, common: Common): TextData {
+    const values: Record<string, TextValue> = {};
+    for (const name of textMetrics(block.markdown)) {
+      const { value, previous } = this.comparison(name, plan);
+      values[name] = previous ?? { value };
+    }
+    return {
+      ...common,
+      type: "text",
+      markdown: block.markdown,
+      style: block.style ?? "note",
+      values,
+    };
+  }
+
   kpi(block: Block & { type: "kpi" }, plan: BlockPlan, common: Common): KpiData {
     const name = block.metric;
     const compare = block.compare ?? this.plan.period.compare;
-    const empty = this.empty(plan.measures[name]);
-    const current = empty ? null : this.evaluate(plan.measures[name], 0, []);
+    const { value: current, empty, previous } = this.comparison(name, plan);
     const data: KpiData = {
       ...common,
       type: "kpi",
@@ -1157,22 +1249,13 @@ class Assembler {
     const currentSpan = span(this.bounds(plan.measures[name]), this.context.timezone);
     if (currentSpan) data.current = currentSpan;
     const previousExpression = plan.previous?.[name];
-    if (previousExpression && this.bounds(previousExpression) !== undefined) {
+    if (previous && previousExpression) {
       const previousSpan = span(this.bounds(previousExpression), this.context.timezone);
       if (previousSpan) data.previous = previousSpan;
-      const previous = this.empty(previousExpression)
-        ? null
-        : this.evaluate(previousExpression, 0, []);
-      const change = current === null || previous === null ? null : current - previous;
-      const points = this.metric(name)?.format.type === "percent";
-      data.previousValue = previous;
-      data.change = change;
-      data.changePct = points
-        ? change
-        : change === null || previous === null || previous === 0
-          ? null
-          : change / Math.abs(previous);
-      data.changeKind = points ? "points" : "relative";
+      data.previousValue = previous.previousValue;
+      data.change = previous.change ?? null;
+      data.changePct = previous.changePct ?? null;
+      data.changeKind = previous.changeKind ?? "relative";
     }
     const sparkline = plan.sparkline?.[name];
     if (sparkline) {
@@ -2050,8 +2133,13 @@ export function assembleWith(
       shown.add(block.x).add(block.y);
       if (block.size !== undefined) shown.add(block.size);
       blocks.push(assembler.scatter(block, blockPlan, common));
+    } else if (block.type === "text") {
+      for (const m of textMetrics(block.markdown)) shown.add(m);
+      blocks.push(assembler.text(block, blockPlan, common));
     }
   }
+
+  assembler.literalNumbers(spec.blocks, blocks);
 
   const metrics: Record<string, MetricInfo> = {};
   for (const name of [...shown].sort()) {

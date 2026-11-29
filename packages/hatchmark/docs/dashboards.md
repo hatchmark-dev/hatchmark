@@ -70,15 +70,16 @@ Windows are calendar dates in the project time zone; [numbers.md](numbers.md#tim
 
 ## Blocks
 
-| `type`             | Shows                                                                  | Docs                                           |
-| ------------------ | ---------------------------------------------------------------------- | ---------------------------------------------- |
-| `kpi`              | One metric with its change. Consecutive KPIs share one strip.          | [components/kpi.md](components/kpi.md)         |
-| `line`, `area`     | Metrics over time.                                                     | [components/line.md](components/line.md)       |
-| `bar`              | Metrics by category (`by`) or time bucket (`grain`).                   | [components/bar.md](components/bar.md)         |
-| `table`            | Metrics by one to three columns, with a total row.                     | [components/table.md](components/table.md)     |
-| `scatter`          | Two metrics per category as points, optionally sized by a third.       | [components/scatter.md](components/scatter.md) |
-| `map`              | One metric per US state or country, with a ranked bar list.            | [components/map.md](components/map.md)         |
-| `bar_list`, `text` | Valid, but not built yet: build leaves them out with warning `HM4002`. |                                                |
+| `type`         | Shows                                                                | Docs                                           |
+| -------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
+| `kpi`          | One metric with its change. Consecutive KPIs share one strip.        | [components/kpi.md](components/kpi.md)         |
+| `line`, `area` | Metrics over time.                                                   | [components/line.md](components/line.md)       |
+| `bar`          | Metrics by category (`by`) or time bucket (`grain`).                 | [components/bar.md](components/bar.md)         |
+| `table`        | Metrics by one to three columns, with a total row.                   | [components/table.md](components/table.md)     |
+| `scatter`      | Two metrics per category as points, optionally sized by a third.     | [components/scatter.md](components/scatter.md) |
+| `map`          | One metric per US state or country, with a ranked bar list.          | [components/map.md](components/map.md)         |
+| `text`         | Notes or a headline sentence with live metric values.                | [components/text.md](components/text.md)       |
+| `bar_list`     | Valid, but not built yet: build leaves it out with warning `HM4002`. |                                                |
 
 Fields every block takes:
 

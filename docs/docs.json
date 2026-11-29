@@ -72,7 +72,8 @@
           "components/pie",
           "components/scatter",
           "components/table",
-          "components/map"
+          "components/map",
+          "components/text"
         ]
       },
       {

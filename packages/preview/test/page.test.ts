@@ -25,6 +25,7 @@ describe("preview site", () => {
         "groups",
         "height",
         "map",
+        "text",
       ]),
     );
     expect(renderSite({ entries, head, build }).get("components/index.html")).toContain(

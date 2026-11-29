@@ -68,6 +68,7 @@ import {
   TABLE_WINDOWS,
 } from "./tables.js";
 import { TARGETS } from "./targets.js";
+import { TEXTS } from "./text.js";
 
 export interface GalleryVariant {
   component:
@@ -80,7 +81,8 @@ export interface GalleryVariant {
     | "table"
     | "groups"
     | "height"
-    | "map";
+    | "map"
+    | "text";
   variant: string;
   title: string;
   data: DashboardData;
@@ -1773,6 +1775,7 @@ export const GALLERY: GalleryVariant[] = [
   ...HEIGHTS,
   ...MAPS,
   ...TARGETS,
+  ...TEXTS,
 ];
 
 export type { KpiData };

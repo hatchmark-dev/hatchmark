@@ -7,6 +7,9 @@ import {
   type Severity,
   type SpecDocument,
 } from "../diagnostics/index.js";
+import { cardWidth, LAYOUTS } from "../render/page.js";
+import { textCardHeight } from "../render/text.js";
+import { DEFAULT_THEME } from "../render/theme.js";
 import {
   foldColumn,
   GLOB_CHARACTERS,
@@ -47,7 +50,13 @@ import {
   readSources,
   sourceTables,
 } from "./graph.js";
-import { layoutItems, MIN_CHART_SPAN } from "./layout.js";
+import {
+  type HeightPreset,
+  type LayoutItem,
+  layoutItems,
+  MIN_CHART_SPAN,
+  MIN_TEXT_SPAN,
+} from "./layout.js";
 import type { Filter, Metric, MetricTest, TableMetric } from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
 import {
@@ -60,15 +69,20 @@ import {
   timeNature,
 } from "./semantics.js";
 import { parseTemporal, temporalRepair } from "./temporal.js";
+import {
+  LITERAL_AMOUNT,
+  proseText,
+  sentenceCount,
+  TEXT_REFERENCE_FIELDS,
+  textMetrics,
+  textReferences,
+  unsupportedMarkdown,
+} from "./text.js";
 import { GROUP_MAX_COUNT, GROUP_MAX_SIZE, rangeKey } from "./units.js";
 
-export const TEXT_REFERENCE_FIELDS = ["value", "previous", "change", "change_pct"] as const;
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
   return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 }
-
-const TEXT_REFERENCE = /\{\{([^{}]*)\}\}/g;
-const TEXT_REFERENCE_BODY = /^([a-z][a-z0-9_]*)(?:\.([a-z_]+))?$/;
 
 interface Reporter {
   report(
@@ -1704,28 +1718,25 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (block.type === "text") {
       const pointer = `${base}/markdown`;
       const node = file.document.locate(pointer)?.node;
-      for (const match of block.markdown.matchAll(TEXT_REFERENCE)) {
-        const index = match.index;
+      checkTextLayout(r, file, dashboard, index, layout);
+      for (const { index, raw, name, field } of textReferences(block.markdown)) {
         const range =
           node && node.kind === "string"
             ? file.document.rangeAt(
                 file.document.stringOffset(node, index),
-                file.document.stringOffset(node, index + match[0].length, "end"),
+                file.document.stringOffset(node, index + raw.length, "end"),
               )
             : undefined;
         const at = range ? { range } : {};
-        const body = (match[1] ?? "").trim();
-        const parsed = TEXT_REFERENCE_BODY.exec(body);
-        if (!parsed) {
-          r.report("HM2007", pointer, `invalid metric reference "${match[0]}"`, {
+        if (name === undefined) {
+          r.report("HM2007", pointer, `invalid metric reference "${raw}"`, {
             ...at,
             help: "write {{metric}} or {{metric.field}}, such as {{net_revenue.change_pct}}",
           });
           continue;
         }
-        const [, name = "", field] = parsed;
         if (field !== undefined && !(TEXT_REFERENCE_FIELDS as readonly string[]).includes(field)) {
-          r.report("HM2007", pointer, `unknown field ".${field}" in "${match[0]}"`, {
+          r.report("HM2007", pointer, `unknown field ".${field}" in "${raw}"`, {
             ...at,
             expected: [...TEXT_REFERENCE_FIELDS],
           });
@@ -1733,7 +1744,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         }
         if (!project.metrics.has(name)) {
           const close = closestMatch(name, names);
-          r.report("HM2003", pointer, `unknown metric "${name}" in "${match[0]}"`, {
+          r.report("HM2003", pointer, `unknown metric "${name}" in "${raw}"`, {
             ...at,
             label: `no file metrics/${name}.yaml`,
             expected: names,
@@ -1746,7 +1757,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           r.report(
             "HM2011",
             pointer,
-            `"${match[0]}" needs a comparison, but the dashboard's period.compare is "none"`,
+            `"${raw}" needs a comparison, but the dashboard's period.compare is "none"`,
             {
               ...at,
               help: 'set period.compare to "previous_period" or "previous_year", or use {{metric}} alone',
@@ -1758,7 +1769,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           r.report(
             "HM2005",
             pointer,
-            `"${match[0]}" needs a comparison, but metric "${name}" has no time column`,
+            `"${raw}" needs a comparison, but metric "${name}" has no time column`,
             at,
           );
         }
@@ -1770,9 +1781,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   const blockSources = dashboard.blocks.map((block) => {
     const names =
       block.type === "text"
-        ? [...block.markdown.matchAll(TEXT_REFERENCE)].flatMap(
-            (m) => TEXT_REFERENCE_BODY.exec((m[1] ?? "").trim())?.[1] ?? [],
-          )
+        ? textMetrics(block.markdown)
         : blockMetricRefs(block).map((ref) => ref.name);
     return new Set(
       names
@@ -2170,4 +2179,197 @@ export function checkReferences(project: Project): Diagnostic[] {
   checkMetrics(project, out);
   for (const file of project.dashboards.values()) checkDashboard(project, file, out);
   return out;
+}
+
+/** Longest lede and note a text block may hold before check warns (HM5050). */
+export const TEXT_BUDGET = {
+  lede: { chars: 140, sentences: 2 },
+  note: { chars: 600, parts: 7 },
+} as const;
+
+const MARKDOWN_NAMES = {
+  heading: "a heading",
+  image: "an image",
+  table: "a table",
+  html: "raw HTML",
+} as const;
+
+/** The desktop layout text heights are compared at: 1280 px wide, the common laptop width. */
+const ROW_LAYOUT = LAYOUTS[1];
+
+function chartCardHeight(preset: HeightPreset): number {
+  const { cardPadding } = DEFAULT_THEME.density;
+  return 2 + 2 * cardPadding + 38 + 14 + DEFAULT_THEME.height[preset].desktop.chart;
+}
+
+/**
+ * The rules that keep a text block in proportion with the page: Markdown it does not draw (HM3020),
+ * length (HM5050), height against the charts in its row (HM5051), width (HM5052), where a lede
+ * may stand (HM5053) and numbers typed as text (HM5054).
+ */
+function checkTextLayout(
+  r: Reporter,
+  file: SpecFile<"dashboard">,
+  dashboard: Dashboard,
+  index: number,
+  layout: LayoutItem[],
+): void {
+  const block = dashboard.blocks[index];
+  if (block?.type !== "text") return;
+  const base = `/blocks/${index}`;
+  const pointer = `${base}/markdown`;
+  const node = file.document.locate(pointer)?.node;
+  const at = (offset: number, length: number) =>
+    node && node.kind === "string"
+      ? {
+          range: file.document.rangeAt(
+            file.document.stringOffset(node, offset),
+            file.document.stringOffset(node, offset + length, "end"),
+          ),
+        }
+      : {};
+
+  for (const problem of unsupportedMarkdown(block.markdown)) {
+    r.report("HM3020", pointer, `a text block does not draw ${MARKDOWN_NAMES[problem.kind]}`, {
+      ...at(problem.index, problem.length),
+      help:
+        problem.kind === "heading"
+          ? 'put the heading in the block\'s "title", or write it as a **bold** first line'
+          : problem.kind === "table"
+            ? "show the numbers in a table block"
+            : problem.kind === "image"
+              ? "text blocks hold words and metric values only; remove the image"
+              : "write paragraphs, - lists, **bold** and [links](url) instead, or escape a literal < as \\<",
+    });
+  }
+
+  const style = block.style ?? "note";
+  const parts = proseText(block.markdown, () => "0,000");
+  const chars = parts.reduce((sum, part) => sum + part.length, 0);
+  if (style === "lede") {
+    const sentences = sentenceCount(parts.join(" "));
+    const { chars: most, sentences: few } = TEXT_BUDGET.lede;
+    if (chars > most || sentences > few || parts.length > 1) {
+      r.report(
+        "HM5050",
+        pointer,
+        `a lede is one or two sentences of at most ${most} characters, but this one has ${sentences} sentence${sentences === 1 ? "" : "s"} and ${chars} characters`,
+        {
+          severity: "warning",
+          help: 'keep the one finding in the lede, and move the rest to a text block with style "note"',
+        },
+      );
+    }
+  } else {
+    const { chars: most, parts: many } = TEXT_BUDGET.note;
+    if (chars > most || parts.length > many) {
+      r.report(
+        "HM5050",
+        pointer,
+        `a note holds about ${many - 2} list items (at most ${many} paragraphs or items and ${most} characters), but this one has ${parts.length} and ${chars} characters`,
+        {
+          severity: "warning",
+          help: "keep the points a reader needs next to the charts, or split the note into two text blocks",
+        },
+      );
+    }
+  }
+
+  if (block.span !== undefined && block.span < MIN_TEXT_SPAN) {
+    r.report(
+      "HM5052",
+      `${base}/span`,
+      `a text block needs at least ${MIN_TEXT_SPAN} of the 12 columns, but this one has span ${block.span}`,
+      {
+        severity: "warning",
+        label: `drawn ${MIN_TEXT_SPAN} columns wide`,
+        help: `set span: ${MIN_TEXT_SPAN} or more, or put the words in the title of the card beside it`,
+        ...optional(
+          "fix",
+          replaceValueFix(
+            file.document,
+            `${base}/span`,
+            MIN_TEXT_SPAN,
+            "safe",
+            `set span: ${MIN_TEXT_SPAN}`,
+          ),
+        ),
+      },
+    );
+  }
+
+  if (style === "lede" && !ledeAllowed(index)) {
+    const first = dashboard.blocks.findIndex((b) => b.type === "text" && b.style === "lede");
+    r.report(
+      "HM5053",
+      `${base}/style`,
+      first === index
+        ? "a lede opens the page, but this one is not its first block"
+        : `the page already has a lede (block ${first}); a page has one`,
+      {
+        severity: "warning",
+        help: "move this block to the top of the blocks, or set style: note",
+        ...optional(
+          "fix",
+          replaceValueFix(file.document, `${base}/style`, "note", "unsafe", "set style: note"),
+        ),
+      },
+    );
+  }
+
+  const item = layout.find((i) => i.blocks.includes(index));
+  const charts = layout.filter((i) => i.row === item?.row && i.kind === "chart");
+  if (item !== undefined && charts.length > 0) {
+    const { cardPadding } = DEFAULT_THEME.density;
+    const tallest = Math.max(...charts.map((c) => chartCardHeight(c.height)));
+    const width = cardWidth(ROW_LAYOUT, item.span) - 2 * cardPadding - 2;
+    const height = textCardHeight(
+      block.markdown,
+      style,
+      width,
+      block.title !== undefined,
+      cardPadding,
+    );
+    if (height > tallest) {
+      r.report(
+        "HM5051",
+        pointer,
+        `this text card is about ${Math.round(height)} px tall at ${ROW_LAYOUT.min} px, taller than the ${Math.round(tallest)} px charts in its row, so it stretches the row`,
+        {
+          severity: "warning",
+          help: `shorten it, widen it (span ${item.span} now), or move it to its own row with span: 12`,
+        },
+      );
+    }
+  }
+
+  const literal = proseText(block.markdown, () => "").flatMap((part) =>
+    [...part.matchAll(LITERAL_AMOUNT)].map((m) => m[0].trim()),
+  );
+  if (literal.length > 0) {
+    const used = [...new Set(dashboard.blocks.flatMap(blockMetricNames))];
+    r.report(
+      "HM5054",
+      pointer,
+      `${literal.map((l) => `"${l}"`).join(", ")} ${literal.length === 1 ? "is a number" : "are numbers"} typed into the text, so ${literal.length === 1 ? "it does" : "they do"} not follow the data or the filters`,
+      {
+        severity: "warning",
+        help:
+          used.length > 0
+            ? `insert the value with a reference such as {{${used[0]}}} or {{${used[0]}.change_pct}}`
+            : "insert the value with a reference such as {{revenue}} or {{revenue.change_pct}}",
+      },
+    );
+  }
+}
+
+/** Where a lede may stand: as the page's first block, once. */
+function ledeAllowed(index: number): boolean {
+  return index === 0;
+}
+
+function blockMetricNames(block: Block): string[] {
+  return block.type === "text"
+    ? textMetrics(block.markdown)
+    : blockMetricRefs(block).map((r) => r.name);
 }

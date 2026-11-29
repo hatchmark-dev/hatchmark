@@ -1,0 +1,162 @@
+import type { MetricInfo, TextData, TextValue } from "../compiler/dashboard-data.js";
+import { MIN_TEXT_SPAN } from "../spec/layout.js";
+import {
+  type InlineToken,
+  inlineTokens,
+  markdownBlocks,
+  proseText,
+  textReferences,
+} from "../spec/text.js";
+import { metricOf, type RenderContext } from "./chart.js";
+import { formatChange, formatValue } from "./format.js";
+import { textWidth, wrapLines } from "./measure.js";
+import { esc, langAttr } from "./svg.js";
+
+type Inline = (raw: string) => string;
+
+const DASH = "\u2014";
+
+function inlineHtml(tokens: InlineToken[], reference: Inline): string {
+  return tokens
+    .map((t) => {
+      if (t.kind === "text") return esc(t.text);
+      if (t.kind === "ref") return reference(t.raw);
+      const inner = inlineHtml(t.children, reference);
+      return t.kind === "strong"
+        ? `<strong>${inner}</strong>`
+        : `<a href="${esc(t.href)}">${inner}</a>`;
+    })
+    .join("");
+}
+
+/**
+ * The Markdown subset a text block supports, as HTML: paragraphs, - and 1. lists, **bold** and
+ * [links](url). Everything else, raw HTML included, is text; reference renders each {{...}}.
+ */
+export function renderMarkdown(markdown: string, reference: Inline): string {
+  const html = (text: string) => inlineHtml(inlineTokens(text), reference);
+  return markdownBlocks(markdown)
+    .map((block) => {
+      if (block.kind === "p") return `<p>${html(block.text)}</p>`;
+      const start = block.kind === "ol" && block.start !== 1 ? ` start="${block.start}"` : "";
+      const items = block.items.map((item) => `<li>${html(item)}</li>`).join("");
+      return `<${block.kind}${start}>${items}</${block.kind}>`;
+    })
+    .join("");
+}
+
+/** Type of a text block, from the theme's body and page scales; MEASURE is its widest line in ch. */
+export const TEXT_TYPE = {
+  note: { size: 13, lineHeight: 18 },
+  lede: { size: 20, lineHeight: 28 },
+} as const;
+export const MEASURE = 70;
+const PARAGRAPH_GAP = 8;
+const ITEM_GAP = 4;
+const LIST_INDENT = 22;
+const TITLE = 20;
+const HEAD_GAP = 14;
+
+/** Stands in for a reference's value when the value is not known yet, as at check time. */
+export function placeholder(raw: string): string {
+  return textReferences(raw)[0]?.field === "change_pct" ? "+00.0%" : "$0,000.0";
+}
+
+/**
+ * The height of a text card whose content box is width pixels wide, from the bundled font metrics:
+ * its title, then every paragraph and list item wrapped at the card width or MEASURE, whichever is
+ * narrower. Bold is measured at the regular weight.
+ */
+export function textCardHeight(
+  markdown: string,
+  style: "note" | "lede",
+  width: number,
+  titled: boolean,
+  padding: number,
+): number {
+  const type = TEXT_TYPE[style];
+  const measure = Math.min(width, MEASURE * textWidth("0", type));
+  const lines = (text: string, at: number) =>
+    text === "" ? 1 : wrapLines(text, at, type, Number.POSITIVE_INFINITY).lines.length;
+  const plain = (text: string) => proseText(text, placeholder)[0] ?? "";
+  const blocks = markdownBlocks(markdown).map((b) =>
+    b.kind === "p"
+      ? lines(plain(b.text), measure) * type.lineHeight
+      : b.items.reduce(
+          (sum, item) => sum + lines(plain(item), measure - LIST_INDENT) * type.lineHeight,
+          0,
+        ) +
+        ITEM_GAP * (b.items.length - 1),
+  );
+  const prose =
+    blocks.reduce((sum, h) => sum + h, 0) + PARAGRAPH_GAP * Math.max(0, blocks.length - 1);
+  return 2 + 2 * padding + (titled ? TITLE + HEAD_GAP : 0) + prose;
+}
+
+function signed(value: number, metric: MetricInfo, locale: string): string {
+  const text = formatValue(value, metric, locale, "headline");
+  return value > 0 ? `+${text}` : text;
+}
+
+/** The text a reference such as {{revenue.change_pct}} stands for; undefined when it names no value. */
+export function referenceText(
+  raw: string,
+  values: Record<string, TextValue>,
+  ctx: RenderContext,
+): string | undefined {
+  const [ref] = textReferences(raw);
+  const value = ref?.name === undefined ? undefined : values[ref.name];
+  if (ref?.name === undefined || value === undefined) return undefined;
+  if (value.presetOnly === true) return DASH;
+  const metric = metricOf(ctx, ref.name);
+  const locale = ctx.data.locale;
+  switch (ref.field ?? "value") {
+    case "value":
+      return formatValue(value.value, metric, locale, "headline");
+    case "previous":
+      return formatValue(value.previousValue ?? null, metric, locale, "headline");
+    case "change": {
+      const change = value.change ?? null;
+      if (change === null || !Number.isFinite(change)) return DASH;
+      return value.changeKind === "points"
+        ? (formatChange(change, "points", locale) ?? DASH)
+        : signed(change, metric, locale);
+    }
+    case "change_pct":
+      return formatChange(value.changePct ?? null, value.changeKind ?? "relative", locale) ?? DASH;
+    default:
+      return undefined;
+  }
+}
+
+export function renderText(block: TextData, ctx: RenderContext): string {
+  const lang = langAttr(ctx.data.locale);
+  const body = renderMarkdown(block.markdown, (raw) => {
+    const text = referenceText(raw, block.values, ctx);
+    return text === undefined ? esc(raw) : `<span class="hm-ref"${lang}>${esc(text)}</span>`;
+  });
+  const waiting = Object.entries(block.values)
+    .filter(([, v]) => v.presetOnly === true)
+    .map(([name]) => metricOf(ctx, name).label);
+  const note =
+    waiting.length === 0
+      ? ""
+      : `<p class="hm-text-preset">Pick a preset to see ${esc(waiting.join(", "))}</p>`;
+  const id = `hm-${block.id}-t`;
+  const head =
+    block.title === undefined
+      ? ""
+      : `<header class="hm-card-head"><h2 id="${esc(id)}">${esc(block.title)}</h2></header>`;
+  const labelled = block.title === undefined ? "" : ` aria-labelledby="${esc(id)}"`;
+  return `<section class="hm-card hm-text hm-text-${block.style}" style="--span:${Math.max(MIN_TEXT_SPAN, block.span)}"${labelled}>${head}<div class="hm-prose">${body}</div>${note}</section>`;
+}
+
+export function textStyles(): string {
+  const { note, lede } = TEXT_TYPE;
+  return [
+    `.hm-prose{display:flex;flex-direction:column;gap:${PARAGRAPH_GAP}px;max-width:${MEASURE}ch;font-size:${note.size}px;line-height:${note.lineHeight}px;color:var(--hm-text);overflow-wrap:anywhere}.hm-prose :is(p,li){margin:0;color:inherit}`,
+    `.hm-prose :is(ul,ol){margin:0;padding:0 0 0 ${LIST_INDENT - 2}px;display:flex;flex-direction:column;gap:${ITEM_GAP}px}.hm-prose li{padding-left:2px}`,
+    ".hm-prose strong{font-weight:600}.hm-prose a{color:inherit;text-decoration:underline;text-decoration-color:var(--hm-text-subtle);text-underline-offset:2px}.hm-prose a:hover{text-decoration-color:currentColor}.hm-prose a:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:2px}",
+    `.hm-ref{white-space:nowrap}.hm-text-lede .hm-prose{font-size:${lede.size}px;line-height:${lede.lineHeight}px;letter-spacing:-0.01em}.hm-text-preset{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}`,
+  ].join("");
+}

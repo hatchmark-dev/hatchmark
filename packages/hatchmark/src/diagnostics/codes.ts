@@ -375,6 +375,11 @@ export const CODES = {
     explanation:
       "A series takes its colour from the one group it belongs to, so it can be listed in only one group, once. Remove the repeat, or merge the groups.",
   },
+  HM3020: {
+    title: "Markdown a text block does not draw",
+    explanation:
+      'A text block draws paragraphs, - and 1. lists, **bold** and [links](url), so every text card on a page looks the same. Headings, images, tables and raw HTML are errors: the card title is the block\'s "title", numbers by category belong in a table block, and HTML would not follow the theme. Escape a character you mean literally with a backslash, such as \\< or \\#.',
+  },
   HM4001: {
     title: "percent of total on a non-additive metric",
     explanation:
@@ -383,7 +388,7 @@ export const CODES = {
   HM4002: {
     title: "block type not built yet",
     explanation:
-      "This version of Hatchmark builds kpi, line, area, bar, pie, donut, table, scatter and map blocks. bar_list and text blocks are valid specs but are not built yet, so the dashboard is built without them and they do not appear on the page. Use a bar block with by and a limit instead of bar_list, or keep the block and it will appear once its type is built.",
+      "This version of Hatchmark builds kpi, line, area, bar, pie, donut, table, scatter, map and text blocks. bar_list blocks are valid specs but are not built yet, so the dashboard is built without them and they do not appear on the page. Use a bar block with by and a limit instead of bar_list, or keep the block and it will appear once its type is built.",
   },
   HM4003: {
     title: "additive metric does not add up",
@@ -509,6 +514,31 @@ export const CODES = {
     title: "negative values in a part-of-whole chart",
     explanation:
       "A chart stacked to 100%, a pie or a donut shows each value as a share of a whole, which only works when every part is zero or more: a negative part makes the others add up to more than 100%. A 100% stack is still drawn, with negative shares below zero, and the warning names the series. A pie or donut leaves negative and zero categories out, takes shares of the positive values, lists what it left out under the chart and still states the real total. Use stack: true, grouped bars or a bar chart, which show negative values honestly, or filter the metric to values that cannot be negative (such as gross revenue instead of net).",
+  },
+  HM5050: {
+    title: "text block longer than its budget",
+    explanation:
+      "A text block sits among charts, so it keeps to a length the page can hold. A lede (style: lede) is the page's one finding: one or two sentences of at most 140 characters in one paragraph. A note (the default style) holds about five list items: at most 7 paragraphs or list items and 600 characters of visible text, which fills a default-height row beside a chart at 1280 px. Each {{metric}} counts as 5 characters. Keep the points a reader needs next to the charts, and split a longer note into two text blocks.",
+  },
+  HM5051: {
+    title: "text card taller than the charts in its row",
+    explanation:
+      "Cards in a grid row share one height, so a text card taller than the charts beside it stretches every card in the row and leaves empty space under each chart. Check estimates the card's height at a 1280 px wide page from the bundled font metrics: the title, then every paragraph and list item wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. It compares that with the tallest chart in the row at its height preset. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
+  },
+  HM5052: {
+    title: "text block narrower than 4 columns",
+    explanation:
+      'A text block has "span" 1, 2 or 3. Prose that narrow breaks every few words, so Hatchmark draws it 4 columns wide anyway and the grid row reflows around it. Set "span" to 4 or more; the fix sets it to 4 and is safe. For a few words beside a chart, put them in that chart\'s "title".',
+  },
+  HM5053: {
+    title: "lede that does not open the page",
+    explanation:
+      'A text block with style: lede is the large headline sentence of a page, so it is its first block, and a page has one. Move the lede to the top of "blocks", or set style: note (the fix, marked unsafe because the text then draws at body size).',
+  },
+  HM5054: {
+    title: "number typed into a text block",
+    explanation:
+      "A currency amount or a percentage written into a text block's markdown, such as $1.2M or 12%, stays the same when the data changes or the reader picks another period or filter, so the text soon disagrees with the charts. Insert the value with a reference instead: {{revenue}}, {{revenue.previous}}, {{revenue.change}} or {{revenue.change_pct}} take the number from the same query as the KPI of that metric and format it with the metric's format. Dates, years and plain counts such as 3 regions are not flagged.",
   },
   HM5010: {
     title: "too many slices",
