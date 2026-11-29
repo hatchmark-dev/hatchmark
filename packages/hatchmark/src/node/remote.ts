@@ -16,6 +16,7 @@ import { canonicalJson, ORDINAL, quote } from "../compiler/index.js";
 import type { RemoteSource } from "../spec/index.js";
 import { DATABASE_DIR, type DatabaseCopy, DatabaseError } from "./database.js";
 import { loadSource } from "./duckdb.js";
+import { type EgressGuard, startEgressGuard } from "./egress.js";
 
 const FORMAT = 1;
 
@@ -87,7 +88,8 @@ function secretOf(
   name: string,
   source: RemoteSource,
   env: Readonly<Record<string, string | undefined>>,
-): { statement: string; extension: string; secrets: string[] } {
+  proxy: string,
+): { statement: string; extension: string; secrets: string[]; egress: string[] } {
   const match = /^([a-z0-9]+):\/\/([^/]+)\//.exec(source.path);
   const scheme = match?.[1] ?? "";
   const scope = sqlText(`${scheme}://${match?.[2] ?? ""}`);
@@ -100,9 +102,10 @@ function secretOf(
       "storage.connection_string_env",
     );
     return {
-      statement: `CREATE SECRET hm_source (TYPE azure, PROVIDER config, CONNECTION_STRING ${sqlText(connection)}, SCOPE ${scope})`,
+      statement: `CREATE SECRET hm_source (TYPE azure, PROVIDER config, CONNECTION_STRING ${sqlText(connection)}, HTTP_PROXY ${sqlText(`http://${proxy}`)}, SCOPE ${scope})`,
       extension: "azure",
       secrets: [connection],
+      egress: azureEgress(connection),
     };
   }
   const keyId = variable(name, env, storage.key_id_env, "storage.key_id_env");
@@ -120,18 +123,60 @@ function secretOf(
     `USE_SSL ${storage.use_ssl === false ? "false" : "true"}`,
     `SCOPE ${scope}`,
   ];
+  const endpoint = (storage.endpoint ?? (gcs ? "storage.googleapis.com" : "s3.amazonaws.com"))
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "");
+  const port = /:\d+$/.test(endpoint) ? "" : storage.use_ssl === false ? ":80" : ":443";
   return {
     statement: `CREATE SECRET hm_source (${fields.join(", ")})`,
     extension: "httpfs",
     secrets: [keyId, secret],
+    egress: [`${endpoint}${port}`, `${match?.[2] ?? ""}.${endpoint}${port}`],
   };
+}
+
+function azureEgress(connection: string): string[] {
+  const fields = new Map(
+    connection
+      .split(";")
+      .map((part) => [
+        part.slice(0, part.indexOf("=")).trim().toLowerCase(),
+        part.slice(part.indexOf("=") + 1).trim(),
+      ]),
+  );
+  const blob = fields.get("blobendpoint");
+  if (blob !== undefined && blob !== "") {
+    try {
+      const url = new URL(blob);
+      return [`${url.hostname}:${url.port || (url.protocol === "http:" ? "80" : "443")}`];
+    } catch {
+      return [];
+    }
+  }
+  const account = fields.get("accountname") ?? "";
+  const suffix = fields.get("endpointsuffix") || "core.windows.net";
+  const port = fields.get("defaultendpointsprotocol")?.toLowerCase() === "http" ? "80" : "443";
+  return [`${account}.blob.${suffix}:${port}`];
 }
 
 const redact = (text: string, secrets: string[]) =>
   secrets.reduce((out, secret) => out.split(secret).join("***"), text);
 
-function storageError(name: string, source: RemoteSource, error: unknown, secrets: string[]) {
+function storageError(
+  name: string,
+  source: RemoteSource,
+  error: unknown,
+  secrets: string[],
+  refused: readonly string[] = [],
+) {
   if (error instanceof DatabaseError) return error;
+  if (refused.length > 0) {
+    return new DatabaseError(
+      "HM2015",
+      `cannot read ${source.path} for source "${name}": the store sent the request on to ${refused[0]}, and Hatchmark reaches only the configured endpoint`,
+      "set storage.endpoint to the host that serves the bucket",
+    );
+  }
   const text =
     redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
   if (
@@ -159,13 +204,20 @@ async function openStorage(
   name: string,
   source: RemoteSource,
   env: Readonly<Record<string, string | undefined>>,
-): Promise<{ connection: DuckDBConnection; secrets: string[]; close(): void }> {
-  const { statement, extension, secrets } = secretOf(name, source, env);
+): Promise<{
+  connection: DuckDBConnection;
+  secrets: string[];
+  refused: readonly string[];
+  close(): Promise<void>;
+}> {
+  const { extension, secrets, egress } = secretOf(name, source, env, "");
   const instance = await DuckDBInstance.create(":memory:", isolated);
   const connection = await instance.connect();
-  const close = () => {
+  let guard: EgressGuard | undefined;
+  const close = async () => {
     connection.closeSync();
     instance.closeSync();
+    await guard?.close();
   };
   try {
     try {
@@ -181,11 +233,17 @@ async function openStorage(
           : `DuckDB downloads the ${extension} extension once from extensions.duckdb.org; let this machine reach it`,
       );
     }
-    await connection.run(statement);
+    guard = await startEgressGuard(egress);
+    await connection.run(`SET http_proxy = ${sqlText(guard.proxy)}`);
+    await connection.run("SET http_proxy_username = ''");
+    await connection.run("SET http_proxy_password = ''");
+    if (extension === "httpfs")
+      await connection.run("SET httpfs_client_implementation = 'httplib'");
+    await connection.run(secretOf(name, source, env, guard.proxy).statement);
     await connection.run("SET lock_configuration = true");
-    return { connection, secrets, close };
+    return { connection, secrets, refused: guard.refused, close };
   } catch (error) {
-    close();
+    await close();
     throw storageError(name, source, error, secrets);
   }
 }
@@ -421,9 +479,9 @@ export function createRemoteStore(options: {
       }
       return toCopy(relative, stored, "database");
     } catch (error) {
-      throw storageError(name, source, error, storage.secrets);
+      throw storageError(name, source, error, storage.secrets, storage.refused);
     } finally {
-      storage.close();
+      await storage.close();
       await rm(scratch, { recursive: true, force: true });
     }
   };
