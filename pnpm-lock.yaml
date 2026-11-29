@@ -226,6 +226,9 @@ importers:
       playwright-core:
         specifier: 1.65.1
         version: 1.65.1
+      saxes:
+        specifier: ^6.0.0
+        version: 6.0.0
       vite:
         specifier: ~8.3.8
         version: 8.3.8(@types/node@22.20.7)(esbuild@0.28.2)(yaml@2.9.1)
@@ -281,6 +284,9 @@ importers:
       d3-shape:
         specifier: ^3.2.1
         version: 3.2.1
+      saxes:
+        specifier: ^6.0.0
+        version: 6.0.0
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -2221,6 +2227,10 @@ packages:
     resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
     engines: {node: '>=11.0.0'}
 
+  saxes@6.0.0:
+    resolution: {integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==}
+    engines: {node: '>=v12.22.7'}
+
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
@@ -2546,6 +2556,9 @@ packages:
         optional: true
       utf-8-validate:
         optional: true
+
+  xmlchars@2.2.0:
+    resolution: {integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==}
 
   xxhash-wasm@1.1.0:
     resolution: {integrity: sha512-147y/6YNh+tlp6nd/2pWq38i9h6mz/EuQ6njIrmW8D1BS5nCqs0P6DG+m6zTGnNz5I+uhZ0SHxBs9BsPrwcKDA==}
@@ -4193,6 +4206,10 @@ snapshots:
 
   sax@1.6.1: {}
 
+  saxes@6.0.0:
+    dependencies:
+      xmlchars: 2.2.0
+
   semver@7.8.6: {}
 
   sharp@0.35.2:
@@ -4480,6 +4497,8 @@ snapshots:
       '@cloudflare/workerd-windows-64': 1.20260730.1
 
   ws@8.21.0: {}
+
+  xmlchars@2.2.0: {}
 
   xxhash-wasm@1.1.0: {}
 

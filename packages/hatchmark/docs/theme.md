@@ -71,7 +71,7 @@ is added, so there is no palette diagnostic.
 most 160 px wide. It is inlined into every page as an image, so scripts and external references in
 it never run or load; it must be a well-formed SVG document of at most 64 KiB. The path must lead to a regular file
 inside the project, after following links (`HM2060` otherwise); `HM2061` reports a file that is not
-well-formed, has no `<svg>` root or is too large. Pick a logo that reads on both the light and the dark card.
+well-formed, has no `<svg>` root in the SVG namespace (`xmlns="http://www.w3.org/2000/svg"`) or is too large. Pick a logo that reads on both the light and the dark card.
 
 ## Block heights
 

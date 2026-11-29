@@ -333,7 +333,7 @@ export const CODES = {
   HM2061: {
     title: "brand logo is not a usable SVG",
     explanation:
-      "brand.logo must be a well-formed SVG document with an <svg> root element, of at most 64 KiB, because it is inlined into every page. It is drawn as an image 20 px tall, so scripts and external references inside it never run or load. Export the logo as an optimised SVG, such as with SVGO.",
+      "brand.logo must be a well-formed XML document whose root is the svg element in the SVG namespace (xmlns='http://www.w3.org/2000/svg'), of at most 64 KiB, because it is inlined into every page. It is drawn as an image 20 px tall, so scripts and external references inside it never run or load. Export the logo as an optimised SVG, such as with SVGO.",
   },
   HM3001: {
     title: "missing required property",

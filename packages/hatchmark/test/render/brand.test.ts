@@ -203,24 +203,35 @@ describe("brand logo", () => {
 });
 
 describe("svgProblem", () => {
+  const ns = 'xmlns="http://www.w3.org/2000/svg"';
   it.each([
-    '<?xml version="1.0"?>\n<!-- logo --><svg xmlns="http://www.w3.org/2000/svg"><title>A &amp; B</title></svg>',
-    '<!DOCTYPE svg [<!ENTITY a "b">]><svg><style><![CDATA[a<b]]></style></svg>',
-    "<svg:svg xmlns:svg='http://www.w3.org/2000/svg'/>",
-    "\uFEFF<svg></svg>\n",
+    '<?xml version="1.0"?>\n<!-- logo --><svg ' + ns + "><title>A &amp; B</title></svg>",
+    '<!DOCTYPE svg [<!ENTITY a "b">]><svg ' + ns + "><style><![CDATA[a<b]]></style></svg>",
+    "<s:svg xmlns:s='http://www.w3.org/2000/svg'/>",
+    "\uFEFF<svg " + ns + "></svg>\n",
+    "<svg " +
+      ns +
+      ' xmlns:m="urn:example"><metadata><m:étiquette>Example</m:étiquette></metadata></svg>',
   ])("accepts %s", (source) => {
     expect(svgProblem(source)).toBeUndefined();
   });
 
+  const malformed = "is not well-formed XML";
+  const notSvg = "does not have an <svg> root element in the SVG namespace";
   it.each([
-    ['<svg xmlns="http://www.w3.org/2000/svg"><rect>', "is not well-formed XML"],
-    ["<!-- only a comment -->", "is not well-formed XML"],
-    ["", "is not well-formed XML"],
-    ["<svg><g></svg></g>", "is not well-formed XML"],
-    ["<svg></svg><svg></svg>", "is not well-formed XML"],
-    ["<svg><text>a & b</text></svg>", "is not well-formed XML"],
-    ['<svg width="1></svg>', "is not well-formed XML"],
-    ["<html><body>logo</body></html>", "does not have an <svg> root element"],
+    ["<svg " + ns + "><rect>", malformed],
+    ["<!-- only a comment -->", malformed],
+    ["", malformed],
+    ["<svg " + ns + "><g></svg></g>", malformed],
+    ["<svg " + ns + "></svg><svg " + ns + "></svg>", malformed],
+    ["<svg " + ns + "><text>a & b</text></svg>", malformed],
+    ["<svg " + ns + ' width="1></svg>', malformed],
+    ["<svg " + ns + ' width="1" width="2"></svg>', malformed],
+    ["<svg " + ns + "><m:x/></svg>", malformed],
+    ['<!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/hosts">]><svg ' + ns + ">&x;</svg>", malformed],
+    ['<svg xmlns="urn:example"></svg>', notSvg],
+    ["<svg></svg>", notSvg],
+    ["<html><body>logo</body></html>", notSvg],
   ])("rejects %s", (source, problem) => {
     expect(svgProblem(source)).toBe(problem);
   });
