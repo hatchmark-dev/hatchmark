@@ -372,6 +372,10 @@ const scatterBlock = z
     size: metricName
       .optional()
       .meta({ description: "Metric drawn as the point's area (a bubble chart). Omit for dots." }),
+    color: columnName.optional().meta({
+      description:
+        "Column that colours the points, such as region: one colour per value with a key. Up to 8 colours; past that the values with the fewest points share one grey Other.",
+    }),
     limit: z.number().int().min(1).max(500).optional().meta({
       description:
         "Points kept, largest first (by size, else by y). Default: every category, up to 500.",

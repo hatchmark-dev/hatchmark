@@ -19,6 +19,7 @@ limit: 50
 | `y`     | The metric on the vertical axis. Use a different metric from `x` (HM5020).                                                           |
 | `by`    | The category column: one point per value. A null value is a real point, shown as "(empty)".                                          |
 | `size`  | Optional. A metric drawn as each point's area. Use a third metric that is zero or more (HM5021, HM4071). Omit it for dots.           |
+| `color` | Optional. A column that colours the points, such as `region` for countries, with a key above the plot. See "Colour" below.           |
 | `limit` | Optional, 1 to 500. Points kept, largest first: by `size`, else by `y`, ties by name. Without it every category is drawn, up to 500. |
 
 Every metric is computed per category from that category's rows, as in a table: a ratio such as
@@ -30,9 +31,34 @@ period is all time, since dated metrics still stop at their last complete day), 
 without a time column as read "over all time" (just "All time" when none has one). A scatter needs
 no time column.
 
-What it draws:
+## Colour
 
-- One circle per category in the first series colour, 70% opaque with a thin card-coloured edge, so
+`color` colours each point by a column of its rows and adds a key above the plot, so a group
+stands out without a chart per group.
+
+```yaml
+type: scatter
+x: payment_volume
+y: auth_rate
+by: issuer_country
+size: payments
+color: region
+```
+
+Each value takes one of the eight series colours, most points first and then by name, and the key
+lists them in that order. With more than eight values the first seven keep their colours and the
+rest share the grey Other, so no two values ever share a colour. An empty value is its own colour,
+labelled "(empty)". The tooltip names the point's value under its category, and the hidden table has
+a column for it.
+
+The points are grouped by `by` and `color` together, and each one's metrics come from its own rows.
+`color` should have one value per category, such as a region for a country. When a category has
+rows under several values it becomes one point per value, each with part of its rows, and the build
+warns (HM4072).
+
+## What it draws
+
+- One circle per category in the first series colour (or its `color` value's colour), 70% opaque with a thin card-coloured edge, so
   overlapping points stay visible. Without `size` every dot has a 4 px radius; with it the area is
   proportional to the value (3 to 14 px radius, 10 on narrow cards), and "Bubble size: Revenue"
   names the metric above the plot.
@@ -62,5 +88,6 @@ What it draws:
 | `HM5021` | Warning. `size` repeats the `x` or `y` metric.                                                                    | Size by a third metric, or remove `size`.                                  |
 | `HM4070` | Build warning. Some categories have no `x` or `y` value (a ratio divided by zero, no rows), so they are left out. | Use metrics defined for every category, or narrow `by`.                    |
 | `HM4071` | Build warning. `size` has negative values; those points are drawn at the smallest size.                           | Size by a metric that is zero or more, and show the signed one on an axis. |
+| `HM4072` | Build warning. A category has rows under more than one `color` value, so it is drawn as several points.           | Colour by a column with one value per category, or fix the data.           |
 | `HM5022` | Build warning. More than 500 categories and no `limit`: the 500 largest are drawn.                                | Set `limit`, filter the dashboard, or plot a coarser column.               |
 | `HM2024` | Warning. `span` under 3; the chart is drawn 3 columns wide.                                                       | Set `span` to 3 or more.                                                   |

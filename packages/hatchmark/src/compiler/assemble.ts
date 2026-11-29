@@ -32,6 +32,7 @@ import {
   type PeriodOption,
   type PieData,
   type PieSlice,
+  type ScatterColor,
   type ScatterData,
   type ScatterPoint,
   type Series,
@@ -1751,28 +1752,34 @@ class Assembler {
         m === undefined ? [] : [[m, this.empty(plan.measures[m])] as const],
       ),
     );
-    const value = (metric: string, key: Key) =>
-      emptyOf.get(metric) === undefined ? this.evaluate(plan.measures[metric], 0, [key]) : null;
+    const value = (metric: string, keys: Key[]) =>
+      emptyOf.get(metric) === undefined ? this.evaluate(plan.measures[metric], 0, keys) : null;
     const empty = emptyOf.get(block.x) ?? emptyOf.get(block.y);
-    const all: ScatterPoint[] = this.keys(expressions, 0).map(([key = null]) => ({
-      key,
-      label: key === null ? "(empty)" : String(key),
-      x: value(block.x, key),
-      y: value(block.y, key),
-      ...(block.size === undefined ? {} : { size: value(block.size, key) }),
-    }));
+    const all: ScatterPoint[] = this.keys(expressions, 0).map((keys) => {
+      const key = keys[0] ?? null;
+      return {
+        key,
+        label: key === null ? "(empty)" : String(key),
+        x: value(block.x, keys),
+        y: value(block.y, keys),
+        ...(block.size === undefined ? {} : { size: value(block.size, keys) }),
+        ...(block.color === undefined ? {} : { color: keys[1] ?? null }),
+      };
+    });
     const placed = all.filter((p) => p.x !== null && p.y !== null);
     const rank = (p: ScatterPoint) => (block.size === undefined ? p.y : (p.size ?? null));
     placed.sort(
       (a, b) =>
-        compareValues(rank(a), rank(b), "desc") || compareKey(a.key, b.key, this.compareText),
+        compareValues(rank(a), rank(b), "desc") ||
+        compareKey(a.key, b.key, this.compareText) ||
+        compareKey(a.color ?? null, b.color ?? null, this.compareText),
     );
     const limit = block.limit ?? MAX_SCATTER_POINTS;
     const points = placed.slice(0, limit);
     const omittedPoints = all.length - placed.length;
     const omittedCategories = placed.length - points.length;
     const warn = (
-      code: "HM4070" | "HM4071" | "HM5022",
+      code: "HM4070" | "HM4071" | "HM4072" | "HM5022",
       key: string,
       message: string,
       help: string,
@@ -1815,6 +1822,24 @@ class Assembler {
         'set "limit" to keep fewer, or plot a coarser column',
       );
     }
+    const colored = block.color === undefined ? undefined : this.scatterColors(points);
+    if (block.color !== undefined) {
+      const colorsOf = new Map<string, { label: string; colors: Set<string> }>();
+      for (const p of placed) {
+        const id = JSON.stringify(p.key);
+        const found = colorsOf.get(id) ?? { label: p.label, colors: new Set<string>() };
+        colorsOf.set(id, { ...found, colors: found.colors.add(JSON.stringify(p.color ?? null)) });
+      }
+      const split = [...colorsOf.values()].filter((c) => c.colors.size > 1);
+      if (split.length > 0) {
+        warn(
+          "HM4072",
+          "/color",
+          `block "${plan.blockId}" draws ${split.length} ${split.length === 1 ? "category" : "categories"} of "${block.by}" as several points, one per value of "${block.color}", such as ${split[0]?.label}`,
+          `colour by a column with one value per ${block.by}, such as a region for a country, or plot by a finer column`,
+        );
+      }
+    }
     const bounds = [block.x, block.y, block.size].flatMap((m) =>
       m === undefined ? [] : [[m, this.bounds(plan.measures[m])] as const],
     );
@@ -1843,13 +1868,50 @@ class Assembler {
       y: block.y,
       ...(block.size === undefined ? {} : { size: block.size }),
       column: block.by,
-      points,
+      ...(block.color === undefined ? {} : { color: block.color }),
+      ...(colored === undefined ? { points } : colored),
       ...(omittedPoints > 0 ? { omittedPoints } : {}),
       ...(omittedCategories > 0 ? { omittedCategories } : {}),
       ...(window && !empty ? { window } : {}),
       ...(through && !empty ? { through } : {}),
       ...(allTime.length > 0 && !empty ? { allTime } : {}),
       ...(empty ? { empty } : {}),
+    };
+  }
+
+  private scatterColors(points: ScatterPoint[]): {
+    colors: ScatterColor[];
+    points: ScatterPoint[];
+  } {
+    const counts = new Map<string, { key: Key; points: number }>();
+    for (const p of points) {
+      const id = JSON.stringify(p.color ?? null);
+      const found = counts.get(id) ?? { key: p.color ?? null, points: 0 };
+      found.points++;
+      counts.set(id, found);
+    }
+    const ranked = [...counts.values()].sort(
+      (a, b) => b.points - a.points || compareKey(a.key, b.key, this.compareText),
+    );
+    const own = ranked.length > SCATTER_COLORS ? ranked.slice(0, SCATTER_COLORS - 1) : ranked;
+    const rest = ranked.slice(own.length);
+    const slots = new Map(own.map((c, i) => [JSON.stringify(c.key), i]));
+    return {
+      colors: [
+        ...own.map((c, i) => ({
+          key: c.key,
+          label: c.key === null ? "(empty)" : String(c.key),
+          slot: i + 1,
+          points: c.points,
+        })),
+        ...(rest.length === 0
+          ? []
+          : [{ label: "Other", slot: 0, points: rest.reduce((n, c) => n + c.points, 0) }]),
+      ],
+      points: points.map((p) => ({
+        ...p,
+        group: slots.get(JSON.stringify(p.color ?? null)) ?? own.length,
+      })),
     };
   }
 
@@ -1895,6 +1957,7 @@ type Common = { id: string; title?: string; span: number; height?: HeightPreset 
 const MAX_POINTS = 1000;
 const GRAIN_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4 } as const;
 const MAX_SCATTER_POINTS = 500;
+const SCATTER_COLORS = 8;
 
 const UNIT_LABELS = { day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

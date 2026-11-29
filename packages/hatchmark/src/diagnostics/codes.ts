@@ -535,6 +535,11 @@ export const CODES = {
     explanation:
       'A scatter block\'s "size" metric sets each point\'s area, which cannot be negative. Points whose size is negative (or undefined) are drawn at the smallest size, so they look like small positive values; the tooltip still shows the real number. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove "size" and show the signed metric on an axis.',
   },
+  HM4072: {
+    title: "scatter category split by its colour",
+    explanation:
+      'A scatter block with "color" draws one point per combination of its "by" and "color" values, each computed from its own rows. When a category has rows under more than one colour value, such as a country listed under two regions, it becomes several points with the same label, and each shows only part of the category. Colour by a column with one value per category, such as a region for a country, clean the data so each category has one colour value, or plot by a finer column.',
+  },
   HM4041: {
     title: "metric needs a preset",
     explanation:

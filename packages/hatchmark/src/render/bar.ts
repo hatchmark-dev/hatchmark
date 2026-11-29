@@ -78,7 +78,7 @@ function labelValues(block: BarData, stacked: boolean): Value[] | undefined {
   });
 }
 
-interface KeyItem {
+export interface KeyItem {
   label: string;
   fill: ColorKey;
   heading?: string;
@@ -96,7 +96,7 @@ function keyItems(block: BarData, theme: Theme): KeyItem[] {
   });
 }
 
-function drawKey(
+export function drawKey(
   paint: Paint,
   items: readonly KeyItem[],
   width: number,

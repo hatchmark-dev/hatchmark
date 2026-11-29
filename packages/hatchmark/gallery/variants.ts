@@ -47,6 +47,7 @@ import {
   WEEK,
 } from "./grains.js";
 import { MAPS } from "./maps.js";
+import { SCATTER_COLORS } from "./scatter-colors.js";
 import {
   TABLE_GROUP_CAMPAIGNS,
   TABLE_GROUP_CITIES,
@@ -1768,6 +1769,7 @@ export const GALLERY: GalleryVariant[] = [
   ...INCOMPLETE_BARS,
   ...PIES,
   ...SCATTER,
+  ...SCATTER_COLORS,
   ...TABLES,
   ...GROUPS,
   ...HEIGHTS,
