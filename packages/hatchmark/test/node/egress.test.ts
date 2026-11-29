@@ -99,7 +99,18 @@ describe("egress guard", () => {
     expect((await viaProxy(guard, "http://" + allowed + "/shop?list-type=2")).status).toBe(200);
     expect((await viaProxy(guard, "http://" + allowed + "/shopping/a.csv")).status).toBe(403);
     expect((await viaProxy(guard, "http://" + allowed + "/other/a.csv")).status).toBe(403);
-    expect(guard.refused).toEqual([allowed + "/shopping/a.csv", allowed + "/other/a.csv"]);
+    expect((await viaProxy(guard, "http://" + allowed + "/shop/..%2Fother%2Fa.csv")).status).toBe(
+      403,
+    );
+    expect((await viaProxy(guard, "http://" + allowed + "/shop/..%5cother/a.csv")).status).toBe(
+      403,
+    );
+    expect(guard.refused).toEqual([
+      allowed + "/shopping/a.csv",
+      allowed + "/other/a.csv",
+      allowed + "/shop/..%2Fother%2Fa.csv",
+      allowed + "/shop/..%5cother/a.csv",
+    ]);
     const tunnelled = await echo();
     expect(await tunnel(await guarded([tunnelled + "/shop"]), tunnelled)).toBe(
       "HTTP/1.1 200 Connection Established ping",

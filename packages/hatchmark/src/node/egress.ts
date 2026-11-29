@@ -19,7 +19,8 @@ const HOP = new Set(["proxy-connection", "proxy-authorization", "connection", "k
 const authorityOf = (host: string, port: string | number) => `${host}:${port}`.toLowerCase();
 
 const underPrefix = (path: string, prefix: string) =>
-  path === prefix || path.startsWith(prefix + "/") || path.startsWith(prefix + "?");
+  !/%2f|%5c/i.test(path) &&
+  (path === prefix || path.startsWith(prefix + "/") || path.startsWith(prefix + "?"));
 
 export async function startEgressGuard(allowed: readonly string[]): Promise<EgressGuard> {
   const rules = allowed.map((destination) => {

@@ -511,16 +511,22 @@ describe.skipIf(AZURE === undefined)("Azure sources", () => {
     expect(built.kpi).toBe(total(rows));
   });
 
-  it("names BlobEndpoint when the connection string writes it without a scheme", async () => {
+  it("names BlobEndpoint when the connection string does not write it as an http(s) URL", async () => {
     const root = await project({
       path: "az://shop/sales/*.csv",
       storage: { connection_string_env: "SHOP_AZURE" },
     });
-    const connection = (AZURE ?? "").replace(/BlobEndpoint=https?:\/\//, "BlobEndpoint=");
-    const built = await command(root, ["build"], { SHOP_AZURE: connection });
-    expect(built.errors.map((e) => e.code + " " + e.message)).toEqual([
-      'HM2015 cannot measure source horizons: the connection string in SHOP_AZURE for cloud storage source "s" sets BlobEndpoint without http:// or https://',
-    ]);
+    const host = /BlobEndpoint=https?:\/\/([^;]+)/.exec(AZURE ?? "")?.[1] ?? "";
+    for (const blob of [host, "ftp://" + host, "//" + host, "https://"]) {
+      const connection = (AZURE ?? "").replace(/BlobEndpoint=[^;]+/, "BlobEndpoint=" + blob);
+      const built = await command(root, ["build"], { SHOP_AZURE: connection });
+      expect(
+        built.errors.map((e) => e.code + " " + e.message),
+        blob,
+      ).toEqual([
+        'HM2015 cannot measure source horizons: the connection string in SHOP_AZURE for cloud storage source "s" sets BlobEndpoint to a value that is not an http:// or https:// URL',
+      ]);
+    }
   });
 
   it("never follows a redirect off the blob endpoint, whatever the proxy variables say", async () => {

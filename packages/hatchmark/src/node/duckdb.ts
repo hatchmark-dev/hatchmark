@@ -132,7 +132,7 @@ export function textUse(query: PlannedQuery): TextUse {
     }
     if (p.kind === "segment") filters.push(...p.segments.flatMap((s) => s.filters));
   }
-  return { grouped, filters };
+  return { grouped, filters, sql: readsRawSql(query) };
 }
 
 export async function createDuckDbExecutor(options: {
@@ -236,6 +236,7 @@ export async function createDuckDbExecutor(options: {
       await (databases as DatabaseStore).verify(f.table, keys, {
         grouped: [],
         filters: [{ ...f, column: f.key }],
+        sql: false,
       });
     }
     if (query.tables === undefined) {
@@ -288,6 +289,7 @@ export async function createDuckDbExecutor(options: {
     const configured = pushable(query.source);
     if (configured === undefined) return undefined;
     const pushing = await target(query.source, configured);
+    (databases as DatabaseStore).checkChars(query.source, configured, textUse(query));
     const extents: Record<string, ColumnExtent> = {};
     const read = new Set([
       ...columnsNeedingExtent(query),

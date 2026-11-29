@@ -66,6 +66,8 @@ interface Header {
   texts: string[];
   /** Date-times of a MySQL query that are DATETIME or TIMESTAMP, which is unknown (HM2045). */
   ambiguous: string[];
+  /** PostgreSQL "char" columns, whose space value DuckDB reads as "" (HM2043 when read). */
+  chars?: string[];
   base: string;
   copied?: string[];
 }
@@ -75,6 +77,8 @@ export interface TextUse {
   /** Columns the query groups by or counts distinct values of. */
   grouped: string[];
   filters: Filter[];
+  /** The query runs SQL written in the project, which may read any column. */
+  sql: boolean;
 }
 
 interface Select {
@@ -104,6 +108,8 @@ export interface DatabaseStore {
    * columns differently from their bytes. Connects only for checks the copy has not passed yet.
    */
   verify(name: string, source: DatabaseSource, use: TextUse): Promise<void>;
+  /** Stops with HM2043 when the query reads a PostgreSQL "char" column that describe found. */
+  checkChars(name: string, source: DatabaseSource, use: TextUse): void;
   /**
    * A new read-only PostgreSQL session for queries pushed to the database: every query of one
    * session sees one snapshot. Closed by its owner, or with the store.
@@ -543,6 +549,7 @@ interface Described {
   decimals: string[];
   texts: string[];
   ambiguous: string[];
+  chars: string[];
   relation: Relation;
   select: (only?: readonly string[]) => string;
 }
@@ -571,6 +578,8 @@ async function describeRemote(
   const decimals: string[] = [];
   const texts: string[] = [];
   const ambiguous: string[] = [];
+  const chars: string[] = [];
+  const resultTypes = await postgresResultTypes(connection, source, relation, read);
   const columns: { name: string; type: string }[] = [];
   const select: string[] = [];
   for (const { name, type } of read) {
@@ -593,13 +602,7 @@ async function describeRemote(
           : `cast it in the source's query, such as SELECT ${name}::numeric(38,38) AS ${name}, or to a float`,
       );
     }
-    if (source.type === "postgres" && declared === '"char"') {
-      throw new DatabaseError(
-        "HM2043",
-        `${at} is a PostgreSQL "char", whose space value DuckDB's postgres extension reads as an empty string`,
-        `cast it in the source's query, such as SELECT ${name}::text AS ${name}`,
-      );
-    }
+    if (declared === '"char"' || resultTypes.get(name) === '"char"') chars.push(name);
     if (TEXT_TYPES.test(type)) {
       columns.push({ name, type: "VARCHAR" });
       select.push(`CAST(${column} AS VARCHAR) AS ${column}`);
@@ -623,6 +626,7 @@ async function describeRemote(
     decimals,
     texts,
     ambiguous,
+    chars,
     relation,
     select: (only?: readonly string[]) => {
       const picked =
@@ -631,6 +635,40 @@ async function describeRemote(
       return `SELECT ${picked.length > 0 ? picked.join(", ") : "*"} FROM ${relation.sql} AS hm_src ORDER BY ${order.map((n) => `hm_src.${quote(n)} NULLS LAST`).join(", ")}`;
     },
   };
+}
+
+// A query's result types are known only to PostgreSQL, so they are read from one row of the query,
+// a domain as its base type; a query with no rows has no value DuckDB could misread.
+async function postgresResultTypes(
+  connection: DuckDBConnection,
+  source: DatabaseSource,
+  relation: Relation,
+  read: { name: string }[],
+): Promise<Map<string, string>> {
+  if (source.type !== "postgres" || relation.statement === undefined || read.length === 0)
+    return new Map();
+  const types = read.map(
+    ({ name }) =>
+      `(SELECT format_type(CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END, NULL) FROM pg_catalog.pg_type t WHERE t.oid = pg_typeof(hm_q.${quote(name)}))`,
+  );
+  const inner = `SELECT ${types.join(", ")} FROM (${relation.statement}) AS hm_q LIMIT 1`;
+  const [row] = (
+    await connection.runAndReadAll(`SELECT * FROM postgres_query('hm_db', ${stringLiteral(inner)})`)
+  ).getRows();
+  return new Map(read.map(({ name }, i) => [name, String(row?.[i] ?? "")]));
+}
+
+function checkChars(name: string, source: DatabaseSource, chars: readonly string[], use: TextUse) {
+  const read = [...use.grouped, ...use.filters.map((f) => f.column)].map((c) => c.toLowerCase());
+  const column = chars.find((c) => use.sql || read.includes(c.toLowerCase()));
+  if (column === undefined) return;
+  throw new DatabaseError(
+    "HM2043",
+    `column "${column}" of database source "${name}" is a PostgreSQL "char", whose space value DuckDB's postgres extension reads as an empty string`,
+    source.query !== undefined
+      ? `cast it in the query, such as SELECT ${column}::text AS ${column}`
+      : `read the table with query: and cast the column, such as SELECT ${column}::text AS ${column}, … FROM ${source.table}`,
+  );
 }
 
 function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[]): void {
@@ -925,6 +963,7 @@ export function createDatabaseStore(options: {
   let projection: Readonly<Record<string, Projection>> = {};
   const described = new Map<string, string>();
   const pinned = new Set<string>();
+  const chars = new Map<string, string[]>();
 
   const fetch = (
     name: string,
@@ -952,6 +991,7 @@ export function createDatabaseStore(options: {
         decimals: remote.decimals,
         texts: remote.texts,
         ambiguous: remote.ambiguous,
+        chars: remote.chars,
         base,
         ...(copied !== undefined ? { copied } : {}),
       };
@@ -1059,6 +1099,7 @@ export function createDatabaseStore(options: {
         fetched.set(`${name}\n${headers.get(young.file)?.key}`, Promise.resolve(young));
         described.set(name, JSON.stringify(young.columns));
         pinned.add(name);
+        chars.set(name, headers.get(young.file)?.chars ?? []);
         return usable(name, source, young);
       }
       pinned.delete(name);
@@ -1073,17 +1114,26 @@ export function createDatabaseStore(options: {
             newest = toCopy(`${DATABASE_DIR}/${file}`, header, "copy");
           }
         }
-        if (newest !== undefined) return usable(name, source, newest);
+        if (newest !== undefined) {
+          chars.set(name, headers.get(newest.file)?.chars ?? []);
+          return usable(name, source, newest);
+        }
       }
       return withDatabase(env, name, source, async (connection) => {
-        const { columns, decimals } = await describeRemote(connection, name, source);
+        const remote = await describeRemote(connection, name, source);
+        const { columns, decimals } = remote;
         described.set(name, JSON.stringify(columns));
+        chars.set(name, remote.chars);
         return { columns, decimals, origin: "database" as const };
       });
     },
+    checkChars(name, source, use) {
+      checkChars(name, source, chars.get(name) ?? [], use);
+    },
     async verify(name, source, use) {
-      if (source.type !== "mysql") return;
       const copy = await store.copy(name, source);
+      checkChars(name, source, headers.get(copy.file)?.chars ?? [], use);
+      if (source.type !== "mysql") return;
       const done = await passedChecks(copy.file);
       const checks = checksOf(name, headers.get(copy.file)?.texts ?? [], use).filter(
         (c) => !done.has(c.key),

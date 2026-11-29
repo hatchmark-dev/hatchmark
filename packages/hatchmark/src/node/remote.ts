@@ -155,7 +155,7 @@ function azureEgress(name: string, variableName: string | undefined, connection:
     if (url === null) {
       throw new DatabaseError(
         "HM2015",
-        `the connection string in ${variableName ?? "storage.connection_string_env"} for cloud storage source "${name}" sets BlobEndpoint without http:// or https://`,
+        `the connection string in ${variableName ?? "storage.connection_string_env"} for cloud storage source "${name}" sets BlobEndpoint to a value that is not an http:// or https:// URL`,
         "write BlobEndpoint with its scheme, such as BlobEndpoint=https://<account>.blob.core.windows.net",
       );
     }
