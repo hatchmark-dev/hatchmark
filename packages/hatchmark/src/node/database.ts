@@ -77,6 +77,8 @@ export interface TextUse {
   /** Columns the query groups by or counts distinct values of. */
   grouped: string[];
   filters: Filter[];
+  /** Columns of select controls, whose values a reader may bind. */
+  selected: string[];
   /** The query runs SQL written in the project, which may read any column. */
   sql: boolean;
 }
@@ -659,7 +661,9 @@ async function postgresResultTypes(
 }
 
 function checkChars(name: string, source: DatabaseSource, chars: readonly string[], use: TextUse) {
-  const read = [...use.grouped, ...use.filters.map((f) => f.column)].map((c) => c.toLowerCase());
+  const read = [...use.grouped, ...use.selected, ...use.filters.map((f) => f.column)].map((c) =>
+    c.toLowerCase(),
+  );
   const column = chars.find((c) => use.sql || read.includes(c.toLowerCase()));
   if (column === undefined) return;
   throw new DatabaseError(
