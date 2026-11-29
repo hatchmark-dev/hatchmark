@@ -526,7 +526,7 @@ Every field is checked before anything is shown or sent, with the same rules as 
 
 `hatchmark check` points here: a diagnostic about a feature Hatchmark does not offer carries a
 `suggest` field with the command to run, and human output ends with one
-`Missing something? Suggest it: ...` line (see [diagnostics.md](diagnostics.md#json-form-format_version-1)).
+`Missing something? Suggest it: ...` line (see [diagnostics.md](diagnostics.md)).
 
 A failed send prints a diagnostic report with `sent: false`, or `sent: null` when the request may
 have arrived without an answer:
