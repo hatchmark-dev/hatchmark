@@ -1,13 +1,7 @@
-import { type ContactEnv, handleContact } from "./contact.ts";
-
-export interface Env extends ContactEnv {
+export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   DOCS_ORIGIN?: string;
   DOCS_DEPLOYMENT_HOST?: string;
-}
-
-interface Context {
-  waitUntil(promise: Promise<unknown>): void;
 }
 
 const DOCS_PATH = /^\/(?:docs(?:\/|$)|_mintlify\/|mintlify-assets\/)/;
@@ -77,10 +71,8 @@ async function proxyDocs(
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname === "/api/contact")
-      return handleContact(request, env, (promise) => ctx.waitUntil(promise));
     if (!isDocsPath(pathname)) return env.ASSETS.fetch(request);
     const origin = env.DOCS_ORIGIN?.trim();
     if (!origin) return new Response("Not Found", { status: 404 });
