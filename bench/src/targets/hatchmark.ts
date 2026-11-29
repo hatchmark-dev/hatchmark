@@ -1,6 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pauseOthers } from "../docker.ts";
+import { HEAVY, HEAVY_VIEWPORT_HEIGHT } from "../heavy.ts";
+import type { Visual } from "../probe.ts";
 import { serveStaticProcess } from "../static-server.ts";
 import type { BenchContext, Target } from "../target.ts";
 import { run, sha256File, timed } from "../util.ts";
@@ -99,5 +101,42 @@ export const hatchmark: Target = {
   async prepareInteraction() {},
   async commitInteraction(page) {
     await page.locator('button[data-hm-segment="emea"]').click();
+  },
+};
+
+const heavyVisuals = (): Visual[] => {
+  let kpi = 0;
+  let table = 0;
+  return HEAVY.map((visual): Visual => {
+    if (visual.kind === "number")
+      return { name: visual.name, kind: "number", selector: ".hm-kpi .hm-kpi-value", index: kpi++ };
+    if (visual.kind === "table")
+      return {
+        name: visual.name,
+        kind: "table",
+        selector: "table.hm-table",
+        index: table++,
+        rows: "tbody tr",
+      };
+    return {
+      name: visual.name,
+      kind: visual.kind === "bars" ? "bars" : "line",
+      selector: `figure[data-hm-chart="${visual.name}"] svg`,
+    };
+  });
+};
+
+export const hatchmarkHeavy: Target = {
+  ...hatchmark,
+  name: "hatchmark-heavy",
+  visuals: heavyVisuals(),
+  viewportHeight: HEAVY_VIEWPORT_HEIGHT,
+  expectations(oracle) {
+    if (!oracle.heavy) throw new Error("the heavy page needs the heavy oracle");
+    return { load: oracle.heavy.all, filtered: oracle.heavy.emea };
+  },
+  async start(ctx) {
+    const session = await hatchmark.start(ctx);
+    return { ...session, url: session.url.replace(/\/bench\/$/, "/heavy/") };
   },
 };

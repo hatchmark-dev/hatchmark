@@ -10,7 +10,9 @@ import {
   startPostgres,
   verifyPostgres,
 } from "../docker.ts";
-import { KPI_SQL, PERIOD } from "../sql.ts";
+import { HEAVY, HEAVY_VIEWPORT_HEIGHT, type Metric } from "../heavy.ts";
+import type { Visual } from "../probe.ts";
+import { KPI_SQL, METRIC_SQL, PERIOD } from "../sql.ts";
 import type { BenchContext, Target } from "../target.ts";
 import { run, waitUntil } from "../util.ts";
 import { hashTree } from "../verify.ts";
@@ -353,5 +355,245 @@ export const metabase: Target = {
   },
   async teardown() {
     removeServer(CONTAINER);
+  },
+};
+
+const heavyStatePath = (ctx: BenchContext) => join(ctx.work, "metabase-heavy.json");
+
+const valueSettings = (metric: Metric): Record<string, unknown> => {
+  if (metric === "revenue") return currency("value");
+  if (metric === "aov") return currency("value", { decimals: 2 });
+  if (metric === "refund_rate")
+    return {
+      column_settings: {
+        [JSON.stringify(["name", "value"])]: { number_style: "percent", decimals: 1 },
+      },
+    };
+  return {};
+};
+
+function heavyCard(visual: (typeof HEAVY)[number], database: number) {
+  switch (visual.kind) {
+    case "number":
+      return nativeCard(
+        visual.title,
+        "scalar",
+        `select ${METRIC_SQL[visual.metric]} as value from orders ${where}`,
+        {
+          ...valueSettings(visual.metric),
+          ...(visual.metric === "revenue" ? { "scalar.compact_primary_number": true } : {}),
+        },
+        database,
+      );
+    case "line":
+    case "area":
+      return nativeCard(
+        visual.title,
+        visual.kind,
+        `select date_trunc('month', ordered_at) as month, ${visual.split}, ${METRIC_SQL[visual.metric]} as value from orders ${where} group by 1, 2 order by 1, 2`,
+        {
+          "graph.dimensions": ["month", visual.split],
+          "graph.metrics": ["value"],
+          ...(visual.kind === "area" ? { "stackable.stack_type": "stacked" } : {}),
+          ...valueSettings(visual.metric),
+        },
+        database,
+      );
+    case "bars":
+      return nativeCard(
+        visual.title,
+        "row",
+        `select ${visual.by}, ${METRIC_SQL[visual.metric]} as value from orders ${where} group by 1 order by 2 desc${visual.limit ? ` limit ${visual.limit}` : ""}`,
+        {
+          "graph.dimensions": [visual.by],
+          "graph.metrics": ["value"],
+          ...valueSettings(visual.metric),
+        },
+        database,
+      );
+    case "table":
+      return nativeCard(
+        visual.title,
+        "table",
+        `select ${visual.by}, ${visual.columns.map((c) => `${METRIC_SQL[c]} as ${c}`).join(", ")} from orders ${where} group by 1 order by 2 desc limit ${visual.limit}`,
+        {
+          column_settings: Object.fromEntries(
+            visual.columns.flatMap((c) => {
+              const settings = valueSettings(c).column_settings as
+                | Record<string, unknown>
+                | undefined;
+              return settings ? [[JSON.stringify(["name", c]), Object.values(settings)[0]]] : [];
+            }),
+          ),
+        },
+        database,
+      );
+  }
+}
+
+export const heavyLayout = (): [number, number, number, number][] => {
+  const count = (kinds: string[]) => HEAVY.filter((v) => kinds.includes(v.kind)).length;
+  const chartTop = 3;
+  const barTop = chartTop + 6 * Math.ceil(count(["line", "area"]) / 2);
+  const tableTop = barTop + 6 * Math.ceil(count(["bars"]) / 3);
+  const layout: [number, number, number, number][] = [];
+  let kpi = 0;
+  let chart = 0;
+  let bar = 0;
+  let table = 0;
+  for (const visual of HEAVY) {
+    if (visual.kind === "number") layout.push([0, 4 * kpi++, 4, 3]);
+    else if (visual.kind === "line" || visual.kind === "area") {
+      layout.push([chartTop + 6 * Math.floor(chart / 2), 12 * (chart % 2), 12, 6]);
+      chart++;
+    } else if (visual.kind === "bars") {
+      layout.push([barTop + 6 * Math.floor(bar / 3), 8 * (bar % 3), 8, 6]);
+      bar++;
+    } else layout.push([tableTop, 12 * table++, 12, 9]);
+  }
+  return layout;
+};
+
+async function provisionHeavy(): Promise<State> {
+  const session = await login();
+  const { data } = await api<{ data: { id: number; name: string }[] }>("/api/database", {
+    session,
+  });
+  const database = data.find((d) => d.name === "bench");
+  if (!database) throw new Error("metabase has no bench database; run setup metabase first");
+  const created: { id: number }[] = [];
+  for (const visual of HEAVY)
+    created.push(
+      await api<{ id: number }>("/api/card", { session, body: heavyCard(visual, database.id) }),
+    );
+  const dashboard = await api<{ id: number }>("/api/dashboard", {
+    session,
+    body: { name: "Global sales, detailed" },
+  });
+  const layout = heavyLayout();
+  const updated = await api<{ dashcards: { id: number; card_id: number }[] }>(
+    `/api/dashboard/${dashboard.id}`,
+    {
+      session,
+      method: "PUT",
+      body: {
+        parameters: [
+          {
+            id: PARAMETER,
+            name: "Region",
+            slug: "region",
+            type: "string/=",
+            sectionId: "string",
+            values_query_type: "list",
+            values_source_type: "static-list",
+            values_source_config: { values: ["APAC", "Americas", "EMEA"] },
+          },
+        ],
+        dashcards: created.map((card, i) => {
+          const [row, col, size_x, size_y] = layout[i] ?? [0, 0, 6, 3];
+          return {
+            id: -(i + 1),
+            card_id: card.id,
+            row,
+            col,
+            size_x,
+            size_y,
+            parameter_mappings: [
+              {
+                parameter_id: PARAMETER,
+                card_id: card.id,
+                target: ["variable", ["template-tag", "region"]],
+              },
+            ],
+            visualization_settings: {},
+          };
+        }),
+      },
+    },
+  );
+  return {
+    dashboardId: dashboard.id,
+    dashcards: updated.dashcards.map((d) => ({ id: d.id, cardId: d.card_id })),
+  };
+}
+
+const heavyVisuals = (): Visual[] => {
+  let kpi = 0;
+  let chart = 0;
+  let bar = 0;
+  let table = 0;
+  return HEAVY.map((visual): Visual => {
+    if (visual.kind === "number")
+      return { name: visual.name, kind: "number", selector: SCALAR, index: kpi++ };
+    if (visual.kind === "table")
+      return {
+        name: visual.name,
+        kind: "table",
+        selector: '[data-testid="table-root"]',
+        index: table++,
+        rows: '[data-testid="table-body"] [role="row"]',
+      };
+    if (visual.kind === "bars")
+      return {
+        name: visual.name,
+        kind: "bars",
+        selector: '[data-testid="row-chart-container"] > svg',
+        index: bar++,
+      };
+    return {
+      name: visual.name,
+      kind: "line",
+      selector: '[data-testid="chart-container"] svg',
+      index: chart++,
+    };
+  });
+};
+
+export const metabaseHeavy: Target = {
+  ...metabase,
+  name: "metabase-heavy",
+  visuals: heavyVisuals(),
+  viewportHeight: HEAVY_VIEWPORT_HEIGHT,
+  expectations(oracle) {
+    if (!oracle.heavy) throw new Error("the heavy page needs the heavy oracle");
+    return { load: oracle.heavy.all, filtered: oracle.heavy.emea };
+  },
+  async setup(ctx) {
+    const fresh = !containerRunning(CONTAINER);
+    await metabase.setup(ctx);
+    if (fresh || !existsSync(heavyStatePath(ctx)))
+      writeFileSync(heavyStatePath(ctx), JSON.stringify(await provisionHeavy(), null, 2));
+  },
+  async artifact(ctx) {
+    return {
+      ...(await metabase.artifact(ctx)),
+      spec: await hashTree([
+        fileURLToPath(import.meta.url),
+        join(ctx.root, "bench/src/sql.ts"),
+        join(ctx.root, "bench/src/heavy.ts"),
+        heavyStatePath(ctx),
+      ]),
+    };
+  },
+  async start(ctx) {
+    const session = await metabase.start(ctx);
+    const state: State = JSON.parse(readFileSync(heavyStatePath(ctx), "utf8"));
+    return {
+      ...session,
+      url: `${BASE}/dashboard/${state.dashboardId}?region=`,
+      async serverQueries() {
+        const token = await login();
+        const started = performance.now();
+        await Promise.all(
+          state.dashcards.map((d) =>
+            api(`/api/dashboard/${state.dashboardId}/dashcard/${d.id}/card/${d.cardId}/query`, {
+              session: token,
+              body: { parameters: [] },
+            }),
+          ),
+        );
+        return performance.now() - started;
+      },
+    };
   },
 };

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import type { Browser, Page, Request, Response } from "playwright";
+import { PERIOD_START } from "./dataset.ts";
 import { type LoadSample, sampleLoad } from "./machine.ts";
 import type { Oracle } from "./oracle.ts";
 import { type Expectation, installProbe, type ProbeInput, type ProbeResult } from "./probe.ts";
@@ -32,6 +33,7 @@ export interface RunResult {
   loadBefore: LoadSample;
   loadAfter: LoadSample;
   underLoad: boolean;
+  viewport?: { width: number; height: number };
   firstChartMs: number | null;
   allVisualsMs: number | null;
   fcpMs: number | null;
@@ -265,7 +267,17 @@ export function probeInput(target: Target, oracle: Oracle): ProbeInput {
       },
     },
   });
-  return { visuals: target.visuals, load: expect(oracle.all), filtered: expect(oracle.emea) };
+  const year = Number(PERIOD_START.slice(0, 4));
+  const month = Number(PERIOD_START.slice(5, 7)) - 1;
+  const monthStarts = Array.from({ length: 12 }, (_, m) => Date.UTC(year, month + m, 1));
+  if (target.expectations)
+    return { visuals: target.visuals, monthStarts, ...target.expectations(oracle) };
+  return {
+    visuals: target.visuals,
+    monthStarts,
+    load: expect(oracle.all),
+    filtered: expect(oracle.emea),
+  };
 }
 
 export interface MeasureOptions {
@@ -288,8 +300,12 @@ export async function measureOnce(
 ): Promise<RunResult> {
   const { profile } = options;
   const loadBefore = sampleLoad();
+  const viewport = {
+    width: profile.viewport.width,
+    height: target.viewportHeight ?? profile.viewport.height,
+  };
   const context = await browser.newContext({
-    viewport: profile.viewport,
+    viewport,
     deviceScaleFactor: profile.deviceScaleFactor,
     isMobile: profile.isMobile,
     hasTouch: profile.hasTouch,
@@ -457,6 +473,7 @@ export async function measureOnce(
       loadBefore,
       loadAfter,
       underLoad: loadBefore.load1 > options.threshold || loadAfter.load1 > options.threshold,
+      viewport,
       firstChartMs: chartReady.length === 0 ? null : Math.min(...chartReady),
       allVisualsMs: ready.some((t) => t === null) ? null : Math.max(...(ready as number[])),
       fcpMs: initialProbe.fcp,
@@ -486,6 +503,7 @@ export async function measureOnce(
       loadBefore,
       loadAfter,
       underLoad: loadBefore.load1 > options.threshold || loadAfter.load1 > options.threshold,
+      viewport,
       firstChartMs: null,
       allVisualsMs: null,
       fcpMs: null,

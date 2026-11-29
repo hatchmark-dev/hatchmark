@@ -1,0 +1,195 @@
+# yaml-language-server: $schema=../../../../packages/hatchmark/schema/dashboard.schema.json
+title: Global sales, detailed
+description: Orders from every market over the last 12 months.
+period:
+  asOf: 2026-10-31
+  range:
+    start: 2025-11-01
+    end: 2026-11-01
+  compare: none
+filters:
+  - type: segment
+    id: segments
+    label: Region
+    segments: [emea]
+blocks:
+  - type: kpi
+    id: revenue
+    metric: revenue
+  - type: kpi
+    id: orders
+    metric: orders
+  - type: kpi
+    id: aov
+    metric: avg_order_value
+  - type: kpi
+    id: refund_rate
+    metric: refund_rate
+  - type: kpi
+    id: placed
+    metric: placed_orders
+  - type: kpi
+    id: refunded
+    metric: refunded_orders
+  - type: line
+    id: line_revenue_by_region
+    title: Revenue by month, by region
+    metrics: [revenue]
+    grain: month
+    split: region
+    span: 6
+  - type: line
+    id: line_orders_by_region
+    title: Orders by month, by region
+    metrics: [orders]
+    grain: month
+    split: region
+    span: 6
+  - type: line
+    id: line_placed_by_region
+    title: Placed orders by month, by region
+    metrics: [placed_orders]
+    grain: month
+    split: region
+    span: 6
+  - type: line
+    id: line_customers_by_region
+    title: Paying customers by month, by region
+    metrics: [customers]
+    grain: month
+    split: region
+    span: 6
+  - type: area
+    id: area_revenue_by_region
+    title: Revenue by month, stacked by region
+    metrics: [revenue]
+    grain: month
+    split: region
+    stack: true
+    span: 6
+  - type: area
+    id: area_orders_by_region
+    title: Orders by month, stacked by region
+    metrics: [orders]
+    grain: month
+    split: region
+    stack: true
+    span: 6
+  - type: area
+    id: area_placed_by_region
+    title: Placed orders by month, stacked by region
+    metrics: [placed_orders]
+    grain: month
+    split: region
+    stack: true
+    span: 6
+  - type: area
+    id: area_refunded_by_region
+    title: Refunded orders by month, stacked by region
+    metrics: [refunded_orders]
+    grain: month
+    split: region
+    stack: true
+    span: 6
+  - type: bar
+    id: bar_revenue_by_channel
+    title: Revenue by channel
+    metrics: [revenue]
+    by: channel
+    orientation: horizontal
+    sort:
+      by: revenue
+      order: desc
+    span: 4
+  - type: bar
+    id: bar_orders_by_channel
+    title: Orders by channel
+    metrics: [orders]
+    by: channel
+    orientation: horizontal
+    sort:
+      by: orders
+      order: desc
+    span: 4
+  - type: bar
+    id: bar_placed_by_channel
+    title: Placed orders by channel
+    metrics: [placed_orders]
+    by: channel
+    orientation: horizontal
+    sort:
+      by: placed_orders
+      order: desc
+    span: 4
+  - type: bar
+    id: bar_refunded_by_channel
+    title: Refunded orders by channel
+    metrics: [refunded_orders]
+    by: channel
+    orientation: horizontal
+    sort:
+      by: refunded_orders
+      order: desc
+    span: 4
+  - type: bar
+    id: bar_revenue_by_region
+    title: Revenue by region
+    metrics: [revenue]
+    by: region
+    orientation: horizontal
+    sort:
+      by: revenue
+      order: desc
+    span: 4
+  - type: bar
+    id: bar_orders_by_region
+    title: Orders by region
+    metrics: [orders]
+    by: region
+    orientation: horizontal
+    sort:
+      by: orders
+      order: desc
+    span: 4
+  - type: bar
+    id: bar_revenue_by_country
+    title: Top 8 countries by revenue
+    metrics: [revenue]
+    by: country
+    orientation: horizontal
+    sort:
+      by: revenue
+      order: desc
+    limit: 8
+    span: 4
+  - type: bar
+    id: bar_orders_by_country
+    title: Top 8 countries by orders
+    metrics: [orders]
+    by: country
+    orientation: horizontal
+    sort:
+      by: orders
+      order: desc
+    limit: 8
+    span: 4
+  - type: table
+    id: table_by_country
+    title: Top countries by revenue
+    by: [country]
+    metrics: [revenue, orders, avg_order_value, customers]
+    sort:
+      by: revenue
+      order: desc
+    limit: 15
+    span: 6
+  - type: table
+    id: table_by_channel
+    title: Channels by revenue
+    by: [channel]
+    metrics: [revenue, orders, avg_order_value, refund_rate]
+    sort:
+      by: revenue
+      order: desc
+    limit: 6
+    span: 6

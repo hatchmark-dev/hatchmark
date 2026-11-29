@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { PERIOD_END, PERIOD_START } from "./dataset.ts";
+import type { HeavyOracle } from "./heavy.ts";
 
 export interface Expected {
   revenue: number;
@@ -17,6 +18,7 @@ export interface Oracle {
   amountTotal: number;
   all: Expected;
   emea: Expected;
+  heavy?: HeavyOracle;
 }
 
 interface Tally {

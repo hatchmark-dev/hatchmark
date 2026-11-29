@@ -33,6 +33,35 @@ The page has one control, a region filter. The interaction measured is "show EME
 
 The KPI expressions Metabase and Superset share are in [`src/sql.ts`](src/sql.ts).
 
+## The heavy page
+
+A second page, `hatchmark-heavy`, `evidence-heavy`, `metabase-heavy` and `superset-heavy`, asks
+how each tool copes with many visuals at once. One list in [`src/heavy.ts`](src/heavy.ts) defines its
+24 visuals over the same orders and period, and the same list drives the oracle and every tool's page:
+
+- 6 KPIs: revenue, orders, average order value, refund rate, placed orders, refunded orders;
+- 4 line charts by month, one line per region: revenue, orders, placed orders, paying customers;
+- 4 area charts by month, stacked by region: revenue, orders, placed orders, refunded orders;
+- 8 horizontal bar charts: revenue, orders, placed and refunded orders by channel; revenue and orders
+  by region; the 8 largest countries by revenue and by orders;
+- 2 tables: countries (15 rows) and channels (6 rows).
+
+Every chart is split by region, channel or country, so the region filter changes all of them. Areas
+are stacked in every tool because Evidence's `AreaChart` only draws stacked areas. Bar charts stop at
+8 bars because Metabase's row chart folds anything past 8 into "Other".
+
+Each tool builds the page the way its documentation suggests: Hatchmark from one dashboard spec
+([`dashboards/hatchmark/dashboards/heavy.yaml`](dashboards/hatchmark/dashboards/heavy.yaml)), Evidence
+with one SQL query per visual that applies the region input itself
+([`dashboards/evidence/pages/heavy.md`](dashboards/evidence/pages/heavy.md)), and Metabase and Superset
+with one native SQL question or chart per visual on one dashboard, at default settings. Both Evidence pages live in one
+Evidence project with one build, so they share one manifest: setting up either page rebuilds the
+project and records the output it just built for both. The filter
+control is the same as on the first page. The viewport is 12,000 px tall so the whole page is laid
+out, and "whole dashboard" and "apply to settled" wait for all 24 visuals. Each run records the
+viewport it used, and the report names it when it differs from the profile's. "First chart" on this
+page means the first chart drawn in that tall viewport, not what a phone shows above the fold.
+
 ## Versions
 
 | Tool      | Version                                                                                                                      | How it runs                                                                                      |
@@ -72,7 +101,9 @@ the CSV, and Postgres loads it with `COPY`. The results record the file's SHA-25
 - Network shaped with `Network.emulateNetworkConditions`: 150 ms latency, 1,638.4 Kbps down and
   750 Kbps up (the reference throughput of Lighthouse's mobile profile).
 
-`desktop` turns both throttles off at 1,440 px wide.
+`phone-4g` keeps the phone's viewport and 4x CPU slowdown on a good 4G link: 40 ms latency, 10,240 Kbps
+down and 5,120 Kbps up. `laptop` is 1,440 px wide with no CPU slowdown on ordinary broadband: 20 ms
+latency, 51,200 Kbps down and 10,240 Kbps up. `desktop` turns both throttles off at 1,440 px wide.
 
 ## Metrics
 
@@ -90,9 +121,16 @@ counting:
 - a table counts when it shows at least 5 rows with numbers and its first row names the expected top
   country and shows that country's revenue and orders;
 - a line chart counts when it draws one line per expected region whose 12 monthly points fit the
-  oracle's monthly revenue under a single linear axis, within 6% of the plotted height. In SVG the
-  lines are painted, unfilled paths or polylines with at least 8 points; on a canvas they are the
-  saturated colours inside the plot area, one line per colour, read column by column;
+  oracle's monthly values under a single linear axis, within 6% of the plotted height. Each line is
+  read halfway between consecutive months and compared with the mean of those two months, which keeps
+  thick strokes at sharp peaks from biasing the reading. Months are placed either evenly or by their
+  number of days, whichever fits, because tools with a time axis (Evidence) space them by date. A
+  reading may also be off by the line's slope over 1.5 px of horizontal error. In SVG the lines are
+  painted, unfilled paths or polylines with at least 8 points; on a canvas they are the saturated
+  colours inside the plot area, one line per colour, read column by column, leaving out the 2 px at
+  each end where line caps and area edges blur;
+- a stacked area chart counts when the top edge of each band fits the running total of the oracle's
+  series in some stacking order, under the same rule as a line;
 - a bar chart counts when its bars' lengths, longest first, are within 4% of the oracle's revenue by
   channel relative to the largest channel. In SVG the bars are painted, coloured `rect` and `path`
   marks of nonzero size; on a canvas they are runs of saturated pixels inside the plot area.
@@ -186,6 +224,9 @@ node src/cli.ts measure hatchmark evidence metabase superset --runs 7 --warmup 1
 node src/cli.ts report                       # Markdown summary of bench/.work/results.json
 node src/cli.ts teardown metabase superset
 ```
+
+The heavy page runs the same way with the `-heavy` target names, for example
+`node src/cli.ts setup hatchmark-heavy evidence-heavy metabase-heavy superset-heavy`.
 
 Set `DOCKER_CONTEXT` to run the servers on another Docker context. The harness creates and removes
 only containers named `hatchmark-bench-*` and the `hatchmark-bench` network; tearing down the last
