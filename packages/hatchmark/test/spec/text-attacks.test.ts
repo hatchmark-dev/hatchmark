@@ -3,6 +3,7 @@ import { cardWidth, LAYOUTS } from "../../src/render/page.js";
 import { renderMarkdown, textCardHeight } from "../../src/render/text.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { textMetrics } from "../../src/spec/text.js";
+import { fixedHeightChart } from "../../src/spec/text-fit.js";
 import { projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
@@ -69,6 +70,8 @@ describe("text block attacks", () => {
     ];
     expect(codes(bars, "HM5051")).toEqual([]);
     for (const other of [
+      { type: "line", metrics: ["revenue"], grain: "month", split: "region", span: 8 },
+      { type: "bar", metrics: ["revenue"], grain: "month", split: "region", span: 8 },
       { type: "pie", metric: "revenue", by: "region", span: 8 },
       { type: "map", value: "revenue", region: "state", geo: "us-states", span: 8 },
     ]) {
@@ -78,11 +81,17 @@ describe("text block attacks", () => {
     }
   });
 
+  it("reads a split from built series as well as from the spec", () => {
+    expect(fixedHeightChart({ type: "line", series: [{ key: "revenue" }] })).toBe(true);
+    expect(fixedHeightChart({ type: "line", series: [{ key: "revenue:West" }] })).toBe(false);
+  });
+
   it("HM5051 still warns beside fixed-height charts", () => {
     for (const chart of [
       line(8),
       { type: "bar", metrics: ["revenue"], grain: "month", span: 8 },
       { type: "area", metrics: ["revenue"], grain: "month", span: 8 },
+      { type: "bar", metrics: ["revenue", "orders"], by: "region", span: 8 },
     ]) {
       expect(
         codes([chart, text(bullets(8), { title: "Notes" })], "HM5051"),

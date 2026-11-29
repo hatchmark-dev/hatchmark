@@ -17,12 +17,22 @@ export function chartCardHeight(preset: HeightPreset): number {
 
 /**
  * Charts whose card height is their preset whatever the data: line, area, scatter and vertical
- * bars. Horizontal bars grow with their categories, pies and maps with their keys and lists.
+ * bars without split. A split draws a key entry per value, horizontal bars grow with their
+ * categories, and pies and maps with their keys and lists.
  */
 export function fixedHeightChart(
-  block: { type: string; orientation?: string | undefined } | undefined,
+  block:
+    | {
+        type: string;
+        orientation?: string | undefined;
+        split?: string | undefined;
+        series?: { key: string }[];
+      }
+    | undefined,
 ): boolean {
   if (block === undefined) return false;
+  const split = block.split !== undefined || block.series?.some((s) => s.key.includes(":"));
+  if (split) return false;
   if (block.type === "bar") return block.orientation !== "horizontal";
   return block.type === "line" || block.type === "area" || block.type === "scatter";
 }
