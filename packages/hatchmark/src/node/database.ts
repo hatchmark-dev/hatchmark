@@ -649,7 +649,7 @@ async function postgresResultTypes(
     return new Map();
   const types = read.map(
     ({ name }) =>
-      `(SELECT format_type(CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END, NULL) FROM pg_catalog.pg_type t WHERE t.oid = pg_typeof(hm_q.${quote(name)}))`,
+      `(WITH RECURSIVE hm_t AS (SELECT oid, typtype, typbasetype FROM pg_catalog.pg_type WHERE oid = pg_typeof(hm_q.${quote(name)}) UNION ALL SELECT t.oid, t.typtype, t.typbasetype FROM pg_catalog.pg_type t JOIN hm_t ON t.oid = hm_t.typbasetype WHERE hm_t.typtype = 'd') SELECT format_type(oid, NULL) FROM hm_t WHERE typtype <> 'd')`,
   );
   const inner = `SELECT ${types.join(", ")} FROM (${relation.statement}) AS hm_q LIMIT 1`;
   const [row] = (

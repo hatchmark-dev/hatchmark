@@ -878,6 +878,27 @@ describe.skipIf(URL === undefined)("read: aggregate adversarial", () => {
     await differential("A22 view char", textCase("hm_vchar"));
   });
 
+  it('A23 a "char" column under a nested domain', async () => {
+    await execute(
+      'DO $$ BEGIN CREATE DOMAIN hm_c1 AS "char"; EXCEPTION WHEN duplicate_object THEN NULL; END $$',
+    );
+    await execute(
+      "DO $$ BEGIN CREATE DOMAIN hm_c2 AS hm_c1; EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+    );
+    const t = await make(
+      "hm_nested",
+      base("hm_c2", "text"),
+      rows("(ARRAY['a','B',' '])[1 + i % 3]", "'c' || (i % 7)"),
+    );
+    const spec = textCase(t);
+    (spec.metrics as Record<string, unknown>).west = m("sum", "amount", {
+      filters: [{ column: "k", op: "eq", value: " " }],
+    });
+    await differential("A23 nested domain table", spec);
+    const { table: _t, ...cased } = spec;
+    await differential("A23 nested domain query", { ...cased, query: "SELECT * FROM " + ident(t) });
+  });
+
   it("A12 a write that commits between pushed statements of one build is not seen", async () => {
     const t = await make("hm_snap", base("text", "text"), rows("'k' || (i % 3)", "'c' || (i % 7)"));
     const spec = textCase(t);
