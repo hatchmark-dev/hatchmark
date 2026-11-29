@@ -19,8 +19,10 @@ import {
   type BuiltQuery,
   type BuiltSql,
   batchQuerySql,
+  type ColumnExtent,
   canonicalJson,
   column,
+  columnsNeedingExtent,
   type ExecutionContext,
   horizonSql,
   isFloat,
@@ -29,6 +31,7 @@ import {
   type NonFinite,
   ORDINAL,
   type PlannedQuery,
+  pushdownSql,
   type QueryResult,
   queryColumns,
   querySql,
@@ -41,6 +44,7 @@ import {
   type TimeColumn,
 } from "../compiler/index.js";
 import {
+  type DatabaseSource,
   type FileSource,
   type Filter,
   isDatabaseSource,
@@ -53,6 +57,7 @@ import {
 import {
   createDatabaseStore,
   DatabaseError,
+  type DatabaseSession,
   type DatabaseStore,
   type TextUse,
 } from "./database.js";
@@ -245,30 +250,203 @@ export async function createDuckDbExecutor(options: {
     return { ...source, tables };
   };
 
+  const pushable = (name: string) => {
+    const source = options.config.sources[name];
+    return isDatabaseSource(source) && source.type === "postgres" && source.read === "aggregate"
+      ? source
+      : undefined;
+  };
+  const targets = new Map<string, Promise<PushTarget>>();
+  const target = (name: string, source: DatabaseSource): Promise<PushTarget> => {
+    const existing = targets.get(name);
+    if (existing !== undefined) return existing;
+    const opening = (async () => {
+      const store = databases as DatabaseStore;
+      const [schema, session] = await Promise.all([
+        store.describe(name, source),
+        store.session(name, source),
+      ]);
+      const table = quote(`__hm_empty_${name}`);
+      await connection.run(
+        `CREATE TEMP TABLE ${table} (${schema.columns.map((c) => `${quote(c.name)} ${c.type}`).join(", ")})`,
+      );
+      const zone = source.timezone !== undefined ? { timezone: source.timezone } : {};
+      return {
+        local: { name, relation: table, columns: schema.columns, ...zone, magnitudes: new Map() },
+        remote: { name, relation: session.relation, columns: schema.columns, ...zone },
+        session,
+        extents: new Map(),
+      };
+    })();
+    targets.set(name, opening);
+    return opening;
+  };
+  const push = async (
+    query: PlannedQuery,
+    context: ExecutionContext,
+  ): Promise<{ reason: string } | { text: string } | undefined> => {
+    const configured = pushable(query.source);
+    if (configured === undefined) return undefined;
+    const pushing = await target(query.source, configured);
+    const extents: Record<string, ColumnExtent> = {};
+    const read = new Set([
+      ...columnsNeedingExtent(query),
+      ...(query.window.column !== undefined ? [query.window.column] : []),
+      ...query.dimensions.flatMap((d) => (d.kind === "column" ? [d.column] : [])),
+    ]);
+    for (const name of read) {
+      const extent = await extentOf(pushing, name);
+      if (extent?.infinite) return { reason: `column "${name}" holds infinite values` };
+      if (extent === undefined) continue;
+      const { infinite: _infinite, ...bounds } = extent;
+      extents[name] = bounds;
+    }
+    const pushed = pushdownSql(pushing.remote, query, context, extents);
+    if ("reason" in pushed) return pushed;
+    return { text: pushed.text };
+  };
+  const pushedResult = async (query: PlannedQuery, context: ExecutionContext, text: string) => {
+    const pushing = await target(query.source, pushable(query.source) as DatabaseSource);
+    const built = querySql(pushing.local, query, context);
+    const { values, types } = boundParams(built.params);
+    const described = await connection.runAndReadAll(`DESCRIBE ${built.text}`, values, types);
+    const columns = described.getRows().map((row) => String(row[1]));
+    const width =
+      query.dimensions.length +
+      query.measures.reduce((n, m) => n + m.components.length, 0) +
+      (query.dimensions.length > 0 ? 1 : 0);
+    if (columns.length !== width) return undefined;
+    const { rows, types: read } = await pushing.session.query(
+      `SELECT ${columns.map((type, i) => `CAST(#${i + 1} AS ${type})`).join(", ")} FROM postgres_query('hm_db', ${sqlText(text)})`,
+    );
+    return resultOf(query, built, read, rows, []);
+  };
+  const run = async (query: PlannedQuery, context: ExecutionContext) => {
+    const pushed = await push(query, context);
+    if (pushed !== undefined && "text" in pushed) {
+      const result = await pushedResult(query, context, pushed.text).catch(() => undefined);
+      if (result !== undefined) return result;
+    }
+    return execute(connection, await planned(query), query, context);
+  };
+
   return {
     async execute(query, context) {
-      return execute(connection, await planned(query), query, context);
+      return run(query, context);
     },
     async executeMany(query, contexts) {
       if (contexts.length === 0) return [];
+      if (pushable(query.source) !== undefined) {
+        const out: QueryResult[] = [];
+        for (const context of contexts) out.push(await run(query, context));
+        return out;
+      }
       return executeMany(connection, await planned(query), query, contexts);
     },
     async sql(query, context): Promise<BuiltSql> {
+      const pushed = await push(query, context);
+      if (pushed !== undefined && "text" in pushed) {
+        return { text: `-- runs in PostgreSQL\n${pushed.text}`, params: {} };
+      }
       const { text, params } = querySql(await planned(query), query, context);
-      return { text, params };
+      return pushed === undefined
+        ? { text, params }
+        : { text: `-- runs on the local copy: ${pushed.reason}\n${text}`, params };
     },
     async horizon({ source, column }: TimeColumn) {
+      const configured = pushable(source);
+      if (configured !== undefined) {
+        const latest = await pushedHorizon(await target(source, configured), column);
+        if (latest !== undefined) return latest;
+      }
       const { text, params, date, naive } = horizonSql(await load(source), column);
       const { values, types } = boundParams(params);
       const value = (await connection.runAndReadAll(text, values, types)).getRows()[0]?.[0];
       return { ...(typeof value === "string" ? { latest: value } : {}), date, naive };
     },
     async close() {
+      for (const opening of targets.values()) {
+        await (await opening.catch(() => undefined))?.session.close();
+      }
       connection.closeSync();
       instance.closeSync();
       await ownStore?.close();
     },
   };
+}
+
+interface PushTarget {
+  local: LoadedSource;
+  remote: SqlSource;
+  session: DatabaseSession;
+  extents: Map<string, Promise<(ColumnExtent & { infinite: boolean }) | undefined>>;
+}
+
+// postgres_query takes no parameters, so the extent query is rendered with quoted identifiers only.
+function extentOf(
+  target: PushTarget,
+  name: string,
+): Promise<(ColumnExtent & { infinite: boolean }) | undefined> {
+  const existing = target.extents.get(name);
+  if (existing !== undefined) return existing;
+  const finding = (async () => {
+    const { name: actual, type } = column(target.remote, name);
+    if (type !== "DATE" && !isTimestamp(type)) return undefined;
+    const q = quote(actual);
+    const format = (value: string) =>
+      type === "DATE"
+        ? `to_char(${value}, 'YYYY-MM-DD')`
+        : type === "TIMESTAMP WITH TIME ZONE"
+          ? `to_char(${value} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`
+          : `to_char(${value}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`;
+    const finite = `FILTER (WHERE isfinite(${q}))`;
+    const text = `SELECT ${format(`min(${q}) ${finite}`)}, ${format(`max(${q}) ${finite}`)}, coalesce(bool_or(NOT isfinite(${q})), false) FROM ${target.remote.relation}`;
+    const { rows } = await target.session.query(
+      `SELECT * FROM postgres_query('hm_db', ${sqlText(text)})`,
+    );
+    const [first, last, infinite] = rows[0] ?? [];
+    return {
+      ...(typeof first === "string" ? { first } : {}),
+      ...(typeof last === "string" ? { last } : {}),
+      infinite: infinite === true,
+    };
+  })();
+  target.extents.set(name, finding);
+  return finding;
+}
+
+async function pushedHorizon(
+  target: PushTarget,
+  name: string,
+): Promise<{ latest?: string; date: boolean; naive: boolean } | undefined> {
+  const { name: actual, type } = column(target.remote, name);
+  const zoned = type === "TIMESTAMP WITH TIME ZONE";
+  const naive = isTimestamp(type) && !zoned;
+  if (type !== "DATE" && !isTimestamp(type)) return undefined;
+  if (type === "TIMESTAMP_NS" || (naive && (target.remote.timezone ?? "UTC") !== "UTC"))
+    return undefined;
+  const q = quote(actual);
+  const latest =
+    type === "DATE"
+      ? "to_char(max(" + q + "), 'YYYY-MM-DD')"
+      : "to_char(max(" +
+        q +
+        ")" +
+        (zoned ? " AT TIME ZONE 'UTC'" : "") +
+        ", 'YYYY-MM-DD\"T\"HH24:MI:SS.US')";
+  const text =
+    "SELECT " +
+    latest +
+    ", coalesce(bool_and(isfinite(" +
+    q +
+    ")), true) FROM " +
+    target.remote.relation;
+  const { rows } = await target.session.query(
+    `SELECT * FROM postgres_query('hm_db', ${sqlText(text)})`,
+  );
+  const [value, finite] = rows[0] ?? [];
+  if (finite !== true) return undefined;
+  return { ...(typeof value === "string" ? { latest: value } : {}), date: type === "DATE", naive };
 }
 
 export async function describeColumnTypes(

@@ -1117,14 +1117,6 @@
               ],
               "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
             },
-            "read": {
-              "description": "How much of the source the local copy holds. \"window\" (default): only the columns the project reads. \"copy\": every column, so editing metrics never refetches.",
-              "type": "string",
-              "enum": [
-                "window",
-                "copy"
-              ]
-            },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",
               "type": "array",
@@ -1223,6 +1215,15 @@
             "timezone": {
               "description": "Time zone of timestamps without an offset. Default UTC.",
               "type": "string"
+            },
+            "read": {
+              "description": "How the source is read. \"window\": a local copy of only the columns the project reads (default). \"copy\": a local copy of every column, so editing metrics never refetches. \"aggregate\": each query that is exact in PostgreSQL runs there and only its result is fetched; the others run on a window copy.",
+              "type": "string",
+              "enum": [
+                "window",
+                "copy",
+                "aggregate"
+              ]
             }
           },
           "required": [
@@ -1301,14 +1302,6 @@
               ],
               "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
             },
-            "read": {
-              "description": "How much of the source the local copy holds. \"window\" (default): only the columns the project reads. \"copy\": every column, so editing metrics never refetches.",
-              "type": "string",
-              "enum": [
-                "window",
-                "copy"
-              ]
-            },
             "tests": {
               "description": "Row-count checks that hatchmark test runs against the data.",
               "type": "array",
@@ -1407,6 +1400,14 @@
             "timezone": {
               "description": "Time zone of timestamps without an offset. Default UTC.",
               "type": "string"
+            },
+            "read": {
+              "description": "How much of the source the local copy holds. \"window\": only the columns the project reads (default). \"copy\": every column, so editing metrics never refetches.",
+              "type": "string",
+              "enum": [
+                "window",
+                "copy"
+              ]
             }
           },
           "required": [

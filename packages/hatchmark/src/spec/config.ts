@@ -267,11 +267,12 @@ const databaseOptions = {
     description: "A SELECT the database runs, in its own SQL dialect. Set table or query.",
   }),
   max_age: maxAge.optional(),
-  read: z.enum(["window", "copy"]).optional().meta({
-    description:
-      'How much of the source the local copy holds. "window" (default): only the columns the project reads. "copy": every column, so editing metrics never refetches.',
-  }),
   ...fileSourceOptions,
+};
+
+const readCopy = {
+  window: "only the columns the project reads (default)",
+  copy: "every column, so editing metrics never refetches",
 };
 
 const duckdbSource = z
@@ -295,11 +296,29 @@ const sqliteSource = z
   .meta({ description: "A table or view in a SQLite database file in the project." });
 
 const postgresSource = z
-  .strictObject({ type: z.literal("postgres"), ...databaseOptions })
+  .strictObject({
+    type: z.literal("postgres"),
+    ...databaseOptions,
+    read: z
+      .enum(["window", "copy", "aggregate"])
+      .optional()
+      .meta({
+        description: `How the source is read. "window": a local copy of ${readCopy.window}. "copy": a local copy of ${readCopy.copy}. "aggregate": each query that is exact in PostgreSQL runs there and only its result is fetched; the others run on a window copy.`,
+      }),
+  })
   .meta({ description: "A table or query in a PostgreSQL database." });
 
 const mysqlSource = z
-  .strictObject({ type: z.literal("mysql"), ...databaseOptions })
+  .strictObject({
+    type: z.literal("mysql"),
+    ...databaseOptions,
+    read: z
+      .enum(["window", "copy"])
+      .optional()
+      .meta({
+        description: `How much of the source the local copy holds. "window": ${readCopy.window}. "copy": ${readCopy.copy}.`,
+      }),
+  })
   .meta({ description: "A table or query in a MySQL or MariaDB database." });
 
 const lookupSchema = z
