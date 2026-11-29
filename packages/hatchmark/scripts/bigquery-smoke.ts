@@ -1,8 +1,8 @@
 import { DuckDBInstance } from "@duckdb/node-api";
 
-const { BQ_PROJECT: project, BQ_DATASET: dataset, HM_BQ_CREDENTIALS: credentials } = process.env;
-if (!project || !dataset || !credentials) {
-  throw new Error("set BQ_PROJECT, BQ_DATASET and HM_BQ_CREDENTIALS");
+const { BQ_PROJECT: project, BQ_DATASET: dataset, HM_BQ_TOKEN: token } = process.env;
+if (!project || !dataset || !token) {
+  throw new Error("set BQ_PROJECT, BQ_DATASET and HM_BQ_TOKEN");
 }
 
 const literal = (text: string) => "'" + text.replaceAll("'", "''") + "'";
@@ -25,8 +25,8 @@ await connection.run("LOAD bigquery");
 await connection.run(
   "CREATE SECRET hm_bq (TYPE bigquery, SCOPE " +
     literal("bq://" + project) +
-    ", EXTERNAL_ACCOUNT_PATH " +
-    literal(credentials) +
+    ", ACCESS_TOKEN " +
+    literal(token) +
     ")",
 );
 await connection.run(
