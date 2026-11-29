@@ -456,7 +456,8 @@ A `query` source reaches SQL Server only inside an outer `SELECT`, as
 `SELECT * FROM (<query>) AS hm_q`, with a `WITH` clause and its common table expressions kept in
 front. So the query must be one `SELECT` that names every column, and it cannot end in `ORDER BY`
 without `TOP` or `OFFSET`: Hatchmark orders the copy itself, so leave the `ORDER BY` out. A query
-that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs.
+that SQL Server refuses stops with `HM2051` and SQL Server's own error, before any of it runs. Three shapes are not supported: a query that starts with `;WITH` (drop the semicolon), one that ends in
+`OPTION (MAXRECURSION n)`, and a common table expression named `hm_q` (rename it).
 
 **Use a login that may only read: it is the security boundary.** Hatchmark attaches the database
 read-only, wraps the query in an outer `SELECT` and rolls back the transaction of every read, but
