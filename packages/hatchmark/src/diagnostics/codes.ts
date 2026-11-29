@@ -56,6 +56,11 @@ export const CODES = {
     explanation:
       "hatchmark skills install, or hatchmark init --skills, wrote nothing because a skill directory it writes cannot be written safely. A path on the way, such as .claude or .claude/skills, or an entry inside the hatchmark skill directory is a symlink, a FIFO or something else that is not a regular file or directory (Hatchmark never reads or writes through one, even with --force); a path cannot be read or written (EACCES, EPERM, EROFS or ENOSPC); the installed copy was changed since it was installed (a file differs from the SHA-256 in its .hatchmark-skill.json, or was added or deleted); or a hatchmark skill directory exists that Hatchmark did not write (it has no .hatchmark-skill.json). The diagnostic lists the paths. Move, fix or remove them, pass --force to replace a changed copy or one Hatchmark did not write, or choose another --agent or --scope. With --scope user, HOME must be set.",
   },
+  HM0011: {
+    title: "no browser to render with",
+    explanation:
+      "hatchmark render draws the built page in a Chromium-based browser so the PNG matches what readers see, and found none it could start. It looks for the executable in HATCHMARK_BROWSER, then Playwright's Chromium headless shell, then an installed Chrome or Edge. Install Chrome, set HATCHMARK_BROWSER to a Chrome or Chromium executable, or rerun with --install-browser to download the Chromium headless shell once into Playwright's browser cache.",
+  },
   HM1001: {
     title: "file cannot be read",
     explanation:
@@ -309,6 +314,11 @@ export const CODES = {
     title: "cloud storage objects changed during the download",
     explanation:
       "Hatchmark lists the objects of a cloud storage path, downloads each one, and lists them again. An object's size, key or modification time changed in between, so the copy could mix old and new data. Run the command again once the writer has finished.",
+  },
+  HM2050: {
+    title: "filter id is a reserved page parameter",
+    explanation:
+      "A filter's id is its query parameter in the page URL, and the page already reads some parameters for itself: theme picks light or dark. A filter with such an id would be ambiguous, so ?theme=light could mean either the colour theme or the filter's value. Rename the filter.",
   },
   HM3001: {
     title: "missing required property",

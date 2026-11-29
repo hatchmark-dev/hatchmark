@@ -169,6 +169,21 @@ describe("checkReferences", () => {
     ]);
   });
 
+  it("reserves the page's own URL parameters as filter ids (HM2050)", () => {
+    const dashboards = {
+      sales: {
+        ...DASHBOARD,
+        filters: [
+          { type: "select", id: "theme", column: "region" },
+          { type: "select", id: "themes", column: "country" },
+        ],
+      },
+    };
+    expect(refs({ dashboards }).map((d) => [d.code, d.pointer, d.message])).toEqual([
+      ["HM2050", "/filters/0/id", 'filter id "theme" is a page URL parameter Hatchmark reserves'],
+    ]);
+  });
+
   it("allows one grain filter per dashboard (HM3007)", () => {
     const grain = (id: string) => ({
       type: "grain",

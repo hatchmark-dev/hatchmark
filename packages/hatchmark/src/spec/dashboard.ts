@@ -601,6 +601,9 @@ export const periodSchema = z
   });
 export type Period = z.infer<typeof periodSchema>;
 
+/** Query parameters the dashboard page reads for itself, so no filter may take one as its id. */
+export const PAGE_PARAMETERS = ["theme"] as const;
+
 export const DEFAULT_PERIOD: Period = {
   asOf: "latest_data",
   range: "last_12_months",

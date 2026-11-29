@@ -18,7 +18,8 @@ export function usageError(
     | "HM0007"
     | "HM0008"
     | "HM0009"
-    | "HM0010",
+    | "HM0010"
+    | "HM0011",
   message: string,
   extra: { help?: string; expected?: string[]; input?: string } = {},
 ): CommandResult {

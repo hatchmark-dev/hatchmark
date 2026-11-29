@@ -22,7 +22,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "cli.md": {
     sidebarTitle: "CLI",
     description:
-      "Every hatchmark command and its options: init, check, data, build, dev, docs, schema, explain and skills, plus output modes, global options and exit codes.",
+      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain and skills, plus output modes, global options and exit codes.",
   },
   "components/bar.md": {
     description:
@@ -92,6 +92,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "quickstart.md": {
     description:
       "Hatchmark turns short YAML files into checked dashboard pages, and every command runs without prompts so an agent can follow along.",
+  },
+  "render.md": {
+    sidebarTitle: "Render to PNG",
+    description:
+      "Turn a dashboard or one of its blocks into a PNG with hatchmark render: width, scale, theme and filters, the JSON result, which browser it uses and how exact it is.",
   },
   "theme.md": {
     description:

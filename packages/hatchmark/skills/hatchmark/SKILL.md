@@ -46,6 +46,8 @@ ship with it (`hatchmark docs`) over memory.
    value with `hatchmark data query`.
 6. Build or preview. `hatchmark build --json` writes static pages to `outDir` (`dist/` by
    default); `hatchmark dev` serves them with live reload for a person to look at.
+   `hatchmark render <dashboard> --block <id> --json` saves one block as a PNG to show in a chat
+   or a doc, or to look at the result yourself.
 
 [references/workflow.md](references/workflow.md) has the commands and their flags in one place.
 

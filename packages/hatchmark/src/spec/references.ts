@@ -28,6 +28,7 @@ import {
   blockId,
   type Dashboard,
   DEFAULT_PERIOD,
+  PAGE_PARAMETERS,
   PIE_READABLE_LIMIT,
 } from "./dashboard.js";
 import { ENTITY_NAMES, type Expr, exprRefs, parseExpr, shapeError } from "./expr.js";
@@ -2053,6 +2054,14 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         );
       }
       periodFilter ??= filter.id;
+    }
+    if ((PAGE_PARAMETERS as readonly string[]).includes(filter.id)) {
+      r.report(
+        "HM2050",
+        `/filters/${i}/id`,
+        `filter id "${filter.id}" is a page URL parameter Hatchmark reserves`,
+        { help: `rename the filter, such as "${filter.id}_filter"` },
+      );
     }
     if (filterIds.has(filter.id)) {
       r.report("HM2008", `/filters/${i}/id`, `duplicate filter id "${filter.id}"`);
