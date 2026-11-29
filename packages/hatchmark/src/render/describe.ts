@@ -1,4 +1,11 @@
-import type { BarData, LineData, PieData, ScatterData, Value } from "../compiler/dashboard-data.js";
+import type {
+  BarData,
+  LineData,
+  PieData,
+  ScatterData,
+  ScatterPoint,
+  Value,
+} from "../compiler/dashboard-data.js";
 import { barCategories } from "./bar.js";
 import {
   groupHeading,
@@ -37,8 +44,10 @@ function describeScatter(block: ScatterData, ctx: RenderContext): string {
   const column = block.column.replaceAll("_", " ");
   const count = `${points.length} ${points.length === 1 ? "point" : "points"}`;
   const sized = block.size === undefined ? "" : `, sized by ${lowerFirst(label(block.size))}`;
+  const colored =
+    block.color === undefined ? "" : `, coloured by ${block.color.replaceAll("_", " ")}`;
   const parts = [
-    `Scatter plot of ${label(block.y)} against ${label(block.x)} by ${column}${sized}, ${count}.`,
+    `Scatter plot of ${label(block.y)} against ${label(block.x)} by ${column}${sized}${colored}, ${count}.`,
   ];
   if (points.length === 0) return `${parts[0]} No data in this period.`;
   for (const axis of ["y", "x"] as const) {
@@ -55,13 +64,21 @@ function describeScatter(block: ScatterData, ctx: RenderContext): string {
   return parts.join(" ");
 }
 
+const colorLabel = (p: ScatterPoint) =>
+  p.color === null ? "(empty)" : p.color === undefined ? "" : String(p.color);
+
 function scatterTable(block: ScatterData, ctx: RenderContext, caption: string): string {
   const metrics = scatterMetrics(block);
-  const head = `<tr><th scope="col">${esc(block.column.replaceAll("_", " "))}</th>${metrics.map((m) => `<th scope="col">${esc(metricOf(ctx, m).label)}</th>`).join("")}</tr>`;
+  const colorHead =
+    block.color === undefined
+      ? ""
+      : `<th scope="col">${esc(block.color.replaceAll("_", " "))}</th>`;
+  const head = `<tr><th scope="col">${esc(block.column.replaceAll("_", " "))}</th>${colorHead}${metrics.map((m) => `<th scope="col">${esc(metricOf(ctx, m).label)}</th>`).join("")}</tr>`;
   const rows = block.points
     .map((p) => {
       const values = [p.x, p.y, ...(block.size === undefined ? [] : [p.size ?? null])];
-      return `<tr><th scope="row">${esc(p.label)}</th>${values.map((v, k) => `<td${langAttr(ctx.data.locale)}>${esc(full(ctx, metrics[k] as string, v))}</td>`).join("")}</tr>`;
+      const color = block.color === undefined ? "" : `<td>${esc(colorLabel(p))}</td>`;
+      return `<tr><th scope="row">${esc(p.label)}</th>${color}${values.map((v, k) => `<td${langAttr(ctx.data.locale)}>${esc(full(ctx, metrics[k] as string, v))}</td>`).join("")}</tr>`;
     })
     .join("");
   return `<div class="hm-sr"><table><caption>${esc(caption)}</caption><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
@@ -75,6 +92,12 @@ function scatterRuntimeData(block: ScatterData, ctx: RenderContext): ChartRuntim
     kind: "scatter",
     swatch: "square",
     headers: ordered.map((p) => p.label),
+    ...(block.colors === undefined
+      ? {}
+      : {
+          status: ordered.map(colorLabel),
+          colors: ordered.map((p) => block.colors?.[p.group ?? 0]?.slot ?? 0),
+        }),
     series: scatterMetrics(block).map((m, k) => {
       const v = ordered.map((p) => (k === 0 ? p.x : k === 1 ? p.y : (p.size ?? null)));
       return {

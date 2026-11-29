@@ -429,6 +429,22 @@ export interface ScatterPoint {
   y: Value;
   /** Present when the block sets size. */
   size?: Value;
+  /** Present when the block sets color: the color column's value for this point's rows. */
+  color?: string | number | boolean | null;
+  /** Present when the block sets color: the index of the point's entry in ScatterData.colors. */
+  group?: number;
+}
+
+/** One entry of a scatter block's colour key. */
+export interface ScatterColor {
+  /** The color column's value; absent for Other, which groups the values past the 8th colour. */
+  key?: string | number | boolean | null;
+  /** The key as text, or "Other". */
+  label: string;
+  /** Series slot 1 to 8, or 0 for Other (the context grey). */
+  slot: number;
+  /** Points drawn in this colour. */
+  points: number;
 }
 
 export interface ScatterData extends BlockCommon {
@@ -439,13 +455,20 @@ export interface ScatterData extends BlockCommon {
   size?: string;
   /** The by column. */
   column: string;
+  /** The color column, when the block sets color. */
+  color?: string;
+  /**
+   * With color, the key: the colour values of the points drawn, most points first, then by key.
+   * Past 8 values the first 7 keep a colour and the rest share one Other entry.
+   */
+  colors?: ScatterColor[];
   /**
    * Points with a defined x and y, each metric evaluated per category from rows (a ratio divides
    * the category's sums). Ordered by size descending when the block sets size, else by y
    * descending, then by key; limit keeps the first ones.
    */
   points: ScatterPoint[];
-  /** Categories left out because x or y is null (HM4070). */
+  /** Points left out because x or y is null (HM4070): categories, or category and colour pairs with color. */
   omittedPoints?: number;
   /** Categories with x and y that limit (or the 500-point cap, HM5022) left out. */
   omittedCategories?: number;

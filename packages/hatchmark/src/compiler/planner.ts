@@ -670,8 +670,13 @@ function planBlockAt(
           measures: planReading(
             ctx,
             shownMetrics(block),
-            [{ kind: "column", column: block.by }],
-            [[0]],
+            [
+              { kind: "column", column: block.by },
+              ...(block.color === undefined
+                ? []
+                : [{ kind: "column", column: block.color } as const]),
+            ],
+            [block.color === undefined ? [0] : [0, 1]],
             "none",
             true,
           ),

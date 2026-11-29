@@ -254,9 +254,10 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     if (chart.kind === "scatter") {
       const [cx = 0, cy = 0, radius = 0] = scatterPoints(svg)[index] ?? [];
       overlay = svgElement("g", { class: "hm-hover", "pointer-events": "none" });
+      const slot = chart.colors?.[index] ?? 1;
       for (const [grow, width, color] of [
         [2, 3, "card"],
-        [4, 2, "c1"],
+        [4, 2, slot === 0 ? "context" : `c${slot}`],
       ] as const) {
         overlay.append(
           svgElement("circle", {

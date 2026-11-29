@@ -535,6 +535,11 @@ export const CODES = {
     explanation:
       'A scatter block\'s "size" metric sets each point\'s area, which cannot be negative. Points whose size is negative (or undefined) are drawn at the smallest size, so they look like small positive values; the tooltip still shows the real number. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove "size" and show the signed metric on an axis.',
   },
+  HM4072: {
+    title: "scatter category split by its colour",
+    explanation:
+      'A scatter block with "color" draws one point per combination of its "by" and "color" values, each computed from its own rows. When a category has rows under more than one colour value, such as a country listed under two regions, it becomes several points with the same label, and each shows only part of the category. Colour by a column with one value per category, such as a region for a country, clean the data so each category has one colour value, or plot by a finer column.',
+  },
   HM4041: {
     title: "metric needs a preset",
     explanation:
@@ -583,7 +588,7 @@ export const CODES = {
   HM5022: {
     title: "too many scatter points",
     explanation:
-      'A scatter block draws at most 500 points: past that the dots merge into a blot and the page gets heavy. The block\'s "by" column has more categories, so Hatchmark kept the 500 largest (by size, else by y) and left the rest out; the warning says how many. Set "limit" to keep fewer on purpose (no warning then), filter the dashboard, or plot a coarser column, such as country instead of city.',
+      'A scatter block draws at most 500 points: past that the dots merge into a blot and the page gets heavy. The block has more points (one per "by" value, or per "by" and "color" pair when "color" is set), so Hatchmark kept the 500 largest (by size, else by y) and left the rest out; the warning says how many. Set "limit" to keep fewer on purpose (no warning then), filter the dashboard, or plot a coarser column, such as country instead of city.',
   },
   HM5002: {
     title: "page over the size budget",

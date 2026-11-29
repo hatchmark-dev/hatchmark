@@ -1261,6 +1261,11 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
         },
+        "color": {
+          "description": "Column that colours the points, such as region: one colour per value with a key. Up to 8 colours; past that the values with the fewest points share one grey Other.",
+          "type": "string",
+          "minLength": 1
+        },
         "limit": {
           "description": "Points kept, largest first (by size, else by y). Default: every category, up to 500.",
           "type": "integer",

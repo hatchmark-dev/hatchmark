@@ -78,7 +78,7 @@ function labelValues(block: BarData, stacked: boolean): Value[] | undefined {
   });
 }
 
-interface KeyItem {
+export interface KeyItem {
   label: string;
   fill: ColorKey;
   heading?: string;
@@ -96,12 +96,13 @@ function keyItems(block: BarData, theme: Theme): KeyItem[] {
   });
 }
 
-function drawKey(
+export function drawKey(
   paint: Paint,
   items: readonly KeyItem[],
   width: number,
+  fewest = 2,
 ): { svg: string; height: number } {
-  if (items.length < 2) return { svg: "", height: 0 };
+  if (items.length < fewest) return { svg: "", height: 0 };
   const parts: string[] = [];
   let x = 0;
   let row = 0;

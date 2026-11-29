@@ -1,5 +1,6 @@
 import type { MetricInfo, ScatterData, ScatterPoint } from "../compiler/dashboard-data.js";
 import { scatterTicks } from "./axis.js";
+import { drawKey } from "./bar.js";
 import {
   BODY,
   CAPTION,
@@ -17,6 +18,7 @@ import {
 import { formatTicks } from "./format.js";
 import { textWidth } from "./measure.js";
 import { r, svgLine, svgText } from "./svg.js";
+import { type ColorKey, seriesColor } from "./theme.js";
 
 const MIN_RADIUS = 3;
 const DOT_RADIUS = 4;
@@ -31,6 +33,11 @@ type Placeable = ScatterPoint & { x: number; y: number };
 
 export function scatterPoints(block: ScatterData): Placeable[] {
   return block.points.filter((p): p is Placeable => isNumber(p.x) && isNumber(p.y));
+}
+
+export function scatterColor(block: ScatterData, p: ScatterPoint): ColorKey {
+  const slot = p.group === undefined ? 1 : (block.colors?.[p.group]?.slot ?? 0);
+  return slot === 0 ? "context" : seriesColor(slot - 1);
 }
 
 export function scatterOrder(block: ScatterData): number[] {
@@ -94,11 +101,21 @@ export function renderScatter(
   const empty = points.length === 0;
   const caption = { size: CAPTION } as const;
 
+  const colorKey = drawKey(
+    paint,
+    (block.colors ?? []).map((c) => ({
+      label: c.label,
+      fill: c.slot === 0 ? "context" : seriesColor(c.slot - 1),
+    })),
+    size.width,
+    1,
+  );
+  const head = colorKey.height;
   const sizeKey = ms ? `Bubble size: ${ms.label}` : "";
   const keyOnRow =
     sizeKey !== "" &&
     textWidth(my.label, caption) + HEADER_GAP + textWidth(sizeKey, caption) <= size.width;
-  const top = (sizeKey === "" || keyOnRow ? 1 : 2) * LABEL_LINE + 8;
+  const top = head + (sizeKey === "" || keyOnRow ? 1 : 2) * LABEL_LINE + 8;
   const plotHeight = Math.max(40, size.height - 32);
   const plotBottom = top + plotHeight;
   const height = plotBottom + 40;
@@ -152,17 +169,21 @@ export function renderScatter(
   const placed: Placed[] = points.map((p) => ({ p, cx: x(p.x), cy: y(p.y), r: radius(p) }));
 
   const parts: string[] = [
-    svgText(paint, 0, LABEL_LINE / 2, my.label, { ...caption, color: "textSubtle" }),
+    colorKey.svg,
+    svgText(paint, 0, head + LABEL_LINE / 2, my.label, { ...caption, color: "textSubtle" }),
   ];
   if (sizeKey !== "") {
     parts.push(
       keyOnRow
-        ? svgText(paint, size.width, LABEL_LINE / 2, sizeKey, {
+        ? svgText(paint, size.width, head + LABEL_LINE / 2, sizeKey, {
             ...caption,
             anchor: "end",
             color: "textSubtle",
           })
-        : svgText(paint, 0, LABEL_LINE * 1.5, sizeKey, { ...caption, color: "textSubtle" }),
+        : svgText(paint, 0, head + LABEL_LINE * 1.5, sizeKey, {
+            ...caption,
+            color: "textSubtle",
+          }),
     );
   }
 
@@ -205,7 +226,7 @@ export function renderScatter(
           '" r="' +
           r(c.r) +
           '"' +
-          paint.attrs("c1", "card") +
+          paint.attrs(scatterColor(block, c.p), "card") +
           ' fill-opacity="0.7"/>',
       );
     }
