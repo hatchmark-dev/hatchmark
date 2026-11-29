@@ -8,6 +8,12 @@ export interface CliIO {
   stdoutIsTTY: boolean;
   isAgent(): Promise<boolean>;
   sendTelemetry?(batch: TelemetryBatch): void;
+  stdinIsTTY?: boolean;
+  /** Reads stdin to its end. */
+  readStdin?(): Promise<string>;
+  /** Prints the prompt and reads one line from the terminal; undefined once input has ended. */
+  readLine?(prompt: string): Promise<string | undefined>;
+  fetch?: typeof fetch;
 }
 
 export const EXIT = {

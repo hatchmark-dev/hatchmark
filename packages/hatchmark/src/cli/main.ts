@@ -14,6 +14,7 @@ import { query, queryHelp } from "./commands/query.js";
 import { render, renderHelp } from "./commands/render.js";
 import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
+import { suggest, suggestHelp } from "./commands/suggest.js";
 import { telemetry, telemetryHelp } from "./commands/telemetry.js";
 import { test, testFailed, testHelp } from "./commands/test.js";
 import { version, versionHelp } from "./commands/version.js";
@@ -222,6 +223,27 @@ const COMMANDS: Record<string, Command> = {
   },
   version: { help: versionHelp, options: {}, run: (ctx) => version(ctx) },
   doctor: { help: doctorHelp, options: {}, run: (ctx) => doctor(ctx) },
+  suggest: {
+    help: suggestHelp,
+    options: {
+      title: { type: "string" },
+      body: { type: "string" },
+      email: { type: "string" },
+      component: { type: "string" },
+      code: { type: "string", multiple: true },
+      from: { type: "string" },
+    },
+    run: (ctx, positionals, flags) =>
+      suggest(ctx, positionals, {
+        ...(typeof flags.title === "string" ? { title: flags.title } : {}),
+        ...(typeof flags.body === "string" ? { body: flags.body } : {}),
+        ...(typeof flags.email === "string" ? { email: flags.email } : {}),
+        ...(typeof flags.component === "string" ? { component: flags.component } : {}),
+        codes: Array.isArray(flags.code) ? flags.code : [],
+        ...(typeof flags.from === "string" ? { from: flags.from } : {}),
+        yes: flags.yes === true,
+      }),
+  },
 };
 
 const COMMAND_NAMES = Object.keys(COMMANDS);

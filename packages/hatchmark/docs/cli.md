@@ -1,7 +1,9 @@
 # Command line
 
 `hatchmark <command> [options]`. Every command runs without prompts, so scripts and AI agents can
-run it the same way a person does. `hatchmark <command> --help` shows a command's options and one
+run it the same way a person does. The one exception is [suggest](#suggest) run by a person in a
+terminal, which asks for what is missing and asks before it sends anything; run by an agent or a
+script it never asks. `hatchmark <command> --help` shows a command's options and one
 example. `hatchmark docs` lists every docs page; the files a project holds are described in
 [project.md](project.md), [metrics.md](metrics.md) and [dashboards.md](dashboards.md).
 
@@ -27,6 +29,7 @@ example. `hatchmark docs` lists every docs page; the files a project holds are d
 | `telemetry [status\|enable\|disable]`     | Shows whether anonymous usage data is sent and which switch turned it off, or turns it on or off on this machine. See [telemetry.md](telemetry.md).                                                                                                                                                                                                                                                                            |
 | `version`                                 | Prints the Hatchmark and Node.js versions.                                                                                                                                                                                                                                                                                                                                                                                     |
 | `doctor`                                  | Checks that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, whether an installed agent skill matches this version, the proxy settings, and which identity each ambient-credential source uses.                                                                                                                                                                                              |
+| `suggest`                                 | Suggests a feature to the Hatchmark team. Prints exactly what it will send and sends only after a person confirms or `--yes` is passed. See [suggest](#suggest).                                                                                                                                                                                                                                                               |
 
 ## Output
 
@@ -91,15 +94,15 @@ HM2015 error on that dashboard. A block the planner leaves out, such as a metric
 
 ## Global options
 
-| Option                   | Meaning                                               |
-| ------------------------ | ----------------------------------------------------- |
-| `--json`                 | Print one line of JSON.                               |
-| `--format <human\|json>` | Choose the output format.                             |
-| `--cwd <dir>`            | Run as if started in `<dir>`.                         |
-| `--quiet`                | Print nothing on success in human mode.               |
-| `--no-color`             | Disable colour.                                       |
-| `--yes`, `-y`            | Accepted for scripts. Hatchmark never asks questions. |
-| `--help`, `-h`           | Show help for the command.                            |
+| Option                   | Meaning                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `--json`                 | Print one line of JSON.                                                                        |
+| `--format <human\|json>` | Choose the output format.                                                                      |
+| `--cwd <dir>`            | Run as if started in `<dir>`.                                                                  |
+| `--quiet`                | Print nothing on success in human mode.                                                        |
+| `--no-color`             | Disable colour.                                                                                |
+| `--yes`, `-y`            | Sends without asking in `suggest`, the only command that ever asks; accepted by every command. |
+| `--help`, `-h`           | Show help for the command.                                                                     |
 
 ## Exit codes
 
@@ -126,6 +129,7 @@ HM2015 error on that dashboard. A block the planner leaves out, such as a metric
 | `HM0009` | `data query` failed in DuckDB; the message is DuckDB's. An unknown table lists the source names. Exits 2.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `HM0010` | `skills install` (or `init`) found a symlink, FIFO or other entry that is not a regular file or directory on the way to a skill directory or inside it, a path it cannot read or write (`EACCES`, `EPERM`, `EROFS`, `ENOSPC`), a copy changed since it was installed, a `hatchmark` skill directory without `.hatchmark-skill.json` (Hatchmark did not write it), or `--scope user` without `HOME`. It wrote nothing. The diagnostic lists the paths. `--force` replaces a changed copy or one Hatchmark did not write; nothing writes through a symlink. Exits 2.                                |
 | `HM0011` | `render` found no Chromium-based browser to draw with: `HATCHMARK_BROWSER` does not start, or there is no Chromium headless shell, Chrome or Edge. Exits 3. Install Chrome, set `HATCHMARK_BROWSER`, or rerun with `--install-browser` to download the Chromium headless shell once.                                                                                                                                                                                                                                                                                                              |
+| `HM0012` | `suggest` could not deliver the suggestion and nothing was sent: no network, no answer within 10 seconds, the service is unavailable, or too many suggestions came from this network (the help line says when to try again). Exits 3.                                                                                                                                                                                                                                                                                                                                                             |
 
 ## data
 
@@ -485,3 +489,47 @@ In JSON mode it prints one line on stdout once the server is ready and nothing m
 Diagnostics go to stderr in both modes. Dev runs until it is stopped with Ctrl-C (SIGINT) or SIGTERM,
 then exits 0. Without a `hatchmark.yaml` it exits 2 before starting. Dev never changes what
 `build` writes: the build output holds no Vite or HMR code.
+
+## suggest
+
+`hatchmark suggest` sends a feature suggestion to the Hatchmark team, without a GitHub account. It
+sends a title, a description, an optional email for a reply, the Hatchmark version, and the block
+type and diagnostic codes you pass with `--component` and `--code`. It never reads your project:
+no specs, data, SQL, paths or project names. [suggest.md](suggest.md) describes the request field by field.
+
+```sh
+hatchmark suggest --title "Bubble maps for totals" \
+  --body "Show revenue by state as sized circles instead of shading." \
+  --component map --code HM5040
+```
+
+Run by a person in a terminal (human output and stdin is a terminal), it asks only for what the
+flags leave out: a title, a description that ends with an empty line, and an optional email. It then
+prints everything it will send and the privacy notice and asks `Send? [y/N]`; anything but `y` or
+`yes` sends nothing. `--yes` skips the question.
+
+Run by an agent, with `--json`, or with stdin or stdout not a terminal, it never asks. A missing
+`--title` or `--body` is a usage error (`HM0003`). Without `--yes` it sends nothing and prints
+`{"format_version": "1", "sent": false, "payload": {...}, "privacy": "...", "send": "..."}` with
+exit 0: `payload` is the exact request body, and `send` is the shell-quoted command that sends it
+with `--yes`. Show the payload to the person, and run `send` only after they agree. With `--yes`
+it sends and prints `{"format_version": "1", "sent": true, "id": "sg_..."}`.
+
+`--body -` reads the description from stdin, and a value that starts with `-`, such as a list, needs the `--body=<text>` form. `--from <file>` reads a JSON file shaped like
+`payload`; flags win over it, and its `context.version` is replaced by the running version.
+Every field is checked before anything is sent, with the same rules as the service (exit 2,
+`HM0002`).
+
+A failed send prints a diagnostic report with `sent: false`:
+
+| Outcome                                          | Exit | Code     |
+| ------------------------------------------------ | ---- | -------- |
+| The service rejected a field (HTTP 422)          | 2    | `HM0002` |
+| Too many suggestions from this network (429)     | 3    | `HM0012` |
+| The service is unavailable (5xx)                 | 3    | `HM0012` |
+| No network, or no answer within 10 seconds       | 3    | `HM0012` |
+| The request was malformed (400, 413, 415): a bug | 4    | `HM9001` |
+
+For 429 the help line says when to try again. Nothing is queued or sent later. When a person typed
+the suggestion at the prompts, it is saved as JSON in the system temporary directory, and the output
+ends with the `hatchmark suggest --from <path>` command that sends it.

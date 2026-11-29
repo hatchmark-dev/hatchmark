@@ -514,6 +514,7 @@ describe("help", () => {
       "test",
       "version",
       "doctor",
+      "suggest",
     ]) {
       const out = await cli([command, "--help"], { cwd, tty: true });
       expect(out.code, command).toBe(0);

@@ -1,0 +1,547 @@
+import { randomBytes } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  createReport,
+  type Diagnostic,
+  docsCommand,
+  renderHuman,
+} from "../../diagnostics/index.js";
+import { VERSION } from "../../version.js";
+import type { CommandHelp } from "../help.js";
+import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "../io.js";
+
+/** Shown before every suggestion is sent, in the terminal preview and in the agent preview JSON. */
+export const SUGGEST_PRIVACY_NOTICE =
+  "Your email is used only to reply to this suggestion. Nothing else from your project is sent. Privacy: https://hatchmark.dev/privacy";
+
+const SUGGEST_API = "https://api.hatchmark.dev";
+const SUGGEST_TIMEOUT_MS = 10_000;
+
+export const suggestHelp: CommandHelp = {
+  name: "suggest",
+  summary:
+    "Suggest a feature to the Hatchmark team. Shows exactly what will be sent and sends only once confirmed.",
+  usage:
+    "hatchmark suggest [--title <text>] [--body <text|->] [--email <address>] [--component <type>] [--code <HMxxxx>]... [--from <draft.json>] [--yes]",
+  options: [
+    { flag: "--title <text>", description: "One line, 3 to 120 characters." },
+    {
+      flag: "--body <text|->",
+      description: "What you want to do and why, 10 to 5000 characters. - reads it from stdin.",
+    },
+    {
+      flag: "--email <address>",
+      description: "Optional address for a reply. Used only to answer this suggestion.",
+    },
+    {
+      flag: "--component <type>",
+      description: "The block type the suggestion is about, such as map or table.",
+    },
+    {
+      flag: "--code <HMxxxx>",
+      description: "A diagnostic code the suggestion is about; repeat for up to 10.",
+    },
+    {
+      flag: "--from <draft.json>",
+      description:
+        "Read the suggestion from a JSON file shaped like the preview payload, such as a draft saved after a failed send. Flags win over the file.",
+    },
+    {
+      flag: "--yes, -y",
+      description:
+        "Send without asking. Without it, a person in a terminal is asked Send? [y/N], and anything else prints a preview and sends nothing.",
+    },
+  ],
+  example: {
+    command:
+      'hatchmark suggest --title "Bubble maps for totals" --body "Show revenue by state as sized circles instead of shading." --component map',
+    description:
+      "In a terminal, asks for an optional email, shows the request and asks Send? [y/N]. Run by an agent or with --json, prints the preview and the exact command that sends it, and sends nothing.",
+  },
+};
+
+export interface SuggestPayload {
+  title: string;
+  body: string;
+  email: string | null;
+  context: { version: string; component?: string; codes?: string[] };
+}
+
+export interface SuggestFlags {
+  title?: string;
+  body?: string;
+  email?: string;
+  component?: string;
+  codes: string[];
+  from?: string;
+  yes: boolean;
+}
+
+interface Draft {
+  title?: string;
+  body?: string;
+  email?: string | null;
+  component?: string;
+  codes?: string[];
+}
+
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+const COMPONENT = /^[a-z][a-z0-9_]{0,31}$/;
+const CODE = /^HM\d{4}$/;
+const MAX_CODES = 10;
+
+function titleProblem(title: string): string | undefined {
+  const trimmed = title.trim();
+  if (/[\r\n]/.test(trimmed)) return "the title must be one line";
+  if (trimmed.length < 3 || trimmed.length > 120)
+    return `the title must be 3 to 120 characters after trimming spaces (got ${trimmed.length})`;
+  return undefined;
+}
+
+function bodyProblem(body: string): string | undefined {
+  const trimmed = body.trim();
+  if (trimmed.length < 10 || trimmed.length > 5000)
+    return `the description must be 10 to 5000 characters (got ${trimmed.length})`;
+  return undefined;
+}
+
+function emailProblem(email: string): string | undefined {
+  if (email.length > 254 || !EMAIL.test(email))
+    return "the email must be one address like you@example.com, at most 254 characters";
+  return undefined;
+}
+
+function contextProblems(draft: Draft): string[] {
+  const problems: string[] = [];
+  if (draft.component !== undefined && !COMPONENT.test(draft.component)) {
+    problems.push(
+      `the component "${draft.component}" must start with a lowercase letter and hold only a-z, 0-9 and _, at most 32 characters`,
+    );
+  }
+  for (const code of draft.codes ?? []) {
+    if (!CODE.test(code)) problems.push(`"${code}" is not a diagnostic code like HM5040`);
+  }
+  if ((draft.codes?.length ?? 0) > MAX_CODES)
+    problems.push(`at most ${MAX_CODES} codes can be sent (got ${draft.codes?.length})`);
+  return problems;
+}
+
+function payloadOf(draft: Required<Pick<Draft, "title" | "body">> & Draft): SuggestPayload {
+  return {
+    title: draft.title.trim(),
+    body: draft.body.trim(),
+    email:
+      draft.email === undefined || draft.email === null || draft.email === "" ? null : draft.email,
+    context: {
+      version: VERSION,
+      ...(draft.component !== undefined ? { component: draft.component } : {}),
+      ...(draft.codes !== undefined && draft.codes.length > 0 ? { codes: draft.codes } : {}),
+    },
+  };
+}
+
+function shellQuote(value: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+function sendCommand(payload: SuggestPayload): string {
+  const flags: [string, string][] = [
+    ["title", payload.title],
+    ["body", payload.body],
+  ];
+  if (payload.email !== null) flags.push(["email", payload.email]);
+  if (payload.context.component !== undefined) flags.push(["component", payload.context.component]);
+  for (const code of payload.context.codes ?? []) flags.push(["code", code]);
+  return [
+    "hatchmark suggest",
+    ...flags.map(([name, value]) => `--${name}=${shellQuote(value)}`),
+    "--yes",
+  ].join(" ");
+}
+
+function usage(code: "HM0002" | "HM0003", messages: string[], help?: string): CommandResult {
+  const report = createReport(
+    messages.map(
+      (message): Diagnostic => ({
+        code,
+        severity: "error",
+        message,
+        ...(help !== undefined ? { help } : {}),
+        docs: docsCommand(code),
+      }),
+    ),
+  );
+  return { exitCode: EXIT.usage, json: { ...report, sent: false }, human: renderHuman(report) };
+}
+
+const DRAFT_KEYS = new Set(["title", "body", "email", "context"]);
+const CONTEXT_KEYS = new Set(["version", "component", "codes"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+async function readDraft(
+  ctx: CommandContext,
+  file: string,
+): Promise<{ draft: Draft } | { error: CommandResult }> {
+  const fail = (message: string) => ({ error: usage("HM0002", [`--from ${file}: ${message}`]) });
+  let value: unknown;
+  try {
+    value = JSON.parse(await readFile(path.resolve(ctx.root, file), "utf8"));
+  } catch (error) {
+    return fail(`cannot read it (${error instanceof Error ? error.message : String(error)})`);
+  }
+  if (!isRecord(value)) return fail("must hold an object shaped like the preview payload");
+  const context = value.context ?? {};
+  if (!isRecord(context)) return fail("context must be an object");
+  const unknown = [
+    ...Object.keys(value).filter((k) => !DRAFT_KEYS.has(k)),
+    ...Object.keys(context)
+      .filter((k) => !CONTEXT_KEYS.has(k))
+      .map((k) => `context.${k}`),
+  ];
+  if (unknown.length > 0) return fail(`Hatchmark sends no field ${unknown.join(", ")}`);
+  const draft: Draft = {};
+  for (const [name, v] of [
+    ["title", value.title],
+    ["body", value.body],
+    ["email", value.email],
+    ["component", context.component],
+  ] as const) {
+    if (v === undefined || (name === "email" && v === null)) {
+      if (v === null) draft.email = null;
+      continue;
+    }
+    if (typeof v !== "string")
+      return fail(`${name === "component" ? "context.component" : name} must be a string`);
+    draft[name] = v;
+  }
+  if (context.codes !== undefined) {
+    if (!Array.isArray(context.codes) || !context.codes.every((c) => typeof c === "string"))
+      return fail("context.codes must be a list of strings");
+    draft.codes = context.codes;
+  }
+  return { draft };
+}
+
+function preview(payload: SuggestPayload, url: string): string {
+  const rows: [string, string][] = [
+    ["title", payload.title],
+    ["body", payload.body],
+    ["email", payload.email ?? "(none)"],
+    ["version", payload.context.version],
+  ];
+  if (payload.context.component !== undefined) rows.push(["component", payload.context.component]);
+  if (payload.context.codes !== undefined) rows.push(["codes", payload.context.codes.join(", ")]);
+  const lines = rows.map(([name, value]) =>
+    value
+      .split("\n")
+      .map((line, i) => `  ${(i === 0 ? name : "").padEnd(11)}${line}`.trimEnd())
+      .join("\n"),
+  );
+  return [
+    `This will be sent to Hatchmark (${url}):`,
+    "",
+    ...lines,
+    "",
+    SUGGEST_PRIVACY_NOTICE,
+  ].join("\n");
+}
+
+function endpoint(ctx: CommandContext): string {
+  return `${(ctx.io.env.HATCHMARK_API_URL || SUGGEST_API).replace(/\/+$/, "")}/v1/suggest`;
+}
+
+type Sent =
+  | { ok: true; id: string | null }
+  | { ok: false; exitCode: ExitCode; diagnostics: Diagnostic[] };
+
+function failure(
+  exitCode: ExitCode,
+  code: "HM0002" | "HM0012" | "HM9001",
+  message: string,
+  help: string,
+): Sent {
+  return {
+    ok: false,
+    exitCode,
+    diagnostics: [{ code, severity: "error", message, help, docs: docsCommand(code) }],
+  };
+}
+
+function retryAfter(header: string | null, now: number): number | undefined {
+  if (header === null) return undefined;
+  if (/^\d+$/.test(header.trim())) return Number(header.trim());
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return JSON.parse(await response.text());
+  } catch {
+    return undefined;
+  }
+}
+
+async function send(
+  ctx: CommandContext,
+  payload: SuggestPayload,
+  timeoutMs: number,
+): Promise<Sent> {
+  const url = endpoint(ctx);
+  const signal = AbortSignal.timeout(timeoutMs);
+  let response: Response;
+  let body: unknown;
+  try {
+    response = await (ctx.io.fetch ?? fetch)(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": `hatchmark/${VERSION}` },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    body = await readJson(response);
+  } catch (error) {
+    const timedOut = signal.aborted;
+    const reason =
+      error instanceof Error
+        ? error.cause instanceof Error
+          ? error.cause.message
+          : error.message
+        : String(error);
+    return failure(
+      EXIT.environment,
+      "HM0012",
+      timedOut
+        ? `no answer from ${url} within ${timeoutMs / 1000} seconds; nothing was sent`
+        : `cannot reach ${url} (${reason}); nothing was sent`,
+      "check the network connection and run the same command again",
+    );
+  }
+  const status = response.status;
+  if (status === 201) {
+    return { ok: true, id: isRecord(body) && typeof body.id === "string" ? body.id : null };
+  }
+  if (status === 422) {
+    const fields = isRecord(body) && isRecord(body.fields) ? Object.entries(body.fields) : [];
+    return {
+      ok: false,
+      exitCode: EXIT.usage,
+      diagnostics: (fields.length > 0 ? fields : [["request", "invalid"]]).map(
+        ([field, message]): Diagnostic => ({
+          code: "HM0002",
+          severity: "error",
+          message: `the suggestion was rejected: ${field}: ${String(message)}`,
+          help: "fix the field and run the command again",
+          docs: docsCommand("HM0002"),
+        }),
+      ),
+    };
+  }
+  if (status === 429) {
+    const seconds = retryAfter(response.headers.get("retry-after"), Date.now());
+    return failure(
+      EXIT.environment,
+      "HM0012",
+      "too many suggestions from this network for now; nothing was sent",
+      seconds === undefined
+        ? "try again later"
+        : `try again in ${seconds} seconds, after ${new Date(Date.now() + seconds * 1000).toISOString()}`,
+    );
+  }
+  if (status >= 500) {
+    return failure(
+      EXIT.environment,
+      "HM0012",
+      `the suggestion service is unavailable (HTTP ${status}); nothing was sent`,
+      "try again later",
+    );
+  }
+  return failure(
+    EXIT.internal,
+    "HM9001",
+    `the suggestion service refused the request as malformed (HTTP ${status}); nothing was sent`,
+    "this is a bug in Hatchmark: please report it at https://github.com/hatchmark-dev/hatchmark/issues",
+  );
+}
+
+async function saveDraft(payload: SuggestPayload): Promise<string> {
+  const file = path.join(
+    tmpdir(),
+    `hatchmark-suggestion-${Date.now()}-${randomBytes(4).toString("hex")}.json`,
+  );
+  await writeFile(file, `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+  return file;
+}
+
+async function deliver(
+  ctx: CommandContext,
+  payload: SuggestPayload,
+  typed: boolean,
+  timeoutMs: number,
+): Promise<CommandResult> {
+  const sent = await send(ctx, payload, timeoutMs);
+  if (sent.ok) {
+    return {
+      exitCode: EXIT.ok,
+      json: { format_version: "1", sent: true, id: sent.id },
+      human: `Sent. Thank you.${sent.id !== null ? ` Reference: ${sent.id}` : ""}`,
+    };
+  }
+  const report = createReport(sent.diagnostics);
+  const draft = typed ? await saveDraft(payload) : undefined;
+  return {
+    exitCode: sent.exitCode,
+    json: { ...report, sent: false, ...(draft !== undefined ? { draft } : {}) },
+    human: [
+      renderHuman(report, { color: ctx.color }),
+      ...(draft !== undefined
+        ? [
+            `Your suggestion is saved. To send it later, run:\n  hatchmark suggest --from ${shellQuote(draft)}`,
+          ]
+        : []),
+    ].join("\n\n"),
+  };
+}
+
+async function ask(
+  ctx: CommandContext,
+  prompt: string,
+  problem: (value: string) => string | undefined,
+): Promise<string | undefined> {
+  const readLine = ctx.io.readLine;
+  if (readLine === undefined) return undefined;
+  for (;;) {
+    const answer = await readLine(prompt);
+    if (answer === undefined) return undefined;
+    const found = problem(answer);
+    if (found === undefined) return answer;
+    ctx.io.stdout(`${found}\n`);
+  }
+}
+
+async function askBody(ctx: CommandContext): Promise<string | undefined> {
+  const readLine = ctx.io.readLine;
+  if (readLine === undefined) return undefined;
+  for (;;) {
+    ctx.io.stdout("Describe what you want to do (end with an empty line):\n");
+    const lines: string[] = [];
+    for (;;) {
+      const line = await readLine("> ");
+      if (line === undefined) return undefined;
+      if (line === "") break;
+      lines.push(line);
+    }
+    const body = lines.join("\n");
+    const found = bodyProblem(body);
+    if (found === undefined) return body;
+    ctx.io.stdout(`${found}\n`);
+  }
+}
+
+const NOT_SENT: CommandResult = {
+  exitCode: EXIT.ok,
+  json: { format_version: "1", sent: false },
+  human: "Not sent.",
+};
+
+export async function suggest(
+  ctx: CommandContext,
+  positionals: string[],
+  flags: SuggestFlags,
+  timeoutMs = SUGGEST_TIMEOUT_MS,
+): Promise<CommandResult> {
+  if (positionals.length > 0) {
+    return usage(
+      "HM0002",
+      [`unexpected argument "${positionals[0]}"`],
+      "run hatchmark suggest --help",
+    );
+  }
+  let draft: Draft = {};
+  if (flags.from !== undefined) {
+    const read = await readDraft(ctx, flags.from);
+    if ("error" in read) return read.error;
+    draft = read.draft;
+  }
+  if (flags.title !== undefined) draft.title = flags.title;
+  if (flags.body !== undefined)
+    draft.body = flags.body === "-" ? ((await ctx.io.readStdin?.()) ?? "") : flags.body;
+  if (flags.email !== undefined) draft.email = flags.email;
+  if (flags.component !== undefined) draft.component = flags.component;
+  if (flags.codes.length > 0) draft.codes = [...new Set(flags.codes)];
+
+  const problems = [
+    ...(draft.title !== undefined ? [titleProblem(draft.title)] : []),
+    ...(draft.body !== undefined ? [bodyProblem(draft.body)] : []),
+    ...(typeof draft.email === "string" && draft.email !== "" ? [emailProblem(draft.email)] : []),
+    ...contextProblems(draft),
+  ].filter((p): p is string => p !== undefined);
+  if (problems.length > 0) return usage("HM0002", problems, "run hatchmark suggest --help");
+
+  const url = endpoint(ctx);
+  const interactive = ctx.mode === "human" && ctx.io.stdinIsTTY === true && flags.body !== "-";
+  if (!interactive) {
+    const missing = [
+      ...(draft.title === undefined ? ["--title"] : []),
+      ...(draft.body === undefined ? ["--body"] : []),
+    ];
+    if (missing.length > 0) {
+      return usage(
+        "HM0003",
+        missing.map((m) => `missing ${m}`),
+        "pass --title and --body (--body - reads stdin); hatchmark suggest asks for them only when a person runs it in a terminal",
+      );
+    }
+    const payload = payloadOf({
+      ...draft,
+      title: draft.title as string,
+      body: draft.body as string,
+    });
+    if (flags.yes) return deliver(ctx, payload, false, timeoutMs);
+    const command = sendCommand(payload);
+    return {
+      exitCode: EXIT.ok,
+      json: {
+        format_version: "1",
+        sent: false,
+        payload,
+        privacy: SUGGEST_PRIVACY_NOTICE,
+        send: command,
+      },
+      human: `${preview(payload, url)}\n\nNothing was sent. To send it, run:\n  ${command}`,
+    };
+  }
+
+  let typed = false;
+  if (draft.title === undefined) {
+    const title = await ask(ctx, "Title: ", titleProblem);
+    if (title === undefined) return NOT_SENT;
+    draft.title = title;
+    typed = true;
+  }
+  if (draft.body === undefined) {
+    const body = await askBody(ctx);
+    if (body === undefined) return NOT_SENT;
+    draft.body = body;
+    typed = true;
+  }
+  if (draft.email === undefined) {
+    const email = await ask(ctx, "Email for a reply (optional, press Enter to skip): ", (v) =>
+      v.trim() === "" ? undefined : emailProblem(v.trim()),
+    );
+    if (email === undefined) return NOT_SENT;
+    draft.email = email.trim() === "" ? null : email.trim();
+    typed = true;
+  }
+  const payload = payloadOf({ ...draft, title: draft.title, body: draft.body });
+  ctx.io.stdout(`\n${preview(payload, url)}\n\n`);
+  if (!flags.yes) {
+    const answer = await ctx.io.readLine?.("Send? [y/N] ");
+    if (answer === undefined || !/^\s*y(es)?\s*$/i.test(answer)) return NOT_SENT;
+  }
+  return deliver(ctx, payload, typed, timeoutMs);
+}

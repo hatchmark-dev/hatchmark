@@ -1,7 +1,35 @@
 #!/usr/bin/env node
+import { createInterface, type Interface } from "node:readline/promises";
+import { text } from "node:stream/consumers";
 import { determineAgent } from "@vercel/detect-agent";
 import { run } from "./main.js";
 import { sendInBackground } from "./telemetry.js";
+
+let terminal: Interface | undefined;
+let ended = false;
+
+function readLine(prompt: string): Promise<string | undefined> {
+  if (ended) return Promise.resolve(undefined);
+  if (terminal === undefined) {
+    terminal = createInterface({ input: process.stdin, output: process.stdout });
+    terminal.on("SIGINT", () => terminal?.close());
+    terminal.on("close", () => {
+      ended = true;
+    });
+  }
+  const current = terminal;
+  return new Promise((resolve) => {
+    const onClose = () => resolve(undefined);
+    current.once("close", onClose);
+    current.question(prompt).then(
+      (answer) => {
+        current.off("close", onClose);
+        resolve(answer);
+      },
+      () => resolve(undefined),
+    );
+  });
+}
 
 process.exitCode = await run(process.argv.slice(2), {
   stdout: (text) => process.stdout.write(text),
@@ -11,4 +39,8 @@ process.exitCode = await run(process.argv.slice(2), {
   stdoutIsTTY: process.stdout.isTTY === true,
   isAgent: async () => (await determineAgent()).isAgent,
   sendTelemetry: sendInBackground,
+  stdinIsTTY: process.stdin.isTTY === true,
+  readStdin: () => text(process.stdin),
+  readLine,
 });
+terminal?.close();
