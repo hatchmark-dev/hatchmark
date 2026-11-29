@@ -16,11 +16,14 @@ const EMEA_SERIES = [30, 22, 26, 12, 18, 10, 16, 8, 14, 20, 6, 9];
 const ALL_BARS = [100, 80, 60, 40, 30, 10];
 const EMEA_BARS = [100, 95, 50, 45, 20, 15];
 
-const lineSvg = (values: number[]) => {
-  const max = Math.max(...values);
-  const d = values
-    .map((v, i) => `${i === 0 ? "M" : "L"}${10 + i * 25},${95 - (v / max) * 80}`)
-    .join("");
+const MONTH_STARTS = Array.from({ length: 12 }, (_, m) => Date.UTC(2025, 10 + m, 1));
+const byDate = (m: number) =>
+  10 +
+  (275 * ((MONTH_STARTS[m] as number) - (MONTH_STARTS[0] as number))) /
+    ((MONTH_STARTS[11] as number) - (MONTH_STARTS[0] as number));
+const lineSvg = (values: number[], x = (m: number) => 10 + m * 25) => {
+  const max = Math.max(...ALL_SERIES, ...EMEA_SERIES);
+  const d = values.map((v, i) => `${i === 0 ? "M" : "L"}${x(i)},${95 - (v / max) * 80}`).join("");
   return `<svg width="300" height="100"><path d="M0,95L300,95" stroke="#ccc" fill="none"/><path fill="none" stroke="#06c" stroke-width="2" d="${d}"/></svg>`;
 };
 const barsSvg = (values: number[]) =>
@@ -58,7 +61,7 @@ const input = (
   visuals,
   load,
   filtered,
-  monthStarts: Array.from({ length: 12 }, (_, m) => Date.UTC(2025, 10 + m, 1)),
+  monthStarts: MONTH_STARTS,
 });
 
 describe("probe readiness", () => {
@@ -141,6 +144,36 @@ describe("probe readiness", () => {
     await page.evaluate(() => document.querySelector("#line svg")?.remove());
     await page.waitForTimeout(100);
     expect(await page.evaluate(() => window.__bench.allReady())).toBe(false);
+    await page.close();
+  });
+});
+
+describe("probe line readings", () => {
+  it("accepts months spaced evenly or by date, and rejects wrong months whose midpoints are right", async () => {
+    const alternating = ALL_SERIES.map((v, m) => v + (m % 2 === 0 ? 4 : -4));
+    const page = await open(
+      `<div id="even">${lineSvg(ALL_SERIES)}</div>
+       <div id="dated">${lineSvg(ALL_SERIES, byDate)}</div>
+       <div id="alternating">${lineSvg(alternating)}</div>`,
+      input(
+        [
+          { name: "even", kind: "line", selector: "#even svg" },
+          { name: "dated", kind: "line", selector: "#dated svg" },
+          { name: "alternating", kind: "line", selector: "#alternating svg" },
+        ],
+        {
+          even: { series: [ALL_SERIES] },
+          dated: { series: [ALL_SERIES] },
+          alternating: { series: [ALL_SERIES] },
+        },
+      ),
+    );
+    await page.waitForTimeout(400);
+    expect(await timings(page)).toEqual([
+      [true, true],
+      [true, true],
+      [false, false],
+    ]);
     await page.close();
   });
 });

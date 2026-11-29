@@ -33,6 +33,7 @@ export interface RunResult {
   loadBefore: LoadSample;
   loadAfter: LoadSample;
   underLoad: boolean;
+  viewport?: { width: number; height: number };
   firstChartMs: number | null;
   allVisualsMs: number | null;
   fcpMs: number | null;
@@ -299,8 +300,12 @@ export async function measureOnce(
 ): Promise<RunResult> {
   const { profile } = options;
   const loadBefore = sampleLoad();
+  const viewport = {
+    width: profile.viewport.width,
+    height: target.viewportHeight ?? profile.viewport.height,
+  };
   const context = await browser.newContext({
-    viewport: { ...profile.viewport, height: target.viewportHeight ?? profile.viewport.height },
+    viewport,
     deviceScaleFactor: profile.deviceScaleFactor,
     isMobile: profile.isMobile,
     hasTouch: profile.hasTouch,
@@ -468,6 +473,7 @@ export async function measureOnce(
       loadBefore,
       loadAfter,
       underLoad: loadBefore.load1 > options.threshold || loadAfter.load1 > options.threshold,
+      viewport,
       firstChartMs: chartReady.length === 0 ? null : Math.min(...chartReady),
       allVisualsMs: ready.some((t) => t === null) ? null : Math.max(...(ready as number[])),
       fcpMs: initialProbe.fcp,
@@ -497,6 +503,7 @@ export async function measureOnce(
       loadBefore,
       loadAfter,
       underLoad: loadBefore.load1 > options.threshold || loadAfter.load1 > options.threshold,
+      viewport,
       firstChartMs: null,
       allVisualsMs: null,
       fcpMs: null,

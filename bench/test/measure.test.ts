@@ -328,3 +328,58 @@ function reportOf(result: Awaited<ReturnType<typeof measureOnce>>) {
     targets: { fixture: { version: "x", wanted: 1, runs: [{ ...result, run: 1 }] } },
   });
 }
+
+describe("measured viewport", () => {
+  it("records a target's taller viewport with each run, and the report names it", async () => {
+    const context = new EventEmitter();
+    let created: { width: number; height: number } | undefined;
+    Object.assign(context, {
+      newPage: async () => ({
+        addInitScript: async () => {},
+        goto: async () => {},
+        waitForFunction: async () => {},
+        evaluate: async (fn: unknown) => (fn === readPageCancels ? [] : probe),
+      }),
+      newCDPSession: async () => ({ send: async () => {}, on: () => {} }),
+      close: async () => {},
+    });
+    const browser = {
+      newContext: async (options: { viewport: { width: number; height: number } }) => {
+        created = options.viewport;
+        return context;
+      },
+    } as unknown as Browser;
+    const profile = PROFILES.phone ?? (undefined as never);
+    const result = await measureOnce(
+      browser,
+      { ...target, viewportHeight: 12_000 } as Target,
+      session,
+      0,
+      false,
+      {
+        profile,
+        threshold: Number.POSITIVE_INFINITY,
+        timeoutMs: 5000,
+        quietMs: 0,
+        quietCapMs: 5000,
+        oracle,
+      },
+    );
+    expect(created).toEqual({ width: 412, height: 12_000 });
+    expect(result.viewport).toEqual({ width: 412, height: 12_000 });
+    const report = renderReport({
+      conditions: {
+        head: "0123456789abcdef",
+        dirty: false,
+        dataset: { rows: 1, sha256: "abc", amountTotal: 1 },
+        cpuModel: "cpu",
+        logicalCores: 8,
+        memoryGiB: 16,
+        loadThreshold: 2,
+      },
+      measure: { profile, browser: "Chromium" },
+      targets: { fixture: { version: "x", runs: [result] } },
+    });
+    expect(report).toContain("fixture: measured in a 412×12000 CSS px viewport.");
+  });
+});

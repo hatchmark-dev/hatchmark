@@ -431,7 +431,11 @@ function heavyCard(visual: (typeof HEAVY)[number], database: number) {
   }
 }
 
-const heavyLayout = (): [number, number, number, number][] => {
+export const heavyLayout = (): [number, number, number, number][] => {
+  const count = (kinds: string[]) => HEAVY.filter((v) => kinds.includes(v.kind)).length;
+  const chartTop = 3;
+  const barTop = chartTop + 6 * Math.ceil(count(["line", "area"]) / 2);
+  const tableTop = barTop + 6 * Math.ceil(count(["bars"]) / 3);
   const layout: [number, number, number, number][] = [];
   let kpi = 0;
   let chart = 0;
@@ -440,12 +444,12 @@ const heavyLayout = (): [number, number, number, number][] => {
   for (const visual of HEAVY) {
     if (visual.kind === "number") layout.push([0, 4 * kpi++, 4, 3]);
     else if (visual.kind === "line" || visual.kind === "area") {
-      layout.push([3 + 6 * Math.floor(chart / 2), 12 * (chart % 2), 12, 6]);
+      layout.push([chartTop + 6 * Math.floor(chart / 2), 12 * (chart % 2), 12, 6]);
       chart++;
     } else if (visual.kind === "bars") {
-      layout.push([33 + 6 * Math.floor(bar / 3), 8 * (bar % 3), 8, 6]);
+      layout.push([barTop + 6 * Math.floor(bar / 3), 8 * (bar % 3), 8, 6]);
       bar++;
-    } else layout.push([45, 12 * table++, 12, 9]);
+    } else layout.push([tableTop, 12 * table++, 12, 9]);
   }
   return layout;
 };

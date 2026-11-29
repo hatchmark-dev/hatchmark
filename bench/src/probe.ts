@@ -65,6 +65,7 @@ export function installProbe(input: ProbeInput): void {
   const BAR_TOLERANCE = 0.04;
   const LINE_TOLERANCE = 0.06;
   const X_UNCERTAINTY = 1.5;
+  const STROKE_UNCERTAINTY = 3;
   const DATA_CHROMA = 40;
   type Point = [number, number];
   type Rect = { left: number; top: number; right: number; bottom: number };
@@ -245,48 +246,56 @@ export function installProbe(input: ProbeInput): void {
       sampled.some((s) => s.length !== SAMPLES * spacings.length + 1)
     )
       return false;
-    const expected = vertices.map((s) => s.slice(1).map((v, m) => ((s[m] as number) + v) / 2));
+    const months = (SAMPLES + 1) / 2;
+    const middles = vertices.map((s) => s.slice(1).map((v, m) => ((s[m] as number) + v) / 2));
     return spacings.some((fractions, i) => {
-      const midpoints = sampled.map((s) => {
+      const readings = sampled.map((s) => {
         const width = s.at(-1) as number;
         const ys = s.slice(i * SAMPLES, (i + 1) * SAMPLES);
-        return Array.from({ length: (SAMPLES - 1) / 2 }, (_, m) => {
+        const slopes = Array.from({ length: months - 1 }, (_, m) => {
           const rise = Math.abs((ys[2 * m + 2] as number) - (ys[2 * m] as number));
-          const run = width * ((fractions[2 * m + 2] as number) - (fractions[2 * m] as number));
-          return { y: ys[2 * m + 1] as number, slack: (rise / run) * X_UNCERTAINTY };
+          return rise / (width * ((fractions[2 * m + 2] as number) - (fractions[2 * m] as number)));
         });
+        return {
+          middles: slopes.map((slope, m) => ({
+            y: ys[2 * m + 1] as number,
+            slack: slope * X_UNCERTAINTY,
+          })),
+          months: Array.from({ length: months }, (_, m) => ({
+            y: ys[2 * m] as number,
+            slack:
+              Math.max(slopes[m - 1] ?? 0, slopes[m] ?? 0) * X_UNCERTAINTY + STROKE_UNCERTAINTY,
+          })),
+        };
       });
-      return fits(midpoints, expected);
-    });
-  };
-  const fits = (shown: { y: number; slack: number }[][], expected: number[][]) => {
-    const ys = shown.flat().map(({ y }) => y);
-    const range = Math.max(...ys) - Math.min(...ys);
-    if (range < 4) return false;
-    return permutations(expected.length).some((order) => {
-      const pairs = shown.flatMap((series, i) =>
-        series.map(({ y, slack }, m) => [
-          (expected[order[i] as number] as number[])[m] as number,
-          y,
-          slack,
-        ]),
-      );
-      const n = pairs.length;
-      const mx = pairs.reduce((t, [v]) => t + (v as number), 0) / n;
-      const my = pairs.reduce((t, [, y]) => t + (y as number), 0) / n;
-      const sxx = pairs.reduce((t, [v]) => t + ((v as number) - mx) ** 2, 0);
-      if (sxx === 0) return false;
-      const a =
-        pairs.reduce((t, [v, y]) => t + ((v as number) - mx) * ((y as number) - my), 0) / sxx;
-      const b = my - a * mx;
-      return (
-        a < 0 &&
-        pairs.every(
-          ([v, y, slack]) =>
-            Math.abs(a * (v as number) + b - (y as number)) <=
-            LINE_TOLERANCE * range + (slack as number),
-        )
-      );
+      const ys = readings.flatMap((r) => r.middles.map(({ y }) => y));
+      const range = Math.max(...ys) - Math.min(...ys);
+      if (range < 4) return false;
+      return permutations(vertices.length).some((order) => {
+        const pairs = readings.flatMap((r, s) =>
+          r.middles.map(({ y }, m) => [(middles[order[s] as number] as number[])[m] as number, y]),
+        ) as Point[];
+        const n = pairs.length;
+        const mx = pairs.reduce((t, [v]) => t + v, 0) / n;
+        const my = pairs.reduce((t, [, y]) => t + y, 0) / n;
+        const sxx = pairs.reduce((t, [v]) => t + (v - mx) ** 2, 0);
+        if (sxx === 0) return false;
+        const a = pairs.reduce((t, [v, y]) => t + (v - mx) * (y - my), 0) / sxx;
+        const b = my - a * mx;
+        const within = (expected: number[], shown: { y: number; slack: number }[]) =>
+          shown.every(
+            ({ y, slack }, m) =>
+              Math.abs(a * (expected[m] as number) + b - y) <= LINE_TOLERANCE * range + slack,
+          );
+        return (
+          a < 0 &&
+          readings.every(
+            (r, s) =>
+              within(middles[order[s] as number] as number[], r.middles) &&
+              within(vertices[order[s] as number] as number[], r.months),
+          )
+        );
+      });
     });
   };
   const stackedMatch = (shown: number[][], expected: number[][]) =>

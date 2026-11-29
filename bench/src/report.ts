@@ -92,6 +92,14 @@ export function renderReport(results: Results): string {
     if (target.wanted !== undefined && runs.length < target.wanted) {
       notes.push(`${name}: ${runs.length} of ${target.wanted} quiet runs.`);
     }
+    const viewports = new Set(
+      all.flatMap((r) => (r.viewport ? [`${r.viewport.width}×${r.viewport.height}`] : [])),
+    );
+    const profileViewport = measure
+      ? `${measure.profile.viewport.width}×${measure.profile.viewport.height}`
+      : undefined;
+    if ([...viewports].some((v) => v !== profileViewport))
+      notes.push(`${name}: measured in a ${[...viewports].join(", ")} CSS px viewport.`);
     if (withBytes.length < runs.length)
       notes.push(
         `${name}: ${runs.length - withBytes.length} runs had incomplete bytes (a request pending at the network cutoff, a failed request or an unread body) and are left out of byte columns.`,
