@@ -9,19 +9,11 @@
     "DOCS_ORIGIN": "hatchmark.mintlify.site",
     "DOCS_DEPLOYMENT_HOST": "hatchmark.mintlify.dev"
   },
-  "d1_databases": [
-    {
-      "binding": "CONTACTS",
-      "database_name": "hatchmark-contacts",
-      "database_id": "82870d61-fece-458a-b610-50617694fb94",
-      "migrations_dir": "migrations"
-    }
-  ],
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*", "/docs", "/docs/*", "/_mintlify/*", "/mintlify-assets/*"]
+    "run_worker_first": ["/docs", "/docs/*", "/_mintlify/*", "/mintlify-assets/*"]
   }
 }
