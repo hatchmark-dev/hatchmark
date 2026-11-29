@@ -22,7 +22,13 @@ let origin: string;
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "hatchmark-preview-shell-"));
   const site = renderSite({
-    entries: [tall("alpha"), tall("pie"), tall("pie", "donut"), tall("omega")],
+    entries: [
+      tall("alpha"),
+      tall("pie"),
+      tall("pie", "donut"),
+      { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
+      tall("omega"),
+    ],
     head: "",
     build: { pr: 12, sha: "1a5224b64c0ffee0000000000000000000000000" },
   });
@@ -91,7 +97,9 @@ describe("preview shell links", () => {
     await expect.poll(() => top(page, "pie--donut")).toBe(16);
     expect(await page.locator("body").getAttribute("data-width")).toBe("mobile");
     expect(await gallery(page).locator("html").getAttribute("data-theme")).toBe("dark");
-    expect(await gallery(page).locator("figure:target").getAttribute("id")).toBe("pie--donut");
+    expect(await gallery(page).locator(".entry[data-current]").getAttribute("id")).toBe(
+      "pie--donut",
+    );
     expect(await page.locator("#crumb").textContent()).toBe("pie › pie donut");
     expect(await page.getByRole("link", { name: "pie donut" }).getAttribute("aria-current")).toBe(
       "page",
@@ -144,13 +152,24 @@ describe("preview shell links", () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(`${origin}/#/pie/plain?theme=light`);
     await expect.poll(() => top(page, "pie--plain")).toBe(16);
+    expect(await gallery(page).locator(".entry[data-current]").getAttribute("id")).toBe(
+      "pie--plain",
+    );
     await page.mouse.move(800, 400);
     await page.mouse.wheel(0, 1900);
     await expect.poll(() => hash(page).route).toBe("pie/donut");
     expect(await page.locator("#crumb").textContent()).toBe("pie › pie donut");
+    expect(await gallery(page).locator(".entry[data-current]").count()).toBe(0);
     await page.getByRole("button", { name: "Dark theme" }).click();
     expect(hash(page).route).toBe("pie/donut");
     expect(await top(page, "pie--donut")).toBeLessThan(80);
+
+    await page.mouse.move(800, 400);
+    await page.mouse.wheel(0, 5000);
+    await expect.poll(() => hash(page).route).toBe("pie/empty");
+    expect(await page.getByRole("link", { name: "pie empty" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
     await page.close();
   });
 
@@ -165,7 +184,18 @@ describe("preview shell links", () => {
     await page.locator("#search").fill("nothing like this");
     expect(await page.locator("#none").isVisible()).toBe(true);
     await page.locator("#search").press("Escape");
-    expect(await page.locator("nav li:visible a").count()).toBeGreaterThan(4);
+    await expect
+      .poll(() => page.locator("nav li:visible a").allTextContents())
+      .toEqual([
+        "All components",
+        "pie plain",
+        "pie donut",
+        "pie empty",
+        "Example dashboard",
+        "Date range picker",
+        "Picker variants",
+        "Segment filter",
+      ]);
     await page.close();
   });
 
@@ -237,6 +267,15 @@ describe("preview shell links", () => {
     await page.getByRole("link", { name: "omega", exact: true }).click();
     await expect.poll(() => shown(page)).toBe("/components/omega/");
     expect(await page.locator("nav").isVisible()).toBe(false);
+
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("link", { name: "omega", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    expect(await page.locator("nav").isVisible()).toBe(false);
+    expect(await page.getByRole("button", { name: "Menu" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("menu");
     await page.close();
   });
 });
@@ -278,6 +317,31 @@ describe("gallery pages opened on their own", () => {
     await page.goto(`${origin}/components/pie/?embed=donut&theme=dark`);
     await expect.poll(() => hash(page).route).toBe("pie/donut");
     await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    await page.close();
+  });
+
+  it("routes the index's links through the shell, keeping the query string and history", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${origin}/?scroll=thin#/?theme=light`);
+    await expect.poll(() => shown(page)).toBe("/components/?scroll=thin");
+    await gallery(page).getByRole("link", { name: "pie donut" }).click();
+    await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin#pie--donut");
+    expect(hash(page)).toEqual({ route: "pie/donut", theme: "light", width: "desktop" });
+    await page.getByRole("link", { name: "pie plain" }).click();
+    await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin#pie--plain");
+    await page.evaluate(() => history.back());
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin#pie--donut");
+    await page.close();
+  });
+
+  it("keeps the theme an embed link asks for when it is opened on its own", async () => {
+    const page = await browser.newPage({ colorScheme: "light" });
+    await page.goto(`${origin}/components/pie/?embed=donut&theme=dark&scroll=thin`);
+    await expect.poll(() => hash(page).route).toBe("pie/donut");
+    expect(hash(page).theme).toBe("dark");
+    expect(new URL(page.url()).search).toBe("?scroll=thin");
+    expect(await page.locator("html").getAttribute("data-theme")).toBe("dark");
     await page.close();
   });
 
@@ -331,7 +395,7 @@ describe("embedded gallery", () => {
     expect(await embedded("embed")).toEqual({
       theme: "dark",
       shown: ["pie"],
-      figures: ["pie--plain", "pie--donut"],
+      figures: ["pie--plain", "pie--donut", "pie--empty"],
       heading: "none",
       copy: 0,
     });

@@ -68,7 +68,7 @@ describe("preview site", () => {
     const index = site.get("components/index.html") ?? "";
     expect(index).not.toContain("No components yet");
     expect(index).toContain("3 entries in 2 components.");
-    expect(index).toContain('<a href="kpi/#kpi--a">a</a>');
+    expect(index).toContain('<a href="kpi/#kpi--a" data-route="kpi/a">a</a>');
     expect(index.indexOf('href="kpi/"')).toBeLessThan(index.indexOf('href="line/"'));
   });
 
@@ -104,6 +104,7 @@ describe("preview site", () => {
     const site = renderSite({ ...empty, entries: [kpi("a"), kpi("b"), line] });
     const shell = site.get("index.html") ?? "";
     expect(shell).toContain('placeholder="Search 3 entries"');
+    expect(shell).toContain('<a href="#/" data-route="">All components</a>');
     expect(shell).toContain('<a href="#/kpi" data-route="kpi">kpi</a><code>2</code>');
     expect(shell).toContain('<a href="#/kpi/b" data-route="kpi/b" title="b">b</a>');
     expect(shell).toContain('data-route="line/plain" title="Plain &amp; &lt;simple&gt;"');

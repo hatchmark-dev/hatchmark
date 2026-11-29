@@ -191,7 +191,7 @@ const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US"
 let openComponent = "";
 let userScrolled = false;
 function link(route) {
-  return route ? nav.querySelector('a[data-route="' + CSS.escape(route) + '"]') : null;
+  return nav.querySelector('a[data-route="' + CSS.escape(route) + '"]');
 }
 function isPage(route) {
   return Object.hasOwn(PAGES, route);
@@ -291,6 +291,9 @@ function apply() {
   if (shown() !== src) {
     userScrolled = false;
     frame.contentWindow.location.replace(new URL(src, location.href));
+    paint();
+    mark();
+    return;
   }
   paint();
 }
@@ -319,8 +322,10 @@ function toggleTheme() {
   apply();
 }
 function setDrawer(open) {
+  const closing = document.body.dataset.drawer === "open" && !open;
   document.body.dataset.drawer = open ? "open" : "closed";
   menuButton.setAttribute("aria-expanded", String(open));
+  if (closing && nav.contains(document.activeElement)) menuButton.focus();
 }
 function shortcut(event) {
   const target = event.target;
@@ -334,11 +339,23 @@ function shortcut(event) {
     toggleTheme();
   }
 }
+function mark() {
+  const doc = frame.contentDocument;
+  if (!doc) return;
+  for (const entry of doc.querySelectorAll(".entry[data-current]")) delete entry.dataset.current;
+  if (state.route.includes("/")) doc.getElementById(anchorOf(state.route))?.setAttribute("data-current", "");
+}
 function spy(inner) {
+  const root = inner.document.documentElement;
+  const atBottom = inner.scrollY + inner.innerHeight >= root.scrollHeight - 2;
+  const line = atBottom ? inner.innerHeight - 1 : 80;
   let id = "";
   for (const el of inner.document.querySelectorAll("main > section, .entry")) {
-    if (el.getBoundingClientRect().top > 80) break;
+    if (el.getBoundingClientRect().top > line) break;
     id = el.id;
+  }
+  for (const entry of inner.document.querySelectorAll(".entry[data-current]")) {
+    delete entry.dataset.current;
   }
   const route = routeOf(id);
   if (route === state.route) return;
@@ -395,21 +412,32 @@ localeSelect.addEventListener("change", () => {
 });
 copyButton.addEventListener("click", () => copy(copyButton, navigator.clipboard));
 menuButton.addEventListener("click", () => setDrawer(document.body.dataset.drawer !== "open"));
+nav.addEventListener("click", (event) => {
+  if (event.target.closest("a")) setDrawer(false);
+});
 document.addEventListener("keydown", shortcut);
 frame.addEventListener("load", () => {
   const inner = frame.contentWindow;
   if (!inner || inner.location.href === "about:blank") return;
   follow(inner);
   paint();
+  mark();
   const doc = inner.document;
   doc.addEventListener("keydown", shortcut);
   if (isPage(state.route)) return;
   doc.addEventListener("click", (event) => {
+    const target = event.target.closest("a[data-route]");
+    if (target) {
+      event.preventDefault();
+      location.hash = "/" + target.dataset.route + params();
+      return;
+    }
     const button = event.target.closest("button[data-copy]");
     if (!button) return;
     state.route = button.dataset.copy;
     inner.history.replaceState(null, "", "#" + anchorOf(state.route));
     paint();
+    mark();
     copy(button, inner.navigator.clipboard);
   });
   for (const type of ["wheel", "touchmove", "keydown", "mousedown"]) {
@@ -448,6 +476,7 @@ function navigation(groups: Map<string, GalleryEntry[]>): string {
   const count = [...groups.values()].reduce((sum, variants) => sum + variants.length, 0);
   return `<nav id="nav" aria-label="Preview">
 <input id="search" type="search" placeholder="Search ${count} entries" aria-label="Search entries" autocomplete="off" spellcheck="false">
+<ul><li><a href="#/" data-route="">All components</a></li></ul>
 ${groups.size > 0 ? `<h2>Components</h2>\n${components.join("\n")}\n` : ""}<h2>Pages</h2>
 <ul>${pages.join("")}</ul>
 <p id="none" hidden>No matching entries</p>
@@ -488,10 +517,10 @@ figure { margin: 0 0 24px; }
 figcaption { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .entry > figcaption code { margin-right: auto; }
 .tile { border: 1px solid var(--line); border-radius: 8px; padding: 16px; overflow-x: auto; }
-.entry:target > .tile { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.entry[data-current] > .tile { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .copy { align-self: center; display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; border-radius: 6px; padding: 2px 6px; cursor: pointer; opacity: 0; }
 .copy .icon { width: 14px; height: 14px; }
-.entry:hover .copy, .entry:target .copy, .copy:focus-visible, .copy[data-copied] { opacity: 1; }
+.entry:hover .copy, .entry[data-current] .copy, .copy:focus-visible, .copy[data-copied] { opacity: 1; }
 .copy:hover { color: var(--fg); background: var(--surface); }
 .copy[data-copied]::after { content: "Copied"; }
 .index h2 a, .index li a { text-decoration: none; }
@@ -506,7 +535,8 @@ const GALLERY_SCRIPT = `<script>
   const params = new URLSearchParams(location.search);
   const embed = params.has("embed");
   const variant = params.get("embed");
-  const theme = params.get("theme") === "dark" ? "dark" : "light";
+  const pinned = params.get("theme");
+  const theme = pinned === "dark" ? "dark" : "light";
   params.delete("embed");
   params.delete("theme");
   const component = location.pathname.split("/components/")[1]?.split("/")[0] ?? "";
@@ -517,7 +547,8 @@ const GALLERY_SCRIPT = `<script>
         ? component + "/" + variant
         : component;
     const search = params.size > 0 ? "?" + params : "";
-    location.replace("/" + search + (route ? "#/" + route : ""));
+    const query = pinned === "dark" || pinned === "light" ? "?theme=" + pinned : "";
+    location.replace("/" + search + "#/" + route + query);
   } else if (embed) {
     document.documentElement.dataset.theme = theme;
     const style = document.createElement("style");
@@ -553,10 +584,10 @@ function componentIndex(input: SiteInput, groups: Map<string, GalleryEntry[]>): 
   const sections = [...groups].map(([component, variants]) => {
     const links = variants.map(
       (entry) =>
-        `<li><a href="${component}/#${component}--${entry.variant}">${escapeHtml(entry.title)}</a></li>`,
+        `<li><a href="${component}/#${component}--${entry.variant}" data-route="${component}/${entry.variant}">${escapeHtml(entry.title)}</a></li>`,
     );
     return `<section class="index">
-<h2><a href="${component}/">${component}</a> <code>${variants.length}</code></h2>
+<h2><a href="${component}/" data-route="${component}">${component}</a> <code>${variants.length}</code></h2>
 <ul>${links.join("")}</ul>
 </section>`;
   });
