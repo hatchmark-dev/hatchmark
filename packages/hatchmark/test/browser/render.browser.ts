@@ -63,6 +63,14 @@ const CASES: Case[] = [
     block: { id: "by_country", find: card("Top countries by revenue") },
   },
   {
+    name: "a filter whose id is theme, dark",
+    dashboard: "themed",
+    width: 390,
+    scale: 2,
+    theme: "dark",
+    filters: { theme: "day" },
+  },
+  {
     name: "map page with a segment filter",
     dashboard: "regions",
     width: 1280,
@@ -81,6 +89,12 @@ const CASES: Case[] = [
   },
 ];
 
+function themed(explorer: unknown): unknown {
+  const spec = structuredClone(explorer) as { filters: { id: string }[] };
+  for (const filter of spec.filters) if (filter.id === "grain") filter.id = "theme";
+  return spec;
+}
+
 beforeAll(async () => {
   const dashboard = async (name: string) =>
     fromYaml(await readFile(path.join(EXAMPLE, "dashboards", `${name}.yaml`), "utf8"));
@@ -90,6 +104,7 @@ beforeAll(async () => {
     {
       sales: await dashboard("sales"),
       explorer: await dashboard("explorer"),
+      themed: themed(await dashboard("explorer")),
       regions: {
         title: "Regions",
         period,

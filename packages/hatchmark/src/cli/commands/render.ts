@@ -7,7 +7,12 @@ import { usedGeographies } from "../../geo/index.js";
 import { createDatabaseStore, nodeProjectHost } from "../../node/index.js";
 import { renderDashboardPage } from "../../render/index.js";
 import { type GeographyId, loadProject, parseDiagnostics } from "../../spec/index.js";
-import { installHeadlessShell, type LaunchedBrowser, launchBrowser } from "../browser.js";
+import {
+  installHeadlessShell,
+  type LaunchedBrowser,
+  launchBrowser,
+  withScratchTemp,
+} from "../browser.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { usageError } from "../usage.js";
@@ -87,6 +92,7 @@ const defaultDeps: RenderDeps = { ...buildDeps, launchBrowser, installHeadlessSh
 
 const ORIGIN = "http://hatchmark.localhost";
 const VIEWPORT_HEIGHT = 800;
+const READY_MS = 30_000;
 const HELP = "run hatchmark render --help";
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -289,33 +295,38 @@ export async function render(
     }),
   );
 
-  let launch = await deps.launchBrowser(ctx.io.env);
-  if (!launch.ok && launch.installable && flags.installBrowser) {
-    ctx.io.stderr("Downloading the Chromium headless shell for hatchmark render, once\n");
-    try {
-      await deps.installHeadlessShell((text) => ctx.io.stderr(text));
-    } catch (error) {
-      return browserError(error instanceof Error ? error.message : String(error), false);
-    }
-    launch = await deps.launchBrowser(ctx.io.env);
-  }
-  if (!launch.ok) return browserError(launch.reason, launch.installable);
-
   const kpis = page.data.blocks.filter((b) => b.type === "kpi").map((b) => b.id);
-  const shot = await screenshot(launch.launched, {
-    files,
-    url: `${ORIGIN}/${encodeURIComponent(name)}/?${new URLSearchParams([["theme", theme], ...filters])}`,
-    width,
-    scale,
-    theme,
-    ...(flags.block === undefined
-      ? {}
-      : {
-          selector: kpis.includes(flags.block)
-            ? { css: ".hm-kpi", nth: kpis.indexOf(flags.block) }
-            : { css: `section[aria-labelledby=${JSON.stringify(`hm-${flags.block}-t`)}]`, nth: 0 },
-        }),
+  const block = flags.block;
+  const drawn = await withScratchTemp(async () => {
+    let launch = await deps.launchBrowser(ctx.io.env);
+    if (!launch.ok && launch.installable && flags.installBrowser) {
+      ctx.io.stderr("Downloading the Chromium headless shell for hatchmark render, once\n");
+      try {
+        await deps.installHeadlessShell((text) => ctx.io.stderr(text));
+      } catch (error) {
+        return browserError(error instanceof Error ? error.message : String(error), false);
+      }
+      launch = await deps.launchBrowser(ctx.io.env);
+    }
+    if (!launch.ok) return browserError(launch.reason, launch.installable);
+    const shot = await screenshot(launch.launched, {
+      files,
+      url: `${ORIGIN}/${encodeURIComponent(name)}/?${new URLSearchParams([...filters])}`,
+      width,
+      scale,
+      theme,
+      ...(block === undefined
+        ? {}
+        : {
+            selector: kpis.includes(block)
+              ? { css: ".hm-kpi", nth: kpis.indexOf(block) }
+              : { css: `section[aria-labelledby=${JSON.stringify(`hm-${block}-t`)}]`, nth: 0 },
+          }),
+    });
+    return { ...shot, source: launch.launched.source };
   });
+  if ("exitCode" in drawn) return drawn;
+  const shot = drawn;
   const target = path.resolve(
     ctx.root,
     flags.out ?? (flags.block === undefined ? `${name}.png` : `${name}.${flags.block}.png`),
@@ -337,7 +348,7 @@ export async function render(
     filters: Object.fromEntries(filters),
     pixel_width: pixels.width,
     pixel_height: pixels.height,
-    browser: { source: launch.launched.source, version: shot.version },
+    browser: { source: shot.source, version: shot.version },
   };
   const warnings = report.warning_count > 0 ? `${renderHuman(report, { color: ctx.color })}\n` : "";
   const subject = flags.block === undefined ? name : `${name} ${flags.block}`;
@@ -346,6 +357,21 @@ export async function render(
       ? ""
       : `${warnings}Rendered ${subject} at ${width} px, ${scale}x, ${theme} into ${shown} (${pixels.width}x${pixels.height} px)`;
   return { exitCode: EXIT.ok, json, human };
+}
+
+export async function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`the page did not finish drawing within ${ms / 1000} s`)),
+      ms,
+    );
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function browserError(reason: string, installable: boolean): CommandResult {
@@ -395,12 +421,16 @@ async function screenshot(
     const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    page.setDefaultTimeout(READY_MS);
     await page.goto(options.url, { waitUntil: "load" });
     await page.waitForFunction(
-      '!document.querySelector("main.hm-grid")?.hasAttribute("aria-busy")',
+      '!document.querySelector("main.hm-grid")?.hasAttribute("aria-busy") && document.fonts.status === "loaded"',
     );
-    await page.evaluate(
-      "document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))",
+    await within(
+      page.evaluate(
+        "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
+      ),
+      READY_MS,
     );
     if (errors.length > 0) throw new Error(`the page failed while rendering: ${errors[0]}`);
     const shot = { type: "png", animations: "disabled", caret: "hide" } as const;

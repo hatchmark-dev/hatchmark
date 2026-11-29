@@ -114,10 +114,10 @@ Chrome place glyphs a fraction of a pixel apart. To match a particular browser e
 
 ## Exit codes
 
-| Code | Meaning                                                                                                     |
-| ---- | ----------------------------------------------------------------------------------------------------------- |
-| 0    | The PNG was written. Warnings are allowed.                                                                  |
-| 1    | Errors in your files, as in `build`.                                                                        |
-| 2    | Usage error: no or unknown dashboard, block or filter, a value out of range, or errors in `hatchmark.yaml`. |
-| 3    | Environment problem: no browser to render with (`HM0011`), or a data file that does not exist.              |
-| 4    | Internal bug in Hatchmark, such as a page error while drawing. Please report it.                            |
+| Code | Meaning                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------- |
+| 0    | The PNG was written. Warnings are allowed.                                                                            |
+| 1    | Errors in your files, as in `build`.                                                                                  |
+| 2    | Usage error: no or unknown dashboard, block or filter, a value out of range, or errors in `hatchmark.yaml`.           |
+| 3    | Environment problem: no browser to render with (`HM0011`), or a data file that does not exist.                        |
+| 4    | Internal bug in Hatchmark, such as a page error or a page that does not finish drawing within 30 s. Please report it. |

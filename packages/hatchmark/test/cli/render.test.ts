@@ -1,9 +1,10 @@
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { launchBrowser } from "../../src/cli/browser.js";
 import { defaultDeps } from "../../src/cli/commands/build.js";
-import { render } from "../../src/cli/commands/render.js";
+import { render, within } from "../../src/cli/commands/render.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
 import { EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
@@ -188,5 +189,51 @@ describe("hatchmark render without a browser", { timeout: 30_000 }, () => {
     const result = await launchBrowser({ HATCHMARK_BROWSER: path.join(root, "no-such-browser") });
     expect(result).toMatchObject({ ok: false, installable: false });
     if (!result.ok) expect(result.reason).toContain("HATCHMARK_BROWSER is set to");
+  });
+});
+
+describe("hatchmark render leaves no temporary files", { timeout: 60_000 }, () => {
+  async function inEmptyTemp(work: () => Promise<unknown>): Promise<string[]> {
+    const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-render-test-"));
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = dir;
+    try {
+      await work();
+      return await readdir(dir);
+    } finally {
+      if (saved === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = saved;
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("when HATCHMARK_BROWSER does not start", async () => {
+    const left = await inEmptyTemp(async () => {
+      const { code } = await cli(["sales"], {
+        HATCHMARK_BROWSER: path.join(root, "no-such-browser"),
+      });
+      expect(code).toBe(3);
+    });
+    expect(left).toEqual([]);
+  });
+
+  it("after a render with the browser it finds, or none", async () => {
+    const left = await inEmptyTemp(async () => {
+      const { code } = await cli(["sales", "--block", "revenue", "--out", "found.png"]);
+      expect([0, 3]).toContain(code);
+    });
+    expect(left).toEqual([]);
+  });
+});
+
+describe("within", () => {
+  it("gives up on work that never settles", async () => {
+    await expect(within(new Promise(() => {}), 20)).rejects.toThrow(
+      "the page did not finish drawing within 0.02 s",
+    );
+  });
+
+  it("returns work that settles in time", async () => {
+    await expect(within(Promise.resolve(7), 1000)).resolves.toBe(7);
   });
 });
