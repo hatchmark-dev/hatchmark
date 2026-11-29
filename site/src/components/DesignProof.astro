@@ -628,6 +628,19 @@ const VIEWS = ["Line", "Bar", "Area", "Map", "Table"];
     border-radius: var(--radius-bar) var(--radius-bar) 0 0;
   }
 
+  @media (min-width: 1232px) {
+    .art {
+      height: 380px;
+    }
+    .map-view .tiles {
+      flex-basis: 260px;
+    }
+    th,
+    td {
+      height: 40px;
+    }
+  }
+
   @media (max-width: 767px) {
     .proof-art {
       display: block;

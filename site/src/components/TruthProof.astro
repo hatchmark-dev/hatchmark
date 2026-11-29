@@ -4,93 +4,50 @@ const ARR = [
   4381046.19, 4519338.71, 4673854.22, 4823417.56,
 ];
 const MONTHS = ["Nov 2025", "Oct 2026"];
-const TICKS_X = [
-  { i: 0, label: "Nov 2025" },
-  { i: 3, label: "Feb", thin: true },
-  { i: 6, label: "May" },
-  { i: 9, label: "Aug" },
-];
-const LOW = 3.5e6;
-const HIGH = 5e6;
 const millions = (v: number) => `$${(v / 1e6).toFixed(2)}M`;
 const first = ARR[0] ?? 0;
 const previous = ARR[ARR.length - 2] ?? 0;
 const last = ARR[ARR.length - 1] ?? 0;
 const change = `${((last / previous - 1) * 100).toFixed(1)}%`;
+const LOW = 3.5e6;
+const HIGH = 5e6;
 const yAt = (v: number) => ((HIGH - v) / (HIGH - LOW)) * 100;
-const tick = (v: number) => `$${v / 1e6}M`;
 const xAt = (i: number) => (i / (ARR.length - 1)) * 100;
 const arrPath = ARR.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i)} ${yAt(v)}`).join("");
-const arrTicks = [3.5e6, 4e6, 4.5e6, 5e6];
 const summary = `Annual run rate is defined once, and an agent, a dashboard and the API all report the same ${millions(last)} for October, up ${change} from ${millions(previous)} in September. Over the last 12 months it rose from ${millions(first)} in ${MONTHS[0]} to ${millions(last)} in ${MONTHS[1]}.`;
-
-const json = [
-  ["metric", '"arr"'],
-  ["period", '"2026-10"'],
-  ["value", String(last)],
-  ["formatted", `"${millions(last)}"`],
-];
+const YAML = [["label:"," Annual run rate"],["type:"," aggregate"],["table:"," subscriptions"],["aggregate:"," sum"],["column:"," arr"],["time:"," month"],["format:",""],["  type:"," currency"],["  compact:"," true"]];
 ---
 
 <div class="truth">
   <p class="sr">{summary}</p>
-  <div class="grid" aria-hidden="true">
-    <div class="card chat">
-      <div class="head">Assistant<span>MCP</span></div>
-      <div class="thread">
-        <p class="ask">What was our ARR at the end of October?</p>
-        <p class="source">
-          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6.2 5 8.5l4.5-5" /></svg>
-          Checked the Hatchmark metric “arr”
-        </p>
-        <p class="reply">ARR was <b>{millions(last)}</b> at the end of October, up {change} from September.</p>
-        <div class="figure">
-          <p class="figure-title">Annual run rate</p>
-          <p class="figure-sub">Last 12 months · USD</p>
-          <div class="figure-chart">
-            <div class="figure-y">
-              {arrTicks.map((v) => <span style={`top:${yAt(v)}%`}>{tick(v)}</span>)}
-            </div>
-            <div class="figure-plot">
-              {arrTicks.map((v) => <i style={`top:${yAt(v)}%`} />)}
-              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <path d={arrPath} />
-              </svg>
-              <b style={`top:${yAt(last)}%`} />
-              <span class="figure-end" style={`top:${yAt(last)}%`}>{millions(last)}</span>
-            </div>
-            <div class="figure-x">
-              {TICKS_X.map((x) => <span class:list={{ thin: x.thin }} style={`left:${xAt(x.i)}%`}>{x.label}</span>)}
-            </div>
-          </div>
-        </div>
-        <div class="composer">
-          <span>Reply…</span>
-          <i><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M6 9.5v-7M2.8 5.2 6 2l3.2 3.2" /></svg></i>
-        </div>
+  <div class="art" aria-hidden="true">
+    <div class="card def">
+      <div class="head">metrics/arr.yaml<span>defined once</span></div>
+      <div class="code yaml">
+        {YAML.map(([k, v]) => <span class="line"><span class="key">{k}</span>{v}</span>)}
       </div>
     </div>
-    <div class="consumers">
-      <div class="card">
-        <div class="head">Dashboard<span>dashboards/finance.yaml</span></div>
+    <svg class="wires" viewBox="0 0 40 300" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 150C20 150 20 46 40 46" />
+      <path d="M0 150H40" />
+      <path d="M0 150C20 150 20 254 40 254" />
+    </svg>
+    <div class="readers">
+      <div class="card row">
+        <div class="tag">Assistant<span>MCP</span></div>
+        <p class="say">ARR was <b class="hit">{millions(last)}</b> at the end of October, up {change}.</p>
+      </div>
+      <div class="card row">
+        <div class="tag">Dashboard<span>finance.yaml</span></div>
         <div class="kpi">
-          <p class="kpi-label">Annual run rate</p>
-          <p class="kpi-figure"><b>{millions(last)}</b><span class="good">▲ +{change}</span></p>
-          <p class="kpi-note">vs {millions(previous)} in September</p>
+          <p class="big hit">{millions(last)}</p>
+          <p class="good">▲ +{change}</p>
+          <svg class="spark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={arrPath} /></svg>
         </div>
       </div>
-      <div class="card">
-        <div class="head">API<span>JSON</span></div>
-        <div class="code">
-          <span class="line prompt">curl :3000/api/metrics/arr</span>
-          <span class="line">{"{"}</span>
-          {
-            json.map(([key, value], i) => (
-              <span class="line">  <span class="key">"{key}":</span> {value}{i < json.length - 1 ? "," : ""}</span>
-            ))
-          }
-          <span class="line">{"}"}</span>
-        </div>
+      <div class="card row">
+        <div class="tag">API<span>JSON</span></div>
+        <p class="code"><span class="key">"value":</span> <span class="hit">4823417.56</span>{"\n"}<span class="key">"formatted":</span> "{millions(last)}"</p>
       </div>
     </div>
   </div>
@@ -100,6 +57,9 @@ const json = [
   .truth {
     padding-top: 20px;
     min-width: 0;
+    font-size: var(--text-12);
+    line-height: 16px;
+    color: var(--color-text);
   }
   .sr {
     position: absolute;
@@ -114,28 +74,9 @@ const json = [
   p {
     margin: 0;
   }
-  .grid {
-    display: grid;
-    gap: 12px;
-    max-width: 520px;
-    font-size: var(--text-12);
-    line-height: 16px;
-  }
-  .consumers {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-    min-width: 0;
-  }
-  .consumers .card {
+  .card {
     display: flex;
     flex-direction: column;
-  }
-  .consumers .kpi {
-    flex: 1;
-    justify-content: center;
-  }
-  .card {
     min-width: 0;
     overflow: clip;
     background: var(--color-card);
@@ -157,36 +98,41 @@ const json = [
     color: var(--color-text-subtle);
     font-weight: 400;
   }
-
-  .chat {
-    display: flex;
-    flex-direction: column;
+  .hit {
+    color: var(--color-c1);
+    font-family: var(--font-num);
+    font-feature-settings: "tnum";
+    font-weight: 600;
   }
-  .thread {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 12px;
-    padding: 12px;
-    font-size: var(--text-13);
-    line-height: 20px;
+  .good {
+    color: var(--color-good);
+    font-weight: 500;
+    white-space: nowrap;
   }
-  .ask {
-    align-self: end;
-    max-width: 85%;
-    padding: 8px 12px;
-    background: var(--color-card-alt);
-    border-radius: 12px;
-  }
-  .source {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--color-text-subtle);
+  .code {
+    font-family: var(--font-mono);
     font-size: var(--text-12);
-    line-height: 16px;
+    line-height: 18px;
+    white-space: pre;
   }
-  .source svg {
+  .key {
+    color: var(--color-text-muted);
+  }
+  .spark {
+    display: block;
+    width: 100%;
+    height: 36px;
+    overflow: visible;
+  }
+  .spark path {
+    fill: none;
+    stroke: var(--color-c1);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .check {
     flex-shrink: 0;
     fill: none;
     stroke: var(--color-good);
@@ -194,208 +140,93 @@ const json = [
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .reply b {
-    font-family: var(--font-num);
-    font-feature-settings: "tnum";
-    font-weight: 600;
-  }
-  .figure {
-    display: flex;
-    flex-direction: column;
-    padding: 16px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-  }
-  .figure-title {
-    font-size: var(--text-14);
-    font-weight: 500;
-    line-height: 20px;
-  }
-  .figure-sub {
-    color: var(--color-text-muted);
-    font-size: var(--text-12);
-    line-height: 16px;
-  }
-  .figure-chart {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: 150px 22px;
-    column-gap: 10px;
-    margin-top: 16px;
-    color: var(--color-text-subtle);
-    font-family: var(--font-num);
-    font-feature-settings: "tnum";
-    font-size: var(--text-12);
-    line-height: 16px;
-  }
-  .figure-y {
-    position: relative;
-    min-width: 36px;
-  }
-  .figure-y span {
-    position: absolute;
-    right: 0;
-    transform: translateY(-50%);
-    white-space: nowrap;
-  }
-  .figure-plot {
-    position: relative;
-    margin-right: 56px;
-  }
-  .figure-plot i {
-    position: absolute;
-    left: 0;
-    right: -56px;
-    height: 1px;
-    background: var(--color-grid);
-  }
-  .figure-plot svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .figure-plot path {
-    fill: none;
-    stroke: var(--color-c1);
-    stroke-width: 1.75;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-  }
-  .figure-plot b {
-    position: absolute;
-    left: 100%;
-    width: 11px;
-    height: 11px;
-    background: var(--color-c1);
-    border: 2px solid var(--color-card);
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-  }
-  .figure-end {
-    position: absolute;
-    left: calc(100% + 10px);
-    color: var(--color-text);
-    font-weight: 500;
-    transform: translateY(-50%);
-    white-space: nowrap;
-  }
-  .figure-x {
-    position: relative;
-    grid-column: 2;
-    margin-right: 56px;
-  }
-  .figure-x span {
-    position: absolute;
-    top: 6px;
-    white-space: nowrap;
-    transform: translateX(-50%);
-  }
-  .figure-x span:first-child {
-    transform: none;
-  }
-  .composer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: auto;
-    padding: 6px 6px 6px 12px;
-    color: var(--color-text-subtle);
-    border: 1px solid var(--color-border);
-    border-radius: 12px;
-  }
-  .composer i {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    background: var(--color-card-alt);
-    border-radius: 50%;
-  }
-  .composer svg {
-    fill: none;
-    stroke: var(--color-text-muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
 
-  .code {
+  .art {
+    display: grid;
+    grid-template-columns: 196px 40px minmax(0, 1fr);
+    max-width: 520px;
+    height: 300px;
+  }
+  .def {
+    align-self: center;
+  }
+  .yaml {
     display: flex;
     flex-direction: column;
     padding: 10px 12px;
-    color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-12);
-    line-height: 18px;
   }
-  .line {
-    white-space: pre;
+  .wires {
+    width: 40px;
+    height: 100%;
   }
-  .key {
-    color: var(--color-text-muted);
+  .wires path {
+    fill: none;
+    stroke: var(--color-border-strong);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
   }
-  .prompt {
-    margin-bottom: 4px;
-    color: var(--color-text-muted);
+  .readers {
+    display: grid;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    min-width: 0;
   }
-  .prompt::before {
-    content: "$ ";
-    color: var(--color-text-subtle);
+  .row {
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
   }
-  .kpi-figure b {
-    font-family: var(--font-num);
-    font-feature-settings: "tnum";
-  }
-  .kpi {
+  .tag {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 12px 16px 14px;
-  }
-  .kpi-label {
-    color: var(--color-text-muted);
-  }
-  .kpi-figure {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 0 10px;
-  }
-  .kpi-figure b {
-    font-size: var(--text-28);
-    font-weight: 400;
-    line-height: 32px;
-    letter-spacing: -0.02em;
-  }
-  .good {
-    color: var(--color-good);
+    gap: 8px;
     font-weight: 500;
     white-space: nowrap;
   }
-  .kpi-note {
+  .tag span {
     color: var(--color-text-subtle);
+    font-weight: 400;
+  }
+  .say {
+    font-size: var(--text-13);
+    line-height: 19px;
+  }
+  .kpi {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+  .big {
+    font-size: var(--text-20);
+    font-weight: 500;
+    line-height: 24px;
+    letter-spacing: -0.01em;
+  }
+  .kpi .spark {
+    height: 22px;
+  }
+
+  @media (min-width: 1232px) {
+    .art {
+      height: 380px;
+    }
   }
 
   @media (max-width: 767px) {
     .truth {
       padding-top: 12px;
     }
-    .figure-chart {
-      grid-template-rows: 132px 22px;
-    }
-    .figure-x .thin {
-      display: none;
-    }
-    .consumers {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .grid {
+    .art {
       grid-template-columns: minmax(0, 1fr);
       gap: 12px;
       max-width: 358px;
+      height: auto;
+    }
+    .wires {
+      display: none;
+    }
+    .readers {
+      grid-template-rows: none;
     }
   }
 </style>
