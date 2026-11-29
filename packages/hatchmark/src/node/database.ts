@@ -284,7 +284,7 @@ export function singleStatement(
       (c === "-" && next === "-" && (!mysql || /\s|^$/.test(query[i + 2] ?? ""))) ||
       (mysql && c === "#")
     ) {
-      const newline = query.slice(i).search(/[\r\n]/);
+      const newline = query.slice(i).search(mysql ? /\n/ : /[\r\n]/);
       i = newline === -1 ? query.length : i + newline + 1;
       continue;
     }
