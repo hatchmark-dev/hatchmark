@@ -8,12 +8,20 @@ import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { packageRoot } from "../package-root.js";
-import { homeDir, inspectSkill, installCommand, skillLocations } from "./skills.js";
+import { inspectMcpConfig, MCP_CONFIGS } from "./mcp-config.js";
+import {
+  homeDir,
+  inspectSkill,
+  installCommand,
+  type SkillAgent,
+  shellQuote,
+  skillLocations,
+} from "./skills.js";
 
 export const doctorHelp: CommandHelp = {
   name: "doctor",
   summary:
-    "Check that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, agent skill version, and the proxy and ambient credentials the project uses.",
+    "Check that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, agent skill version, the project's MCP client config, and the proxy and ambient credentials the project uses.",
   usage: "hatchmark doctor",
   options: [],
   example: {
@@ -186,6 +194,44 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
           ? `agent skill ${VERSION} at ${current.map((c) => c.dir).join(", ")}`
           : "no Hatchmark agent skill installed; hatchmark skills install adds one for coding agents",
   });
+
+  if (config) {
+    const runs = (version: string | undefined) =>
+      version === undefined ? "the project's installed hatchmark" : `hatchmark ${version}`;
+    const configs = [];
+    for (const agent of Object.keys(MCP_CONFIGS) as SkillAgent[])
+      configs.push(await inspectMcpConfig(ctx.root, agent));
+    const problems = configs.flatMap((c) => {
+      const install = installCommand(ctx, c.agent, "project");
+      switch (c.status) {
+        case "stale":
+          return [
+            `${c.path} runs ${runs(c.version)}, not ${runs(c.expected.args[0] === "-y" ? VERSION : undefined)}; run ${install}`,
+          ];
+        case "foreign":
+          return [
+            `${c.path} has a hatchmark server entry that Hatchmark did not write; keep it, or replace it with ${installCommand(ctx, c.agent, "project", true)}`,
+          ];
+        case "blocked":
+        case "invalid":
+        case "unreadable":
+          return [c.problem ?? c.path];
+        default:
+          return [];
+      }
+    });
+    const current = configs.filter((c) => c.status === "current");
+    checks.push({
+      name: "mcp",
+      status: problems.length === 0 && current.length > 0 ? "ok" : "warn",
+      detail:
+        problems.length > 0
+          ? problems.join("; ")
+          : current.length > 0
+            ? `hatchmark MCP server in ${current.map((c) => c.path).join(", ")}`
+            : `no hatchmark MCP server in ${configs.map((c) => c.file).join(" or ")}; run hatchmark skills install${ctx.root === ctx.io.cwd ? "" : ` --cwd ${shellQuote(ctx.root)}`} to add it`,
+    });
+  }
 
   const ok = checks.every((c) => c.status !== "fail");
   return {

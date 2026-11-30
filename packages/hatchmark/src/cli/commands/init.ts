@@ -15,10 +15,12 @@ import {
   sampleOrdersCsv,
 } from "../sample.js";
 import { usageError } from "../usage.js";
+import { MCP_CONFIGS, planMcpConfigs, writeMcpConfigs } from "./mcp-config.js";
 import {
   commitSkillInstall,
   discardSkillInstall,
   planSkillInstall,
+  type SkillAgent,
   skillLocations,
   stageSkillInstall,
 } from "./skills.js";
@@ -26,7 +28,7 @@ import {
 export const initHelp: CommandHelp = {
   name: "init",
   summary:
-    "Create a project: hatchmark.yaml with every setting written out, sample US data, an AGENTS.md block, and the agent skill.",
+    "Create a project: hatchmark.yaml with every setting written out, sample US data, an AGENTS.md block, the agent skill, and the MCP client config.",
   usage: "hatchmark init [dir] [--template sample|minimal] [--name <name>] [--force]",
   options: [
     {
@@ -169,6 +171,12 @@ export async function init(
     flags.force === true,
   );
   if (!Array.isArray(skillPlans)) return skillPlans;
+  const mcpPlans = await planMcpConfigs(
+    target,
+    Object.keys(MCP_CONFIGS) as SkillAgent[],
+    flags.force === true,
+  );
+  if (!Array.isArray(mcpPlans)) return mcpPlans;
 
   const block = agentsBlock(VERSION);
   const agents = await readOptional(path.join(target, "AGENTS.md"));
@@ -252,16 +260,11 @@ export async function init(
     await discardSkillInstall(staged);
     throw error;
   }
-  const committed = await commitSkillInstall(staged);
-  if ("problem" in committed) {
-    const failed = usageError(
-      "HM0010",
-      `init wrote the project in ${target}, but could not install the agent skill; the skill directories are as they were`,
-      {
-        expected: [committed.problem],
-        help: "fix the path, then run hatchmark skills install to add the skill",
-      },
-    );
+  const partial = (message: string, problem: string): CommandResult => {
+    const failed = usageError("HM0010", `init wrote the project in ${target}, but ${message}`, {
+      expected: [problem],
+      help: "fix the path, then run hatchmark skills install",
+    });
     const written = [
       ...created.map((f) => `  created    ${f}`),
       ...updated.map((f) => `  updated    ${f}`),
@@ -272,8 +275,18 @@ export async function init(
       json: { ...(failed.json as object), root: target, created, updated, unchanged, skills: [] },
       human: [failed.human, "", `Project files in ${target}:`, ...written].join("\n"),
     };
+  };
+  const committed = await commitSkillInstall(staged);
+  if ("problem" in committed) {
+    return partial(
+      "could not install the agent skill; the skill directories are as they were",
+      committed.problem,
+    );
   }
   notes.push(...committed.warnings);
+  const unwritten = await writeMcpConfigs(mcpPlans);
+  if (unwritten !== undefined) return partial("could not write the MCP client config", unwritten);
+  const mcp = mcpPlans.map(({ agent, path, status }) => ({ agent, path, status }));
   const skills = skillPlans.map(({ location, status }) => ({
     agent: location.agent,
     scope: location.scope,
@@ -291,6 +304,9 @@ export async function init(
     ...skills.map(
       (s) => `  ${s.status.padEnd(9)}  ${path.relative(target, s.path)}/ (${s.agent} skill)`,
     ),
+    ...mcp.map(
+      (m) => `  ${m.status.padEnd(9)}  ${path.relative(target, m.path)} (${m.agent} MCP config)`,
+    ),
     ...notes.map((n) => `note: ${n}`),
     "",
     `Next: ${next.join("; ")}`,
@@ -307,6 +323,7 @@ export async function init(
       unchanged,
       notes,
       skills,
+      mcp,
       next,
     },
     human,
