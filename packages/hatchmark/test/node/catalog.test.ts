@@ -264,6 +264,21 @@ describe("describeMetric", () => {
     expect(byName.customer?.more_values).toBe(true);
   });
 
+  it("never reads a column the project doesn't open to queries", async () => {
+    const asked: MetricQuery[] = [];
+    for (const name of ["revenue", "orders", "buyers", "aov"]) {
+      await describeMetric(project, name, async (query) => {
+        asked.push(query);
+        return answer(query);
+      });
+    }
+    const read = new Set(
+      asked.flatMap((q) => [...(q.by ?? []), ...(q.filters ?? []).map((f) => f.column)]),
+    );
+    expect([...read].sort()).toEqual(["channel", "customer", "state"]);
+    expect(asked.every((q) => q.filters === undefined && q.segments === undefined)).toBe(true);
+  });
+
   it("says a ratio and a distinct count don't add up across groups", async () => {
     const aov = await describeMetric(project, "aov");
     expect(aov.description?.additive).toBe(false);
