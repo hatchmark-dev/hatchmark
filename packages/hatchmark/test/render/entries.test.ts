@@ -15,6 +15,7 @@ describe("gallery entries", () => {
         "bar",
         "stacked",
         "pie",
+        "bar-list",
         "scatter",
         "table",
         "groups",

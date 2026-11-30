@@ -69,8 +69,8 @@ the copies (RFC 0001 section 3.2).
   share it are one snapshot; two instants on one day are two snapshots; a row with no time is in
   none.
 - **The snapshot is chosen before filters.** In each time bucket, or the whole window for a KPI,
-  table, pie, map, scatter or category bar, `last` reads the source's latest snapshot and `first`
-  its earliest, over every row. Filters and segments then keep rows at that snapshot, so selecting
+  table, pie, bar list, map, scatter or category bar, `last` reads the source's latest snapshot and
+  `first` its earliest, over every row. Filters and segments then keep rows at that snapshot, so selecting
   a region never moves the date: a region with no rows there is 0.
 - **avg, min and max** take each group's value at every snapshot in the bucket (0 for a sum or
   count with no rows there) and average it, or take the smallest or largest. `avg` averages the

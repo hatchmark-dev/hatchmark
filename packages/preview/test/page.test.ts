@@ -20,6 +20,7 @@ describe("preview site", () => {
         "bar",
         "stacked",
         "pie",
+        "bar-list",
         "scatter",
         "table",
         "groups",

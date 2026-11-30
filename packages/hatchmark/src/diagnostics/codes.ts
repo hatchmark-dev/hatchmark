@@ -213,7 +213,7 @@ export const CODES = {
   HM2024: {
     title: "chart narrower than 3 columns",
     explanation:
-      'A line, area, bar, pie, donut or scatter block has "span" 1 or 2. At that width the axis labels, the key and the plot cannot all fit, so Hatchmark draws the chart 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
+      'A line, area, bar, pie, donut, scatter, map or bar_list block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
   },
   HM2026: {
     title: "table grows with the page in a shared row",
@@ -388,7 +388,7 @@ export const CODES = {
   HM4002: {
     title: "block type not built yet",
     explanation:
-      "This version of Hatchmark builds kpi, line, area, bar, pie, donut, table, scatter, map and text blocks. bar_list blocks are valid specs but are not built yet, so the dashboard is built without them and they do not appear on the page. Use a bar block with by and a limit instead of bar_list, or keep the block and it will appear once its type is built.",
+      "The block's type is valid in the spec, but this version of Hatchmark does not build it yet, so the dashboard is built without it and it does not appear on the page. Keep the block and it will appear once its type is built.",
   },
   HM4003: {
     title: "additive metric does not add up",

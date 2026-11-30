@@ -42,23 +42,16 @@ describe("planner", () => {
     expect(a.plan && planHash(a.plan)).toBe(b.plan && planHash(b.plan));
   });
 
-  it("leaves bar_list blocks out with an HM4002 warning", () => {
+  it("plans every block type, so no block gets HM4002", () => {
     const result = planDashboard(projectFrom({}), "sales");
-    expect(result.diagnostics.map((d) => [d.code, d.severity, d.pointer, d.message])).toEqual([
-      [
-        "HM4002",
-        "warning",
-        "/blocks/5",
-        'bar_list blocks are not built yet; block "bar_list_5" is left out',
-      ],
-    ]);
-    expect(result.diagnostics[0]?.range?.start.line).toBeGreaterThan(1);
+    expect(result.diagnostics).toEqual([]);
     expect(result.plan?.blocks.map((b) => b.blockId)).toEqual([
       "kpi_0",
       "kpi_1",
       "line_2",
       "area_3",
       "bar_4",
+      "bar_list_5",
       "by_country",
       "text_7",
     ]);
@@ -269,7 +262,7 @@ describe("planner", () => {
     expect(one?.block).toEqual(fromWhole);
     expect(one?.queries).toEqual(whole?.queries.filter((q) => fromWhole?.queryIds.includes(q.id)));
     expect(planBlock(project, "sales", "nope").diagnostics[0]?.code).toBe("HM1001");
-    expect(planBlock(project, "sales", "bar_list_5").diagnostics[0]?.code).toBe("HM4002");
+    expect(planBlock(project, "sales", "bar_list_5").diagnostics).toEqual([]);
     expect(planDashboard(project, "missing").diagnostics[0]?.code).toBe("HM1001");
   });
 

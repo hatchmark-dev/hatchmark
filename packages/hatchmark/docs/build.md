@@ -22,9 +22,6 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
 3. Renders each dashboard with the Default theme and writes the output directory.
 
-Blocks the renderer does not draw yet (`bar_list`) are skipped with warning `HM4002`;
-the rest of the dashboard is built.
-
 ## Output
 
 ```

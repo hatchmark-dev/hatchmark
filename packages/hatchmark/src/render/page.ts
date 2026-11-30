@@ -1,5 +1,6 @@
 import type {
   BarData,
+  BarListData,
   BlockData,
   DashboardData,
   GrainOption,
@@ -17,6 +18,7 @@ import { tileGeography } from "../geo/us-tiles.js";
 import { type HeightPreset, layoutItems, MIN_CHART_SPAN } from "../spec/layout.js";
 import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
+import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import type { Geographies, RenderContext } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { formatDate, formatSpan, recordRanges } from "./format.js";
@@ -357,6 +359,12 @@ function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): strin
   );
 }
 
+function barListCard(block: BarListData, ctx: RenderContext): string {
+  const { title, subtitle } = barListHeading(block, ctx, humanize);
+  const id = `hm-${block.id}-t`;
+  return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
+}
+
 function mapCard(block: MapData, ctx: RenderContext): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
@@ -443,7 +451,9 @@ export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): Gri
           ? mapCard(block, ctx)
           : block.type === "text"
             ? renderText(block, ctx)
-            : card(block, ctx, item.alone, item.height),
+            : block.type === "bar_list"
+              ? barListCard(block, ctx)
+              : card(block, ctx, item.alone, item.height),
     };
   });
 }
@@ -526,6 +536,7 @@ export interface PageFeatures {
   tiles?: boolean;
   targets?: boolean;
   text?: boolean;
+  barLists?: boolean;
 }
 
 export function pageStyles(
@@ -538,6 +549,7 @@ export function pageStyles(
     tiles = false,
     targets = false,
     text = false,
+    barLists = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -625,6 +637,7 @@ export function pageStyles(
           mapStyles(theme),
         ]
       : []),
+    ...(barLists ? [barListStyles(theme)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -768,6 +781,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
+      barLists: data.blocks.some((b) => b.type === "bar_list"),
     }),
     body,
   );

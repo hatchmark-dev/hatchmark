@@ -46,6 +46,12 @@ export function layoutItems(blocks: readonly LayoutBlock[]): LayoutItem[] {
         blocks: [index],
         span: Math.max(MIN_TEXT_SPAN, block.span ?? 12),
       });
+    } else if (block.type === "bar_list") {
+      items.push({
+        kind: "table",
+        blocks: [index],
+        span: Math.max(MIN_CHART_SPAN, block.span ?? 12),
+      });
     } else if (CHART_TYPES.has(block.type)) {
       items.push({
         kind: "chart",

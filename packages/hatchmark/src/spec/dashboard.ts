@@ -13,6 +13,7 @@ import {
 } from "./common.js";
 import { HEIGHT_PRESETS } from "./layout.js";
 import {
+  BAR_LIST_DEFAULT_LIMIT,
   GEOGRAPHIES,
   GROUP_MAX_COUNT,
   GROUP_MAX_SIZE,
@@ -292,10 +293,18 @@ const barListBlock = z
       .min(1)
       .max(50)
       .optional()
-      .meta({ description: "Rows shown. Default 10." }),
-    order: z.enum(["asc", "desc"]).optional(),
+      .meta({
+        description: `Categories shown, in order; the card says how many more there are. Default ${BAR_LIST_DEFAULT_LIMIT}.`,
+      }),
+    order: z
+      .enum(["asc", "desc"])
+      .optional()
+      .meta({ description: "desc (default) lists the highest value first, asc the lowest." }),
   })
-  .meta({ id: "BarListBlock" });
+  .meta({
+    id: "BarListBlock",
+    description: "One metric by category as a ranked list with a bar on each row.",
+  });
 
 const tableBlock = z
   .strictObject({

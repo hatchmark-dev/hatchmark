@@ -253,7 +253,7 @@ describe("DuckDB executor against a SQL ROLLUP oracle", () => {
   it("loads and checks the fixture cleanly", () => {
     expect(edge.diagnostics).toEqual([]);
     expect(checkReferences(edge.project)).toEqual([]);
-    expect(ytd.diagnostics.map((d) => d.code)).toEqual(["HM4002", "HM4003"]);
+    expect(ytd.diagnostics.map((d) => d.code)).toEqual(["HM4003"]);
   });
 
   it("matches every table row and the total, including the null group and non-additive metrics", async () => {

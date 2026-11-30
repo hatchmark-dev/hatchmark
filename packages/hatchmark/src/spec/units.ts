@@ -75,3 +75,4 @@ export const MAP_MAX_CLASSES = 7;
 export const MAP_DEFAULT_CLASSES = 5;
 
 export const PIE_DEFAULT_LIMIT = 5;
+export const BAR_LIST_DEFAULT_LIMIT = 10;
