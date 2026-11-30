@@ -132,11 +132,18 @@ export async function inspectMcpConfig(root: string, agent: SkillAgent): Promise
     }
     let text: string;
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(full));
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        await readFile(full),
+      );
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
       return config("invalid", {
         problem: `${full} is not valid UTF-8; add the hatchmark server by hand, ${mcpSnippet({ agent, expected })}`,
+      });
+    }
+    if (text.startsWith("\uFEFF")) {
+      return config("invalid", {
+        problem: `${full} starts with a byte order mark; add the hatchmark server by hand, ${mcpSnippet({ agent, expected, text })}`,
       });
     }
     const list = parseServers(agent, text);

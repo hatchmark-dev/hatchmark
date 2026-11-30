@@ -423,7 +423,7 @@ The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatc
   an entry is `unchanged` when it matches and `updated` otherwise, such as one pinned to another
   version. Any other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which
   replaces it.
-- A symlink on the way to the file, a file that does not parse or is not valid UTF-8, or a path that
+- A symlink on the way to the file, a file that does not parse, is not valid UTF-8 or starts with a byte order mark, or a path that
   cannot be read or written gives `HM0010`, even with `--force`; when the file is the problem, the
   message carries the entry to paste. For an inline `mcp_servers = { ... }` table that entry is
   the `hatchmark = { ... }` pair to add inside it.

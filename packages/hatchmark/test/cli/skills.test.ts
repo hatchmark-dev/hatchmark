@@ -1071,6 +1071,27 @@ describe("the project MCP client config, edge cases", () => {
     expect(await readFile(path.join(root, ".mcp.json"))).toEqual(bytes);
   });
 
+  it("refuses a file that starts with a byte order mark and keeps it", async () => {
+    const { root, home } = await project();
+    await mkdir(path.join(root, ".codex"));
+    const files = {
+      ".mcp.json": Buffer.from('\uFEFF{"mcpServers":{}}\n'),
+      ".codex/config.toml": Buffer.from('\uFEFFmodel = "keep"\n'),
+    };
+    for (const [file, bytes] of Object.entries(files))
+      await writeFile(path.join(root, file), bytes);
+    const out = await cli(["skills", "install"], { cwd: root, home });
+    expect(out.code).toBe(2);
+    const problems: string[] = out.json().diagnostics[0].expected;
+    expect(problems).toHaveLength(2);
+    for (const problem of problems)
+      expect(problem).toContain(
+        "starts with a byte order mark; add the hatchmark server by hand, ",
+      );
+    for (const [file, bytes] of Object.entries(files))
+      expect(await readFile(path.join(root, file))).toEqual(bytes);
+  });
+
   it("owns only the exact entry shape it writes", async () => {
     const { root, home } = await project();
     for (const args of [
