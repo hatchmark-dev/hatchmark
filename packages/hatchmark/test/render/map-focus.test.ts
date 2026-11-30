@@ -164,3 +164,14 @@ describe("overseas territories on the world map", () => {
     expect(html).toMatch(/Not drawn, outside the frame: [^<]*Svalbard and Jan Mayen/);
   });
 });
+describe("a remote territory with no rows on a focus map", () => {
+  it("stays out of its country's outline", () => {
+    const data = structuredClone(variant("map-europe"));
+    const block = data.blocks[0] as MapData;
+    const before = ringsOf(paths(render(data), "NOR")[0]);
+    block.regions = block.regions.filter((g) => g.id !== "SJM");
+    const html = render(data);
+    expect(paths(html, "SJM")).toEqual([]);
+    expect(ringsOf(paths(html, "NOR")[0])).toEqual(before);
+  });
+});

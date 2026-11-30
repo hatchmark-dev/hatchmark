@@ -395,9 +395,12 @@ export function focusGeography(
   const within = ([px, py]: Point) => px >= x && px <= x + width && py >= y && py <= y + height;
   const tenth = (v: number) => Math.round(v * 10) / 10;
   const ids = new Set(focus.ids);
+  const remote = remoteRegions(world, focus);
   const wholeOf = (id: string) => {
     const whole = joined[id];
-    return whole !== undefined && ids.has(id) && ids.has(whole) ? whole : undefined;
+    return whole !== undefined && ids.has(id) && ids.has(whole) && !remote.has(id)
+      ? whole
+      : undefined;
   };
   const parts = new Map<string, { rings: Point[][]; area: number }>();
   for (const g of world.regions) {
@@ -406,7 +409,6 @@ export function focusGeography(
     const before = parts.get(whole) ?? { rings: [], area: 0 };
     parts.set(whole, { rings: [...before.rings, ...parsed(g).rings], area: before.area + g.area });
   }
-  const remote = remoteRegions(world, focus);
   const regions: GeoRegion[] = [];
   const context: string[] = [];
   for (const g of world.regions) {
