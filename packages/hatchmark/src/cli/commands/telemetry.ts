@@ -97,7 +97,9 @@ export async function telemetry(
       action === "enable"
         ? { enabled: true, id: randomUUID(), sent_at: Date.now(), queue: [] }
         : { enabled: false };
-    const written = await withStateLock(file, true, () => writeState(file, state).then(() => true));
+    const written = await withStateLock(file, true, () =>
+      writeState(file, state).then(() => true),
+    ).catch(() => undefined);
     if (written === undefined) await writeState(file, state);
   }
   return describe(await telemetryStatus(ctx.io.env, ctx.root), action);

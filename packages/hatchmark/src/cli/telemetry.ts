@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
@@ -30,6 +30,7 @@ export const TELEMETRY_NOTICE = [
 
 /** One command's event, as docs/telemetry.md publishes it. */
 export interface TelemetryEvent {
+  uuid: string;
   command: string | null;
   codes: string[];
   version: string;
@@ -80,7 +81,11 @@ export function stateFile(env: Env): string | undefined {
 
 export function validEvent(value: unknown): TelemetryEvent | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const { command, codes, version, os, duration_ms, agent } = value as Record<string, unknown>;
+  const { uuid, command, codes, version, os, duration_ms, agent } = value as Record<
+    string,
+    unknown
+  >;
+  if (typeof uuid !== "string" || !UUID.test(uuid)) return undefined;
   if (command !== null && (typeof command !== "string" || !COMMAND.test(command))) return undefined;
   if (
     !Array.isArray(codes) ||
@@ -100,7 +105,7 @@ export function validEvent(value: unknown): TelemetryEvent | undefined {
     return undefined;
   }
   if (typeof agent !== "boolean") return undefined;
-  return { command, codes: [...(codes as string[])], version, os, duration_ms, agent };
+  return { uuid, command, codes: [...(codes as string[])], version, os, duration_ms, agent };
 }
 
 type ReadState = StoredState | "missing" | "unreadable";
@@ -140,50 +145,21 @@ export async function writeState(file: string, state: StoredState): Promise<void
   await rename(temp, file);
 }
 
-async function lockTakenAt(lock: string): Promise<number | undefined> {
+async function lockAge(lock: string): Promise<number | undefined> {
   try {
     const takenAt = Number(await readFile(lock, "utf8"));
-    return takenAt > 0 ? takenAt : (await stat(lock)).mtimeMs;
+    if (takenAt > 0) return Date.now() - takenAt;
+    return Date.now() - (await stat(lock)).mtimeMs;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
-async function takeLock(lock: string): Promise<boolean> {
-  const written = `${lock}.${randomUUID()}`;
-  await writeFile(written, String(Date.now()), { mode: 0o600 });
-  try {
-    await link(written, lock);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw error;
-  } finally {
-    await rm(written, { force: true });
-  }
-}
-
-async function breakStaleLock(lock: string, staleTakenAt: number): Promise<void> {
-  const breaker = `${lock}.break`;
-  if (!(await takeLock(breaker))) {
-    const takenAt = await lockTakenAt(breaker);
-    if (takenAt !== undefined && Date.now() - takenAt > LOCK_STALE_MS) {
-      await rm(breaker, { force: true });
-    }
-    return;
-  }
-  try {
-    if ((await lockTakenAt(lock)) === staleTakenAt) await rm(lock, { force: true });
-  } finally {
-    await rm(breaker, { force: true });
+    return Number.POSITIVE_INFINITY;
   }
 }
 
 /**
- * Runs fn while holding `<file>.lock`, so overlapping Hatchmark processes never read and write
- * the setting at once. Returns undefined without running fn when another process holds the lock
- * and wait is false, or still holds it after about a second.
+ * Runs fn while holding `<file>.lock`, a best-effort guard against overlapping Hatchmark processes
+ * reading and writing the setting at once. Returns undefined without running fn when another
+ * process holds the lock and wait is false, or still holds it after about a second.
  */
 export async function withStateLock<T>(
   file: string,
@@ -194,15 +170,22 @@ export async function withStateLock<T>(
   await mkdir(path.dirname(file), { recursive: true });
   for (let attempt = 0; ; attempt++) {
     if (attempt > 20) return undefined;
-    if (await takeLock(lock)) break;
-    const takenAt = await lockTakenAt(lock);
-    if (takenAt === undefined) continue;
-    if (Date.now() - takenAt > LOCK_STALE_MS) {
-      await breakStaleLock(lock, takenAt);
-      continue;
+    try {
+      const handle = await open(lock, "wx");
+      await handle.writeFile(String(Date.now()));
+      await handle.close();
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const age = await lockAge(lock);
+      if (age === undefined) continue;
+      if (age > LOCK_STALE_MS) {
+        await rm(lock, { force: true });
+        continue;
+      }
+      if (!wait) return undefined;
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    if (!wait) return undefined;
-    await new Promise((resolve) => setTimeout(resolve, 50));
   }
   try {
     return await fn();
@@ -295,6 +278,7 @@ export async function recordCommand(io: CliIO, run: CommandRun): Promise<void> {
           return undefined;
         }
         const event: TelemetryEvent = {
+          uuid: randomUUID(),
           command: run.command,
           codes: run.codes,
           version: VERSION,

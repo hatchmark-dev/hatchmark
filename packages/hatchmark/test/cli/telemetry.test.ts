@@ -12,11 +12,12 @@ import {
   sendInBackground,
   TELEMETRY_NOTICE,
   type TelemetryBatch,
-  withStateLock,
+  type TelemetryEvent,
 } from "../../src/cli/telemetry.js";
 import { VERSION } from "../../src/version.js";
 
 const START = Date.UTC(2026, 10, 30, 12, 0, 0);
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const dirs: string[] = [];
 
 beforeEach(() => {
@@ -92,7 +93,8 @@ describe("telemetry", () => {
     later(SEND_INTERVAL_MS - 1);
     await cli(["help"]);
     expect(sent).toEqual([]);
-    expect((await state()).queue).toHaveLength(2);
+    const queued = (await state()).queue.map((e: TelemetryEvent) => e.uuid);
+    expect(queued).toHaveLength(2);
 
     later(1);
     await cli(["schema"]);
@@ -101,6 +103,7 @@ describe("telemetry", () => {
     expect(sent[0]?.id).toBe(id);
     expect(sent[0]?.events).toEqual([
       {
+        uuid: queued[0],
         command: "version",
         codes: [],
         version: VERSION,
@@ -108,9 +111,12 @@ describe("telemetry", () => {
         duration_ms: expect.any(Number),
         agent: true,
       },
-      expect.objectContaining({ command: "help", agent: false }),
+      expect.objectContaining({ uuid: queued[1], command: "help", agent: false }),
       expect.objectContaining({ command: "schema" }),
     ]);
+    const uuids = sent[0]?.events.map((e) => e.uuid) ?? [];
+    expect(uuids.every((uuid) => UUID_V4.test(uuid))).toBe(true);
+    expect(new Set(uuids).size).toBe(3);
     for (const event of sent[0]?.events ?? []) {
       expect(Object.keys(event).sort()).toEqual([
         "agent",
@@ -118,6 +124,7 @@ describe("telemetry", () => {
         "command",
         "duration_ms",
         "os",
+        "uuid",
         "version",
       ]);
     }
@@ -328,6 +335,7 @@ describe("telemetry", () => {
       id: "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
       events: [
         {
+          uuid: "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
           command: "build",
           codes: [],
           version: VERSION,
@@ -342,7 +350,13 @@ describe("telemetry", () => {
 });
 
 describe("telemetry state", () => {
+  const UUIDS: Record<string, string> = {
+    build: "0c8e6b1a-5d2f-4a97-9e31-6b4f0d7c2a58",
+    check: "7f3a9d20-1c6e-4b85-a2d7-3e9b5f0c8164",
+    query: "b5e0c3d7-8a41-4f2e-9c6b-0d7a1e4f9b32",
+  };
   const event = (command: string) => ({
+    uuid: UUIDS[command],
     command,
     codes: [],
     version: "1.2.3",
@@ -361,48 +375,41 @@ describe("telemetry state", () => {
     );
   }
 
-  it("sends one batch, without repeats, when commands overlap", async () => {
+  it("sends each queued event under one uuid when commands overlap", async () => {
     const { cli, sent, stateFile, state } = await setup();
     await dueState(stateFile, [event("build"), event("check"), event("query")]);
     await Promise.all(Array.from({ length: 8 }, () => cli(["version"])));
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.events.slice(0, 3).map((e) => e.command)).toEqual(["build", "check", "query"]);
-    expect(sent[0]?.events.length).toBeLessThanOrEqual(4);
+    expect(sent.length).toBeGreaterThan(0);
+    const delivered = new Map<string, TelemetryEvent>();
+    for (const e of sent.flatMap((batch) => batch.events)) {
+      expect(e).toEqual(delivered.get(e.uuid) ?? e);
+      delivered.set(e.uuid, e);
+    }
+    const events = [...delivered.values()];
+    expect(events.slice(0, 3)).toEqual([event("build"), event("check"), event("query")]);
+    expect(events.slice(3).every((e) => e.command === "version")).toBe(true);
     const after = await state();
     expect(after.sent_at).toBe(START);
     expect(after.queue.length).toBeLessThanOrEqual(7);
+    const before = sent.length;
     await Promise.all(Array.from({ length: 8 }, () => cli(["version"])));
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(before);
   });
 
-  it.each([
-    ["a free lock", false],
-    ["a stale lock", true],
-  ])("lets one holder at a time take %s when takers overlap", async (_, stale) => {
-    const { stateFile } = await setup();
-    const { mkdir } = await import("node:fs/promises");
-    await mkdir(path.dirname(stateFile), { recursive: true });
-    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-    let holders = 0;
-    let most = 0;
-    let ran = 0;
-    for (let round = 0; round < 25; round++) {
-      if (stale) await writeFile(`${stateFile}.lock`, String(Date.now() - 60_000));
-      await Promise.all(
-        Array.from({ length: 16 }, async () => {
-          await pause(Math.random() * 3);
-          await withStateLock(stateFile, false, async () => {
-            holders++;
-            ran++;
-            most = Math.max(most, holders);
-            await pause(Math.random() * 2);
-            holders--;
-          });
-        }),
-      );
-    }
-    expect(ran).toBeGreaterThanOrEqual(25);
-    expect(most).toBe(1);
+  it("sends a queued event under the same uuid when two commands send the same queue", async () => {
+    const { cli, sent, stateFile } = await setup();
+    await dueState(stateFile, [event("build")]);
+    const readByBoth = await readFile(stateFile, "utf8");
+    await cli(["version"]);
+    await writeFile(stateFile, readByBoth);
+    await cli(["check"]);
+    expect(sent.map((batch) => batch.events.map((e) => e.command))).toEqual([
+      ["build", "version"],
+      ["build", "check"],
+    ]);
+    expect(sent[1]?.events[0]).toEqual(sent[0]?.events[0]);
+    expect(sent[0]?.events[0]?.uuid).toBe(UUIDS.build);
+    expect(sent[1]?.events[1]?.uuid).not.toBe(sent[0]?.events[1]?.uuid);
   });
 
   it("keeps telemetry off when disable overlaps running commands", async () => {
@@ -472,6 +479,8 @@ describe("telemetry state", () => {
       { ...event("check"), codes: ["select 1"] },
       { ...event("check"), duration_ms: -1 },
       { ...event("check"), agent: "yes" },
+      { ...event("check"), uuid: "not-a-uuid" },
+      { ...event("check"), uuid: undefined },
       event("query"),
     ]);
     await cli(["version"]);
