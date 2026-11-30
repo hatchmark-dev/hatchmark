@@ -21,6 +21,7 @@ export const MAP_LIST_GAP = 24;
 const MAX_HEIGHT = 520;
 const LEADER_SWATCH = 8;
 const LEADER_HIT = 24;
+const INSET_CAPTION = { size: 12, pad: 6 };
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
 const SYMBOL_NARROW = 400;
@@ -218,10 +219,15 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
         `<path id="${id}" d="${g.d}" data-hm-r="${esc(g.id)}"${paint.attrs(undefined, "card", "hm-region hm-nodata")}${stroke}/>`,
       );
   }
-  const frames = geography.insets.map(
-    (f) =>
-      `<rect x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}"${paint.attrs("none", "borderStrong")} stroke-width="${ctx.theme.map.insetStroke}" vector-effect="non-scaling-stroke"/>`,
-  );
+  const frames = geography.insets.map((f) => {
+    const target =
+      f.caption === undefined ? undefined : geography.regions.find((g) => g.inset === f.id);
+    const hit =
+      target === undefined
+        ? ""
+        : `<rect class="hm-inset-hit" x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}" data-hm-r="${esc(target.id)}" fill="transparent"/>`;
+    return `${hit}<rect x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}"${paint.attrs("none", "borderStrong")} stroke-width="${ctx.theme.map.insetStroke}" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+  });
   const outlines =
     geography.outlines === undefined
       ? ""
@@ -285,12 +291,57 @@ export function mapLayers(
       : `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
     const end = left ? r(x + u(leader.gap)) : r(x - u(leader.gap));
     const text = left
-      ? svgText(paint, r(x - sw - u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted", anchor: "end" })
-      : svgText(paint, r(x + sw + u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted" });
+      ? svgText(paint, r(x - sw - u(leader.gap)), y, g.id, {
+          size: u(leader.size),
+          color: "textMuted",
+          anchor: "end",
+        })
+      : svgText(paint, r(x + sw + u(leader.gap)), y, g.id, {
+          size: u(leader.size),
+          color: "textMuted",
+        });
     return [
       `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${end},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${text}</g>`,
     ];
   });
+  const captions = geography.insets.flatMap((f) => {
+    const name = geography.regions.find((g) => g.inset === f.id)?.name;
+    if (f.caption === undefined || name === undefined) return [];
+    const style = {
+      size: u(INSET_CAPTION.size),
+      color: "textMuted",
+      lang: ctx.data.locale,
+    } as const;
+    if (f.caption === "inside")
+      return [
+        svgText(
+          paint,
+          r(f.x + u(INSET_CAPTION.pad)),
+          r(f.y + u(INSET_CAPTION.pad + INSET_CAPTION.size / 2)),
+          name,
+          style,
+        ),
+      ];
+    const bottom = f.y + f.height;
+    const room = Math.min(
+      geography.height - bottom,
+      ...geography.insets.filter((o) => o.y >= bottom).map((o) => o.y - bottom),
+    );
+    if (room * s < INSET_CAPTION.size + INSET_CAPTION.pad) return [];
+    return [
+      svgText(
+        paint,
+        f.x,
+        r(bottom + u(INSET_CAPTION.pad / 2 + INSET_CAPTION.size / 2)),
+        name,
+        style,
+      ),
+    ];
+  });
+  const named =
+    captions.length === 0
+      ? ""
+      : `<svg class="hm-map-layer hm-map-insets" ${box}>${captions.join("")}</svg>`;
   const over =
     geography.labels === "inside"
       ? tileLabels(
@@ -306,7 +357,7 @@ export function mapLayers(
             ? ""
             : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`) +
           countryDots(block, ctx, geography, box);
-  return { under, over };
+  return { under, over: over + named };
 }
 
 /**
@@ -530,7 +581,7 @@ export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
     `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{display:block;max-width:100%;height:auto}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
-    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-labels .hm-leader{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
+    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-layers .hm-map-insets{position:absolute;inset:0}.hm-map-labels .hm-leader{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
     `.hm-map .hm-region,.hm-map .hm-leader{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
     `.hm-map-side{min-width:0}.hm-map-side-in{display:flex;flex-direction:column;gap:8px}${list}`,
     item,

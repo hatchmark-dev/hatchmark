@@ -31,6 +31,8 @@ export interface GeoInset {
   y: number;
   width: number;
   height: number;
+  /** Where the name of the region drawn in the frame goes: inside its top-left corner, or under the frame. */
+  caption?: "inside" | "below";
 }
 
 /** A set of regions drawn together in one viewBox. */

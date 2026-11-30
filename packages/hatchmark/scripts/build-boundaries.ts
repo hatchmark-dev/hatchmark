@@ -1466,6 +1466,7 @@ function admin1Shapes(spec: Admin1Spec, ne: NaturalEarthAdmin1): Map<string, Sha
 }
 
 const ADMIN1_INSET_COLUMN = 130;
+const INSET_CAPTION_GAP = 30;
 
 function fitInset(id: string, shape: Shape, x: number, y: number, width: number, height: number) {
   const projection = geoAzimuthalEqualArea()
@@ -1505,13 +1506,19 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
   const placed = new Map<string, { projection: GeoProjection; inset: GeoInset }>();
   const ids = spec.insets?.ids ?? [];
   if (spec.insets?.layout === "column") {
-    const box = (height - 2 * MARGIN - (ids.length - 1) * INSET_GAP) / ids.length;
+    const box = (height - 2 * MARGIN - ids.length * INSET_CAPTION_GAP) / ids.length;
     ids.forEach((id, i) => {
-      const y = Math.round(MARGIN + i * (box + INSET_GAP));
-      placed.set(
+      const y = Math.round(MARGIN + i * (box + INSET_CAPTION_GAP));
+      const fit = fitInset(
         id,
-        fitInset(id, shapes.get(id) as Shape, MARGIN, y, ADMIN1_INSET_COLUMN, Math.floor(box)),
+        shapes.get(id) as Shape,
+        MARGIN,
+        y,
+        ADMIN1_INSET_COLUMN,
+        Math.floor(box),
       );
+      fit.inset.caption = "below";
+      placed.set(id, fit);
     });
   } else if (spec.insets?.layout === "corner") {
     for (const id of ids) {
@@ -1521,10 +1528,16 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
         .rotate(geoCentroid(shape).map((v) => -v) as [number, number])
         .fitWidth(boxWidth - 2 * INSET_PAD, shape);
       const [[, py0], [, py1]] = geoPath(probe).bounds(shape);
-      placed.set(
+      const fit = fitInset(
         id,
-        fitInset(id, shape, MARGIN, MARGIN, boxWidth, Math.ceil(py1 - py0 + 2 * INSET_PAD)),
+        shape,
+        MARGIN,
+        MARGIN,
+        boxWidth,
+        Math.ceil(py1 - py0 + 2 * INSET_PAD),
       );
+      fit.inset.caption = "inside";
+      placed.set(id, fit);
     }
   }
   const names = new Map(ADMIN1[spec.geo].regions.map((r) => [r.id, r.name]));
