@@ -334,6 +334,7 @@ class Assembler {
     results: ReadonlyMap<string, QueryResult>,
     private readonly context: ExecutionContext,
     private readonly compareText: CompareText,
+    private readonly queried: boolean,
   ) {
     for (const query of plan.queries) {
       const result = results.get(query.id);
@@ -1670,7 +1671,7 @@ class Assembler {
       if (rows.length === 0) return null;
       const before = this.pending;
       const exact = this.fold(measures[first], 0, rows, window === undefined ? {} : { window });
-      return this.pending === before ? exact : this.fold(measures[first], 0, rows);
+      return this.queried || this.pending === before ? exact : this.fold(measures[first], 0, rows);
     };
     const values = [...new Map(found.map((v) => [JSON.stringify(v), v])).values()]
       .map((value) => ({ value, total: over(value) }))
@@ -2781,6 +2782,7 @@ export function assembleWith(
   context: ExecutionContext,
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
+  queried = true,
 ): {
   data?: DashboardData;
   diagnostics: Diagnostic[];
@@ -2798,6 +2800,7 @@ export function assembleWith(
     results,
     context,
     textComparer(config.locale, textOrder),
+    queried,
   );
   const period = assembler.dashboardPeriod();
   const blocks: BlockData[] = [];

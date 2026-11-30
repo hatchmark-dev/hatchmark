@@ -1,4 +1,6 @@
 import { afterAll, expect, it } from "vitest";
+import { runDashboard } from "../../src/compiler/run.js";
+import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -122,5 +124,37 @@ it("ranks snapshot facets at the last shown bucket with an active period filter"
     expect(order(chart)).toEqual(want.map((r) => r.country));
   } finally {
     oracle.close();
+  }
+});
+
+it("ranks a facet last by name, without folding detail groups, when its drawn-scope total fails", async () => {
+  const p = await create(
+    ["2026-02-15,A,Keep,5", "2026-02-15,Z,Keep,10", "2026-02-15,A,Omit,1000"],
+    {
+      type: "bar",
+      id: "f",
+      metrics: ["m"],
+      by: "channel",
+      sort: { by: "channel", order: "asc" },
+      limit: 1,
+      facet: "country",
+    },
+    { ...sum, aggregate: "avg" },
+  );
+  const config = p.project.config.spec;
+  if (config === undefined) throw new Error("invalid hatchmark.yaml");
+  const executor = await createDuckDbExecutor({ root: p.root, config, threads: 1 });
+  try {
+    const failing = Object.create(executor) as typeof executor;
+    failing.execute = (query, context) =>
+      query.among === undefined
+        ? executor.execute(query, context)
+        : Promise.reject(new Error("exact total unavailable"));
+    const { data } = await runDashboard(p.project, "d", failing);
+    const chart = data?.blocks[0] as FacetChart;
+    expect(chart.axis.categories).toEqual(["Keep"]);
+    expect(order(chart)).toEqual(["A", "Z"]);
+  } finally {
+    await executor.close();
   }
 });
