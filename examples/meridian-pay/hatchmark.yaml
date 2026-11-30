@@ -20,12 +20,12 @@ sources:
     type: csv
     path: data/payments.csv
     freshness:
-      column: at
+      column: date
   declines:
     type: csv
     path: data/declines.csv
     freshness:
-      column: at
+      column: date
   prior_volume:
     type: csv
     path: data/prior_volume.csv

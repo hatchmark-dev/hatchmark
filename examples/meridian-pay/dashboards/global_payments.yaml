@@ -2,7 +2,7 @@
 title: Global payments
 description: Synthetic example data. Authorization rate is approved payments divided by attempts. Region rates are recomputed from their rows, never averaged.
 period:
-  asOf: 2026-11-30
+  asOf: 2026-11-29
   range: last_30_days
   compare: previous_period
 filters:

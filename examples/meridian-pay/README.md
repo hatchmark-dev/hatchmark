@@ -16,11 +16,11 @@ npx hatchmark build
 npx hatchmark dev
 ```
 
-The dashboard is fixed at November 30, 2026 (`period.asOf`), with data through 6:00 AM New York time that day, so every build gives the same page. Today's partial day shows as in progress.
+The dashboard is fixed at November 29, 2026 (`period.asOf`), the last whole day in the data, so every build gives the same page and every card reads the same window.
 
 ## Data
 
-The data is synthetic, made by a seeded generator: daily card payments from October 1, 2026, by card-issuing country (43 countries in five regions), network and channel, with attempts, approvals, approved volume in USD and chargebacks; declines by reason; and the daily volume of the 30 days before the period, placed 30 days later for the comparison line. Declines by reason add up to attempts minus approvals.
+The data is synthetic, made by a seeded generator: daily card payments from October 1 to November 29, 2026, by card-issuing country (43 countries in five regions), network and channel, with attempts, approvals, approved volume in USD and chargebacks; declines by reason; and the daily volume of the 30 days before the period, placed 30 days later for the comparison line. Declines by reason add up to attempts minus approvals.
 
 Regenerate it with:
 

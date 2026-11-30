@@ -115,8 +115,7 @@ const REASONS = [
 const DAY = 86_400_000;
 const START = Date.UTC(2026, 9, 1);
 const CURRENT = Date.UTC(2026, 9, 31);
-const TODAY = Date.UTC(2026, 10, 30);
-const TODAY_SHARE = 0.16;
+const END = Date.UTC(2026, 10, 29);
 const LIFT = new Map([
   ["2026-11-24", 1.08],
   ["2026-11-25", 1.12],
@@ -124,13 +123,12 @@ const LIFT = new Map([
   ["2026-11-27", 2.42],
   ["2026-11-28", 1.62],
   ["2026-11-29", 1.52],
-  ["2026-11-30", 1.9],
 ]);
 const iso = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const weekday = (t: number): number => ([0, 6].includes(new Date(t).getUTCDay()) ? 0.93 : 1.02);
 
 const DAYS: number[] = [];
-for (let t = START; t <= TODAY; t += DAY) DAYS.push(t);
+for (let t = START; t <= END; t += DAY) DAYS.push(t);
 
 type Country = {
   name: string;
@@ -169,29 +167,26 @@ function shape(t: number, region: Region): number {
   return weekday(t) * (1 + (lift - 1) * REGIONS[region].holiday) * jitter(0.035);
 }
 
-const header = "at,region,country,network,channel,payments,approved,volume,chargebacks";
+const header = "date,region,country,network,channel,payments,approved,volume,chargebacks";
 const payments = [header];
 const declines = new Map<string, number>();
 const volumes = new Map<string, number>();
 
 for (const c of countries) {
   const factors = DAYS.map((t) => shape(t, c.region));
-  const currentSum = DAYS.reduce(
-    (s, t, i) => (t >= CURRENT && t < TODAY ? s + item(factors, i) : s),
-    0,
-  );
+  const currentSum = DAYS.reduce((s, t, i) => (t >= CURRENT ? s + item(factors, i) : s), 0);
   const previousSum = DAYS.reduce((s, t) => (t < CURRENT ? s + weekday(t) : s), 0);
   const paymentGrowth = (1 + c.growth) / 1.026;
   DAYS.forEach((t, i) => {
     const current = t >= CURRENT;
     const share = current
-      ? (item(factors, i) / currentSum) * (t === TODAY ? TODAY_SHARE : 1)
+      ? item(factors, i) / currentSum
       : (weekday(t) * jitter(0.035)) / previousSum;
     const dayVolume = (current ? c.volume : c.volume / (1 + c.growth)) * share;
     const dayPayments = (current ? c.payments : c.payments / paymentGrowth) * share;
     const auth = current ? c.auth : c.auth - 0.5 * jitter(0.25);
     const chargebacks = current ? c.chargebacks : c.chargebacks + 0.035;
-    const stamp = t === TODAY ? `${iso(t)}T11:00:00Z` : `${iso(t)}T16:00:00Z`;
+    const stamp = iso(t);
     NETWORKS.forEach((network, n) => {
       const networkShare = item(REGIONS[c.region].networks, n);
       for (const channel of CHANNELS) {
@@ -215,7 +210,7 @@ for (const c of countries) {
   });
 }
 
-const reasonRows = ["at,network,channel,reason,declines"];
+const reasonRows = ["date,network,channel,reason,declines"];
 for (const [key, total] of declines) {
   const online = key.endsWith(",Online");
   const weights = REASONS.map(
@@ -229,7 +224,7 @@ for (const [key, total] of declines) {
 
 const priorRows = ["date,network,channel,volume"];
 for (const t of DAYS) {
-  if (t < CURRENT + DAY) continue;
+  if (t < CURRENT) continue;
   for (const network of NETWORKS) {
     for (const channel of CHANNELS) {
       const earlier = volumes.get([iso(t - 30 * DAY), network, channel.name].join(",")) ?? 0;

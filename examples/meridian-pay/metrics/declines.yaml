@@ -5,7 +5,7 @@ type: aggregate
 table: declines
 aggregate: sum
 column: declines
-time: at
+time: date
 format:
   type: number
   compact: true

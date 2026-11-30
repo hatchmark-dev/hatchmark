@@ -5,7 +5,7 @@ type: aggregate
 table: payments
 aggregate: sum
 column: volume
-time: at
+time: date
 format:
   type: currency
   compact: true
