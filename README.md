@@ -55,7 +55,7 @@ npx hatchmark build        # static pages in dist/
 - **Beautiful by default.** Every chart, map and table is carefully designed, in light and dark, on desktop and phone. Your pages look finished without design work.
 - **One number for the whole team.** Each metric is defined once, and every chart, page and agent reads the same definition, so revenue means the same thing everywhere.
 - **Everything is code.** Metrics and dashboards are short YAML files in git that your agent can write and you can review. `hatchmark check` catches mistakes before your readers do.
-- **Fast.** Pages are ready the moment they open, even on a phone. On the same 24-chart dashboard:
+- **Fast.** Pages are ready the moment they open, even on a phone:
 
 <p align="center">
   <picture>
@@ -65,7 +65,7 @@ npx hatchmark build        # static pages in dist/
 </p>
 
 <p align="center">
-  <i>Time until the same 24-chart dashboard shows the right numbers on a mid-range phone over 4G, median of 7 runs.<br><a href="https://hatchmark.dev/docs/performance/benchmark">How we measured</a> · <a href="bench/">Run it yourself</a></i>
+  <i>Time until the same 24-chart dashboard, built in each tool, shows the right numbers on a mid-range phone over 4G, median of 7 runs.<br><a href="https://hatchmark.dev/docs/performance/benchmark">How we measured</a> · <a href="bench/">Run it yourself</a></i>
 </p>
 
 ## Examples
