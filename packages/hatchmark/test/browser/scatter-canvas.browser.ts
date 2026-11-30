@@ -148,6 +148,80 @@ describe("scatter marks on a canvas", () => {
     });
   }
 
+  it("redraws when the screen's pixel density changes", async () => {
+    const browser = await chromium.launch();
+    browsers.push(browser);
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    await page.setContent(
+      renderDashboardPage(counties?.data as DashboardData, {
+        assets: { runtime: "data:text/javascript,", fonts: {} },
+        sources: [],
+      }),
+    );
+    await page.addScriptTag({ path: RUNTIME });
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 3,
+      mobile: false,
+    });
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks")]
+          .filter((c) => c.clientWidth > 0)
+          .every((c) => c.width === Math.round(c.getBoundingClientRect().width * 3)),
+      undefined,
+      { timeout: 5000 },
+    );
+    expectPainted((await probe(page, 20)).marks);
+  });
+
+  it("stops watching canvases a redraw replaced", async () => {
+    const browser = await chromium.launch();
+    browsers.push(browser);
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.setContent(
+      renderDashboardPage(counties?.data as DashboardData, {
+        assets: { runtime: "data:text/javascript,", fonts: {} },
+        sources: [],
+      }),
+    );
+    await page.evaluate(() => {
+      const counts = { watched: 0 };
+      Object.assign(window, { hmCounts: counts });
+      const { observe, unobserve } = ResizeObserver.prototype;
+      ResizeObserver.prototype.observe = function (target, options) {
+        if (target instanceof HTMLCanvasElement) counts.watched++;
+        observe.call(this, target, options);
+      };
+      ResizeObserver.prototype.unobserve = function (target) {
+        if (target instanceof HTMLCanvasElement) counts.watched--;
+        unobserve.call(this, target);
+      };
+    });
+    await page.addScriptTag({ path: RUNTIME });
+    const watched = await page.evaluate(() => {
+      const grid = document.querySelector("main.hm-grid") as HTMLElement;
+      const html = grid.innerHTML;
+      const mount = (window as unknown as { hatchmark: { mount(root: ParentNode): void } })
+        .hatchmark.mount;
+      for (let i = 0; i < 5; i++) {
+        grid.innerHTML = html;
+        mount(grid);
+      }
+      return [
+        (window as unknown as { hmCounts: { watched: number } }).hmCounts.watched,
+        grid.querySelectorAll("canvas.hm-marks").length,
+      ];
+    });
+    expect(watched[0]).toBe(watched[1]);
+  });
+
   it("redraws at print resolution", async () => {
     const page = await open(chromium, browsers);
     await page.emulateMedia({ media: "print" });

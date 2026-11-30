@@ -25,6 +25,7 @@ function draw(canvas: HTMLCanvasElement, colors: (number | undefined)[]): void {
   if (width === 0 || height === 0) return;
   const scale =
     printing || matchMedia("print").matches ? PRINT_SCALE : Math.max(2, devicePixelRatio);
+  drawnRatio = devicePixelRatio;
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
   const g = canvas.getContext("2d");
@@ -59,15 +60,20 @@ function draw(canvas: HTMLCanvasElement, colors: (number | undefined)[]): void {
   }
 }
 
-function redrawAll(): void {
-  for (const [canvas, colors] of canvases) {
-    if (canvas.isConnected) draw(canvas, colors);
-    else {
-      canvases.delete(canvas);
-      watching?.unobserve(canvas);
-    }
+function forgetDetached(): void {
+  for (const canvas of canvases.keys()) {
+    if (canvas.isConnected) continue;
+    canvases.delete(canvas);
+    watching?.unobserve(canvas);
   }
 }
+
+function redrawAll(): void {
+  forgetDetached();
+  for (const [canvas, colors] of canvases) draw(canvas, colors);
+}
+
+let drawnRatio = 0;
 
 function watch(): ResizeObserver {
   const observer = new ResizeObserver((entries) => {
@@ -84,6 +90,9 @@ function watch(): ResizeObserver {
   for (const query of ["(prefers-color-scheme: dark)", "print"]) {
     matchMedia(query).addEventListener("change", redrawAll);
   }
+  setInterval(() => {
+    if (devicePixelRatio !== drawnRatio) redrawAll();
+  }, 1000);
   window.addEventListener("beforeprint", () => {
     printing = true;
     redrawAll();
@@ -96,10 +105,15 @@ function watch(): ResizeObserver {
 }
 
 export function attachMarks(figure: HTMLElement, colors: number[] | undefined): void {
+  forgetDetached();
   for (const canvas of figure.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks")) {
     watching ??= watch();
     canvases.set(canvas, colors ?? []);
-    watching.observe(canvas);
+    try {
+      watching.observe(canvas, { box: "device-pixel-content-box" });
+    } catch {
+      watching.observe(canvas);
+    }
     draw(canvas, colors ?? []);
   }
 }

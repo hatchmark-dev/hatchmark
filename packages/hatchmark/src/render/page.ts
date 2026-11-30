@@ -782,6 +782,7 @@ export interface PageFeatures {
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
+  scatters?: boolean;
   report?: boolean;
 }
 
@@ -798,6 +799,7 @@ export function pageStyles(
     targets = false,
     text = false,
     barLists = false,
+    scatters = false,
     report = false,
   }: PageFeatures = {},
 ): string {
@@ -865,7 +867,6 @@ export function pageStyles(
     `.hm-seg{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;max-width:100%;min-width:0;gap:2px;padding:2px;background:var(--hm-card-alt);border:1px solid var(--hm-border);border-radius:${theme.radius.control}px}.hm-seg button{font:inherit;font-size:12px;line-height:16px;font-weight:500;padding:3px 10px;border:0;border-radius:${Math.max(0, theme.radius.control - 2)}px;background:transparent;color:var(--hm-text-muted);cursor:pointer}.hm-seg button:hover{color:var(--hm-text)}.hm-seg button[aria-checked=true]{background:var(--hm-card);color:var(--hm-text);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-seg button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}[data-hm-grain][hidden]{display:none}`,
     periodStyles(theme),
     `.hm-chart{position:relative}.hm-v{display:none}.hm-v svg{display:block;max-width:100%;height:auto;overflow:visible;touch-action:pan-y}.hm-v svg:focus,.hm-spark:focus{outline:none}.hm-v svg:focus-visible,.hm-spark:focus-visible,.hm-table-wrap:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}`,
-    `.hm-layers{position:relative;isolation:isolate;width:fit-content;max-width:100%}.hm-layers>svg[data-hm-kind]{position:relative;z-index:1}.hm-layers>.hm-back,.hm-layers>.hm-marks{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}`,
     `.hm-chart text{font-variant-numeric:tabular-nums}.hm-dim .hm-slice:not(.hm-on){opacity:.35}.hm-b-context{background:var(--hm-context)}`,
     `.hm-table-wrap{overflow-x:auto}.hm-table{width:100%;border-collapse:collapse}`,
     `.hm-table th,.hm-table td{height:${d.tableRow}px;padding:0 0 0 16px;text-align:right;font-weight:400;white-space:nowrap}.hm-table .hm-key{text-align:left;padding-left:0;white-space:normal;min-width:120px}.hm-table tbody .hm-key{padding-top:6px;padding-bottom:6px}.hm-table .hm-key2{padding-left:16px}.hm-table .hm-fill{width:100%}`,
@@ -894,6 +895,11 @@ export function pageStyles(
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
+    ...(scatters
+      ? [
+          ".hm-layers{position:relative;isolation:isolate;width:fit-content;max-width:100%}.hm-layers>svg[data-hm-kind]{position:relative;z-index:1}.hm-layers>.hm-back,.hm-layers>.hm-marks{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}",
+        ]
+      : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -1103,6 +1109,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
+      scatters: data.blocks.some((b) => b.type === "scatter"),
       report: data.report !== undefined,
     }),
     body,

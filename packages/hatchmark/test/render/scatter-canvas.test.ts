@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { ScatterData } from "../../src/compiler/dashboard-data.js";
-import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
+import {
+  cssPaint,
+  DEFAULT_THEME,
+  type RenderContext,
+  renderDashboardPage,
+} from "../../src/render/index.js";
 import { CANVAS_FROM, renderScatter } from "../../src/render/scatter.js";
 
 const variant = GALLERY.find((v) => v.variant === "scatter-counties");
@@ -46,6 +51,14 @@ describe("scatter marks on a canvas", () => {
     const circles = body.match(/<circle [^>]*\/>/g) ?? [];
     expect(circles).toHaveLength(block.points.length);
     expect(body).toBe(under + circles.join("") + over);
+  });
+
+  it("adds the layer styles only to pages with a scatter", () => {
+    const options = { assets: { runtime: "hatchmark.js", fonts: {} }, sources: [] };
+    expect(renderDashboardPage(variant.data, options)).toContain(".hm-layers{");
+    const lines = GALLERY.find((v) => v.component === "line")?.data;
+    if (lines === undefined) throw new Error("line gallery variant missing");
+    expect(renderDashboardPage(lines, options)).not.toContain(".hm-layers{");
   });
 
   it("a standalone SVG always draws circles", () => {
