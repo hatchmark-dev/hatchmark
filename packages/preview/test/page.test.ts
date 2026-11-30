@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { entries, head } from "../src/entries.js";
-import { buildLabel, renderSite, type SiteInput } from "../src/page.js";
+import { buildLabel, PREVIEW_PALETTES, renderSite, type SiteInput } from "../src/page.js";
 
 const build = { pr: 12, sha: "1a5224b64c0ffee0000000000000000000000000" };
 const empty: SiteInput = { entries: [], head: "", build };
@@ -98,6 +98,9 @@ describe("preview site", () => {
     expect(shell).toContain('data-width="mobile"');
     expect(shell).toContain('aria-label="Dashboard locale"');
     expect(shell).toContain("<option>ja-JP</option>");
+    expect(shell).toContain('aria-label="Dashboard palette"');
+    for (const palette of PREVIEW_PALETTES) expect(shell).toContain(`<option value="${palette}">`);
+    expect(shell).toContain('"dashboard-palette-" + palette');
     expect(shell).toContain('id="copy" aria-label="Copy link"');
   });
 

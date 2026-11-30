@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { entries, head } from "./entries.js";
-import { type BuildInfo, renderSite } from "./page.js";
+import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
 
@@ -104,6 +104,33 @@ for (const [locale, weekStart] of [
     rmSync(copy, { recursive: true, force: true });
   }
 }
+const SAMPLE_LOGO =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#5b6b80"/><path d="M6 17V12M10.67 17V8M15.33 17V10M18 7l-3 3" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+for (const palette of PREVIEW_PALETTES) {
+  const copy = mkdtempSync(join(tmpdir(), `hatchmark-preview-palette-${palette}-`));
+  try {
+    cpSync(example, copy, {
+      recursive: true,
+      filter: (path) => !path.includes(join(example, "dist")),
+    });
+    mkdirSync(join(copy, "assets"), { recursive: true });
+    writeFileSync(join(copy, "assets", "logo.svg"), SAMPLE_LOGO);
+    const config = join(copy, "hatchmark.yaml");
+    writeFileSync(
+      config,
+      readFileSync(config, "utf8").replace(
+        /^theme: .*$/m,
+        (line) => `${line}
+palette: ${palette}
+brand:
+  logo: assets/logo.svg`,
+      ),
+    );
+    buildDashboards(copy, join(site, `dashboard-palette-${palette}`));
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
 const periods = periodProject(example);
 try {
   buildDashboards(periods, join(site, "periods"));
@@ -117,5 +144,5 @@ try {
   rmSync(segments, { recursive: true, force: true });
 }
 console.log(
-  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP.`,
+  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, and in ${PREVIEW_PALETTES.length} palettes.`,
 );

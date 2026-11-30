@@ -17,6 +17,7 @@ import {
   defaultDeps as buildDeps,
   bundledAssets,
   type Page,
+  pageLook,
   runAll,
   sourceNames,
 } from "./build.js";
@@ -284,6 +285,7 @@ export async function render(
     `${name}/index.html`,
     renderDashboardPage(page.data, {
       assets: assets.assetsFrom("../"),
+      ...pageLook(project),
       sources: sourceNames(config),
       geographies: usedGeographies(page.data.blocks),
       ...(page.periods ? { periods: page.periods } : {}),

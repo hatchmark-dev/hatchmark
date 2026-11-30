@@ -6,6 +6,7 @@ import { dev } from "../../src/cli/commands/dev.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
 import { type DevServer, startDevServer } from "../../src/dev/server.js";
+import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 import { copyProject, EXAMPLE } from "../node/fixture.js";
 
 interface HmrMessage {
@@ -324,6 +325,29 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
       )
       .toContain("/");
     expect(await (await fetch(new URL("/", server.url))).text()).toContain("Global Sales EU");
+  });
+
+  it("paints the index with the palette and logo, and reloads every page when the logo changes", async () => {
+    const logo = (fill: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="${fill}"/></svg>`;
+    const reloads = () =>
+      hmr.messages.filter((m) => m.event === "hatchmark:reload").map((m) => m.data?.dashboard);
+    await writeFile(path.join(dir, "logo.svg"), logo("#5b6b80"));
+    hmr.clear();
+    await edit(
+      "hatchmark.yaml",
+      (t) => `${t.trimEnd()}\npalette: fern\nbrand:\n  logo: logo.svg\n`,
+    );
+    await expect.poll(reloads, { timeout: 15_000 }).toContain("/");
+    const index = await (await fetch(new URL("/", server.url))).text();
+    expect(index).toContain(`src="data:image/svg+xml,${encodeURIComponent(logo("#5b6b80"))}"`);
+    expect(index).toContain(`--hm-accent:${palettes.palettes.fern.color.light.accent}`);
+    hmr.clear();
+    await writeFile(path.join(dir, "logo.svg"), logo("#a03060"));
+    await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));
+    const encoded = encodeURIComponent(logo("#a03060"));
+    expect(await (await fetch(new URL("/", server.url))).text()).toContain(encoded);
+    expect(await (await fetch(new URL("/sales/", server.url))).text()).toContain(encoded);
   });
 });
 

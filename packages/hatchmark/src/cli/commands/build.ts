@@ -38,8 +38,10 @@ import {
 import {
   FONT_FILES,
   type PageAssets,
+  paletteTheme,
   renderDashboardPage,
   renderIndexPage,
+  type Theme,
 } from "../../render/index.js";
 import {
   checkReferences,
@@ -279,9 +281,11 @@ export async function build(
   const files = new Map<string, Uint8Array | string>(assets.files);
   const { assetsFrom } = assets;
   const sources = sourceNames(config);
+  const look = pageLook(project);
   for (const { data, periods, segments } of pages) {
     const html = renderDashboardPage(data, {
       assets: assetsFrom("../"),
+      ...look,
       sources,
       geographies: usedGeographies(data.blocks),
       ...(periods ? { periods } : {}),
@@ -301,7 +305,7 @@ export async function build(
           title: p.title,
           ...(p.description === undefined ? {} : { description: p.description }),
         })),
-        { assets: assetsFrom("") },
+        { assets: assetsFrom(""), ...look },
       ),
     );
   }
@@ -435,6 +439,12 @@ export async function bundledAssets(
       ),
     }),
   };
+}
+
+/** The palette and logo a project's pages are drawn with. */
+export function pageLook(project: Project): { theme: Theme; logo?: string } {
+  const theme = paletteTheme(project.config.spec?.palette ?? "default");
+  return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 
 export function sourceNames(config: ProjectConfig): string[] {

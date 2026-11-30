@@ -87,6 +87,31 @@
       "pattern": "^[a-z][a-z0-9_]*$",
       "description": "Theme id."
     },
+    "palette": {
+      "description": "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, berry, fern. Default default.",
+      "type": "string",
+      "enum": [
+        "default",
+        "iris",
+        "berry",
+        "fern"
+      ]
+    },
+    "brand": {
+      "description": "Brand assets shown in the page header.",
+      "type": "object",
+      "properties": {
+        "logo": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SVG file shown before the project name in the page header, in place of the accent square. Drawn 20 px tall."
+        }
+      },
+      "required": [
+        "logo"
+      ],
+      "additionalProperties": false
+    },
     "telemetry": {
       "type": "boolean",
       "description": "Send anonymous usage data. Off unless set true."

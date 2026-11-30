@@ -39,6 +39,8 @@ sources:
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.      |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts. |
 | `theme`         | `default`.                                                                           |
+| `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](theme.md#palettes).   |
+| `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
 | `telemetry`     | `false`. Hatchmark sends nothing unless this is `true`.                              |
 | `sources`       | Tables by name. Metrics refer to these names in their `table` field.                 |
 

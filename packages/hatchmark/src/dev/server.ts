@@ -8,6 +8,7 @@ import {
   type BuildDeps,
   bundledAssets,
   type Page,
+  pageLook,
   periodPage,
   sourceNames,
 } from "../cli/commands/build.js";
@@ -213,11 +214,14 @@ export async function startDevServer(
     }
     return files;
   };
+  const logoPath = (spec: ProjectConfig | undefined) =>
+    spec?.brand?.logo === undefined ? undefined : path.resolve(root, spec.brand.logo);
 
   const render = ({ data, periods, segments }: Page): Rendered => {
     const geographies = usedGeographies(data.blocks);
     const html = renderDashboardPage(data, {
       assets: assets.assetsFrom("../"),
+      ...(project ? pageLook(project) : {}),
       sources: config ? sourceNames(config) : [],
       geographies,
       ...(periods ? { periods } : {}),
@@ -225,7 +229,7 @@ export async function startDevServer(
     });
     const items = gridItems(data.blocks, {
       data,
-      theme: DEFAULT_THEME,
+      theme: project ? pageLook(project).theme : DEFAULT_THEME,
       paint: cssPaint,
       geographies,
     });
@@ -252,12 +256,15 @@ export async function startDevServer(
     const updates: PageEvent[] = [];
     if (next !== undefined && spec !== undefined) {
       const configChanged =
-        changed === "all" || next.config.document.text !== project?.config.document.text;
+        changed === "all" ||
+        next.config.document.text !== project?.config.document.text ||
+        next.logo !== project?.logo;
       const paths = sourcePaths(spec);
       const dataChanged = new Set(
         changed === "all" ? [] : [...changed].flatMap((f) => paths.get(f) ?? []),
       );
-      for (const file of paths.keys()) {
+      const logo = logoPath(spec);
+      for (const file of logo === undefined ? paths.keys() : [...paths.keys(), logo]) {
         if (watched.has(file)) continue;
         watched.add(file);
         vite?.watcher.add(file);
@@ -344,6 +351,8 @@ export async function startDevServer(
       }
       const key = JSON.stringify([
         spec.name,
+        spec.palette,
+        next.logo,
         [...next.dashboards.keys()].sort(),
         [...pages.values()].map((p) => [p.data.name, p.data.title, p.data.description]),
       ]);
@@ -425,7 +434,7 @@ export async function startDevServer(
   const relevant = (file: string): boolean => {
     const rel = path.relative(root, file);
     if (rel === CONFIG_FILE || UNREAD_CONFIG_FILES.includes(rel)) return true;
-    if (sourcePaths(config).has(file)) return true;
+    if (sourcePaths(config).has(file) || logoPath(config) === file) return true;
     if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
     const dirs = [
       config?.metricsDir ?? "metrics",
@@ -464,7 +473,7 @@ export async function startDevServer(
           title: p.title,
           ...(p.description === undefined ? {} : { description: p.description }),
         })),
-        { assets: assets.assetsFrom("") },
+        { assets: assets.assetsFrom(""), ...(project ? pageLook(project) : {}) },
       );
     } else {
       html = statePage(

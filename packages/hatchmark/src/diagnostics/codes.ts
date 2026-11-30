@@ -325,6 +325,16 @@ export const CODES = {
     explanation:
       "The database refused the query of a database source, so Hatchmark could not read its columns. The message carries the database's own error. A SQL Server query is read as SELECT * FROM (<query>) AS hm_q, with any WITH clause kept in front: it must be one SELECT that names every column, and it cannot end in ORDER BY without TOP or OFFSET. Run the query in the database to fix it.",
   },
+  HM2060: {
+    title: "brand logo not found",
+    explanation:
+      "brand.logo in hatchmark.yaml names a path that is not a regular file inside the project: the file is missing, is a directory, or is a link that leads outside the project. The path is relative to hatchmark.yaml.",
+  },
+  HM2061: {
+    title: "brand logo is not a usable SVG",
+    explanation:
+      "brand.logo must be a well-formed XML document whose root is the svg element in the SVG namespace (xmlns='http://www.w3.org/2000/svg'), of at most 64 KiB, because it is inlined into every page. It is drawn as an image 20 px tall, so scripts and external references inside it never run or load. Export the logo as an optimised SVG, such as with SVGO.",
+  },
   HM3001: {
     title: "missing required property",
     explanation:
