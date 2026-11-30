@@ -1,0 +1,61 @@
+as_of,hotel,brand,city,country,region,rooms
+2026-11-29,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,612
+2026-11-29,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,540
+2026-11-29,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,488
+2026-11-29,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,420
+2026-11-29,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,300
+2026-11-29,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,360
+2026-11-29,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,380
+2026-11-29,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,260
+2026-11-29,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,280
+2026-11-29,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,240
+2026-11-29,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,300
+2026-11-29,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,200
+2026-11-29,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,140
+2026-11-29,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,120
+2026-11-29,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,220
+2026-11-29,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,420
+2026-11-29,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,300
+2026-11-29,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,220
+2026-11-29,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,220
+2026-11-29,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,220
+2026-11-29,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,380
+2026-11-29,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,260
+2026-11-29,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,180
+2026-11-29,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,200
+2026-11-29,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,320
+2026-11-29,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,240
+2026-11-29,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,300
+2026-11-29,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,260
+2026-11-29,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,210
+2026-11-29,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,200
+2026-11-29,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,190
+2026-11-29,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,320
+2026-11-29,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,260
+2026-11-29,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,240
+2026-11-29,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,140
+2026-11-29,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,320
+2026-11-29,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,420
+2026-11-29,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,300
+2026-11-29,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,280
+2026-11-29,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,260
+2026-11-29,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,180
+2026-11-29,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,260
+2026-11-29,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,200
+2026-11-29,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,340
+2026-11-29,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,280
+2026-11-29,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,280
+2026-11-29,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,240
+2026-11-29,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,160
+2026-11-29,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,260
+2026-11-29,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,90
+2026-11-29,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,380
+2026-11-29,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,300
+2026-11-29,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,160
+2026-11-29,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,320
+2026-11-29,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,340
+2026-11-29,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,280
+2026-11-29,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,360
+2026-11-29,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,260
+2026-11-29,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,300
+2026-11-29,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,260

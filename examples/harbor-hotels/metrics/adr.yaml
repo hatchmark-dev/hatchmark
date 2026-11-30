@@ -1,0 +1,9 @@
+label: Average daily rate
+description: Room revenue divided by room nights sold.
+type: ratio
+numerator: room_revenue
+denominator: rooms_sold
+format:
+  type: currency
+  decimals: 0
+better: up

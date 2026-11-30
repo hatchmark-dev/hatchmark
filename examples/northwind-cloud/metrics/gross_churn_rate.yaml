@@ -1,0 +1,9 @@
+label: Gross churn, monthly
+description: ARR lost to contraction and cancellations per month, as a share of the ARR at risk that month.
+type: ratio
+numerator: gross_churned_arr
+denominator: arr_months
+format:
+  type: percent
+  decimals: 1
+better: down

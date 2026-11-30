@@ -1,0 +1,11 @@
+label: ARR kept
+description: ARR of each account at the end of every quarter, so a cohort's later quarters compare with the ARR it signed.
+type: aggregate
+table: account_quarters
+aggregate: sum
+column: arr
+time: quarter
+format:
+  type: currency
+  compact: true
+better: up

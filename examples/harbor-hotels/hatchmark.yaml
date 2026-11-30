@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../packages/hatchmark/schema/project.schema.json
+version: 1
+name: Harbor Hotels
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/New_York
+anchors:
+  week: monday
+  quarter: 01-01
+  year: 01-01
+theme: west-coast
+palette: iris
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  hotel_weeks:
+    type: csv
+    path: data/hotel_weeks.csv
+    freshness:
+      through: 2026-11-29
+  hotels:
+    type: csv
+    path: data/hotels.csv
+    freshness:
+      column: as_of
+  booking_pace:
+    type: csv
+    path: data/booking_pace.csv
+    freshness:
+      column: as_of

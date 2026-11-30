@@ -1,0 +1,15 @@
+label: Expansion
+description: ARR added by existing accounts through more seats or a higher plan.
+type: aggregate
+table: arr_movements
+aggregate: sum
+column: amount
+filters:
+  - column: kind
+    op: eq
+    value: expansion
+time: day
+format:
+  type: currency
+  compact: true
+better: up

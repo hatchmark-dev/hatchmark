@@ -1,0 +1,12 @@
+label: ARR
+description: ARR of each account at the end of the period.
+type: aggregate
+table: account_snapshots
+aggregate: sum
+column: arr
+time: snapshot_date
+over_time: last
+format:
+  type: currency
+  compact: true
+better: up

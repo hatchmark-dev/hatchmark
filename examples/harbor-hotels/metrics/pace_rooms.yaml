@@ -1,0 +1,12 @@
+label: Rooms to sell
+description: Room nights available in each arrival week ahead.
+type: aggregate
+table: booking_pace
+aggregate: sum
+column: rooms_available
+time: as_of
+over_time: last
+format:
+  type: number
+  compact: true
+better: neutral

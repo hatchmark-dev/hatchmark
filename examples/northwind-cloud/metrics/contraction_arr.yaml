@@ -1,0 +1,15 @@
+label: Contraction
+description: ARR lost when accounts that stay reduce seats or move to a lower plan, as a negative amount.
+type: aggregate
+table: arr_movements
+aggregate: sum
+column: amount
+filters:
+  - column: kind
+    op: eq
+    value: contraction
+time: day
+format:
+  type: currency
+  compact: true
+better: up

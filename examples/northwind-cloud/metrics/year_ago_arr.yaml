@@ -1,0 +1,12 @@
+label: ARR a year earlier
+description: The ARR those same accounts had 12 months earlier.
+type: aggregate
+table: account_snapshots
+aggregate: sum
+column: arr_year_ago
+time: snapshot_date
+over_time: last
+format:
+  type: currency
+  compact: true
+better: neutral

@@ -1,0 +1,12 @@
+label: Rooms on the books last year
+description: Room nights booked for the same arrival week a year earlier, at the same number of days before arrival.
+type: aggregate
+table: booking_pace
+aggregate: sum
+column: rooms_on_books_last_year
+time: as_of
+over_time: last
+format:
+  type: number
+  compact: true
+better: up

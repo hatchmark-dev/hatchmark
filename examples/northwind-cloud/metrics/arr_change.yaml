@@ -1,0 +1,11 @@
+label: Change
+description: Net ARR movement in the period, new, expansion, contraction and churn together.
+type: aggregate
+table: arr_movements
+aggregate: sum
+column: amount
+time: day
+format:
+  type: currency
+  compact: true
+better: up

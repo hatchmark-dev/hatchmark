@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../packages/hatchmark/schema/project.schema.json
+version: 1
+name: Northwind Cloud
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/Los_Angeles
+anchors:
+  week: sunday
+  quarter: 01-01
+  year: 01-01
+theme: west-coast
+palette: iris
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  arr_daily:
+    type: csv
+    path: data/arr_daily.csv
+    freshness:
+      column: day
+  arr_movements:
+    type: csv
+    path: data/arr_movements.csv
+    freshness:
+      through: 2026-11-28
+  account_snapshots:
+    type: csv
+    path: data/account_snapshots.csv
+    freshness:
+      column: snapshot_date
+  account_quarters:
+    type: csv
+    path: data/account_quarters.csv
+    freshness:
+      through: 2026-11-28
+  arr_targets:
+    type: csv
+    path: data/arr_targets.csv

@@ -1,0 +1,9 @@
+label: Same time last year
+description: Occupancy that was booked for the same week a year earlier, at the same point before arrival.
+type: ratio
+numerator: rooms_on_books_last_year
+denominator: pace_rooms
+format:
+  type: percent
+  decimals: 1
+better: up
