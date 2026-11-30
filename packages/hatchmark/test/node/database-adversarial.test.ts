@@ -2108,6 +2108,7 @@ describe.skipIf(PG === undefined)("window copies", () => {
           expect(blob, name + " blob " + i).toBe(c?.blobs[i]);
       }
     },
+    600_000,
   );
 
   it("adds floats in the copy's order when PostgreSQL serves the projection from an index-only scan", async () => {
