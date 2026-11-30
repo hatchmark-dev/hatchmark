@@ -83,6 +83,29 @@ async function pdf(file: string) {
   }
   return { pages, size };
 }
+type Tag = { role?: string; type?: string; id?: string; children?: Tag[] };
+async function tagsOf(file: string, text: RegExp) {
+  const doc = await getDocument({ data: new Uint8Array(await readFile(file)) }).promise;
+  const found: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const content = await page.getTextContent({ includeMarkedContent: true });
+    const texts = new Map<string, string>();
+    let id = "";
+    for (const item of content.items as { type?: string; id?: string; str?: string }[]) {
+      if (item.type === "beginMarkedContentProps") id = item.id ?? "";
+      else if (item.str !== undefined) texts.set(id, (texts.get(id) ?? "") + item.str);
+    }
+    const walk = (tag: Tag, roles: string[]) => {
+      if (tag.type === "content" && text.test(texts.get(tag.id ?? "") ?? "")) {
+        found.push(roles.join("/"));
+      }
+      for (const child of tag.children ?? []) walk(child, tag.role ? [...roles, tag.role] : roles);
+    };
+    walk((await page.getStructTree()) as Tag, []);
+  }
+  return found;
+}
 beforeAll(async () => {
   root = await copyProject(EXAMPLE, "hm-adv-m5-");
   await mkdir(path.join(root, "reports"));
@@ -109,4 +132,45 @@ describe("report page breaks", () => {
       "SECTIONC",
     ]);
   }, 180000);
+
+  it("keep a table's footnote with its last rows at every page fill", async () => {
+    const full = process.env.HM_SWEEP === "full";
+    const cases = [
+      ...Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: true })),
+      ...Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: false })).filter(
+        ({ limit }) => full || limit === 61,
+      ),
+    ];
+    const out = path.join(root, "fill.pdf");
+    for (const { limit, totals } of cases) {
+      const report = REPORT.replace("limit: 80", `limit: ${limit}`);
+      await writeFile(
+        path.join(root, "reports/fill.md"),
+        totals ? report : report.replace("limit: ", "totals: false\nlimit: "),
+      );
+      expect((await buildProject(root)).code).toBe(0);
+      expect((await cli(["fill", "--out", out])).code).toBe(0);
+      const { pages } = await pdf(out);
+      const at = `limit ${limit}, totals ${totals}`;
+      expect(
+        pages.filter((p) => !/SECTION[ABC]|Country/.test(p)),
+        at,
+      ).toEqual([]);
+      const table = pages.filter((p) => !/SECTION[AC]/.test(p) && /Country/.test(p));
+      expect(
+        table.filter((p) => !/Country\s+Channel\b/.test(p)),
+        at,
+      ).toEqual([]);
+      const count = (re: RegExp) => pages.join(" ").match(re)?.length ?? 0;
+      expect(count(/Showing \d+ of \d+ rows/g), at).toBe(1);
+      expect(count(/\bTotal\b/g), at).toBe(totals ? 1 : 0);
+      const noted = pages.find((p) => /Showing \d+ of \d+ rows/.test(p)) ?? "";
+      const end = noted.search(totals ? /\bTotal\b/ : /Showing \d+ of/);
+      const tail = noted.slice(noted.lastIndexOf("Channel", end), end);
+      expect(tail, at).toMatch(/\$\d/);
+      const tags = await tagsOf(out, /Showing \d+ of/);
+      expect(tags, at).toHaveLength(1);
+      expect(tags[0], at).toMatch(/\/Table\/(?:TBody\/)?TR\/TD\/P(?:\/NonStruct)*$/);
+    }
+  }, 600000);
 });

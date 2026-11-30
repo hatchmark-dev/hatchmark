@@ -677,6 +677,52 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
     const labelled = item.querySelector("[aria-labelledby]") ?? item;
     tall.push({ block: labelled ? idOf(labelled) : "", height: Math.round(height) });
   }
+  for (const wrap of document.querySelectorAll(".hm-table-wrap")) {
+    const table = wrap.querySelector("table");
+    const body = table?.tBodies[table.tBodies.length - 1];
+    const notes = [];
+    for (let next = wrap.nextElementSibling; next?.matches(".hm-table-note"); next = next.nextElementSibling) notes.push(next);
+    if (!body || body.rows.length === 0 || notes.length === 0) continue;
+    const columns = Math.max(...[...table.rows].map((row) => [...row.cells].reduce((n, cell) => n + cell.colSpan, 0)));
+    const zoom = Number(table.style.zoom || 1);
+    for (const row of [...(table.tFoot?.rows ?? [])]) {
+      for (const cell of row.cells) {
+        const style = getComputedStyle(cell);
+        for (const name of ["font-weight", "border-top", "box-shadow", "background-color"]) {
+          cell.style.setProperty(name, style.getPropertyValue(name));
+        }
+      }
+      row.style.breakBefore = "avoid";
+      body.append(row);
+    }
+    for (const note of notes) {
+      const style = getComputedStyle(note);
+      const gap = parseFloat(getComputedStyle(note.parentElement).rowGap) || 0;
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = columns;
+      cell.style.cssText = "border:0;box-shadow:none;background:none;text-align:left;white-space:normal;padding:" + (gap + parseFloat(style.marginTop)) / zoom + "px 0 0;zoom:" + 1 / zoom;
+      note.style.cssText = "margin:0;font:" + style.font + ";color:" + style.color;
+      row.style.breakBefore = "avoid";
+      cell.append(note);
+      row.append(cell);
+      body.append(row);
+    }
+    const card = wrap.closest(".hm-card");
+    const last = body.rows[body.rows.length - 1];
+    if (card?.style.breakInside !== "auto" || !last) continue;
+    const frame = getComputedStyle(card);
+    const tail = parseFloat(frame.paddingBottom);
+    const edge = parseFloat(frame.borderBottomWidth);
+    if (tail + edge <= 0) continue;
+    for (const cell of last.cells) {
+      const scale = zoom * Number(cell.style.zoom || 1);
+      cell.style.paddingBottom = parseFloat(getComputedStyle(cell).paddingBottom) + tail / scale + "px";
+    }
+    card.style.paddingBottom = "0";
+    card.style.borderBottomWidth = "0";
+    card.style.boxShadow = ["0 " + edge + "px 0 " + frame.borderBottomColor, frame.boxShadow].filter((s) => s !== "none").join(",");
+  }
   return { tables, tall };
 })`;
 
