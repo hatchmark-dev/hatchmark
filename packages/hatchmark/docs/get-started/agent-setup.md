@@ -88,15 +88,15 @@ option:
 
 - **A CSV, Parquet or JSON file**: move or copy it under `data/`, also when it already sits in the
   project directory, then `orders: { type: csv, path: data/orders.csv }` (`type: parquet` or
-  `json`). `path` is relative to `hatchmark.yaml`. See `hatchmark docs project#sources`.
+  `json`). `path` is relative to `hatchmark.yaml`. See `hatchmark docs sources`.
 - **A DuckDB or SQLite file**: under `data/` too, with the table:
   `orders: { type: duckdb, path: data/shop.duckdb, table: orders }`. See
-  `hatchmark docs project#duckdb-files` and `hatchmark docs project#sqlite-files`.
+  `hatchmark docs sources#duckdb-files` and `hatchmark docs sources#sqlite-files`.
 - **PostgreSQL, MySQL or SQL Server**: `orders: { type: postgres, env: SHOP_DATABASE_URL, table: public.orders }`
   (`type: mysql` or `sqlserver`; `query` instead of `table` for a SELECT). `env` is the
-  variable's name, never its value. See `hatchmark docs project#database-sources`.
+  variable's name, never its value. See `hatchmark docs sources#database-sources`.
 - **BigQuery**: `orders: { type: bigquery, env: BIGQUERY_CREDENTIALS, project: acme-analytics, table: sales.orders }`.
-  See `hatchmark docs project#bigquery`.
+  See `hatchmark docs sources#bigquery`.
 - **The sample data**: nothing to do.
 
 Then look at the data. The source must be in `hatchmark.yaml` first:

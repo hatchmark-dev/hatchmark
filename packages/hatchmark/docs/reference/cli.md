@@ -344,7 +344,7 @@ config. At `--scope user` it writes none, because the server serves the project 
 ## test
 
 `hatchmark test [metric|source ...]` runs the [metric tests](metrics.md#tests) and
-[row-count tests](project.md#row-count-tests), all or those named, and exits 1 when one fails, so it
+[row-count tests](sources.md#row-count-tests), all or those named, and exits 1 when one fails, so it
 fits a CI step. Tests read data through the same queries as `build`.
 
 - The project is checked first; any error stops the run with `check`'s exit code.

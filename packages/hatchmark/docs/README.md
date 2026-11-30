@@ -13,6 +13,8 @@
 
 Task by task, in plain steps.
 
+- [connect-your-data.md](guides/connect-your-data.md): add a file or database table as a source.
+- [define-metrics.md](guides/define-metrics.md): an amount, a count and a rate, checked and tested.
 - [build-a-dashboard.md](guides/build-a-dashboard.md): from metrics to a page with filters.
 - [build.md](guides/build.md): `hatchmark build` and the pages it writes.
 - [production.md](guides/production.md): `hatchmark serve` in Docker, with scheduled rebuilds.
@@ -37,7 +39,8 @@ One page per block type, each with an example, its options and its checks:
 
 Every field and option, complete.
 
-- [project.md](reference/project.md): `hatchmark.yaml` and data sources.
+- [project.md](reference/project.md): `hatchmark.yaml`.
+- [sources.md](reference/sources.md): every data source type and option.
 - [metrics.md](reference/metrics.md): `metrics/<name>.yaml`.
 - [dashboards.md](reference/dashboards.md): `dashboards/<name>.yaml`: period, blocks and filters.
 - [cli.md](reference/cli.md): every command and option.

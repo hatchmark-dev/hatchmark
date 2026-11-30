@@ -62,6 +62,8 @@
       {
         "group": "Guides",
         "pages": [
+          "guides/connect-your-data",
+          "guides/define-metrics",
           "guides/build-a-dashboard",
           "guides/build",
           "guides/production",
@@ -96,6 +98,7 @@
         "group": "Reference",
         "pages": [
           "reference/project",
+          "reference/sources",
           "reference/metrics",
           "reference/dashboards",
           "reference/cli",

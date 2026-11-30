@@ -134,7 +134,20 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "reference/project.md": {
     sidebarTitle: "Project file",
     description:
-      "Configure hatchmark.yaml at the project root: directories, the locale, currency and time zone for numbers and dates, data sources, and a minimal start.",
+      "Configure hatchmark.yaml at the project root: directories, the locale, currency and time zone for numbers and dates, navigation, and a minimal start.",
+  },
+  "reference/sources.md": {
+    sidebarTitle: "Data sources",
+    description:
+      "Every source type and option: CSV, Parquet and JSON files, DuckDB and SQLite files, cloud storage, PostgreSQL, MySQL, SQL Server and BigQuery.",
+  },
+  "guides/define-metrics.md": {
+    description:
+      "Define an amount, a count and a rate as metrics, check their values with hatchmark query, and pin them with a test.",
+  },
+  "guides/connect-your-data.md": {
+    description:
+      "Add a source to hatchmark.yaml, look at its columns, and check that metrics read it, from a CSV file or a database.",
   },
   "get-started/quickstart.md": {
     description: "Build a first dashboard from sample data in five commands.",

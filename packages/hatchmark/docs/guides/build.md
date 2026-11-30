@@ -22,7 +22,7 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
 1. Loads the project and checks it, like `hatchmark check`. Any error stops the build before a
    query runs (exit 1, the same diagnostics as check).
 2. Plans every dashboard, runs its queries in DuckDB over the project's sources (data files, and
-   local copies of cloud storage and database sources; see [project.md](../reference/project.md#sources)), and resolves
+   local copies of cloud storage and database sources; see [project.md](../reference/sources.md)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
 3. Renders each dashboard with the West Coast theme, the project's `palette` and `brand.logo`, and
@@ -114,7 +114,7 @@ Hatchmark):
 
 When the download fails, the command stops with `HM2044`. Behind a corporate proxy, set
 `http_proxy` and Hatchmark downloads them through it
-([Proxy and certificates](../reference/project.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
+([Proxy and certificates](../reference/sources.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
 same Hatchmark version once on a connected machine with the same operating system and processor,
 read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
 directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB

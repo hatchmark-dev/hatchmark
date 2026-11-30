@@ -55,6 +55,8 @@ the people allowed to see the data can reach it.
 ## Next steps
 
 - [How Hatchmark works](concepts.md): the files and how they fit together.
+- [Connect your data](../guides/connect-your-data.md): read your own file or database.
+- [Define metrics](../guides/define-metrics.md): the numbers your pages show.
 - [Build a dashboard](../guides/build-a-dashboard.md): turn the sample into your own page.
 - [Components](../components/kpi.md): every block you can put on a page.
 - [Production](../guides/production.md): rebuild on a schedule with `hatchmark serve` in Docker.
