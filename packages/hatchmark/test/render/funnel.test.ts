@@ -59,11 +59,8 @@ describe("funnel rendering", () => {
   it("says why there is nothing to draw", () => {
     const empty = variant("funnel-empty");
     expect(text(renderFunnel(empty.block, empty.ctx))).toContain("|No sessions in this period|");
-    const zero = {
-      ...empty.block,
-      empty: undefined,
-      steps: empty.block.steps.map((s) => ({ ...s, value: 0 })),
-    } as FunnelData;
+    const { empty: _, ...rest } = empty.block;
+    const zero: FunnelData = { ...rest, steps: rest.steps.map((s) => ({ ...s, value: 0 })) };
     expect(text(renderFunnel(zero, empty.ctx))).toContain("|No sessions in this period|");
     const withheld = variant("funnel-withheld");
     expect(text(renderFunnel(withheld.block, withheld.ctx))).toContain(
