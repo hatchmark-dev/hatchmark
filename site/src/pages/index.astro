@@ -71,6 +71,18 @@ const plans = [
     features: TEAM_FEATURES,
     cta: { label: "Talk to us", href: LINKS.contact, primary: true },
   },
+  {
+    name: "Enterprise",
+    price: "Custom",
+    features: [
+      "Everything in Team",
+      "Priority support",
+      "Custom payment, such as invoicing",
+      "Custom contract terms",
+      "SSO",
+    ],
+    cta: { label: "Talk to us", href: LINKS.contact, primary: false },
+  },
 ];
 
 const nav = [
@@ -234,7 +246,7 @@ const nav = [
         }
       </div>
       <p class="plans-note">
-        Need SSO, or embedding in your product? <a href={LINKS.contact}>Talk to us</a>.
+        Need embedding in your product? <a href={LINKS.contact}>Talk to us</a>.
       </p>
     </section>
 
@@ -581,7 +593,7 @@ const nav = [
 
   .plans {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
   .plan {
