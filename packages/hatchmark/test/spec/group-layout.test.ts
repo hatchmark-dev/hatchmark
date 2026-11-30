@@ -14,7 +14,7 @@ import {
   stripFits,
 } from "../../src/spec/layout.js";
 import { toYaml } from "../yaml.js";
-import { DASHBOARD, projectFrom } from "./helpers.js";
+import { CONFIG, DASHBOARD, projectFrom } from "./helpers.js";
 
 const kpi = (metric: string, extra: Record<string, unknown> = {}) => ({
   type: "kpi",
@@ -76,8 +76,13 @@ function parse(blocks: unknown[]) {
     .diagnostics;
 }
 
-function check(blocks: unknown[]) {
-  return checkReferences(projectFrom({ dashboards: { sales: { ...DASHBOARD, blocks } } }));
+function check(blocks: unknown[], theme = "west-coast") {
+  return checkReferences(
+    projectFrom({
+      config: { ...CONFIG, theme },
+      dashboards: { sales: { ...DASHBOARD, blocks } },
+    }),
+  );
 }
 
 describe("group block schema", () => {
@@ -334,6 +339,25 @@ describe("layoutItems with groups", () => {
       },
     ]);
     expect(found.filter((d) => d.code === "HM2035").map((d) => d.pointer)).toEqual(["/blocks/0"]);
+  });
+
+  it("measures an East Coast nested row without the card's side borders (HM2035)", () => {
+    const blocks = [
+      {
+        type: "group",
+        span: 11,
+        direction: "column",
+        blocks: [
+          line({ span: 12 }),
+          {
+            type: "group",
+            span: 12,
+            blocks: [{ type: "text", markdown: "Revenue rose.", span: 5 }, line({ span: 9 })],
+          },
+        ],
+      },
+    ];
+    expect(check(blocks, "east-coast").filter((d) => d.code === "HM2035")).toEqual([]);
   });
 
   it("places a text block in a group and measures it at its share, not the page's text minimum", () => {

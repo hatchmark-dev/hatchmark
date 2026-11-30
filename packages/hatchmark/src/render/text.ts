@@ -116,7 +116,7 @@ export function proseLines(text: string, width: number, style: TextStyle): numbe
   return lines;
 }
 
-const TITLE_TYPE = { size: 14, weight: 500 } as const;
+const TITLE_TYPE = { size: 14, lineHeight: TITLE, weight: 500 } as const;
 
 /**
  * The height of a text card whose content box is width pixels wide, from the bundled font metrics:
@@ -139,6 +139,7 @@ export function textContentHeight(
   style: "note" | "lede",
   width: number,
   title: string | undefined,
+  titleType: TextStyle & { lineHeight: number } = TITLE_TYPE,
 ): number {
   const type = TEXT_TYPE[style];
   const measure = Math.min(width, MEASURE * textWidth("0", type));
@@ -156,7 +157,9 @@ export function textContentHeight(
   const prose =
     blocks.reduce((sum, h) => sum + h, 0) + PARAGRAPH_GAP * Math.max(0, blocks.length - 1);
   return (
-    (title === undefined ? 0 : proseLines(title, width, TITLE_TYPE) * TITLE + HEAD_GAP) + prose
+    (title === undefined
+      ? 0
+      : proseLines(title, width, titleType) * titleType.lineHeight + HEAD_GAP) + prose
   );
 }
 

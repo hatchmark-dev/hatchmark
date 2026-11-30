@@ -67,7 +67,7 @@ export function textFitHeight(
   theme: Theme = DEFAULT_THEME,
 ): number {
   const width = cardWidth(FIT_LAYOUT, span, theme) - cardSides(theme);
-  return cardFrame(theme) + textContentHeight(markdown, style, width, title);
+  return cardFrame(theme) + textContentHeight(markdown, style, width, title, theme.type.title);
 }
 
 export interface TableFit {

@@ -1,5 +1,6 @@
 import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
+import type { FontWeight } from "./measure.js";
 import eastCoastTokens from "./themes/east-coast.json" with { type: "json" };
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
 import westCoastTokens from "./themes/west-coast.json" with { type: "json" };
@@ -90,7 +91,7 @@ export interface BlockHeight {
 export interface TypeStyle {
   size: number;
   lineHeight: number;
-  weight: number;
+  weight: FontWeight;
   /** Set in the theme's display face instead of its text face. */
   display: boolean;
   /** Size and line height on phone layouts, when they differ. */
@@ -243,8 +244,19 @@ type ThemeTokens = Omit<typeof westCoastTokens, "changelog" | "finalized" | "che
   card: { frame?: FrameTokens };
 };
 
+function fontWeight(weight: number): FontWeight {
+  if (weight === 400 || weight === 500 || weight === 600) return weight;
+  throw new Error(`type tokens use font weight ${weight}, but only 400, 500 and 600 are bundled`);
+}
+
 function typeStyle({ size, lineHeight, weight, font, phone }: TypeTokens): TypeStyle {
-  return { size, lineHeight, weight, display: font === "display", ...(phone ? { phone } : {}) };
+  return {
+    size,
+    lineHeight,
+    weight: fontWeight(weight),
+    display: font === "display",
+    ...(phone ? { phone } : {}),
+  };
 }
 
 function ruleFrame(frame: FrameTokens | undefined): { frame?: RuleFrame } {

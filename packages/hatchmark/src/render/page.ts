@@ -868,7 +868,7 @@ function ruleStyles(theme: Theme, frame: RuleFrame): string {
 /** Phone and narrow layouts of a rule-framed theme: one column, closer rows, KPIs two up without dividers. */
 function ruleNarrowStyles(frame: RuleFrame): string {
   const gap = frame.rowGap.phone;
-  return `.hm-page,.hm-grid,.hm-group-body,.hm-group-card .hm-group-body{gap:${gap}px}.hm-strip{column-gap:${frame.kpi.phoneColumnGap}px;row-gap:${frame.kpi.phoneRowGap}px}.hm-strip .hm-kpi{border-left:0;padding:0}`;
+  return `.hm-group-card :is(.hm-group-row,.hm-group-col)>*+*{border:0}.hm-page,.hm-grid,.hm-group-body,.hm-group-card .hm-group-body{gap:${gap}px}.hm-strip{column-gap:${frame.kpi.phoneColumnGap}px;row-gap:${frame.kpi.phoneRowGap}px}.hm-strip .hm-kpi{border-left:0;padding:0}`;
 }
 
 function targetStyles(theme: Theme): string {
@@ -964,7 +964,7 @@ export function pageStyles(
       : !layout.grid
         ? ruleNarrowStyles(theme.frame)
         : layoutGroups
-          ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}`
+          ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-gs${i})>*+*{border:0}`
           : "";
     const title =
       layout.mobile && theme.type.page.phone
@@ -1046,6 +1046,7 @@ export function pageStyles(
       .join(""),
     ...(layoutGroups ? [layoutGroupStyles(theme)] : []),
     ...(theme.frame ? [ruleStyles(theme, theme.frame)] : []),
+    ...(theme.type.title.display ? [".hm-prose .hm-h2{font-family:var(--hm-font)}"] : []),
     layouts,
     ...(groups ? [groupStyles(theme)] : []),
     ...(segments ? [segmentStyles(theme)] : []),

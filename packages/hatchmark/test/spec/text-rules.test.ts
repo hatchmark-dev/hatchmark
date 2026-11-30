@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkReferences } from "../../src/spec/index.js";
 import { plainNumbers, sentenceCount, unsupportedMarkdown } from "../../src/spec/text.js";
-import { applyFix, projectFrom } from "./helpers.js";
+import { applyFix, CONFIG, projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
 const line = (span = 8, height?: string) => ({
@@ -18,8 +18,9 @@ const text = (markdown: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-function check(blocks: unknown[], code?: string) {
+function check(blocks: unknown[], code?: string, theme = "west-coast") {
   const project = projectFrom({
+    config: { ...CONFIG, theme },
     dashboards: { sales: { title: "Sales", period: PERIOD, blocks } },
   });
   const found = checkReferences(project).filter((d) => code === undefined || d.code === code);
@@ -115,6 +116,17 @@ describe("text block rules", () => {
     expect(check([line(6), text(tall, { title: "Notes", span: 6 })], "HM5051").found).toEqual([]);
     expect(check([text(tall, { span: 12 }), line(12)], "HM5051").found).toEqual([]);
     expect(check([line(8), text(NOTES)], "HM5051").found).toEqual([]);
+  });
+
+  it("HM5051: measures an East Coast note with its serif title and rule frame", () => {
+    const title =
+      "Worldwide warehouse revenue and weekly fulfillment results across regional distribution centers";
+    const items = Array.from(
+      { length: 5 },
+      (_, i) => `- ${"sales rose again ".repeat(4)}sa ${i + 1}.`,
+    ).join("\n");
+    const blocks = [line(8, "compact"), text(items, { title })];
+    expect(check(blocks, "HM5051", "east-coast").found).toHaveLength(1);
   });
 
   it("HM5051: wraps an unbroken word and CJK prose the way the browser does", () => {

@@ -59,14 +59,15 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
       };
       const charts = (blocks: DashboardData["blocks"], name: (b: Chart) => string) => {
         for (const chart of blocks as Chart[]) {
-          const desktop = cardWidth(LAYOUTS[0], chart.span, theme) - 34;
+          const inset = theme.frame ? 0 : 34;
+          const desktop = cardWidth(LAYOUTS[0], chart.span, theme) - inset;
           golden(
             `${dir}${name(chart)}.desktop.svg`,
             `${renderChartSvg(chart, entry.data, { width: desktop, theme })}\n`,
           );
           golden(
             `${dir}${name(chart)}.mobile-dark.svg`,
-            `${renderChartSvg(chart, entry.data, { width: 324, device: "phone", mode: "dark", theme })}\n`,
+            `${renderChartSvg(chart, entry.data, { width: 358 - inset, device: "phone", mode: "dark", theme })}\n`,
           );
         }
       };

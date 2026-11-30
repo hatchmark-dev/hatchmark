@@ -1768,7 +1768,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         );
       }
       const children = item.children ?? [];
-      const outer = width - (item.card === true ? 2 : 0);
+      const outer = width - (item.card === true && !desktop.ruled ? 2 : 0);
       checkRowGroups(
         children,
         fitted ?? children.map(() => outer),
