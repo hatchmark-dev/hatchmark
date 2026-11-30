@@ -1,4 +1,4 @@
-import type { Dashboard, Format, Project } from "../spec/index.js";
+import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
 import type { DashboardData, DateSpan, Value } from "./dashboard-data.js";
 import { decimalNumber } from "./decimal.js";
@@ -14,6 +14,7 @@ import type {
   QueryResult,
   SnapshotEvaluation,
 } from "./plan.js";
+import { withReadDays } from "./reads.js";
 import { bucketStart, queryBounds } from "./windows.js";
 
 /**
@@ -85,6 +86,7 @@ export interface PortableMetric {
   numerator?: string;
   denominator?: string;
   nature?: "point";
+  edge?: ReadEdge;
 }
 
 export interface CustomRangeData {
@@ -655,6 +657,17 @@ function assembleCubes(
     false,
   );
   if (data === undefined) throw new Error("custom range assembly produced no data");
+  const origin = dayNumber(custom.span.start);
+  const edges = new Map(
+    Object.entries(custom.metrics).flatMap(([name, m]) =>
+      m.edge === undefined ? [] : [[name, m.edge] as const],
+    ),
+  );
+  const read = withReadDays(data, custom.plan, edges, (query) => {
+    const source = custom.queries[query.id];
+    const cube = source !== undefined && "cube" in source ? custom.cubes[source.cube] : undefined;
+    return cube?.snapshots?.days.map((day) => dayText(origin + day));
+  });
   const presetOnly = new Set(custom.presetOnly);
   const adds = new Set(values?.adds);
   const sets = Object.entries(values?.chosen ?? {}).filter(([, keys]) => keys.length > 1);
@@ -664,7 +677,7 @@ function assembleCubes(
   const singleOnly = values === undefined ? undefined : named ? plural(named) : "values";
   const only = singleOnly === undefined ? {} : { singleOnly };
   const mark = { presetOnly: true as const, ...only };
-  const blocks = data.blocks.map((b) => {
+  const blocks = read.blocks.map((b) => {
     if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) return { ...b, ...mark };
     if (b.type === "line" || b.type === "area" || b.type === "bar" || b.type === "table") {
       const shown = b.type === "table" ? b.metrics : [...new Set(b.series.map((s) => s.metric))];
@@ -685,7 +698,7 @@ function assembleCubes(
     return { ...b, values };
   });
   return {
-    ...data,
+    ...read,
     blocks,
     ...(data.periodFilter && withSpan
       ? { periodFilter: { ...data.periodFilter, custom: custom.span } }

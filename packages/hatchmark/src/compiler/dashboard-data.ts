@@ -169,6 +169,13 @@ export interface KpiData extends BlockCommon {
   previous?: DateSpan;
   /** Value over the previous window; absent when there is no comparison. */
   previousValue?: Value;
+  /**
+   * For a metric read at one instant of its window (over_time last or first, active, trailing,
+   * per_entity): the local day each window's value is read at, the snapshot the source holds there
+   * or the window's edge. Absent when the window has no such day or its parts read different days.
+   */
+  currentAt?: string;
+  previousAt?: string;
   /** value - previousValue. */
   change?: Value;
   /**

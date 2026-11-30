@@ -34,6 +34,7 @@ import {
   emptyValues,
   executionContext,
   pointMetrics,
+  readEdges,
   runDashboardBindings,
 } from "./run.js";
 import { nextDay, queryBounds } from "./windows.js";
@@ -600,9 +601,11 @@ export async function runCubeData(
   }
   const metrics: Record<string, PortableMetric> = {};
   const points = pointMetrics(project);
+  const edges = readEdges(project);
   for (const [name, file] of [...project.metrics].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const m = file.spec;
     if (m === undefined || !(name in base.metrics || referenced(plan, name))) continue;
+    const edge = edges.get(name);
     metrics[name] = {
       type: m.type,
       label: m.label,
@@ -612,6 +615,7 @@ export async function runCubeData(
       ...(m.type === "sql" ? { additive: m.additive === true } : {}),
       ...(m.type === "ratio" ? { numerator: m.numerator, denominator: m.denominator } : {}),
       ...(points.has(name) ? { nature: "point" as const } : {}),
+      ...(edge === undefined ? {} : { edge }),
     };
   }
   const cubeOf = (query: PlannedQuery) => {

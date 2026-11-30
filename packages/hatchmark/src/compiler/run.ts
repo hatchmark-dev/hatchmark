@@ -7,7 +7,9 @@ import {
   type Metric,
   type Project,
   parseDiagnostics,
+  type ReadEdge,
   type ResolvedGrain,
+  readEdge,
   resolveGrain,
   timeNature,
 } from "../spec/index.js";
@@ -44,6 +46,7 @@ import {
   readsRawSql,
 } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
+import { withReadDays } from "./reads.js";
 import {
   boundInstant,
   bucketEnd,
@@ -546,6 +549,7 @@ export async function runDashboardBindings(
   const empties: (Record<string, number | null> | undefined)[] = [];
   for (const query of plan.queries) empties.push(await emptyValues(executor, query, base));
   const snapshots = await snapshotDays(plan, executor, base);
+  const edges = readEdges(project);
   const out: { data?: DashboardData; diagnostics: Diagnostic[] }[] = [];
   for (const [at, context] of contexts.entries()) {
     const results = new Map<string, QueryResult>();
@@ -585,14 +589,19 @@ export async function runDashboardBindings(
       await foldExactly(executor, plan, results, assembled.others, context);
       assembled = assemble(project, plan, results, context);
     }
+    const data =
+      assembled.data &&
+      withReadDays(assembled.data, plan, edges, (query) =>
+        query.evaluation === undefined
+          ? undefined
+          : snapshots.get(snapshotKey(query.source, query.evaluation.column)),
+      );
     out.push({
-      ...(assembled.data ? { data: assembled.data } : {}),
+      ...(data ? { data } : {}),
       diagnostics: [
         ...diagnostics,
-        ...(assembled.data && at === 0 ? matchDiagnostics(project, assembled.data) : []),
-        ...(assembled.data && at === 0
-          ? snapshotGaps(project, plan, assembled.data, context, snapshots)
-          : []),
+        ...(data && at === 0 ? matchDiagnostics(project, data) : []),
+        ...(data && at === 0 ? snapshotGaps(project, plan, data, context, snapshots) : []),
         ...imprecise.values(),
         ...largeResults(project, dashboard, plan, results),
         ...assembled.diagnostics,
@@ -670,7 +679,8 @@ const snapshotKey = (source: string, column: string) => JSON.stringify([source, 
 
 /**
  * The local dates holding a snapshot of each source and time column a snapshot query buckets in
- * time, over all rows through the horizon and ignoring filters (RFC 0001 section 6.7, HM4015).
+ * time or reads at one snapshot (over_time last or first), over all rows through the horizon and
+ * ignoring filters (RFC 0001 section 6.7, HM4015).
  * A column whose query fails is left out; the block's own query reports the failure.
  */
 async function snapshotDays(
@@ -681,7 +691,9 @@ async function snapshotDays(
   const out = new Map<string, string[]>();
   for (const query of plan.queries) {
     const column = query.evaluation?.column;
-    if (column === undefined || !query.dimensions.some((d) => d.kind === "time")) continue;
+    const pick = query.evaluation?.pick;
+    const timed = query.dimensions.some((d) => d.kind === "time");
+    if (column === undefined || !(timed || pick === "last" || pick === "first")) continue;
     const key = snapshotKey(query.source, column);
     if (out.has(key)) continue;
     const shape: Omit<PlannedQuery, "id"> = {
@@ -979,4 +991,16 @@ export function pointMetrics(project: Project): Set<string> {
   const specs = new Map<string, Metric>();
   for (const [name, file] of project.metrics) if (file.spec) specs.set(name, file.spec);
   return new Set([...specs.keys()].filter((name) => timeNature(name, specs) === "point"));
+}
+
+/** The metrics read at one edge of a window, with that edge (readEdge). */
+export function readEdges(project: Project): Map<string, ReadEdge> {
+  const specs = new Map<string, Metric>();
+  for (const [name, file] of project.metrics) if (file.spec) specs.set(name, file.spec);
+  return new Map(
+    [...specs.keys()].flatMap((name) => {
+      const edge = readEdge(name, specs);
+      return edge === undefined ? [] : [[name, edge] as const];
+    }),
+  );
 }
