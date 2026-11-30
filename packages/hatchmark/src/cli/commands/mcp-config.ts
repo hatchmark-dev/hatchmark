@@ -81,15 +81,15 @@ function writtenEntry(entry: unknown): { entry: Entry; version?: string } | unde
   return undefined;
 }
 
+const PORTABLE: Entry = { command: "npx", args: ["-y", SERVER, "mcp"] };
+
 const sameEntry = (a: Entry, b: Entry) =>
   a.command === b.command && JSON.stringify(a.args) === JSON.stringify(b.args);
 
 export function mcpRuns(entry: Entry): string {
-  if (entry.command === "node") return `the hatchmark CLI at ${entry.args[0]}`;
-  const spec = entry.args[0] === "-y" ? entry.args[1] : undefined;
-  if (spec === undefined) return "only an installed hatchmark";
-  if (spec === SERVER) return "the hatchmark npm finds installed in the project, else the latest";
-  return spec.replace("@", " ");
+  return entry.command === "node"
+    ? `the hatchmark CLI at ${entry.args[0]}`
+    : `"${[entry.command, ...entry.args].join(" ")}"`;
 }
 
 function parseServers(agent: SkillAgent, text: string): Record<string, unknown> | string {
@@ -112,9 +112,7 @@ export async function inspectMcpConfig(
   const file = MCP_CONFIGS[agent];
   const full = path.join(root, file);
   const expected: Entry =
-    localCli === undefined
-      ? { command: "npx", args: ["-y", SERVER, "mcp"] }
-      : { command: "node", args: [localCli, "mcp"] };
+    localCli === undefined ? PORTABLE : { command: "node", args: [localCli, "mcp"] };
   const config = (status: McpConfigStatus, extra: Partial<McpConfig> = {}): McpConfig => ({
     agent,
     file,
@@ -169,7 +167,9 @@ export async function inspectMcpConfig(
     if (written.entry.command === "node" && !sameEntry(written.entry, expected)) {
       return config("foreign", { text });
     }
-    return config(sameEntry(written.entry, expected) ? "current" : "stale", {
+    const target = written.entry.command === "npx" ? PORTABLE : expected;
+    return config(sameEntry(written.entry, target) ? "current" : "stale", {
+      expected: target,
       text,
       written: written.entry,
       ...(written.version === undefined ? {} : { version: written.version }),

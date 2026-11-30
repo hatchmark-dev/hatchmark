@@ -866,6 +866,31 @@ describe("the project MCP client config", () => {
     expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual(entry);
   });
 
+  it("keeps the npx entry when a CLI built from a clone installs, and uses its path only for a new entry", async () => {
+    const { root, home } = await project();
+    const json =
+      '{"mcpServers": {"hatchmark": { "command": "npx", "args": ["-y", "hatchmark", "mcp"] }}}\n';
+    const toml = '[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark", "mcp"]\n';
+    await writeFile(path.join(root, ".mcp.json"), json);
+    await mkdir(path.join(root, ".codex"), { recursive: true });
+    await writeFile(path.join(root, ".codex/config.toml"), toml);
+    const clone = "/clone/packages/hatchmark/dist/cli/bin.js";
+    const out = await cli(["skills", "install", "--json"], { cwd: root, home, localCli: clone });
+    expect(out.json().mcp.map((m: { status: string }) => m.status)).toEqual([
+      "unchanged",
+      "unchanged",
+    ]);
+    expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(json);
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(toml);
+    await rm(path.join(root, ".mcp.json"));
+    await cli(["skills", "install", "--json"], { cwd: root, home, localCli: clone });
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual({
+      command: "node",
+      args: [clone, "mcp"],
+    });
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(toml);
+  });
+
   it("treats a node entry for any other path than this CLI's as written by someone else", async () => {
     const { root, home } = await project();
     for (const cli_ of [path.join(root, "server.js"), "/absolute/unrelated/dist/cli/bin.js"]) {
@@ -1035,7 +1060,7 @@ describe("hatchmark doctor and the MCP client config", () => {
     const stale = await mcpCheck(root, home);
     expect(stale.status).toBe("warn");
     expect(stale.detail).toBe(
-      `${file} runs hatchmark 0.0.0-old, not the hatchmark npm finds installed in the project, else the latest; run hatchmark skills install --agent claude --scope project`,
+      `${file} runs "npx -y hatchmark@0.0.0-old mcp", not "npx -y hatchmark mcp"; run hatchmark skills install --agent claude --scope project`,
     );
 
     await writeFile(

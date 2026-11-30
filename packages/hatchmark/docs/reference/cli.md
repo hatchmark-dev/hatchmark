@@ -347,10 +347,10 @@ config. At `--scope user` it writes none, because the server serves the project 
 | `claude`  | `.mcp.json`          | `mcpServers.hatchmark`    |
 | `codex`   | `.codex/config.toml` | `[mcp_servers.hatchmark]` |
 
-- The entry runs `npx -y hatchmark mcp`. npx runs the project's installed `hatchmark` when there is
-  one, and the latest published version otherwise, so it works whether you install before or after
-  `init`.
-- npx finds an install only in `node_modules`, so under Yarn Plug'n'Play it runs the latest version.
+- The entry is `npx -y hatchmark mcp`. npx runs a `hatchmark` it finds installed, such as the one in
+  the project's `node_modules`, before it fetches one from the registry, so installing before or
+  after `init` gives the same entry.
+- Under Yarn Plug'n'Play there is no `node_modules`, so npx does not find the project's install.
 - Install replaces an entry an earlier version wrote, such as `npx hatchmark mcp` or
   `npx -y hatchmark@<version> mcp`, and never one you edited.
 - Install changes only its own entry and leaves every other byte as it was. When it can't, it writes
