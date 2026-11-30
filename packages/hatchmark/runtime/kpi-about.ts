@@ -1,4 +1,5 @@
 const OPEN = "hm-about-open";
+const pinned = new WeakSet<HTMLElement>();
 
 const kpiOf = (node: EventTarget | null): HTMLElement | null =>
   node instanceof Element ? node.closest<HTMLElement>(".hm-kpi") : null;
@@ -20,22 +21,8 @@ function place(kpi: HTMLElement, desc: HTMLElement): void {
   const lines = [...kpi.querySelectorAll(":scope > :is(.hm-kpi-note, .hm-kt)")];
   const below = Math.max(label.bottom, ...lines.map((line) => line.getBoundingClientRect().bottom));
   const above = label.top - 6 - origin.height;
-  const top = above >= 4 ? above : below + 6;
   desc.style.left = `${left - origin.left}px`;
-  desc.style.top = `${top - origin.top}px`;
-  const trigger = kpi.querySelector(".hm-kpi-about")?.getBoundingClientRect() ?? label;
-  const from = Math.min(left, trigger.left);
-  const bridge =
-    above >= 4
-      ? [origin.height, label.top - above - origin.height]
-      : [label.bottom - top, top - label.bottom];
-  desc.style.setProperty("--hm-bridge-x", `${from - left - 1}px`);
-  desc.style.setProperty(
-    "--hm-bridge-w",
-    `${Math.max(left + origin.width, trigger.right) - from}px`,
-  );
-  desc.style.setProperty("--hm-bridge-y", `${(bridge[0] ?? 0) - 1}px`);
-  desc.style.setProperty("--hm-bridge-h", `${bridge[1] ?? 0}px`);
+  desc.style.top = `${(above >= 4 ? above : below + 6) - origin.top}px`;
 }
 
 function open(kpi: HTMLElement): void {
@@ -49,6 +36,7 @@ function open(kpi: HTMLElement): void {
 }
 
 function close(kpi: HTMLElement): void {
+  pinned.delete(kpi);
   kpi.classList.remove(OPEN);
   kpi.querySelector(".hm-kpi-about")?.setAttribute("aria-expanded", "false");
 }
@@ -69,27 +57,30 @@ export function wireKpiAbout(): void {
     const about = aboutOf(event.target);
     const kpi = kpiOf(about);
     if (about && kpi) {
-      if (kpi.classList.contains(OPEN)) close(kpi);
-      else open(kpi);
+      const hovered = kpi.classList.contains(OPEN) && !pinned.has(kpi) && about.matches(":hover");
+      if (hovered) pinned.add(kpi);
+      else if (kpi.classList.contains(OPEN)) close(kpi);
+      else {
+        open(kpi);
+        pinned.add(kpi);
+      }
       return;
     }
     if (event.target instanceof Element && event.target.closest(".hm-kpi-desc")) return;
     closeAll();
   });
-  document.addEventListener("mouseover", (event) => {
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
     const kpi = kpiOf(aboutOf(event.target));
     const desc = kpi && descOf(kpi);
-    if (kpi && desc && floating(desc)) open(kpi);
+    if (kpi && desc && floating(desc) && !kpi.classList.contains(OPEN)) open(kpi);
   });
-  document.addEventListener("mouseout", (event) => {
-    const hovered = (node: EventTarget | null) =>
-      node instanceof Element ? node.closest(".hm-kpi-about, .hm-kpi-desc") : null;
-    const from = hovered(event.target);
-    const kpi = kpiOf(from);
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const kpi = kpiOf(event.target);
     const desc = kpi && descOf(kpi);
-    if (!from || !kpi || !desc || !floating(desc)) return;
-    const to = hovered(event.relatedTarget);
-    if (to && kpiOf(to) === kpi) return;
+    if (!kpi || !desc || !floating(desc) || !kpi.classList.contains(OPEN)) return;
+    if (kpiOf(event.relatedTarget) === kpi || pinned.has(kpi)) return;
     if (!kpi.querySelector(".hm-kpi-about")?.matches(":focus-visible")) close(kpi);
   });
   document.addEventListener("focusin", (event) => {

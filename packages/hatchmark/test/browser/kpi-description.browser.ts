@@ -105,7 +105,44 @@ describe("a KPI card with a metric description", () => {
       await page.mouse.move(0, 0);
       expect(await tip(page).isVisible()).toBe(false);
     }
+    await about(page).hover();
+    expect(await tip(page).isVisible()).toBe(true);
+    const value = page.locator(".hm-kpi", { has: about(page) }).locator(".hm-kpi-value");
+    const spot = await value.boundingBox();
+    if (!spot) throw new Error("no value");
+    await page.mouse.move(spot.x + 4, spot.y + spot.height / 2, { steps: 12 });
+    expect(await tip(page).isVisible()).toBe(true);
+    await page.mouse.dblclick(spot.x + 4, spot.y + spot.height / 2);
+    expect(
+      await value.evaluate((node) => {
+        const selection = window.getSelection();
+        return (
+          selection !== null && selection.toString() !== "" && node.contains(selection.anchorNode)
+        );
+      }),
+    ).toBe(true);
+    expect(await tip(page).isVisible()).toBe(false);
     await page.close();
+  });
+
+  it("opens inline on the first tap of a wide touch screen, without hover emulation", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 844, height: 390 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await about(page).tap();
+    expect(await tip(page).isVisible()).toBe(true);
+    expect(await tip(page).evaluate((d) => getComputedStyle(d).position)).toBe("static");
+    expect(await overlapsFigures(page)).toEqual([]);
+    await about(page).tap();
+    expect(await tip(page).isVisible()).toBe(false);
+    await about(page).tap();
+    expect(await tip(page).isVisible()).toBe(true);
+    await page.locator("h1").tap();
+    expect(await tip(page).isVisible()).toBe(false);
+    await context.close();
   });
 
   it("opens on keyboard focus, closes on Escape and when the page scrolls", async () => {
