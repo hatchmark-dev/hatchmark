@@ -496,6 +496,9 @@ function builtQuery(
         ? `${dimRefs[i]} IS NOT NULL`
         : `${dimRefs[i]} NOT IN (${hidden.join(", ")})`,
     );
+    if (d.within !== undefined) {
+      where.push(`${dimRefs[i]} IN (${d.within.map((id) => `'${id}'`).join(", ")})`);
+    }
   });
   if (query.evaluation !== undefined) {
     return snapshotQuery({

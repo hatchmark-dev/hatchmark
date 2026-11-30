@@ -7,6 +7,8 @@ import {
   type Severity,
   type SpecDocument,
 } from "../diagnostics/index.js";
+import { regionName } from "../geo/aliases.js";
+import { resolveFocus } from "../geo/focus-presets.js";
 import { type Theme, themeFor } from "../render/theme.js";
 import {
   foldColumn,
@@ -1693,6 +1695,63 @@ function checkCohort(
   }
 }
 
+function checkFocus(r: Reporter, block: Block & { type: "map" }, base: string): void {
+  if (block.focus === undefined) return;
+  if (block.geo !== "world-countries" || block.shape === "tiles") {
+    r.report(
+      "HM2058",
+      `${base}/focus`,
+      `focus has no effect on a ${block.shape === "tiles" ? "tile" : block.geo} map`,
+      {
+        label: "focus frames countries on world-countries",
+        help:
+          block.shape === "tiles"
+            ? "remove focus: a tile map always shows every state"
+            : "remove focus, or set geo: world-countries",
+      },
+    );
+    return;
+  }
+  const found = resolveFocus(block.focus);
+  if ("focus" in found) return;
+  const name = (id: string) => regionName("world-countries", id) ?? id;
+  for (const problem of found.problems) {
+    if (problem.kind === "preset") {
+      const hint = problem.suggestions[0];
+      r.report("HM2057", `${base}/focus`, `there is no focus preset "${problem.value}"`, {
+        label: "not a preset",
+        help: hint
+          ? `did you mean "${hint}"? Or list the countries, such as [FRA, DEU, ITA]`
+          : 'use a preset such as "europe", "eu27" or "south-eastern-asia", or list the countries, such as [FRA, DEU, ITA]',
+      });
+      continue;
+    }
+    const pointer = `${base}/focus/${problem.index}`;
+    if (problem.kind === "repeated") {
+      r.report("HM2057", pointer, `focus lists ${name(problem.id)} twice`, {
+        label: `"${problem.value}" is ${problem.id} again`,
+        help: "list each country once",
+      });
+      continue;
+    }
+    const options = problem.candidates.length > 0 ? problem.candidates : problem.suggestions;
+    r.report(
+      "HM2057",
+      pointer,
+      problem.candidates.length > 0
+        ? `"${problem.value}" in focus could be ${options.map((id) => `${name(id)} (${id})`).join(" or ")}`
+        : `"${problem.value}" in focus matches no country`,
+      {
+        label: problem.candidates.length > 0 ? "ambiguous country" : "unknown country",
+        help:
+          options.length > 0
+            ? `use the ISO code: ${options.map((id) => `${id} for ${name(id)}`).join(", ")}`
+            : "use an ISO 3166 code, such as FRA or FR, or the country's English name",
+      },
+    );
+  }
+}
+
 function checkMap(
   r: Reporter,
   block: Block & { type: "map" },
@@ -1754,6 +1813,7 @@ function checkMap(
       help: "add shape: tiles, or remove tile",
     });
   }
+  if (block.focus !== undefined) checkFocus(r, block, base);
   const scale = block.scale;
   if (scale?.midpoint === undefined || scale.breaks === undefined) return;
   const { breaks, midpoint } = scale;

@@ -145,6 +145,8 @@ export interface Theme {
     denseRegionStroke: Record<Device, number> & { noData: number };
     parentStroke: Record<Device, number>;
     insetStroke: number;
+    /** Countries around a focused map's region: no data, no borders between them. */
+    contextLand: Record<Mode, string>;
     symbol: {
       stroke: number;
       fillOpacity: number;
@@ -348,6 +350,7 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
         phone: tokens.map.parentStroke.width.mobile,
       },
       insetStroke: tokens.map.inset.width,
+      contextLand: tokens.map.contextLand,
       symbol: {
         stroke: tokens.map.symbols.stroke.width,
         fillOpacity: tokens.map.symbols.fillOpacity,

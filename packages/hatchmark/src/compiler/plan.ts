@@ -90,7 +90,14 @@ export type PlannedDimension =
       /** Only rows passing these filters get a bucket; the others get null. */
       filters?: Filter[];
     }
-  | { kind: "region"; column: string; geo: GeographyId; unmatched?: "keep" }
+  | {
+      kind: "region";
+      column: string;
+      geo: GeographyId;
+      unmatched?: "keep";
+      /** Only rows naming one of these region ids; ignored with unmatched: "keep". */
+      within?: string[];
+    }
   /**
    * The cohort a row belongs to: the bucket, at grain, of the first local date on which its entity
    * has a row that passes filters and the query's params, over all of the source's rows whatever

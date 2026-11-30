@@ -1,4 +1,6 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import type { Focus } from "../geo/focus.js";
+import { mapFocus } from "../geo/focus-presets.js";
 import { themeFor } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
@@ -1839,13 +1841,15 @@ class Assembler {
   map(block: Block & { type: "map" }, plan: BlockPlan, common: Common): MapData {
     const values = mapValues(block).map((name) => {
       const value = this.mapValue(block, name, plan.measures[name]);
-      return { ...value, match: this.mapMatch(plan, name, value) };
+      return { ...value, match: this.mapMatch(plan, name, value, mapFocus(block)) };
     });
     const first = values[0] as MapValue;
+    const focus = mapFocus(block);
     return {
       ...common,
       type: "map",
       geo: block.geo,
+      ...(focus === undefined ? {} : { focus }),
       ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
       ...(block.shape === "symbols" ? { shape: "symbols" } : {}),
       metric: first.metric,
@@ -1862,7 +1866,12 @@ class Assembler {
     };
   }
 
-  private mapMatch(plan: BlockPlan, metric: string, value: Omit<MapValue, "match">): MapMatch[] {
+  private mapMatch(
+    plan: BlockPlan,
+    metric: string,
+    value: Omit<MapValue, "match">,
+    focus: Focus | undefined,
+  ): MapMatch[] {
     if (value.empty !== undefined) return [];
     const report = plan.report?.measures[metric];
     const rowRefs: MeasureExpression[] = (
@@ -1880,6 +1889,9 @@ class Assembler {
         {
           key,
           region: typeof region === "string" && drawn.has(region) ? region : null,
+          ...(focus !== undefined && typeof region === "string" && !focus.ids.includes(region)
+            ? { outside: true as const }
+            : {}),
           rows,
           value: this.evaluate(report, 0, keys),
         },

@@ -1,3 +1,4 @@
+import type { Focus } from "../geo/focus.js";
 import type {
   Anchors,
   Comparison,
@@ -583,6 +584,8 @@ export interface MapMatch {
   key: string | number | boolean | null;
   /** The drawn region the value matched; null when it matched none or a region the map does not draw. */
   region: string | null;
+  /** Set when the value names a country outside the map's focus. */
+  outside?: true;
   /** Rows in the window with this value, summed over every source the value metric reads. */
   rows: number;
   value: Value;
@@ -629,6 +632,8 @@ export interface MapValue {
 export interface MapData extends BlockCommon {
   type: "map";
   geo: GeographyId;
+  /** Set when the map shows some countries only: rows outside them are left out like unmatched rows. */
+  focus?: Focus;
   /** "tiles": equal tiles instead of boundaries; "symbols": a circle per region, its area the value. */
   shape?: "tiles" | "symbols";
   tile?: "square" | "hex";
