@@ -105,7 +105,6 @@ const HELP = "run hatchmark query --help";
 const DAYS = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/;
 const WHERE = /^([^!<>=]+)(!=|>=|<=|=|>|<)(.*)$/;
 const OPS = { "=": "eq", "!=": "neq", ">": "gt", ">=": "gte", "<": "lt", "<=": "lte" } as const;
-const NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 
 function calendarDay(day: string): Date | undefined {
   const date = new Date(`${day}T00:00:00Z`);
@@ -113,9 +112,6 @@ function calendarDay(day: string): Date | undefined {
 }
 
 type Input = { input: unknown } | { error: CommandResult };
-
-const scalar = (text: string): string | number =>
-  NUMBER.test(text) && String(Number(text)) === text ? Number(text) : text;
 
 const fail = (...args: Parameters<typeof usageError>) => ({ error: usageError(...args) });
 
@@ -139,11 +135,11 @@ function whereFilter(raw: string): { filter: Record<string, unknown> } | { error
       filter: {
         column: column.trim(),
         op: op === "eq" ? "in" : "not_in",
-        values: values.map(scalar),
+        values,
       },
     };
   }
-  return { filter: { column: column.trim(), op, value: scalar(value) } };
+  return { filter: { column: column.trim(), op, value } };
 }
 
 async function readQuery(ctx: CommandContext, raw: string, stdin: () => Promise<string>) {

@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { query } from "../../src/cli/commands/query.js";
 import { run } from "../../src/cli/main.js";
-import { copyProject, EXAMPLE } from "../node/fixture.js";
+import { copyProject, EXAMPLE, Oracle, removeProjects, writeProject } from "../node/fixture.js";
 
 let root: string;
 let scratch: string;
@@ -105,7 +105,7 @@ describe("hatchmark query", () => {
       filters: [
         { column: "channel", op: "in", values: ["Direct", "Paid search"] },
         { column: "region", op: "neq", value: "EMEA" },
-        { column: "amount", op: "gte", value: 20 },
+        { column: "amount", op: "gte", value: "20" },
       ],
       sort: { by: "orders", order: "asc" },
       limit: 3,
@@ -140,6 +140,7 @@ describe("hatchmark query", () => {
         path.join(big, "data/orders.csv"),
         [
           "order_id,ordered_at,customer_id,country,region,channel,category,status,amount",
+          "0,2025-12-02T12:00:00Z,C0,Canada,North,Direct,Apparel,paid,900719925474099300",
           "1,2025-12-02T12:00:00Z,C1,United States,West,Direct,Apparel,paid,9007199254740992",
           "2,2025-12-02T12:00:00Z,C2,Germany,East,Direct,Apparel,paid,9007199254740993",
           "3,2026-01-02T12:00:00Z,C3,Japan,APAC,Direct,Apparel,paid,1",
@@ -186,8 +187,99 @@ describe("hatchmark query", () => {
       ]);
       expect(flags).toEqual(["East"]);
       expect(json).toEqual(flags);
+      const listed = await regions([
+        "query",
+        "orders",
+        "--range",
+        "all_time",
+        "--by",
+        "region",
+        "--where",
+        "amount=900719925474099300,9007199254740993",
+      ]);
+      expect(listed.sort()).toEqual(["East", "North"]);
     } finally {
       await rm(big, { recursive: true, force: true });
+    }
+  });
+
+  it("filters a DECIMAL column by the exact decimal written, as the JSON filter does", async () => {
+    const oracle = await Oracle.open();
+    try {
+      const { root: exact } = await writeProject({
+        "hatchmark.yaml": {
+          version: 1,
+          name: "Decimals",
+          dataDir: "data",
+          metricsDir: "metrics",
+          dashboardsDir: "dashboards",
+          outDir: "dist",
+          locale: "en-US",
+          currency: "USD",
+          timezone: "UTC",
+          theme: "default",
+          telemetry: false,
+          sources: { orders: { type: "parquet", path: "data/orders.parquet" } },
+          query: { columns: { orders: "all" } },
+        },
+        "data/.keep": "",
+        "metrics/orders.yaml": {
+          label: "Orders",
+          format: { type: "number" },
+          better: "up",
+          type: "aggregate",
+          table: "orders",
+          time: "ordered_at",
+          aggregate: "count",
+        },
+      });
+      await oracle.run(
+        "CREATE TABLE orders AS SELECT * FROM (VALUES (DATE '2026-01-02', 'West', 0.100000000000000000::DECIMAL(20,18)), (DATE '2026-01-02', 'East', 0.100000000000000001::DECIMAL(20,18)), (DATE '2026-01-03', 'North', 0::DECIMAL(20,18))) AS t(ordered_at, region, amount)",
+      );
+      await oracle.run(
+        `COPY orders TO '${path.join(exact, "data/orders.parquet")}' (FORMAT parquet)`,
+      );
+      const regions = async (argv: string[]) => {
+        let stdout = "";
+        await run([...argv, "--cwd", exact, "--json"], {
+          stdout: (t) => {
+            stdout += t;
+          },
+          stderr: () => {},
+          cwd: exact,
+          env: {},
+          stdoutIsTTY: false,
+          isAgent: async () => false,
+        });
+        return (JSON.parse(stdout).rows?.items ?? []).map(
+          (i: { key: { region: string } }) => i.key.region,
+        );
+      };
+      const flags = await regions([
+        "query",
+        "orders",
+        "--range",
+        "all_time",
+        "--by",
+        "region",
+        "--where",
+        "amount=0.1",
+      ]);
+      const json = await regions([
+        "query",
+        "--query",
+        JSON.stringify({
+          metrics: ["orders"],
+          range: "all_time",
+          by: ["region"],
+          filters: [{ column: "amount", op: "eq", value: "0.1" }],
+        }),
+      ]);
+      expect(flags).toEqual(["West"]);
+      expect(json).toEqual(flags);
+    } finally {
+      oracle.close();
+      await removeProjects();
     }
   });
 
