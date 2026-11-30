@@ -17,6 +17,7 @@ import { parse } from "yaml";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { crossfilterProject } from "./crossfilter.js";
 import { entries, head, themes } from "./entries.js";
+import { funnelProject } from "./funnels.js";
 import { layoutProject } from "./layouts.js";
 import { navProject } from "./nav.js";
 import { type BuildInfo, type Example, PREVIEW_PALETTES, renderSite } from "./page.js";
@@ -276,6 +277,12 @@ try {
   buildDashboards(crossfilter, join(site, "crossfilter"));
 } finally {
   rmSync(crossfilter, { recursive: true, force: true });
+}
+const funnels = funnelProject();
+try {
+  buildDashboards(funnels, join(site, "funnels"));
+} finally {
+  rmSync(funnels, { recursive: true, force: true });
 }
 const linked = pagesProject(example);
 try {

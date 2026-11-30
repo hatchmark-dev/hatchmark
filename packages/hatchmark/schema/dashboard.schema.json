@@ -474,6 +474,9 @@
           "$ref": "#/$defs/WaterfallBlock"
         },
         {
+          "$ref": "#/$defs/FunnelBlock"
+        },
+        {
           "$ref": "#/$defs/GroupBlock"
         }
       ]
@@ -1813,6 +1816,47 @@
       "additionalProperties": false,
       "description": "How a metric got from its value at the start of the period to its value at the end, one bar per change."
     },
+    "FunnelBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "funnel"
+        },
+        "steps": {
+          "minItems": 2,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "A metric name, the file name under metrics/."
+          },
+          "description": "Metrics counted at each step, in the order people pass through them, such as [sessions, product_viewers, carts, checkouts, orders]. Every step is read over the same window, filters and segments; each row shows its share of the step before it, and the last row its share of the first step. Label each metric with a plural noun (\"Product viewers\"), since the rows read \"23.6% of product viewers\". 2 to 8."
+        }
+      },
+      "required": [
+        "type",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "How many reach each step of a path, such as sessions to orders, with the share of each step that reaches the next and of the first that reaches the last."
+    },
     "GroupBlock": {
       "type": "object",
       "properties": {
@@ -1885,6 +1929,9 @@
               },
               {
                 "$ref": "#/$defs/WaterfallBlock"
+              },
+              {
+                "$ref": "#/$defs/FunnelBlock"
               },
               {
                 "$ref": "#/$defs/NestedGroupBlock"
@@ -1965,6 +2012,9 @@
               },
               {
                 "$ref": "#/$defs/WaterfallBlock"
+              },
+              {
+                "$ref": "#/$defs/FunnelBlock"
               }
             ]
           },

@@ -1302,6 +1302,8 @@ function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] 
         { pointer: "/metric", name: block.metric },
         ...block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name })),
       ];
+    case "funnel":
+      return block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name }));
   }
 }
 
@@ -1648,6 +1650,65 @@ function checkWaterfall(
       {
         label: "values in different units cannot be added",
         help: "bridge with steps in the metric's own unit",
+      },
+    );
+  }
+}
+
+function funnelCountable(name: string, metrics: ReadonlyMap<string, Metric>): boolean {
+  const metric = metrics.get(name);
+  if (metric === undefined || metric.format.type === "percent") return false;
+  switch (metric.type) {
+    case "aggregate":
+      return (
+        ["sum", "count", "count_distinct"].includes(metric.aggregate) &&
+        metric.over_time !== "min" &&
+        metric.over_time !== "max"
+      );
+    case "ratio":
+      return false;
+    case "formula":
+      return groupAdditive(name, metrics);
+    default:
+      return true;
+  }
+}
+
+function checkFunnel(
+  r: Reporter,
+  block: Block & { type: "funnel" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+  projectCurrency: string,
+): void {
+  block.steps.forEach((name, i) => {
+    const step = metrics.get(name);
+    if (step === undefined || funnelCountable(name, metrics)) return;
+    r.report("HM4093", `${base}/steps/${i}`, `step "${name}" is not a count of what reaches it`, {
+      label:
+        step.format.type === "percent"
+          ? `"${name}" is a percentage`
+          : step.type === "aggregate"
+            ? `"${name}" is ${step.aggregate === "avg" ? "an average" : `a ${step.aggregate}`}${step.over_time === "min" || step.over_time === "max" ? ` over_time ${step.over_time}` : ""}`
+            : `"${name}" is a ${step.type === "formula" ? "non-linear formula" : step.type}`,
+      help: "a step counts what reaches it, such as a sum, count or distinct count of sessions, users or orders",
+    });
+  });
+  const units = block.steps.flatMap((name) => {
+    const m = metrics.get(name);
+    return m && funnelCountable(name, metrics)
+      ? [currencyUnit(m, projectCurrency) ?? m.format.type]
+      : [];
+  });
+  const distinct = [...new Set(units)];
+  if (distinct.length > 1) {
+    r.report(
+      "HM4094",
+      `${base}/steps`,
+      `the steps are in different units (${distinct.join(", ")})`,
+      {
+        label: "a share of a step in another unit means nothing",
+        help: "count every step in one unit, such as sessions or users",
       },
     );
   }
@@ -2043,7 +2104,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "map" ||
         block.type === "bar_list" ||
         block.type === "cohort" ||
-        block.type === "waterfall") &&
+        block.type === "waterfall" ||
+        block.type === "funnel") &&
       !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
@@ -2051,7 +2113,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       r.report(
         "HM2024",
         `${base}/span`,
-        `${block.type === "bar_list" || block.type === "cohort" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
+        `${block.type === "bar_list" || block.type === "cohort" || block.type === "funnel" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
         {
           severity: "warning",
           label: `drawn ${MIN_CHART_SPAN} columns wide`,
@@ -2165,6 +2227,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
     if (block.type === "waterfall") {
       checkWaterfall(r, block, base, metrics, project.config.spec?.currency ?? "USD");
+    }
+
+    if (block.type === "funnel") {
+      checkFunnel(r, block, base, metrics, project.config.spec?.currency ?? "USD");
     }
 
     if (block.type === "line" || block.type === "area" || block.type === "bar") {

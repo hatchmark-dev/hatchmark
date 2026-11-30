@@ -31,6 +31,7 @@ describe("gallery entries", () => {
         "cohort",
         "waterfall",
         "annotation",
+        "funnel",
       ]),
     );
     for (const e of entries) {

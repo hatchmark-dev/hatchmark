@@ -74,6 +74,7 @@ export const PLANNED_BLOCK_TYPES = [
   "text",
   "cohort",
   "waterfall",
+  "funnel",
 ] as const;
 
 type AxisDimension =
@@ -789,6 +790,8 @@ function planBlockAt(
           previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
         };
       }
+      case "funnel":
+        return { measures: planReading(ctx, block.steps, [], [[]], "none", true) };
       case "bar_list":
         return {
           measures: planReading(
@@ -1132,6 +1135,7 @@ function shownMetrics(block: Block): string[] {
   if (block.type === "map") return mapValues(block);
   if (block.type === "text") return textMetrics(block.markdown);
   if (block.type === "waterfall") return [block.metric, ...block.steps];
+  if (block.type === "funnel") return block.steps;
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }
 

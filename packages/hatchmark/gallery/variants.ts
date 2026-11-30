@@ -38,6 +38,7 @@ import {
   span,
   withCurrencies,
 } from "./fixtures.js";
+import { FUNNELS } from "./funnels.js";
 import {
   FISCAL_BARS,
   incompleteBars,
@@ -88,6 +89,7 @@ export interface GalleryVariant {
     | "pie"
     | "bar-list"
     | "cohort"
+    | "funnel"
     | "scatter"
     | "table"
     | "groups"
@@ -1906,6 +1908,7 @@ export const GALLERY: GalleryVariant[] = [
   ...CARD_TITLES,
   ...WATERFALLS,
   ...ANNOTATIONS,
+  ...FUNNELS,
 ].map((v) => ({ ...v, data: withCurrencies(v.data) }));
 
 export type { KpiData };
