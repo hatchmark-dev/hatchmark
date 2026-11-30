@@ -23,9 +23,17 @@ beforeAll(async () => {
       { type: "line", id: "by_region", metrics: ["customers"], grain: "month", facet: "region" },
     ],
   };
+  const explorerShort = await read("explorer");
+  explorerShort.period.range = "last_30_days";
+  explorerShort.filters[0].default = { last: 30, unit: "day" };
   root = await writeExample(
     {},
-    { trends: await read("trends"), explorer: await read("explorer"), panels },
+    {
+      trends: await read("trends"),
+      explorer: await read("explorer"),
+      explorer_short: explorerShort,
+      panels,
+    },
   );
   expect((await buildProject(root)).code).toBe(0);
   browser = await chromium.launch();
@@ -389,6 +397,110 @@ describe("zoom state from the address and the grain on screen", () => {
     );
     expect(query(page).has("zoom.revenue_by_region")).toBe(false);
     expect(await heads(page, "revenue_by_region")).toEqual(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+});
+
+const keyBrush = async (page: Page) => {
+  await shownSvg(page, "revenue_by_region").focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Enter");
+};
+
+describe("zoom across reloads, resets and failed loads", () => {
+  it("restores a zoom outside the default period on reload", async () => {
+    const { page } = await open("explorer_short");
+    await page.locator(".hm-period-button").click();
+    await page.locator('[data-hm-preset="last_12_months"]').click();
+    await page.waitForFunction(() => !document.querySelector("main")?.hasAttribute("aria-busy"));
+    await keyBrush(page);
+    await zoomed(page, "revenue_by_region", true);
+    const before = {
+      url: query(page).toString(),
+      heads: [...(await readings(page, "revenue_by_region")).keys()],
+    };
+    await page.reload();
+    await page.waitForFunction(() => !document.querySelector("main")?.hasAttribute("aria-busy"));
+    const after = {
+      url: query(page).toString(),
+      heads: [...(await readings(page, "revenue_by_region")).keys()],
+    };
+    expect(after).toEqual(before);
+    await page.close();
+  });
+
+  it("keeps keyboard focus in the chart when Reset is activated", async () => {
+    const { page } = await open("trends", "?zoom.revenue_by_region=2026-02-01..2026-07-31");
+    await zoomed(page, "revenue_by_region", true);
+    const reset = card(page, "revenue_by_region").locator(".hm-zoom-reset");
+    await reset.focus();
+    await page.keyboard.press("Enter");
+    await zoomed(page, "revenue_by_region", false);
+    const focus = await page.evaluate(() => document.activeElement?.tagName);
+    expect(focus).toBe("svg");
+    await page.close();
+  });
+
+  it("brushes from the months on screen after a URL zoom failed to load", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    const matcher = /hatchmark-periods/;
+    await page.route(matcher, (route) => route.abort());
+    const failed = page.waitForEvent("requestfailed", { predicate: (r) => matcher.test(r.url()) });
+    await page.goto(file("trends") + "?zoom.revenue_by_region=2026-02-01..2026-07-31");
+    await failed;
+    const before = [...(await readings(page, "revenue_by_region")).keys()];
+    expect(before.slice(0, 2)).toEqual(["Oct 2025", "Nov 2025"]);
+    await page.unroute(matcher);
+    await keyBrush(page);
+    await zoomed(page, "revenue_by_region", true);
+    const after = [...(await readings(page, "revenue_by_region")).keys()];
+    expect(after).toEqual(before.slice(0, 2));
+    await page.close();
+  });
+
+  it("keeps a zoom inside a custom period from a shared link", async () => {
+    const { page, errors } = await open(
+      "explorer",
+      "?period=2025-01-01..2025-03-31&zoom.revenue_by_region=2025-02-01..2025-02-28",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    await page.waitForFunction(() => !document.querySelector("main")?.hasAttribute("aria-busy"));
+    await page.waitForTimeout(100);
+    expect(query(page).get("zoom.revenue_by_region")).toBe("2025-02-01..2025-02-28");
+    expect(
+      await card(page, "revenue_by_region").evaluate((c) => (c as HTMLElement).dataset.hmZoomed),
+    ).toBe("2025-02-01..2025-02-28");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("brushes the month grain after a week zoom it cannot show, and weeks follow", async () => {
+    const { page, errors } = await open(
+      "trends",
+      "?grain=week%3Asunday&zoom.revenue_by_region=2026-03-08..2026-03-28",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    await page.locator('[data-hm-grain-filter] button[data-hm-grain="month"]').click();
+    const months = [...(await readings(page, "revenue_by_region")).keys()];
+    expect(months).toHaveLength(12);
+    await shownSvg(page, "revenue_by_region").focus();
+    await page.keyboard.press("Home");
+    for (let k = 0; k < 2; k++) await page.keyboard.press("ArrowRight");
+    for (let k = 0; k < 2; k++) await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () =>
+        new URL(location.href).searchParams.get("zoom.revenue_by_region") !==
+        "2026-03-08..2026-03-28",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    expect([...(await readings(page, "revenue_by_region")).keys()]).toEqual(months.slice(2, 5));
+    await page.locator('[data-hm-grain-filter] button[data-hm-grain^="week"]').click();
+    const weeks = [...(await readings(page, "revenue_by_region")).keys()];
+    expect(weeks.length).toBeGreaterThan(8);
+    expect(weeks.length).toBeLessThan(53);
     expect(errors).toEqual([]);
     await page.close();
   });

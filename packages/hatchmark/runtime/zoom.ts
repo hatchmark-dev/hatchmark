@@ -53,8 +53,27 @@ export function readZooms(params: URLSearchParams): void {
   }
 }
 
-/** From here on, a zoom that no grain of its chart can show is dropped, starting with the page's. */
+/**
+ * Once the page has drawn the period and filters its address asks for, a zoom that no grain of its
+ * chart can show is dropped, from then on too.
+ */
 export function settleZooms(): void {
+  const grid = document.querySelector<HTMLElement>("main.hm-grid");
+  const idle = () => !grid?.hasAttribute("aria-busy");
+  const check = () =>
+    setTimeout(() => {
+      if (!idle()) return;
+      watch.disconnect();
+      if (!settled) settle();
+    });
+  const watch = new MutationObserver(() => {
+    if (idle()) check();
+  });
+  if (grid) watch.observe(grid, { attributes: true, attributeFilter: ["aria-busy"] });
+  if (idle()) check();
+}
+
+function settle(): void {
   settled = true;
   for (const card of document.querySelectorAll<HTMLElement>("section[data-hm-zoom]")) {
     const id = card.dataset.hmZoom ?? "";
@@ -144,8 +163,9 @@ async function draw(
   if (range) zooms.set(id, range);
   else zooms.delete(id);
   write(id);
+  const inside = card.contains(document.activeElement);
   const focused = document.activeElement?.closest<HTMLElement>("[data-hm-chart]");
-  const chart = focused && card.contains(focused) ? focused.dataset.hmChart : undefined;
+  const chart = focused && inside ? focused.dataset.hmChart : undefined;
   next.dataset.hmZoomed = range ? zoomText(range) : "";
   card.replaceWith(next);
   mount(next);
@@ -154,7 +174,7 @@ async function draw(
       (f) => f.dataset.hmChart === chart && f.getClientRects().length > 0,
     );
     if (figure) shownSvg(figure)?.focus();
-  }
+  } else if (inside) shownSvg(next)?.focus();
   if (said !== undefined) announce(`${said} ${spanOf(next, payload, range)}`);
 }
 
@@ -216,7 +236,7 @@ function choice(figure: HTMLElement, first: number, last: number) {
   if (!card || !payload) return undefined;
   const axis = axisOf(payload, grainOf(figure));
   if (!axis) return undefined;
-  const current = zooms.get(payload.block.id);
+  const current = parseZoom(card.dataset.hmZoomed ?? "");
   const offset = (current && zoomIndices(axis, current)?.[0]) ?? 0;
   const range = bucketRange(axis, offset + first, offset + last);
   return zoomIndices(axis, range) === undefined ? undefined : { card, payload, range };
