@@ -35,10 +35,10 @@ export interface FormattedValue {
 export interface ValueAnswer extends FormattedValue {
   metric: string;
   current?: DateSpan;
-  /** The local day a point-in-time value is read at, inside current. */
+  /** The local day a point-in-time value is read at, inside current when current is present. */
   current_at?: string;
   previous_window?: DateSpan;
-  /** The local day the point-in-time previous value is read at, inside previous_window. */
+  /** The local day the point-in-time previous value is read at, inside previous_window when present. */
   previous_at?: string;
   previous?: Value;
   previous_formatted?: string;
