@@ -45,9 +45,15 @@ describe("spec schemas", () => {
     expect(diagnose("project", rest)).toEqual([]);
   });
 
-  it("accept current IANA zone names and their legacy aliases", () => {
+  it("accept Area/Location zones, UTC and their aliases, parsed to the name Intl resolves", () => {
+    const resolved = (zone: string) =>
+      new Intl.DateTimeFormat(undefined, { timeZone: zone }).resolvedOptions().timeZone;
+    const parsed = (timezone: string) => {
+      const file = parseSpecFile("project", "hatchmark.yaml", toYaml({ ...CONFIG, timezone }));
+      expect(file.diagnostics, timezone).toEqual([]);
+      return (file.spec as { timezone: string }).timezone;
+    };
     for (const timezone of [
-      "UTC",
       "Asia/Kathmandu",
       "Asia/Katmandu",
       "Europe/Kyiv",
@@ -55,19 +61,56 @@ describe("spec schemas", () => {
       "Asia/Kolkata",
       "America/Nuuk",
       "America/Argentina/Buenos_Aires",
-      "Etc/GMT+5",
+      "US/Eastern",
     ]) {
-      expect(diagnose("project", { ...CONFIG, timezone }), timezone).toEqual([]);
+      expect(parsed(timezone), timezone).toBe(resolved(timezone));
     }
+    expect(parsed("Asia/Kathmandu")).toBe(parsed("Asia/Katmandu"));
+    expect(parsed("US/Eastern")).toBe("America/New_York");
+    for (const utc of ["UTC", "utc", "Etc/UTC"]) expect(parsed(utc), utc).toBe("UTC");
   });
 
-  it("reject offsets and unknown names as time zones", () => {
-    for (const timezone of ["Mars/Olympus", "+05:45", "-0500", "Asia/", "/UTC", ""]) {
+  it("reject offsets, POSIX rule names, abbreviations and unknown names as time zones", () => {
+    const refused = (timezone: string) => {
+      const ds = diagnose("project", { ...CONFIG, timezone });
       expect(
-        diagnose("project", { ...CONFIG, timezone }).map((d) => [d.pointer, d.code]),
+        ds.map((d) => [d.pointer, d.code]),
         timezone,
       ).toEqual([["/timezone", "HM3005"]]);
+      return ds[0]?.message ?? "";
+    };
+    for (const timezone of [
+      "Mars/Olympus",
+      "+05:45",
+      "-0500",
+      "Asia/",
+      "/UTC",
+      "",
+      "Etc/GMT+5",
+      "GMT",
+    ]) {
+      refused(timezone);
     }
+    expect(refused("CST6CDT")).toContain('use "America/Chicago"');
+    expect(refused("EST5EDT")).toContain('use "America/New_York"');
+    expect(refused("CST")).toContain('use "America/Chicago"');
+    expect(refused("IST")).toContain("is not an IANA Area/Location time zone; use");
+    expect(refused("Mars/Olympus")).toContain('unknown time zone "Mars/Olympus"');
+  });
+
+  it("parse a source's time zone the same way", () => {
+    const sources = (timezone: string) => ({
+      ...CONFIG,
+      sources: { events: { type: "csv", path: "data/events.csv", timezone } },
+    });
+    const file = parseSpecFile("project", "hatchmark.yaml", toYaml(sources("utc")));
+    expect(file.diagnostics).toEqual([]);
+    expect(
+      (file.spec as { sources: Record<string, { timezone?: string }> }).sources.events?.timezone,
+    ).toBe("UTC");
+    expect(diagnose("project", sources("CST6CDT")).map((d) => [d.pointer, d.code])).toEqual([
+      ["/sources/events/timezone", "HM3005"],
+    ]);
   });
 
   it("validate locale, currency, time zone and paths", () => {

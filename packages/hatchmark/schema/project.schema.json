@@ -51,8 +51,8 @@
       "type": "string"
     },
     "timezone": {
-      "type": "string",
-      "description": "Time zone that dates are bucketed in."
+      "description": "Time zone that dates are bucketed in.",
+      "type": "string"
     },
     "anchors": {
       "description": "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
