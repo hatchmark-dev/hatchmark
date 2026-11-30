@@ -54,6 +54,38 @@ export function timeNature(
   return natures.size === 1 ? [...natures][0] : "mixed";
 }
 
+/** The edge of a window whose value a point-in-time KPI reads. */
+export type ReadEdge = "start" | "end";
+
+/**
+ * Which edge of a window a metric's value is read at (RFC 0001 sections 3.2 to 3.12): the end for
+ * over_time last, active, trailing and per_entity, the start for a snapshot read with over_time
+ * first, derived through ratios and formulas whose metrics all read the same edge. Undefined for a
+ * metric that adds up or summarises the whole window (sum, avg, min, max) or mixes edges.
+ */
+export function readEdge(
+  name: string,
+  metrics: ReadonlyMap<string, Metric>,
+  seen: ReadonlySet<string> = new Set(),
+): ReadEdge | undefined {
+  const metric = metrics.get(name);
+  if (metric === undefined || seen.has(name)) return undefined;
+  switch (metric.type) {
+    case "sql":
+      return undefined;
+    case "per_entity":
+      return "end";
+    case "aggregate":
+      if (metric.active !== undefined || metric.trailing !== undefined) return "end";
+      if (metric.over_time === "last") return "end";
+      if (metric.over_time === "first" && metric.entity === undefined) return "start";
+      return undefined;
+  }
+  const next = new Set(seen).add(name);
+  const edges = new Set(metricDeps(metric).map((dep) => readEdge(dep, metrics, next)));
+  return edges.size === 1 ? [...edges][0] : undefined;
+}
+
 /**
  * Whether summing the metric over groups gives the metric over all rows, at the same point in
  * time. Sums and counts are, read at any instant or over any period, including over_time last,

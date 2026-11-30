@@ -7,7 +7,9 @@ import {
   type Metric,
   type Project,
   parseDiagnostics,
+  type ReadEdge,
   type ResolvedGrain,
+  readEdge,
   resolveGrain,
   timeNature,
 } from "../spec/index.js";
@@ -44,6 +46,7 @@ import {
   readsRawSql,
 } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
+import { withReadDays } from "./reads.js";
 import {
   boundInstant,
   bucketEnd,
@@ -546,6 +549,8 @@ export async function runDashboardBindings(
   const empties: (Record<string, number | null> | undefined)[] = [];
   for (const query of plan.queries) empties.push(await emptyValues(executor, query, base));
   const snapshots = await snapshotDays(plan, executor, base);
+  const markers = await snapshotMarkers(plan, executor, base);
+  const edges = readEdges(project);
   const out: { data?: DashboardData; diagnostics: Diagnostic[] }[] = [];
   for (const [at, context] of contexts.entries()) {
     const results = new Map<string, QueryResult>();
@@ -585,14 +590,25 @@ export async function runDashboardBindings(
       await foldExactly(executor, plan, results, assembled.others, context);
       assembled = assemble(project, plan, results, context);
     }
+    const data =
+      assembled.data &&
+      withReadDays(
+        assembled.data,
+        plan,
+        context,
+        edges,
+        (query) => queryBounds(query, context),
+        (query) =>
+          query.evaluation === undefined
+            ? undefined
+            : markers.get(snapshotKey(query.source, query.evaluation.column)),
+      );
     out.push({
-      ...(assembled.data ? { data: assembled.data } : {}),
+      ...(data ? { data } : {}),
       diagnostics: [
         ...diagnostics,
-        ...(assembled.data && at === 0 ? matchDiagnostics(project, assembled.data) : []),
-        ...(assembled.data && at === 0
-          ? snapshotGaps(project, plan, assembled.data, context, snapshots)
-          : []),
+        ...(data && at === 0 ? matchDiagnostics(project, data) : []),
+        ...(data && at === 0 ? snapshotGaps(project, plan, data, context, snapshots) : []),
         ...imprecise.values(),
         ...largeResults(project, dashboard, plan, results),
         ...assembled.diagnostics,
@@ -705,6 +721,56 @@ async function snapshotDays(
       out.set(
         key,
         result.rows.flatMap((row) => (typeof row[0] === "string" ? [row[0]] : [])).sort(),
+      );
+    } catch {}
+  }
+  return out;
+}
+
+/**
+ * Every snapshot of each source and time column a query reads at one snapshot (over_time last or
+ * first), as the snapshot dimension gives it ("YYYY-MM-DD" or a UTC "...Z" instant), over all rows
+ * through the horizon and ignoring filters, so a KPI can tell which one its window picked. A
+ * column whose query fails is left out.
+ */
+async function snapshotMarkers(
+  plan: QueryPlan,
+  executor: DashboardExecutor,
+  context: ExecutionContext,
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const query of plan.queries) {
+    const evaluation = query.evaluation;
+    if (evaluation === undefined || (evaluation.pick !== "last" && evaluation.pick !== "first")) {
+      continue;
+    }
+    const { column } = evaluation;
+    const key = snapshotKey(query.source, column);
+    if (out.has(key)) continue;
+    const shape: Omit<PlannedQuery, "id"> = {
+      source: query.source,
+      input: query.input,
+      measures: [ROWS_MEASURE],
+      dimensions: [
+        { kind: "time", column, grain: { unit: "day" } },
+        { kind: "snapshot", column },
+      ],
+      groupingSets: [[0, 1]],
+      window: {
+        range: "all_time",
+        shift: "none",
+        through: "horizon",
+        column,
+        horizons: [{ source: query.source, column }],
+      },
+      params: [],
+      evaluation: { kind: "snapshot", column, pick: "last" },
+    };
+    try {
+      const result = await executor.execute({ id: queryId(shape), ...shape }, context);
+      out.set(
+        key,
+        result.rows.flatMap((row) => (typeof row[1] === "string" ? [row[1]] : [])),
       );
     } catch {}
   }
@@ -979,4 +1045,16 @@ export function pointMetrics(project: Project): Set<string> {
   const specs = new Map<string, Metric>();
   for (const [name, file] of project.metrics) if (file.spec) specs.set(name, file.spec);
   return new Set([...specs.keys()].filter((name) => timeNature(name, specs) === "point"));
+}
+
+/** The metrics read at one edge of a window, with that edge (readEdge). */
+export function readEdges(project: Project): Map<string, ReadEdge> {
+  const specs = new Map<string, Metric>();
+  for (const [name, file] of project.metrics) if (file.spec) specs.set(name, file.spec);
+  return new Map(
+    [...specs.keys()].flatMap((name) => {
+      const edge = readEdge(name, specs);
+      return edge === undefined ? [] : [[name, edge] as const];
+    }),
+  );
 }

@@ -299,6 +299,44 @@ export function formatPreviousSpan(
   return formatSpan(previous, locale);
 }
 
+/**
+ * The day a point-in-time value is read at, named at the window's own unit: its year when the
+ * window runs in whole years from midnight to midnight ("2001"), its month when it runs in whole
+ * months ("Sep 2026", or "Sep" in the year of `reference`), else the day itself, as for a window
+ * with no start. at is the bare name, phrase the name with its preposition ("in 2001", "on Sep 29,
+ * 2026").
+ */
+export function formatReadAt(
+  window: DateSpan | undefined,
+  day: string,
+  locale: string,
+  reference?: string,
+): { at: string; phrase: string } {
+  const read = parseDate(day);
+  const start = window && parseDate(window.start);
+  const end = window && parseDate(window.end);
+  const whole = (months: number) =>
+    start !== undefined &&
+    end !== undefined &&
+    window?.startAt === undefined &&
+    window?.endAt === undefined &&
+    start.getUTCDate() === 1 &&
+    end.getUTCDate() === 1 &&
+    start.getUTCMonth() % months === 0 &&
+    end.getUTCMonth() % months === 0;
+  if (whole(12)) {
+    const at = String(read.getUTCFullYear());
+    return { at, phrase: `in ${at}` };
+  }
+  if (whole(1)) {
+    const sameYear = reference !== undefined && reference.slice(0, 4) === day.slice(0, 4);
+    const at = formatMonth(read, locale, !sameYear);
+    return { at, phrase: `in ${at}` };
+  }
+  const at = formatDay(read, locale);
+  return { at, phrase: `on ${at}` };
+}
+
 export const formatDate = (date: string, locale: string): string =>
   formatDay(parseDate(date), locale);
 

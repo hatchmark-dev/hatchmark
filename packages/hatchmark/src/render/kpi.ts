@@ -4,6 +4,7 @@ import {
   formatBucket,
   formatChange,
   formatPreviousSpan,
+  formatReadAt,
   formatSpan,
   formatValue,
 } from "./format.js";
@@ -71,23 +72,33 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
     delta = `<span class="hm-delta hm-${judged}">${arrow ? `<span aria-hidden="true">${arrow}</span>\u2009` : ""}${esc(changeText)}<span class="hm-sr"${lang ? ' lang="en"' : ""}> (${spoken})</span></span>`;
   }
   const shown = ctx.data.period.current;
+  const currentAt =
+    block.currentAt !== undefined
+      ? formatReadAt(block.current, block.currentAt, locale).at
+      : block.current === undefined
+        ? undefined
+        : formatSpan(block.current, locale);
   const own =
     block.current !== undefined &&
     shown !== undefined &&
     (block.current.start !== shown.start || block.current.end !== shown.end)
-      ? `${formatSpan(block.current, locale)} \u00B7 `
+      ? `${currentAt} \u00B7 `
       : "";
   let note: string;
   if (block.presetOnly === true) note = withheldText(block.singleOnly);
   else if (block.value === null) note = "No data in this period";
   else if (block.previous === undefined || block.previousValue === undefined) {
-    note = block.current ? formatSpan(block.current, locale) : "All time";
+    note = currentAt ?? "All time";
   } else {
-    const span = formatPreviousSpan(block.previous, block.current, locale);
+    const read =
+      block.previousAt === undefined
+        ? undefined
+        : formatReadAt(block.previous, block.previousAt, locale, block.currentAt);
+    const span = read?.at ?? formatPreviousSpan(block.previous, block.current, locale);
     note =
       block.previousValue === null
         ? `${own}No ${span} data to compare`
-        : `${own}vs ${formatValue(block.previousValue, metric, locale, "headline")} in ${span}`;
+        : `${own}vs ${formatValue(block.previousValue, metric, locale, "headline")} ${read?.phrase ?? `in ${span}`}`;
   }
   if (block.current?.endAt !== undefined && block.value !== null) {
     note += ` \u00B7 in progress (through ${timeOf(block.current.endAt, locale)})`;
