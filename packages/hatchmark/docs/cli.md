@@ -87,7 +87,10 @@ Quoted identifiers, string literals and comments are left as they are. JSON outp
 ```
 
 `--dashboard` and `--block` output has `dashboard` and `block` in place of `metric`. `check --json --sql`
-adds `sql: [{ dashboard, block, queries }]` to the diagnostic report. Nothing runs when check finds
+adds `sql: [{ dashboard, block, queries }]` to the diagnostic report. `check --json` and `build --json`
+both add `distinct_sets: [{ dashboard, filter, metric, adds_up }]` for each multiple select and each
+distinct count it filters: `adds_up` is true when no counted value appears under two of the
+filter's values, so a set of values shows the exact distinct count (see dashboards.md). Nothing runs when check finds
 an error. With paths, an error in a file outside them that keeps a dashboard from building is one
 HM2015 error on that dashboard. A block the planner leaves out, such as a metric with segments
 (HM4023), has no queries, and its warning is in `diagnostics`. `"__hm_source_<name>"` is a temporary table that holds the source's rows, in file order.

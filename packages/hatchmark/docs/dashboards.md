@@ -246,9 +246,14 @@ A set of two or more values of a multiple select is added up in the browser inst
 day-grain totals per value that the page carries, the same way a custom range adds up days. Sums,
 counts, minimums, maximums, averages and ratios of those come out exactly as SQL over the chosen
 values gives them, in every preset and custom range, and charts and tables rank and fold their rows
-(`limit`, `other`) over the set. Distinct counts, medians and SQL metrics that are not `additive`
-cannot be added up across values, so they show "—" with "Pick one value to see this" for a set; All,
-each single value and a `default` set, which build runs too, still show them. The day-grain totals grow with the values times the groups
+(`limit`, `other`) over the set. A distinct count adds up across values only when no value it
+counts appears under two of them: build checks this once per metric over all of its rows, every
+period and the rows with no value included, and when that holds, every preset shows the set's
+distinct count exactly (an `other` row and a custom range still cannot). Otherwise, and for
+medians and SQL metrics that are not `additive`, a set shows "—" with "Can't add up across
+countries. Pick one." (the filter's `label`, or "values"); All, each single value and a `default`
+set, which build runs too, still show them. `build --json` and `check --json` list the result for
+each multiple select and distinct count in `distinct_sets`. The day-grain totals grow with the values times the groups
 each chart shows, and they count toward the page weight warning (`HM5002`), which says when they
 are the largest part. A multiple select whose filter reaches a query with no time column, or that
 reads numbers in one source and text in another, cannot be added up; it builds every set of values instead (2^n choices with "All", so at most 8 values).

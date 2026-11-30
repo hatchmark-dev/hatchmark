@@ -17,6 +17,8 @@ import {
   type CombineData,
   type DashboardData,
   type DashboardExecutor,
+  type DistinctSet,
+  distinctChecks,
   matchReports,
   type PeriodData,
   pageWeight,
@@ -256,7 +258,7 @@ export async function build(
   const pending = await checkOutDir(ctx.root, outDir, new Set());
   if ("refused" in pending) return usageError("HM0004", pending.refused);
 
-  const { pages, diagnostics, cache } = await runAll(
+  const { pages, diagnostics, distinct, cache } = await runAll(
     ctx.root,
     project,
     config,
@@ -349,6 +351,7 @@ export async function build(
     ...(generation !== undefined ? { build: generation } : {}),
     ...(cache !== undefined ? { cache } : {}),
     ...(maps.length > 0 ? { maps } : {}),
+    ...(distinct.length > 0 ? { distinct_sets: distinctSets(distinct) } : {}),
   };
   const warnings = report.warning_count > 0 ? `${renderHuman(report, { color: ctx.color })}\n` : "";
   const human =
@@ -596,6 +599,18 @@ export function pageLook(project: Project): { theme: Theme; logo?: string } {
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 
+/** The distinct_sets field of build --json and check --json. */
+export function distinctSets(
+  sets: readonly DistinctSet[],
+): { dashboard: string; filter: string; metric: string; adds_up: boolean }[] {
+  return sets.map((s) => ({
+    dashboard: s.dashboard,
+    filter: s.filter,
+    metric: s.metric,
+    adds_up: s.addsUp,
+  }));
+}
+
 export function sourceNames(config: ProjectConfig): string[] {
   return [
     ...new Set(
@@ -616,7 +631,7 @@ export async function periodPage(
   executor: DashboardExecutor,
   built: DashboardData,
   now: Date,
-): Promise<{ page: Page; diagnostics: Diagnostic[] }> {
+): Promise<{ page: Page; diagnostics: Diagnostic[]; distinct: DistinctSet[] }> {
   const withSpan = (d: DashboardData, p: PeriodData | undefined) => {
     const span = p?.custom?.span;
     return span && d.periodFilter ? { ...d, periodFilter: { ...d.periodFilter, custom: span } } : d;
@@ -654,7 +669,8 @@ export async function periodPage(
           states && shown ? stateBindings(states, shown) : {},
           spanStart,
         );
-  const diagnostics = [...periods.diagnostics, ...segments.diagnostics];
+  const distinct = await distinctChecks(project, name, executor, now);
+  const diagnostics = [...periods.diagnostics, ...segments.diagnostics, ...distinct.diagnostics];
   if (states !== undefined && all !== undefined) {
     for (const state of Object.values(states.states)) {
       const own =
@@ -695,6 +711,7 @@ export async function periodPage(
     );
     const built: CombineData["bases"] = {};
     let shared: Omit<CombineData, "selects" | "bases"> | undefined;
+    let adds: string[] | undefined;
     for (const [key, state] of bases) {
       const cubes = await runCubeData(
         project,
@@ -705,11 +722,13 @@ export async function periodPage(
         stateBindings(states, state),
         spanStart,
         combined,
+        distinct.checks.adds,
       );
       if (cubes.failed) diagnostics.push(...cubes.diagnostics);
       if (cubes.data === undefined) continue;
       const { span, context, queries, cubes: own, textOrder, ...rest } = cubes.data;
       shared ??= rest;
+      adds ??= cubes.adds;
       built[key] = {
         span,
         context,
@@ -721,7 +740,8 @@ export async function periodPage(
           : {}),
       };
     }
-    if (shared !== undefined) states.combine = { selects: combined, ...shared, bases: built };
+    if (shared !== undefined)
+      states.combine = { selects: combined, ...shared, ...(adds ? { adds } : {}), bases: built };
   }
   return {
     page: {
@@ -730,6 +750,7 @@ export async function periodPage(
       ...(segments.data ? { segments: segments.data } : {}),
     },
     diagnostics,
+    distinct: distinct.checks.sets,
   };
 }
 
@@ -742,8 +763,14 @@ export async function runAll(
   loaded: readonly Diagnostic[],
   databases: DatabaseStore,
   only?: string,
-): Promise<{ pages: Page[]; diagnostics: Diagnostic[]; cache?: CacheStats }> {
+): Promise<{
+  pages: Page[];
+  diagnostics: Diagnostic[];
+  distinct: DistinctSet[];
+  cache?: CacheStats;
+}> {
   const pages: Page[] = [];
+  const distinct: DistinctSet[] = [];
   const diagnostics = new Map<string, Diagnostic>();
   const add = (d: Diagnostic) => {
     const located =
@@ -789,6 +816,7 @@ export async function runAll(
       if (result.data === undefined) continue;
       const page = await periodPage(project, name, executor, result.data, now);
       for (const d of page.diagnostics) add(d);
+      distinct.push(...page.distinct);
       pages.push(page.page);
     }
   } finally {
@@ -798,6 +826,7 @@ export async function runAll(
   return {
     pages,
     diagnostics: [...diagnostics.values()],
+    distinct,
     ...(cached !== undefined ? { cache: cached.stats() } : {}),
   };
 }

@@ -283,6 +283,7 @@ function keyResult(
   keyedQuery: PlannedQuery,
   result: QueryResult,
   keyed: readonly string[],
+  adds: readonly string[],
 ): KeyedResult {
   const params = keyedParams(query, keyed);
   const width = query.dimensions.length;
@@ -311,6 +312,7 @@ function keyResult(
     rows,
     keys,
     sets: keyedSets(query, at).of,
+    ...(adds.length > 0 ? { adds: [...adds] } : {}),
   };
 }
 
@@ -343,6 +345,7 @@ function presetOnlyMetrics(
   plan: QueryPlan,
   empty: (query: PlannedQuery) => Record<string, number | null> | undefined,
   keyed: readonly string[] = [],
+  adds: (query: PlannedQuery) => readonly string[] = () => [],
 ): string[] {
   const names = new Set<string>();
   for (const query of plan.queries) {
@@ -350,7 +353,7 @@ function presetOnlyMetrics(
     for (const measure of query.measures) {
       const cubeable = (c: MeasureComponent) =>
         query.evaluation === undefined
-          ? c.reaggregate !== "none" && addsUp(empty(query), c.id)
+          ? (c.reaggregate !== "none" && addsUp(empty(query), c.id)) || adds(query).includes(c.id)
           : snapshotCubeable(c);
       if (!measure.components.every(cubeable)) names.add(measure.metric);
     }
@@ -460,9 +463,11 @@ export async function runCubeData(
   bindings: ParamBindings,
   spanStart?: string,
   keyed: readonly string[] = [],
+  distinct: DistinctChecks["adds"] = {},
 ): Promise<{
   data?: CustomRangeData;
   exact?: Record<string, Record<string, KeyedResult>>;
+  adds?: string[];
   diagnostics: Diagnostic[];
   failed?: true;
 }> {
@@ -476,6 +481,17 @@ export async function runCubeData(
   const context = resolved.context && { ...resolved.context, bindings };
   if (context === undefined) return { diagnostics };
   const last = dayNumber(context.asOf);
+  const addsOf = (query: PlannedQuery) =>
+    keyed.length === 0 || query.evaluation !== undefined
+      ? []
+      : query.measures.flatMap((m) =>
+          m.components.flatMap((c) =>
+            c.aggregate === "count_distinct" &&
+            keyedParams(query, keyed).every((p) => distinct[query.id]?.[p.id]?.[c.id] === true)
+              ? [c.id]
+              : [],
+          ),
+        );
   const queries: CustomRangeData["queries"] = {};
   const exact: Record<string, Record<string, KeyedResult>> = {};
   const runs = new Map<
@@ -536,9 +552,12 @@ export async function runCubeData(
         const bounds = queryBounds(query, within);
         const aligned = (bound: string | undefined) =>
           bound === undefined || startsDay(bound, context.timezone);
+        const adds = addsOf(query);
         if (
           bounds === undefined ||
-          (aligned(bounds.kind === "bounded" ? bounds.start : undefined) && aligned(bounds.end))
+          (adds.length === 0 &&
+            aligned(bounds.kind === "bounded" ? bounds.start : undefined) &&
+            aligned(bounds.end))
         )
           continue;
         const keyedQuery = groupedByKeys(query, keyed);
@@ -549,6 +568,7 @@ export async function runCubeData(
           keyedQuery,
           empty === undefined ? result : { ...result, empty },
           keyed,
+          adds,
         );
       }
       exact[key] = own;
@@ -599,6 +619,8 @@ export async function runCubeData(
     return source !== undefined && "cube" in source ? cubes[source.cube] : undefined;
   };
   const presetOnly = presetOnlyMetrics(plan, (query) => cubeOf(query)?.empty, keyed);
+  const settled = presetOnlyMetrics(plan, (query) => cubeOf(query)?.empty, keyed, addsOf);
+  const adds = presetOnly.filter((m) => !settled.includes(m));
   const unfolded = new Set(presetOnlyMetrics(plan, () => undefined, keyed));
   const dashboardFile = project.dashboards.get(dashboard);
   const at = spec.filters?.findIndex((f) => f.type === "period") ?? -1;
@@ -640,7 +662,140 @@ export async function runCubeData(
     presetOnly,
     textOrder: textOrder(config.locale, cubes, queries),
   };
-  return { data, ...(keyed.length > 0 ? { exact } : {}), diagnostics };
+  return {
+    data,
+    ...(keyed.length > 0 ? { exact } : {}),
+    ...(adds.length > 0 ? { adds } : {}),
+    diagnostics,
+  };
+}
+
+/**
+ * Whether a multiple select filter's sets of values add up for a count_distinct metric: no value
+ * the metric counts appears under two of the filter's values (rows without a value, NULL or empty
+ * text, count as values of their own) anywhere in the rows the metric counts, whatever the other
+ * filters and the period.
+ */
+export interface DistinctSet {
+  dashboard: string;
+  filter: string;
+  metric: string;
+  addsUp: boolean;
+}
+
+export interface DistinctChecks {
+  sets: DistinctSet[];
+  /** By planned query id, filter id and component id: whether the component adds up. */
+  adds: Record<string, Record<string, Record<string, boolean>>>;
+}
+
+function overlapQuery(query: PlannedQuery, column: string): PlannedQuery {
+  const shape: Omit<PlannedQuery, "id"> = {
+    source: query.source,
+    input: query.input,
+    ...(query.tables === undefined ? {} : { tables: query.tables }),
+    measures: query.measures.filter((m) =>
+      m.components.some((c) => c.aggregate === "count_distinct"),
+    ),
+    dimensions: [{ kind: "column", column }],
+    groupingSets: [[0], []],
+    window: {
+      range: "all_time",
+      shift: "none",
+      ...(query.window.column === undefined ? {} : { column: query.window.column }),
+      ...(query.window.horizons ? { horizons: query.window.horizons } : {}),
+    },
+    params: [],
+  };
+  return { id: queryId(shape), ...shape };
+}
+
+/**
+ * The DistinctSet of each multiple select filter of a dashboard and each count_distinct metric of
+ * a query it filters (snapshot reads aside), from one query per distinct query shape: the metric's
+ * rows over all time with no filter bound, grouped by the filter's column and in total. The values
+ * are disjoint exactly when the groups' distinct counts add up to the total's.
+ */
+export async function distinctChecks(
+  project: Project,
+  dashboard: string,
+  executor: DashboardExecutor,
+  now?: Date,
+): Promise<{ checks: DistinctChecks; diagnostics: Diagnostic[] }> {
+  const checks: DistinctChecks = { sets: [], adds: {} };
+  const { plan } = planDashboard(project, dashboard);
+  const targets = (plan?.queries ?? []).flatMap((query) =>
+    query.evaluation !== undefined
+      ? []
+      : query.params.flatMap((param) =>
+          param.kind === "select" &&
+          param.multiple &&
+          query.measures.some((m) => m.components.some((c) => c.aggregate === "count_distinct"))
+            ? [{ query, param }]
+            : [],
+        ),
+  );
+  if (plan === undefined || targets.length === 0) return { checks, diagnostics: [] };
+  const resolved = await executionContext(project, plan, executor, now);
+  if (resolved.context === undefined) return { checks, diagnostics: resolved.diagnostics };
+  const context = { ...resolved.context, bindings: {} };
+  const ran = new Map<string, Record<string, boolean>>();
+  const metrics = new Map<string, DistinctSet>();
+  try {
+    for (const { query, param } of targets) {
+      const check = overlapQuery(query, param.column);
+      let adds = ran.get(check.id);
+      if (adds === undefined) {
+        const result = await executor.execute(check, context);
+        const at = new Map(result.columns.map((c, i) => [c.name, i]));
+        const sums = new Map<string, number>();
+        const totals = new Map<string, number>();
+        result.rows.forEach((row, r) => {
+          for (const m of check.measures) {
+            for (const c of m.components) {
+              const value = Number(row[at.get(c.id) ?? -1] ?? 0);
+              const into = (result.groupingSet?.[r] ?? 0) === 0 ? sums : totals;
+              into.set(c.id, (into.get(c.id) ?? 0) + value);
+            }
+          }
+        });
+        adds = Object.fromEntries(
+          check.measures.flatMap((m) =>
+            m.components.map((c) => [c.id, (sums.get(c.id) ?? 0) === (totals.get(c.id) ?? 0)]),
+          ),
+        );
+        ran.set(check.id, adds);
+      }
+      checks.adds[query.id] = { ...checks.adds[query.id], [param.id]: adds };
+      for (const m of query.measures) {
+        const counted = m.components.filter((c) => c.aggregate === "count_distinct");
+        if (counted.length === 0) continue;
+        const key = JSON.stringify([param.id, m.metric]);
+        const prior = metrics.get(key)?.addsUp ?? true;
+        metrics.set(key, {
+          dashboard,
+          filter: param.id,
+          metric: m.metric,
+          addsUp: prior && counted.every((c) => adds?.[c.id] === true),
+        });
+      }
+    }
+  } catch (error) {
+    return {
+      checks: { sets: [], adds: {} },
+      diagnostics: [
+        dataFailure("distinct-count check for multiple select filters failed: ", error),
+      ],
+    };
+  }
+  checks.sets = [...metrics.values()].sort(
+    (a, b) => compareText(a.filter, b.filter) || compareText(a.metric, b.metric),
+  );
+  return { checks, diagnostics: [] };
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function textOrder(

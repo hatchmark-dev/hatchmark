@@ -266,6 +266,11 @@ export interface KeyedResult extends QueryResult {
   keys: Record<string, number>;
   /** For each grouping set of the planned query, the grouping set of these rows that holds it. */
   sets: number[];
+  /**
+   * count_distinct components that add up across keys: no value they count appears under two keys
+   * of any keyed filter, anywhere in the data.
+   */
+  adds?: string[];
 }
 
 /**
@@ -279,7 +284,13 @@ export function keyedResult(
   chosen: Record<string, readonly string[]>,
 ): QueryResult {
   const width = query.dimensions.length;
-  const components = query.measures.flatMap((m) => m.components);
+  const adds = new Set(keyed.adds);
+  const components = query.measures.flatMap((m) =>
+    m.components.map(
+      (c): MeasureComponent =>
+        adds.has(c.id) ? { ...c, aggregate: "count", reaggregate: "sum" } : c,
+    ),
+  );
   const at = new Map(keyed.columns.map((c, i) => [c.name, i]));
   const tests = Object.entries(keyed.keys).flatMap(([id, index]) => {
     const keys = new Set(chosen[id] ?? []);
@@ -574,11 +585,17 @@ export function customRangeDashboard(
   return cubeDashboard(custom, { [filter]: range }, true);
 }
 
+type Chosen = {
+  exact: Record<string, KeyedResult>;
+  chosen: Record<string, readonly string[]>;
+  adds: readonly string[];
+};
+
 function cubeDashboard(
   data: CustomRangeData,
   bound: ParamBindings,
   custom: boolean,
-  values?: { exact: Record<string, KeyedResult>; chosen: Record<string, readonly string[]> },
+  values?: Chosen,
 ): DashboardData {
   const context: ExecutionContext = {
     ...data.context,
@@ -591,9 +608,7 @@ function assembleCubes(
   custom: CustomRangeData,
   context: ExecutionContext,
   withSpan: boolean,
-  values:
-    | { exact: Record<string, KeyedResult>; chosen: Record<string, readonly string[]> }
-    | undefined,
+  values: Chosen | undefined,
 ): DashboardData {
   const results = new Map<string, QueryResult>();
   for (const query of custom.plan.queries) {
@@ -630,9 +645,17 @@ function assembleCubes(
       .filter(([, m]) => m.nature === "point")
       .map(([name]) => name),
   );
-  const { data } = assembleWith(project, custom.plan, results, context, points, custom.textOrder);
+  const { data, folded } = assembleWith(
+    project,
+    custom.plan,
+    results,
+    context,
+    points,
+    custom.textOrder,
+  );
   if (data === undefined) throw new Error("custom range assembly produced no data");
   const presetOnly = new Set(custom.presetOnly);
+  const adds = new Set(values?.adds);
   const sets = Object.entries(values?.chosen ?? {}).filter(([, keys]) => keys.length > 1);
   const label = (id: string | undefined) =>
     custom.dashboard.filters?.find((f) => f.type === "select" && f.id === id)?.label;
@@ -644,7 +667,11 @@ function assembleCubes(
     if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) return { ...b, ...mark };
     if (b.type === "line" || b.type === "area" || b.type === "bar" || b.type === "table") {
       const shown = b.type === "table" ? b.metrics : [...new Set(b.series.map((s) => s.metric))];
-      const metrics = shown.filter((name) => dependsOn(custom, name, presetOnly));
+      const metrics = shown.filter(
+        (name) =>
+          dependsOn(custom, name, presetOnly) ||
+          (folded.get(b.id)?.has(name) === true && dependsOn(custom, name, adds)),
+      );
       return metrics.length === 0 ? b : { ...b, withheld: { metrics, ...only } };
     }
     if (b.type !== "text") return b;
@@ -708,6 +735,11 @@ export interface CombineData {
   project: { name: string; locale: string; currency: string };
   plan: QueryPlan;
   presetOnly: string[];
+  /**
+   * Metrics of presetOnly that every preset shows for a set of values: their count_distinct
+   * components add up across the set (KeyedResult.adds), except in an Other row.
+   */
+  adds?: string[];
   bases: Record<
     string,
     Pick<CustomRangeData, "span" | "context" | "queries" | "cubes" | "textOrder"> & {
@@ -746,13 +778,15 @@ export function combinedState(
     textOrder: own.textOrder,
   };
   const filter = combine.dashboard.filters?.find((f) => f.type === "period");
-  const at = (key: string) => ({ exact: own.exact?.[key] ?? {}, chosen });
-  if (filter === undefined) return { data: cubeDashboard(custom, {}, false, at("")) };
+  const adds = combine.adds ?? [];
+  const exactly = { ...custom, presetOnly: custom.presetOnly.filter((m) => !adds.includes(m)) };
+  const at = (key: string) => ({ exact: own.exact?.[key] ?? {}, chosen, adds });
+  if (filter === undefined) return { data: cubeDashboard(exactly, {}, false, at("")) };
   const offers = filter.custom !== false;
   const presets: Record<string, DashboardData> = {};
   for (const option of filter.options) {
     const key = rangeKey(option);
-    presets[key] ??= cubeDashboard(custom, { [filter.id]: option }, offers, at(key));
+    presets[key] ??= cubeDashboard(exactly, { [filter.id]: option }, offers, at(key));
   }
   const data = presets[rangeKey(filter.default)];
   if (data === undefined) return undefined;

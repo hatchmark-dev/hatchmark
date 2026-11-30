@@ -305,6 +305,7 @@ class Assembler {
   private readonly queries = new Map<string, IndexedQuery>();
   private readonly unfolded = new Set<string>();
   readonly requests = new Map<string, OtherRequest>();
+  readonly folded = new Map<string, Set<string>>();
 
   constructor(
     private readonly project: Project,
@@ -832,6 +833,7 @@ class Assembler {
   }
 
   other(plan: BlockPlan, metric: string, rows: readonly Key[][], field = "other"): Value {
+    this.folded.set(plan.blockId, (this.folded.get(plan.blockId) ?? new Set()).add(metric));
     this.unfolded.clear();
     const value = this.fold(plan.measures[metric], 0, rows);
     if (this.unfolded.size === 0) return value;
@@ -2582,11 +2584,17 @@ export function assembleWith(
   context: ExecutionContext,
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
-): { data?: DashboardData; diagnostics: Diagnostic[]; others?: OtherRequest[] } {
+): {
+  data?: DashboardData;
+  diagnostics: Diagnostic[];
+  others?: OtherRequest[];
+  /** By block id, the metrics an Other row folds. */
+  folded: ReadonlyMap<string, ReadonlySet<string>>;
+} {
   const file = project.dashboards.get(plan.dashboard);
   const spec = file?.spec;
   const config = project.config.spec;
-  if (spec === undefined || config === undefined) return { diagnostics: [] };
+  if (spec === undefined || config === undefined) return { diagnostics: [], folded: new Map() };
   const assembler = new Assembler(
     project,
     plan,
@@ -2721,7 +2729,12 @@ export function assembleWith(
       : { report: { breaks: pageBreaks(file.report.breaks, leaves) } }),
   };
   const others = [...assembler.requests.values()];
-  return { data, diagnostics: assembler.diagnostics, ...(others.length > 0 ? { others } : {}) };
+  return {
+    data,
+    diagnostics: assembler.diagnostics,
+    ...(others.length > 0 ? { others } : {}),
+    folded: assembler.folded,
+  };
 }
 
 function pageBreaks(breaks: readonly number[], leaves: readonly PlacedBlock[]): string[] {

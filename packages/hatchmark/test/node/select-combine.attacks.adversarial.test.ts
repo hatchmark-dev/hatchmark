@@ -127,7 +127,7 @@ it("keeps a default set of several values exact, as built", async () => {
   });
   const data = await state("d");
   expect(kpi(data.states[stateKey([["A", "B"]], "")]?.data)).toBe(2);
-  expect(kpi(combined(data, ["A", "C"]))).toBe(null);
+  expect(kpi(combined(data, ["A", "C"]))).toBe(2);
   expect(kpi(data.states[stateKey([["A"]], "")]?.data)).toBe(1);
 });
 

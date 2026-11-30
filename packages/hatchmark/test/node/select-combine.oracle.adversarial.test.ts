@@ -244,7 +244,7 @@ const close = (a: unknown, b: unknown) =>
 
 async function kpiProblems(label: string, data: DashboardData, where: string, custom = false) {
   const problems: string[] = [];
-  for (const m of COMBINABLE) {
+  for (const m of custom ? COMBINABLE : [...COMBINABLE, "customers"]) {
     const block = kpi(data, m);
     if (block === undefined) continue;
     if (block.presetOnly === true) problems.push(`${label} ${m}: "—" for a combinable metric`);
@@ -254,9 +254,10 @@ async function kpiProblems(label: string, data: DashboardData, where: string, cu
   }
   const customers = kpi(data, "customers");
   if (
+    custom &&
     customers &&
     (customers.presetOnly !== true ||
-      (customers.singleOnly !== undefined) !== !custom ||
+      customers.singleOnly !== undefined ||
       customers.value !== null)
   )
     problems.push(`${label} customers: not "—" (${customers.value})`);
