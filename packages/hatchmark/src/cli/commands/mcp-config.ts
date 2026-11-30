@@ -29,7 +29,7 @@ export type McpConfigStatus =
   | "invalid"
   | "unreadable";
 
-interface Entry {
+export interface Entry {
   command: string;
   args: string[];
 }
@@ -40,6 +40,7 @@ export interface McpConfig {
   path: string;
   status: McpConfigStatus;
   expected: Entry;
+  written?: Entry;
   text?: string;
   version?: string;
   problem?: string;
@@ -56,7 +57,7 @@ export interface McpPlan {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-async function expectedEntry(root: string): Promise<Entry> {
+async function expectedEntry(root: string, localCli: string | undefined): Promise<Entry> {
   const manifest: unknown = await readFile(path.join(root, "package.json"), "utf8")
     .then((text) => JSON.parse(text) as unknown)
     .catch(() => undefined);
@@ -65,27 +66,44 @@ async function expectedEntry(root: string): Promise<Entry> {
     [manifest.dependencies, manifest.devDependencies].some(
       (deps) => isRecord(deps) && SERVER in deps,
     );
-  return {
-    command: "npx",
-    args: depends ? [SERVER, "mcp"] : ["-y", `${SERVER}@${VERSION}`, "mcp"],
-  };
+  if (depends) return { command: "npx", args: [SERVER, "mcp"] };
+  if (localCli !== undefined) return { command: "node", args: [localCli, "mcp"] };
+  return { command: "npx", args: ["-y", `${SERVER}@${VERSION}`, "mcp"] };
 }
 
-function writtenVersion(entry: unknown): string | null | undefined {
+const LOCAL_CLI = /[\\/]dist[\\/]cli[\\/]bin\.js$/;
+
+function writtenEntry(entry: unknown): { entry: Entry; version?: string } | undefined {
   if (!isRecord(entry) || Object.keys(entry).sort().join(",") !== "args,command") return undefined;
   const { command, args } = entry;
-  if (command !== "npx" || !Array.isArray(args) || !args.every((a) => typeof a === "string"))
-    return undefined;
-  if (args.length === 2 && args[0] === SERVER && args[1] === "mcp") return null;
-  const [flag, spec, sub] = args as string[];
+  if (!Array.isArray(args) || !args.every((a) => typeof a === "string")) return undefined;
+  const list = args as string[];
+  if (command === "node") {
+    const [cli = "", sub] = list;
+    return list.length === 2 && sub === "mcp" && path.isAbsolute(cli) && LOCAL_CLI.test(cli)
+      ? { entry: { command, args: list } }
+      : undefined;
+  }
+  if (command !== "npx") return undefined;
+  if (list.length === 2 && list[0] === SERVER && list[1] === "mcp") {
+    return { entry: { command, args: list } };
+  }
+  const [flag, spec, sub] = list;
   const version = spec?.startsWith(`${SERVER}@`) ? spec.slice(SERVER.length + 1) : "";
-  if (args.length === 3 && flag === "-y" && sub === "mcp" && SEMVER.test(version)) return version;
+  if (list.length === 3 && flag === "-y" && sub === "mcp" && SEMVER.test(version)) {
+    return { entry: { command, args: list }, version };
+  }
   return undefined;
 }
 
-const sameEntry = (entry: unknown, expected: Entry) =>
-  writtenVersion(entry) !== undefined &&
-  JSON.stringify((entry as Entry).args) === JSON.stringify(expected.args);
+const sameEntry = (a: Entry, b: Entry) =>
+  a.command === b.command && JSON.stringify(a.args) === JSON.stringify(b.args);
+
+export function mcpRuns(entry: Entry): string {
+  if (entry.command === "node") return `the hatchmark CLI at ${entry.args[0]}`;
+  const spec = entry.args[0] === "-y" ? entry.args[1] : undefined;
+  return spec === undefined ? "the project's installed hatchmark" : spec.replace("@", " ");
+}
 
 function parseServers(agent: SkillAgent, text: string): Record<string, unknown> | string {
   try {
@@ -99,10 +117,14 @@ function parseServers(agent: SkillAgent, text: string): Record<string, unknown> 
   }
 }
 
-export async function inspectMcpConfig(root: string, agent: SkillAgent): Promise<McpConfig> {
+export async function inspectMcpConfig(
+  root: string,
+  agent: SkillAgent,
+  localCli?: string,
+): Promise<McpConfig> {
   const file = MCP_CONFIGS[agent];
   const full = path.join(root, file);
-  const expected = await expectedEntry(root);
+  const expected = await expectedEntry(root, localCli);
   const config = (status: McpConfigStatus, extra: Partial<McpConfig> = {}): McpConfig => ({
     agent,
     file,
@@ -150,16 +172,17 @@ export async function inspectMcpConfig(root: string, agent: SkillAgent): Promise
     if (typeof list === "string") return config("invalid", { text, problem: `${full} ${list}` });
     const entry = list[SERVER];
     if (entry === undefined) return config("missing", { text });
-    const version = writtenVersion(entry);
-    if (version === undefined) return config("foreign", { text });
-    const written: Entry = {
-      command: "npx",
-      args: version === null ? [SERVER, "mcp"] : ["-y", `${SERVER}@${version}`, "mcp"],
-    };
-    if (!ownedBytes(agent, text, written)) return config("foreign", { text });
-    return config(sameEntry(entry, expected) ? "current" : "stale", {
+    const written = writtenEntry(entry);
+    if (written === undefined || !ownedBytes(agent, text, written.entry)) {
+      return config("foreign", { text });
+    }
+    if (written.entry.command === "node" && !sameEntry(written.entry, expected)) {
+      return config("foreign", { text });
+    }
+    return config(sameEntry(written.entry, expected) ? "current" : "stale", {
       text,
-      ...(version === null ? {} : { version }),
+      written: written.entry,
+      ...(written.version === undefined ? {} : { version: written.version }),
     });
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
@@ -407,11 +430,12 @@ export async function planMcpConfigs(
   root: string,
   agents: readonly SkillAgent[],
   force: boolean,
+  localCli?: string,
 ): Promise<McpPlan[] | CommandResult> {
   const plans: McpPlan[] = [];
   const problems: string[] = [];
   for (const agent of agents) {
-    const config = await inspectMcpConfig(root, agent);
+    const config = await inspectMcpConfig(root, agent, localCli);
     const { file, path: full } = config;
     if (config.status === "current") {
       plans.push({ agent, file, path: full, status: "unchanged", text: config.text ?? "" });

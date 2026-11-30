@@ -419,8 +419,10 @@ serves the project it starts in.
 
 The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatchmark` in
 `dependencies` or `devDependencies`, so the server matches the version the project pins, and
-`npx -y hatchmark@<version> mcp` with the CLI's own version otherwise. Codex reads a project's
-`.codex/config.toml` once you trust the project.
+`npx -y hatchmark@<version> mcp` with the CLI's own version otherwise. A CLI built from a clone of
+the repository, not installed from npm, writes `node <absolute path of its dist/cli/bin.js> mcp`
+instead, so the server is the same build. Codex reads a project's `.codex/config.toml` once you
+trust the project.
 
 - Install changes only its own entry: it replaces the `hatchmark` value in `mcpServers`, or inserts
   one member, or replaces the `[mcp_servers.hatchmark]` table (with its subtables), or appends one,
@@ -429,10 +431,11 @@ The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatc
   writes nothing and gives `HM0010` with the entry to paste by hand.
 - An entry is Hatchmark's only when its bytes are exactly the ones Hatchmark writes:
   `{ "command": "npx", "args": ["hatchmark", "mcp"] }` or the same with
-  `["-y", "hatchmark@<semver>", "mcp"]` in `.mcp.json`, and the three-line table (or, inside an
+  `["-y", "hatchmark@<semver>", "mcp"]`, or, from a CLI built from a clone, `{ "command": "node",
+  "args": ["<that CLI's own bin.js>", "mcp"] }` in `.mcp.json`, and the three-line table (or, inside an
   inline `mcp_servers = { ... }` table, the one `hatchmark = { ... }` pair) in `config.toml`. Such
   an entry is `unchanged` when it matches and `updated` otherwise, such as one pinned to another
-  version. Any other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which
+  version. A `node` entry for any other path is not Hatchmark's. Any other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which
   replaces it.
 - A symlink on the way to the file, a file that does not parse, is not valid UTF-8 or starts with a byte order mark, or a path that
   cannot be read or written gives `HM0010`, even with `--force`; when the file is the problem, the

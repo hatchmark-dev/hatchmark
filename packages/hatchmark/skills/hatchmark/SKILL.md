@@ -67,6 +67,7 @@ ship with it (`hatchmark docs`) over memory.
 
 ## When something is off
 
+- Setup or upgrade steps: `hatchmark docs agent-setup`.
 - `hatchmark doctor --json` checks Node.js, the bundled docs and schemas, that `hatchmark.yaml`
   exists (not that it is valid: `hatchmark check` does that), and whether an installed copy of this
   skill is from another version or was changed.

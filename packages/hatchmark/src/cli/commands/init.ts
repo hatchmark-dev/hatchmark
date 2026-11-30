@@ -208,6 +208,7 @@ export async function init(
     target,
     Object.keys(MCP_CONFIGS) as SkillAgent[],
     flags.force === true,
+    ctx.io.localCli,
   );
   if (!Array.isArray(mcpPlans)) return mcpPlans;
 
