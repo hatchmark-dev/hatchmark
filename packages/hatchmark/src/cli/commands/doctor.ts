@@ -8,11 +8,18 @@ import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { packageRoot } from "../package-root.js";
-import { inspectMcpConfig, MCP_CONFIGS } from "./mcp-config.js";
+import {
+  inspectMcpConfig,
+  MCP_CONFIGS,
+  type McpConfig,
+  mcpSnippet,
+  planMcpConfigs,
+} from "./mcp-config.js";
 import {
   homeDir,
   inspectSkill,
   installCommand,
+  planSkillInstall,
   type SkillAgent,
   shellQuote,
   skillLocations,
@@ -198,29 +205,37 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
   if (config) {
     const runs = (version: string | undefined) =>
       version === undefined ? "the project's installed hatchmark" : `hatchmark ${version}`;
-    const configs = [];
+    const installs = async (agents: SkillAgent[], force: boolean) =>
+      Array.isArray(
+        await planSkillInstall(skillLocations(ctx.root, undefined, agents, ["project"]), false),
+      ) && Array.isArray(await planMcpConfigs(ctx.root, agents, force));
+    const configs: McpConfig[] = [];
     for (const agent of Object.keys(MCP_CONFIGS) as SkillAgent[])
       configs.push(await inspectMcpConfig(ctx.root, agent));
-    const problems = configs.flatMap((c) => {
+    const problems: string[] = [];
+    for (const c of configs) {
       const install = installCommand(ctx, c.agent, "project");
-      switch (c.status) {
-        case "stale":
-          return [
-            `${c.path} runs ${runs(c.version)}, not ${runs(c.expected.args[0] === "-y" ? VERSION : undefined)}; run ${install}`,
-          ];
-        case "foreign":
-          return [
-            `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to let Hatchmark manage it, delete ${c.agent === "claude" ? 'the "hatchmark" entry under "mcpServers"' : "the hatchmark server under mcp_servers"} and run ${install}`,
-          ];
-        case "blocked":
-        case "invalid":
-        case "unreadable":
-          return [c.problem ?? c.path];
-        default:
-          return [];
+      if (c.status === "stale") {
+        problems.push(
+          `${c.path} runs ${runs(c.version)}, not ${runs(c.expected.args[0] === "-y" ? VERSION : undefined)}; ${(await installs([c.agent], false)) ? `run ${install}` : `replace it by hand, ${mcpSnippet(c)}`}`,
+        );
+      } else if (c.status === "foreign") {
+        const entry =
+          c.agent === "claude"
+            ? 'the "hatchmark" entry under "mcpServers"'
+            : "the [mcp_servers.hatchmark] table";
+        problems.push(
+          `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; ${(await installs([c.agent], true)) ? `to let Hatchmark manage it, delete ${entry} and run ${install}` : `to use Hatchmark's entry, replace it by hand, ${mcpSnippet(c)}`}`,
+        );
+      } else if (c.problem !== undefined) {
+        problems.push(c.problem);
       }
-    });
+    }
     const current = configs.filter((c) => c.status === "current");
+    const missing = async () =>
+      (await installs(Object.keys(MCP_CONFIGS) as SkillAgent[], false))
+        ? `run hatchmark skills install${ctx.root === ctx.io.cwd ? "" : ` --cwd ${shellQuote(ctx.root)}`} to add it`
+        : `add it by hand: ${configs.map((c) => `${c.file}, ${mcpSnippet(c)}`).join("; ")}`;
     checks.push({
       name: "mcp",
       status: problems.length === 0 && current.length > 0 ? "ok" : "warn",
@@ -229,7 +244,7 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
           ? problems.join("; ")
           : current.length > 0
             ? `hatchmark MCP server in ${current.map((c) => c.path).join(", ")}`
-            : `no hatchmark MCP server in ${configs.map((c) => c.file).join(" or ")}; run hatchmark skills install${ctx.root === ctx.io.cwd ? "" : ` --cwd ${shellQuote(ctx.root)}`} to add it`,
+            : `no hatchmark MCP server in ${configs.map((c) => c.file).join(" or ")}; ${await missing()}`,
     });
   }
 

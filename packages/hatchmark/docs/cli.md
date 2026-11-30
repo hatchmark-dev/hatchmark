@@ -411,17 +411,17 @@ The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatc
 `npx -y hatchmark@<version> mcp` with the CLI's own version otherwise. Codex reads a project's
 `.codex/config.toml` once you trust the project.
 
-- Install keeps every other server and setting. In `.mcp.json` it sets one key and writes the JSON
-  back with two-space indentation; in `config.toml` it replaces only the `[mcp_servers.hatchmark]`
-  table, or appends one, and leaves every other line as it was.
-- An entry that is exactly one Hatchmark writes is `unchanged` when it matches and `updated`
-  otherwise, such as one pinned to another version. Any other `hatchmark` entry, such as one with
-  extra settings, a tag such as `hatchmark@latest` instead of a version, or an inline Codex
-  definition, is refused with `HM0010` unless you pass `--force`, which replaces it.
-- A symlink on the way to the file, a file that does not parse, a path that cannot be read or
-  written, a `.mcp.json` number JSON cannot write back unchanged (such as `9007199254740993` or
-  `1.0`), or a `hatchmark` server defined other than as its own `[mcp_servers.hatchmark]` table
-  gives `HM0010`, even with `--force`.
+- Install changes only its own entry: it replaces the `hatchmark` value in `mcpServers`, or inserts
+  one member, or replaces the `[mcp_servers.hatchmark]` table (with its subtables), or appends one,
+  and checks that every byte outside that span is unchanged and that the file parses to the same
+  settings plus its entry. When it cannot, for example for an inline `mcp_servers = { ... }` map, it
+  writes nothing and gives `HM0010` with the entry to paste by hand.
+- An entry is Hatchmark's only when it is exactly `"command": "npx"` with `"args"` of
+  `["hatchmark", "mcp"]` or `["-y", "hatchmark@<semver>", "mcp"]` and no other keys. Such an entry is
+  `unchanged` when it matches and `updated` otherwise, such as one pinned to another version. Any
+  other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which replaces it.
+- A symlink on the way to the file, a file that does not parse, or a path that cannot be read or
+  written gives `HM0010`, even with `--force`.
 - Install checks the configs with the skill directories, before it writes anything.
 
 `hatchmark skills status` lists each of the four directories (or those `--agent` and `--scope`
@@ -439,8 +439,9 @@ every `stale` copy, project or user, and prints the `hatchmark skills install --
 `blocked` or `unreadable` path, and no copy is not a warning. In a project, doctor's `mcp` check
 is `ok` when `.mcp.json` or `.codex/config.toml` has the entry install would write, and warns about
 an entry for another version (with the command that refreshes it), a `hatchmark` entry Hatchmark did
-not write (which it leaves, naming the entry to delete so the next install manages it), a config it
-cannot read or parse, or no entry at all.
+not write (which it leaves), a config it cannot read or parse, or no entry at all. It names a
+`hatchmark skills install` command only after running that command's checks, so the command
+succeeds; otherwise it prints the entry to paste by hand.
 
 ## test
 
