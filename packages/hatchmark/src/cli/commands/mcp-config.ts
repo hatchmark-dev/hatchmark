@@ -2,7 +2,6 @@ import { constants } from "node:fs";
 import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { VERSION } from "../../version.js";
 import type { CommandResult } from "../io.js";
 import { usageError } from "../usage.js";
 import type { InstallStatus, SkillAgent } from "./skills.js";
@@ -57,20 +56,6 @@ export interface McpPlan {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-async function expectedEntry(root: string, localCli: string | undefined): Promise<Entry> {
-  const manifest: unknown = await readFile(path.join(root, "package.json"), "utf8")
-    .then((text) => JSON.parse(text) as unknown)
-    .catch(() => undefined);
-  const depends =
-    isRecord(manifest) &&
-    [manifest.dependencies, manifest.devDependencies].some(
-      (deps) => isRecord(deps) && SERVER in deps,
-    );
-  if (depends) return { command: "npx", args: [SERVER, "mcp"] };
-  if (localCli !== undefined) return { command: "node", args: [localCli, "mcp"] };
-  return { command: "npx", args: ["-y", `${SERVER}@${VERSION}`, "mcp"] };
-}
-
 const LOCAL_CLI = /[\\/]dist[\\/]cli[\\/]bin\.js$/;
 
 function writtenEntry(entry: unknown): { entry: Entry; version?: string } | undefined {
@@ -89,20 +74,22 @@ function writtenEntry(entry: unknown): { entry: Entry; version?: string } | unde
     return { entry: { command, args: list } };
   }
   const [flag, spec, sub] = list;
+  if (list.length !== 3 || flag !== "-y" || sub !== "mcp") return undefined;
+  if (spec === SERVER) return { entry: { command, args: list } };
   const version = spec?.startsWith(`${SERVER}@`) ? spec.slice(SERVER.length + 1) : "";
-  if (list.length === 3 && flag === "-y" && sub === "mcp" && SEMVER.test(version)) {
-    return { entry: { command, args: list }, version };
-  }
+  if (SEMVER.test(version)) return { entry: { command, args: list }, version };
   return undefined;
 }
+
+const PORTABLE: Entry = { command: "npx", args: ["-y", SERVER, "mcp"] };
 
 const sameEntry = (a: Entry, b: Entry) =>
   a.command === b.command && JSON.stringify(a.args) === JSON.stringify(b.args);
 
 export function mcpRuns(entry: Entry): string {
-  if (entry.command === "node") return `the hatchmark CLI at ${entry.args[0]}`;
-  const spec = entry.args[0] === "-y" ? entry.args[1] : undefined;
-  return spec === undefined ? "the project's installed hatchmark" : spec.replace("@", " ");
+  return entry.command === "node"
+    ? `the hatchmark CLI at ${entry.args[0]}`
+    : `"${[entry.command, ...entry.args].join(" ")}"`;
 }
 
 function parseServers(agent: SkillAgent, text: string): Record<string, unknown> | string {
@@ -124,7 +111,8 @@ export async function inspectMcpConfig(
 ): Promise<McpConfig> {
   const file = MCP_CONFIGS[agent];
   const full = path.join(root, file);
-  const expected = await expectedEntry(root, localCli);
+  const expected: Entry =
+    localCli === undefined ? PORTABLE : { command: "node", args: [localCli, "mcp"] };
   const config = (status: McpConfigStatus, extra: Partial<McpConfig> = {}): McpConfig => ({
     agent,
     file,
@@ -179,7 +167,9 @@ export async function inspectMcpConfig(
     if (written.entry.command === "node" && !sameEntry(written.entry, expected)) {
       return config("foreign", { text });
     }
-    return config(sameEntry(written.entry, expected) ? "current" : "stale", {
+    const target = written.entry.command === "npx" ? PORTABLE : expected;
+    return config(sameEntry(written.entry, target) ? "current" : "stale", {
+      expected: target,
       text,
       written: written.entry,
       ...(written.version === undefined ? {} : { version: written.version }),
