@@ -39,6 +39,13 @@ What it draws:
 - Hover (or tap, or the arrow keys) shows a crosshair, the points, and a tooltip with every line's
   value at that date. With several lines each row starts with a short line in its colour; a single
   line's tooltip has none (an area's rows start with a square).
+- Drag across the plot with a mouse or pen, or hold Shift with the arrow keys and press Enter, to
+  zoom into those buckets. The axis, subtitle, labels, tooltips and readouts then cover only the
+  zoomed buckets, each with the value the query computed for it; a range that cuts a bucket takes
+  the whole bucket. Reset zoom, next to the subtitle, shows every bucket again. The zoom is kept in
+  the address as `zoom.<block id>=<first day>..<last day>`, survives a grain, period or filter
+  change while the new range still holds two of its buckets, and applies to every grain of the
+  chart. On touch screens a drag keeps showing the tooltip and scrolling the page.
 - With `grains`, a segmented control in the card header ("Week · Month · Quarter") switches the
   chart, its title and subtitle. Every grain is built ahead, so switching re-derives nothing in the
   browser. Two options with the same unit name their anchors ("Year from Jan 1", "Year from Jul 1").

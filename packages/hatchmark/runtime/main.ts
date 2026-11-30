@@ -18,6 +18,7 @@ import {
 } from "./period-control.js";
 import { mountSelect, type SelectHandle } from "./select.js";
 import { wireTable } from "./table.js";
+import { attachZoom, prepareZoom, readZooms, settleZooms, zoomTo } from "./zoom.js";
 
 interface RuntimeSeries {
   label: string;
@@ -78,6 +79,15 @@ function svgElement(tag: string, attrs: Record<string, string | number>): SVGEle
 
 function attach(figure: HTMLElement, chart: RuntimeChart): void {
   const n = chart.headers.length;
+  const zooms =
+    figure.closest("[data-hm-zoom]") !== null && (chart.kind === "line" || chart.kind === "bar");
+  let brush: { svg: SVGSVGElement; anchor: number; head: number; mark?: SVGElement } | undefined;
+  let drag: { pointerId: number; x: number; moved: boolean } | undefined;
+  if (zooms) {
+    for (const svg of figure.querySelectorAll("svg[data-hm-kind]")) {
+      svg.setAttribute("aria-keyshortcuts", "Shift+ArrowLeft Shift+ArrowRight Enter");
+    }
+  }
   const kpi = figure.classList.contains("hm-kpi");
   const live = element("div", "hm-sr");
   live.setAttribute("aria-live", "polite");
@@ -435,6 +445,111 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     return index >= 0 && index < n ? index : -1;
   };
 
+  const column = (svg: SVGSVGElement, event: PointerEvent): number => {
+    const box = svg.getBoundingClientRect();
+    const x = ((event.clientX - box.left) * svg.viewBox.baseVal.width) / box.width;
+    const at =
+      chart.kind === "line"
+        ? Math.round((x - span(svg, "x", n - 1)[0]) / (span(svg, "x", n - 1)[1] || 1))
+        : Math.floor((x - span(svg, "band", n)[0]) / (span(svg, "band", n)[1] || 1));
+    return Math.max(0, Math.min(n - 1, at));
+  };
+
+  const clearBrush = () => {
+    brush?.mark?.remove();
+    brush = undefined;
+    figure.classList.remove("hm-brushing");
+  };
+
+  const drawBrush = (current: NonNullable<typeof brush>) => {
+    const { svg } = current;
+    const lo = Math.min(current.anchor, current.head);
+    const hi = Math.max(current.anchor, current.head);
+    const [left = 0, top = 0, right = 0, bottom = 0] = numbers(svg, "plot");
+    let from: number;
+    let to: number;
+    if (chart.kind === "line") {
+      const [x0, step] = span(svg, "x", n - 1);
+      from = Math.max(left, x0 + (lo - 0.5) * step);
+      to = Math.min(right, x0 + (hi + 0.5) * step);
+    } else {
+      const [start, step] = span(svg, "band", n);
+      from = start + lo * step;
+      to = start + (hi + 1) * step;
+    }
+    current.mark?.remove();
+    const mark = svgElement("g", { "pointer-events": "none" });
+    mark.append(
+      svgElement("rect", {
+        x: from,
+        y: top,
+        width: to - from,
+        height: bottom - top,
+        class: "hm-brush",
+      }),
+      ...[from, to].map((x) =>
+        svgElement("line", {
+          x1: x,
+          x2: x,
+          y1: top,
+          y2: bottom,
+          class: "hm-brush-edge",
+          "vector-effect": "non-scaling-stroke",
+        }),
+      ),
+    );
+    svg.insertBefore(mark, svg.firstChild);
+    current.mark = mark;
+  };
+
+  const zoomBrush = () => {
+    if (!brush || brush.anchor === brush.head) return clearBrush();
+    const lo = Math.min(brush.anchor, brush.head);
+    const hi = Math.max(brush.anchor, brush.head);
+    clearBrush();
+    hide();
+    zoomTo(figure, lo, hi, mount);
+  };
+
+  if (zooms) {
+    figure.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch" || event.button !== 0) return;
+      const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
+      if (!svg) return;
+      prepareZoom();
+      clearBrush();
+      const at = column(svg, event);
+      brush = { svg, anchor: at, head: at };
+      drag = { pointerId: event.pointerId, x: event.clientX, moved: false };
+      svg.setPointerCapture(event.pointerId);
+    });
+    figure.addEventListener("pointermove", (event) => {
+      if (!drag || !brush || event.pointerId !== drag.pointerId) return;
+      if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;
+      drag.moved = true;
+      figure.classList.add("hm-brushing");
+      brush.head = column(brush.svg, event);
+      drawBrush(brush);
+    });
+    figure.addEventListener("pointerup", (event) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const moved = drag.moved;
+      drag = undefined;
+      if (moved) zoomBrush();
+      else clearBrush();
+    });
+    for (const type of ["pointercancel", "lostpointercapture"]) {
+      figure.addEventListener(type, () => {
+        if (!drag) return;
+        drag = undefined;
+        clearBrush();
+      });
+    }
+    figure.addEventListener("selectstart", (event) => {
+      if (drag) event.preventDefault();
+    });
+  }
+
   const onPointer = (event: PointerEvent) => {
     if (event.type === "pointerleave" || event.type === "pointercancel") {
       if (event.pointerType !== "touch") hide();
@@ -471,12 +586,31 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       Home: 0,
       End: n - 1,
     };
+    if (event.key === "Escape" && brush) {
+      drag = undefined;
+      return clearBrush();
+    }
     if (event.key === "Escape") return hide();
+    if (event.key === "Enter" && brush?.svg === svg && brush.anchor !== brush.head) {
+      event.preventDefault();
+      return zoomBrush();
+    }
     const next = moves[event.key];
     if (next === undefined) return;
     event.preventDefault();
     const index = Math.max(0, Math.min(n - 1, next));
     show(svg, index);
+    if (zooms && event.shiftKey) {
+      if (brush?.svg !== svg) {
+        prepareZoom();
+        clearBrush();
+        brush = { svg, anchor: at < 0 ? index : at, head: index };
+      }
+      brush.head = index;
+      drawBrush(brush);
+    } else if (brush) clearBrush();
+    const lo = brush ? Math.min(brush.anchor, brush.head) : 0;
+    const hi = brush ? Math.max(brush.anchor, brush.head) : 0;
     live.textContent = [
       chart.headers[index],
       ...(chart.status?.[index] ? [chart.status[index]] : []),
@@ -488,10 +622,12 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
             `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,
           ]
         : []),
+      ...(lo < hi ? [`selected ${chart.headers[lo]} to ${chart.headers[hi]}, Enter zooms in`] : []),
     ].join(", ");
   });
   figure.addEventListener("focusout", (event) => {
     if (!grid?.contains(event.relatedTarget as Node | null)) hide();
+    if (!drag) clearBrush();
   });
   document.addEventListener("pointerdown", (event) => {
     if (current && !(grid ?? figure).contains(event.target as Node)) hide(true);
@@ -565,6 +701,7 @@ function mount(root: ParentNode): void {
     attach(figure, chart);
     attachMarks(figure, chart.colors);
   }
+  for (const card of all("[data-hm-zoom]")) attachZoom(card, mount);
   for (const figure of all("[data-hm-map]")) attachMap(figure);
   for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
   for (const card of all("section.hm-table")) wireTable(card);
@@ -618,7 +755,9 @@ function start(): void {
     }
   }
   wireKpiAbout();
+  readZooms(params);
   mount(document);
+  settleZooms();
   mountNav(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
