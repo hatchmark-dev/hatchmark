@@ -419,6 +419,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   for (const type of ["pointermove", "pointerdown", "pointerleave", "pointercancel"]) {
     figure.addEventListener(type, onPointer as EventListener);
   }
+  window.addEventListener("beforeprint", hide);
 
   figure.addEventListener("keydown", (event) => {
     const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;

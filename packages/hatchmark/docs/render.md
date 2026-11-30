@@ -23,12 +23,12 @@ hatchmark render sales --out sales.pdf --paper a4 --landscape --page-pngs
 | `--block <id>`          | Render only this block's card instead of the whole page. KPIs, charts, tables and maps all work. The card is cut out of the page at the size it has there.        |
 | `--out <file>`          | Where to write the PNG, relative to `--cwd`. Defaults to `<dashboard>.png`, or `<dashboard>.<block>.png` with `--block`. Missing directories are created.         |
 | `--width <px>`          | The browser window width in CSS pixels, 320 to 3840, default 1280. The page picks the same layout it picks in a browser that wide, so 390 gives the phone layout. |
-| `--scale <n>`           | Device pixels per CSS pixel, 1 to 4, default 2. A page 1280 wide at scale 2 is a PNG 2560 pixels wide, sharp on high-density screens.                             |
+| `--scale <n>`           | PNG only: device pixels per CSS pixel, 1 to 4, default 2. A page 1280 wide at scale 2 is a PNG 2560 pixels wide, sharp on high-density screens.                   |
 | `--theme <light\|dark>` | The colour theme, default `light`.                                                                                                                                |
 | `--filter <id>=<value>` | Set a dashboard filter to the value the page URL would carry. Repeat it for several filters. See [Filters](#filters).                                             |
 | `--paper <letter\|a4>`  | PDF only: the paper size, default `letter`.                                                                                                                       |
 | `--landscape`           | PDF only: print the pages in landscape.                                                                                                                           |
-| `--page-pngs`           | PDF only: also save each printed page as `<out>.page-<n>.png`, at `--scale`. See [Looking at the pages](#looking-at-the-pages).                                   |
+| `--page-pngs`           | PDF only: also save each printed page as `<out>.page-<n>.png`. See [Looking at the pages](#looking-at-the-pages).                                                 |
 | `--install-browser`     | When no browser is found, download the Chromium headless shell once. See [The browser](#the-browser).                                                             |
 
 A whole page is as tall as its content; the window height does not matter.
@@ -68,13 +68,16 @@ Printing changes how the page is laid out, not what it says:
   the 976 px layout with the dashboard's columns. A layout wider than the paper is shrunk to fit,
   never enlarged.
 - **Cards stay whole.** A card or a KPI strip never splits across pages; it moves to the next page
-  instead. A table taller than a page splits between rows and repeats its header row.
+  instead. A table taller than a page splits between rows, repeats its column headings on every
+  page and prints its total row once, at the end.
 - **Tables fit or say so.** A table wider than the page is shrunk, down to 80% of its size. If it is
-  still too wide, the columns past the edge are cut off, a line under the table says so, and render
-  warns with `HM5060`.
-- **Controls become a line of text.** The period picker, grain switches and segment chips print as
-  one line under the title stating what is selected, such as
-  `Last 30 days (Oct 2 – 31, 2026) · Week · Data through Oct 31, 2026`. Filters apply as with PNGs.
+  still too wide, the columns that do not fit are left out whole, never cut through a number; a line
+  under the table names them, and render warns with `HM5060`.
+- **Controls become a sentence.** The period picker, grain switches and segment chips print under
+  the title as text stating what is selected, such as
+  `Last 30 days (Oct 2 – 31, 2026) · Week · Data through Oct 31, 2026`. Long segment labels wrap
+  like any sentence. Filters apply as with PNGs. A tooltip or highlight left by the pointer is not
+  printed.
 - **Light theme, white paper.** A PDF is always light; `--theme dark` is refused. The page's grey
   background is not printed; cards keep their borders.
 - **Footer.** Every page ends with the dashboard title, the date the data runs through, and the page
@@ -82,15 +85,15 @@ Printing changes how the page is laid out, not what it says:
 
 Problems render cannot fix on its own are warnings in the output, and the PDF is still written:
 
-| Code     | Problem                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------- |
-| `HM5060` | A table is wider than the page even at 80%. Print `--landscape`, or show fewer metrics or columns.      |
-| `HM5061` | A card is taller than a page, so it splits across pages. Give it a smaller `height` or split the group. |
+| Code     | Problem                                                                                                  |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| `HM5060` | A table is wider than the page even at 80%, so columns are left out. Print `--landscape`, or show fewer. |
+| `HM5061` | A card is taller than a page, so it splits across pages. Give it a smaller `height` or split the group.  |
 
 ### Looking at the pages
 
 `--page-pngs` also saves each page of the PDF as a PNG next to it: `sales.pdf` gives
-`sales.page-1.png`, `sales.page-2.png` and so on, at `--scale` (default 2). The pictures are drawn
+`sales.page-1.png`, `sales.page-2.png` and so on, at two device pixels per CSS pixel. The pictures are drawn
 from the PDF itself, so they show exactly where pages break. An agent can look at them to check a
 report before handing it over, without a PDF viewer. Drawing them uses PDF.js (Apache-2.0), which
 ships inside Hatchmark.
@@ -147,13 +150,12 @@ For a PDF the output names the paper and the pages instead of the pixels:
   "page_count": 3,
   "shrunk_tables": [],
   "page_pngs": ["sales.page-1.png", "sales.page-2.png", "sales.page-3.png"],
-  "scale": 2,
   "browser": { "source": "chromium-headless-shell", "version": "159.0.8154.6" }
 }
 ```
 
 `shrunk_tables` lists each table printed smaller to fit the page, with its `scale` from 0.8 to 1.
-`page_pngs` and `scale` are present only with `--page-pngs`.
+`page_pngs` is present only with `--page-pngs`.
 
 ## What it does
 

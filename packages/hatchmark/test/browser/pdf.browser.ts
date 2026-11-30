@@ -68,6 +68,47 @@ beforeAll(async () => {
           },
         ],
       },
+      ledger: {
+        title: "Long ledger",
+        period,
+        blocks: [
+          {
+            type: "table",
+            id: "ledger_table",
+            by: ["country", "channel"],
+            metrics: ["revenue", "orders"],
+            limit: 100,
+          },
+        ],
+      },
+      grouped: {
+        title: "Charts and a table in one group",
+        period,
+        blocks: [
+          {
+            type: "group",
+            direction: "row",
+            title: "Joined",
+            blocks: [
+              ...["revenue", "orders", "customers"].map((metric) => ({
+                type: "line",
+                id: `${metric}_joined`,
+                metrics: [metric],
+                grain: "month",
+                split: "region",
+                height: "tall",
+              })),
+              { type: "table", id: "joined_table", by: ["region"], metrics: ["revenue"] },
+            ],
+          },
+        ],
+      },
+      titled: {
+        title:
+          "International operating results for executive and finance teams, with consolidated revenue, refunds, order volumes and year-over-year performance for every business region",
+        period,
+        blocks: [{ type: "kpi", metric: "revenue" }],
+      },
       long: {
         title: "Long chart",
         period,
@@ -114,6 +155,8 @@ async function cli(args: string[]): Promise<{ code: number; json: Record<string,
 
 interface PdfText {
   pages: number;
+  pageBodies: string[];
+  footerItems: string[][];
   size: [number, number];
   body: string;
   footers: string[];
@@ -125,6 +168,8 @@ async function pdfText(file: string): Promise<PdfText> {
   const task = getDocument({ data: new Uint8Array(await readFile(file)) });
   const doc = await task.promise;
   let body = "";
+  const pageBodies: string[] = [];
+  const footerItems: string[][] = [];
   const footers: string[] = [];
   let size: [number, number] = [0, 0];
   for (let n = 1; n <= doc.numPages; n++) {
@@ -133,17 +178,24 @@ async function pdfText(file: string): Promise<PdfText> {
     size = [width ?? 0, height ?? 0];
     const content = await page.getTextContent();
     let footer = "";
+    let pageBody = "";
+    const items: string[] = [];
     for (const item of content.items) {
       if (!("str" in item)) continue;
       const y = item.transform[5] ?? 0;
-      if (y < FOOTER_POINTS) footer += `${item.str}${item.hasEOL ? "\n" : " "}`;
-      else body += `${item.str}${item.hasEOL ? "\n" : " "}`;
+      if (y < FOOTER_POINTS) {
+        footer += `${item.str}${item.hasEOL ? "\n" : " "}`;
+        if (item.str.trim() !== "") items.push(item.str.trim());
+      } else pageBody += `${item.str}${item.hasEOL ? "\n" : " "}`;
     }
+    body += pageBody;
+    pageBodies.push(pageBody);
+    footerItems.push(items);
     footers.push(footer.replaceAll(/\s+/g, " ").trim());
   }
   const pages = doc.numPages;
   await task.destroy();
-  return { pages, size, body, footers };
+  return { pages, pageBodies, footerItems, size, body, footers };
 }
 
 const NUMBER = /[$\u2212+-]?\d[\d,]*(?:\.\d+)?(?:[KMB%](?![A-Za-z])| pp\b)?/g;
@@ -214,8 +266,6 @@ describe("hatchmark render to PDF", () => {
         paper,
         ...(landscape ? ["--landscape"] : []),
         "--page-pngs",
-        "--scale",
-        "1",
         ...Object.entries(filters).flatMap(([id, value]) => ["--filter", `${id}=${value}`]),
       ]);
       expect(code, JSON.stringify(json)).toBe(0);
@@ -233,7 +283,7 @@ describe("hatchmark render to PDF", () => {
         const bytes = await readFile(path.resolve(root, png));
         const pixels = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
         pixels.forEach((px, i) => {
-          expect(Math.abs(px - (sheet[i] ?? 0))).toBeLessThanOrEqual(2);
+          expect(Math.abs(px - 2 * (sheet[i] ?? 0))).toBeLessThanOrEqual(2);
         });
       }
       const geometry = printGeometry(PAPER_PX[paper], landscape);
@@ -243,6 +293,7 @@ describe("hatchmark render to PDF", () => {
       text.footers.forEach((footer, i) => {
         expect(footer).toMatch(/ · Data through Oct 31, 2026/);
         expect(footer.endsWith(`${i + 1} / ${text.pages}`)).toBe(true);
+        expect(text.footerItems[i]).toContain(`${i + 1} / ${text.pages}`);
       });
     },
   );
@@ -288,9 +339,21 @@ describe("hatchmark render to PDF", () => {
     const diagnostics = portrait.json.diagnostics as { code: string; message: string }[];
     expect(diagnostics.map((d) => d.code)).toEqual(["HM5060"]);
     expect(diagnostics[0]?.message).toContain("wide_table");
-    expect((await pdfText(path.join(root, "pdf", "wide.pdf"))).body).toContain(
-      "Columns past the right edge of the page are cut off",
+    const wide = await pdfText(path.join(root, "pdf", "wide.pdf"));
+    const left = [...(diagnostics[0]?.message ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(left.length).toBeGreaterThan(0);
+    const note = wide.body.slice(wide.body.indexOf("Left out to"));
+    for (const column of left) expect(note).toContain(column);
+    const noteAt = wide.body.indexOf("Left out to");
+    expect(wide.body.slice(wide.body.lastIndexOf("Country", noteAt), noteAt)).not.toContain(
+      left[0],
     );
+    const shown = numbers(await pageText("wide", {}, printGeometry(PAPER_PX.a4, false).viewport));
+    for (const printed of numbers(wide.body)) {
+      const at = shown.indexOf(printed);
+      expect(at, `${printed} is not a number the page shows`).toBeGreaterThanOrEqual(0);
+      shown.splice(at, 1);
+    }
     expect(portrait.json.shrunk_tables).toEqual([{ block: "wide_table", scale: 0.8 }]);
     const snug = await cli(["snug", "--out", path.join(root, "pdf", "snug.pdf"), "--paper", "a4"]);
     expect(snug.code).toBe(0);
@@ -299,7 +362,47 @@ describe("hatchmark render to PDF", () => {
     expect(shrunk?.block).toBe("snug_table");
     expect(shrunk?.scale).toBeGreaterThan(0.8);
     expect(shrunk?.scale).toBeLessThan(1);
-    expect((await pdfText(path.join(root, "pdf", "snug.pdf"))).body).not.toContain("cut off");
+    expect((await pdfText(path.join(root, "pdf", "snug.pdf"))).body).not.toContain("Left out");
+  });
+
+  it("breaks a long table between rows, with its headings on every page and one total", async () => {
+    const out = path.join(root, "pdf", "ledger.pdf");
+    const { code, json } = await cli(["ledger", "--out", out]);
+    expect(code, JSON.stringify(json)).toBe(0);
+    expect(json.diagnostics).toEqual([]);
+    const text = await pdfText(out);
+    const pages = text.pageBodies.filter((page) => /\$[\d.]+K?\s+\d/.test(page));
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) expect(page).toMatch(/Country\s+Channel\s+Revenue\s+Orders/);
+    expect(text.body.match(/\bTotal\b/g)).toHaveLength(1);
+    expect(pages.at(-1)).toContain("Total");
+  });
+
+  it("keeps the page number on one line under a long title", async () => {
+    const out = path.join(root, "pdf", "titled.pdf");
+    expect((await cli(["titled", "--out", out])).code).toBe(0);
+    expect((await pdfText(out)).footerItems[0]).toContain("1 / 1");
+  });
+
+  it("prints a page without the tooltip of a chart the pointer was on", async () => {
+    const page = await browser.newPage({ viewport: { width: 768, height: 800 } });
+    try {
+      await page.goto(`file://${path.join(root, "dist", "sales", "index.html")}`);
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator("figure.hm-chart svg:visible").first().hover();
+      await page.locator(".hm-tip:visible").first().waitFor();
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+      await page.emulateMedia({ media: "print" });
+      expect(await page.locator(".hm-tip:visible, .hm-hover:visible").count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("warns when a group with a table is taller than a page", async () => {
+    const { code, json } = await cli(["grouped", "--out", path.join(root, "pdf", "grouped.pdf")]);
+    expect(code).toBe(0);
+    expect((json.diagnostics as { code: string }[]).map((d) => d.code)).toEqual(["HM5061"]);
   });
 
   it("warns when a block is taller than a page", async () => {

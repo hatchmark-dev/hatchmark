@@ -568,12 +568,12 @@ export const CODES = {
   HM5060: {
     title: "table wider than the printed page",
     explanation:
-      "hatchmark render prints a PDF at the paper's width. A table that does not fit is shrunk to as little as 80% of its size; this table is wider even then, so the columns past the right edge of the page are cut off, and the PDF says so under the table. Print with --landscape, show fewer metrics or columns in the table, or shorten its labels.",
+      "hatchmark render prints a PDF at the paper's width. A table that does not fit is shrunk to as little as 80% of its size; this table is wider even then, so the PDF leaves out the columns that do not fit, whole, and names them under the table. Print with --landscape, show fewer metrics or columns in the table, or shorten its labels.",
   },
   HM5061: {
     title: "block taller than a printed page",
     explanation:
-      "hatchmark render keeps every card on one page of the PDF. This block is taller than a page, so the browser splits it across two pages. Give the block a smaller height, such as height: compact, or split it into two blocks. Tables are exempt: they split between rows and repeat their header.",
+      "hatchmark render keeps every card on one page of the PDF. This block is taller than a page, so the browser splits it across two pages. Give the block a smaller height, such as height: compact, or split it into two blocks. A table card on its own is exempt: it splits between rows, repeats its column headings on every page and prints its total once, at the end. A group that holds a table is not exempt.",
   },
   HM5010: {
     title: "too many slices",

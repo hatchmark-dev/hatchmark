@@ -171,7 +171,11 @@ describe("hatchmark render to a PDF, arguments", { timeout: 30_000 }, () => {
       "--theme dark applies to PNG output, and x.PDF is a PDF",
     ],
     [["--out", "x.pdf", "--paper", "legal"], 'unknown --paper "legal"'],
-    [["--out", "x.pdf", "--scale", "3"], "--scale with a PDF sets the density of --page-pngs"],
+    [["--out", "x.pdf", "--scale", "3"], "--scale applies to PNG output, and x.pdf is a PDF"],
+    [
+      ["--out", "x.pdf", "--page-pngs", "--scale", "1"],
+      "--scale applies to PNG output, and x.pdf is a PDF",
+    ],
     [["--paper", "a4"], "--paper applies to PDF output only"],
     [["--out", "x.png", "--landscape"], "--landscape applies to PDF output only"],
     [["--page-pngs"], "--page-pngs applies to PDF output only"],

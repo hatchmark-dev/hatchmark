@@ -54,7 +54,7 @@ export const renderHelp: CommandHelp = {
     {
       flag: "--scale <n>",
       description:
-        "Device pixels per CSS pixel, from 1 to 4 (default 2, sharp on high-density screens). With a PDF, the density of the --page-pngs pictures.",
+        "PNG only: device pixels per CSS pixel, from 1 to 4 (default 2, sharp on high-density screens).",
     },
     {
       flag: "--theme <light|dark>",
@@ -220,6 +220,7 @@ export async function render(
       [
         ["--block", flags.block],
         ["--width", flags.width],
+        ["--scale", flags.scale],
         ["--theme dark", flags.theme === "dark" ? flags.theme : undefined],
       ] as const
     ).find(([, value]) => value !== undefined);
@@ -236,11 +237,6 @@ export async function render(
       return usageError("HM0002", `unknown --paper "${paper}"`, {
         expected: Object.keys(PAPERS),
         input: paper,
-      });
-    }
-    if (flags.scale !== undefined && flags.pagePngs !== true) {
-      return usageError("HM0002", "--scale with a PDF sets the density of --page-pngs", {
-        help: "add --page-pngs, or drop --scale",
       });
     }
   } else {
@@ -425,7 +421,7 @@ export async function render(
       });
       const document = pinDates(bytes, page.data.asOf);
       const pictures =
-        flags.pagePngs === true ? await pagePictures(tab, files, document, scale) : [];
+        flags.pagePngs === true ? await pagePictures(tab, files, document, PAGE_PNG_SCALE) : [];
       return { document, pictures, fit };
     }).finally(() => rm(dir, { recursive: true, force: true }));
     await mkdir(path.dirname(target), { recursive: true });
@@ -448,7 +444,7 @@ export async function render(
       filters: Object.fromEntries(filters),
       page_count: pageCount,
       shrunk_tables: printed.fit.tables.map(({ block, zoom }) => ({ block, scale: zoom })),
-      ...(flags.pagePngs === true ? { page_pngs: pagePaths, scale } : {}),
+      ...(flags.pagePngs === true ? { page_pngs: pagePaths } : {}),
       browser: { source: launched.source, version: printed.version },
     };
     const orientation = flags.landscape === true ? "landscape" : "portrait";
@@ -593,8 +589,8 @@ const PAPERS = {
 
 const MARGIN = { side: 48, top: 48, bottom: 72 };
 const MIN_TABLE_ZOOM = 0.8;
-const CUT_NOTE =
-  "Columns past the right edge of the page are cut off. The dashboard shows the whole table.";
+const PAGE_PNG_SCALE = 2;
+const CUT_NOTE = "The dashboard shows the whole table.";
 
 export interface PrintGeometry {
   sheet: { width: number; height: number };
@@ -631,7 +627,7 @@ export function printGeometry(
 }
 
 interface PrintFit {
-  tables: { block: string; zoom: number; cut: boolean }[];
+  tables: { block: string; zoom: number; omitted: string[] }[];
   tall: { block: string; height: number }[];
 }
 
@@ -643,20 +639,26 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
     if (!table || wrap.scrollWidth <= wrap.clientWidth + 1) continue;
     const zoom = Math.max(minZoom, Math.floor((wrap.clientWidth / wrap.scrollWidth) * 1000) / 1000);
     table.style.zoom = String(zoom);
-    const cut = wrap.scrollWidth > wrap.clientWidth + 1;
-    if (cut) {
+    const right = wrap.getBoundingClientRect().right + 0.5;
+    const cells = [...table.rows].flatMap((row) => [...row.cells]);
+    const cut = cells.filter((cell) => cell.getBoundingClientRect().right > right);
+    const heads = table.tHead?.rows[table.tHead.rows.length - 1]?.cells ?? [];
+    const omitted = [...heads].filter((cell) => cut.includes(cell)).map((cell) => cell.textContent.trim());
+    for (const cell of cut) cell.style.display = "none";
+    if (omitted.length > 0) {
       const p = document.createElement("p");
       p.className = "hm-table-note";
-      p.textContent = note;
+      p.textContent = "Left out to fit the page: " + omitted.join(", ") + ". " + note;
       wrap.after(p);
     }
-    tables.push({ block: idOf(wrap), zoom, cut });
+    tables.push({ block: idOf(wrap), zoom, omitted });
   }
   const tall = [];
   const kept = ".hm-group-card, .hm-card:not(.hm-group-card *), .hm-strip:not(.hm-group-card *)";
   for (const item of document.querySelectorAll(kept)) {
     const height = item.getBoundingClientRect().height;
-    if (height <= pageHeight || item.querySelector(".hm-table-wrap")) continue;
+    if (height <= pageHeight) continue;
+    if (!item.matches(".hm-group-card") && item.querySelector(".hm-table-wrap")) continue;
     const labelled = item.querySelector("[aria-labelledby]") ?? item;
     tall.push({ block: labelled ? idOf(labelled) : "", height: Math.round(height) });
   }
@@ -678,12 +680,12 @@ function printDiagnostics(
   const at = file === undefined ? {} : { file };
   return [
     ...fit.tables
-      .filter((t) => t.cut)
+      .filter((t) => t.omitted.length > 0)
       .map(
         (t): Diagnostic => ({
           code: "HM5060",
           severity: "warning",
-          message: `table ${t.block} is wider than the printed page, so the columns past its right edge are cut off`,
+          message: `table ${t.block} is wider than the printed page, so it leaves out ${t.omitted.map((c) => `"${c}"`).join(", ")}`,
           ...at,
           help: landscape
             ? "show fewer columns or metrics in the table"
@@ -705,7 +707,7 @@ function printDiagnostics(
 }
 
 function footerTemplate(title: string, through: string, edge: number): string {
-  return `<div style="box-sizing:border-box;width:100%;padding:0 ${edge}px;display:flex;justify-content:space-between;gap:16px;font-family:Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact,Arial,sans-serif;font-size:8px;line-height:12px;color:#6e6e73"><span>${esc(title)} \u00B7 Data through ${esc(through)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
+  return `<div style="box-sizing:border-box;width:100%;padding:0 ${edge}px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font-family:Helvetica,Arial,sans-serif;-webkit-print-color-adjust:exact,Arial,sans-serif;font-size:8px;line-height:12px;color:#6e6e73"><span style="min-width:0">${esc(title)} \u00B7 Data through ${esc(through)}</span><span style="flex:none;white-space:nowrap"><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
 }
 
 /**
