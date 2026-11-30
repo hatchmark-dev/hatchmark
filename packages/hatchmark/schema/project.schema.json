@@ -107,6 +107,89 @@
       ],
       "additionalProperties": false
     },
+    "nav": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "Name of a dashboard or report, such as sales."
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Name of a dashboard or report."
+                  },
+                  "label": {
+                    "description": "Name shown in the navigation. Default: the page's title.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "page"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "group": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Heading shown above the group's pages."
+              },
+              "pages": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Name of a dashboard or report, such as sales."
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Name of a dashboard or report."
+                        },
+                        "label": {
+                          "description": "Name shown in the navigation. Default: the page's title.",
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "page"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "group",
+              "pages"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "description": "Order, groups and names of the pages in the navigation. Pages left out follow at the end, in their usual order. Default: every dashboard, then every report."
+    },
     "telemetry": {
       "type": "boolean",
       "description": "Allow anonymous usage data from this project. false turns it off for everyone who runs Hatchmark here; true leaves it to each person's own setting."

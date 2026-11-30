@@ -104,7 +104,7 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     const index = await fetch(new URL("/", server.url));
     expect(index.status).toBe(200);
     const indexHtml = await index.text();
-    expect(indexHtml).toContain('href="./sales/"');
+    expect(indexHtml).toContain(': "./explorer/")');
     for (const name of ["sales", "trends"]) {
       const response = await fetch(new URL(`/${name}/`, server.url));
       expect(response.status).toBe(200);
@@ -290,13 +290,18 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     await edit("dashboards/sales.yaml", (t) =>
       t.replace("title: Global sales\n", "title: Worldwide sales\n"),
     );
-    expect((await hmr.next("hatchmark:reload")).data?.dashboard).toBe("sales");
+    await expect
+      .poll(
+        () =>
+          hmr.messages.filter((m) => m.event === "hatchmark:reload").map((m) => m.data?.dashboard),
+        { timeout: 15_000 },
+      )
+      .toEqual(expect.arrayContaining(["sales", "explorer", "trends"]));
     await server.idle();
-    expect(custom()).toContain("hatchmark:reload");
     expect(custom()).not.toContain("hatchmark:update");
   });
 
-  it("reloads the open pages of a removed dashboard and the index", async () => {
+  it("reloads the open pages of a removed dashboard and the index, and relinks the others", async () => {
     hmr.clear();
     await rename(
       path.join(dir, "dashboards/trends.yaml"),
@@ -304,12 +309,16 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     );
     await server.idle();
     await expect
-      .poll(() =>
-        hmr.messages.filter((m) => m.event === "hatchmark:reload").map((m) => m.data?.dashboard),
+      .poll(
+        () =>
+          hmr.messages.filter((m) => m.event === "hatchmark:reload").map((m) => m.data?.dashboard),
+        { timeout: 15_000 },
       )
       .toEqual(expect.arrayContaining(["trends", "/"]));
     expect((await fetch(new URL("/trends/", server.url))).status).toBe(404);
-    expect(await (await fetch(new URL("/", server.url))).text()).toContain('href="./renamed/"');
+    const sales = await (await fetch(new URL("/sales/", server.url))).text();
+    expect(sales).toContain('href="../renamed/"');
+    expect(sales).not.toContain('href="../trends/"');
   });
 
   it("reloads an open index page when the project name changes", async () => {
@@ -329,7 +338,7 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     expect(await (await fetch(new URL("/", server.url))).text()).toContain("Global Sales EU");
   });
 
-  it("paints the index with the palette and logo, and reloads every page when the logo changes", async () => {
+  it("paints pages with the palette and logo, and reloads every page when the logo changes", async () => {
     const logo = (fill: string) =>
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="${fill}"/></svg>`;
     const reloads = () =>
@@ -341,14 +350,13 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
       (t) => `${t.trimEnd()}\npalette: fern\nbrand:\n  logo: logo.svg\n`,
     );
     await expect.poll(reloads, { timeout: 15_000 }).toContain("/");
-    const index = await (await fetch(new URL("/", server.url))).text();
-    expect(index).toContain(`src="data:image/svg+xml,${encodeURIComponent(logo("#5b6b80"))}"`);
-    expect(index).toContain(`--hm-accent:${palettes.palettes.fern.color.light.accent}`);
+    const page = await (await fetch(new URL("/sales/", server.url))).text();
+    expect(page).toContain(`src="data:image/svg+xml,${encodeURIComponent(logo("#5b6b80"))}"`);
+    expect(page).toContain(`--hm-accent:${palettes.palettes.fern.color.light.accent}`);
     hmr.clear();
     await writeFile(path.join(dir, "logo.svg"), logo("#a03060"));
     await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));
     const encoded = encodeURIComponent(logo("#a03060"));
-    expect(await (await fetch(new URL("/", server.url))).text()).toContain(encoded);
     expect(await (await fetch(new URL("/sales/", server.url))).text()).toContain(encoded);
   });
 
@@ -410,8 +418,32 @@ describe("hatchmark dev command", () => {
     expect(result).toMatchObject({ exitCode: 0, printed: true });
     expect(stdout).toHaveLength(1);
     expect(JSON.parse(stdout[0] ?? "")).toMatchObject({ format_version: "1", ok: true });
-    expect(fetched).toContain("Dashboards");
+    expect(fetched).toContain("location.replace(");
     await rm(dir, { recursive: true, force: true });
+  }, 60_000);
+
+  it("serves the same root page as build for a single-page project, and caches hashed fonts", async () => {
+    const dir = await copyExample();
+    const names = (await readdir(path.join(dir, "dashboards"))).sort();
+    for (const name of names.slice(1)) await rm(path.join(dir, "dashboards", name));
+    await rm(path.join(dir, "reports"), { recursive: true, force: true });
+    const only = names[0]?.replace(/\.yaml$/, "");
+    const started = await startDevServer({ root: dir, port: 0, host: "127.0.0.1", log: () => {} });
+    if ("report" in started) throw new Error("no project");
+    const { server } = started;
+    try {
+      const response = await fetch(new URL("/", server.url), { redirect: "manual" });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(`<a href="./${only}/index.html">`);
+      const html = await (await fetch(new URL(`/${only}/`, server.url))).text();
+      const font = /_hatchmark\/IBMPlexSans-[\w-]+\.[0-9a-f]{10}\.woff2/.exec(html)?.[0];
+      const fontResponse = await fetch(new URL(`/${font}`, server.url));
+      expect(fontResponse.status).toBe(200);
+      expect(fontResponse.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    } finally {
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    }
   }, 60_000);
 
   it("gives HM0006 and exit 3 when an explicit --port is taken", async () => {

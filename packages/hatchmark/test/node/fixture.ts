@@ -67,9 +67,12 @@ export async function writeExample(
   return root;
 }
 
-export async function buildProject(root: string): Promise<{ code: number; report: unknown }> {
+export async function buildProject(
+  root: string,
+  args: string[] = [],
+): Promise<{ code: number; report: unknown }> {
   let stdout = "";
-  const code = await cli(["build", "--json", "--cwd", root], {
+  const code = await cli(["build", "--json", "--cwd", root, ...args], {
     stdout: (t) => {
       stdout += t;
     },

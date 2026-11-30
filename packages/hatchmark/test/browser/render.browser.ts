@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
@@ -125,6 +125,15 @@ beforeAll(async () => {
     await writeFile(path.join(root, "segments", `${name}.yaml`), toYaml(spec));
   }
   expect((await buildProject(root)).code).toBe(0);
+  for (const name of new Set(CASES.map((c) => c.dashboard))) {
+    const alone = `${root}-${name}`;
+    await cp(root, alone, { recursive: true });
+    for (const file of await readdir(path.join(alone, "dashboards"))) {
+      if (file !== `${name}.yaml`) await rm(path.join(alone, "dashboards", file));
+    }
+    await rm(path.join(alone, "dist"), { recursive: true });
+    expect((await buildProject(alone)).code).toBe(0);
+  }
   browser = await chromium.launch();
   chrome = await chromium.launch({ executablePath: chromium.executablePath() });
 });
@@ -132,6 +141,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   await chrome?.close();
+  for (const name of new Set(CASES.map((c) => c.dashboard))) {
+    await rm(`${root}-${name}`, { recursive: true, force: true });
+  }
   await removeProjects();
 });
 
@@ -146,7 +158,7 @@ async function inBrowser(c: Case, using = browser): Promise<Buffer> {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     const query = new URLSearchParams(c.filters).toString();
-    const file = path.join(root, "dist", c.dashboard, "index.html");
+    const file = path.join(`${root}-${c.dashboard}`, "dist", c.dashboard, "index.html");
     await page.goto(`file://${file}${query ? `?${query}` : ""}`);
     await page.waitForFunction(
       () => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"),

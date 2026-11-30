@@ -11,6 +11,7 @@ import { DEFAULT_THEME } from "../../src/render/index.js";
 import { mapLayout } from "../../src/render/map.js";
 import { cardWidth, LAYOUTS, renderDashboardBlocks } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { NAV_LAYOUTS } from "../../src/spec/layout.js";
 import { Oracle, removeProjects, writeProject } from "./fixture.js";
 
 const FULL = process.env.HM_SWEEP === "full";
@@ -592,7 +593,7 @@ describe(`symbol maps against an independent oracle (HM_SWEEP=full for more cust
   it("the shipped page's default figures equal the renderer's output for some embedded state", () => {
     const h = html.twins as string;
     const rendered = states.map((st) =>
-      renderDashboardBlocks(st.data, DEFAULT_THEME, usedGeographies(st.data.blocks)),
+      renderDashboardBlocks(st.data, DEFAULT_THEME, usedGeographies(st.data.blocks), NAV_LAYOUTS),
     );
     for (const [s] of TWINS) {
       const f = figure(h, s);

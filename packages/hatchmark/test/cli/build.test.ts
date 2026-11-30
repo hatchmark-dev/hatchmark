@@ -85,7 +85,22 @@ describe("hatchmark build", () => {
       pages: [{ dashboard: "sales", path: "dist/sales/index.html" }],
     });
     const files = Object.keys(await tree(path.join(root, "dist"))).sort();
-    expect(files.filter((f) => !f.startsWith("_hatchmark"))).toEqual(["sales/index.html"]);
+    expect(files.filter((f) => !f.startsWith("_hatchmark"))).toEqual([
+      "index.html",
+      "sales/index.html",
+    ]);
+    expect(result.json).toMatchObject({ index: "dist/index.html" });
+    const head = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+    for (const weight of ["Regular", "Medium", "SemiBold"]) {
+      expect(head).toMatch(
+        new RegExp(
+          `<link rel="preload" href="\\.\\./_hatchmark/IBMPlexSans-${weight}-Latin1\\.[0-9a-f]{10}\\.woff2" as="font" type="font/woff2" crossorigin>`,
+        ),
+      );
+    }
+    expect(await readFile(path.join(root, "dist/index.html"), "utf8")).toContain(
+      '<a href="./sales/index.html">',
+    );
     expect(files).toContain("_hatchmark/OFL.txt");
     expect(files.some((f) => /^_hatchmark\/hatchmark\.[0-9a-f]{10}\.js$/.test(f))).toBe(true);
     const html = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
@@ -107,7 +122,7 @@ describe("hatchmark build", () => {
     expect(await tree(path.join(root, "dist"))).toEqual(first);
   });
 
-  it("writes an index page when there is more than one dashboard", async () => {
+  it("opens the first page from the site root and links every page to the others", async () => {
     const root = await project();
     const spec = await readFile(path.join(root, "dashboards/sales.yaml"), "utf8");
     await writeFile(path.join(root, "dashboards/marketing.yaml"), spec);
@@ -115,14 +130,19 @@ describe("hatchmark build", () => {
     expect(result.exitCode).toBe(0);
     expect(result.json).toMatchObject({ out_dir: "public/site", index: "public/site/index.html" });
     const index = await readFile(path.join(root, "public/site/index.html"), "utf8");
-    expect(index).toContain('href="./marketing/"');
-    expect(index).toContain('href="./sales/"');
+    expect(index).toContain(
+      'location.replace((location.protocol === "file:" ? "./marketing/index.html" : "./marketing/") + location.search + location.hash)',
+    );
+    expect(index).toContain('<a href="./marketing/index.html">');
+    expect(index).toContain('<meta http-equiv="refresh" content="0; url=./marketing/index.html">');
     const sales = await readFile(path.join(root, "public/site/sales/index.html"), "utf8");
+    expect(sales).toMatch(/<a href="\.\.\/marketing\/" title="[^"]+">/);
+    expect(sales).toMatch(/<a href="\.\.\/sales\/" title="[^"]+" aria-current="page">/);
+    expect(sales).toContain('<div class="hm-root" id="hm-content" tabindex="-1">');
     expect(sales).toMatch(
       /<script type="application\/json" data-hm-pages data-hm-base="\.\.\/">\{"marketing":\[[^\]]*\],"sales":\[[^\]]*\]\}<\/script>/,
     );
     expect(sales).toContain('<script type="speculationrules">');
-    expect(index).toContain('data-hm-pages data-hm-base="./">');
   });
 
   it("links no pages for a single dashboard", async () => {
@@ -131,6 +151,27 @@ describe("hatchmark build", () => {
     const sales = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
     expect(sales).not.toContain("data-hm-pages");
     expect(sales).not.toContain("speculationrules");
+  });
+
+  it("starts the site at the first page nav lists", async () => {
+    const root = await project();
+    const spec = await readFile(path.join(root, "dashboards/sales.yaml"), "utf8");
+    await writeFile(path.join(root, "dashboards/marketing.yaml"), spec);
+    const config = await readFile(path.join(root, "hatchmark.yaml"), "utf8");
+    await writeFile(
+      path.join(root, "hatchmark.yaml"),
+      `${config}nav:\n  - group: Sales\n    pages:\n      - page: sales\n        label: Overview\n`,
+    );
+    const result = await build(ctx(root), {}, deps);
+    expect(result.exitCode).toBe(0);
+    expect(result.json).toMatchObject({ diagnostics: [{ code: "HM2065", severity: "warning" }] });
+    expect(await readFile(path.join(root, "dist/index.html"), "utf8")).toContain('"./sales/"');
+    const marketing = await readFile(path.join(root, "dist/marketing/index.html"), "utf8");
+    expect(marketing).toContain(
+      '<p class="hm-nav-group" id="hm-nav-g0">Sales</p><ul aria-labelledby="hm-nav-g0"><li><a href="../sales/" title="Overview">Overview</a>',
+    );
+    expect(marketing).toContain('<p class="hm-nav-group" id="hm-nav-g1">Other</p>');
+    expect(marketing).toContain('<a class="hm-nav-project" href="../sales/">');
   });
 
   it("refuses to replace a directory it did not write, or the project itself", async () => {

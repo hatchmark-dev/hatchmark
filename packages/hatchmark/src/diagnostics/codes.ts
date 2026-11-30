@@ -291,7 +291,7 @@ export const CODES = {
   HM2035: {
     title: "row group too narrow for its blocks",
     explanation:
-      'A group with direction: row gives each block a share of its width in proportion to "span". A chart needs at least 3 grid columns and a KPI its tile; when a share falls below that at 1440 px, the row is drawn as a column there, one block above the other. Widen the group, widen the narrow block inside it, or set direction: column to say what the page will show. Narrower pages may stack a row that fits at 1440 px.',
+      'A group with direction: row gives each block a share of its width in proportion to "span". A chart needs at least 3 grid columns and a KPI its tile; when a share falls below that at 1440 px, the row is drawn as a column there, one block above the other. Widen the group, widen the narrow block inside it, or set direction: column to say what the page will show. Narrower pages may stack a row that fits at 1440 px. On a page beside the navigation sidebar, the check uses the narrower width a 1440 px window leaves the page.',
   },
   HM2040: {
     title: "database credentials not set",
@@ -397,6 +397,26 @@ export const CODES = {
     title: "cohort block names no entity",
     explanation:
       "A cohort block follows entities, such as customers or accounts, from the first period they appear in. With a count_distinct metric the entity defaults to the column it counts; a sum or count metric names no one, so the block needs entity: <column>, such as entity: customer_id for revenue retention by customer.",
+  },
+  HM2062: {
+    title: "unknown page in nav",
+    explanation:
+      "nav in hatchmark.yaml lists a page that is neither a dashboard in dashboards/<name>.yaml nor a report in reports/<name>.md. Pages are listed by name, the file name without its extension. Fix the name, or remove the entry; every page nav leaves out still appears, after the ones it lists.",
+  },
+  HM2063: {
+    title: "page listed twice in nav",
+    explanation:
+      "nav in hatchmark.yaml lists the same page more than once, so it is unclear where the page goes and what it is called. A page appears once in the navigation, at its first entry. Remove the other entries.",
+  },
+  HM2064: {
+    title: "ungrouped page after a group in nav",
+    explanation:
+      "nav in hatchmark.yaml lists a page on its own after a group. Pages without a group are drawn first and without a heading, so one placed after a group would read as part of that group. Move it above the first group, or into a group.",
+  },
+  HM2065: {
+    title: "page left out of nav",
+    explanation:
+      "nav in hatchmark.yaml does not list a dashboard or report. It still appears, so nothing disappears: under a last group called Other when nav has groups, or at the end when it does not. Add it to nav where it belongs.",
   },
   HM3001: {
     title: "missing required property",
@@ -608,7 +628,7 @@ export const CODES = {
   HM5051: {
     title: "text card taller than the cards in its row",
     explanation:
-      "Cards in a grid row share one height, so a text card taller than the cards beside it stretches every card in the row and leaves empty space under each one. Hatchmark estimates the card's height at a 1280 px wide page from the bundled font metrics: the title and every paragraph and list item, wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. Check compares that with line, area, scatter and vertical bar charts in the row, whose height is their preset; build compares it with tables once their rows are known. Rows with KPIs, horizontal bars, pies or maps, whose height depends on the data, are not checked. It warns when the text is more than 8 px taller than every other card in the row. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
+      "Cards in a grid row share one height, so a text card taller than the cards beside it stretches every card in the row and leaves empty space under each one. Hatchmark estimates the card's height at a 1280 px wide page, or, beside the navigation sidebar, at the width a 1440 px window leaves the page, from the bundled font metrics: the title and every paragraph and list item, wrapped at the card's width or 70 characters, whichever is narrower, with each {{metric}} drawn as a typical value. Check compares that with line, area, scatter and vertical bar charts in the row, whose height is their preset; build compares it with tables once their rows are known. Rows with KPIs, horizontal bars, pies or maps, whose height depends on the data, are not checked. It warns when the text is more than 8 px taller than every other card in the row. Shorten the text, give it a wider span, or move it to its own row with span: 12.",
   },
   HM5052: {
     title: "text block narrower than 4 columns",

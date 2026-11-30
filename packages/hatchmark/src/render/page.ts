@@ -23,12 +23,17 @@ import {
   type HeightPreset,
   LAYOUTS,
   type LayoutItem,
+  type LayoutTier,
   layoutItems,
   MIN_CHART_SPAN,
+  NAV_LAYOUTS,
+  NAV_SIDEBAR_MIN,
+  NAV_TIER,
   nestBlocks,
   rowWidths,
   stripFits,
 } from "../spec/layout.js";
+import type { NavGroup } from "../spec/nav.js";
 import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
@@ -82,7 +87,7 @@ import {
 } from "./theme.js";
 
 export { LAYOUTS };
-export type Layout = (typeof LAYOUTS)[number];
+export type Layout = LayoutTier;
 
 const WEEK_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
@@ -162,6 +167,8 @@ export interface PageOptions {
    * a view transition, and carry the filter choices both pages share.
    */
   pages?: readonly PageLink[];
+  /** Links to every page of the project, drawn as a sidebar or a menu. */
+  nav?: PageNav;
 }
 
 /** A dashboard of the project, as links to it see it. */
@@ -194,9 +201,22 @@ export function pageLinks(
   return links.length > 1 ? links.sort((a, b) => (a.name < b.name ? -1 : 1)) : undefined;
 }
 
-function context(data: DashboardData, theme: Theme, geographies?: Geographies): RenderContext {
-  return { data, theme, paint: cssPaint, ...(geographies ? { geographies } : {}) };
+function context(
+  data: DashboardData,
+  theme: Theme,
+  geographies?: Geographies,
+  layouts?: readonly LayoutTier[],
+): RenderContext {
+  return {
+    data,
+    theme,
+    paint: cssPaint,
+    ...(geographies ? { geographies } : {}),
+    ...(layouts ? { layouts } : {}),
+  };
 }
+
+const tiers = (ctx: RenderContext): readonly LayoutTier[] => ctx.layouts ?? LAYOUTS;
 
 const humanize = (column: string) => column.replaceAll("_", " ");
 
@@ -328,7 +348,7 @@ function chartBody(
 ): string {
   const { theme } = ctx;
   const variants = new Map<string, { svg: string; layouts: number[] }>();
-  LAYOUTS.forEach((layout, index) => {
+  tiers(ctx).forEach((layout, index) => {
     const width = (slot.outerWidths[index] ?? 0) - slot.inset;
     const preset = layout.grid ? rowHeight : (block.height ?? "default");
     const sizes = theme.height[preset][layout.mobile ? "phone" : "desktop"];
@@ -585,7 +605,7 @@ function deltaFit(
   });
   const { kpiPadding } = ctx.theme.density;
   const { frame } = ctx.theme;
-  LAYOUTS.forEach((layout, i) => {
+  tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
       : grouped && kpis.length === 1;
@@ -671,7 +691,7 @@ export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): Gri
   return layoutItems(nestBlocks(blocks, ctx.data.layoutGroups)).map((item) =>
     gridItem(item, blocks, ctx, {
       span: item.span,
-      outerWidths: LAYOUTS.map((layout) => cardWidth(layout, item.span, ctx.theme)),
+      outerWidths: tiers(ctx).map((layout) => cardWidth(layout, item.span, ctx.theme)),
       inset: cardInset(ctx.theme),
     }),
   );
@@ -689,7 +709,7 @@ function gridItem(
   const shown = item.blocks.map((i) => blocks[i] as BlockData);
   if (item.kind === "strip") {
     const stacks = grouped
-      ? LAYOUTS.flatMap((layout, i) =>
+      ? tiers(ctx).flatMap((layout, i) =>
           layout.grid &&
           !stripFits(item, slot.outerWidths[i] ?? 0, {
             ...ctx.theme.density,
@@ -735,7 +755,7 @@ function groupItem(
 ): GridItem {
   const children = item.children ?? [];
   const card = item.card === true;
-  const widths = LAYOUTS.map((layout, i) =>
+  const widths = tiers(ctx).map((layout, i) =>
     layout.grid
       ? rowWidths(
           item,
@@ -745,7 +765,7 @@ function groupItem(
         )
       : undefined,
   );
-  const stacks = LAYOUTS.flatMap((layout, i) =>
+  const stacks = tiers(ctx).flatMap((layout, i) =>
     layout.grid && widths[i] === undefined ? [i] : [],
   );
   const row = widths.some((w) => w !== undefined);
@@ -756,7 +776,7 @@ function groupItem(
       ctx,
       {
         span: child.span,
-        outerWidths: LAYOUTS.map(
+        outerWidths: tiers(ctx).map(
           (_, i) =>
             widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card && !ctx.theme.frame ? 2 : 0),
         ),
@@ -905,6 +925,8 @@ export interface PageFeatures {
   report?: boolean;
   freshness?: boolean;
   pages?: boolean;
+  /** The page sits beside the navigation sidebar, so it uses NAV_LAYOUTS. */
+  nav?: boolean;
 }
 
 export function pageStyles(
@@ -925,6 +947,7 @@ export function pageStyles(
     report = false,
     freshness = false,
     pages = false,
+    nav = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -942,44 +965,51 @@ export function pageStyles(
   ).join("");
   const light = themeVariables(theme, "light", maps || cohorts);
   const dark = themeVariables(theme, "dark", maps || cohorts);
-  const layouts = LAYOUTS.map((layout, i) => {
-    const upper = LAYOUTS[i - 1];
-    const query = [
-      ...(layout.min > 0 ? [`(min-width:${layout.min}px)`] : []),
-      ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
-    ].join(" and ");
-    const width =
-      layout.min === 0
-        ? `width:${layout.content}px;max-width:calc(100% - ${2 * layout.page}px)`
-        : `width:${layout.content}px`;
-    const column = layout.grid
-      ? layoutGroups
-        ? `.hm-ss${i}{display:flex;flex-direction:column}.hm-ss${i}>.hm-kpi{flex:1 1 auto}.hm-gs${i}{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-gs${i}>*+*{border-left:0;border-top:1px solid var(--hm-border)}`
-        : ""
-      : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}${layoutGroups ? ".hm-strip-col{display:grid}.hm-strip-one{--cols:1}.hm-group-row{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-group-row>*+*{border-left:0;border-top:1px solid var(--hm-border)}" : ""}`;
-    const mobile = layout.mobile
-      ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{flex-direction:column;align-items:flex-start}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:-webkit-box}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
-      : "";
-    const ruled = !theme.frame
-      ? ""
-      : !layout.grid
-        ? ruleNarrowStyles(theme.frame)
-        : layoutGroups
-          ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-gs${i})>*+*{border:0}`
+  const ladder = nav ? NAV_LAYOUTS : LAYOUTS;
+  const layouts = ladder
+    .map((layout, i) => {
+      const upper = ladder[i - 1];
+      const query = [
+        ...(layout.min > 0 ? [`(min-width:${layout.min}px)`] : []),
+        ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
+      ].join(" and ");
+      const width =
+        layout.min === 0
+          ? `width:${layout.content}px;max-width:calc(100% - ${2 * layout.page}px)`
+          : `width:${layout.content}px`;
+      const column = layout.grid
+        ? layoutGroups
+          ? `.hm-ss${i}{display:flex;flex-direction:column}.hm-ss${i}>.hm-kpi{flex:1 1 auto}.hm-gs${i}{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-gs${i}>*+*{border-left:0;border-top:1px solid var(--hm-border)}`
+          : ""
+        : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}${layoutGroups ? ".hm-strip-col{display:grid}.hm-strip-one{--cols:1}.hm-group-row{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-group-row>*+*{border-left:0;border-top:1px solid var(--hm-border)}" : ""}`;
+      const mobile = layout.mobile
+        ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{flex-direction:column;align-items:flex-start}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:-webkit-box}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
+        : "";
+      const ruled = !theme.frame
+        ? ""
+        : !layout.grid
+          ? ruleNarrowStyles(theme.frame)
+          : layoutGroups
+            ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-gs${i})>*+*{border:0}`
+            : "";
+      const title =
+        layout.mobile && theme.type.page.phone
+          ? `.hm-root h1{font-size:${theme.type.page.phone.size}px;line-height:${theme.type.page.phone.lineHeight}px}`
           : "";
-    const title =
-      layout.mobile && theme.type.page.phone
-        ? `.hm-root h1{font-size:${theme.type.page.phone.size}px;line-height:${theme.type.page.phone.lineHeight}px}`
-        : "";
-    const mapSide = !maps
-      ? ""
-      : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
-    const phone =
-      layout.min === 0
-        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
-        : "";
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${ruled}${title}${mapSide}}${phone}`;
-  }).join("");
+      const mapSide = !maps
+        ? ""
+        : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
+      const phone =
+        layout.min === 0
+          ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
+          : "";
+      const rules = `{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${ruled}${title}${mapSide}}`;
+      const tier = `@container hm ${query}${rules}${phone}`;
+      if (layout === NAV_TIER) return `@media (min-width:${NAV_SIDEBAR_MIN}px){${tier}}`;
+      if (upper !== NAV_TIER) return tier;
+      return `${tier}@media (max-width:${NAV_SIDEBAR_MIN - 0.02}px){@container hm (min-width:${NAV_TIER.min}px)${rules}}`;
+    })
+    .join("");
   return [
     fonts,
     `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}${theme.font.display ? `;--hm-font-display:"${theme.font.display.family}",${theme.font.display.fallback}` : ""}}`,
@@ -1138,8 +1168,7 @@ export function pageHead(
 ): string {
   const preload = FONT_FILES.filter(
     (f) =>
-      f.file.endsWith("-Latin1.woff2") &&
-      (f.face === "sans" ? f.weight !== 600 : theme.font.display !== undefined),
+      f.file.endsWith("-Latin1.woff2") && (f.face === "sans" || theme.font.display !== undefined),
   )
     .map((f) => assets.fonts[f.file])
     .filter((url) => url !== undefined)
@@ -1151,7 +1180,13 @@ export function pageHead(
   return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script>${prefetch}<script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
 }
 
-function document(title: string, head: string, body: string): string {
+function document(
+  title: string,
+  head: string,
+  body: string,
+  nav?: { nav: PageNav; project: string; logo?: string | undefined },
+): string {
+  const root = `<div class="hm-root"${nav ? ' id="hm-content" tabindex="-1"' : ""}>${body}</div>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1162,7 +1197,7 @@ function document(title: string, head: string, body: string): string {
 ${head}
 </head>
 <body>
-<div class="hm-root">${body}</div>
+${nav ? `<div class="hm-shell">${navHtml(nav.nav, nav.project, nav.logo)}${root}</div>` : root}
 </body>
 </html>
 `;
@@ -1172,8 +1207,9 @@ export function renderDashboardBlocks(
   data: DashboardData,
   theme: Theme = DEFAULT_THEME,
   geographies?: Geographies,
+  layouts?: readonly LayoutTier[],
 ): string {
-  return renderBlocks(data.blocks, context(data, theme, geographies));
+  return renderBlocks(data.blocks, context(data, theme, geographies, layouts));
 }
 
 export function renderFragment(
@@ -1194,7 +1230,12 @@ export function renderDashboardPage(data: DashboardData, options: PageOptions): 
       ...[periods, ...states.map((s) => s.periods)].flatMap((p) => Object.values(p?.presets ?? {})),
     ];
     for (const preset of shown) {
-      renderDashboardBlocks(preset, options.theme, options.geographies);
+      renderDashboardBlocks(
+        preset,
+        options.theme,
+        options.geographies,
+        options.nav ? NAV_LAYOUTS : undefined,
+      );
       periodCaption(preset);
       if (preset.periodFilter) periodText(preset.periodFilter, preset.locale);
     }
@@ -1217,7 +1258,7 @@ const RANGES_SLOT = "<!--hm-ranges-->";
 
 function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
-  const ctx = context(data, theme, options.geographies);
+  const ctx = context(data, theme, options.geographies, options.nav ? NAV_LAYOUTS : undefined);
   const locale = data.locale;
   const asOf = `<p class="hm-asof">Data through ${esc(formatThrough(data))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(
@@ -1276,7 +1317,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
-    pageHead(options.assets, theme, {
+    `${pageHead(options.assets, theme, {
       groups: usesGroups(data),
       layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
@@ -1291,8 +1332,10 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       report: data.report !== undefined,
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
-    }),
+      nav: options.nav !== undefined,
+    })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
     body,
+    options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,
   );
 }
 
@@ -1313,26 +1356,96 @@ function logoHtml(svg: string | undefined): string {
   return `<img class="hm-logo" src="data:image/svg+xml,${esc(encodeURIComponent(svg))}" alt="">`;
 }
 
-export function renderIndexPage(
-  project: string,
-  dashboards: { name: string; title: string; description?: string }[],
-  options: PageOptions,
-): string {
-  const theme = options.theme ?? DEFAULT_THEME;
-  const items = dashboards
-    .map(
-      (d) =>
-        `<li class="hm-card"><h2><a href="./${esc(encodeURIComponent(d.name))}/">${esc(d.title)}</a></h2>${d.description ? `<p class="hm-caption">${esc(d.description)}</p>` : ""}</li>`,
-    )
-    .join("");
-  const embedded = options.pages ? pageLinksScript(options.pages, undefined) : "";
-  const body = `<div class="hm-page">${freshBanner(options, "en-US")}<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>${embedded}`;
-  const head = `${pageHead(options.assets, theme, {
-    freshness: options.status !== undefined,
-    pages: options.pages !== undefined,
-  })}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
-  return document(`Dashboards \u00B7 ${project}`, head, body);
+/**
+ * The site root: it opens the first page of the navigation. The relative redirect works on any
+ * static host and under any sub-path.
+ */
+export function renderRootPage(project: string, first: { name: string; title: string }): string {
+  const href = `./${encodeURIComponent(first.name)}/`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Hatchmark">
+<script>location.replace((location.protocol === "file:" ? ${JSON.stringify(`${href}index.html`)} : ${JSON.stringify(href)}) + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=${esc(href)}index.html"></noscript>
+<title>${esc(project)}</title>
+</head>
+<body>
+<p><a href="${esc(href)}index.html">${esc(first.title)}</a></p>
+</body>
+</html>
+`;
 }
+
+export interface PageNav {
+  groups: NavGroup[];
+  /** The groups come from nav in hatchmark.yaml, so the bar names the current group and rows are denser. */
+  grouped: boolean;
+  /** Name of the page being drawn, marked with aria-current. */
+  current: string;
+}
+
+function navList(nav: PageNav, id: string): string {
+  return nav.groups
+    .map((g, i) => {
+      const heading = `${id}-g${i}`;
+      const links = g.links
+        .map(
+          (l) =>
+            `<li><a href="../${esc(encodeURIComponent(l.name))}/" title="${esc(l.label)}"${l.name === nav.current ? ' aria-current="page"' : ""}>${esc(l.label)}</a></li>`,
+        )
+        .join("");
+      return g.label === undefined
+        ? `<ul>${links}</ul>`
+        : `<p class="hm-nav-group" id="${heading}">${esc(g.label)}</p><ul aria-labelledby="${heading}">${links}</ul>`;
+    })
+    .join("");
+}
+
+function navHtml(nav: PageNav, project: string, logo: string | undefined): string {
+  const first = nav.groups[0]?.links[0]?.name ?? nav.current;
+  const name = `<a class="hm-nav-project" href="../${esc(encodeURIComponent(first))}/">${logo === undefined ? "" : logoHtml(logo)}<span>${esc(project)}</span></a>`;
+  const group = nav.groups.find((g) => g.links.some((l) => l.name === nav.current));
+  const current = group?.links.find((l) => l.name === nav.current);
+  const sidebar = `<nav class="hm-nav" aria-label="Pages" data-hm-nav>${name}<div class="hm-nav-list">${navList(nav, "hm-nav")}</div></nav>`;
+  const bar = `<div class="hm-navbar"><p class="hm-navbar-title">${!nav.grouped || group?.label === undefined ? "" : `<span class="hm-navbar-group">${esc(group.label)}</span>`}<span class="hm-navbar-page">${esc(current?.label ?? "")}</span></p><button type="button" class="hm-navbar-pages" aria-controls="hm-sheet" aria-expanded="false" data-hm-sheet-open>Pages</button></div>`;
+  const sheet = `<dialog class="hm-sheet${nav.grouped ? " hm-sheet-groups" : ""}" id="hm-sheet" aria-label="Pages"><div class="hm-sheet-body"><p class="hm-sheet-project">${esc(project)}</p><nav aria-label="Pages" class="hm-sheet-list">${navList(nav, "hm-sheet")}</nav></div><div class="hm-sheet-foot"><button type="button" data-hm-sheet-close>Close</button></div></dialog>`;
+  return `<a class="hm-skip" href="#hm-content">Skip to content</a>${sidebar}${bar}${sheet}`;
+}
+
+function navStyles(theme: Theme): string {
+  const r = theme.radius;
+  const s = `(min-width:${NAV_SIDEBAR_MIN}px)`;
+  const narrow = `(max-width:${NAV_SIDEBAR_MIN - 0.02}px)`;
+  return [
+    `:root{--hm-scrim:${theme.color.light.scrim}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--hm-scrim:${theme.color.dark.scrim}}}:root[data-theme=dark]{--hm-scrim:${theme.color.dark.scrim}}`,
+    `.hm-skip{position:absolute;left:8px;top:8px;z-index:30;padding:6px 10px;font-size:13px;line-height:18px;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${r.control}px;transform:translateY(-200%)}.hm-skip:focus{transform:none;outline:2px solid var(--hm-focus);outline-offset:-2px}`,
+    `.hm-nav{view-transition-name:hm-nav;background:var(--hm-page)}.hm-nav ul{list-style:none;margin:0;padding:0}`,
+    `.hm-nav .hm-nav-project{display:flex;align-items:center;gap:8px;padding:4px 12px 8px;font-size:14px;line-height:20px;font-weight:600;color:var(--hm-text);text-decoration:none;border-radius:${r.control}px}.hm-nav .hm-nav-project span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+    `.hm-nav-group{margin:0;height:28px;display:flex;align-items:center;padding:0 12px;font-size:12px;line-height:16px;font-weight:500;color:var(--hm-text);position:relative}`,
+    `.hm-nav-list{display:flex;flex-direction:column}.hm-nav-list ul+ul{margin-top:16px}.hm-nav-list ul+.hm-nav-group{margin-top:20px}.hm-nav-list ul+.hm-nav-group::before{content:"";position:absolute;left:12px;right:12px;top:-10px;height:1px;background:var(--hm-border)}`,
+    `.hm-nav a,.hm-sheet a{position:relative;display:flex;align-items:center;padding:0 12px;color:var(--hm-text-muted);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:${r.control}px}.hm-nav-list a{display:block;height:30px;line-height:30px;font-size:13px}`,
+    `.hm-nav a:hover,.hm-sheet a:hover{color:var(--hm-text)}.hm-nav a[aria-current=page],.hm-sheet a[aria-current=page]{color:var(--hm-text);font-weight:600}`,
+    `.hm-nav a[aria-current=page]::before,.hm-sheet a[aria-current=page]::before{content:"";position:absolute;left:0;top:50%;width:2px;height:18px;margin-top:-9px;background:var(--hm-accent)}`,
+    `.hm-nav a:focus-visible,.hm-sheet a:focus-visible,.hm-navbar button:focus-visible,.hm-sheet button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:-2px}`,
+    `.hm-navbar,.hm-sheet{display:none}#hm-content:focus{outline:none}`,
+    `@media ${s}{.hm-shell{display:grid;grid-template-columns:${NAV_WIDTH}px minmax(0,1fr)}.hm-shell>.hm-root{width:100%}.hm-nav{position:sticky;top:0;align-self:start;height:100vh;height:100dvh;overflow-y:auto;padding:20px 12px 24px;border-right:1px solid var(--hm-border)}.hm-nav .hm-nav-project{margin-bottom:16px}.hm-page>.hm-header .hm-brand{display:none}}`,
+    `@media ${narrow}{.hm-nav{height:44px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid var(--hm-border)}.hm-nav .hm-nav-project{padding:0}.hm-nav-list{display:none}.hm-page>.hm-header .hm-brand{display:none}.hm-shell{padding-bottom:calc(60px + env(safe-area-inset-bottom))}`,
+    `.hm-navbar{display:flex;align-items:center;justify-content:space-between;gap:12px;position:fixed;left:0;right:0;bottom:0;z-index:20;min-height:60px;padding:8px 24px calc(8px + env(safe-area-inset-bottom));background:var(--hm-page);border-top:1px solid var(--hm-border)}`,
+    `.hm-navbar-title{margin:0;display:flex;flex-direction:column;min-width:0}.hm-navbar-group{font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-navbar-page{font-size:14px;line-height:20px;font-weight:600;color:var(--hm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
+    `.hm-navbar button,.hm-sheet-foot button{font:inherit;font-size:14px;line-height:20px;font-weight:500;height:44px;padding:0 16px;color:var(--hm-text);background:transparent;border:1px solid var(--hm-border-strong);border-radius:${r.control}px;cursor:pointer;flex-shrink:0}`,
+    `.hm-sheet[open]{display:flex;flex-direction:column;position:fixed;inset:auto 8px 8px auto;margin:0;width:360px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 88px);padding:0;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${r.card}px}.hm-sheet::backdrop{background:var(--hm-scrim)}`,
+    `.hm-sheet-body{overflow-y:auto;padding:16px 12px 8px}.hm-sheet-project{margin:0 0 8px;padding:0 12px;font-size:14px;line-height:20px;font-weight:600}.hm-sheet ul{list-style:none;margin:0;padding:0}.hm-sheet-list ul+ul{margin-top:8px}.hm-sheet-list ul+.hm-nav-group{margin-top:16px}.hm-sheet-list ul+.hm-nav-group::before{content:"";position:absolute;left:12px;right:12px;top:-8px;height:1px;background:var(--hm-border)}`,
+    `.hm-sheet a{height:44px;font-size:14px;line-height:20px}.hm-sheet-groups a{height:40px}.hm-sheet-foot{padding:12px;border-top:1px solid var(--hm-border)}.hm-sheet-foot button{width:100%}`,
+    `html:has(.hm-sheet[open]){overflow:hidden}}`,
+    `@media (max-width:599.98px){.hm-nav{padding:0 16px}.hm-navbar{padding-left:16px;padding-right:16px}.hm-sheet[open]{inset:auto 0 0 0;width:100%;max-width:none;max-height:calc(100dvh - 84px);border-radius:${r.card}px ${r.card}px 0 0;border-width:1px 0 0}}`,
+    `@media print{.hm-nav,.hm-navbar,.hm-sheet,.hm-sheet[open],.hm-skip{display:none}.hm-shell{display:block;padding:0}.hm-page>.hm-header .hm-brand{display:flex}}`,
+  ].join("");
+}
+
+const NAV_WIDTH = 232;
 
 export function renderChartSvg(
   block: LineData | BarData | PieData | ScatterData | WaterfallData,

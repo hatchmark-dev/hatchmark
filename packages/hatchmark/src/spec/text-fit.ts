@@ -2,10 +2,41 @@ import type { BlockData } from "../compiler/dashboard-data.js";
 import { cardWidth, LAYOUTS } from "../render/page.js";
 import { textContentHeight } from "../render/text.js";
 import { DEFAULT_THEME, type Theme } from "../render/theme.js";
-import { type GroupLayout, type HeightPreset, layoutItems, nestBlocks } from "./layout.js";
+import {
+  type GroupLayout,
+  type HeightPreset,
+  type LayoutTier,
+  layoutItems,
+  NAV_LAYOUTS,
+  nestBlocks,
+} from "./layout.js";
 
-/** The desktop layout text heights are compared at: 1280 px wide, the common laptop width. */
-export const FIT_LAYOUT = LAYOUTS[1];
+/** A layout tier a check measures at, and how its message names that width. */
+export interface CheckTier {
+  layout: LayoutTier;
+  at: string;
+}
+
+const BESIDE_NAV: CheckTier = {
+  layout: NAV_LAYOUTS[1] as LayoutTier,
+  at: "1440 px beside the navigation",
+};
+
+/**
+ * The tier text heights are compared at: 1280 px wide, the common laptop width; on a page beside
+ * the navigation sidebar, the tier a 1440 px window gives it.
+ */
+export function fitTier(nav: boolean): CheckTier {
+  return nav ? BESIDE_NAV : { layout: LAYOUTS[1], at: `${LAYOUTS[1].min} px` };
+}
+
+/**
+ * The tier row groups are checked at: 1440 px wide; on a page beside the navigation sidebar, the
+ * tier a 1440 px window gives it.
+ */
+export function rowTier(nav: boolean): CheckTier {
+  return nav ? BESIDE_NAV : { layout: LAYOUTS[0], at: `${LAYOUTS[0].min} px` };
+}
 
 /** How much taller than the cards beside it a text card may be before HM5051 warns, in px. */
 export const TEXT_TOLERANCE = 8;
@@ -65,8 +96,9 @@ export function textFitHeight(
   span: number,
   title: string | undefined,
   theme: Theme = DEFAULT_THEME,
+  layout: LayoutTier = fitTier(false).layout,
 ): number {
-  const width = cardWidth(FIT_LAYOUT, span, theme) - cardSides(theme);
+  const width = cardWidth(layout, span, theme) - cardSides(theme);
   return cardFrame(theme) + textContentHeight(markdown, style, width, title, theme.type.title);
 }
 
@@ -87,6 +119,7 @@ export function tableFits(
   split: ReadonlySet<string>,
   groups: readonly GroupLayout[] = [],
   theme: Theme = DEFAULT_THEME,
+  tier: LayoutTier = fitTier(false).layout,
 ): TableFit[] {
   const layout = layoutItems(nestBlocks(blocks, groups));
   const fixedChartAt = (b: BlockData | undefined) =>
@@ -118,7 +151,7 @@ export function tableFits(
     );
     if (!known) return [];
     const others = charts.map((i) => chartCardHeight(i.height, theme));
-    const height = textFitHeight(block.markdown, block.style, item.span, block.title, theme);
+    const height = textFitHeight(block.markdown, block.style, item.span, block.title, theme, tier);
     const tallest = Math.max(...tables, ...others);
     if (height <= tallest + TEXT_TOLERANCE) return [];
     return [{ index: item.blocks[0] as number, height, tallest }];

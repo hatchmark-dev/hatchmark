@@ -10,6 +10,7 @@ import {
   type Page,
   pageLook,
   periodPage,
+  siteNav,
   sourceNames,
 } from "../cli/commands/build.js";
 import {
@@ -43,7 +44,7 @@ import {
   pageLinks,
   pageLinksScript,
   renderDashboardPage,
-  renderIndexPage,
+  renderRootPage,
   scriptJson,
 } from "../render/index.js";
 import { esc } from "../render/svg.js";
@@ -59,6 +60,7 @@ import {
   parseDiagnostics,
   UNREAD_CONFIG_FILES,
 } from "../spec/index.js";
+import { NAV_LAYOUTS } from "../spec/layout.js";
 import { overlayHtml } from "./overlay.js";
 
 const CLIENT_FILE = fileURLToPath(new URL("../../runtime/dev-client.ts", import.meta.url));
@@ -211,6 +213,8 @@ export async function startDevServer(
   let errors: DiagnosticReport | undefined;
   let logged = "";
   let indexKey = "";
+  let nav: ReturnType<typeof siteNav> = { groups: [], grouped: false };
+  const hasNav = () => nav.groups.flatMap((g) => g.links).length > 1;
   const watched = new Set<string>();
   let vite: ViteDevServer | undefined;
   let booted = false;
@@ -241,6 +245,9 @@ export async function startDevServer(
       ...(links ? { pages: links } : {}),
       sources: config ? sourceNames(config) : [],
       geographies,
+      ...(hasNav()
+        ? { nav: { groups: nav.groups, grouped: nav.grouped, current: data.name } }
+        : {}),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
     });
@@ -249,6 +256,7 @@ export async function startDevServer(
       theme: project ? pageLook(project).theme : DEFAULT_THEME,
       paint: cssPaint,
       geographies,
+      ...(hasNav() ? { layouts: NAV_LAYOUTS } : {}),
     });
     const grid = `<main class="hm-grid">${items.map((i) => i.html).join("")}</main>`;
     const at = html.indexOf(grid);
@@ -315,6 +323,9 @@ export async function startDevServer(
       const previous = project;
       project = next;
       config = spec;
+      const navBefore = JSON.stringify(nav.groups);
+      nav = siteNav(next);
+      const navChanged = JSON.stringify(nav.groups) !== navBefore;
       for (const name of new Set([
         ...(previous?.dashboards.keys() ?? []),
         ...pages.keys(),
@@ -345,6 +356,7 @@ export async function startDevServer(
         const affected =
           recovering ||
           configChanged ||
+          navChanged ||
           segmentsChanged ||
           linksToggled ||
           page === undefined ||
@@ -500,20 +512,8 @@ export async function startDevServer(
         /<script type="application\/json" data-hm-pages[^>]*>.*?<\/script>/,
         () => (links && name ? pageLinksScript(links, name) : ""),
       );
-    } else if (name === undefined && pages.size > 1 && config) {
-      html = renderIndexPage(
-        config.name,
-        [...pages.values()].map(({ data: p }) => ({
-          name: p.name,
-          title: p.title,
-          ...(p.description === undefined ? {} : { description: p.description }),
-        })),
-        {
-          assets: assets.assetsFrom(""),
-          ...(project ? pageLook(project) : {}),
-          ...(links ? { pages: links } : {}),
-        },
-      );
+    } else if (name === undefined && nav.first !== undefined && config) {
+      html = renderRootPage(config.name, nav.first);
     } else {
       html = statePage(
         name === undefined ? assets.assetsFrom("") : assets.assetsFrom("../"),
@@ -548,7 +548,12 @@ export async function startDevServer(
               : pathname.endsWith(".woff2")
                 ? "font/woff2"
                 : "text/plain; charset=utf-8";
-            res.writeHead(200, { "content-type": type, "cache-control": "no-cache" });
+            res.writeHead(200, {
+              "content-type": type,
+              "cache-control": /\.[0-9a-f]{10}\.[a-z0-9]+$/.test(pathname)
+                ? "public, max-age=31536000, immutable"
+                : "no-cache",
+            });
             res.end(asset);
             return;
           }
@@ -565,8 +570,6 @@ export async function startDevServer(
             res.end();
           };
           if (pathname === "/" || pathname === "/index.html") {
-            const only = pages.size === 1 ? [...pages.keys()][0] : undefined;
-            if (only !== undefined) return redirect(`/${encodeURIComponent(only)}/`);
             return html(page(undefined));
           }
           const match = /^\/([^/]+)(\/(?:index\.html)?)?$/.exec(pathname);

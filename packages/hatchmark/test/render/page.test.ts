@@ -5,7 +5,6 @@ import {
   pageLinks,
   renderDashboardPage,
   renderFragment,
-  renderIndexPage,
 } from "../../src/render/index.js";
 import type { DashboardFilter } from "../../src/spec/dashboard.js";
 
@@ -130,22 +129,5 @@ describe("links between pages", () => {
         .slice(html.indexOf("<body>"))
         .replace(/<script type="application\/json" data-hm-pages[^>]*>.*?<\/script>/, "");
     expect(body(linked)).toBe(body(single));
-  });
-
-  it("gives the index the same links from its own folder", () => {
-    const index = renderIndexPage(
-      "Acme",
-      [
-        { name: "same", title: "Same filters" },
-        { name: "sales", title: "Sales" },
-      ],
-      { assets: { runtime: "_hatchmark/hatchmark.js", fonts: {} }, pages: links("sales") },
-    );
-    expect(embedded(index)).toEqual({
-      root: "./",
-      keep: { other: [], plain: [], sales: [], same: [] },
-    });
-    expect(index).toContain('<h2><a href="./sales/">Sales</a></h2>');
-    expect(index).toContain('<script type="speculationrules">');
   });
 });

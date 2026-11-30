@@ -7,6 +7,7 @@ import type {
   Value,
 } from "../compiler/dashboard-data.js";
 import type { Geography } from "../geo/types.js";
+import type { LayoutTier } from "../spec/layout.js";
 import type { GeographyId } from "../spec/units.js";
 import { yTicks } from "./axis.js";
 import { formatTicks } from "./format.js";
@@ -20,6 +21,8 @@ export interface RenderContext {
   paint: Paint;
   /** Boundaries for map blocks, by geography; a page passes only those its maps draw. */
   geographies?: Geographies;
+  /** The layout tiers blocks are drawn for; LAYOUTS unless the page has the navigation sidebar. */
+  layouts?: readonly LayoutTier[];
 }
 
 export type Geographies = Partial<Record<GeographyId, Geography>>;

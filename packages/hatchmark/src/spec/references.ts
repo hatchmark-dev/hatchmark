@@ -70,6 +70,7 @@ import {
   ownTimeNature,
   type TableMetric,
 } from "./metric.js";
+import { hasNav, navEntryPage } from "./nav.js";
 import type { Project, SpecFile } from "./project.js";
 import {
   currencyUnit,
@@ -93,8 +94,9 @@ import {
 } from "./text.js";
 import {
   chartCardHeight,
-  FIT_LAYOUT,
+  fitTier,
   fixedHeightChart,
+  rowTier,
   TEXT_TOLERANCE,
   textFitHeight,
 } from "./text-fit.js";
@@ -456,6 +458,57 @@ function checkKeyTypes(r: Reporter, project: Project, metric: TableMetric): void
     for (const f of project.segments.get(name)?.spec?.filters ?? [])
       checkKeyType(r, project, metric.table, f, `/segments/${i}`);
   });
+}
+
+function checkNav(project: Project, out: Diagnostic[]): void {
+  const nav = project.config.spec?.nav;
+  if (nav === undefined) return;
+  const r = reporter(project.config, out);
+  const names = [...project.dashboards.keys()];
+  const seen = new Map<string, string>();
+  const check = (entry: string | { page: string }, at: string) => {
+    const name = navEntryPage(entry);
+    const pointer = typeof entry === "string" ? at : `${at}/page`;
+    if (!project.dashboards.has(name)) {
+      r.report("HM2062", pointer, `unknown page "${name}"`, {
+        expected: names,
+        ...suggestion(project.config.document, name, names, pointer),
+      });
+      return;
+    }
+    const first = seen.get(name);
+    if (first !== undefined) {
+      r.report("HM2063", pointer, `page "${name}" is already listed at ${first}`, {
+        help: "remove this entry; a page appears once, at its first entry",
+      });
+      return;
+    }
+    seen.set(name, pointer);
+  };
+  let grouped = false;
+  nav.forEach((entry, i) => {
+    const group = typeof entry === "object" && "group" in entry;
+    if (!group && grouped) {
+      r.report("HM2064", `/nav/${i}`, `page "${navEntryPage(entry)}" comes after a group`, {
+        help: "move it above the first group, or into a group",
+      });
+    }
+    grouped ||= group;
+    if (typeof entry === "object" && "group" in entry) {
+      entry.pages.forEach((page, j) => {
+        check(page, `/nav/${i}/pages/${j}`);
+      });
+    } else check(entry, `/nav/${i}`);
+  });
+  for (const name of names) {
+    if (seen.has(name)) continue;
+    r.report("HM2065", "/nav", `page "${name}" is not in nav`, {
+      severity: "warning",
+      help: grouped
+        ? "it is listed under Other; add it to nav where it belongs"
+        : "it is listed at the end; add it to nav where it belongs",
+    });
+  }
 }
 
 function checkSegments(project: Project, out: Diagnostic[]): void {
@@ -1742,9 +1795,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
   const leaves = leafBlocks(dashboard.blocks);
   const theme = themeFor(project.config.spec?.theme ?? "west-coast");
+  const rows = rowTier(hasNav(project));
   const desktop = {
     ...theme.density,
-    content: LAYOUTS[0].content,
+    content: rows.layout.content,
     ruled: theme.frame !== undefined,
   };
   const checkRowGroups = (
@@ -1765,7 +1819,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
             .split("/")
             .slice(0, 1 + 2 * depth)
             .join("/"),
-          `at ${LAYOUTS[0].min} px this row group is too narrow to give each of its blocks its minimum width, so they are drawn one above the other`,
+          `at ${rows.at} this row group is too narrow to give each of its blocks its minimum width, so they are drawn one above the other`,
           {
             severity: "warning",
             label: "drawn as a column",
@@ -2011,6 +2065,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         leaves[index] as PlacedBlock,
         layoutItems(dashboard.blocks),
         theme,
+        hasNav(project),
       );
       const compared = new Set<string>();
       for (const { index, raw, name, field } of textReferences(block.markdown)) {
@@ -2499,6 +2554,7 @@ export function checkReferences(project: Project): Diagnostic[] {
   checkSourcePaths(project, out);
   checkReservedColumns(project, out);
   checkSources(project, out);
+  checkNav(project, out);
   checkSegments(project, out);
   checkMetrics(project, out);
   for (const file of project.dashboards.values()) checkDashboard(project, file, out);
@@ -2530,6 +2586,7 @@ function checkTextLayout(
   placed: PlacedBlock,
   layout: LayoutItem[],
   theme: Theme,
+  nav: boolean,
 ): void {
   const { block, index, pointer: base, grouped } = placed;
   if (block.type !== "text") return;
@@ -2652,12 +2709,13 @@ function checkTextLayout(
   });
   if (onDashboard && item !== undefined && mates.length > 0 && fixed) {
     const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height, theme)));
-    const height = textFitHeight(block.markdown, style, item.span, block.title, theme);
+    const fit = fitTier(nav);
+    const height = textFitHeight(block.markdown, style, item.span, block.title, theme, fit.layout);
     if (height > tallest + TEXT_TOLERANCE) {
       r.report(
         "HM5051",
         pointer,
-        `this text card is about ${Math.round(height)} px tall at ${FIT_LAYOUT.min} px, taller than the ${Math.round(tallest)} px charts in its row, so it stretches the row`,
+        `this text card is about ${Math.round(height)} px tall at ${fit.at}, taller than the ${Math.round(tallest)} px charts in its row, so it stretches the row`,
         {
           severity: "warning",
           help: `shorten it, widen it (span ${item.span} now), or move it to its own row with span: 12`,

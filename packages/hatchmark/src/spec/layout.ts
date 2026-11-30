@@ -12,6 +12,34 @@ export const LAYOUTS = [
   { min: 0, content: 328, page: 16, grid: false, mobile: true },
 ] as const;
 
+export interface LayoutTier {
+  readonly min: number;
+  readonly content: number;
+  readonly page: number;
+  readonly grid: boolean;
+  readonly mobile: boolean;
+}
+
+/** Viewport width from which the navigation is a sidebar: the 976 grid tier plus the sidebar. */
+export const NAV_SIDEBAR_MIN = 1256;
+
+/** The tier only pages beside the sidebar use: a 1440 viewport minus the sidebar. */
+export const NAV_TIER: LayoutTier = {
+  min: 1208,
+  content: 1160,
+  page: 24,
+  grid: true,
+  mobile: false,
+};
+
+/**
+ * The tiers of a page beside the navigation sidebar: a 1160 tier replaces the 1232 one, so a 1440
+ * viewport minus the sidebar still gets a grid wider than 976.
+ */
+export const NAV_LAYOUTS: readonly LayoutTier[] = LAYOUTS.map((layout) =>
+  layout.min === 1280 ? NAV_TIER : layout,
+);
+
 export const HEIGHT_PRESETS = ["compact", "default", "tall"] as const;
 export type HeightPreset = (typeof HEIGHT_PRESETS)[number];
 
