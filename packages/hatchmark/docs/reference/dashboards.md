@@ -126,7 +126,7 @@ adds says what is measured.
 A title can carry live numbers with the references a text block takes, such as
 `title: "US earns {{us_revenue_share}} of revenue"`. The number follows the page's period, filters
 and segments, so a finding stays true whichever the reader picks. See
-[References in titles](components/text.md#references-in-titles). A group's title takes none
+[References in titles](../components/text.md#references-in-titles). A group's title takes none
 (HM3007).
 
 ### span
