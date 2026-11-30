@@ -14,6 +14,7 @@ import {
   groupAdditive,
   hasColumn,
   type Metric,
+  mapValues,
   type Project,
   plainAggregate,
   planningSources,
@@ -91,6 +92,15 @@ interface Reading {
   queries: PlannedQuery[];
   measures: Record<string, MeasureExpression>;
   rows?: string[];
+}
+
+function mergeReadings(readings: Reading[]): Reading {
+  const rows = readings.flatMap((r) => r.rows ?? []);
+  return {
+    queries: [...new Map(readings.flatMap((r) => r.queries).map((q) => [q.id, q])).values()],
+    measures: Object.assign({}, ...readings.map((r) => r.measures)),
+    ...(readings.some((r) => r.rows !== undefined) ? { rows: [...new Set(rows)] } : {}),
+  };
 }
 
 function component(
@@ -570,6 +580,7 @@ function planBlockAt(
     sparkline?: Reading;
     domain?: Reading;
     report?: Reading;
+    rowsOf?: Record<string, string[]>;
     grain?: ResolvedGrain;
     grains?: { grain: ResolvedGrain; reading: Reading }[];
   } = (() => {
@@ -661,11 +672,11 @@ function planBlockAt(
       }
       case "map": {
         const region = { kind: "region", column: block.region, geo: block.geo } as const;
-        return {
-          measures: planReading(ctx, [block.value], [region], [[0], []], "none"),
-          report: planReading(
+        const names = mapValues(block);
+        const reports = names.map((name) =>
+          planReading(
             ctx,
-            [block.value],
+            [name],
             [
               { kind: "column", column: block.region },
               { ...region, unmatched: "keep" },
@@ -677,6 +688,15 @@ function planBlockAt(
             false,
             true,
           ),
+        );
+        return {
+          measures: planReading(ctx, names, [region], [[0], []], "none"),
+          report: mergeReadings(reports),
+          ...(block.values === undefined
+            ? {}
+            : {
+                rowsOf: Object.fromEntries(names.map((name, i) => [name, reports[i]?.rows ?? []])),
+              }),
         };
       }
       case "text": {
@@ -744,6 +764,7 @@ function planBlockAt(
               queryIds: readings.report.queries.map((q) => q.id),
               measures: readings.report.measures,
               rows: readings.report.rows ?? [],
+              ...(readings.rowsOf ? { rowsOf: readings.rowsOf } : {}),
             },
           }
         : {}),
@@ -926,7 +947,7 @@ function shownMetrics(block: Block): string[] {
   if (block.type === "scatter") {
     return [...new Set([block.x, block.y, ...(block.size === undefined ? [] : [block.size])])];
   }
-  if (block.type === "map") return [block.value];
+  if (block.type === "map") return mapValues(block);
   if (block.type === "text") return textMetrics(block.markdown);
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }

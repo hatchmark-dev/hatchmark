@@ -3,7 +3,11 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
+import { matchReports } from "../../src/compiler/map-report.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
+import { planDashboard } from "../../src/compiler/planner.js";
+import { usedGeographies } from "../../src/geo/index.js";
+import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -90,6 +94,13 @@ describe("map numbers against plain SQL", () => {
           { type: "map", id: "sum", geo: "us-states", region: "state", value: "revenue" },
           { type: "map", id: "ratio", geo: "us-states", region: "state", value: "rpc" },
           { type: "map", id: "distinct", geo: "us-states", region: "state", value: "customers" },
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["revenue", "rpc", "customers"],
+          },
         ],
       },
     });
@@ -137,6 +148,44 @@ describe("map numbers against plain SQL", () => {
   it.each(ORACLE)("%s: the total covers matched, drawn rows only", async (id, expr) => {
     const [total] = await rows(`SELECT ${expr} AS v FROM m`);
     expect(Number((maps[id] as MapData).total)).toBeCloseTo(Number(total?.v), 9);
+  });
+
+  it.each(ORACLE)(
+    "%s: a map that switches values reads each one on its own, against SQL",
+    async (id, expr) => {
+      const switched = maps.switch as MapData;
+      const metric = { sum: "revenue", ratio: "rpc", distinct: "customers" }[id];
+      const value = switched.values?.find((v) => v.metric === metric);
+      const expected = Object.fromEntries(
+        (await rows(`SELECT id, ${expr} AS v FROM m GROUP BY id`)).map((r) => [r.id, Number(r.v)]),
+      );
+      expect(value?.regions.map((r) => r.id).sort()).toEqual(Object.keys(expected).sort());
+      for (const r of value?.regions ?? [])
+        expect(Number(r.value), r.id).toBeCloseTo(expected[r.id] as number, 9);
+      const [total] = await rows(`SELECT ${expr} AS v FROM m`);
+      expect(Number(value?.total)).toBeCloseTo(Number(total?.v), 9);
+      const single = maps[id] as MapData;
+      expect(value).toEqual({
+        metric,
+        regions: single.regions,
+        total: single.total,
+        additive: single.additive,
+        scale: single.scale,
+        window: single.window,
+        match: single.match,
+      });
+    },
+  );
+
+  it("a map that switches values shows the first one first, with its match report", () => {
+    const switched = maps.switch as MapData;
+    const sum = maps.sum as MapData;
+    expect(switched.values?.map((v) => v.metric)).toEqual(["revenue", "rpc", "customers"]);
+    expect(switched.metric).toBe("revenue");
+    expect(switched.regions).toEqual(sum.regions);
+    expect(switched.scale).toEqual(sum.scale);
+    expect(switched.match).toEqual(sum.match);
+    expect(sum.values).toBeUndefined();
   });
 
   it("a distinct count is not the sum of its regions and has no shares", () => {
@@ -379,6 +428,13 @@ describe("map match report across date columns of one source", () => {
           { type: "map", id: "rate", geo: "us-states", region: "state", value: "ship_rate" },
           { type: "map", id: "paid", geo: "us-states", region: "state", value: "paid" },
           { type: "map", id: "share", geo: "us-states", region: "state", value: "paid_share" },
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["ship_rate", "paid"],
+          },
         ],
       },
     });
@@ -415,6 +471,10 @@ describe("map match report across date columns of one source", () => {
     const late = range("2026-06-04", "2026-07-01");
     expect(rows(late[0])).toEqual({ TX: 1, Atlantis: 1 });
     expect(rows(late[1])).toEqual({ TX: 1 });
+    for (const maps of [june, late]) {
+      expect(maps[3]?.values?.map((v) => v.regions)).toEqual([maps[0]?.regions, maps[1]?.regions]);
+      expect(maps[3]?.values?.map((v) => v.scale)).toEqual([maps[0]?.scale, maps[1]?.scale]);
+    }
     expect(rows(june[2])).toEqual({ CA: 1, California: 1, TX: 1, Narnia: 1 });
     expect(Object.values(custom.cubes).filter((c) => c.sets !== undefined)).toHaveLength(1);
   });
@@ -615,5 +675,274 @@ describe("hatchmark check on a map block", () => {
     expect(code).not.toBe(0);
     expect(report.ok).toBe(false);
     expect(report.diagnostics.some((d) => d.severity === "error")).toBe(true);
+  });
+});
+
+describe("map that switches values over metrics with different windows", () => {
+  afterAll(removeProjects);
+
+  it("gives each metric its own window, empty state and panel", async () => {
+    const { root, project } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Windows",
+        sources: { o: { type: "csv", path: "o.csv" } },
+      },
+      "o.csv": [
+        "booked,shipped,state",
+        "2026-05-10,2026-06-02,CA",
+        "2026-05-12,2026-06-03,CA",
+        "2026-05-14,2026-06-04,TX",
+        "2026-05-20,2026-06-05,TX",
+        "2026-05-28,2026-06-06,TX",
+      ].join("\n"),
+      "metrics/booked.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "booked",
+        aggregate: "count",
+      }),
+      "metrics/shipped.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "shipped",
+        aggregate: "count",
+      }),
+      "dashboards/m.yaml": {
+        title: "Windows",
+        period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+        blocks: [
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["booked", "shipped"],
+          },
+          { type: "map", id: "shipped", geo: "us-states", region: "state", value: "shipped" },
+        ],
+      },
+    });
+    const out = await run(root, project, "m");
+    const [switched, alone] = (out.data?.blocks ?? []) as MapData[];
+    const [booked, shipped] = switched?.values ?? [];
+    expect(booked?.empty).toBe("no_data");
+    expect(booked?.regions).toEqual([]);
+    expect(shipped?.empty).toBeUndefined();
+    expect(shipped?.regions.map((r) => [r.id, r.value])).toEqual([
+      ["TX", 3],
+      ["CA", 2],
+    ]);
+    expect(shipped).toEqual({
+      metric: "shipped",
+      regions: alone?.regions,
+      total: alone?.total,
+      additive: alone?.additive,
+      scale: alone?.scale,
+      window: alone?.window,
+      match: alone?.match,
+    });
+    expect(booked?.match).toEqual([]);
+    expect(switched?.empty).toBe("no_data");
+    expect(switched?.match).toEqual([]);
+    const data = out.data as NonNullable<typeof out.data>;
+    const reports = matchReports(data);
+    const { block: _, ...single } = reports.find((r) => r.block === "shipped") ?? {};
+    expect(reports.filter((r) => r.block === "switch")).toEqual([
+      expect.objectContaining({ metric: "booked", regions: 0, entries: [] }),
+      { ...single, block: "switch", metric: "shipped" },
+    ]);
+    const page = renderFragment(
+      { ...data, blocks: [switched as MapData] },
+      undefined,
+      usedGeographies(data.blocks),
+    );
+    const panels = page.split('class="hm-grain-panel"').slice(1);
+    expect(panels).toHaveLength(2);
+    expect(panels[0]).toContain('class="hm-map-empty"');
+    expect(panels[1]).not.toContain('class="hm-map-empty"');
+    expect(panels[1]).toContain('data-hm-r="TX"');
+  });
+});
+
+describe("map that switches values over metrics that end on different days", () => {
+  afterAll(removeProjects);
+
+  it("ends each panel's window and match report at its own metric's horizon", async () => {
+    const { root, project } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Horizons",
+        sources: { o: { type: "csv", path: "o.csv" } },
+      },
+      "o.csv": [
+        "booked,shipped,state",
+        "2026-06-02,2026-06-05,CA",
+        "2026-06-10,2026-06-12,TX",
+        "2026-06-04,2026-06-19,Narnia",
+        "2026-06-03,2026-06-15,TX",
+      ].join("\n"),
+      "metrics/booked.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "booked",
+        aggregate: "count",
+      }),
+      "metrics/shipped.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "shipped",
+        aggregate: "count",
+      }),
+      "dashboards/m.yaml": {
+        title: "Horizons",
+        period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+        blocks: [
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["booked", "shipped"],
+          },
+          { type: "map", id: "booked", geo: "us-states", region: "state", value: "booked" },
+          { type: "map", id: "shipped", geo: "us-states", region: "state", value: "shipped" },
+        ],
+      },
+    });
+    const out = await run(root, project, "m");
+    const [switched, booked, shipped] = (out.data?.blocks ?? []) as MapData[];
+    for (const [i, alone] of [booked, shipped].entries()) {
+      const v = switched?.values?.[i];
+      expect(v?.window).toEqual(alone?.window);
+      expect(v?.regions).toEqual(alone?.regions);
+      expect(v?.match).toEqual(alone?.match);
+    }
+    expect(switched?.values?.[0]?.window).not.toEqual(switched?.values?.[1]?.window);
+    expect(switched?.values?.[1]?.match.some((m) => m.key === "Narnia")).toBe(true);
+    const keys = (m: MapData) => Object.keys(m).filter((k) => k !== "values");
+    expect(keys(switched as MapData)).toEqual(keys(booked as MapData));
+    const data = out.data as NonNullable<typeof out.data>;
+    const page = renderFragment(
+      { ...data, blocks: [switched as MapData] },
+      undefined,
+      usedGeographies(data.blocks),
+    );
+    const panels = page.split('class="hm-grain-panel"').slice(1);
+    expect(panels[1]).toContain("Not on the map: 1 row with Narnia");
+  });
+});
+
+describe("map that switches values over metrics on different sources", () => {
+  let oracle: Oracle;
+  beforeAll(async () => {
+    oracle = await Oracle.open();
+  });
+  afterAll(async () => {
+    oracle.close();
+    await removeProjects();
+  });
+
+  it.each([[["booked", "shipped"]], [["shipped", "booked"]]])(
+    "reports each metric's own rows and warnings with values %j",
+    async (values) => {
+      const { root, project } = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "Sources",
+          sources: {
+            events: { type: "csv", path: "events.csv" },
+            shipments: { type: "csv", path: "shipments.csv" },
+          },
+        },
+        "events.csv": ["booked,state,amount", "2026-06-04,CA,2", "2026-06-08,Narnia,7"].join("\n"),
+        "shipments.csv": ["shipped,state,amount", "2026-06-17,TX,3", "2026-06-19,Narnia,4"].join(
+          "\n",
+        ),
+        "metrics/booked.yaml": metric({
+          type: "aggregate",
+          table: "events",
+          time: "booked",
+          aggregate: "sum",
+          column: "amount",
+        }),
+        "metrics/shipped.yaml": metric({
+          type: "aggregate",
+          table: "shipments",
+          time: "shipped",
+          aggregate: "sum",
+          column: "amount",
+        }),
+        "dashboards/m.yaml": {
+          title: "Sources",
+          period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+          blocks: [{ type: "map", id: "switch", geo: "us-states", region: "state", values }],
+        },
+      });
+      const out = await run(root, project, "m");
+      const reports = matchReports(out.data as NonNullable<typeof out.data>);
+      expect(reports.map((r) => r.metric)).toEqual(values);
+      for (const report of reports) {
+        const file = path.join(root, report.metric === "booked" ? "events.csv" : "shipments.csv");
+        const [want] = await oracle.rows(
+          `SELECT CAST(count(*) AS DOUBLE) AS total, CAST(count(*) FILTER (WHERE state NOT IN ('CA', 'TX')) AS DOUBLE) AS unmatched, CAST(count(DISTINCT state) FILTER (WHERE state IN ('CA', 'TX')) AS DOUBLE) AS regions FROM read_csv('${file}')`,
+        );
+        expect(report.rows.total, report.metric).toBe(Number(want?.total));
+        expect(report.rows.unmatched, report.metric).toBe(Number(want?.unmatched));
+        expect(report.regions, report.metric).toBe(Number(want?.regions));
+      }
+      const warned = out.diagnostics.filter((d) => d.code === "HM5041").map((d) => d.message);
+      expect(warned).toEqual(
+        values.map((v) => expect.stringContaining(`map "switch" (${v}) leaves out 1 row: 1 value`)),
+      );
+    },
+  );
+});
+
+describe("map that switches values over metrics on one source and date", () => {
+  afterAll(removeProjects);
+
+  it("reads them in one measure query", async () => {
+    const { project } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Shared",
+        sources: { o: { type: "csv", path: "o.csv" } },
+      },
+      "o.csv": ["booked,state,amount", "2026-06-04,CA,2", "2026-06-08,TX,7"].join("\n"),
+      "metrics/orders.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "booked",
+        aggregate: "count",
+      }),
+      "metrics/amount.yaml": metric({
+        type: "aggregate",
+        table: "o",
+        time: "booked",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "dashboards/m.yaml": {
+        title: "Shared",
+        period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+        blocks: [
+          {
+            type: "map",
+            id: "switch",
+            geo: "us-states",
+            region: "state",
+            values: ["orders", "amount"],
+          },
+        ],
+      },
+    });
+    const { plan } = planDashboard(project, "m");
+    const block = plan?.blocks.find((b) => b.blockId === "switch");
+    const ids = Object.values(block?.measures ?? {}).map((m) =>
+      m.op === "ref" ? m.queryId : m.op,
+    );
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(1);
   });
 });

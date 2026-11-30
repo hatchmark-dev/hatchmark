@@ -552,6 +552,24 @@ export interface MapScale {
   domain?: [number, number];
 }
 
+/** One metric of a map that switches between metrics, read and classed on its own scale. */
+export interface MapValue {
+  metric: string;
+  /** Regions with rows, highest value first, null values last, ties by id. */
+  regions: MapRegion[];
+  /** The metric over every matched row (SQL ROLLUP's grand total over the drawn regions). */
+  total: Value;
+  /** True when the metric adds up across regions, so shares of total are meaningful. */
+  additive: boolean;
+  scale: MapScale;
+  /** The window this metric reads; its own sources set where it ends. */
+  window?: DateSpan;
+  /** Set when this metric's window is empty: no regions, and the total is null. */
+  empty?: EmptyWindow;
+  /** This metric's match report, its rows counted in its own window, as on a one-metric map. */
+  match: MapMatch[];
+}
+
 /**
  * A choropleth map: one metric by region, every region computed once from all rows that matched
  * it (values naming the same region in different ways are grouped in SQL, never summed). Rows whose
@@ -573,8 +591,17 @@ export interface MapData extends BlockCommon {
   /** True when the metric adds up across regions, so shares of total are meaningful. */
   additive: boolean;
   scale: MapScale;
-  /** Every distinct value of the region column in the window, in key order. */
+  /**
+   * Every distinct value of the region column in the window, in key order. With values, the first
+   * metric's, as in its own reading; each metric's match is in values.
+   */
   match: MapMatch[];
+  /**
+   * Set when the card switches between metrics: one reading per metric, in spec order. metric,
+   * regions, total, additive, scale, window and empty above repeat the first, which the page
+   * shows first.
+   */
+  values?: MapValue[];
   window?: DateSpan;
   /** Set when the window is empty: no regions, and the total is null. */
   empty?: EmptyWindow;

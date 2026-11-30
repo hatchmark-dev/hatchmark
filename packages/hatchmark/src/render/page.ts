@@ -19,12 +19,19 @@ import { type HeightPreset, layoutItems, MIN_CHART_SPAN } from "../spec/layout.j
 import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
-import type { Geographies, RenderContext } from "./chart.js";
+import { type Geographies, metricOf, type RenderContext } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { formatDate, formatSpan, recordRanges } from "./format.js";
 import { renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
-import { MAP_LIST_WIDTH, mapBody, mapHeading, mapStyles } from "./map.js";
+import {
+  legendFrame,
+  MAP_LIST_WIDTH,
+  mapBody,
+  mapHeading,
+  mapStyles,
+  sharedLegendFrame,
+} from "./map.js";
 import { timeOf } from "./partial.js";
 import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText } from "./period.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
@@ -293,7 +300,12 @@ function chartBody(
   ].join("");
 }
 
-function grainControl(options: GrainOption[], selected: string, label: string, extra = ""): string {
+function grainControl(
+  options: readonly Pick<GrainOption, "key" | "label">[],
+  selected: string,
+  label: string,
+  extra = "",
+): string {
   const buttons = options
     .map(
       (o) =>
@@ -374,8 +386,31 @@ function mapCard(block: MapData, ctx: RenderContext): string {
   );
   const geography =
     block.shape === "tiles" ? tileGeography(block.tile ?? "square") : ctx.geographies?.[block.geo];
-  const body = mapBody(block, ctx, title, widths, geography);
-  return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  if (block.values === undefined) {
+    const body = mapBody(block, ctx, title, widths, geography);
+    return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  }
+  const { values, window: _, empty: __, ...one } = block;
+  const options = values.map((v, i) => ({
+    key: `metric:${v.metric}`,
+    label: metricOf(ctx, v.metric).label,
+    view: { ...one, ...v, id: `${block.id}-${i}` } satisfies MapData,
+  }));
+  const selected = options[0]?.key ?? "";
+  const frame = sharedLegendFrame(options.map((o) => legendFrame(o.view, ctx)));
+  const panels = options.map((o) => {
+    const heading = mapHeading(o.view, ctx);
+    const hidden = o.key === selected ? "" : " hidden";
+    const at = `data-hm-grain="${esc(o.key)}"${hidden}`;
+    return {
+      title: `<span ${at}>${esc(heading.title)}</span>`,
+      subtitle: heading.subtitle ? `<span ${at}>${esc(heading.subtitle)}</span>` : "",
+      body: `<div class="hm-grain-panel" ${at}>${mapBody(o.view, ctx, heading.title, widths, geography, frame)}</div>`,
+    };
+  });
+  const subtitles = panels.map((p) => p.subtitle).join("");
+  const control = grainControl(options, selected, `Metric: ${block.title ?? title}`);
+  return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}" data-hm-grains><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function card(

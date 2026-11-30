@@ -15,6 +15,7 @@ import {
   BAR_LIST_DEFAULT_LIMIT,
   blockId,
   grainKey,
+  mapValues,
   PIE_DEFAULT_LIMIT,
   resolveGrain,
 } from "../spec/units.js";
@@ -36,6 +37,7 @@ import {
   type MapData,
   type MapMatch,
   type MapRegion,
+  type MapValue,
   type MetricInfo,
   type PartialBucket,
   type PeriodFilter,
@@ -1651,8 +1653,62 @@ class Assembler {
   }
 
   map(block: Block & { type: "map" }, plan: BlockPlan, common: Common): MapData {
-    const expression = plan.measures[block.value];
+    const values = mapValues(block).map((name) => {
+      const value = this.mapValue(block, name, plan.measures[name]);
+      return { ...value, match: this.mapMatch(plan, name, value) };
+    });
+    const first = values[0] as MapValue;
+    return {
+      ...common,
+      type: "map",
+      geo: block.geo,
+      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
+      metric: first.metric,
+      column: block.region,
+      pair: block.pair ?? "bars",
+      regions: first.regions,
+      total: first.total,
+      additive: first.additive,
+      scale: first.scale,
+      match: first.match,
+      ...(block.values === undefined ? {} : { values }),
+      ...(first.window === undefined ? {} : { window: first.window }),
+      ...(first.empty === undefined ? {} : { empty: first.empty }),
+    };
+  }
+
+  private mapMatch(plan: BlockPlan, metric: string, value: Omit<MapValue, "match">): MapMatch[] {
+    if (value.empty !== undefined) return [];
+    const report = plan.report?.measures[metric];
+    const rowRefs: MeasureExpression[] = (
+      plan.report?.rowsOf?.[metric] ??
+      plan.report?.rows ??
+      []
+    ).map((queryId) => ({ op: "ref", queryId, metric: "__rows" }));
+    const drawn = new Set(value.regions.map((r) => r.id));
+    return this.keys(rowRefs, 0).flatMap((keys) => {
+      const key = keys[0] ?? null;
+      const region = keys[1] ?? null;
+      const rows = rowRefs.reduce((sum, ref) => sum + (this.evaluate(ref, 0, keys) ?? 0), 0);
+      if (rows === 0) return [];
+      return [
+        {
+          key,
+          region: typeof region === "string" && drawn.has(region) ? region : null,
+          rows,
+          value: this.evaluate(report, 0, keys),
+        },
+      ];
+    });
+  }
+
+  private mapValue(
+    block: Block & { type: "map" },
+    metric: string,
+    expression: MeasureExpression | undefined,
+  ): Omit<MapValue, "match"> {
     const emptyWindow = this.empty(expression);
+    const window = span(this.bounds(expression), this.context.timezone);
     const additive = this.additive(expression);
     const total = emptyWindow ? null : this.evaluate(expression, 1, [null]);
     const found = (emptyWindow ? [] : this.keys([expression], 0)).flatMap((keys) => {
@@ -1681,41 +1737,12 @@ class Assembler {
         class: classOf(r.value, scale.breaks),
       };
     });
-    const report = plan.report?.measures[block.value];
-    const rowRefs: MeasureExpression[] = (plan.report?.rows ?? []).map((queryId) => ({
-      op: "ref",
-      queryId,
-      metric: "__rows",
-    }));
-    const drawn = new Set(regions.map((r) => r.id));
-    const match: MapMatch[] = (emptyWindow ? [] : this.keys(rowRefs, 0)).flatMap((keys) => {
-      const key = keys[0] ?? null;
-      const region = keys[1] ?? null;
-      const rows = rowRefs.reduce((sum, ref) => sum + (this.evaluate(ref, 0, keys) ?? 0), 0);
-      if (rows === 0) return [];
-      return [
-        {
-          key,
-          region: typeof region === "string" && drawn.has(region) ? region : null,
-          rows,
-          value: this.evaluate(report, 0, keys),
-        },
-      ];
-    });
-    const window = span(this.bounds(expression), this.context.timezone);
     return {
-      ...common,
-      type: "map",
-      geo: block.geo,
-      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
-      metric: block.value,
-      column: block.region,
-      pair: block.pair ?? "bars",
+      metric,
       regions,
       total,
       additive,
       scale,
-      match,
       ...(window && !emptyWindow ? { window } : {}),
       ...(emptyWindow ? { empty: emptyWindow } : {}),
     };
@@ -2287,7 +2314,7 @@ export function assembleWith(
       for (const m of block.metrics) shown.add(m);
       blocks.push(assembler.table(block, blockPlan, common));
     } else if (block.type === "map") {
-      shown.add(block.value);
+      for (const m of mapValues(block)) shown.add(m);
       blocks.push(assembler.map(block, blockPlan, common));
     } else if (block.type === "scatter") {
       shown.add(block.x).add(block.y);

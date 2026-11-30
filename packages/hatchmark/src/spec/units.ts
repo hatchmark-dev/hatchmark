@@ -73,6 +73,16 @@ export const MAP_SCALE_TYPES = ["quantile", "threshold", "linear"] as const;
 export const MAP_MIN_CLASSES = 3;
 export const MAP_MAX_CLASSES = 7;
 export const MAP_DEFAULT_CLASSES = 5;
+/** Most metrics one map card switches between. */
+export const MAP_MAX_VALUES = 4;
+
+/** The metrics a map block draws, in the order its switch lists them. */
+export function mapValues(block: {
+  value?: string | undefined;
+  values?: string[] | undefined;
+}): string[] {
+  return block.values ?? (block.value === undefined ? [] : [block.value]);
+}
 
 export const PIE_DEFAULT_LIMIT = 5;
 export const BAR_LIST_DEFAULT_LIMIT = 10;

@@ -344,7 +344,16 @@ export interface BlockPlan {
    * names one query per source the value reads, each counting that source's rows once: a row counts
    * when it passes an operand's filters inside that operand's window on its own time column.
    */
-  report?: { queryIds: string[]; measures: Record<string, MeasureExpression>; rows: string[] };
+  report?: {
+    queryIds: string[];
+    measures: Record<string, MeasureExpression>;
+    rows: string[];
+    /**
+     * With values: the row queries of each metric's own report, so each metric's rows are counted
+     * in that metric's own window, as on a one-metric map.
+     */
+    rowsOf?: Record<string, string[]>;
+  };
   /** The target the block names, by the metric it belongs to. */
   targets?: Record<string, PlannedTarget>;
   /** One reading per grain a block switches between (its grains, in spec order), all built ahead. */

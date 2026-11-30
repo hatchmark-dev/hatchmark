@@ -19,6 +19,7 @@ import {
   GROUP_MAX_SIZE,
   MAP_DEFAULT_CLASSES,
   MAP_MAX_CLASSES,
+  MAP_MAX_VALUES,
   MAP_MIN_CLASSES,
   MAP_SCALE_TYPES,
   PIE_DEFAULT_LIMIT,
@@ -489,10 +490,18 @@ const mapBlock = z
       description:
         "Column naming the region of each row: a code (ISO 3166 alpha-2, alpha-3 or numeric, USPS, FIPS) or a name, matched case- and accent-insensitively.",
     }),
-    value: metricName.meta({
+    value: metricName.optional().meta({
       description:
-        "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040).",
+        "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040). Use either value or values.",
     }),
+    values: z
+      .array(metricName)
+      .min(2)
+      .max(MAP_MAX_VALUES)
+      .optional()
+      .meta({
+        description: `Metrics the card switches between, such as [payment_volume, auth_rate, chargeback_rate], at most ${MAP_MAX_VALUES}. Each one is drawn with its own scale, key and ranked list; the first is shown first. Use either value or values.`,
+      }),
     shape: z.enum(["regions", "tiles"]).optional().meta({
       description:
         '"regions" (default): the real boundaries. "tiles": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only.',
@@ -510,7 +519,46 @@ const mapBlock = z
       description: 'How regions without a value are drawn: "hatch" (default).',
     }),
   })
-  .meta({ id: "MapBlock", description: "A filled (choropleth) map of one metric by region." });
+  .superRefine((b, ctx) => {
+    if ((b.value === undefined) === (b.values === undefined)) {
+      ctx.addIssue(
+        b.value === undefined
+          ? customIssue(
+              "HM3001",
+              ["value"],
+              'a map block needs "value" (one metric) or "values" (metrics to switch between)',
+            )
+          : customIssue("HM3007", ["values"], 'use either "value" or "values", not both'),
+      );
+    }
+    const repeated = b.values?.findIndex((m, i) => b.values?.indexOf(m) !== i) ?? -1;
+    if (repeated >= 0) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["values", repeated],
+          `values lists "${b.values?.[repeated]}" twice; list each metric once`,
+        ),
+      );
+    }
+    if (b.values === undefined || b.scale === undefined) return;
+    for (const key of ["breaks", "midpoint"] as const) {
+      if (b.scale[key] === undefined) continue;
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["scale", key],
+          `"${key}" is in one metric's unit, but values switches between metrics; remove "${key}", or map one metric with "value"`,
+        ),
+      );
+    }
+  })
+  .meta({
+    id: "MapBlock",
+    description:
+      "A filled (choropleth) map of one metric by region, or of several metrics the card switches between.",
+    oneOf: [{ required: ["value"] }, { required: ["values"] }],
+  });
 
 const textBlock = z
   .strictObject({
@@ -639,4 +687,11 @@ export const dashboardSchema = z
   .meta({ title: "Hatchmark dashboard (dashboards/<name>.yaml)" });
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
-export { blockId, GEOGRAPHIES, type GeographyId, MAP_DEFAULT_CLASSES } from "./units.js";
+export {
+  blockId,
+  GEOGRAPHIES,
+  type GeographyId,
+  MAP_DEFAULT_CLASSES,
+  MAP_MAX_VALUES,
+  mapValues,
+} from "./units.js";
