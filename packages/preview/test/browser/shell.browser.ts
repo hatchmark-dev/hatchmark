@@ -260,6 +260,8 @@ describe("preview shell links", () => {
         "KPI rail",
         "Headline card",
         "Group variants",
+        "Store funnel",
+        "Pipeline funnel",
         "Stale data banner",
         "Failed refresh banner",
         "Newer data banner",
