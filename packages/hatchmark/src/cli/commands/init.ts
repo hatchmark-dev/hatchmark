@@ -72,30 +72,17 @@ function composeYaml(timezone: string): string {
   ].join("\n");
 }
 
-function envNames(value: unknown, key = ""): string[] {
-  if (typeof value === "string") return key === "env" || key.endsWith("_env") ? [value] : [];
-  if (value === null || typeof value !== "object") return [];
-  return Object.entries(value).flatMap(([k, v]) => envNames(v, k));
-}
-
-function envExample(sources: unknown): string {
-  const names = [...new Set(envNames(sources))];
-  return [
-    "# Copy this file to hatchmark.env and fill in the values; compose.yaml passes them to the container.",
-    "# Never commit hatchmark.env: it holds connection strings and keys. init lists it in .gitignore.",
-    "",
-    ...(names.length > 0
-      ? names.map((name) => `${name}=replace-me`)
-      : [
-          "# hatchmark.yaml names no environment variables yet. Add a line for each one a source names:",
-          "# SHOP_DATABASE_URL=postgresql://hatchmark_reader:replace-me@db.internal:5432/shop",
-        ]),
-    "",
-    "# Optional: serve POSTs JSON here when the data turns late (production.md#webhook).",
-    "# HATCHMARK_WEBHOOK_URL=https://hooks.example.com/hatchmark",
-    "",
-  ].join("\n");
-}
+const ENV_EXAMPLE_TEXT = [
+  "# Copy this file to hatchmark.env and fill in the values; compose.yaml passes them to the container.",
+  "# Never commit hatchmark.env: it holds connection strings and keys. init lists it in .gitignore.",
+  "",
+  "# Add a line for each environment variable your sources in hatchmark.yaml name, for example:",
+  "# SHOP_DATABASE_URL=postgresql://hatchmark_reader:replace-me@db.internal:5432/shop",
+  "",
+  "# Optional: serve POSTs JSON here when the data turns late (production.md#webhook).",
+  "# HATCHMARK_WEBHOOK_URL=https://hooks.example.com/hatchmark",
+  "",
+].join("\n");
 
 function specYaml({ $schema, ...spec }: Record<string, unknown>): string {
   const document = new Document(spec, { aliasDuplicateObjects: false });
@@ -307,7 +294,7 @@ export async function init(
       );
     };
     await writeOnce("compose.yaml", composeYaml(config.timezone), COMPOSE_FILES.slice(1));
-    await writeOnce(ENV_EXAMPLE, envExample(config.sources));
+    await writeOnce(ENV_EXAMPLE, ENV_EXAMPLE_TEXT);
 
     const gitignore = (await readOptional(path.join(target, ".gitignore"))) ?? "";
     const lines = gitignore.split(/\r?\n/);

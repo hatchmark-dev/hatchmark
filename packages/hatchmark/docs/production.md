@@ -155,9 +155,9 @@ yourself, use the hosted version of Hatchmark.
 ## Docker Compose
 
 `hatchmark init` writes this `compose.yaml` into the project, with the image pinned to the version that
-wrote it and `--tz` set to the project's `timezone`, and a `hatchmark.env.example` that lists the
-variables your sources name. Copy the example to `hatchmark.env`, fill it in, and start it from the
-project directory:
+wrote it and `--tz` set to the project's `timezone`, and a starting `hatchmark.env.example`. Copy
+the example to `hatchmark.env`, add a line for each variable your sources name, and start it from
+the project directory:
 
 ```sh
 cp hatchmark.env.example hatchmark.env

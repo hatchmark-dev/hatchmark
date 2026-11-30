@@ -53,6 +53,20 @@ describe("copying the project for a build", () => {
     ]);
   });
 
+  it("skips the env file in any case and removes a copy an older version made", async () => {
+    const base = await mkdtemp(path.join(tmpdir(), "hatchmark-sync-"));
+    dirs.push(base);
+    const project = path.join(base, "project");
+    const copy = path.join(base, "copy");
+    await write(project, {
+      "hatchmark.yaml": "name: Shop",
+      "HATCHMARK.ENV": "SHOP_DATABASE_URL=secret",
+    });
+    await write(copy, { "HATCHMARK.ENV": "SHOP_DATABASE_URL=secret" });
+    await syncProject(project, copy);
+    expect(await tree(copy)).toEqual(["hatchmark.yaml"]);
+  });
+
   it("follows edits, additions and deletions, and keeps the copy's own build cache", async () => {
     const base = await mkdtemp(path.join(tmpdir(), "hatchmark-sync-"));
     dirs.push(base);
