@@ -175,7 +175,11 @@ one exception is a request the page cancelled itself. An init script tags each s
 XHR the page sends with an `x-bench-request` id header and records the id when the page aborts that
 fetch's signal, cancels its response body or aborts that XHR. A failed request counts as complete only
 when the browser reported `net::ERR_ABORTED` for it and the page recorded a cancel for its id; it is
-then counted with the encoded bytes DevTools reported for that request id before the cancel. Any other
+then counted with the encoded bytes DevTools reported for that request id before the cancel. Chromium
+can drop the encoded length of a response's last chunk when the request is cancelled, so an
+uncompressed response from the network counts the larger of its encoded and decoded bytes. A
+compressed response that received data but has no encoded length counts as an unread body. A
+response served from the HTTP cache counts only its encoded bytes. Any other
 cancel, such as one issued by the automation, by navigation, inside a worker or to another origin,
 counts as a failure. The byte ledger is kept per request and frozen at each cutoff.
 
