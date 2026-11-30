@@ -1,0 +1,215 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - .github/workflows/release.yml
+      - scripts/release-image-tags.ts
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/hatchmark-dev/hatchmark
+  DESCRIPTION: Agent-first dashboards from YAML specs. Runs hatchmark serve to rebuild and serve them on a schedule.
+
+jobs:
+  version:
+    if: github.event_name == 'pull_request' || github.repository == 'hatchmark-dev/hatchmark'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Check the version and the tags it would publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -o pipefail
+          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
+          if [ -z "$RELEASE_TAG" ]; then
+            RELEASE_TAG="v$(node -p "require('./packages/hatchmark/package.json').version")"
+            echo "Dry run as stable release $RELEASE_TAG: nothing is pushed."
+            PUBLISHED_RELEASES=$(printf '%s\n{"tag_name":"%s","draft":false,"prerelease":false}' "$PUBLISHED_RELEASES" "$RELEASE_TAG")
+          fi
+          RELEASE_TAG="$RELEASE_TAG" PUBLISHED_RELEASES="$PUBLISHED_RELEASES" node scripts/release-image-tags.ts
+
+  dry-run:
+    name: dry run (${{ matrix.arch }})
+    if: github.event_name == 'pull_request'
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - name: Check the image platform, SBOM and provenance
+        working-directory: ${{ runner.temp }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir oci && tar -xf image.tar -C oci
+          for blob in oci/blobs/sha256/*; do
+            if [ "$(head -c1 "$blob")" = "{" ]; then jq -c . "$blob"; fi
+          done > json.ndjson
+          architectures=$(jq -rs '[.[] | select(.rootfs? and .architecture != "unknown") | .architecture] | unique | join(",")' json.ndjson)
+          predicates=$(jq -rs '[.[] | .layers? // [] | .[] | .annotations["in-toto.io/predicate-type"] // empty] | unique | join(" ")' json.ndjson)
+          echo "architectures: $architectures"
+          echo "predicates: $predicates"
+          [ "$architectures" = "$ARCH" ]
+          grep -q 'spdx.dev/Document' <<< "$predicates"
+          grep -q 'slsa.dev/provenance' <<< "$predicates"
+
+  build:
+    name: build (${{ matrix.arch }})
+    if: github.event_name == 'release' && github.repository == 'hatchmark-dev/hatchmark'
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # GHCR needs write access to push each architecture by digest before publish joins them.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: type=semver,pattern={{version}}
+          labels: |
+            org.opencontainers.image.title=Hatchmark
+            org.opencontainers.image.description=${{ env.DESCRIPTION }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: mkdir -p "$RUNNER_TEMP/digests" && touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'release' && github.repository == 'hatchmark-dev/hatchmark'
+    needs: build
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
+        with:
+          images: ${{ env.IMAGE }}
+          tags: type=semver,pattern={{version}}
+          annotations: |
+            org.opencontainers.image.title=Hatchmark
+            org.opencontainers.image.description=${{ env.DESCRIPTION }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the multi-arch image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -o pipefail
+          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
+          mapfile -t names < <(RELEASE_TAG="$RELEASE_TAG" RELEASE_PRERELEASE="$RELEASE_PRERELEASE" PUBLISHED_RELEASES="$PUBLISHED_RELEASES" node scripts/release-image-tags.ts)
+          version=${names[0]}
+          [ "v$version" = "$RELEASE_TAG" ]
+          tags=()
+          for name in "${names[@]}"; do tags+=(--tag "$IMAGE:$name"); done
+          annotations=()
+          while IFS= read -r annotation; do annotations+=(--annotation "$annotation"); done < <(jq -r '.annotations[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          sources=()
+          for digest in "$RUNNER_TEMP"/digests/*; do sources+=("$IMAGE@sha256:$(basename "$digest")"); done
+          [ ${#sources[@]} -eq 2 ] || { echo "::error::Expected two architecture digests, got ${#sources[@]}."; exit 1; }
+          echo "Publishing ${names[*]}"
+          docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
+          platforms=$(docker buildx imagetools inspect --raw "$IMAGE:$version" | jq -r '[.manifests[].platform | select(.os == "linux") | .architecture] | sort | join(",")')
+          [ "$platforms" = "amd64,arm64" ] || { echo "::error::$IMAGE:$version lists platforms '$platforms'."; exit 1; }
