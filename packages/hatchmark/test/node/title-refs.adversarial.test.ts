@@ -107,6 +107,20 @@ const DASHBOARD = {
       by: "channel",
     },
     {
+      type: "bar",
+      id: "escaped",
+      title: "Write \\{{revenue}} literally",
+      metrics: ["orders"],
+      by: "channel",
+    },
+    {
+      type: "bar",
+      id: "multiline",
+      title: "Orders {{\n\n  orders\n\n}}",
+      metrics: ["orders"],
+      by: "channel",
+    },
+    {
       type: "table",
       id: "by_region",
       title: "{{us_share}} of {{revenue}}, {{revenue.change_pct}}",
@@ -379,6 +393,8 @@ describe("metric references in card titles", () => {
         const html = renderDashboardBlocks(d);
         expect(titleOf(html, "by_channel"), key).toBe(proseOf(html).join(" ; "));
         expect(titleOf(html, "by_region"), key).not.toContain("{{");
+        expect(titleOf(html, "escaped"), key).toBe("Write {{revenue}} literally");
+        expect(titleOf(html, "multiline"), key).toMatch(/^Orders \d[\d,]*$/);
       }
     }
   });

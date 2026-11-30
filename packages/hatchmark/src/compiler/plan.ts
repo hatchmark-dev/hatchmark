@@ -355,7 +355,8 @@ export interface BlockPlan {
   sparkline?: Record<string, MeasureExpression>;
   /**
    * The metrics the block's title references, as a text block reads them: one row under the page's
-   * filters, and over the comparison window for those a field compares.
+   * filters, and over the comparison window for those a field compares: a KPI's own compare when it
+   * sets one, else the page's.
    */
   title?: {
     measures: Record<string, MeasureExpression>;

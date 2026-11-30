@@ -61,6 +61,30 @@ describe("card title references", () => {
     expect(found.map((d) => [d.code, d.pointer])).toEqual([["HM2011", "/blocks/0/title"]]);
   });
 
+  it("compares a KPI's title with the KPI's own compare", () => {
+    const kpi = (compare: string, title: string) => ({
+      type: "kpi",
+      metric: "revenue",
+      compare,
+      title,
+    });
+    expect(check([kpi("previous_year", "{{revenue.change_pct}}")])).toEqual([]);
+    const project = projectFrom({
+      config: CONFIG,
+      dashboards: {
+        sales: {
+          title: "Sales",
+          period: PERIOD,
+          blocks: [kpi("previous_year", "{{revenue.change_pct}}")],
+        },
+      },
+    });
+    expect(checkReferences(project).filter((d) => d.code === "HM5055")).toEqual([]);
+    const none = check([kpi("none", "{{revenue.previous}}")]);
+    expect(none.map((d) => [d.code, d.pointer])).toEqual([["HM2011", "/blocks/0/title"]]);
+    expect(none[0]?.message).toContain("this KPI's compare");
+  });
+
   it("takes no references in a group's title", () => {
     const file = parseSpecFile(
       "dashboard",
@@ -99,5 +123,41 @@ describe("card title references", () => {
     });
     expect(shown.title).toBe("$1.84M | +9.8% | {{nothing}}");
     expect(shown).not.toHaveProperty("titleValues");
+  });
+
+  it("decodes a brace escape in a title that references no metric", () => {
+    const data = dashboard("t", "T", []);
+    const block = {
+      type: "text" as const,
+      id: "x",
+      span: 12,
+      markdown: "",
+      style: "note" as const,
+      values: {},
+    };
+    expect(readTitle({ ...block, title: "Write \\{{revenue}} literally" }, { data }).title).toBe(
+      "Write {{revenue}} literally",
+    );
+    expect(readTitle({ ...block, title: "Plain title" }, { data }).title).toBe("Plain title");
+  });
+
+  it("reads a reference whose braces hold line breaks as the check reads it", () => {
+    const data = dashboard("t", "T", []);
+    const title = "Revenue {{\n\n  revenue\n\n}}";
+    expect(titleMetrics(title)).toEqual(["revenue"]);
+    const read = readTitle(
+      {
+        type: "text",
+        id: "x",
+        span: 12,
+        markdown: "",
+        style: "note",
+        values: {},
+        title,
+        titleValues: { revenue: { value: 123 } },
+      },
+      { data },
+    );
+    expect(read.title).toBe("Revenue $123");
   });
 });

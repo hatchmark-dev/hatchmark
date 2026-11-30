@@ -1,4 +1,4 @@
-import type { BlockData, MetricInfo, TextValue } from "../src/compiler/dashboard-data.js";
+import type { BlockData, KpiData, MetricInfo, TextValue } from "../src/compiler/dashboard-data.js";
 import {
   COUNTRY_BAR,
   COUNTRY_TABLE,
@@ -29,7 +29,12 @@ function comparison(id: string): TextValue {
 }
 
 const one = (variant: string, title: string, ...blocks: BlockData[]): GalleryVariant => {
-  const data = dashboard(variant, title, blocks);
+  const prefix = variant.slice("card-title-".length).replaceAll("-", "_");
+  const data = dashboard(
+    variant,
+    title,
+    blocks.map((b) => ({ ...b, id: `${prefix}_${b.id}` })),
+  );
   return {
     component: "card-title",
     variant,
@@ -109,4 +114,15 @@ export const CARD_TITLES: GalleryVariant[] = [
     titleValues: { revenue: comparison("revenue") },
     span: 12,
   }),
+  one(
+    "card-title-kpi-narrow",
+    "A KPI title with a long unbroken word wraps inside its tile",
+    {
+      ...(SALES_KPIS[0] as KpiData),
+      title: "WorldwideSalesConcentration{{revenue}}WorldwideSalesConcentration",
+      titleValues: { revenue: comparison("revenue") },
+      span: 3,
+    },
+    ...SALES_KPIS.slice(1).map((k) => ({ ...k, span: 3 })),
+  ),
 ];

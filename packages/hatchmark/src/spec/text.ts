@@ -31,7 +31,8 @@ export function textReferences(markdown: string): TextReference[] {
   });
 }
 
-function parseReference(raw: string, index: number): TextReference {
+/** A {{...}} reference as written, read: its metric name and field when the body is valid. */
+export function parseReference(raw: string, index: number): TextReference {
   const parsed = TEXT_REFERENCE_BODY.exec(raw.slice(2, -2).trim());
   return {
     index,

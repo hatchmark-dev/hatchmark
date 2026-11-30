@@ -2167,7 +2167,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
 
     const compared = new Set<string>();
-    const checkMetricReferences = (pointer: string, refs: TextReference[]) => {
+    const page = dashboard.period?.compare ?? DEFAULT_PERIOD.compare;
+    const checkMetricReferences = (pointer: string, refs: TextReference[], compare = page) => {
       const node = file.document.locate(pointer)?.node;
       for (const { index, raw, name, field } of refs) {
         const range =
@@ -2203,14 +2204,17 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           continue;
         }
         if (field === undefined || field === "value") continue;
-        if ((dashboard.period?.compare ?? DEFAULT_PERIOD.compare) === "none") {
+        if (compare === "none") {
+          const own = compare !== page;
           r.report(
             "HM2011",
             pointer,
-            `"${raw}" needs a comparison, but the dashboard's period.compare is "none"`,
+            `"${raw}" needs a comparison, but ${own ? "this KPI's compare" : "the dashboard's period.compare"} is "none"`,
             {
               ...at,
-              help: 'set period.compare to "previous_period" or "previous_year", or use {{metric}} alone',
+              help: own
+                ? "remove compare: none from this KPI, or use {{metric}} alone"
+                : 'set period.compare to "previous_period" or "previous_year", or use {{metric}} alone',
             },
           );
           continue;
@@ -2224,10 +2228,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           );
           continue;
         }
-        const page = dashboard.period?.compare ?? DEFAULT_PERIOD.compare;
         const kpi = leaves.findIndex(
           ({ block: b }) =>
-            b.type === "kpi" && b.metric === name && b.compare !== undefined && b.compare !== page,
+            b.type === "kpi" && b.metric === name && (b.compare ?? page) !== compare,
         );
         const other = leaves[kpi]?.block;
         if (other?.type === "kpi" && !compared.has(name)) {
@@ -2235,11 +2238,11 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           r.report(
             "HM5055",
             pointer,
-            `"${raw}" compares with the page's ${page}, but the KPI of ${name} (block ${kpi}) compares with ${other.compare}, so they show different changes`,
+            `"${raw}" compares with ${compare === page ? "the page's " : ""}${compare}, but the KPI of ${name} (block ${kpi}) compares with ${other.compare ?? page}, so they show different changes`,
             {
               ...at,
               severity: "warning",
-              help: `drop "compare" from the KPI so both use ${page}, or say in the text which comparison it uses`,
+              help: `give both the same comparison, or say in the words which comparison they use`,
             },
           );
         }
@@ -2248,7 +2251,11 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
     if (block.title !== undefined) {
       const pointer = `${base}/title`;
-      checkMetricReferences(pointer, titleReferences(block.title));
+      checkMetricReferences(
+        pointer,
+        titleReferences(block.title),
+        block.type === "kpi" ? (block.compare ?? page) : page,
+      );
       if (titleUnclosed(block.title)) {
         r.report("HM2007", pointer, "the title opens a reference with {{ that does not close", {
           help: "close it with }}, or write \\{{ to show the braces",

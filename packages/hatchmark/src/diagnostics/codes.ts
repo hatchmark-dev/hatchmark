@@ -137,9 +137,9 @@ export const CODES = {
       "Every name in a table's percentOfTotal or bars must also be listed in the table's metrics.",
   },
   HM2007: {
-    title: "invalid metric reference in text",
+    title: "invalid metric reference in text or a title",
     explanation:
-      "Text blocks insert metric values with {{metric}}, {{metric.previous}}, {{metric.change}} or {{metric.change_pct}}. The reference is malformed or uses an unknown field.",
+      "Text blocks and block titles insert metric values with {{metric}}, {{metric.previous}}, {{metric.change}} or {{metric.change_pct}}. The reference is malformed, uses an unknown field, or does not close.",
   },
   HM2008: {
     title: "duplicate id",
@@ -656,9 +656,9 @@ export const CODES = {
       "A currency amount or a percentage written into a text block's markdown, such as $1.2M or 12%, stays the same when the data changes or the reader picks another period or filter, so the text soon disagrees with the charts. Insert the value with a reference instead: {{revenue}}, {{revenue.previous}}, {{revenue.change}} or {{revenue.change_pct}} take the number from the same query as the KPI of that metric and format it with the metric's format. Dates, years and plain counts such as 3 regions are not flagged.",
   },
   HM5055: {
-    title: "text compares differently from the KPI of the same metric",
+    title: "a reference compares differently from the KPI of the same metric",
     explanation:
-      "A text reference such as {{revenue.change_pct}} compares with the dashboard's period.compare. A kpi block of the same metric that sets its own compare shows a different previous value and change, so the page states two changes for one metric. Drop compare from the KPI so both use the page's comparison, or say in the text which comparison it uses.",
+      "A reference such as {{revenue.change_pct}}, in a text block or a block title, compares with the dashboard's period.compare. A kpi block of the same metric that sets its own compare shows a different previous value and change, so the page states two changes for one metric. Drop compare from the KPI so both use the page's comparison, or say in the words which comparison they use.",
   },
   HM5060: {
     title: "table wider than the printed page",

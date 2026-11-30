@@ -10,8 +10,8 @@ import {
   type InlineToken,
   inlineTokens,
   markdownBlocks,
+  parseReference,
   proseText,
-  textReferences,
   titleText,
 } from "../spec/text.js";
 import { metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
@@ -72,7 +72,7 @@ const HEAD_GAP = 14;
 
 /** Stands in for a reference's value when the value is not known yet, as at check time. */
 export function placeholder(raw: string): string {
-  return textReferences(raw)[0]?.field === "change_pct" ? "+00.0%" : "$0,000.0";
+  return parseReference(raw, 0).field === "change_pct" ? "+00.0%" : "$0,000.0";
 }
 
 const IDEOGRAPHIC = /([\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF])/u;
@@ -183,9 +183,9 @@ export function referenceText(
   values: Record<string, TextValue>,
   ctx: Pick<RenderContext, "data">,
 ): string | undefined {
-  const [ref] = textReferences(raw);
-  const value = ref?.name === undefined ? undefined : values[ref.name];
-  if (ref?.name === undefined || value === undefined) return undefined;
+  const ref = parseReference(raw, 0);
+  const value = ref.name === undefined ? undefined : values[ref.name];
+  if (ref.name === undefined || value === undefined) return undefined;
   if (value.presetOnly === true) return DASH;
   const metric = metricOf(ctx, ref.name);
   const locale = ctx.data.locale;
@@ -210,19 +210,18 @@ export function referenceText(
 
 /** A block whose title reads as it shows: each {{reference}} drawn from the block's title values. */
 export function readTitle<T extends BlockData>(block: T, ctx: Pick<RenderContext, "data">): T {
-  const { title, titleValues, ...rest } = block;
-  if (title === undefined || titleValues === undefined) return block;
-  return {
-    ...rest,
-    title: titleText(title, (raw) => referenceText(raw, titleValues, ctx) ?? raw),
-  } as T;
+  if (block.title === undefined) return block;
+  const values = block.titleValues ?? {};
+  const { titleValues: _, ...read } = {
+    ...block,
+    title: titleText(block.title, (raw) => referenceText(raw, values, ctx) ?? raw),
+  };
+  return read as T;
 }
 
 /** A dashboard whose block titles read as they show (readTitle). */
 export function readTitles(data: DashboardData): DashboardData {
-  return data.blocks.some((b) => b.titleValues !== undefined)
-    ? { ...data, blocks: data.blocks.map((b) => readTitle(b, { data })) }
-    : data;
+  return { ...data, blocks: data.blocks.map((b) => readTitle(b, { data })) };
 }
 
 export function withheldNote(

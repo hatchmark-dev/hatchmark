@@ -558,11 +558,13 @@ export function shownGrain(
 
 /**
  * The one-row readings the {{metric}} references of a text or a title draw: every metric's value,
- * and its value over the page's comparison window for those a field compares.
+ * and its value over the comparison window (the page's unless a KPI sets its own) for those a
+ * field compares.
  */
 function referenceReadings(
   ctx: Context,
   references: TextReference[],
+  compare: Comparison = ctx.compare,
 ): { measures: Reading; previous?: Reading } {
   const names = [...new Set(references.flatMap((r) => (r.name === undefined ? [] : [r.name])))];
   const previous = names.filter((name) =>
@@ -572,8 +574,8 @@ function referenceReadings(
   );
   return {
     measures: planReading(ctx, names, [], [[]], "none"),
-    ...(ctx.compare !== "none" && previous.length > 0
-      ? { previous: planReading(ctx, previous, [], [[]], ctx.compare) }
+    ...(compare !== "none" && previous.length > 0
+      ? { previous: planReading(ctx, previous, [], [[]], compare) }
       : {}),
   };
 }
@@ -848,7 +850,11 @@ function planBlockAt(
   const title =
     titleMetrics(block.title).length === 0
       ? undefined
-      : referenceReadings(ctx, titleReferences(block.title));
+      : referenceReadings(
+          ctx,
+          titleReferences(block.title),
+          block.type === "kpi" ? (block.compare ?? ctx.compare) : ctx.compare,
+        );
   const all = [
     readings.measures,
     readings.previous,

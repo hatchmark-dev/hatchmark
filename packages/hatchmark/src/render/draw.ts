@@ -1137,7 +1137,7 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
   const ctx: RenderContext = { data, theme, paint: keyPaint };
   const half = Math.floor((options.width - theme.density.gap) / 2);
   const strips = new Map(kpiStrips(data).flatMap((strip) => strip.map((k) => [k.id, strip])));
-  const blocks = data.blocks.map((block): DrawBlock => {
+  const blocks = data.blocks.map((block, i): DrawBlock => {
     const heading =
       block.type === "kpi"
         ? { title: block.title ?? metricOf(ctx, block.metric).label, subtitle: "" }
@@ -1153,7 +1153,7 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
     const list =
       block.type === "kpi" && block.target === undefined
         ? kpiDrawList(block, ctx, width, device, strips.get(block.id))
-        : blockDrawList(block, data, { ...options, width, device, theme });
+        : blockDrawList(shown.blocks[i] ?? block, shown, { ...options, width, device, theme });
     const base = { id: block.id, blockType: block.type, ...heading };
     if (list) return { ...base, status: "drawn", list };
     return { ...base, status: "unsupported", reason: block.type === "kpi" ? "target" : "type" };

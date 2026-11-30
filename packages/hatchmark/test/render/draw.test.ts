@@ -27,7 +27,7 @@ import {
   type TextDrawList,
 } from "../../src/render/index.js";
 import { textWidth } from "../../src/render/measure.js";
-import { REPORT_TYPE, renderText } from "../../src/render/text.js";
+import { REPORT_TYPE, readTitle, renderText } from "../../src/render/text.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const WIDTH = 329;
@@ -464,7 +464,9 @@ describe("draw lists", () => {
         return;
       }
       const tile = first(
-        parseXml(renderKpi(block, { data, theme: DEFAULT_THEME, paint: cssPaint })),
+        parseXml(
+          renderKpi(readTitle(block, { data }), { data, theme: DEFAULT_THEME, paint: cssPaint }),
+        ),
         (e) => hasClass(e, "hm-kpi"),
       ) as El;
       const shown = (cls: string) => {

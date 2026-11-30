@@ -13,7 +13,13 @@ import type {
 } from "../spec/index.js";
 import type { GroupLayout } from "../spec/layout.js";
 import { hasNav } from "../spec/nav.js";
-import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
+import {
+  plainNumbers,
+  proseText,
+  textMetrics,
+  textReferences,
+  titleReferences,
+} from "../spec/text.js";
 import { fitTier, tableFits } from "../spec/text-fit.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
@@ -2875,6 +2881,9 @@ export function assembleWith(
       span: block.span ?? (block.type === "kpi" ? 3 : 12),
       ...("height" in block && block.height !== undefined ? { height: block.height } : {}),
     };
+    for (const { name, field } of titleReferences(block.title)) {
+      if (name !== undefined) (field === "change_pct" ? changesOnly : shown).add(name);
+    }
     if (block.type === "kpi") {
       shown.add(block.metric);
       blocks.push(assembler.kpi(block, blockPlan, common));
