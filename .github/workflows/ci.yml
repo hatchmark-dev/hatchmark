@@ -39,14 +39,15 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
 
-  test:
-    name: test (node ${{ matrix.node }})
+  test-node-22:
+    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node: ["22", "lts/*"]
-    steps:
+        node: ["22"]
+        shard: [1, 2, 3, 4]
+    steps: &test-shard-steps
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
@@ -54,7 +55,57 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      - name: Run the vitest shard
+        run: pnpm test --shard=${{ matrix.shard }}/4
+
+  test-node-lts:
+    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["lts/*"]
+        shard: [1, 2, 3, 4]
+    steps: *test-shard-steps
+
+  test-22:
+    name: test (node 22)
+    needs: test-node-22
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      NODE_LABEL: "22"
+    steps: &test-gate-steps
+      - name: Require every shard to have run its tests and passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | [.name, .conclusion // "none", ([.steps[] | select(.name == "Run the vitest shard") | .conclusion // "none"] | join(","))] | @tsv')
+          failed=0
+          for shard in 1 2 3 4; do
+            name="test (node $NODE_LABEL, shard $shard/4)"
+            rows=$(awk -F'\t' -v n="$name" '$1 == n' <<<"$jobs")
+            if [ "$rows" != "$name"$'\t'success$'\t'success ]; then
+              echo "::error::$name did not run its tests to success: ${rows:-no job found}"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+  test-lts:
+    name: test (node lts/*)
+    needs: test-node-lts
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      NODE_LABEL: lts/*
+    steps: *test-gate-steps
 
   databases:
     runs-on: ubuntu-latest
