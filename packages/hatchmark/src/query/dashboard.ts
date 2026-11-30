@@ -175,8 +175,13 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     });
   }
 
-  const page = leafBlocks(spec?.blocks ?? []).map((p) => blockId(p.block, p.index));
-  const id = (name: string) => freeName(name, (n) => page.includes(n));
+  const all = leafBlocks(spec?.blocks ?? []).map(
+    (p) => [p.block, blockId(p.block, p.index)] as const,
+  );
+  const kept = all.filter(([b]) => citable || b.type === "map");
+  const pageBlocks = kept.map(([b, id]) => ({ ...b, id }));
+  const page = kept.map(([, id]) => id);
+  const id = (name: string) => freeName(name, (n) => all.some(([, b]) => b === n));
   let blocks: Record<string, unknown>[];
   if (shape === "value") {
     blocks = query.metrics.map((metric, i) => ({
@@ -224,7 +229,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
       compare,
     },
     ...(filters.length > 0 ? { filters } : {}),
-    blocks: [...(spec?.blocks ?? []), ...blocks],
+    blocks: [...pageBlocks, ...blocks],
   };
   const parsed: SpecFile<"dashboard"> = parseSpecFile(
     "dashboard",

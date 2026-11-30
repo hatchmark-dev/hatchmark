@@ -67,7 +67,13 @@ export async function answerQuery(
     executor,
     now,
     {},
-    query.dashboard === undefined ? {} : { voters: built.page },
+    query.dashboard === undefined
+      ? {}
+      : {
+          voting: (planDashboard(project, query.dashboard).plan?.horizons ?? []).filter(
+            (h) => h.votes,
+          ),
+        },
   );
   const diagnostics = local(run.diagnostics);
   const plan = planDashboard(built.project, QUERY_DASHBOARD).plan;
