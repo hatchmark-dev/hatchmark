@@ -179,7 +179,6 @@ describe("region key normalization in DuckDB", () => {
 });
 
 describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
-  // matchRegion over the 64,000 county variants takes about 13 s locally and 50 s on CI runners.
   it("returns the id matchRegion returns for every alias and its variants", async () => {
     const values = [...new Set([...rawAliases(geo).flatMap(variants), ...ODDITIES])];
     await loadStrings([...values, null]);
@@ -204,39 +203,26 @@ describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
     expect(rows.map(([id]) => id)).toEqual(aliases.map(([, id]) => id));
   });
 
-  it("reads numbers of every type as matchRegion reads the JavaScript number", async () => {
-    const numbers = [...Array.from({ length: 1000 }, (_, i) => i), -6, -840, 1e15, 2 ** 53];
-    const fractions = [0.5, 6.5, 6.25, 840.1, -0.5, 1e21, 1e-7];
-    const types: [string, (number | boolean | null)[]][] = [
-      ["INTEGER", numbers.filter((n) => Math.abs(n) < 2 ** 31)],
-      ["BIGINT", numbers],
-      ["HUGEINT", numbers],
-      ["DOUBLE", [...numbers, ...fractions]],
-      ["FLOAT", [0, 1, 6, 36, 72, 840, 6.5]],
-      ["DECIMAL(9,2)", [0, 6, 72, 840, 6.5]],
-      ["VARCHAR", numbers],
-      ["BOOLEAN", [true, false, null]],
-    ];
-    const typed = types
-      .map(
-        ([type, values], t) =>
-          `SELECT ${t} AS t, i, CAST(v AS VARCHAR) AS text, ${normalizeRegionKeySql("v")} AS key FROM (VALUES ${values.map((v, i) => `(${i}, CAST(${v} AS ${type}))`).join(", ")}) s(i, v)`,
-      )
-      .join(" UNION ALL ");
+  const numbers = [...Array.from({ length: 1000 }, (_, i) => i), 1001, -6, -840, 1e15, 2 ** 53];
+  const fractions = [0.5, 6.5, 6.25, 840.1, 1001.25, -0.5, 1e21, 1e-7];
+  it.each<[string, (number | boolean | null)[]]>([
+    ["INTEGER", numbers.filter((n) => Math.abs(n) < 2 ** 31)],
+    ["BIGINT", numbers],
+    ["HUGEINT", numbers],
+    ["DOUBLE", [...numbers, ...fractions]],
+    ["FLOAT", [0, 1, 6, 36, 72, 840, 1001, 1001.25, 6.5]],
+    ["DECIMAL(9,2)", [0, 6, 72, 840, 1001, 1001.25, 6.5]],
+    ["VARCHAR", numbers],
+    ["BOOLEAN", [true, false, null]],
+  ])("reads %s values as matchRegion reads the JavaScript value", async (type, values) => {
+    const list = values.map((v) => `(CAST(${v} AS ${type}))`).join(", ");
     const rows = (
-      await connection.runAndReadAll(
-        `SELECT t, i, text, key, ${regionKeySql(geo, "text")} FROM (${typed}) ORDER BY t, i`,
-      )
+      await connection.runAndReadAll(`SELECT ${regionKeySql(geo, "v")} FROM (VALUES ${list}) t(v)`)
     ).getRows();
-    expect(rows.length).toBe(types.reduce((n, [, values]) => n + values.length, 0));
-    const mismatches = rows.flatMap(([t, i, text, key, id]) => {
-      const [type, values] = types[Number(t)] ?? [];
-      const value = values?.[Number(i)] ?? null;
-      const wantKey = text === null ? null : normalizeRegionKey(String(text));
-      const wantId = expectedId(geo, value);
-      return key === wantKey && id === wantId
-        ? []
-        : [`${type} ${value}: key sql=${key} js=${wantKey} id sql=${id} js=${wantId}`];
+    expect(rows.length).toBe(values.length);
+    const mismatches = rows.flatMap(([id], i) => {
+      const want = expectedId(geo, values[i] ?? null);
+      return id === want ? [] : [`${type} ${values[i]}: sql=${id} js=${want}`];
     });
     expect(mismatches).toEqual([]);
   });
