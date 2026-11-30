@@ -27,15 +27,19 @@ Every Hatchmark release publishes `ghcr.io/hatchmark-dev/hatchmark` for `linux/a
 docker pull ghcr.io/hatchmark-dev/hatchmark:<version>
 ```
 
-| Tag                              | Points to                                        |
-| -------------------------------- | ------------------------------------------------ |
-| `<version>`, such as `1.4.2`     | That release.                                    |
-| `<major>.<minor>`, such as `1.4` | The newest stable release of that minor version. |
-| `latest`                         | The newest stable release.                       |
+| Tag                              | Points to                                         |
+| -------------------------------- | ------------------------------------------------- |
+| `<version>`, such as `1.4.2`     | That release.                                     |
+| `<major>.<minor>`, such as `1.4` | The highest stable release of that minor version. |
+| `latest`                         | The highest stable release.                       |
 
-A prerelease such as `1.5.0-rc.1` gets only its own version tag. Each image carries its SBOM and
-build provenance, which `docker buildx imagetools inspect ghcr.io/hatchmark-dev/hatchmark:<version>`
-lists.
+A prerelease such as `1.5.0-rc.1` gets only its own version tag, and a patch to an older line, such
+as `1.3.9` after `1.4.0`, never moves `latest`. Each image carries its SBOM and build provenance:
+
+```sh
+docker buildx imagetools inspect ghcr.io/hatchmark-dev/hatchmark:<version> --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/hatchmark-dev/hatchmark:<version> --format '{{ json .Provenance }}'
+```
 
 ## Why it runs inside your network
 
