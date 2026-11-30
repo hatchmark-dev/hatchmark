@@ -12,7 +12,21 @@ let root: string;
 beforeAll(async () => {
   const read = async (name: string) =>
     fromYaml(await readFile(path.join(EXAMPLE, `dashboards/${name}.yaml`), "utf8"));
-  root = await writeExample({}, { trends: await read("trends"), explorer: await read("explorer") });
+  const panels = {
+    title: "Panels",
+    period: {
+      asOf: "latest_data",
+      range: { start: "2025-10-01", end: "2026-10-01" },
+      compare: "none",
+    },
+    blocks: [
+      { type: "line", id: "by_region", metrics: ["customers"], grain: "month", facet: "region" },
+    ],
+  };
+  root = await writeExample(
+    {},
+    { trends: await read("trends"), explorer: await read("explorer"), panels },
+  );
   expect((await buildProject(root)).code).toBe(0);
   browser = await chromium.launch();
 });
@@ -173,6 +187,32 @@ describe("zoom and brush", () => {
     await page.waitForTimeout(300);
     expect(query(page).has("zoom.revenue_by_region")).toBe(false);
     expect(await card(page, "revenue_by_region").getAttribute("data-hm-zoomed")).toBeNull();
+    await page.close();
+  });
+
+  it("zooms every small multiple to the same buckets on one value scale", async () => {
+    const { page, errors } = await open("panels");
+    const heads = () =>
+      card(page, "by_region")
+        .locator("figure > script")
+        .evaluateAll((nodes) => nodes.map((n) => JSON.parse(n.textContent ?? "{}").headers));
+    const before = await heads();
+    expect(before.length).toBeGreaterThan(1);
+    const panel = card(page, "by_region").locator("svg[data-hm-kind]").filter({ visible: true });
+    await drag(page, panel.nth(1), 0.4, 0.9);
+    await zoomed(page, "by_region", true);
+    const after = await heads();
+    expect(after.length).toBe(before.length);
+    for (const h of after) expect(h).toEqual(after[0]);
+    expect(after[0].length).toBeLessThan(before[0].length);
+    const scales = await card(page, "by_region")
+      .locator("svg[data-hm-kind]")
+      .filter({ visible: true })
+      .evaluateAll((svgs) =>
+        svgs.map((s) => s.getAttribute("data-hm-y")?.split(",").slice(0, 2).join()),
+      );
+    expect(new Set(scales).size).toBe(1);
+    expect(errors).toEqual([]);
     await page.close();
   });
 

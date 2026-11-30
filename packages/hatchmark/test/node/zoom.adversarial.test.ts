@@ -59,6 +59,15 @@ const dashboards = (range: unknown) => ({
       split: "region",
       stack: "percent",
     },
+    {
+      type: "area",
+      id: "customers_by_region_panels",
+      metrics: ["customers"],
+      grain: "month",
+      split: "channel",
+      stack: true,
+      facet: "region",
+    },
   ],
 });
 
@@ -95,7 +104,13 @@ const startOf = (axis: TimeAxis, i: number) =>
     : (axis.buckets[i] ?? "");
 const bucketEnd = (axis: TimeAxis, i: number) => axis.buckets[i + 1] ?? axis.window.end;
 
-async function expected(series: Series, column: string | undefined, from: string, to: string) {
+async function expected(
+  series: Series,
+  column: string | undefined,
+  from: string,
+  to: string,
+  where = "",
+) {
   const split =
     column === undefined || series.splitValue === undefined
       ? ""
@@ -103,7 +118,7 @@ async function expected(series: Series, column: string | undefined, from: string
         ? ` AND ${column} IS NULL`
         : ` AND ${column} = '${String(series.splitValue).replaceAll("'", "''")}'`;
   const [row] = await oracle.rows(
-    `SELECT ${SQL[series.metric]} AS v FROM orders WHERE day >= DATE '${from}' AND day < DATE '${to}'${split}`,
+    `SELECT ${SQL[series.metric]} AS v FROM orders WHERE day >= DATE '${from}' AND day < DATE '${to}'${split}${where}`,
   );
   return (row?.v as number | null | undefined) ?? null;
 }
@@ -165,6 +180,33 @@ describe("zoom keeps every number as the query computed it", () => {
             );
             if (whole.share)
               expect(s.share).toEqual(whole.share.slice(first, first + s.values.length));
+          }
+          for (const panel of block.facet?.panels ?? []) {
+            if (panel.key === undefined) continue;
+            const where =
+              panel.key === null ? " AND region IS NULL" : ` AND region = '${String(panel.key)}'`;
+            const cut = out.facet?.panels.find((p) => p.key === panel.key);
+            for (const [k2, s] of (cut?.series ?? []).entries()) {
+              expect(s.values).toEqual(
+                panel.series[k2]?.values.slice(first, first + s.values.length),
+              );
+              for (const [i, value] of s.values.entries()) {
+                if (value === null) continue;
+                const from = i === 0 ? out.axis.window.start : (out.axis.buckets[i] as string);
+                const to = out.axis.buckets[i + 1] ?? out.axis.window.end;
+                const want = await expected(s, splitColumn, from, to, where);
+                expect(close(value, want), `${block.id} ${panel.label} ${s.key} ${from}`).toBe(
+                  true,
+                );
+              }
+            }
+            for (const [i, total] of (cut?.totals ?? []).entries()) {
+              if (total === null) continue;
+              const from = i === 0 ? out.axis.window.start : (out.axis.buckets[i] as string);
+              const to = out.axis.buckets[i + 1] ?? out.axis.window.end;
+              const want = await expected(block.series[0] as Series, undefined, from, to, where);
+              expect(close(total, want), `${block.id} ${panel.label} total ${from}`).toBe(true);
+            }
           }
           if (block.totals) {
             for (const [i, total] of (out.totals ?? []).entries()) {
