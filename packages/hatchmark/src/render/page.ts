@@ -782,7 +782,6 @@ export interface PageFeatures {
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
-  scatters?: boolean;
   report?: boolean;
 }
 
@@ -799,7 +798,6 @@ export function pageStyles(
     targets = false,
     text = false,
     barLists = false,
-    scatters = false,
     report = false,
   }: PageFeatures = {},
 ): string {
@@ -895,11 +893,6 @@ export function pageStyles(
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
-    ...(scatters
-      ? [
-          ".hm-layers{position:relative;isolation:isolate;width:fit-content;max-width:100%}.hm-layers>svg[data-hm-kind]{position:relative;z-index:1}.hm-layers>.hm-back,.hm-layers>.hm-marks{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}",
-        ]
-      : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -1109,7 +1102,6 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
-      scatters: data.blocks.some((b) => b.type === "scatter"),
       report: data.report !== undefined,
     }),
     body,

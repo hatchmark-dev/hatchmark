@@ -163,6 +163,13 @@ describe("scatter marks on a canvas", () => {
       }),
     );
     await page.addScriptTag({ path: RUNTIME });
+    await page.evaluate(() => {
+      const grid = document.querySelector("main.hm-grid") as HTMLElement;
+      grid.insertAdjacentHTML("beforeend", grid.innerHTML.replaceAll('id="', 'id="copy-'));
+      (window as unknown as { hatchmark: { mount(root: ParentNode): void } }).hatchmark.mount(
+        grid.lastElementChild as HTMLElement,
+      );
+    });
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: 1440,
@@ -170,6 +177,13 @@ describe("scatter marks on a canvas", () => {
       deviceScaleFactor: 3,
       mobile: false,
     });
+    const visible = await page.evaluate(() => {
+      (document.querySelector(".hm-layers") as HTMLElement).style.maxWidth = "90%";
+      return [...document.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks")].filter(
+        (c) => c.clientWidth > 0,
+      ).length;
+    });
+    expect(visible).toBe(2);
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks")]
@@ -181,7 +195,7 @@ describe("scatter marks on a canvas", () => {
     expectPainted((await probe(page, 20)).marks);
   });
 
-  it("stops watching canvases a redraw replaced", async () => {
+  it("stops watching and frees the canvases a redraw replaced", async () => {
     const browser = await chromium.launch();
     browsers.push(browser);
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -210,16 +224,22 @@ describe("scatter marks on a canvas", () => {
       const html = grid.innerHTML;
       const mount = (window as unknown as { hatchmark: { mount(root: ParentNode): void } })
         .hatchmark.mount;
+      const replaced: HTMLCanvasElement[] = [];
       for (let i = 0; i < 5; i++) {
+        replaced.push(...grid.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks"));
         grid.innerHTML = html;
         mount(grid);
       }
       return [
         (window as unknown as { hmCounts: { watched: number } }).hmCounts.watched,
         grid.querySelectorAll("canvas.hm-marks").length,
+        replaced.length,
+        replaced.filter((c) => c.width * c.height > 0).length,
       ];
     });
     expect(watched[0]).toBe(watched[1]);
+    expect(watched[2]).toBeGreaterThan(0);
+    expect(watched[3]).toBe(0);
   });
 
   it("redraws at print resolution", async () => {

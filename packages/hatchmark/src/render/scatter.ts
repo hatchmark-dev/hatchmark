@@ -275,7 +275,12 @@ export function renderScatter(
     );
   }
   const view = `width="${r(root.width)}" height="${r(root.height)}" viewBox="0 0 ${r(root.width)} ${r(root.height)}"`;
-  return `<div class="hm-layers">${svgRoot(root, label, attrs, front.join(""), undefined)}<svg class="hm-back" aria-hidden="true" ${view}>${parts.join("")}</svg><canvas class="hm-marks" aria-hidden="true"></canvas></div>`;
+  const layer = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none";
+  const interactive = svgRoot(root, label, attrs, front.join(""), undefined).replace(
+    "<svg ",
+    '<svg style="position:relative;z-index:1" ',
+  );
+  return `<div class="hm-layers" style="position:relative;isolation:isolate;width:fit-content;max-width:100%">${interactive}<svg class="hm-back" aria-hidden="true" style="${layer}" ${view}>${parts.join("")}</svg><canvas class="hm-marks" aria-hidden="true" style="${layer}"></canvas></div>`;
 }
 
 function directLabels(

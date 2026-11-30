@@ -27,14 +27,6 @@ export function galleryHead(base: string): string {
       fonts: Object.fromEntries(FONT_FILES.map((f) => [f.file, `${base}${f.file}`])),
     },
     DEFAULT_THEME,
-    {
-      groups: true,
-      maps: true,
-      tiles: true,
-      targets: true,
-      text: true,
-      barLists: true,
-      scatters: true,
-    },
+    { groups: true, maps: true, tiles: true, targets: true, text: true, barLists: true },
   );
 }

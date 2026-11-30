@@ -28,8 +28,8 @@ describe("scatter marks on a canvas", () => {
     expect(below).not.toContain("<canvas");
     expect(below.match(/<circle /g)).toHaveLength(CANVAS_FROM - 1);
     const at = renderScatter(withPoints(CANVAS_FROM), ctx, size);
-    expect(at.startsWith('<div class="hm-layers"><svg ')).toBe(true);
-    expect(at).toContain('<canvas class="hm-marks" aria-hidden="true"></canvas>');
+    expect(at).toMatch(/^<div class="hm-layers" style="[^"]*"><svg style="[^"]*" /);
+    expect(at).toMatch(/<canvas class="hm-marks" aria-hidden="true" style="[^"]*"><\/canvas><\/div>$/);
     expect(at).not.toContain("<circle ");
   });
 
@@ -37,7 +37,7 @@ describe("scatter marks on a canvas", () => {
     const layered = renderScatter(block, ctx, size);
     const svg = renderScatter(block, ctx, size, standalone);
     const front =
-      /^<div class="hm-layers">(<svg [^>]*>)(.*?)<\/svg><svg class="hm-back"[^>]*>(.*?)<\/svg><canvas/.exec(
+      /^<div class="hm-layers"[^>]*>(<svg [^>]*>)(.*?)<\/svg><svg class="hm-back"[^>]*>(.*?)<\/svg><canvas/.exec(
         layered,
       );
     expect(front).not.toBeNull();
@@ -53,12 +53,11 @@ describe("scatter marks on a canvas", () => {
     expect(body).toBe(under + circles.join("") + over);
   });
 
-  it("adds the layer styles only to pages with a scatter", () => {
+  it("adds nothing to a page whose scatters stay under the threshold", () => {
     const options = { assets: { runtime: "hatchmark.js", fonts: {} }, sources: [] };
-    expect(renderDashboardPage(variant.data, options)).toContain(".hm-layers{");
-    const lines = GALLERY.find((v) => v.component === "line")?.data;
-    if (lines === undefined) throw new Error("line gallery variant missing");
-    expect(renderDashboardPage(lines, options)).not.toContain(".hm-layers{");
+    const sparse = { ...variant.data, blocks: [withPoints(CANVAS_FROM - 1)] };
+    expect(renderDashboardPage(sparse, options)).not.toContain("hm-layers");
+    expect(renderDashboardPage(variant.data, options)).toContain('<div class="hm-layers"');
   });
 
   it("a standalone SVG always draws circles", () => {
