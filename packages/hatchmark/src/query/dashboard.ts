@@ -1,0 +1,214 @@
+import { closestMatch, type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import {
+  type DashboardFilter,
+  DEFAULT_PERIOD,
+  type Filter,
+  groupAdditive,
+  hasColumn,
+  metricSources,
+  type Project,
+  parseSpecFile,
+  type SpecFile,
+} from "../spec/index.js";
+import { type MetricQuery, QUERY_DEFAULT_LIMIT, type QueryShape, queryShape } from "./schema.js";
+
+/** The name of the one-block dashboard a query is read through. */
+export const QUERY_DASHBOARD = "query";
+export const QUERY_DASHBOARD_FILE = `dashboards/${QUERY_DASHBOARD}.yaml`;
+const SEGMENT_NAME = "query_filters";
+const MAX_SEGMENTS = 4;
+
+export interface QueryDashboard {
+  /** The project with the query's dashboard (and its filter segment) in place of every dashboard. */
+  project?: Project;
+  shape: QueryShape;
+  /** The ids of the blocks that answer the query, in metric order for single values. */
+  blocks: string[];
+  /** The segment file that holds the query's filters, when it has any. */
+  segmentFile?: string;
+  diagnostics: Diagnostic[];
+}
+
+function usage(message: string, extra: Partial<Diagnostic> = {}): Diagnostic {
+  return { code: "HM0002", severity: "error", message, ...extra, docs: docsCommand("HM0002") };
+}
+
+function freeName(base: string, taken: (name: string) => boolean): string {
+  if (!taken(base)) return base;
+  for (let i = 2; ; i++) if (!taken(`${base}_${i}`)) return `${base}_${i}`;
+}
+
+/**
+ * Filter columns a query metric's sources lack. A segment applies only to the sources that have
+ * its columns, which suits a page; a question about a metric must not silently drop a filter.
+ */
+function missingFilterColumns(
+  project: Project,
+  query: MetricQuery,
+  filters: Filter[],
+): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const columns = [...new Set(filters.map((f) => f.column))];
+  for (const metric of query.metrics) {
+    for (const source of [...metricSources(project, metric)].sort()) {
+      const known = project.columns.get(source);
+      for (const column of columns) {
+        if (hasColumn(known, column) !== false) continue;
+        out.push({
+          code: "HM2018",
+          severity: "error",
+          message: `filter column "${column}" is not a column of source "${source}", which "${metric}" reads`,
+          ...(known !== undefined ? { expected: [...known] } : {}),
+          docs: docsCommand("HM2018"),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The query as a dashboard: one KPI block per metric for single values, a line block for a series,
+ * a table block for groups. The dashboard reads the query's period and, with "dashboard", that
+ * page's period and filter defaults. The query's filters become one segment that is always on, so
+ * they apply exactly as a segment does on a page. Every number then comes from the dashboard
+ * planner, executor and assembly, with nothing computed on the side.
+ */
+export function queryDashboard(project: Project, query: MetricQuery): QueryDashboard {
+  const shape = queryShape(query);
+  const base = query.dashboard === undefined ? undefined : project.dashboards.get(query.dashboard);
+  if (query.dashboard !== undefined && base?.spec === undefined) {
+    const names = [...project.dashboards.keys()].sort();
+    const near = closestMatch(query.dashboard, names);
+    return {
+      shape,
+      blocks: [],
+      diagnostics: [
+        usage(
+          base === undefined
+            ? `unknown dashboard "${query.dashboard}"${near ? `; did you mean "${near}"?` : ""}`
+            : `dashboard "${query.dashboard}" has errors; run hatchmark check`,
+          { expected: names },
+        ),
+      ],
+    };
+  }
+  const spec = base?.spec;
+  const period = spec?.period ?? DEFAULT_PERIOD;
+  const own = spec?.filters ?? [];
+  const segmentFilter = own.find((f) => f.type === "segment");
+  const filters: DashboardFilter[] = own.filter(
+    (f) => f.type === "select" || (f.type === "period" && query.range === undefined),
+  );
+  const compare = query.compare ?? (shape === "value" ? period.compare : "none");
+
+  const userFilters = query.filters ?? [];
+  const querySegments = (query.segments ?? []).flatMap(
+    (name) => project.segments.get(name)?.spec?.filters ?? [],
+  );
+  const missing = missingFilterColumns(project, query, [...userFilters, ...querySegments]);
+  if (missing.length > 0) return { shape, blocks: [], diagnostics: missing };
+
+  const segments = new Map(project.segments);
+  const on = [...new Set([...(segmentFilter?.default ?? []), ...(query.segments ?? [])])];
+  let segmentFile: string | undefined;
+  if (userFilters.length > 0) {
+    const name = freeName(SEGMENT_NAME, (n) => segments.has(n));
+    segmentFile = `segments/${name}.yaml`;
+    segments.set(
+      name,
+      parseSpecFile(
+        "segment",
+        segmentFile,
+        JSON.stringify({ label: "Query filters", filters: userFilters }),
+      ),
+    );
+    on.push(name);
+  }
+  if (on.length > MAX_SEGMENTS) {
+    return {
+      shape,
+      blocks: [],
+      diagnostics: [
+        usage(
+          `at most ${MAX_SEGMENTS} segments can be on at once, counting the dashboard's defaults and the query's filters; ${on.length} are`,
+        ),
+      ],
+    };
+  }
+  if (on.length > 0) {
+    const ids = new Set(filters.map((f) => f.id));
+    filters.push({
+      type: "segment",
+      id: segmentFilter?.id ?? freeName("segments", (n) => ids.has(n)),
+      segments: on,
+      default: on,
+    });
+  }
+
+  let blocks: Record<string, unknown>[];
+  if (shape === "value") {
+    blocks = query.metrics.map((metric, i) => ({
+      type: "kpi",
+      id: `value_${i}`,
+      metric,
+      compare,
+    }));
+  } else if (shape === "series") {
+    blocks = [
+      {
+        type: "line",
+        id: "series",
+        metrics: query.metrics,
+        grain: query.grain,
+        ...(query.by?.[0] !== undefined ? { split: query.by[0] } : {}),
+      },
+    ];
+  } else {
+    const metrics = new Map(
+      [...project.metrics].flatMap(([name, file]) =>
+        file.spec === undefined ? [] : [[name, file.spec] as const],
+      ),
+    );
+    const additive = query.metrics.filter((m) => groupAdditive(m, metrics));
+    blocks = [
+      {
+        type: "table",
+        id: "rows",
+        by: query.by,
+        metrics: query.metrics,
+        ...(additive.length > 0 ? { percentOfTotal: additive } : {}),
+        ...(query.sort !== undefined ? { sort: query.sort } : {}),
+        limit: query.limit ?? QUERY_DEFAULT_LIMIT,
+        other: true,
+      },
+    ];
+  }
+
+  const dashboard = {
+    title: query.metrics.join(", "),
+    period: {
+      asOf: query.as_of ?? period.asOf,
+      range: query.range ?? period.range,
+      compare,
+    },
+    ...(filters.length > 0 ? { filters } : {}),
+    blocks,
+  };
+  const parsed: SpecFile<"dashboard"> = parseSpecFile(
+    "dashboard",
+    QUERY_DASHBOARD_FILE,
+    JSON.stringify(dashboard),
+  );
+  return {
+    project: {
+      ...project,
+      dashboards: new Map([[QUERY_DASHBOARD, parsed]]),
+      segments,
+    },
+    shape,
+    blocks: blocks.map((b) => String(b.id)),
+    ...(segmentFile !== undefined ? { segmentFile } : {}),
+    diagnostics: [],
+  };
+}

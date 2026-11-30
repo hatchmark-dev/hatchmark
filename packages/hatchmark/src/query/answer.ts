@@ -1,0 +1,334 @@
+import {
+  type BlockPlan,
+  canonicalJson,
+  type DashboardData,
+  type DateSpan,
+  type EmptyWindow,
+  type KpiData,
+  type LineData,
+  type MetricInfo,
+  type PartialBucket,
+  PLAN_VERSION,
+  planDashboard,
+  planHash,
+  type QueryPlan,
+  type TableData,
+  type Value,
+} from "../compiler/index.js";
+import { formatBucket, formatValue } from "../render/format.js";
+import { kpiDelta } from "../render/kpi.js";
+import type { Comparison, Project, RangeSpec } from "../spec/index.js";
+import { VERSION } from "../version.js";
+import type { MetricQuery, QueryShape } from "./schema.js";
+
+export const ANSWER_FORMAT_VERSION = "1";
+
+const SHARE: Pick<MetricInfo, "format"> = { format: { type: "percent", decimals: 1 } };
+
+/** A number with the exact text a reader sees for it on the page. */
+export interface FormattedValue {
+  value: Value;
+  formatted: string;
+}
+
+export interface ValueAnswer extends FormattedValue {
+  metric: string;
+  current?: DateSpan;
+  previous_window?: DateSpan;
+  previous?: Value;
+  previous_formatted?: string;
+  change?: Value;
+  change_pct?: Value;
+  change_kind?: "relative" | "points";
+  change_formatted?: string;
+  direction?: "good" | "bad" | "neutral";
+  /** Set instead of a value when the window has no complete day yet, or no data. */
+  empty?: EmptyWindow;
+}
+
+export interface SeriesLine {
+  key: string;
+  metric: string;
+  label: string;
+  /** The by column's value of this line; absent without by. null is a real group. */
+  split?: string | number | boolean | null;
+  values: Value[];
+  formatted: string[];
+  partial?: PartialBucket[];
+}
+
+export interface SeriesAnswer {
+  grain: string;
+  window: DateSpan;
+  buckets: string[];
+  labels: string[];
+  lines: SeriesLine[];
+}
+
+export interface RowValue extends FormattedValue {
+  share?: Value;
+  share_formatted?: string;
+}
+
+export interface RowsAnswer {
+  columns: string[];
+  items: {
+    key: Record<string, string | number | boolean | null>;
+    values: Record<string, RowValue>;
+  }[];
+  /** The groups past the limit, folded into one row recomputed from their rows. */
+  other?: { groups: number; values: Record<string, RowValue> };
+  /** Every group in the window, recomputed from rows (never summed). */
+  total?: { values: Record<string, RowValue> };
+  /** Groups in the window before the limit. */
+  groups: number;
+  window?: DateSpan;
+  empty?: EmptyWindow;
+}
+
+export interface Provenance {
+  definitions: Record<string, { file: string }>;
+  sources: { name: string; type: string; data_through?: string }[];
+  as_of: string;
+  timezone: string;
+  locale: string;
+  currency: string;
+  plan: { version: number; hash: string; queries: string[] };
+  engine: string;
+}
+
+/** A dashboard block whose plan reads exactly the queries the answer read for these metrics. */
+export interface AnswerMatch {
+  dashboard: string;
+  block: string;
+  metrics: string[];
+}
+
+export interface QueryAnswer {
+  format_version: typeof ANSWER_FORMAT_VERSION;
+  kind: QueryShape;
+  metrics: Record<
+    string,
+    Pick<MetricInfo, "label" | "format" | "better" | "nature" | "description">
+  >;
+  window: { range: RangeSpec; compare: Comparison; current?: DateSpan; previous?: DateSpan };
+  values?: ValueAnswer[];
+  series?: SeriesAnswer;
+  rows?: RowsAnswer;
+  provenance: Provenance;
+  matches: AnswerMatch[];
+}
+
+function valueAnswer(block: KpiData, data: DashboardData): ValueAnswer {
+  const metric = data.metrics[block.metric] as MetricInfo;
+  const text = (v: Value) => formatValue(v, metric, data.locale, "headline");
+  const delta = kpiDelta(block, metric, data.locale);
+  return {
+    metric: block.metric,
+    value: block.value,
+    formatted: text(block.value),
+    ...(block.current !== undefined ? { current: block.current } : {}),
+    ...(block.previous !== undefined ? { previous_window: block.previous } : {}),
+    ...(block.previousValue !== undefined
+      ? { previous: block.previousValue, previous_formatted: text(block.previousValue) }
+      : {}),
+    ...(block.change !== undefined ? { change: block.change } : {}),
+    ...(block.changePct !== undefined ? { change_pct: block.changePct } : {}),
+    ...(block.changeKind !== undefined ? { change_kind: block.changeKind } : {}),
+    ...(delta !== undefined ? { change_formatted: delta.text, direction: delta.judged } : {}),
+    ...(block.empty !== undefined ? { empty: block.empty } : {}),
+  };
+}
+
+function seriesAnswer(block: LineData, data: DashboardData): SeriesAnswer {
+  const grain = block.axis.grain;
+  return {
+    grain,
+    window: block.axis.window,
+    buckets: block.axis.buckets,
+    labels: block.axis.buckets.map((b) => formatBucket(b, grain, data.locale)),
+    lines: block.series.map((s) => {
+      const metric = data.metrics[s.metric] as MetricInfo;
+      return {
+        key: s.key,
+        metric: s.metric,
+        label: s.label,
+        ...(s.splitValue !== undefined ? { split: s.splitValue } : {}),
+        values: s.values,
+        formatted: s.values.map((v) => formatValue(v, metric, data.locale, "full")),
+        ...(s.partial !== undefined ? { partial: s.partial } : {}),
+      };
+    }),
+  };
+}
+
+function rowValues(
+  block: TableData,
+  data: DashboardData,
+  values: Record<string, Value>,
+  share?: Record<string, Value>,
+): Record<string, RowValue> {
+  return Object.fromEntries(
+    block.metrics.map((name) => {
+      const value = values[name] ?? null;
+      const s = share?.[name];
+      return [
+        name,
+        {
+          value,
+          formatted: formatValue(value, data.metrics[name] as MetricInfo, data.locale, "full"),
+          ...(s !== undefined
+            ? { share: s, share_formatted: formatValue(s, SHARE, data.locale, "full") }
+            : {}),
+        },
+      ];
+    }),
+  );
+}
+
+function rowsAnswer(block: TableData, data: DashboardData): RowsAnswer {
+  const columns = block.by.map((b) => b.column);
+  const items: RowsAnswer["items"] = [];
+  let other: RowsAnswer["other"];
+  for (const row of block.rows) {
+    const values = rowValues(block, data, row.values, row.share);
+    if (row.kind === "other") {
+      other = { groups: row.count ?? 0, values };
+      continue;
+    }
+    items.push({
+      key: Object.fromEntries(columns.map((c, i) => [c, row.keys[i] ?? null])),
+      values,
+    });
+  }
+  return {
+    columns,
+    items,
+    ...(other !== undefined ? { other } : {}),
+    ...(block.total !== undefined
+      ? { total: { values: rowValues(block, data, block.total.values, block.total.share) } }
+      : {}),
+    groups: block.rowCount,
+    ...(block.window !== undefined ? { window: block.window } : {}),
+    ...(block.empty !== undefined ? { empty: block.empty } : {}),
+  };
+}
+
+const sameExpressions = (
+  ours: BlockPlan,
+  theirs: BlockPlan,
+  metric: string,
+  key: "measures" | "previous",
+): boolean => {
+  const a = ours[key]?.[metric];
+  const b = theirs[key]?.[metric];
+  return a === undefined
+    ? b === undefined
+    : b !== undefined && canonicalJson(a) === canonicalJson(b);
+};
+
+/**
+ * Dashboard blocks that show the same numbers as the answer: for every metric of the answer block,
+ * the same measure expressions, and so the same query ids, which hash the whole query including its
+ * window, grouping and filter defaults.
+ */
+export function answerMatches(
+  project: Project,
+  plan: QueryPlan,
+  blocks: readonly string[],
+): AnswerMatch[] {
+  const ours = blocks.flatMap((id) => plan.blocks.filter((b) => b.blockId === id));
+  const out: AnswerMatch[] = [];
+  for (const name of [...project.dashboards.keys()].sort()) {
+    const theirs = planDashboard(project, name).plan;
+    if (theirs === undefined) continue;
+    for (const block of ours) {
+      const metrics = Object.keys(block.measures).sort();
+      for (const candidate of theirs.blocks) {
+        const same = metrics.every(
+          (m) =>
+            sameExpressions(block, candidate, m, "measures") &&
+            sameExpressions(block, candidate, m, "previous"),
+        );
+        if (same) out.push({ dashboard: name, block: candidate.blockId, metrics });
+      }
+    }
+  }
+  return out;
+}
+
+function provenance(project: Project, data: DashboardData, plan: QueryPlan): Provenance {
+  const configured = project.config.spec?.sources ?? {};
+  const read = [...new Set(plan.queries.map((q) => q.source))].sort();
+  return {
+    definitions: Object.fromEntries(
+      Object.keys(data.metrics)
+        .sort()
+        .map((m) => [m, { file: project.metrics.get(m)?.file ?? `metrics/${m}.yaml` }]),
+    ),
+    sources: read.map((name) => {
+      const through = data.horizons.find((h) => h.source === name)?.through;
+      return {
+        name,
+        type: configured[name]?.type ?? "unknown",
+        ...(through !== undefined ? { data_through: through } : {}),
+      };
+    }),
+    as_of: data.asOf,
+    timezone: data.timezone,
+    locale: data.locale,
+    currency: data.currency,
+    plan: { version: PLAN_VERSION, hash: planHash(plan), queries: plan.queries.map((q) => q.id) },
+    engine: `hatchmark ${VERSION}`,
+  };
+}
+
+/**
+ * The answer to a query from its dashboard's data: each number with the text the page shows for
+ * it (the same formatters and styles as the KPI card, the chart readout and the table cell),
+ * where the numbers came from, and which dashboard blocks show the same ones.
+ */
+export function toAnswer(
+  query: MetricQuery,
+  shape: QueryShape,
+  blocks: readonly string[],
+  data: DashboardData,
+  plan: QueryPlan,
+  original: Project,
+  queried: Project,
+): QueryAnswer {
+  const shown = data.blocks.filter((b) => blocks.includes(b.id));
+  const metrics = Object.fromEntries(
+    query.metrics.map((name) => {
+      const { label, format, better, nature, description } = data.metrics[name] as MetricInfo;
+      return [
+        name,
+        {
+          label,
+          format,
+          better,
+          ...(nature !== undefined ? { nature } : {}),
+          ...(description !== undefined ? { description } : {}),
+        },
+      ];
+    }),
+  );
+  const answer: QueryAnswer = {
+    format_version: ANSWER_FORMAT_VERSION,
+    kind: shape,
+    metrics,
+    window: data.period,
+    provenance: provenance(queried, data, plan),
+    matches: answerMatches(original, plan, blocks),
+  };
+  if (shape === "value") {
+    answer.values = shown.flatMap((b) => (b.type === "kpi" ? [valueAnswer(b, data)] : []));
+  } else if (shape === "series") {
+    const block = shown.find((b): b is LineData => b.type === "line");
+    if (block !== undefined) answer.series = seriesAnswer(block, data);
+  } else {
+    const block = shown.find((b): b is TableData => b.type === "table");
+    if (block !== undefined) answer.rows = rowsAnswer(block, data);
+  }
+  return answer;
+}
