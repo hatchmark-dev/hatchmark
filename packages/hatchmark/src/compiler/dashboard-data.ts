@@ -178,6 +178,8 @@ export interface KpiData extends BlockCommon {
    * data (a distinct count or a median): value is null, and the reader needs a preset.
    */
   presetOnly?: true;
+  /** With presetOnly: the value stands for several values of a multiple select, which cannot add it up. */
+  singleOnly?: true;
   /** Present when the block names a target. */
   target?: KpiTarget;
 }
@@ -659,6 +661,8 @@ export interface TextValue {
   changeKind?: "relative" | "points";
   /** As KpiData.presetOnly: the value cannot be added up for a custom range. */
   presetOnly?: true;
+  /** With presetOnly: the value stands for several values of a multiple select, which cannot add it up. */
+  singleOnly?: true;
 }
 
 export interface TextData extends BlockCommon {

@@ -14,12 +14,14 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  type CombineData,
   type DashboardData,
   type DashboardExecutor,
   matchReports,
   type PeriodData,
   pageWeight,
   projectColumns,
+  runCubeData,
   runDashboard,
   runPeriodData,
   runSegmentData,
@@ -686,6 +688,41 @@ export async function periodPage(
     ]),
   ];
   diagnostics.push(...symbolSizeDiagnostics(project, name, views));
+  if (states !== undefined && segments.combined !== undefined) {
+    const combined = segments.combined;
+    const bases = Object.entries(states.states).filter(([, state]) =>
+      combined.every((id) => (state.select?.[id] ?? []).length === 0),
+    );
+    const built: CombineData["bases"] = {};
+    let shared: Omit<CombineData, "selects" | "bases"> | undefined;
+    for (const [key, state] of bases) {
+      const cubes = await runCubeData(
+        project,
+        name,
+        executor,
+        state.data,
+        now,
+        stateBindings(states, state),
+        spanStart,
+        combined,
+      );
+      if (cubes.failed) diagnostics.push(...cubes.diagnostics);
+      if (cubes.data === undefined) continue;
+      const { span, context, queries, cubes: own, textOrder, ...rest } = cubes.data;
+      shared ??= rest;
+      built[key] = {
+        span,
+        context,
+        queries,
+        cubes: own,
+        textOrder,
+        ...(cubes.exact && Object.values(cubes.exact).some((e) => Object.keys(e).length > 0)
+          ? { exact: cubes.exact }
+          : {}),
+      };
+    }
+    if (shared !== undefined) states.combine = { selects: combined, ...shared, bases: built };
+  }
   return {
     page: {
       data: withSpan(data, periods.data),

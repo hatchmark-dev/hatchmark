@@ -3,9 +3,12 @@ import { assembleWith } from "./assemble.js";
 import type { DashboardData, DateSpan, Value } from "./dashboard-data.js";
 import { decimalNumber } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
+import type { SelectValue } from "./params.js";
+import { rangeKey } from "./periods.js";
 import type {
   ExecutionContext,
   MeasureComponent,
+  ParamBindings,
   PlannedQuery,
   QueryPlan,
   QueryResult,
@@ -46,6 +49,11 @@ export interface DayCube {
   sets?: (number | null)[][];
   /** One array per column dimension, aligned with days. */
   keys: Key[][];
+  /**
+   * For a cube of a dashboard whose multiple select filters combine sets of values: the index in
+   * keys of each filter's option keys, by filter id (null for rows no option keeps).
+   */
+  selects?: Record<string, number>;
   /**
    * For a snapshot query (SnapshotEvaluation): each entry's snapshot, aligned with days. An entry
    * then holds one group's aggregate at one snapshot.
@@ -195,28 +203,7 @@ export function cubeResult(
       groups[s]?.set(id, group);
     });
   }
-  const aggregate = (c: MeasureComponent, rows: number[]): Value => {
-    const values = cube.values[c.id] ?? [];
-    if (c.reaggregate === "none") return null;
-    const exact = c.reaggregate === "sum" ? exactSum(cube, c, rows) : undefined;
-    if (exact !== undefined) return exact;
-    let acc: number | null = null;
-    for (const i of rows) {
-      const v = values[i] ?? null;
-      if (v === null) continue;
-      acc =
-        acc === null
-          ? v
-          : c.reaggregate === "sum"
-            ? acc + v
-            : c.reaggregate === "min"
-              ? Math.min(acc, v)
-              : Math.max(acc, v);
-    }
-    if (acc !== null) return c.reaggregate === "sum" ? executorFloat(acc, cube, c) : acc;
-    if (rows.length === 0 && cube.empty?.[c.id] !== undefined) return cube.empty[c.id] ?? null;
-    return c.aggregate === "sum" || c.aggregate === "count" ? 0 : null;
-  };
+  const aggregate = (c: MeasureComponent, rows: number[]) => reaggregate(cube, c, rows);
   const rows: unknown[][] = [];
   const groupingSet: number[] = [];
   query.groupingSets.forEach((set, s) => {
@@ -241,6 +228,117 @@ export function cubeResult(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(cube.empty === undefined ? {} : { empty: cube.empty }),
     ...(cube.floats ? { floats: cube.floats } : {}),
+  };
+}
+
+type Aggregates = Pick<DayCube, "values" | "empty" | "floats" | "decimals" | "scaled">;
+
+/** One component over some entries: sum and count add up, min and max take the extreme. */
+function reaggregate(source: Aggregates, c: MeasureComponent, rows: number[]): Value {
+  const values = source.values[c.id] ?? [];
+  if (c.reaggregate === "none") return null;
+  const exact = c.reaggregate === "sum" ? exactSum(source, c, rows) : undefined;
+  if (exact !== undefined) return exact;
+  let acc: number | null = null;
+  for (const i of rows) {
+    const v = values[i] ?? null;
+    if (v === null) continue;
+    acc =
+      acc === null
+        ? v
+        : c.reaggregate === "sum"
+          ? acc + v
+          : c.reaggregate === "min"
+            ? Math.min(acc, v)
+            : Math.max(acc, v);
+  }
+  if (acc !== null) return c.reaggregate === "sum" ? executorFloat(acc, source, c) : acc;
+  if (rows.length === 0 && source.empty?.[c.id] !== undefined) return source.empty[c.id] ?? null;
+  return c.aggregate === "sum" || c.aggregate === "count" ? 0 : null;
+}
+
+/**
+ * A planned query run for one window with its keyed select filters unbound, grouped by their
+ * columns too (in every grouping set): for windows that end within a day, which day cubes cannot
+ * answer. keys gives, by filter id, the index in each row of the filter's option key (null for
+ * rows no option keeps), appended after the result's own columns.
+ */
+export interface KeyedResult extends QueryResult {
+  keys: Record<string, number>;
+  /** For each grouping set of the planned query, the grouping set of these rows that holds it. */
+  sets: number[];
+}
+
+/**
+ * A planned query's result from its KeyedResult for the chosen keys of each keyed filter ([] keeps
+ * every row): the rows kept, grouped back by the query's own dimensions and grouping sets, each
+ * component re-aggregated as cubeResult does.
+ */
+export function keyedResult(
+  query: PlannedQuery,
+  keyed: KeyedResult,
+  chosen: Record<string, readonly string[]>,
+): QueryResult {
+  const width = query.dimensions.length;
+  const components = query.measures.flatMap((m) => m.components);
+  const at = new Map(keyed.columns.map((c, i) => [c.name, i]));
+  const tests = Object.entries(keyed.keys).flatMap(([id, index]) => {
+    const keys = new Set(chosen[id] ?? []);
+    return keys.size === 0 ? [] : [{ index, keys }];
+  });
+  const source: Aggregates = {
+    values: Object.fromEntries(
+      components.map((c) => [
+        c.id,
+        keyed.rows.map((row) => {
+          const v = row[at.get(c.id) ?? -1];
+          return typeof v === "number" ? v : null;
+        }),
+      ]),
+    ),
+    ...(keyed.empty ? { empty: keyed.empty } : {}),
+    ...(keyed.floats ? { floats: keyed.floats } : {}),
+    ...(keyed.decimals ? { decimals: keyed.decimals } : {}),
+    ...(keyed.scaled ? { scaled: keyed.scaled } : {}),
+  };
+  const groups = query.groupingSets.map(() => new Map<string, { keys: Key[]; rows: number[] }>());
+  keyed.rows.forEach((row, r) => {
+    if (!tests.every((t) => typeof row[t.index] === "string" && t.keys.has(row[t.index] as string)))
+      return;
+    const from = keyed.groupingSet?.[r] ?? 0;
+    query.groupingSets.forEach((set, s) => {
+      if (keyed.sets[s] !== from) return;
+      const keys = (row.slice(0, width) as Key[]).map((v, k) => (set.includes(k) ? v : null));
+      const id = JSON.stringify(keys);
+      const group = groups[s]?.get(id) ?? { keys, rows: [] };
+      group.rows.push(r);
+      groups[s]?.set(id, group);
+    });
+  });
+  const rows: unknown[][] = [];
+  const groupingSet: number[] = [];
+  query.groupingSets.forEach((set, s) => {
+    const found = [...(groups[s]?.values() ?? [])];
+    if (set.length === 0 && found.length === 0)
+      found.push({ keys: query.dimensions.map(() => null), rows: [] });
+    found.sort((a, b) => compareRow(a.keys, b.keys));
+    for (const group of found) {
+      rows.push([...group.keys, ...components.map((c) => reaggregate(source, c, group.rows))]);
+      groupingSet.push(s);
+    }
+  });
+  return {
+    columns: [
+      ...keyed.columns.slice(0, width),
+      ...components.map(
+        (c) => keyed.columns[at.get(c.id) ?? -1] ?? { name: c.id, type: "number" as const },
+      ),
+    ],
+    rows,
+    ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
+    ...(keyed.empty ? { empty: keyed.empty } : {}),
+    ...(keyed.floats ? { floats: keyed.floats } : {}),
+    ...(keyed.decimals ? { decimals: keyed.decimals } : {}),
   };
 }
 
@@ -410,7 +508,7 @@ function snapshotCubeResult(
 }
 
 // DuckDB adds integer and DECIMAL values exactly, so day sums of one add them as integers.
-function exactSum(cube: DayCube, c: MeasureComponent, rows: number[]): number | undefined {
+function exactSum(cube: Aggregates, c: MeasureComponent, rows: number[]): number | undefined {
   const scale = cube.decimals?.[c.id];
   const unscaled = cube.scaled?.[c.id];
   if (scale === undefined || unscaled === undefined) {
@@ -435,7 +533,12 @@ function exactSum(cube: DayCube, c: MeasureComponent, rows: number[]): number | 
 
 // DuckDB adds floats in a thread-dependent order, so the executor keeps 15 significant digits of a
 // floating column (and of a DECIMAL's average, which it returns as a DOUBLE).
-function executorFloat(value: number, cube: DayCube, c: MeasureComponent, mean = false): number {
+function executorFloat(
+  value: number,
+  cube: Pick<DayCube, "floats" | "decimals">,
+  c: MeasureComponent,
+  mean = false,
+): number {
   if (!Number.isFinite(value)) return value;
   const decimal = cube.decimals?.[c.id] !== undefined;
   if (!cube.floats?.includes(c.id) && !(decimal && mean)) return value;
@@ -469,12 +572,44 @@ export function customRangeDashboard(
       `a custom range must lie within ${custom.span.start} and ${custom.span.end} (exclusive)`,
     );
   }
+  return cubeDashboard(custom, { [filter]: range }, true);
+}
+
+/**
+ * DashboardData from day cubes with these bindings over the cubes' own: every planned query
+ * answered from its cube (or its stored result) and assembled by the same assemble() build uses.
+ * Metrics the cubes cannot add up are marked presetOnly, and singleOnly too when they stand for a
+ * set of several values of a multiple select. custom sets the period filter's custom span.
+ */
+function cubeDashboard(
+  data: CustomRangeData,
+  bound: ParamBindings,
+  custom: boolean,
+  values?: { exact: Record<string, KeyedResult>; chosen: Record<string, readonly string[]> },
+): DashboardData {
   const context: ExecutionContext = {
-    ...custom.context,
-    bindings: { ...custom.context.bindings, [filter]: range },
+    ...data.context,
+    bindings: { ...data.context.bindings, ...bound },
   };
+  return assembleCubes(data, context, custom, values);
+}
+
+function assembleCubes(
+  custom: CustomRangeData,
+  context: ExecutionContext,
+  withSpan: boolean,
+  values:
+    | { exact: Record<string, KeyedResult>; chosen: Record<string, readonly string[]> }
+    | undefined,
+): DashboardData {
+  const singleOnly = values !== undefined;
   const results = new Map<string, QueryResult>();
   for (const query of custom.plan.queries) {
+    const keyed = values?.exact[query.id];
+    if (keyed !== undefined && values !== undefined) {
+      results.set(query.id, keyedResult(query, keyed, values.chosen));
+      continue;
+    }
     const source = custom.queries[query.id];
     if (source === undefined) continue;
     if ("result" in source) {
@@ -506,15 +641,16 @@ export function customRangeDashboard(
   const { data } = assembleWith(project, custom.plan, results, context, points, custom.textOrder);
   if (data === undefined) throw new Error("custom range assembly produced no data");
   const presetOnly = new Set(custom.presetOnly);
+  const mark = singleOnly
+    ? { presetOnly: true as const, singleOnly: true as const }
+    : { presetOnly: true as const };
   const blocks = data.blocks.map((b) => {
-    if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) {
-      return { ...b, presetOnly: true as const };
-    }
+    if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) return { ...b, ...mark };
     if (b.type !== "text") return b;
     const values = Object.fromEntries(
       Object.entries(b.values).map(([name, v]) => [
         name,
-        dependsOn(custom, name, presetOnly) ? { value: null, presetOnly: true as const } : v,
+        dependsOn(custom, name, presetOnly) ? { value: null, ...mark } : v,
       ]),
     );
     return { ...b, values };
@@ -522,7 +658,111 @@ export function customRangeDashboard(
   return {
     ...data,
     blocks,
-    ...(data.periodFilter ? { periodFilter: { ...data.periodFilter, custom: custom.span } } : {}),
+    ...(data.periodFilter && withSpan
+      ? { periodFilter: { ...data.periodFilter, custom: custom.span } }
+      : {}),
+  };
+}
+
+/** A day cube's entries whose keyed select columns hold one of the chosen keys ([] keeps all). */
+export function filterCube(cube: DayCube, chosen: Record<string, readonly string[]>): DayCube {
+  const tests = Object.entries(cube.selects ?? {}).flatMap(([id, at]) => {
+    const keys = new Set(chosen[id] ?? []);
+    return keys.size === 0 ? [] : [{ column: cube.keys[at] ?? [], keys }];
+  });
+  if (tests.length === 0) return cube;
+  const kept = cube.days.flatMap((_, i) =>
+    tests.every((t) => {
+      const key = t.column[i];
+      return typeof key === "string" && t.keys.has(key);
+    })
+      ? [i]
+      : [],
+  );
+  const pick = <T>(list: readonly T[]) => kept.map((i) => list[i] as T);
+  return {
+    ...cube,
+    days: pick(cube.days),
+    ...(cube.sets ? { sets: cube.sets.map(pick) } : {}),
+    keys: cube.keys.map(pick),
+    ...(cube.instants ? { instants: pick(cube.instants) } : {}),
+    values: Object.fromEntries(Object.entries(cube.values).map(([id, v]) => [id, pick(v)])),
+    ...(cube.scaled
+      ? { scaled: Object.fromEntries(Object.entries(cube.scaled).map(([id, v]) => [id, pick(v)])) }
+      : {}),
+  };
+}
+
+/**
+ * What a page embeds so sets of two or more values of its multiple select filters are computed in
+ * the browser: for each combination of the other filters (by the stateKey it has with every
+ * combined select at "All"), day cubes keyed by the combined selects' values. Shared fields are
+ * stored once.
+ */
+export interface CombineData {
+  /** The multiple select filters whose sets are combined, by id. */
+  selects: string[];
+  dashboard: Dashboard;
+  metrics: Record<string, PortableMetric>;
+  project: { name: string; locale: string; currency: string };
+  plan: QueryPlan;
+  presetOnly: string[];
+  bases: Record<
+    string,
+    Pick<CustomRangeData, "span" | "context" | "queries" | "cubes" | "textOrder"> & {
+      /** By rangeKey of a preset ("" without a period filter), the KeyedResult of each query whose window ends within a day. */
+      exact?: Record<string, Record<string, KeyedResult>>;
+    }
+  >;
+}
+
+/**
+ * A combination's data from CombineData: the base combination's cubes cut to the chosen values of
+ * each combined select (by key; [] for All), with each period preset and custom ranges when the
+ * dashboard has a period filter. values maps each combined select to the values its chosen keys
+ * bind, so the page states them.
+ */
+export function combinedState(
+  combine: CombineData,
+  base: string,
+  chosen: Record<string, readonly string[]>,
+  values: Record<string, SelectValue[]>,
+): { data: DashboardData; periods?: PeriodData } | undefined {
+  const own = combine.bases[base];
+  if (own === undefined) return undefined;
+  const custom: CustomRangeData = {
+    span: own.span,
+    dashboard: combine.dashboard,
+    metrics: combine.metrics,
+    project: combine.project,
+    plan: combine.plan,
+    context: { ...own.context, bindings: { ...own.context.bindings, ...values } },
+    queries: own.queries,
+    cubes: Object.fromEntries(
+      Object.entries(own.cubes).map(([id, cube]) => [id, filterCube(cube, chosen)]),
+    ),
+    presetOnly: combine.presetOnly,
+    textOrder: own.textOrder,
+  };
+  const filter = combine.dashboard.filters?.find((f) => f.type === "period");
+  const at = (key: string) => ({ exact: own.exact?.[key] ?? {}, chosen });
+  if (filter === undefined) return { data: cubeDashboard(custom, {}, false, at("")) };
+  const offers = filter.custom !== false;
+  const presets: Record<string, DashboardData> = {};
+  for (const option of filter.options) {
+    const key = rangeKey(option);
+    presets[key] ??= cubeDashboard(custom, { [filter.id]: option }, offers, at(key));
+  }
+  const data = presets[rangeKey(filter.default)];
+  if (data === undefined) return undefined;
+  return {
+    data,
+    periods: {
+      version: PERIOD_DATA_VERSION,
+      filter: filter.id,
+      presets,
+      ...(offers ? { custom } : {}),
+    },
   };
 }
 

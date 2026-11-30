@@ -517,12 +517,12 @@ export const CODES = {
   HM4025: {
     title: "too many filter combinations",
     explanation:
-      'A built page computes every combination of its select and segment filters ahead, so each choice a reader makes shows exact numbers without a server: "All" and each value of a select filter, every set of values of a multiple one, times every combination of segments. It builds at most 256 combinations; past that the build is too slow and the page too heavy. The message counts each filter\'s choices. Filter on a column with fewer values, drop multiple: true (a multiple select of n values has 2^n choices), or move the filter to a dashboard with fewer filters.',
+      'A built page computes every combination of its select and segment filters ahead, so each choice a reader makes shows exact numbers without a server: "All" and each value of a select filter (a multiple select adds up its other sets of values in the browser), times every combination of segments. It builds at most 256 combinations; past that the build is too slow and the page too heavy. The message counts each filter\'s choices. Filter on a column with fewer values, or move the filter to a dashboard with fewer filters. A multiple select whose filter reaches a query with no time column cannot add up its sets, so it builds every set (2^n - 1 choices); drop multiple: true there.',
   },
   HM4026: {
     title: "many filter combinations",
     explanation:
-      'A built page computes every combination of its select and segment filters ahead, and each combination is a full run of the dashboard with its own period presets. Past 16 combinations, build warns with the count, such as "builds 64 states": the build takes that many times longer and the page carries that many copies of its data. A multiple select of 6 values alone has 64 sets. Filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters. Past 256 combinations build stops (HM4025).',
+      'A built page computes every combination of its select and segment filters ahead, and each combination is a full run of the dashboard with its own period presets. Past 16 combinations, build warns with the count, such as "builds 64 states": the build takes that many times longer and the page carries that many copies of its data. A select of 63 values alone has 64 choices. Filter on a column with fewer values, or split the page into dashboards with fewer filters. Past 256 combinations build stops (HM4025).',
   },
   HM4014: {
     title: "partial bucket shown as complete",
@@ -750,7 +750,7 @@ export const CODES = {
   HM5002: {
     title: "page over the size budget",
     explanation:
-      "A built dashboard page weighs more than 3 MB of HTML, counting everything it carries: every chart drawn ahead at each layout and grain, the data of each period preset, and the day-grain data a custom range is computed from. Such a page is slow on a phone. The warning splits the size into those parts. When the day-grain data is the largest, set custom: false on the period filter so readers pick from the presets only; otherwise list fewer grains or presets, split by fewer values, or move blocks to another dashboard.",
+      "A built dashboard page weighs more than 3 MB of HTML, counting everything it carries: every chart drawn ahead at each layout and grain, the data of each period preset, the day-grain data a custom range is computed from, and the day-grain data per value that sets of values of a multiple select are added up from. Such a page is slow on a phone. The warning splits the size into those parts. When the custom-range data is the largest, set custom: false on the period filter so readers pick from the presets only; when the per-value data is, filter the multiple select on a column with fewer values; otherwise list fewer grains or presets, split by fewer values, or move blocks to another dashboard.",
   },
   HM5030: {
     title: "group larger than a hue family",

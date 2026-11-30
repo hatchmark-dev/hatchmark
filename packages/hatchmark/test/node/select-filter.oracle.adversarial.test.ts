@@ -308,10 +308,13 @@ describe("select filter states", () => {
     expect(problems).toEqual([]);
   });
 
-  it("builds every set of values of a multiple select", async () => {
+  it("builds All, each value and the shown set of a multiple select", async () => {
     const data = states("multi");
-    expect(Object.keys(data.states)).toHaveLength(2 ** CHANNEL_OPTIONS.length - 1);
-    expect(data.states[stateKey([CHANNEL_OPTIONS], "")]).toBeUndefined();
+    expect(Object.keys(data.states).sort()).toEqual(
+      [[], ["Email", "Social"], ...CHANNEL_OPTIONS.map((o) => [o])]
+        .map((set) => stateKey([set], ""))
+        .sort(),
+    );
     const problems: string[] = [];
     for (const [key, state] of Object.entries(data.states)) {
       const chosen = (state.select?.channel ?? []).map(String);
@@ -326,7 +329,9 @@ describe("select filter states", () => {
 
   it("treats a multiple select at every value as All, with the null and empty rows", async () => {
     const data = states("multi_every");
-    expect(Object.keys(data.states)).toEqual(Object.keys(states("multi").states));
+    expect(Object.keys(data.states).sort()).toEqual(
+      [[], ...CHANNEL_OPTIONS.map((o) => [o])].map((set) => stateKey([set], "")).sort(),
+    );
     const all = data.states[stateKey([[]], "")];
     expect(all?.select?.channel).toEqual([]);
     const html = pages.get("multi_every") ?? "";

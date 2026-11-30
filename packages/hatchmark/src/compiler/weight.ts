@@ -30,16 +30,29 @@ export function pageWeight(
   const presets = periods ? bytes(JSON.stringify(periods.presets)) : 0;
   const custom = periods?.custom ? bytes(JSON.stringify(periods.custom)) : 0;
   const segmented = segments ? bytes(JSON.stringify(segments.states)) : 0;
+  const combined = segments?.combine ? bytes(JSON.stringify(segments.combine)) : 0;
   const file = project.dashboards.get(dashboard);
   const at = file?.spec?.filters?.findIndex((f) => f.type === "period") ?? -1;
-  const pointer = custom > 0 && at >= 0 ? `/filters/${at}` : "";
+  const multiple = file?.spec?.filters?.findIndex(
+    (f) => f.type === "select" && segments?.combine?.selects.includes(f.id) === true,
+  );
+  const heaviest = combined > custom ? "values" : custom > 0 ? "custom" : undefined;
+  const pointer =
+    heaviest === "values" && multiple !== undefined && multiple >= 0
+      ? `/filters/${multiple}`
+      : custom > 0 && at >= 0
+        ? `/filters/${at}`
+        : "";
   const parts = [
     ...(custom > 0 ? [`day-grain data for custom ranges ${megabytes(custom)}`] : []),
+    ...(combined > 0
+      ? [`day-grain data for sets of values of multiple selects ${megabytes(combined)}`]
+      : []),
     ...(presets > 0 ? [`presets ${megabytes(presets)}`] : []),
     ...(segmented > 0
       ? [`${segments?.selects ? "filter" : "segment"} combinations ${megabytes(segmented)}`]
       : []),
-    `charts and markup ${megabytes(Math.max(0, total - custom - presets - segmented))}`,
+    `charts and markup ${megabytes(Math.max(0, total - custom - combined - presets - segmented))}`,
   ];
   return {
     code: "HM5002",
@@ -47,9 +60,11 @@ export function pageWeight(
     message: `dashboard "${dashboard}" builds a ${megabytes(total)} page, more than the ${megabytes(PAGE_BUDGET)} budget (${parts.join(", ")})`,
     ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
     help:
-      custom > 0
-        ? "set custom: false on the period filter to offer presets only, or shorten the data"
-        : "list fewer grains or presets, split by fewer values, or move blocks to another dashboard",
+      heaviest === "values"
+        ? "the data for sets of values grows with the values times the groups each chart shows: filter a multiple select on a column with fewer values, or shorten the data"
+        : heaviest === "custom"
+          ? "set custom: false on the period filter to offer presets only, or shorten the data"
+          : "list fewer grains or presets, split by fewer values, or move blocks to another dashboard",
     docs: docsCommand("HM5002"),
   };
 }

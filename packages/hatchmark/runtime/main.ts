@@ -594,7 +594,12 @@ function mountStates(params: URLSearchParams): void {
   const script = document.querySelector<HTMLElement>("script[data-hm-segments]");
   const payload = script?.textContent;
   if (!script || !payload) return;
-  const states: Record<string, { data: unknown; periods?: unknown }> = JSON.parse(payload).states;
+  const parsed: {
+    states: Record<string, { data: unknown; periods?: unknown }>;
+    selects?: { id: string; options: { key: string; value: string | number | boolean }[] }[];
+    combine?: { selects: string[]; bases: Record<string, unknown> };
+  } = JSON.parse(payload);
+  const { states, combine } = parsed;
   const group = document.querySelector<HTMLElement>("[data-hm-segment-filter]");
   const segmentId = group?.dataset.hmSegmentFilter ?? "segments";
   const buttons = [...(group?.querySelectorAll<HTMLButtonElement>("[data-hm-segment]") ?? [])];
@@ -608,6 +613,33 @@ function mountStates(params: URLSearchParams): void {
     selects.length === 0
       ? segmentKey()
       : JSON.stringify([...selects.map((s) => s.keys()), segmentKey()]);
+  const combined = (select: SelectHandle) => combine?.selects.includes(select.id) === true;
+  const baseKey = () =>
+    JSON.stringify([...selects.map((s) => (combined(s) ? [] : s.keys())), segmentKey()]);
+  const reachable = () => states[key()] !== undefined || combine?.bases[baseKey()] !== undefined;
+  const stateOf = async (chosen: string) => {
+    const built = states[chosen];
+    const src = script.dataset.hmEngine;
+    if (built !== undefined || combine === undefined || !src) return built;
+    const geo = (script.dataset.hmGeo ?? "").split(" ").filter(Boolean);
+    const options = (id: string) => parsed.selects?.find((s) => s.id === id)?.options ?? [];
+    const on = selects.filter(combined);
+    const state = (await loadEngine(src, geo)).combine(
+      combine,
+      baseKey(),
+      Object.fromEntries(on.map((s) => [s.id, s.keys()])),
+      Object.fromEntries(
+        on.map((s) => [
+          s.id,
+          options(s.id)
+            .filter((o) => s.keys().includes(o.key))
+            .map((o) => o.value),
+        ]),
+      ),
+    );
+    if (state !== undefined) states[chosen] = state;
+    return state;
+  };
   const periods = document.querySelector("script[data-hm-periods]");
   const ranges: Record<string, string> = JSON.parse(
     document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}",
@@ -626,8 +658,12 @@ function mountStates(params: URLSearchParams): void {
   };
   const show = async (announce: string | undefined) => {
     const chosen = key();
-    const state = states[chosen];
-    if (state === undefined) return;
+    const grid = document.querySelector<HTMLElement>("main.hm-grid");
+    if (states[chosen] === undefined) grid?.setAttribute("aria-busy", "true");
+    const state = await stateOf(chosen).finally(() => {
+      if (key() === chosen) grid?.removeAttribute("aria-busy");
+    });
+    if (state === undefined || key() !== chosen) return;
     if (buttons.length > 0) {
       const segments = segmentKey();
       writeParam(segmentId, segments === initialSegments ? undefined : segments);
@@ -639,7 +675,6 @@ function mountStates(params: URLSearchParams): void {
     } else {
       const src = script.dataset.hmEngine;
       if (!src) return;
-      const grid = document.querySelector<HTMLElement>("main.hm-grid");
       grid?.setAttribute("aria-busy", "true");
       try {
         const geo = (script.dataset.hmGeo ?? "").split(" ").filter(Boolean);
@@ -658,8 +693,10 @@ function mountStates(params: URLSearchParams): void {
       : `Showing ${on.map((b) => b.textContent).join(" and ")}`;
   };
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-select]")) {
-    const select: SelectHandle | undefined = mountSelect(root, () => {
-      if (select === undefined || states[key()] === undefined) return false;
+    const id = root.dataset.hmSelect;
+    const keys = parsed.selects?.find((s) => s.id === id)?.options.map((o) => o.key);
+    const select: SelectHandle | undefined = mountSelect(root, keys, () => {
+      if (select === undefined || !reachable()) return false;
       void show(`${select.label}: ${select.text()}`);
       return true;
     });

@@ -13,9 +13,14 @@ export interface SelectHandle {
  * and typing move through it, Enter or Space chooses, Escape closes. A single select closes on a
  * choice; a multiple one toggles values, where "All" and every value checked are one choice ([])
  * and the last checked value stays checked. change runs after every choice and returns false when
- * the page has no state for it, which puts the previous choice back.
+ * the page has no state for it, which puts the previous choice back. optionKeys are the options'
+ * keys in list order, which an attribute cannot always carry (HTML turns NUL into U+FFFD).
  */
-export function mountSelect(root: HTMLElement, change: () => boolean): SelectHandle | undefined {
+export function mountSelect(
+  root: HTMLElement,
+  optionKeys: readonly string[] | undefined,
+  change: () => boolean,
+): SelectHandle | undefined {
   const id = root.dataset.hmSelect ?? "";
   const multiple = root.hasAttribute("data-hm-multiple");
   const button = root.querySelector<HTMLButtonElement>(".hm-select-button");
@@ -29,7 +34,8 @@ export function mountSelect(root: HTMLElement, change: () => boolean): SelectHan
   const items = [...list.querySelectorAll<HTMLElement>("[role=option]")];
   const all = items.find((item) => item.hasAttribute("data-hm-all"));
   const options = items.filter((item) => item !== all);
-  const keyOf = (item: HTMLElement) => item.dataset.hmOption ?? "";
+  const keyOf = (item: HTMLElement) =>
+    optionKeys?.[options.indexOf(item)] ?? item.dataset.hmOption ?? "";
   const owner = search ?? list;
   let active: HTMLElement | undefined;
 

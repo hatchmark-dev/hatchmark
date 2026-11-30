@@ -49,6 +49,7 @@ describe("select filter build", () => {
   it("refuses more combinations than a page builds, naming each filter's choices", async () => {
     const { root } = await project([
       { type: "select", id: "customer", column: "customer", multiple: true },
+      { type: "select", id: "sku", column: "sku" },
     ]);
     const built = await buildProject(root);
     expect(built.code).not.toBe(0);
@@ -56,27 +57,32 @@ describe("select filter build", () => {
       diagnostics: { code: string; message: string; pointer?: string }[];
     };
     const hit = report.diagnostics.find((d) => d.code === "HM4025");
-    expect(hit?.message).toContain('"customer" 20 values (1048575 choices)');
     expect(hit?.message).toContain(
-      "filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters",
+      'would build 714 filter combinations, more than 256 ("customer" 20 values (21 choices), "sku" 33 values (34 choices))',
     );
-    expect(hit?.pointer).toBe("/filters/0");
+    expect(hit?.message).toContain(
+      "filter on a column with fewer values, or split the page into dashboards with fewer filters",
+    );
+    expect(hit?.pointer).toBe("/filters/1");
   });
 
-  it("refuses a multiple select over 33 values with HM4025, pointing at that filter", async () => {
+  it("builds a multiple select over 33 values as All and each value, warning at that filter", async () => {
     const { root } = await project([
       { type: "select", id: "channel", column: "channel" },
       { type: "select", id: "sku", column: "sku", multiple: true },
     ]);
     const built = await buildProject(root);
-    expect(built.code).not.toBe(0);
+    expect(built.code).toBe(0);
     const report = built.report as {
       diagnostics: { code: string; message: string; pointer?: string }[];
     };
-    const hit = report.diagnostics.find((d) => d.code === "HM4025");
-    expect(report.diagnostics.some((d) => d.code === "HM9001")).toBe(false);
-    expect(hit?.message).toContain('"sku" 33 values (8589934591 choices)');
+    const hit = report.diagnostics.find((d) => d.code === "HM4026");
+    expect(hit?.message).toContain("builds 136 states");
+    expect(hit?.message).toContain('"sku" 33 values (34 choices)');
     expect(hit?.pointer).toBe("/filters/1");
+    const data = embedded(await readFile(path.join(root, "dist", "d", "index.html"), "utf8"));
+    expect(Object.keys(data?.states ?? {})).toHaveLength(136);
+    expect(data?.combine?.selects).toEqual(["sku"]);
   });
 
   it("builds a single select over the same column, with All and each value, and warns of the 21 states", async () => {
@@ -89,7 +95,9 @@ describe("select filter build", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]?.severity).toBe("warning");
     expect(warnings[0]?.message).toContain('dashboard "d" builds 21 states, 21 times the work');
-    expect(warnings[0]?.message).toContain("use a single select instead of multiple: true");
+    expect(warnings[0]?.message).toContain(
+      "filter on a column with fewer values, or split the page into dashboards with fewer filters",
+    );
     const data = embedded(await readFile(path.join(root, "dist", "d", "index.html"), "utf8"));
     expect(Object.keys(data?.states ?? {})).toHaveLength(21);
     const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");

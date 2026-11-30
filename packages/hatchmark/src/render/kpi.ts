@@ -78,7 +78,8 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
       ? `${formatSpan(block.current, locale)} \u00B7 `
       : "";
   let note: string;
-  if (block.presetOnly === true) note = "Pick a preset to see this";
+  if (block.singleOnly === true) note = "Pick one value to see this";
+  else if (block.presetOnly === true) note = "Pick a preset to see this";
   else if (block.value === null) note = "No data in this period";
   else if (block.previous === undefined || block.previousValue === undefined) {
     note = block.current ? formatSpan(block.current, locale) : "All time";

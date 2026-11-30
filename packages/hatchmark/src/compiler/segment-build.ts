@@ -2,7 +2,8 @@ import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project } from "../spec/index.js";
 import type { DashboardData } from "./dashboard-data.js";
 import { optionKey, type SelectValue } from "./params.js";
-import type { PeriodData } from "./period-data.js";
+import { dayCubeQuery } from "./period-build.js";
+import type { CombineData, PeriodData } from "./period-data.js";
 import type { ExecutionContext, ParamBindings, PlannedQuery } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
 import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run.js";
@@ -43,8 +44,12 @@ export interface SegmentData {
   filter?: string;
   /** The select filters' choices, in dashboard order. Absent without select filters. */
   selects?: SelectChoices[];
-  /** Every combination, by stateKey. */
+  /**
+   * Every combination built ahead, by stateKey. With combine, a multiple select's built choices
+   * are All and each value; a set of several values is computed in the browser.
+   */
   states: Record<string, SegmentState>;
+  combine?: CombineData;
 }
 
 /** The most combinations a page embeds; more would make a page too slow to build and load. */
@@ -52,6 +57,9 @@ export const MAX_FILTER_STATES = 256;
 
 /** Above this many combinations build warns (HM4026): each one is a full run of the dashboard. */
 export const QUIET_FILTER_STATES = 16;
+
+const CHOICE_FIXES =
+  "filter on a column with fewer values, or split the page into dashboards with fewer filters";
 
 const COMBINATION_FIXES =
   "filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters";
@@ -175,11 +183,12 @@ function subsets<T>(items: readonly T[]): T[][] {
 
 /**
  * Runs the dashboard for every combination of its segment filter's segments and its select
- * filters' choices: "All" and each value for a single select, every set of values for a multiple
- * one, where every value at once is "All" (one state, so both routes show the same numbers). base
- * is the page's own data, reused for the combination it shows; page is the data to show instead
- * when base lists every value of a multiple select. Undefined data when the
- * dashboard has neither filter. Errors of any combination are returned, and HM4025 when the
+ * filters' choices: "All" and each value for a single select and for a multiple one whose sets of
+ * values can be added up from day cubes (combined, see CombineData), else every set of values of a
+ * multiple one; every value at once is "All" (one state, so both routes show the same numbers).
+ * base is the page's own data, reused for the combination it shows; page is the data to show
+ * instead when base lists every value of a multiple select. Undefined data when the dashboard has
+ * neither filter. Errors of any combination are returned, and HM4025 when the
  * combinations are more than MAX_FILTER_STATES; warnings of other combinations are left out, since
  * the page shows base first.
  */
@@ -189,7 +198,12 @@ export async function runSegmentData(
   executor: DashboardExecutor,
   base: DashboardData,
   now?: Date,
-): Promise<{ data?: SegmentData; page?: DashboardData; diagnostics: Diagnostic[] }> {
+): Promise<{
+  data?: SegmentData;
+  page?: DashboardData;
+  combined?: string[];
+  diagnostics: Diagnostic[];
+}> {
   const file = project.dashboards.get(dashboard);
   const filter = file?.spec?.filters?.find((f) => f.type === "segment");
   const segment = filter !== undefined && base.segmentFilter !== undefined ? filter : undefined;
@@ -198,9 +212,29 @@ export async function runSegmentData(
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
   const { selects } = choices;
   const order = segment?.segments ?? [];
+  const { plan } = planDashboard(project, dashboard);
+  const combined = selects
+    .filter(
+      (s) =>
+        s.multiple &&
+        plan?.queries.every(
+          (q) =>
+            !q.params.some((p) => p.kind === "select" && p.id === s.id) ||
+            dayCubeQuery(q, [s.id]) !== undefined,
+        ),
+    )
+    .map((s) => s.id);
   const choiceCounts = selects.map((s) =>
-    s.multiple ? Math.max(1, 2 ** s.options.length - 1) : s.options.length + 1,
+    combined.includes(s.id)
+      ? s.options.length < 2
+        ? 1
+        : s.options.length + 1
+      : s.multiple
+        ? Math.max(1, 2 ** s.options.length - 1)
+        : s.options.length + 1,
   );
+  const fixes =
+    combined.length === selects.filter((s) => s.multiple).length ? CHOICE_FIXES : COMBINATION_FIXES;
   const total = choiceCounts.reduce((n, count) => n * count, 2 ** order.length);
   const widest = selects[choiceCounts.indexOf(Math.max(...choiceCounts))]?.id;
   const at = file?.spec?.filters?.findIndex((f) => f.type === "select" && f.id === widest) ?? -1;
@@ -213,17 +247,18 @@ export async function runSegmentData(
     code: heavy ? "HM4025" : "HM4026",
     severity: heavy ? "error" : "warning",
     message: heavy
-      ? `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${counts}); ${COMBINATION_FIXES}`
-      : `dashboard "${dashboard}" builds ${total} states, ${total} times the work and data of one page (${counts}); ${COMBINATION_FIXES}`,
+      ? `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${counts}); ${fixes}`
+      : `dashboard "${dashboard}" builds ${total} states, ${total} times the work and data of one page (${counts}); ${fixes}`,
     ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-    help: "a page computes every combination ahead so each choice is exact: a single select of n values has n + 1 choices, a multiple one 2^n - 1 (every value is All), and the filters multiply",
+    help: "a page computes every combination ahead so each choice is exact: a select of n values has n + 1 choices (All and each value; a multiple select adds up other sets of values in the browser), a multiple select whose sets cannot be added up 2^n - 1 (every value is All), and the filters multiply",
     docs: docsCommand(heavy ? "HM4025" : "HM4026"),
   });
   if (total > MAX_FILTER_STATES) return { diagnostics: [combinationsDiagnostic(true)] };
   const lists: SelectOption[][][] = selects.map((s) =>
-    s.multiple
-      ? subsets(s.options).filter((set) => set.length < s.options.length || set.length === 0)
-      : [[], ...s.options.map((o) => [o])],
+    (s.multiple && !combined.includes(s.id)
+      ? subsets(s.options)
+      : [[], ...s.options.map((o) => [o])]
+    ).filter((set) => !s.multiple || set.length < s.options.length || set.length === 0),
   );
   type Combination = { select: SelectOption[][]; segments: string[] };
   let combinations: Combination[] = subsets(order).map((segments) => ({ select: [], segments }));
@@ -289,6 +324,7 @@ export async function runSegmentData(
       states: sorted,
     },
     ...(!reuse && states[shown] ? { page: states[shown].data } : {}),
+    ...(combined.length > 0 ? { combined } : {}),
     diagnostics,
   };
 }

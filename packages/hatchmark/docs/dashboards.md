@@ -235,14 +235,23 @@ last unchecked value checks "All", and unchecking a value leaves the others chec
 page shows every row, including rows with no value, and the URL is the same. The last checked value
 stays checked. `default` may then be a list; a list of every value opens on "All".
 
-The built page stays static and every number on it is exact: build runs the dashboard once for
-"All" and once for each value (for each set of values with `multiple: true`), for every combination
-of segments and with each combination's period presets, the same way a build with that value as
-`default` would. Each combination is a full run of the dashboard, so past 16 combinations build
-warns with the count (`HM4026`, such as "builds 64 states"), and past 256 it stops with `HM4025`.
-Both count each filter's choices and name the fixes: a column with fewer values, a single select
-instead of `multiple: true`, or a split page. A multiple select of n values has 2^n - 1 choices, so
-it holds at most 8 values. The combinations count toward the page weight warning (`HM5002`).
+The built page stays static: build runs the dashboard once for "All" and once for each value, for
+every combination of segments and with each combination's period presets, the same way a build
+with that value as `default` would, so those numbers are exact. Each combination is a full run of
+the dashboard, so past 16 combinations build warns with the count (`HM4026`, such as "builds 64
+states"), and past 256 it stops with `HM4025`. Both count each filter's choices and name the fixes:
+a column with fewer values, or a split page.
+
+A set of two or more values of a multiple select is added up in the browser instead, from
+day-grain totals per value that the page carries, the same way a custom range adds up days. Sums,
+counts, minimums, maximums, averages and ratios of those come out exactly as SQL over the chosen
+values gives them, in every preset and custom range, and charts and tables rank and fold their rows
+(`limit`, `other`) over the set. Distinct counts, medians and SQL metrics that are not `additive`
+cannot be added up across values, so they show "—" with "Pick one value to see this" for a set; All
+and each single value still show them. The day-grain totals grow with the values times the groups
+each chart shows, and they count toward the page weight warning (`HM5002`), which says when they
+are the largest part. A multiple select whose filter reaches a query with no time column cannot be
+added up; it builds every set of values instead (2^n - 1 choices, so at most 8 values).
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
 `?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a

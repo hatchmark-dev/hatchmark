@@ -71,7 +71,8 @@ const DASHBOARDS: Record<string, unknown> = {
   },
   channels: {
     title: "Several channels",
-    description: "multiple: true: tick any set of channels; All clears them.",
+    description:
+      "multiple: true: tick any set of channels. All and every channel ticked are the same choice.",
     filters: [
       {
         type: "select",
@@ -83,6 +84,29 @@ const DASHBOARDS: Record<string, unknown> = {
       },
     ],
     blocks: [...KPIS, REGION_LINE, CHANNEL_BARS],
+  },
+  "many-countries": {
+    title: "Many countries at once",
+    description:
+      "A multiple select over every country, with presets and a calendar: any set of countries adds up in the browser.",
+    period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
+    filters: [
+      {
+        type: "period",
+        id: "period",
+        options: [{ last: 30, unit: "day" }, { to_date: "quarter" }, { last: 12, unit: "month" }],
+        default: { last: 12, unit: "month" },
+      },
+      {
+        type: "select",
+        id: "country",
+        label: "Country",
+        column: "country",
+        multiple: true,
+        default: ["US", "CA", "MX"],
+      },
+    ],
+    blocks: [...KPIS, MAP, CHANNEL_BARS, COUNTRIES],
   },
   explorer: {
     title: "Select with every filter",

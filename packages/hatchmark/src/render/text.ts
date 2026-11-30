@@ -194,13 +194,11 @@ export function renderText(block: TextData, ctx: RenderContext): string {
     const text = referenceText(raw, block.values, ctx);
     return text === undefined ? esc(raw) : `<span class="hm-ref"${lang}>${esc(text)}</span>`;
   });
-  const waiting = Object.entries(block.values)
-    .filter(([, v]) => v.presetOnly === true)
-    .map(([name]) => metricOf(ctx, name).label);
+  const waiting = Object.entries(block.values).filter(([, v]) => v.presetOnly === true);
   const note =
     waiting.length === 0
       ? ""
-      : `<p class="hm-text-preset">Pick a preset to see ${esc(waiting.join(", "))}</p>`;
+      : `<p class="hm-text-preset">${waiting.some(([, v]) => v.singleOnly === true) ? "Pick one value" : "Pick a preset"} to see ${esc(waiting.map(([name]) => metricOf(ctx, name).label).join(", "))}</p>`;
   const id = `hm-${block.id}-t`;
   const head =
     block.title === undefined

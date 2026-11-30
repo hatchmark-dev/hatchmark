@@ -4,7 +4,7 @@ import path from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
-import { type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { combinedState, type SegmentData, stateKey } from "../../src/compiler/index.js";
 import { formatValue } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
@@ -213,17 +213,25 @@ describe("select filter", () => {
     expect(errors).toEqual([]);
   });
 
-  it("picks several values in a multiple select", async () => {
-    const { states } = await embedded("multi");
+  it("picks several values in a multiple select, adding up the values in the browser", async () => {
+    const data = await embedded("multi");
+    const options = data.selects?.[0]?.options ?? [];
+    const set = ["APAC", "EMEA"];
+    expect(data.states[stateKey([set], "")]).toBeUndefined();
+    const combined = combinedState(
+      data.combine as NonNullable<SegmentData["combine"]>,
+      stateKey([[]], ""),
+      { region: set },
+      { region: options.filter((o) => set.includes(o.key)).map((o) => o.value) },
+    );
     const { page } = await open("multi", "?region=EMEA");
     await button(page, "region").click();
     await option(page, "region", "APAC").click();
     await settled(page);
     expect(await button(page, "region").getAttribute("aria-expanded")).toBe("true");
     expect(await value(page, "region")).toBe("APAC, EMEA");
-    await expect
-      .poll(() => kpi(page, "Revenue"))
-      .toBe(shown(states[stateKey([["APAC", "EMEA"]], "")]?.data, "revenue"));
+    await expect.poll(() => kpi(page, "Revenue")).toBe(shown(combined?.data, "revenue"));
+    await expect.poll(() => kpi(page, "Orders")).toBe(shown(combined?.data, "orders"));
     expect(new URL(page.url()).searchParams.getAll("region")).toEqual(["APAC", "EMEA"]);
   });
 

@@ -14,6 +14,12 @@ export interface PeriodView {
 interface Engine {
   view(payload: unknown, key: string, ranges: Record<string, string>): PeriodView | undefined;
   render(data: unknown, ranges: Record<string, string>): { blocks: string; caption: string };
+  combine(
+    combine: unknown,
+    base: string,
+    chosen: Record<string, string[]>,
+    values: Record<string, (string | number | boolean)[]>,
+  ): { data: unknown; periods?: unknown } | undefined;
 }
 
 const DAY = 86_400_000;
