@@ -48,20 +48,12 @@ describe("dashboard page", () => {
   it("names the currency in the caption only when the page shows money", () => {
     const caption = (data: typeof SALES) =>
       renderDashboardPage(data, { assets: ASSETS }).match(/data-hm-caption>([^<]*)</)?.[1];
-    expect(caption(SALES)).toMatch(/ \u00B7 USD$/);
-
-    const plain = structuredClone(SALES);
-    for (const m of Object.values(plain.metrics)) {
-      if (m.format.type === "currency") m.format = { type: "number" };
-    }
-    expect(caption(plain)).not.toContain("\u00B7");
-    expect(caption(plain)).not.toContain("USD");
-
-    const euros = structuredClone(SALES);
-    for (const m of Object.values(euros.metrics)) {
-      if (m.format.type === "currency") m.format = { ...m.format, currency: "EUR" };
-    }
-    expect(caption(euros)).toMatch(/ \u00B7 EUR$/);
+    expect(caption(SALES)).toBe("Oct 2026 compared with Sep 2026 \u00B7 USD");
+    const { currencies: _, ...plain } = SALES;
+    expect(caption(plain)).toBe("Oct 2026 compared with Sep 2026");
+    expect(caption({ ...SALES, currencies: ["GBP", "EUR"] })).toBe(
+      "Oct 2026 compared with Sep 2026 \u00B7 GBP, EUR",
+    );
   });
 
   it("escapes text from the data", () => {

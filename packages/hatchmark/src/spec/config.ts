@@ -619,9 +619,9 @@ function isLocale(tag: string): boolean {
 }
 
 /**
- * The defaults `hatchmark init` writes. Every field is required in hatchmark.yaml so a reader
- * sees what will happen without knowing the defaults; a missing field gets a safe fix that adds
- * the value below.
+ * The defaults `hatchmark init` writes. Every field but currency is required in hatchmark.yaml so
+ * a reader sees what will happen without knowing the defaults; a missing field gets a safe fix that
+ * adds the value below.
  */
 export const PROJECT_DEFAULTS = {
   version: 1,

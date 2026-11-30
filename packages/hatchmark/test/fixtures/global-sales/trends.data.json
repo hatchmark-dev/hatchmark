@@ -30,6 +30,9 @@
   },
   "locale": "en-US",
   "currency": "USD",
+  "currencies": [
+    "USD"
+  ],
   "timezone": "America/New_York",
   "anchors": {
     "week": "sunday",

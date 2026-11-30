@@ -1899,11 +1899,7 @@ export const GALLERY: GalleryVariant[] = [
   ...TARGETS,
   ...TEXTS,
   ...WATERFALLS,
-].map((v) => {
-  const blocks = JSON.stringify(v.data.blocks);
-  const metrics = Object.entries(v.data.metrics).filter(([name]) => blocks.includes(`"${name}"`));
-  return { ...v, data: { ...v.data, metrics: Object.fromEntries(metrics) } };
-});
+];
 
 export type { KpiData };
 export { SALES };

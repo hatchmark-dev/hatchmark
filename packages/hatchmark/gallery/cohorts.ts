@@ -166,6 +166,7 @@ function page(name: string, title: string, blocks: CohortData[]): DashboardData 
     },
     locale: "en-US",
     currency: "USD",
+    currencies: ["USD"],
     timezone: "America/New_York",
     anchors: { week: "monday", quarter: "01-01", year: "01-01" },
     metrics: METRICS,

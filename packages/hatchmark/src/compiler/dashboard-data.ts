@@ -844,6 +844,8 @@ export interface DashboardData {
   period: { range: RangeSpec; compare: Comparison; current?: DateSpan; previous?: DateSpan };
   locale: string;
   currency: string;
+  /** The currencies of the amounts the page shows, in the order first shown; absent when it shows none. */
+  currencies?: string[];
   timezone: string;
   /** Where week, quarter and year buckets begin (hatchmark.yaml anchors). */
   anchors: Anchors;

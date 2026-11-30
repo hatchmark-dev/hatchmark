@@ -2857,6 +2857,7 @@ export function assembleWith(
   const period = assembler.dashboardPeriod();
   const blocks: BlockData[] = [];
   const shown = new Set<string>();
+  const changesOnly = new Set<string>();
   const leaves = leafBlocks(spec.blocks);
   for (const blockPlan of plan.blocks) {
     const block = leaves.find((p) => blockId(p.block, p.index) === blockPlan.blockId)?.block;
@@ -2900,7 +2901,9 @@ export function assembleWith(
       shown.add(block.metric);
       blocks.push(assembler.cohort(block, blockPlan, common));
     } else if (block.type === "text") {
-      for (const m of textMetrics(block.markdown)) shown.add(m);
+      for (const { name, field } of textReferences(block.markdown)) {
+        if (name !== undefined) (field === "change_pct" ? changesOnly : shown).add(name);
+      }
       blocks.push(assembler.text(block, blockPlan, common));
     } else if (block.type === "waterfall") {
       shown.add(block.metric);
@@ -2922,7 +2925,7 @@ export function assembleWith(
   );
 
   const metrics: Record<string, MetricInfo> = {};
-  for (const name of [...shown].sort()) {
+  for (const name of [...new Set([...shown, ...changesOnly])].sort()) {
     const metric = assembler.metric(name);
     if (metric === undefined) continue;
     metrics[name] = {
@@ -2937,6 +2940,13 @@ export function assembleWith(
       ...(pointMetrics.has(name) ? { nature: "point" as const } : {}),
     };
   }
+
+  const currencies = new Set(
+    [...shown].flatMap((name) => {
+      const format = metrics[name]?.format;
+      return format?.type === "currency" && format.currency !== undefined ? [format.currency] : [];
+    }),
+  );
 
   const current = span(
     resolveRange(period.range, "none", context.asOf, plan.anchors),
@@ -2967,6 +2977,7 @@ export function assembleWith(
     },
     locale: config.locale,
     currency: config.currency,
+    ...(currencies.size > 0 ? { currencies: [...currencies] } : {}),
     timezone: plan.timezone,
     anchors: plan.anchors,
     ...grainFilter(spec.filters, plan),
