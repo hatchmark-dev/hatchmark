@@ -104,12 +104,12 @@ describe("brand logo", () => {
 
   it("loads the SVG named by brand.logo", async () => {
     const { project: loaded, diagnostics } = await project(
-      { ...CONFIG, palette: "moss", brand: { logo: "assets/logo.svg" } },
+      { ...CONFIG, palette: "fern", brand: { logo: "assets/logo.svg" } },
       { "assets/logo.svg": LOGO },
     );
     expect(diagnostics.filter((d) => d.code.startsWith("HM206"))).toEqual([]);
     expect(loaded?.logo).toBe(LOGO);
-    expect(loaded?.config.spec?.palette).toBe("moss");
+    expect(loaded?.config.spec?.palette).toBe("fern");
   });
 
   it("reports a missing logo", async () => {

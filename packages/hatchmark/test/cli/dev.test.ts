@@ -336,12 +336,12 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     hmr.clear();
     await edit(
       "hatchmark.yaml",
-      (t) => `${t.trimEnd()}\npalette: moss\nbrand:\n  logo: logo.svg\n`,
+      (t) => `${t.trimEnd()}\npalette: fern\nbrand:\n  logo: logo.svg\n`,
     );
     await expect.poll(reloads, { timeout: 15_000 }).toContain("/");
     const index = await (await fetch(new URL("/", server.url))).text();
     expect(index).toContain(`src="data:image/svg+xml,${encodeURIComponent(logo("#5b6b80"))}"`);
-    expect(index).toContain(`--hm-accent:${palettes.palettes.moss.color.light.accent}`);
+    expect(index).toContain(`--hm-accent:${palettes.palettes.fern.color.light.accent}`);
     hmr.clear();
     await writeFile(path.join(dir, "logo.svg"), logo("#a03060"));
     await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));

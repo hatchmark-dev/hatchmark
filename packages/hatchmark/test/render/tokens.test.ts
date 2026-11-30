@@ -482,6 +482,22 @@ describe.each(
     },
   );
 
+  test("the 7-step sequential ramp the classes are sampled from darkens (light) or lightens (dark), with steps at least as far apart as Default's", () => {
+    const ramp = tokens.data[mode].sequential;
+    expect(ramp).toHaveLength(7);
+    const lightness = ramp.map((h) => oklab(linear(h))[0] as number);
+    for (let i = 1; i < lightness.length; i++)
+      expect(
+        mode === "light"
+          ? (lightness[i] as number) < (lightness[i - 1] as number)
+          : (lightness[i] as number) > (lightness[i - 1] as number),
+        `step ${i + 1}`,
+      ).toBe(true);
+    expect(floorOf(closest(ramp, adjacent(7)))).toBeGreaterThanOrEqual(
+      floorOf(closest(defaultTokens.data[mode].sequential, adjacent(7))),
+    );
+  });
+
   test("7 sequential classes stay at least as far apart as Default's", () => {
     const floor = floorOf(closest(defaultTokens.data[mode].sequentialClasses["7"], adjacent(7)));
     expect(
@@ -556,6 +572,7 @@ describe.each(PALETTES.flatMap((p) => MODES.map((mode) => [p.name, mode, p] as c
       expect(Object.keys(p.data[mode]).sort()).toEqual([
         "categorical",
         "categoricalFill",
+        "sequential",
         "sequentialClasses",
       ]);
     });
