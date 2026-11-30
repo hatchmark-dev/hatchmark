@@ -1,3 +1,4 @@
+import { DEFAULT_THEME } from "../../hatchmark/src/render/theme.js";
 import { PALETTE_NAMES } from "../../hatchmark/src/spec/config.js";
 import type { GalleryEntry } from "./entries.js";
 
@@ -11,7 +12,12 @@ export interface SiteInput {
   head: string;
   build: BuildInfo;
   /** The gallery in other themes, each written under <name>/components/. */
-  themes?: readonly { name: string; entries: readonly GalleryEntry[]; head: string }[];
+  themes?: readonly {
+    name: string;
+    label: string;
+    entries: readonly GalleryEntry[];
+    head: string;
+  }[];
 }
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -573,8 +579,8 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
   );
   const pages = Object.fromEntries(PAGES.map(([id, , path]) => [id, path]));
   const looks = (input.themes ?? []).map((t) => t.name);
-  const lookOptions = looks.map(
-    (name) => `<option value="${name}">${name[0]?.toUpperCase()}${name.slice(1)} theme</option>`,
+  const lookOptions = (input.themes ?? []).map(
+    (t) => `<option value="${t.name}">${escapeHtml(t.label)}</option>`,
   );
   const body = `<header>
 <button type="button" id="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false">${icon("menu")}</button>
@@ -584,7 +590,7 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
 <span id="crumb"></span>
 <select id="locale" aria-label="Dashboard locale" hidden>${locales.join("")}</select>
 <select id="palette" aria-label="Dashboard palette" hidden><option value="">No brand</option>${palettes.join("")}</select>
-<select id="look" aria-label="Theme" hidden><option value="">Default theme</option>${lookOptions.join("")}</select>
+<select id="look" aria-label="Theme" hidden><option value="">${escapeHtml(DEFAULT_THEME.name)}</option>${lookOptions.join("")}</select>
 <button type="button" id="theme" aria-label="Dark theme" aria-pressed="false" title="Dark theme (T)">${icon("sun")}${icon("moon")}</button>
 <div role="group" aria-label="Width"><button type="button" data-width="desktop" aria-label="Desktop" aria-pressed="false" title="Desktop">${icon("desktop")}</button><button type="button" data-width="mobile" aria-label="390 px" aria-pressed="false" title="390 px wide">${icon("phone")}</button></div>
 <button type="button" id="copy" aria-label="Copy link" title="Copy a link that reopens this view">${icon("link")}<span>Copy link</span></button>

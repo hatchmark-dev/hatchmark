@@ -1,10 +1,10 @@
 import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
-import defaultTokens from "./themes/default.json" with { type: "json" };
-import editorialTokens from "./themes/editorial.json" with { type: "json" };
+import eastCoastTokens from "./themes/east-coast.json" with { type: "json" };
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
+import westCoastTokens from "./themes/west-coast.json" with { type: "json" };
 
-export const THEME_NAMES = ["default", "editorial"] as const;
+export const THEME_NAMES = ["west-coast", "east-coast"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const CHROME_COLORS = [
@@ -191,7 +191,7 @@ function groupTheme(tokens: GroupTokens | undefined): GroupTheme | undefined {
   };
 }
 
-type ThemeTokens = Omit<typeof defaultTokens, "changelog" | "finalized" | "checks">;
+type ThemeTokens = Omit<typeof westCoastTokens, "changelog" | "finalized" | "checks">;
 
 function typeStyle({ size, lineHeight, weight }: TypeStyle): TypeStyle {
   return { size, lineHeight, weight };
@@ -297,11 +297,11 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
 }
 
 const THEMES: Record<ThemeName, Theme> = {
-  default: tokenTheme("default", defaultTokens),
-  editorial: tokenTheme("editorial", editorialTokens),
+  "west-coast": tokenTheme("west-coast", westCoastTokens),
+  "east-coast": tokenTheme("east-coast", eastCoastTokens),
 };
 
-export const DEFAULT_THEME: Theme = THEMES.default;
+export const DEFAULT_THEME: Theme = THEMES["west-coast"];
 
 /**
  * A theme with one of the curated palettes: its series strokes and fills, group families,

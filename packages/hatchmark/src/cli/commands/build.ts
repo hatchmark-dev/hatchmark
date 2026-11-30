@@ -591,7 +591,7 @@ export async function bundledAssets(
 /** The theme, palette and logo a project's pages are drawn with. */
 export function pageLook(project: Project): { theme: Theme; logo?: string } {
   const spec = project.config.spec;
-  const theme = themeFor(spec?.theme ?? "default", spec?.palette ?? "default");
+  const theme = themeFor(spec?.theme ?? "west-coast", spec?.palette ?? "default");
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 

@@ -493,7 +493,7 @@ describe("segment filter key-table edges", () => {
       currency: "USD",
       timezone: "UTC",
       anchors: { week: "sunday" },
-      theme: "default",
+      theme: "west-coast",
       telemetry: false,
       sources,
     },

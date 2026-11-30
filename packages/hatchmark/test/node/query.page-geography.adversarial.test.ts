@@ -39,7 +39,7 @@ beforeAll(async () => {
         locale: "en-US",
         currency: "USD",
         timezone: "UTC",
-        theme: "default",
+        theme: "west-coast",
         telemetry: false,
         query: { columns: { ledger: ["channel"] } },
         sources: { ledger: { type: "parquet", path: "data/ledger.parquet" } },

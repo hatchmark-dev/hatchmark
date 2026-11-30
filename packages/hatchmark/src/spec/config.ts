@@ -632,7 +632,7 @@ export const PROJECT_DEFAULTS = {
   locale: "en-US",
   currency: "USD",
   timezone: "UTC",
-  theme: "default",
+  theme: "west-coast",
   telemetry: true,
   sources: {},
 } as const;

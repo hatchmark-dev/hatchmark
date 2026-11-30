@@ -1,14 +1,14 @@
 # Theme
 
-`theme` in hatchmark.yaml picks the theme every dashboard in the project renders with: `default` or
-`editorial`. A theme sets type, colour, spacing and chart styling, each in light and dark. Their tokens live in
-[src/render/themes/default.json](../src/render/themes/default.json) and
-[src/render/themes/editorial.json](../src/render/themes/editorial.json), and the renderer reads them
+`theme` in hatchmark.yaml picks the theme every dashboard in the project renders with: `west-coast`
+(West Coast, the theme `hatchmark init` writes) or `east-coast` (East Coast). A theme sets type, colour, spacing and chart styling, each in light and dark. Their tokens live in
+[src/render/themes/west-coast.json](../src/render/themes/west-coast.json) and
+[src/render/themes/east-coast.json](../src/render/themes/east-coast.json), and the renderer reads them
 through `src/render/theme.ts`. Light and dark follow the viewer's system setting; `?theme=light` or
 `?theme=dark` on a page forces one.
 
 ```yaml
-theme: editorial
+theme: east-coast
 ```
 
 ## Type

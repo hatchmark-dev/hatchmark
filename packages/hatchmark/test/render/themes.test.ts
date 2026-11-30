@@ -12,7 +12,7 @@ import {
   THEME_NAMES,
   themeFor,
 } from "../../src/render/index.js";
-import editorial from "../../src/render/themes/editorial.json" with { type: "json" };
+import eastCoast from "../../src/render/themes/east-coast.json" with { type: "json" };
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 import { loadProject, projectConfigSchema } from "../../src/spec/index.js";
 import { CONFIG } from "../spec/helpers.js";
@@ -34,17 +34,17 @@ async function load(config: object) {
 
 describe("theme", () => {
   it("accepts only the bundled themes", () => {
-    expect(THEME_NAMES).toEqual(["default", "editorial"]);
+    expect(THEME_NAMES).toEqual(["west-coast", "east-coast"]);
     for (const theme of THEME_NAMES)
       expect(projectConfigSchema.safeParse({ ...CONFIG, theme }).success, theme).toBe(true);
-    for (const theme of ["dark", "Editorial", "custom"])
+    for (const theme of ["default", "dark", "West Coast", "East-Coast"])
       expect(projectConfigSchema.safeParse({ ...CONFIG, theme }).success, theme).toBe(false);
   });
 
   it("draws a project's pages with the theme its hatchmark.yaml names", async () => {
     for (const [theme, expected] of [
-      ["editorial", themeFor("editorial")],
-      ["default", DEFAULT_THEME],
+      ["east-coast", themeFor("east-coast")],
+      ["west-coast", DEFAULT_THEME],
     ] as const) {
       const { project } = await load({ ...CONFIG, theme });
       if (project === undefined) throw new Error("project did not load");
@@ -53,20 +53,20 @@ describe("theme", () => {
   });
 
   it("reads type, colour, spacing and chart styling from the theme's tokens", () => {
-    const theme = themeFor("editorial");
-    expect(theme.name).toBe(editorial.name);
-    expect(theme.type.title.size).toBe(editorial.type.title.size);
-    expect(theme.color.dark.card).toBe(editorial.color.dark.card);
-    expect(theme.density).toEqual(editorial.density.compact);
-    expect(theme.radius).toEqual(editorial.radius);
-    expect(theme.target.line.width).toBe(editorial.chart.target.line.width);
+    const theme = themeFor("east-coast");
+    expect(theme.name).toBe(eastCoast.name);
+    expect(theme.type.title.size).toBe(eastCoast.type.title.size);
+    expect(theme.color.dark.card).toBe(eastCoast.color.dark.card);
+    expect(theme.density).toEqual(eastCoast.density.compact);
+    expect(theme.radius).toEqual(eastCoast.radius);
+    expect(theme.target.line.width).toBe(eastCoast.chart.target.line.width);
   });
 
   it("names the theme in the footer and layers a palette over it", () => {
-    const theme = themeFor("editorial", "fern");
+    const theme = themeFor("east-coast", "fern");
     expect(colorValue(theme, "light", "c1")).toBe(palettes.palettes.fern.data.light.categorical[0]);
-    expect(colorValue(theme, "light", "card")).toBe(editorial.color.light.card);
+    expect(colorValue(theme, "light", "card")).toBe(eastCoast.color.light.card);
     const html = renderDashboardPage(SALES, { assets: ASSETS, theme });
-    expect(html).toContain("Hatchmark \u00B7 Editorial theme, Fern palette");
+    expect(html).toContain("Hatchmark \u00B7 East Coast theme, Fern palette");
   });
 });

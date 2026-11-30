@@ -77,10 +77,10 @@
     "theme": {
       "type": "string",
       "enum": [
-        "default",
-        "editorial"
+        "west-coast",
+        "east-coast"
       ],
-      "description": "Theme: type, colour, spacing and chart styling. One of default, editorial."
+      "description": "Theme: type, colour, spacing and chart styling. One of west-coast, east-coast."
     },
     "palette": {
       "description": "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, berry, fern. Default default.",

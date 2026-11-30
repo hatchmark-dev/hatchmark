@@ -23,7 +23,7 @@ async function kpi(
       locale: "en-US",
       currency: "USD",
       anchors: { week: "sunday" },
-      theme: "default",
+      theme: "west-coast",
       dataDir: "data",
       metricsDir: "metrics",
       dashboardsDir: "dashboards",

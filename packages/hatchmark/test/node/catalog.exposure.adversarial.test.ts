@@ -50,7 +50,7 @@ beforeAll(async () => {
         locale: "en-US",
         currency: "USD",
         timezone: "UTC",
-        theme: "default",
+        theme: "west-coast",
         telemetry: false,
         query: {
           columns: { orders: ["region", "shared_code"], signups: ["region"], ledger: ["precise"] },

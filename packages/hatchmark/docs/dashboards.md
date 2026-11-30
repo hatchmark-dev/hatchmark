@@ -124,7 +124,7 @@ every preset.
 | `kpi`                                     | The figure and sparkline size. See [components/kpi.md](components/kpi.md).                                                                                                                  |
 | `table`                                   | The rows shown before the table scrolls inside its card. See [components/table.md](components/table.md#long-tables).                                                                        |
 
-In the Default theme a chart is 200, 280 or 400 px tall on desktop (`compact`, `default`, `tall`)
+In the West Coast theme a chart is 200, 280 or 400 px tall on desktop (`compact`, `default`, `tall`)
 and 180, 230 or 320 px on phones; [theme.md](theme.md#block-heights) lists every value.
 
 Cards side by side end level. On screens 1024 px and wider, the charts in one grid row are drawn at

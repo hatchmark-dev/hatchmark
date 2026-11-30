@@ -450,7 +450,7 @@ async function writeProjectAt(seed: number) {
       currency: "USD",
       timezone: r.pick(["America/New_York", "UTC", "Pacific/Auckland", "America/Los_Angeles"]),
       anchors: { week: r.pick(["sunday", "monday"]) },
-      theme: "default",
+      theme: "west-coast",
       telemetry: false,
       sources: {
         sales: { type: "parquet", path: "data/sales.parquet" },

@@ -98,24 +98,29 @@ describe("preview site", () => {
       ...empty,
       entries: [kpi("plain")],
       themes: [
-        { name: "editorial", entries: [kpi("plain", "Editorial plain")], head: "<style>e</style>" },
+        {
+          name: "east-coast",
+          label: "East Coast",
+          entries: [kpi("plain", "East Coast plain")],
+          head: "<style>e</style>",
+        },
       ],
     });
     expect([...site.keys()]).toEqual([
       "index.html",
       "components/index.html",
       "components/kpi/index.html",
-      "editorial/components/index.html",
-      "editorial/components/kpi/index.html",
+      "east-coast/components/index.html",
+      "east-coast/components/kpi/index.html",
       "404.html",
     ]);
-    expect(site.get("editorial/components/kpi/index.html")).toContain("Editorial plain");
-    expect(site.get("editorial/components/kpi/index.html")).toContain("<style>e</style>");
+    expect(site.get("east-coast/components/kpi/index.html")).toContain("East Coast plain");
+    expect(site.get("east-coast/components/kpi/index.html")).toContain("<style>e</style>");
     expect(site.get("components/kpi/index.html")).not.toContain("<style>e</style>");
     const shell = site.get("index.html") ?? "";
     expect(shell).toContain('<select id="look" aria-label="Theme" hidden>');
-    expect(shell).toContain('<option value="editorial">Editorial theme</option>');
-    expect(shell).toContain('const LOOKS = ["editorial"];');
+    expect(shell).toContain('<option value="east-coast">East Coast</option>');
+    expect(shell).toContain('const LOOKS = ["east-coast"];');
     expect(renderSite(empty).get("index.html")).toContain("const LOOKS = [];");
   });
 

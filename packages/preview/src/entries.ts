@@ -1,5 +1,5 @@
 import { galleryEntries, galleryHead } from "../../hatchmark/gallery/entries.js";
-import { THEME_NAMES, themeFor } from "../../hatchmark/src/render/theme.js";
+import { DEFAULT_THEME, THEME_NAMES, themeFor } from "../../hatchmark/src/render/theme.js";
 
 export interface GalleryEntry {
   component: string;
@@ -14,15 +14,17 @@ export const head = galleryHead("/_hatchmark/");
 
 export interface ThemeGallery {
   name: string;
+  label: string;
   entries: readonly GalleryEntry[];
   head: string;
 }
 
-/** The gallery once more in every bundled theme after Default, served under /<theme>/components/. */
-export const themes: readonly ThemeGallery[] = THEME_NAMES.filter((name) => name !== "default").map(
-  (name) => ({
-    name,
-    entries: galleryEntries(themeFor(name)),
-    head: galleryHead("/_hatchmark/", themeFor(name)),
-  }),
-);
+/** The gallery once more in every bundled theme after the default one, served under /<theme>/components/. */
+export const themes: readonly ThemeGallery[] = THEME_NAMES.filter(
+  (name) => name !== DEFAULT_THEME.id,
+).map((name) => ({
+  name,
+  label: themeFor(name).name,
+  entries: galleryEntries(themeFor(name)),
+  head: galleryHead("/_hatchmark/", themeFor(name)),
+}));

@@ -45,7 +45,7 @@ const ASSETS = {
 
 const THEMES: [string, Theme][] = [
   ["", DEFAULT_THEME],
-  ["editorial/", themeFor("editorial")],
+  ["east-coast/", themeFor("east-coast")],
 ];
 
 describe.each(THEMES)("golden renders %s", (dir, theme) => {

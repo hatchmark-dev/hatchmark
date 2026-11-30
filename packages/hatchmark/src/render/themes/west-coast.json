@@ -1,11 +1,12 @@
 {
   "$schema": "hatchmark-tokens/0.2",
-  "id": "default",
-  "name": "Default",
-  "version": "1.7.0",
+  "id": "west-coast",
+  "name": "West Coast",
+  "version": "1.8.0",
   "status": "final",
   "finalized": "2026-11-27: good/bad variant A (cerulean / vermilion); brand colours are kept and warned about, never replaced",
   "changelog": {
+    "1.8.0": "Renamed from Default to West Coast. Type roles: label (12/16, 500) for buttons, column headings and tooltip headings.",
     "1.7.0": "Symbol map tokens in use: map.symbols.stroke is now structured (c1, 1.25px); a card-coloured halo 1px each side under every ring, so a smaller circle on top cuts the ring below; a minimum radius of 2px, under which a positive value is a solid c1 dot of 1.5px; the key shows one set of round values as nested circles. Every other map token is unchanged.",
     "1.6.0": "Target tokens: the target line (textMuted, 1.5px, dash 6 3) on line and area charts, the target tick across each bar (text, 2px, a 3px overhang on each side and a card-coloured halo so it reads over the bar), the hollow diamond that marks pace in a partial bucket, and the KPI meter (a 6px track in grid as wide as the larger of the value and the target, a fill in the judgement colour, the target as a tick, and the fill past the tick in a lighter shade of the same colour).",
     "1.5.0": "Map tokens: classed sequential ramps for 3 to 7 classes and diverging ramps for 4 to 7 classes, sampled from the existing ramps (data.<mode>.sequentialClasses, divergingClasses), a diverging neutral that stays clear of land (divergingNeutral), a crosshatched no-data pattern on land, the region stroke, the hover halo and outline, the inset frame and the small-region leader labels (map).",

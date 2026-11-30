@@ -42,7 +42,7 @@ const tagged = (groups: ({ index: number; step: number } | undefined)[]) =>
   groups.map((group) => (group === undefined ? {} : { group }));
 
 describe("series paints", () => {
-  it("lets the spec allow exactly what the Default theme can colour", () => {
+  it("lets the spec allow exactly what the West Coast theme can colour", () => {
     const families = DEFAULT_THEME.groups?.families ?? [];
     expect(families).toHaveLength(GROUP_MAX_COUNT);
     for (const f of families) {

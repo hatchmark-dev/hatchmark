@@ -55,7 +55,7 @@ describe("palette", () => {
   });
 
   it("swaps series, groups, map classes and the accent, and keeps every other token", () => {
-    const theme = themeFor("default", "iris");
+    const theme = themeFor("west-coast", "iris");
     const tokens = palettes.palettes.iris;
     for (const mode of ["light", "dark"] as const) {
       expect(colorValue(theme, mode, "c1")).toBe(tokens.data[mode].categorical[0]);
@@ -72,19 +72,19 @@ describe("palette", () => {
     expect(theme.font).toEqual(DEFAULT_THEME.font);
     expect(theme.radius).toEqual(DEFAULT_THEME.radius);
     expect(theme.density).toEqual(DEFAULT_THEME.density);
-    expect(themeFor("default", "default")).toBe(DEFAULT_THEME);
+    expect(themeFor("west-coast", "default")).toBe(DEFAULT_THEME);
   });
 
   it("paints the page with the palette and names it in the footer", () => {
     const html = renderDashboardPage(SALES, {
       assets: ASSETS,
-      theme: themeFor("default", "berry"),
+      theme: themeFor("west-coast", "berry"),
     });
     expect(html).toContain(`--hm-c1:${palettes.palettes.berry.data.light.categorical[0]}`);
     expect(html).toContain(`--hm-accent:${palettes.palettes.berry.color.light.accent}`);
-    expect(html).toContain("Hatchmark \u00B7 Default theme, Berry palette");
+    expect(html).toContain("Hatchmark \u00B7 West Coast theme, Berry palette");
     expect(renderDashboardPage(SALES, { assets: ASSETS })).toContain(
-      "Hatchmark \u00B7 Default theme<",
+      "Hatchmark \u00B7 West Coast theme<",
     );
   });
 });
