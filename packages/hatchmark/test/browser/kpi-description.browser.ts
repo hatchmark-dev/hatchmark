@@ -37,7 +37,8 @@ afterAll(async () => {
 
 const text = "Refunded orders as a share of placed orders.";
 const tip = (page: Page) => page.locator("#hm-refund_rate-about");
-const about = (page: Page, name = "Refund rate") => page.getByRole("button", { name, exact: true });
+const about = (page: Page, name = "Refund rate") =>
+  page.locator(".hm-kpi-label").getByRole("button", { name, exact: true });
 
 async function overlapsFigures(page: Page): Promise<string[]> {
   return page.evaluate(() => {
