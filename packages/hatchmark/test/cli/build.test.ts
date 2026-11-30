@@ -122,6 +122,119 @@ describe("hatchmark build", () => {
     expect(await tree(path.join(root, "dist"))).toEqual(first);
   });
 
+  it("digests each block so that only the cards whose drawing inputs changed differ", async () => {
+    const root = await project();
+    const digests = async (edit: (data: typeof SALES) => void) => {
+      const result = await build(
+        ctx(root),
+        {},
+        {
+          ...deps,
+          runDashboard: async (_project, name) => {
+            const data = { ...structuredClone(SALES), name };
+            edit(data);
+            return { data, diagnostics: [] };
+          },
+        },
+      );
+      const pages = (result.json as { pages: { blocks: { id: string; digest: string }[] }[] })
+        .pages;
+      return new Map(pages[0]?.blocks.map((b) => [b.id, b.digest]));
+    };
+    const base = await digests(() => {});
+    expect(base.size).toBe(SALES.blocks.length);
+    expect(await digests(() => {})).toEqual(base);
+    expect(
+      await digests((data) => {
+        data.title = "Renamed page";
+        data.description = "A new description";
+      }),
+    ).toEqual(base);
+    const edited = SALES.blocks[1]?.id as string;
+    const changed = await digests((data) => {
+      const block = data.blocks[1] as { title?: string };
+      block.title = "A new title";
+    });
+    expect(
+      [...changed].filter(([id, digest]) => base.get(id) !== digest).map(([id]) => id),
+    ).toEqual([edited]);
+    const relocalized = await digests((data) => {
+      data.locale = "en-GB";
+    });
+    expect([...relocalized].every(([id, digest]) => base.get(id) !== digest)).toBe(true);
+  });
+
+  it("digests each card as render draws it: page chrome and a group sibling's title leave it, a row neighbour's height changes it", async () => {
+    const root = await project();
+    const file = path.join(root, "dashboards/sales.yaml");
+    const sample = await readFile(file, "utf8");
+    const charts = `${sample.slice(0, sample.indexOf("blocks:"))}blocks:
+  - type: line
+    id: revenue_trend
+    title: Revenue by week
+    metrics: [revenue]
+    grain: week
+    span: 6
+  - type: bar
+    id: orders_by_plan
+    title: Orders by plan
+    metrics: [orders]
+    by: plan
+    span: 6
+`;
+    const quiet = { ...io, env: { DO_NOT_TRACK: "1" } };
+    const state = async (yaml: string, png: string) => {
+      await writeFile(file, yaml);
+      let out = "";
+      const code = await run(["build", "--json", "--cwd", root], {
+        ...quiet,
+        stdout: (t) => {
+          out += t;
+        },
+      });
+      expect(code).toBe(0);
+      const blocks = (JSON.parse(out) as { pages: { blocks: { id: string; digest: string }[] }[] })
+        .pages[0]?.blocks;
+      const target = path.join(root, png);
+      const rendered = await run(
+        ["render", "sales", "--block", "revenue_trend", "--out", target, "--json", "--cwd", root],
+        quiet,
+      );
+      return {
+        digests: new Map(blocks?.map((b) => [b.id, b.digest])),
+        image: rendered === 0 ? await readFile(target) : undefined,
+      };
+    };
+    const base = await state(charts, "base.png");
+    const relabelled = await state(
+      charts.replace("label: Region", "label: Sales territory"),
+      "relabelled.png",
+    );
+    const taller = await state(`${charts}    height: tall\n`, "taller.png");
+    expect(charts).toContain("label: Region");
+    expect(relabelled.digests).toEqual(base.digests);
+    expect(taller.digests.get("revenue_trend")).not.toBe(base.digests.get("revenue_trend"));
+    if (base.image && relabelled.image && taller.image) {
+      expect(relabelled.image.equals(base.image)).toBe(true);
+      expect(taller.image.equals(base.image)).toBe(false);
+    }
+
+    const grouped = `${charts.slice(0, charts.indexOf("blocks:"))}blocks:
+  - type: group
+    blocks:
+      - { type: line, id: revenue_trend, title: Revenue by week, metrics: [revenue], grain: week, span: 6 }
+      - { type: bar, id: orders_by_plan, title: Orders by plan, metrics: [orders], by: plan, span: 6 }
+`;
+    const group = await state(grouped, "group.png");
+    const retitled = await state(
+      grouped.replace("title: Orders by plan", "title: Orders by pricing plan"),
+      "retitled.png",
+    );
+    expect(retitled.digests.get("revenue_trend")).toBe(group.digests.get("revenue_trend"));
+    expect(retitled.digests.get("orders_by_plan")).not.toBe(group.digests.get("orders_by_plan"));
+    if (group.image && retitled.image) expect(retitled.image.equals(group.image)).toBe(true);
+  }, 120_000);
+
   it("opens the first page from the site root and links every page to the others", async () => {
     const root = await project();
     const spec = await readFile(path.join(root, "dashboards/sales.yaml"), "utf8");

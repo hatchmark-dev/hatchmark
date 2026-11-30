@@ -1,0 +1,50 @@
+name: Action
+
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - action/**
+      - .github/workflows/action.yml
+      - packages/hatchmark/src/cli/**
+      - packages/hatchmark/src/render/**
+
+permissions: {}
+
+concurrency:
+  group: action-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  end-to-end:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Edit one chart of the example
+        run: |
+          sed -i 's/title: ARR by plan at the end of each month/title: ARR by plan at each month end/' examples/northwind-cloud/dashboards/revenue.yaml
+          git diff --exit-code --quiet && exit 1 || true
+      - uses: ./
+        with:
+          project: examples/northwind-cloud
+      - name: Check the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          body=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- hatchmark-action:examples/northwind-cloud -->"))) | .body')
+          echo "$body"
+          [ "$(grep -c '^<!-- hatchmark-action:examples/northwind-cloud -->' <<< "$body")" -eq 1 ]
+          grep -q '^\*\*Check:\*\* passed' <<< "$body"
+          grep -q '^\*\*Build:\*\* passed' <<< "$body"
+          grep -q '^\*\*1 chart changed\*\*' <<< "$body"
+          mapfile -t urls < <(grep -o "https://github.com/$GITHUB_REPOSITORY/raw/[0-9a-f]\{40\}/pr-$PR/${HEAD_SHA:0:12}/[^\"]*\.png" <<< "$body")
+          [ "${#urls[@]}" -eq 2 ]
+          for i in 0 1; do curl -fsSL -o "image-$i.png" "${urls[$i]}"; done
+          file image-0.png image-1.png | grep -c 'PNG image data' | grep -qx 2
+          ! cmp -s image-0.png image-1.png
