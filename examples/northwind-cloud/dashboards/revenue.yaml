@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
 title: Revenue and retention
-description: ARR is the annualised value of active subscriptions. Net revenue retention compares the ARR of accounts active 12 months ago with their ARR then.
+description: Synthetic example data. ARR is the annualised value of active subscriptions. Net revenue retention compares the ARR of accounts active 12 months ago with their ARR then.
 period:
   asOf: 2026-11-28
   range:
@@ -24,7 +24,7 @@ filters:
     column: region
 blocks:
   - type: area
-    title: ARR is $1.4M short of the $50.0M year-end target
+    title: ARR by plan at the end of each month
     metrics: [arr]
     grain: month
     edges: snap
@@ -42,18 +42,18 @@ blocks:
       - { type: kpi, metric: gross_churn_rate }
       - { type: kpi, metric: new_arr }
   - type: waterfall
-    title: Expansion added $9.4M, more than the $6.9M from new logos
+    title: Where ARR came from this period
     metric: arr
     steps: [new_arr, expansion_arr, contraction_arr, churned_arr]
     span: 5
   - type: cohort
-    title: Every cohort since Q4 2024 grew past the ARR it signed
+    title: How much ARR each signup quarter kept
     metric: cohort_arr
     entity: account
     grain: quarter
     span: 7
   - type: table
-    title: The five largest accounts hold 11% of ARR
+    title: Largest accounts by ARR
     by: [account, plan]
     metrics: [account_arr, arr_change, seats]
     bars: [account_arr]
@@ -64,7 +64,7 @@ blocks:
     totals: false
     span: 8
   - type: text
-    title: What moved this year
+    title: What moved this period
     span: 4
     markdown: |
       - **New ARR** was {{new_arr}}, {{new_arr.change_pct}} on {{new_arr.previous}} a year earlier.
