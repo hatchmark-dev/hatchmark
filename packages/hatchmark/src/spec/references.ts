@@ -2217,9 +2217,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
             `"${raw}" needs a comparison, but ${own ? "this KPI's compare" : "the dashboard's period.compare"} is "none"`,
             {
               ...at,
-              help: own
-                ? "remove compare: none from this KPI, or use {{metric}} alone"
-                : 'set period.compare to "previous_period" or "previous_year", or use {{metric}} alone',
+              help:
+                own && page !== "none"
+                  ? "remove compare: none from this KPI, or use {{metric}} alone"
+                  : `set ${own ? "this KPI's compare" : "period.compare"} to "previous_period" or "previous_year", or use {{metric}} alone`,
             },
           );
           continue;
