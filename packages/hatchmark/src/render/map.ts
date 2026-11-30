@@ -580,7 +580,7 @@ export function denseMapPhoneStyles(theme: Theme): string {
 export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
-    `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{display:block;max-width:100%;height:auto}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
+    `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{display:block;flex:none}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
     `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-layers .hm-map-insets{position:absolute;inset:0}.hm-map-labels .hm-leader{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
     `.hm-map .hm-region,.hm-map .hm-leader{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
     `.hm-map-side{min-width:0}.hm-map-side-in{display:flex;flex-direction:column;gap:8px}${list}`,
@@ -634,9 +634,9 @@ export function mapHeading(
   };
 }
 
-const SWATCH_MIN = 36;
-const SWATCH_MAX = 64;
-const LEGEND_STAGGER = 320;
+const SWATCH_MIN = 24;
+const SWATCH_MAX = 40;
+const LEGEND_LABEL_GAP = 6;
 
 /** The geometry of a map's legend: swatch width, the indent for half a label, and strip width. */
 export interface LegendFrame {
@@ -679,18 +679,32 @@ function legend(
   const labels = breakLabels(block, ctx);
   const style = { size: CAPTION } as const;
   const { swatch, pad, width } = frame;
-  const stagger = width > LEGEND_STAGGER;
-  const top = stagger ? 16 : 0;
-  const height = top + 10 + 4 + 16;
+  const height = 10 + 4 + 16;
   const boxes = colors.map(
     (c, k) =>
-      `<rect x="${pad + k * swatch}" y="${top}" width="${swatch - 1}" height="10"${paint.attrs(c)}/>`,
+      `<rect x="${pad + k * swatch}" y="0" width="${swatch - 1}" height="10"${paint.attrs(c)}/>`,
   );
-  const ticks = labels.map((l, k) => {
-    const x = pad + (k + 1) * swatch - 0.5;
-    const up = stagger && k % 2 === 1;
-    return `${svgText(paint, x, up ? 8 : top + 10 + 4 + 8, l, { ...style, anchor: "middle", color: "textMuted", lang: ctx.data.locale })}`;
-  });
+  const widths = labels.map((l) => textWidth(l, style));
+  const clear = (i: number, j: number) =>
+    Math.abs(i - j) * swatch >=
+    ((widths[i] as number) + (widths[j] as number)) / 2 + LEGEND_LABEL_GAP;
+  const last = labels.length - 1;
+  const crowded = widths.some((_, k) => k > 0 && !clear(k - 1, k));
+  const shown = new Set<number>();
+  for (const k of crowded ? [0, last, Math.round(last / 2)] : labels.keys())
+    if ([...shown].every((j) => clear(j, k))) shown.add(k);
+  const ticks = labels.flatMap((l, k) =>
+    shown.has(k)
+      ? [
+          svgText(paint, pad + (k + 1) * swatch - 0.5, 10 + 4 + 8, l, {
+            ...style,
+            anchor: "middle",
+            color: "textMuted",
+            lang: ctx.data.locale,
+          }),
+        ]
+      : [],
+  );
   const svgWidth = width + 2 * pad;
   const classes = `<svg class="hm-map-classes" width="${svgWidth}" height="${height}" viewBox="0 0 ${svgWidth} ${height}" aria-hidden="true">${boxes.join("")}${ticks.join("")}</svg>`;
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
