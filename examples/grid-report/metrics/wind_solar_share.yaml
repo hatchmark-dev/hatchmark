@@ -1,0 +1,9 @@
+label: Wind and solar
+description: Wind and utility-scale solar as a share of net generation from every source, in the latest year of the period.
+type: ratio
+numerator: wind_solar_generation
+denominator: generation
+format:
+  type: percent
+  decimals: 1
+better: neutral

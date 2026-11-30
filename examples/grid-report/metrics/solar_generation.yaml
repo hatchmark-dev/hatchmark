@@ -1,0 +1,14 @@
+label: Solar generation
+description: Net generation from utility-scale solar thermal and photovoltaic plants in megawatthours, in the latest year of the period.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: source, op: eq, value: Solar }
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: neutral

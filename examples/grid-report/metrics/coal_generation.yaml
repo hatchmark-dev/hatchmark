@@ -1,0 +1,14 @@
+label: Coal generation
+description: Net generation from coal plants in megawatthours, in the latest year of the period.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: source, op: eq, value: Coal }
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: neutral

@@ -1,0 +1,13 @@
+label: Net generation, 2001
+description: Net generation in megawatthours from every source in 2001.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: date, op: eq, value: 2001-12-31 }
+time: date
+format:
+  type: number
+  compact: true
+better: neutral

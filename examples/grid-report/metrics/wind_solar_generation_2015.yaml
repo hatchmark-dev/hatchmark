@@ -1,0 +1,15 @@
+label: Wind and solar generation, 2015
+description: Net generation from wind farms and utility-scale solar plants in megawatthours in 2015.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: date, op: eq, value: 2015-12-31 }
+  - { column: source, op: in, values: [Wind, Solar] }
+time: date
+over_time: max
+format:
+  type: number
+  compact: true
+better: neutral

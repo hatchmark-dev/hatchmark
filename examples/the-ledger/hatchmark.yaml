@@ -1,0 +1,33 @@
+version: 1
+name: The Ledger
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/New_York
+anchors:
+  week: sunday
+  year: 01-01
+theme: west-coast
+palette: fern
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  unemployment:
+    type: csv
+    path: data/unemployment.csv
+    freshness:
+      column: date
+  state_unemployment:
+    type: csv
+    path: data/state_unemployment.csv
+    freshness:
+      column: date
+  payrolls:
+    type: csv
+    path: data/payrolls.csv
+    freshness:
+      column: date

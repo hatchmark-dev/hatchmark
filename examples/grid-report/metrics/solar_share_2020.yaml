@@ -1,0 +1,9 @@
+label: Solar, 2020
+description: Utility-scale solar as a share of net generation from every source in 2020.
+type: ratio
+numerator: solar_generation_2020
+denominator: generation_2020
+format:
+  type: percent
+  decimals: 1
+better: neutral

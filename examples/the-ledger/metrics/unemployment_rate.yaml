@@ -1,0 +1,11 @@
+label: Unemployment rate
+description: Unemployed people as a share of the civilian labor force, seasonally adjusted (CPS series LNS14000000), averaged over each period.
+type: aggregate
+table: unemployment
+aggregate: avg
+column: rate
+time: date
+format:
+  type: percent
+  decimals: 1
+better: down

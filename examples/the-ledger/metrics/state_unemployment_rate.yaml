@@ -1,0 +1,12 @@
+label: Unemployment rate
+description: The seasonally adjusted state unemployment rate in the latest month of the period (LAUS); the latest month is preliminary.
+type: aggregate
+table: state_unemployment
+aggregate: avg
+column: rate
+time: date
+over_time: last
+format:
+  type: percent
+  decimals: 1
+better: down

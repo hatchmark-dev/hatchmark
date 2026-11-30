@@ -1,0 +1,12 @@
+label: Net generation
+description: Net generation in megawatthours from every source, in the latest year of the period.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: neutral

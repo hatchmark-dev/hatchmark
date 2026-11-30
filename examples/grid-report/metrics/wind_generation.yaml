@@ -1,0 +1,14 @@
+label: Wind generation
+description: Net generation from wind farms in megawatthours, in the latest year of the period.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: source, op: eq, value: Wind }
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: neutral

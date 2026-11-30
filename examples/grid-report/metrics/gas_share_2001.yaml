@@ -1,0 +1,9 @@
+label: Natural gas, 2001
+description: Natural gas as a share of net generation from every source in 2001.
+type: ratio
+numerator: gas_generation_2001
+denominator: generation_2001
+format:
+  type: percent
+  decimals: 1
+better: neutral
