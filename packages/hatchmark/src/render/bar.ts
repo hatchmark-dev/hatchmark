@@ -320,7 +320,6 @@ export function renderBar(
     const top = key.height;
     const band = block.percent ? SHARE_AXIS_BAND : 0;
     const rowH = (size.height - top - band) / Math.max(1, n);
-    const named = ctx.panel?.labels.value !== false;
     const fitted = rowNames(names, size.width, nameStyle(ctx));
     const nameBand = fitted.column + 12;
     const wrapped = fitted.wrapped;
@@ -372,7 +371,7 @@ export function renderBar(
     names.forEach((name, i) => {
       const cy = top + i * rowH + rowH / 2;
       const { lines, cut } = wrapped[i] as { lines: string[]; cut: boolean };
-      (named ? lines : []).forEach((line, j) => {
+      lines.forEach((line, j) => {
         parts.push(
           svgText(paint, 0, cy + (j - (lines.length - 1) / 2) * nameLine(ctx), line, {
             ...nameStyle(ctx),

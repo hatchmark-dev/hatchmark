@@ -20,3 +20,15 @@ it.each(["facet-line", "facet-area-percent", "facet-bar-time"])(
     }
   },
 );
+
+it("names the categories beside every panel of a horizontal faceted bar", () => {
+  const data = GALLERY.find((v) => v.variant === "facet-bar-category")?.data;
+  if (!data) throw new Error("missing gallery variant facet-bar-category");
+  const html = renderDashboardPage(structuredClone(data), { assets: ASSETS });
+  const grid = html.slice(html.indexOf('<div class="hm-facets'));
+  const figures = grid.split('<figure class="hm-chart"').slice(1);
+  expect(figures.length).toBeGreaterThan(1);
+  for (const figure of figures) {
+    for (const svg of figure.split("<svg ").slice(1)) expect(svg).toContain(">Marketplace<");
+  }
+});

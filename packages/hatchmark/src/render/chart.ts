@@ -27,7 +27,7 @@ export interface RenderContext {
    * Set while drawing one panel of a faceted chart: its title, drawn in place of the key; the
    * values of every panel, which the value axis spans so all panels share one scale; whether it
    * names the hovered period (the first panel, when panels are wide enough); and whether it labels
-   * the value axis (first in its row) and the time or category axis (lowest in its column).
+   * the value axis (first in its row). Every panel labels its time or category axis.
    */
   panel?: {
     title: string;
