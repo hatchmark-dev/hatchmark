@@ -75,17 +75,16 @@ describe("palette", () => {
     expect(themeFor("west-coast", "default")).toBe(DEFAULT_THEME);
   });
 
-  it("paints the page with the palette and names it in the footer", () => {
+  it("paints the page with the palette and leaves no Hatchmark mark in the footer", () => {
     const html = renderDashboardPage(SALES, {
       assets: ASSETS,
       theme: themeFor("west-coast", "berry"),
     });
     expect(html).toContain(`--hm-c1:${palettes.palettes.berry.data.light.categorical[0]}`);
     expect(html).toContain(`--hm-accent:${palettes.palettes.berry.color.light.accent}`);
-    expect(html).toContain("Hatchmark \u00B7 West Coast theme, Berry palette");
-    expect(renderDashboardPage(SALES, { assets: ASSETS })).toContain(
-      "Hatchmark \u00B7 West Coast theme<",
-    );
+    for (const page of [html, renderDashboardPage(SALES, { assets: ASSETS })]) {
+      expect(page).not.toMatch(/<footer class="hm-footer">.*Hatchmark/);
+    }
   });
 });
 

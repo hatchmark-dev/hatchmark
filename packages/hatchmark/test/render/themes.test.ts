@@ -8,6 +8,7 @@ import { nodeProjectHost } from "../../src/node/index.js";
 import {
   colorValue,
   DEFAULT_THEME,
+  FONT_FILES,
   renderDashboardPage,
   THEME_NAMES,
   themeFor,
@@ -18,7 +19,10 @@ import { loadProject, projectConfigSchema } from "../../src/spec/index.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";
 
-const ASSETS = { runtime: "hatchmark.js", fonts: {} };
+const ASSETS = {
+  runtime: "hatchmark.js",
+  fonts: Object.fromEntries(FONT_FILES.map((f) => [f.file, f.file])),
+};
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -72,6 +76,8 @@ describe("theme", () => {
     const html = renderDashboardPage(SALES, { assets: ASSETS, theme: east });
     expect(html).toContain('--hm-font-display:"IBM Plex Serif"');
     expect(html).toContain(".hm-kpi-value{font-family:var(--hm-font-display)}");
+    const preloads = [...html.matchAll(/<link rel="preload" href="([^"]+)"/g)].map((m) => m[1]);
+    expect(preloads.filter((url) => url?.includes("IBMPlexSerif"))).toHaveLength(2);
     const west = themeFor("west-coast");
     expect(west.frame).toBeUndefined();
     expect(west.font.display).toBeUndefined();
@@ -80,11 +86,12 @@ describe("theme", () => {
     );
   });
 
-  it("names the theme in the footer and layers a palette over it", () => {
+  it("layers a palette over the theme and leaves the footer to the sources", () => {
     const theme = themeFor("east-coast", "fern");
     expect(colorValue(theme, "light", "c1")).toBe(palettes.palettes.fern.data.light.categorical[0]);
     expect(colorValue(theme, "light", "card")).toBe(eastCoast.color.light.card);
     const html = renderDashboardPage(SALES, { assets: ASSETS, theme });
-    expect(html).toContain("Hatchmark \u00B7 East Coast theme, Fern palette");
+    expect(html).toContain('<footer class="hm-footer"><span>Source: ');
+    expect(html).not.toMatch(/East Coast|Fern palette/);
   });
 });

@@ -1134,7 +1134,9 @@ export function pageHead(
   features: PageFeatures = {},
 ): string {
   const preload = FONT_FILES.filter(
-    (f) => f.face === "sans" && f.file.endsWith("-Latin1.woff2") && f.weight !== 600,
+    (f) =>
+      f.file.endsWith("-Latin1.woff2") &&
+      (f.face === "sans" ? f.weight !== 600 : theme.font.display !== undefined),
   )
     .map((f) => assets.fonts[f.file])
     .filter((url) => url !== undefined)
@@ -1264,7 +1266,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     options.status === undefined
       ? ""
       : `<span data-hm-updated data-hm-locale="${esc(locale)}" hidden></span>`;
-  const footer = `<footer class="hm-footer"><span>${esc(sources)}${updated}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
+  const footer = `<footer class="hm-footer"><span>${esc(sources)}${updated}</span></footer>`;
   const main = data.report
     ? `<main class="hm-sections">${reportSections(data, ctx)}</main>`
     : `<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>`;
@@ -1306,12 +1308,6 @@ export function pageLinksScript(pages: readonly PageLink[], current: string | un
 function logoHtml(svg: string | undefined): string {
   if (svg === undefined) return '<span class="hm-logo" aria-hidden="true"></span>';
   return `<img class="hm-logo" src="data:image/svg+xml,${esc(encodeURIComponent(svg))}" alt="">`;
-}
-
-function themeLabel(theme: Theme): string {
-  const name = `${theme.name} theme`;
-  if (theme.palette === "default") return name;
-  return `${name}, ${theme.palette[0]?.toUpperCase()}${theme.palette.slice(1)} palette`;
 }
 
 export function renderIndexPage(

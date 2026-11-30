@@ -16,7 +16,8 @@ theme: east-coast
 West Coast draws each block as a card: a surface a step off the page, a 1px border and rounded
 corners. East Coast drops the surface and the border, so blocks sit on the page colour (white in
 light, #191919 in dark) under a 1px rule in the text colour. A group gets one rule over all its
-members. Rows are 28 px apart on desktop and 24 px on phone, columns 24 px. KPI cells in a strip
+members. Rows are 28 px apart on desktop and 24 px on phone and narrower layouts (an A4 print
+included), columns 24 px. KPI cells in a strip
 are split by a hairline on desktop; on phone they sit two up without dividers, and every other block
 spans the full width under its own rule.
 
