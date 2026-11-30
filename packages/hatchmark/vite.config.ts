@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => {
   const { entry, name, file } = ENTRIES[mode as keyof typeof ENTRIES] ?? ENTRIES.main;
   return {
     logLevel: "warn",
-    plugins: periods ? [] : [copyPdfjs()],
+    plugins: entry === ENTRIES.main.entry ? [copyPdfjs()] : [],
     build: {
       outDir: "assets/runtime",
       emptyOutDir: entry === ENTRIES.main.entry,
