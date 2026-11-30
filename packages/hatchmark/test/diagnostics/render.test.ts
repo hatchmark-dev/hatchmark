@@ -64,6 +64,16 @@ describe("renderHuman", () => {
     );
   });
 
+  it("lines up each line of a help that has several", () => {
+    const help = ["stack them: set direction: column on the group", "or give them a row"].join(
+      "\n",
+    );
+    const text = renderHuman(createReport([{ ...unknownMetric(), help }]));
+    expect(text).toContain(
+      "  = help: stack them: set direction: column on the group\n          or give them a row\n",
+    );
+  });
+
   it("still prints the location when there is no frame", () => {
     const { frame: _, ...rest } = unknownMetric();
     const text = renderHuman(createReport([rest]));

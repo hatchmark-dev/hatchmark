@@ -166,6 +166,26 @@ lower is a warning, HM2028, labelled with the height it is drawn at. Below 1024 
 and every card, each KPI included, keeps its own preset. The fix sets the card to the height it is drawn at;
 it is unsafe because it also changes how the card looks on phones.
 
+KPIs beside a taller chart stretch to the chart's height, and the figures sit at the top of a mostly
+empty card. Hatchmark draws the layout as written, so `check` and `build` warn instead, HM5080, when
+a KPI strip or a group of only KPIs fills less than a third of its row at 1440 px. The row's height
+comes from the line, area, scatter and vertical bar charts beside the KPIs, whose height is their
+preset. The help lists each change that would fill the row, with its spec change:
+
+```
+warning[HM5080]: at 1440 px these 2 KPIs fill about 106 px of the 486 px row the chart beside them sets, so about 380 px under them stays empty
+ --> dashboards/sales.yaml:7:5
+  |
+7 |   - type: group
+  |     ^^^^^^^^^^^ about 380 px empty
+  = help: stack them: set direction: column on the group
+          give them a row of their own: set span: 12 on the group
+  = see: hatchmark explain HM5080
+```
+
+Turning on sparklines (`sparkline: true` on each KPI) is listed too when it would fill a third of the
+row, such as for KPIs beside a `default` chart.
+
 ## YAML syntax
 
 Spec files are YAML 1.2, read with the core schema, one document per file, with the `.yaml`

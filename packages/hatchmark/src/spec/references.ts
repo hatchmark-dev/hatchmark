@@ -52,8 +52,10 @@ import {
   readSources,
   sourceTables,
 } from "./graph.js";
+import { type KpiFill, kpiFills } from "./kpi-fit.js";
 import {
   columnsWidth,
+  type GroupMeasure,
   type HeightPreset,
   LAYOUTS,
   type LayoutItem,
@@ -1844,6 +1846,13 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     1,
     false,
   );
+  if (file.report === undefined) {
+    const timed = (i: number) => {
+      const block = leaves[i]?.block;
+      return block?.type === "kpi" && metricHasTime(block.metric, metrics);
+    };
+    checkKpiFill(r, top, leaves, theme, desktop, rows.at, timed);
+  }
   const blockIds = new Map<string, number>();
   leaves.forEach(({ block, index, pointer: base, grouped }) => {
     if (block.type === "table" && block.overflow === "page" && shared.has(index)) {
@@ -2559,6 +2568,62 @@ export function checkReferences(project: Project): Diagnostic[] {
   checkMetrics(project, out);
   for (const file of project.dashboards.values()) checkDashboard(project, file, out);
   return out;
+}
+
+/** HM5080: KPIs that fill a small part of the row a taller chart beside them sets. */
+function checkKpiFill(
+  r: Reporter,
+  top: readonly LayoutItem[],
+  leaves: readonly PlacedBlock[],
+  theme: Theme,
+  measure: GroupMeasure,
+  at: string,
+  timed: (index: number) => boolean,
+): void {
+  const blocks = leaves.map(({ block }) => block);
+  for (const fill of kpiFills(top, blocks, theme, measure, timed)) {
+    const first = leaves[fill.item.blocks[0] as number];
+    if (first === undefined) continue;
+    const grouped = fill.item.kind === "group";
+    const pointer = grouped ? first.pointer.split("/").slice(0, 3).join("/") : first.pointer;
+    const count = fill.strip.blocks.length;
+    const height = Math.round(fill.height);
+    const row = Math.round(fill.row);
+    r.report(
+      "HM5080",
+      pointer,
+      `at ${at} ${count === 1 ? "this KPI fills" : `these ${count} KPIs fill`} about ${height} px of the ${row} px row the chart beside ${count === 1 ? "it" : "them"} sets, so about ${row - height} px under ${count === 1 ? "it" : "them"} stays empty`,
+      {
+        severity: "warning",
+        label: `about ${row - height} px empty`,
+        help: kpiFillHelp(fill, grouped, blocks).join("\n"),
+      },
+    );
+  }
+}
+
+function kpiFillHelp(fill: KpiFill, grouped: boolean, blocks: readonly LeafBlock[]): string[] {
+  const count = fill.strip.blocks.length;
+  const someOn = fill.strip.blocks.some((i) => {
+    const block = blocks[i];
+    return block?.type === "kpi" && block.sparkline === true;
+  });
+  return fill.options.map((option) => {
+    if (option === "stack") {
+      return grouped
+        ? "stack them: set direction: column on the group"
+        : `stack them: put them in a group with direction: column and span: ${fill.item.span}`;
+    }
+    if (option === "sparklines") {
+      return `turn on ${count === 1 ? "its sparkline" : "their sparklines"}: set sparkline: true on ${count === 1 ? "the KPI" : someOn ? "each KPI without one" : "each KPI"}`;
+    }
+    if (grouped) {
+      return `give ${count === 1 ? "it" : "them"} a row of ${count === 1 ? "its" : "their"} own: set span: 12 on the group`;
+    }
+    return count === 1
+      ? "give it a row of its own: set span: 12 on the KPI"
+      : "give them a row of their own: put them in a group with span: 12";
+  });
 }
 
 /** Longest lede and note a text block may hold before check warns (HM5050). */

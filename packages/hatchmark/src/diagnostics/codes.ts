@@ -665,6 +665,11 @@ export const CODES = {
     explanation:
       "A cohort grid draws at most 36 cohorts: past that each row is too thin to read and the page gets heavy. The dashboard period holds more periods at the block's grain (a year of weeks has 52), so Hatchmark kept the latest 36 and left the older ones out; the warning says how many, and the card says so too. The numbers of the cohorts shown are unaffected. Use a coarser grain, such as month instead of week, or a shorter dashboard period.",
   },
+  HM5080: {
+    title: "KPIs leave most of their row empty",
+    explanation:
+      "Cards in a grid row share one height. A KPI strip, or a group that holds only KPIs, beside a taller line, area, scatter or vertical bar chart stretches to the chart's height, and its figures sit at the top of a mostly empty card. Hatchmark draws what the spec says, so it warns instead of changing the layout: at 1440 px, or beside the navigation sidebar at the width a 1440 px window leaves the page, it estimates the KPIs' height from the theme (label, figure, note, sparkline and target of each, stacked or side by side as drawn) and warns when they fill less than a third of the row's height. Cards whose height depends on the data, such as tables, maps and horizontal bars, are not counted in the row's height. The help lists the changes that would fill the row, each with its spec change: stack the KPIs (direction: column on their group, or a group with direction: column around them), turn on their sparklines (sparkline: true on each KPI), or give them a row of their own (span: 12 on the group, or a group with span: 12 around them). Stacking and sparklines are listed only when they would fill at least a third of the row, and sparklines only when every KPI without one has a metric with a time column.",
+  },
   HM5010: {
     title: "too many slices",
     explanation:
