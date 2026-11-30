@@ -49,7 +49,14 @@
       },
       {
         "group": "Guides",
-        "pages": ["guides/build", "guides/render", "guides/numbers", "guides/theme", "guides/geo"]
+        "pages": [
+          "guides/build",
+          "guides/render",
+          "guides/reports",
+          "guides/numbers",
+          "guides/theme",
+          "guides/geo"
+        ]
       },
       {
         "group": "Reference",

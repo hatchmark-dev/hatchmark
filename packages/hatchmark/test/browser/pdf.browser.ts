@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { type Browser, chromium } from "playwright";
@@ -11,6 +11,47 @@ import { fromYaml } from "../yaml.js";
 
 let browser: Browser;
 let root: string;
+
+const REPORT = `---
+title: October business review
+period:
+  asOf: latest_data
+  range: last_complete_month
+  compare: previous_year
+pdf:
+  paper: letter
+---
+
+Revenue was **{{revenue}}** in October, {{revenue.change_pct}} against {{revenue.previous}} a year earlier.
+Refunds ran at {{refund_rate}} of orders.
+
+\`\`\`hatchmark
+type: kpi
+metric: revenue
+\`\`\`
+
+## Where the growth came from
+
+\`\`\`hatchmark
+type: line
+title: Revenue by day, by region
+metrics: [revenue]
+grain: day
+split: region
+\`\`\`
+
+---
+
+## Countries
+
+\`\`\`hatchmark
+type: table
+by: [country]
+metrics: [revenue, orders]
+percentOfTotal: [revenue]
+limit: 10
+\`\`\`
+`;
 
 const PAPER_PX = { letter: { width: 816, height: 1056 }, a4: { width: 793.701, height: 1122.52 } };
 
@@ -129,6 +170,8 @@ beforeAll(async () => {
       },
     },
   );
+  await mkdir(path.join(root, "reports"));
+  await writeFile(path.join(root, "reports", "october.md"), REPORT);
   expect((await buildProject(root)).code).toBe(0);
   browser = await chromium.launch();
 });
@@ -251,6 +294,7 @@ const CASES = [
     landscape: true,
     filters: { grain: "quarter:01-01" },
   },
+  { dashboard: "october", paper: "letter" as const, landscape: false, filters: {} },
 ];
 
 describe("hatchmark render to PDF", () => {
@@ -297,6 +341,24 @@ describe("hatchmark render to PDF", () => {
       });
     },
   );
+
+  it("prints a report with its page breaks and the paper from its frontmatter", async () => {
+    const out = path.join(root, "pdf", "october-a4.pdf");
+    const report = REPORT.replace("paper: letter", "paper: a4\n  landscape: true");
+    await writeFile(path.join(root, "reports", "october-a4.md"), report);
+    const { code, json } = await cli(["october-a4", "--out", out]);
+    expect(code, JSON.stringify(json)).toBe(0);
+    const text = await pdfText(out);
+    text.size.forEach((points, i) => {
+      expect(
+        Math.abs(points - ([PAPER_PX.a4.height, PAPER_PX.a4.width][i] ?? 0) * 0.75),
+      ).toBeLessThanOrEqual(1);
+    });
+    const countries = text.pageBodies.findIndex((page) => page.includes("Countries"));
+    expect(countries).toBeGreaterThan(0);
+    expect(text.pageBodies[countries - 1]).toContain("Where the growth came from");
+    expect(text.body).toContain("October business review");
+  });
 
   it("writes the same bytes for the same page", async () => {
     const first = path.join(root, "pdf", "first.pdf");

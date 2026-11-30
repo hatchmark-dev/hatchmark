@@ -35,7 +35,11 @@ export const renderHelp: CommandHelp = {
   usage:
     "hatchmark render <dashboard> [--block <id>] [--out <file.png|file.pdf>] [--width <px>] [--scale <n>] [--theme light|dark] [--paper letter|a4] [--landscape] [--page-pngs] [--filter <id>=<value>]... [--install-browser]",
   options: [
-    { flag: "<dashboard>", description: "The dashboard name: its file name under dashboards/." },
+    {
+      flag: "<dashboard>",
+      description:
+        "The dashboard name, its file name under dashboards/, or a report's, its file name under reports/ without .md.",
+    },
     {
       flag: "--block <id>",
       description:
@@ -62,7 +66,7 @@ export const renderHelp: CommandHelp = {
     },
     {
       flag: "--paper <letter|a4>",
-      description: "PDF only: the paper size (default letter).",
+      description: "PDF only: the paper size (default letter, or the report's pdf.paper).",
     },
     { flag: "--landscape", description: "PDF only: print the pages in landscape." },
     {
@@ -192,7 +196,7 @@ export async function render(
 ): Promise<CommandResult> {
   const [name, extra] = positionals;
   if (name === undefined) {
-    return usageError("HM0003", "render needs the name of a dashboard", { help: HELP });
+    return usageError("HM0003", "render needs the name of a dashboard or report", { help: HELP });
   }
   if (extra !== undefined) {
     return usageError("HM0002", `unexpected argument "${extra}"`, { help: HELP });
@@ -214,7 +218,7 @@ export async function render(
     });
   }
   const pdf = flags.out !== undefined && path.extname(flags.out).toLowerCase() === ".pdf";
-  const paper = flags.paper ?? "letter";
+  const paperFlag = flags.paper ?? "letter";
   if (pdf) {
     const pngOnly = (
       [
@@ -233,10 +237,10 @@ export async function render(
         },
       );
     }
-    if (!Object.hasOwn(PAPERS, paper)) {
-      return usageError("HM0002", `unknown --paper "${paper}"`, {
+    if (!Object.hasOwn(PAPERS, paperFlag)) {
+      return usageError("HM0002", `unknown --paper "${paperFlag}"`, {
         expected: Object.keys(PAPERS),
-        input: paper,
+        input: paperFlag,
       });
     }
   } else {
@@ -282,7 +286,7 @@ export async function render(
   }
   if (!project.dashboards.has(name)) {
     await databases.close();
-    return usageError("HM0002", `no dashboard named "${name}"`, {
+    return usageError("HM0002", `no dashboard or report named "${name}"`, {
       expected: [...project.dashboards.keys()].sort(),
       input: name,
     });
@@ -358,7 +362,10 @@ export async function render(
 
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-render-"));
   const url = `${ORIGIN}/${encodeURIComponent(name)}/?${new URLSearchParams([["theme", pdf ? "light" : theme], ...filters])}`;
-  const geometry = printGeometry(PAPERS[paper as Paper], flags.landscape === true);
+  const printing = project.dashboards.get(name)?.report?.pdf;
+  const paper = (flags.paper ?? printing?.paper ?? "letter") as Paper;
+  const landscape = flags.landscape === true || printing?.landscape === true;
+  const geometry = printGeometry(PAPERS[paper], landscape);
   const contextOptions = pdf
     ? {
         viewport: { width: geometry.viewport, height: VIEWPORT_HEIGHT },
@@ -433,25 +440,25 @@ export async function render(
       await writeFile(file, png);
       pagePaths.push(shownPath(file));
     }
-    const result = report(printDiagnostics(printed.fit, dashboardFile, flags.landscape === true));
+    const result = report(printDiagnostics(printed.fit, dashboardFile, landscape));
     const pageCount = pdfPageCount(printed.document);
     const json = {
       ...result,
       path: shown,
       dashboard: name,
       paper,
-      landscape: flags.landscape === true,
+      landscape,
       filters: Object.fromEntries(filters),
       page_count: pageCount,
       shrunk_tables: printed.fit.tables.map(({ block, zoom }) => ({ block, scale: zoom })),
       ...(flags.pagePngs === true ? { page_pngs: pagePaths } : {}),
       browser: { source: launched.source, version: printed.version },
     };
-    const orientation = flags.landscape === true ? "landscape" : "portrait";
+    const orientation = landscape ? "landscape" : "portrait";
     const human =
       ctx.quiet && result.warning_count === 0
         ? ""
-        : `${warningsOf(result)}Printed ${name} on ${PAPERS[paper as Paper].label} ${orientation} into ${shown} (${pageCount} ${pageCount === 1 ? "page" : "pages"})${pagePaths.length > 0 ? `, with page pictures ${pagePaths[0]} to ${pagePaths.at(-1)}` : ""}`;
+        : `${warningsOf(result)}Printed ${name} on ${PAPERS[paper].label} ${orientation} into ${shown} (${pageCount} ${pageCount === 1 ? "page" : "pages"})${pagePaths.length > 0 ? `, with page pictures ${pagePaths[0]} to ${pagePaths.at(-1)}` : ""}`;
     return { exitCode: EXIT.ok, json, human };
   }
 

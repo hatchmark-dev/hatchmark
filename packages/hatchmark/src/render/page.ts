@@ -54,7 +54,7 @@ import { esc, scriptJson } from "./svg.js";
 export { scriptJson };
 
 import { renderTable, tableHeight } from "./table.js";
-import { renderText, textStyles } from "./text.js";
+import { MEASURE, renderText, textStyles } from "./text.js";
 import {
   type BlockHeight,
   COLOR_KEYS,
@@ -782,6 +782,7 @@ export interface PageFeatures {
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
+  report?: boolean;
 }
 
 export function pageStyles(
@@ -797,6 +798,7 @@ export function pageStyles(
     targets = false,
     text = false,
     barLists = false,
+    report = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -905,8 +907,41 @@ export function pageStyles(
     ...(tiles ? [tileStyles(theme)] : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles()] : []),
+    ...(report ? [reportStyles(theme)] : []),
     printStyles(light),
   ].join("\n");
+}
+
+const REPORT_HEADING_SPACE = 24;
+const REPORT_HEADING_GAP = 8;
+
+function reportStyles(theme: Theme): string {
+  const above = Math.max(0, REPORT_HEADING_SPACE - theme.density.gap);
+  return [
+    `.hm-root:has(>.hm-report){max-width:768px;margin:0 auto}`,
+    `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:14px;line-height:22px}`,
+    `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
+    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 ${REPORT_HEADING_GAP}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):last-child{margin-bottom:${REPORT_HEADING_GAP - theme.density.gap}px}.hm-sections>.hm-grid:first-child>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
+    `.hm-sections{display:flex;flex-direction:column;gap:${theme.density.gap}px}@media print{.hm-sections>.hm-grid+.hm-grid{break-before:page}}`,
+  ].join("");
+}
+
+function reportSections(data: DashboardData, ctx: RenderContext): string {
+  const breaks = new Set(data.report?.breaks ?? []);
+  const sections: BlockData[][] = [];
+  for (const block of data.blocks) {
+    const last = sections.at(-1);
+    if (last === undefined || breaks.has(block.id)) sections.push([block]);
+    else last.push(block);
+  }
+  return sections
+    .map(
+      (blocks) =>
+        `<section class="hm-grid">${gridItems(blocks, ctx)
+          .map((item) => item.html)
+          .join("")}</section>`,
+    )
+    .join("");
 }
 
 function printStyles(light: string): string {
@@ -1051,7 +1086,10 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     ? `Source: ${options.sources.join(", ")}`
     : `Source: ${data.project}`;
   const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
-  const body = `<div class="hm-page">${header}<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>${footer}</div>${embedded}`;
+  const main = data.report
+    ? `<main class="hm-sections">${reportSections(data, ctx)}</main>`
+    : `<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>`;
+  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${header}${main}${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
     pageHead(options.assets, theme, {
@@ -1064,6 +1102,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
+      report: data.report !== undefined,
     }),
     body,
   );

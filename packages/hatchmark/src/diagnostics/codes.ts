@@ -61,6 +61,11 @@ export const CODES = {
     explanation:
       "hatchmark render draws the built page in a Chromium-based browser so the PNG matches what readers see, and found none it could start. It looks for the executable in HATCHMARK_BROWSER, then Playwright's Chromium headless shell, then an installed Chrome or Edge. Install Chrome, set HATCHMARK_BROWSER to a Chrome or Chromium executable, or rerun with --install-browser to download the Chromium headless shell once into Playwright's browser cache.",
   },
+  HM1010: {
+    title: "report structure",
+    explanation:
+      "A report in reports/<name>.md is YAML frontmatter between two --- lines, then Markdown prose and ```hatchmark fences. Each fence holds exactly one dashboard block as a YAML mapping, and ends with a ``` line. The frontmatter or a fence is not closed, the frontmatter is not a mapping, or a fence is empty or holds something other than one block. Close it, or write one block such as type: line with metrics and a grain.",
+  },
   HM1001: {
     title: "file cannot be read",
     explanation:

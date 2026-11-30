@@ -2319,17 +2319,27 @@ function checkTextLayout(
         }
       : {};
 
+  const onDashboard = file.report === undefined;
   for (const problem of unsupportedMarkdown(block.markdown)) {
+    if (
+      !onDashboard &&
+      problem.kind === "heading" &&
+      /^ {0,3}#{2,3}[ \t]/.test(block.markdown.slice(problem.index))
+    ) {
+      continue;
+    }
     r.report("HM3020", pointer, `a text block does not draw ${MARKDOWN_NAMES[problem.kind]}`, {
       ...at(problem.index, problem.length),
       help:
-        problem.kind === "heading"
-          ? 'put the heading in the block\'s "title", or write it as a **bold** first line'
-          : problem.kind === "table"
-            ? "show the numbers in a table block"
-            : problem.kind === "image"
-              ? "text blocks hold words and metric values only; remove the image"
-              : "write paragraphs, - lists, **bold** and [links](url) instead, or escape a literal < as \\<",
+        problem.kind === "heading" && !onDashboard
+          ? "use ## or ### for a section heading; the report's title is title: in its frontmatter"
+          : problem.kind === "heading"
+            ? 'put the heading in the block\'s "title", or write it as a **bold** first line'
+            : problem.kind === "table"
+              ? "show the numbers in a table block"
+              : problem.kind === "image"
+                ? "text blocks hold words and metric values only; remove the image"
+                : "write paragraphs, - lists, **bold** and [links](url) instead, or escape a literal < as \\<",
     });
   }
 
@@ -2339,7 +2349,7 @@ function checkTextLayout(
   if (style === "lede") {
     const sentences = sentenceCount(parts.join(" "));
     const { chars: most, sentences: few } = TEXT_BUDGET.lede;
-    if (chars > most || sentences > few || parts.length > 1) {
+    if (onDashboard && (chars > most || sentences > few || parts.length > 1)) {
       r.report(
         "HM5050",
         pointer,
@@ -2352,7 +2362,7 @@ function checkTextLayout(
     }
   } else {
     const { chars: most, parts: many } = TEXT_BUDGET.note;
-    if (chars > most || parts.length > many) {
+    if (onDashboard && (chars > most || parts.length > many)) {
       r.report(
         "HM5050",
         pointer,
@@ -2365,7 +2375,7 @@ function checkTextLayout(
     }
   }
 
-  if (!grouped && block.span !== undefined && block.span < MIN_TEXT_SPAN) {
+  if (onDashboard && !grouped && block.span !== undefined && block.span < MIN_TEXT_SPAN) {
     r.report(
       "HM5052",
       `${base}/span`,
@@ -2388,7 +2398,7 @@ function checkTextLayout(
     );
   }
 
-  if (style === "lede" && !ledeAllowed(index)) {
+  if (onDashboard && style === "lede" && !ledeAllowed(index)) {
     const first = leaves.findIndex(({ block: b }) => b.type === "text" && b.style === "lede");
     r.report(
       "HM5053",
@@ -2414,7 +2424,7 @@ function checkTextLayout(
     const split = chart !== undefined && "split" in chart && chart.split !== undefined;
     return i.kind === "chart" && fixedHeightChart(chart, split);
   });
-  if (item !== undefined && mates.length > 0 && fixed) {
+  if (onDashboard && item !== undefined && mates.length > 0 && fixed) {
     const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height)));
     const height = textFitHeight(block.markdown, style, item.span, block.title);
     if (height > tallest + TEXT_TOLERANCE) {
@@ -2435,11 +2445,13 @@ function checkTextLayout(
   );
   if (literal.length > 0) {
     const used = [...new Set(leaves.flatMap(({ block: b }) => blockMetricNames(b)))];
+    const first = block.markdown.indexOf(literal[0] as string);
     r.report(
       "HM5054",
       pointer,
       `${literal.map((l) => `"${l}"`).join(", ")} ${literal.length === 1 ? "is a number" : "are numbers"} typed into the text, so ${literal.length === 1 ? "it does" : "they do"} not follow the data or the filters`,
       {
+        ...(first === -1 ? {} : at(first, (literal[0] as string).length)),
         severity: "warning",
         help:
           used.length > 0

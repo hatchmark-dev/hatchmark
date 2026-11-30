@@ -801,6 +801,19 @@ export const dashboardSchema = z
   .meta({ title: "Hatchmark dashboard (dashboards/<name>.yaml)" });
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
+const reportPdfSchema = z
+  .strictObject({
+    paper: z.enum(["letter", "a4"]).optional(),
+    landscape: z.boolean().optional(),
+  })
+  .meta({ description: "How hatchmark render prints the report when no option overrides it." });
+export type ReportPdf = z.infer<typeof reportPdfSchema>;
+
+/** The frontmatter of a Markdown report in reports/, with its blocks read from the body. */
+export const reportSchema = dashboardSchema.omit({ $schema: true, filters: true }).extend({
+  pdf: reportPdfSchema.optional(),
+});
+
 export {
   blockId,
   GEOGRAPHIES,

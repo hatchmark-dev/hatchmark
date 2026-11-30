@@ -22,4 +22,4 @@ export {
   type SpecNode,
   type SpecSyntaxError,
 } from "./yaml.js";
-export { parseYamlFile } from "./yaml-diagnostics.js";
+export { parseYamlFile, syntaxDiagnostics } from "./yaml-diagnostics.js";

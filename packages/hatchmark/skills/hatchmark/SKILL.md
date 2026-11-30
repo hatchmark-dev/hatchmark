@@ -55,6 +55,12 @@ ship with it (`hatchmark docs`) over memory.
    on Letter (`--paper a4`, `--landscape`), with any `--filter` set, and saves each page as a PNG.
    Look at the page PNGs before handing the PDF over, and fix what the output warns about
    (`HM5060` a table too wide, `HM5061` a card taller than a page). See `hatchmark docs render`.
+   When they want a written report, such as a monthly review with sentences on what moved, write
+   `reports/<name>.md`: YAML frontmatter with `title` and a fixed `period`, prose with `##`
+   headings, and each chart, table or KPI as one block in a fenced code block tagged hatchmark.
+   Put every number in the words as a reference such as `{{revenue.change_pct}}`, never typed by
+   hand. Check, then render it the same way: `hatchmark render <name> --out <name>.pdf --page-pngs --json`.
+   See `hatchmark docs reports`.
 
 [references/workflow.md](references/workflow.md) has the commands and their flags in one place.
 
