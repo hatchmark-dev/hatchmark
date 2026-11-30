@@ -180,18 +180,16 @@ describe("the catalog shows only what the query gate accepts", () => {
     expect(column(ledger, "precise")).toEqual(precise);
   });
 
-  it("opens a text-only dashboard's select column, as the page binds it", async () => {
-    expect(isExposed(exposedColumns(project), "orders", "private_choice")).toBe(true);
+  it("neither lists nor opens a text-only dashboard's select column", async () => {
+    expect(isExposed(exposedColumns(project), "orders", "private_choice")).toBe(false);
     const note = listDashboards(project).dashboards.find((d) => d.name === "note");
-    expect(note?.filters).toEqual([
-      { type: "select", id: "selection", column: "private_choice", default: "Alpha" },
-    ]);
+    expect(note?.filters).toEqual([]);
     const result = await ask({
       metrics: ["aggregate_read"],
       by: ["private_choice"],
       range,
       as_of: "2026-03-02",
     });
-    expect(result.diagnostics.filter((d) => d.code === "HM2052")).toEqual([]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["HM2052"]);
   });
 });

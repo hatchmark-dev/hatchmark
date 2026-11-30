@@ -60,7 +60,7 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
     const every: string[] = [];
     for (const { block: leaf } of leafBlocks(file.spec?.blocks ?? [])) {
       const block = leaf as unknown as Record<string, unknown>;
-      const metrics = blockMetricNames(leaf);
+      const metrics = leaf.type === "text" ? [] : blockMetricNames(leaf);
       every.push(...metrics);
       add(
         sourcesOf(metrics),

@@ -384,9 +384,11 @@ export function listDashboards(project: Project): DashboardList {
       metrics: [...new Set(blockMetricNames(placed.block))],
     }));
     const sources = new Set(
-      blocks.flatMap((b) =>
-        b.metrics.flatMap((m) => (project.metrics.has(m) ? [...metricSources(project, m)] : [])),
-      ),
+      blocks
+        .filter((b) => b.type !== "text")
+        .flatMap((b) =>
+          b.metrics.flatMap((m) => (project.metrics.has(m) ? [...metricSources(project, m)] : [])),
+        ),
     );
     dashboards.push({
       name,
