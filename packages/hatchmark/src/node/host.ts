@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import { type FileHandle, open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ProjectHost } from "../spec/index.js";
@@ -43,7 +44,10 @@ export function nodeProjectHost(
       ]);
       if (base === undefined || target === undefined) return undefined;
       if (!target.startsWith(base + path.sep)) return undefined;
-      const handle = await open(target, "r").catch(() => undefined);
+      if (!(await stat(target).catch(() => undefined))?.isFile()) return undefined;
+      const handle = await open(target, constants.O_RDONLY | constants.O_NONBLOCK).catch(
+        () => undefined,
+      );
       if (handle === undefined) return undefined;
       try {
         if (!(await handle.stat()).isFile()) return undefined;

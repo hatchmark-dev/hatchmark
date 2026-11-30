@@ -45,6 +45,7 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  normalizePath,
   type Project,
   type ProjectConfig,
   parseDiagnostics,
@@ -215,7 +216,9 @@ export async function startDevServer(
     return files;
   };
   const logoPath = (spec: ProjectConfig | undefined) =>
-    spec?.brand?.logo === undefined ? undefined : path.resolve(root, spec.brand.logo);
+    spec?.brand?.logo === undefined
+      ? undefined
+      : path.resolve(root, ...normalizePath(spec.brand.logo).split("/"));
 
   const render = ({ data, periods, segments }: Page): Rendered => {
     const geographies = usedGeographies(data.blocks);

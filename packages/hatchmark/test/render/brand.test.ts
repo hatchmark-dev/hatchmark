@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -193,6 +194,20 @@ describe("brand logo", () => {
     const { project: loaded } = await loadProject(nodeProjectHost(root));
     expect(loaded?.logo).toBe(LOGO);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a named pipe without waiting for a writer",
+    async () => {
+      const { root } = await project({ ...CONFIG, brand: { logo: "assets/logo.svg" } });
+      await mkdir(path.join(root, "assets"));
+      execFileSync("mkfifo", [path.join(root, "assets/logo.svg")]);
+      const { project: loaded, diagnostics } = await loadProject(nodeProjectHost(root));
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ code: "HM2060", pointer: "/brand/logo" }),
+      );
+      expect(loaded?.logo).toBeUndefined();
+    },
+  );
 
   it("must be an SVG path inside the project", () => {
     for (const logo of ["logo.png", "../logo.svg", "/tmp/logo.svg"])
