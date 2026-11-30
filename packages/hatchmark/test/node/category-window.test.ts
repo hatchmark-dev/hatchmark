@@ -131,9 +131,11 @@ describe("category bars caption the window their numbers read", () => {
       const line = block<LineData>(data, "monthly");
       for (const id of ["channels", "whole"]) {
         const bar = block<BarData>(data, id);
-        expect("through" in c.window ? { through: bar.through } : bar.window).toEqual(c.window);
+        expect(bar.reads).toEqual([
+          { metrics: ["revenue"], ...("through" in c.window ? c.window : { window: c.window }) },
+        ]);
         expect(caption(bar, data)).toBe(c.shown);
-        expect(bar.window).toEqual(kpi.current);
+        expect(bar.reads?.[0]?.window).toEqual(kpi.current);
       }
       expect(caption(block<BarData>(data, "titled"), data)).toBe(`Revenue by channel, ${c.shown}`);
 
@@ -178,6 +180,14 @@ describe("category bars follow every period preset and a custom range", () => {
           blocks: [
             { type: "kpi", id: "revenue", metric: "revenue" },
             { type: "bar", id: "channels", metrics: ["revenue"], by: "channel" },
+            {
+              type: "bar",
+              id: "titled",
+              title: "Revenue by channel",
+              metrics: ["revenue"],
+              by: "channel",
+            },
+            { type: "bar", id: "whole", metrics: ["revenue"], split: "channel" },
           ],
         },
       },
@@ -200,19 +210,34 @@ describe("category bars follow every period preset and a custom range", () => {
         }),
       ];
       expect(states).toHaveLength(5);
-      for (const data of states) {
+      const shown = [
+        "Oct 31, 2025 – Oct 30, 2026",
+        "Sep 16 – Oct 30, 2026",
+        "Oct 2026, through 6:54 PM",
+        "through Oct 30, 2026",
+        "Oct 1 – 30, 2026",
+      ];
+      expect(
+        states
+          .map((data) => block<BarData>(data, "channels"))
+          .map((bar, i) => [caption(bar, states[i] as DashboardData)]),
+      ).toEqual(shown.map((s) => [s]));
+      for (const [i, data] of states.entries()) {
         const kpi = block<KpiData>(data, "revenue");
-        const bar = block<BarData>(data, "channels");
-        const read = bar.window ?? kpi.current;
-        expect(bar.window).toEqual(kpi.current);
-        if (bar.window === undefined) expect(bar.through).toBe("2026-10-30");
-        else expect(caption(bar, data)).toContain(formatSpan(bar.window, "en-US"));
+        expect(caption(block<BarData>(data, "titled"), data)).toBe(
+          `Revenue by channel, ${shown[i]}`,
+        );
+        expect(caption(block<BarData>(data, "whole"), data)).toBe(shown[i]);
         const expected = await revenue(
           csv,
-          read?.start,
-          read === undefined ? "2026-10-31" : (read.endAt ?? read.end),
+          kpi.current?.start,
+          kpi.current === undefined ? "2026-10-31" : (kpi.current.endAt ?? kpi.current.end),
         );
-        expect(sum(bar)).toBeCloseTo(expected, 6);
+        for (const id of ["channels", "titled", "whole"]) {
+          const bar = block<BarData>(data, id);
+          expect(bar.reads?.[0]?.window).toEqual(kpi.current);
+          expect(sum(bar)).toBeCloseTo(expected, 6);
+        }
       }
     } finally {
       await executor.close();

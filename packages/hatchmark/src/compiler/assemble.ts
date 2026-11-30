@@ -52,6 +52,7 @@ import {
   type MapRegion,
   type MapValue,
   type MetricInfo,
+  type MetricRead,
   type PartialBucket,
   type PeriodFilter,
   type PeriodOption,
@@ -474,13 +475,25 @@ class Assembler {
     return query && queryBounds(query, this.context);
   }
 
-  read(
-    expression: MeasureExpression | undefined,
-  ): { window: DateSpan } | { through: string } | Record<string, never> {
+  reads(metrics: string[], measures: BlockPlan["measures"]): MetricRead[] {
+    const groups = new Map<string, MetricRead>();
+    for (const metric of metrics) {
+      const read = this.read(measures[metric]);
+      const key = JSON.stringify(read);
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, { metrics: [metric], ...read });
+      else group.metrics.push(metric);
+    }
+    return [...groups.values()];
+  }
+
+  read(expression: MeasureExpression | undefined): Omit<MetricRead, "metrics"> {
+    const empty = this.empty(expression);
+    if (empty !== undefined) return { empty };
     const bounds = this.bounds(expression);
     if (bounds?.kind === "bounded") {
       const window = span(bounds, this.context.timezone);
-      return window === undefined || bounds.start === bounds.end ? {} : { window };
+      return window === undefined ? {} : { window };
     }
     const end = bounds?.end;
     const before =
@@ -1594,7 +1607,7 @@ class Assembler {
           : [this.evaluate(plan.measures[first], 1, [null])],
         percent: true,
         ...(rest.length > 0 ? { otherParts: rest.length } : {}),
-        ...this.read(plan.measures[first]),
+        reads: this.reads([first], plan.measures),
       };
     }
     const column = block.by;
@@ -1640,7 +1653,7 @@ class Assembler {
       ...extra,
       ...(omitted > 0 ? { omittedCategories: omitted } : {}),
       ...(targeted.target ? { target: targeted.target } : {}),
-      ...this.read(plan.measures[first]),
+      reads: this.reads(split ? [first] : block.metrics, plan.measures),
     };
   }
 

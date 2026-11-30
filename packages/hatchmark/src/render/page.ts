@@ -10,6 +10,7 @@ import type {
   KpiData,
   LineData,
   MapData,
+  MetricRead,
   PieData,
   ScatterData,
   TableData,
@@ -282,8 +283,11 @@ export function blockHeading(
     by = humanize(block.axis.column);
     const period = ctx.data.period.current;
     span =
-      (block.type === "bar" ? readSpan(block.window, block.through, locale) : undefined) ??
-      (period ? formatSpan(period, locale) : undefined);
+      block.type === "bar" && block.reads !== undefined
+        ? readsSpan(block.reads, ctx)
+        : period
+          ? formatSpan(period, locale)
+          : undefined;
   }
   const what = `${measured} by ${by}`;
   const extra =
@@ -300,6 +304,22 @@ export function blockHeading(
 function tableSpan(block: TableData, ctx: RenderContext): string | undefined {
   if (block.empty) return undefined;
   return readSpan(block.window, block.through, ctx.data.locale) ?? "all time";
+}
+
+function readsSpan(reads: MetricRead[], ctx: RenderContext): string | undefined {
+  const locale = ctx.data.locale;
+  const text = (read: MetricRead) =>
+    read.empty === undefined
+      ? (readSpan(read.window, read.through, locale) ?? "all time")
+      : undefined;
+  const [only, ...others] = reads;
+  if (only === undefined || others.length === 0) return only && text(only);
+  return reads
+    .map(
+      (read) =>
+        `${metricLabels(ctx, read.metrics)}: ${text(read) ?? (read.empty === "no_data" ? "no data" : "no complete day yet")}`,
+    )
+    .join("; ");
 }
 
 function readSpan(

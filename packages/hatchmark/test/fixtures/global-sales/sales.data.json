@@ -356,10 +356,17 @@
           ]
         }
       ],
-      "window": {
-        "start": "2025-10-31",
-        "end": "2026-10-31"
-      }
+      "reads": [
+        {
+          "metrics": [
+            "revenue"
+          ],
+          "window": {
+            "start": "2025-10-31",
+            "end": "2026-10-31"
+          }
+        }
+      ]
     },
     {
       "id": "by_country",

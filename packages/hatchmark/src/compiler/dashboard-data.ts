@@ -355,13 +355,22 @@ export interface BarData extends BlockCommon, StackTotals {
   target?: BlockTarget;
   /** Present when the block sets facet. */
   facet?: Facet;
-  /** With a category or whole axis: the window the first metric reads, ended at its horizon. */
-  window?: DateSpan;
   /**
-   * With a category or whole axis, set instead of window when the period has no start (all time):
-   * the last day, inclusive, that the first metric reads.
+   * With a category or whole axis: what the bars read, one entry per distinct read with the metrics
+   * that share it, in series order.
    */
+  reads?: MetricRead[];
+}
+
+/**
+ * The dates some metrics read: window when it has a start, through (the last day, inclusive) when
+ * it has only an end, empty when it holds no day, and none of them when it reads all time.
+ */
+export interface MetricRead {
+  metrics: string[];
+  window?: DateSpan;
   through?: string;
+  empty?: EmptyWindow;
 }
 
 /** One slice of a pie or donut. */
