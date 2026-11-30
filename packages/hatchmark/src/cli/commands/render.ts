@@ -7,7 +7,7 @@ import { parseDaysKey } from "../../compiler/periods.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { usedGeographies } from "../../geo/index.js";
 import { createDatabaseStore, nodeProjectHost } from "../../node/index.js";
-import { formatDate } from "../../render/format.js";
+import { formatThrough } from "../../render/format.js";
 import { renderDashboardPage } from "../../render/index.js";
 import { esc } from "../../render/svg.js";
 import { type GeographyId, loadProject, parseDiagnostics } from "../../spec/index.js";
@@ -418,11 +418,7 @@ export async function render(
         printBackground: true,
         displayHeaderFooter: true,
         headerTemplate: "<span></span>",
-        footerTemplate: footerTemplate(
-          page.data.title,
-          formatDate(page.data.asOf, page.data.locale),
-          geometry.edge,
-        ),
+        footerTemplate: footerTemplate(page.data.title, formatThrough(page.data), geometry.edge),
         tagged: true,
         outline: false,
       });

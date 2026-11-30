@@ -62,7 +62,7 @@ import {
   type TimeAxis,
   type Value,
 } from "./dashboard-data.js";
-import { formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
+import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
 import { classOf, mapScale } from "./map-scale.js";
 import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
@@ -234,6 +234,21 @@ const atMidnight = (wall: string) => wall.endsWith("T00:00:00.000000");
 
 const dayEnding = (wall: string) =>
   atMidnight(wall) ? wall.slice(0, 10) : nextDay(wall.slice(0, 10));
+
+function asOfTime(context: ExecutionContext, timezone: string): string | undefined {
+  if (context.asOfInstant === undefined) return undefined;
+  let through = parseInstant(context.asOfInstant);
+  let newest: bigint | undefined;
+  for (const h of context.horizons ?? []) {
+    const at = parseInstant(h.through);
+    if (newest === undefined || at > newest) newest = at;
+  }
+  if (newest !== undefined && newest < through) through = newest;
+  const wall = formatWall(toLocal(through, timezone));
+  return !atMidnight(wall) && wall.slice(0, 10) === context.asOf
+    ? formatInstant(through)
+    : undefined;
+}
 
 function span(bounds: WindowBounds | undefined, timezone: string): DateSpan | undefined {
   if (bounds?.kind !== "bounded") return undefined;
@@ -2452,6 +2467,7 @@ export function assembleWith(
           resolveRange(period.range, period.compare, context.asOf, plan.anchors),
           context.timezone,
         );
+  const through = asOfTime(context, plan.timezone);
   const data: DashboardData = {
     version: DASHBOARD_DATA_VERSION,
     name: plan.dashboard,
@@ -2459,6 +2475,7 @@ export function assembleWith(
     ...(spec.description === undefined ? {} : { description: spec.description }),
     project: config.name,
     asOf: context.asOf,
+    ...(through === undefined ? {} : { asOfTime: through }),
     horizons: context.horizons ?? [],
     period: {
       range: period.range,

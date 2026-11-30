@@ -1,4 +1,4 @@
-import type { DateSpan, MetricInfo, Value } from "../compiler/dashboard-data.js";
+import type { DashboardData, DateSpan, MetricInfo, Value } from "../compiler/dashboard-data.js";
 import type { TimeGrain } from "../spec/index.js";
 
 export type NumberStyle = "full" | "compact" | "axis" | "headline";
@@ -154,8 +154,8 @@ function dateFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.D
   if (format === undefined) {
     const supported = Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0 ? locale : "en-US";
     format = new Intl.DateTimeFormat(supported, {
-      ...options,
       timeZone: "UTC",
+      ...options,
       calendar: "gregory",
     });
     dateFormats.set(key, format);
@@ -301,6 +301,24 @@ export function formatPreviousSpan(
 
 export const formatDate = (date: string, locale: string): string =>
   formatDay(parseDate(date), locale);
+
+/**
+ * What a page's data runs through: the as-of date, and the time in the project time zone when the
+ * data ends partway through that day (RFC 0001 section 6.6), such as "Oct 31, 2026, 6:54 PM EDT".
+ */
+export function formatThrough(
+  data: Pick<DashboardData, "asOf" | "asOfTime" | "locale" | "timezone">,
+): string {
+  const date = formatDate(data.asOf, data.locale);
+  if (data.asOfTime === undefined) return date;
+  const time = dateFormat(data.locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: data.timezone,
+    timeZoneName: "short",
+  }).format(new Date(`${data.asOfTime.slice(0, 19)}Z`));
+  return `${date}, ${time}`;
+}
 
 export function formatKey(key: string | number | boolean | null, locale: string): string {
   if (key === null) return "(empty)";

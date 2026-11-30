@@ -681,6 +681,12 @@ export interface DashboardData {
   project: string;
   /** The resolved end date of every window (latest_data resolved once per plan). */
   asOf: string;
+  /**
+   * The instant the newest data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it falls partway
+   * through the as-of date (RFC 0001 section 6.6); absent when the data is complete through the
+   * whole date.
+   */
+  asOfTime?: string;
   /** What each source read is complete through (RFC 0001 section 6.1), sorted by source and column. */
   horizons: SourceHorizon[];
   period: { range: RangeSpec; compare: Comparison; current?: DateSpan; previous?: DateSpan };

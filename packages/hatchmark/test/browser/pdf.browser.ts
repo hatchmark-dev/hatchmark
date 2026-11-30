@@ -335,7 +335,7 @@ describe("hatchmark render to PDF", () => {
       const shown = numbers(await pageText(dashboard, filters, geometry.viewport));
       expect(printed).toEqual(shown);
       text.footers.forEach((footer, i) => {
-        expect(footer).toMatch(/ · Data through Oct 31, 2026/);
+        expect(footer).toMatch(/ · Data through Oct 31, 2026, 6:54 PM EDT/);
         expect(footer.endsWith(`${i + 1} / ${text.pages}`)).toBe(true);
         expect(text.footerItems[i]).toContain(`${i + 1} / ${text.pages}`);
       });

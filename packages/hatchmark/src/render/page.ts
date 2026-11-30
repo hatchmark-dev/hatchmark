@@ -31,7 +31,7 @@ import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, metricOf, type RenderContext } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
-import { formatDate, formatSpan, recordRanges } from "./format.js";
+import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
@@ -1040,7 +1040,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx = context(data, theme, options.geographies);
   const locale = data.locale;
-  const asOf = `<p class="hm-asof">Data through ${esc(formatDate(data.asOf, locale))}</p>`;
+  const asOf = `<p class="hm-asof">Data through ${esc(formatThrough(data))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(
     (id) => options.assets.geo?.[id as GeographyId] ?? [],
   );

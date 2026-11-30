@@ -39,8 +39,9 @@ dist/
 - Every URL in the output is relative, so `dist/` works on any static host, under any sub-path
   (`https://example.com/reports/`), and opened straight from disk.
 - Asset names carry a content hash, so they can be cached forever.
-- The output is byte-identical for identical input: the page shows the date the data runs
-  through ("Data through Oct 31, 2026"), never the build time. Pin `period.asOf` to a date if the
+- The output is byte-identical for identical input: the page shows what the data runs through
+  ("Data through Oct 31, 2026", with the time when the data ends partway through that day, such as
+  "6:54 PM EDT"), never the build time. Pin `period.asOf` to a date if the
   data itself keeps growing and you want reproducible builds.
 - Build never deletes a file it did not write. Each build lists its files in
   `_hatchmark/manifest.json`, and the next build removes exactly those before writing; anything
