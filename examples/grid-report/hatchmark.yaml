@@ -1,0 +1,23 @@
+version: 1
+name: The Grid Report
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/New_York
+anchors:
+  week: sunday
+  year: 01-01
+theme: east-coast
+palette: default
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  generation:
+    type: csv
+    path: data/generation.csv
+    freshness:
+      column: date

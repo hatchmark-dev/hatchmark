@@ -1,0 +1,12 @@
+label: States and DC at 5% or more
+description: States and the District of Columbia whose unemployment rate was 5.0% or higher in the latest month of the period.
+type: aggregate
+table: state_unemployment
+aggregate: count
+filters:
+  - { column: rate, op: gte, value: 0.05 }
+time: date
+over_time: last
+format:
+  type: number
+better: down

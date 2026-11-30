@@ -1,0 +1,14 @@
+label: Solar generation, 2020
+description: Net generation from utility-scale solar plants in megawatthours in 2020.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: date, op: eq, value: 2020-12-31 }
+  - { column: source, op: eq, value: Solar }
+time: date
+format:
+  type: number
+  compact: true
+better: neutral

@@ -1,0 +1,9 @@
+label: Wind and solar, 2015
+description: Wind and utility-scale solar as a share of net generation from every source in 2015.
+type: ratio
+numerator: wind_solar_generation_2015
+denominator: generation_2015
+format:
+  type: percent
+  decimals: 1
+better: neutral

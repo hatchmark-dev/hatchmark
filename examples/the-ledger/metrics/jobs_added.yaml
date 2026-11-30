@@ -1,0 +1,12 @@
+label: Change over 12 months
+description: Payroll jobs in the latest month of the period minus payroll jobs twelve months earlier.
+type: aggregate
+table: payrolls
+aggregate: sum
+column: jobs_change
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: up

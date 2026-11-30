@@ -1,0 +1,14 @@
+label: Hydro generation
+description: Net generation from conventional hydroelectric plants in megawatthours, in the latest year of the period.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: source, op: eq, value: Hydro }
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: neutral

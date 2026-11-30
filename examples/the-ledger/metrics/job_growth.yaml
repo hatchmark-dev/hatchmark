@@ -1,0 +1,9 @@
+label: Change over 12 months, %
+description: Jobs added over the twelve months to the latest month of the period, as a share of payroll jobs twelve months earlier.
+type: ratio
+numerator: jobs_added
+denominator: payroll_jobs_year_ago
+format:
+  type: percent
+  decimals: 1
+better: up

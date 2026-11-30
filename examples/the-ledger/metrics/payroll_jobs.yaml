@@ -1,0 +1,13 @@
+label: Payroll jobs
+description: Nonfarm payroll employment, the sum of the eleven CES supersectors, seasonally adjusted, in the latest month of the period.
+type: aggregate
+table: payrolls
+aggregate: sum
+column: jobs
+time: date
+over_time: last
+format:
+  type: number
+  decimals: 1
+  compact: true
+better: up
