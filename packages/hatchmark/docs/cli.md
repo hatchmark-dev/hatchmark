@@ -274,7 +274,8 @@ read-only and has four tools, listed in this order:
   and `openWorldHint: false`, over stdio and over HTTP alike.
 - Every tool takes an optional `project`: the project's name. Any other name is refused.
 - Each call reads the project's files again, so an edit shows up on the next call. Calls run one at a
-  time, open sources read-only and reuse `.hatchmark/cache/` like `build`.
+  time, open sources read-only and reuse `.hatchmark/cache/` like `build`. A call whose client
+  cancels it or disconnects before its turn is dropped without running.
 - Each result carries its JSON in `structuredContent`, matching the tool's output schema, and a
   short text for the model: at most 50 lines and 2,000 characters, a closing notice included. In
   the text, every value, label and title stays on one line and is cut to 200 characters, with control,

@@ -2,9 +2,11 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, expect, it, vi } from "vitest";
 import type { McpHost } from "../../src/mcp/index.js";
+import { nodeMcpHost } from "../../src/node/index.js";
 import { createMcpHttp, parseMcpTokens } from "../../src/node/mcp-http.js";
+import { copyProject, EXAMPLE, removeProjects } from "./fixture.js";
 
 const requests: Request[] = [];
 
@@ -25,19 +27,23 @@ vi.mock("@modelcontextprotocol/server", async (load) => {
   };
 });
 
+afterAll(removeProjects);
+
 afterEach(() => {
   requests.length = 0;
 });
 
 const TOKEN = "t".repeat(32);
 
-it("aborts the request signal when the client disconnects mid-call", async () => {
+it("aborts the request and tool signals when the client disconnects mid-call", async () => {
   let started = () => {};
   const entered = new Promise<void>((r) => {
     started = r;
   });
+  let seen: AbortSignal | undefined;
   const host: McpHost = {
-    session: () => {
+    session: (_use, signal) => {
+      seen = signal;
       started();
       return new Promise(() => {});
     },
@@ -66,9 +72,40 @@ it("aborts the request signal when the client disconnects mid-call", async () =>
     await client.close();
     await call.catch(() => undefined);
     await vi.waitFor(() => expect(request.signal.aborted).toBe(true));
+    await vi.waitFor(() => expect(seen?.aborted).toBe(true));
   } finally {
     server.closeAllConnections();
     server.close();
     await mcp.close();
   }
+});
+
+it("drops a queued call whose client has gone before its turn", async () => {
+  const host = nodeMcpHost(await copyProject(EXAMPLE, "hatchmark-mcp-queue-"), {});
+  let release = () => {};
+  let entered = () => {};
+  const inside = new Promise<void>((r) => {
+    entered = r;
+  });
+  const first = host.session(
+    () =>
+      new Promise<string>((r) => {
+        release = () => r("first");
+        entered();
+      }),
+  );
+  const gone = new AbortController();
+  let ran = false;
+  const second = host.session(async () => {
+    ran = true;
+    return "second";
+  }, gone.signal);
+  const third = host.session(async () => "third");
+  await inside;
+  gone.abort();
+  release();
+  expect(await first).toBe("first");
+  await expect(second).rejects.toThrow();
+  expect(await third).toBe("third");
+  expect(ran).toBe(false);
 });
