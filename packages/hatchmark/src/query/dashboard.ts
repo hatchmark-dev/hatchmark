@@ -6,6 +6,7 @@ import {
   type Filter,
   groupAdditive,
   hasColumn,
+  leafBlocks,
   metricSources,
   type Project,
   parseSpecFile,
@@ -174,7 +175,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     });
   }
 
-  const page = (spec?.blocks ?? []).map((b, i) => blockId(b, i));
+  const page = leafBlocks(spec?.blocks ?? []).map((p) => blockId(p.block, p.index));
   const id = (name: string) => freeName(name, (n) => page.includes(n));
   let blocks: Record<string, unknown>[];
   if (shape === "value") {

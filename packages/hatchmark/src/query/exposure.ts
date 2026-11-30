@@ -1,5 +1,12 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { type Filter, foldColumn, hasColumn, metricSources, type Project } from "../spec/index.js";
+import {
+  type Filter,
+  foldColumn,
+  hasColumn,
+  leafBlocks,
+  metricSources,
+  type Project,
+} from "../spec/index.js";
 import type { MetricQuery } from "./schema.js";
 
 /** Columns of one source that queries may group and filter by: names folded as column resolution folds them, or every column. */
@@ -50,7 +57,9 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
     }
   }
   for (const file of project.dashboards.values()) {
-    const blocks = (file.spec?.blocks ?? []) as Record<string, unknown>[];
+    const blocks = leafBlocks(file.spec?.blocks ?? []).map(
+      (p) => p.block as unknown as Record<string, unknown>,
+    );
     const every: string[] = [];
     for (const block of blocks) {
       const metrics = METRIC_FIELDS.flatMap((f) => names(block[f]));

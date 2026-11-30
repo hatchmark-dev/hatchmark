@@ -15,7 +15,7 @@ import {
   type QueryAnswer,
 } from "../../src/query/index.js";
 import { renderFragment } from "../../src/render/page.js";
-import type { Grain, Project } from "../../src/spec/index.js";
+import { type Grain, leafBlocks, type Project } from "../../src/spec/index.js";
 import { EXAMPLE, loadAt, run } from "./fixture.js";
 
 let example: Awaited<ReturnType<typeof loadAt>>;
@@ -51,7 +51,7 @@ function shownGrain(project: Project, dashboard: string, block: string): Grain {
   if (grain !== undefined) {
     return "anchor" in grain ? { unit: grain.unit, anchor: grain.anchor } : grain.unit;
   }
-  const own = spec(dashboard).blocks.find((b) => b.id === block) as { grain?: Grain };
+  const own = leaves(dashboard).find((b) => b.id === block) as { grain?: Grain };
   if (own.grain === undefined) throw new Error(`no grain for ${dashboard}/${block}`);
   return own.grain;
 }
@@ -62,12 +62,14 @@ function spec(dashboard: string) {
   return s;
 }
 
+const leaves = (dashboard: string) => leafBlocks(spec(dashboard).blocks).map((p) => p.block);
+
 describe("query answers equal the dashboard blocks they mirror", () => {
   it("reads every KPI of every example dashboard with the card's value, change and text", async () => {
     for (const [name, data] of pages) {
       const html = renderFragment(data);
       for (const block of data.blocks.filter((b): b is KpiData => b.type === "kpi")) {
-        const own = spec(name).blocks.find((b) => b.id === block.id);
+        const own = leaves(name).find((b) => b.id === block.id);
         const compare = own?.type === "kpi" ? own.compare : undefined;
         const answer = await ask({
           metrics: [block.metric],
@@ -102,7 +104,7 @@ describe("query answers equal the dashboard blocks they mirror", () => {
       for (const block of data.blocks) {
         if (block.type !== "line" && block.type !== "area" && block.type !== "bar") continue;
         if (block.axis.kind !== "time") continue;
-        const own = spec(name).blocks.find((b) => b.id === block.id) as { split?: string };
+        const own = leaves(name).find((b) => b.id === block.id) as { split?: string };
         const series = (block as LineData | BarData).series;
         const answer = await ask({
           metrics: [...new Set(series.map((s) => s.metric))],
