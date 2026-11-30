@@ -388,7 +388,15 @@ export function formatTrailingSpan(span: DateSpan, asOf: string, locale: string)
   return formatSpan(span, locale);
 }
 
-const yearEarlier = (date: string): string => `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
+function yearEarlier(span: DateSpan): DateSpan {
+  const start = parseDate(span.start);
+  const end = parseDate(span.end);
+  const whole = start.getUTCDate() === 1 && end.getUTCDate() === 1;
+  return {
+    start: isoDay(shiftMonths(start, -12)),
+    end: isoDay(whole ? shiftMonths(end, -12) : addDays(shiftMonths(addDays(end, -1), -12), 1)),
+  };
+}
 const isoDay = (date: Date): string => date.toISOString().slice(0, 10);
 
 /**
@@ -400,7 +408,8 @@ export function formatRelation(
   current: DateSpan,
   locale: string,
 ): { text: string; range: boolean } {
-  if (previous.start === yearEarlier(current.start) && previous.end === yearEarlier(current.end)) {
+  const shifted = yearEarlier(current);
+  if (previous.start === shifted.start && previous.end === shifted.end) {
     return { text: "a year earlier", range: false };
   }
   if (monthToDate(current) && wholeMonths(current) === undefined) {

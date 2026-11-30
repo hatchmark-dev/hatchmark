@@ -733,6 +733,11 @@ describe("draw lists", () => {
         },
       },
     });
+    const withTarget: KpiData = {
+      ...long,
+      target: (gallery("target-kpi-states").blocks.find((b) => b.id === "on_track") as KpiData)
+        .target as NonNullable<KpiData["target"]>,
+    };
     const beside = (other: KpiData) => dollars(dashboard("pair", "Pair", [short, other]));
     const spark = kpi("spark", "revenue", 123, 120, {
       sparkline: { grain: "month", buckets: ["2026-09-01", "2026-10-01"], values: [120, 123] },
@@ -809,6 +814,7 @@ describe("draw lists", () => {
       ["report", report([]), [["short", "long"]]],
       ["report with a break", report(["long"]), [["short"], ["long"]]],
       ["no comparison beside a change", beside(none), [["short", "none"]]],
+      ["a target KPI beside a change", beside(withTarget), [["short", "long"]]],
     ];
     const widths = Array.from({ length: 51 }, (_, i) => 279 + 3 * i);
 

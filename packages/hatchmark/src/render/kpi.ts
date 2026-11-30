@@ -86,24 +86,24 @@ export function stripPeriod(kpis: readonly KpiData[], data: DashboardData): stri
  * A KPI's note on phones, as segments a line may break between. inStrip is true when the strip's
  * period line already names the span and the comparison.
  */
-export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boolean): string[] {
+export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boolean): string[][] {
   const { data } = ctx;
   const locale = data.locale;
   const metric = metricOf(ctx, block.metric);
-  const lower = metric.better === "down" ? ["lower is better"] : [];
-  if (block.presetOnly === true) return [withheldText(block.singleOnly), ...lower];
-  if (block.value === null) return ["No data in this period", ...lower];
+  const lower = metric.better === "down" ? [["lower is better"]] : [];
+  if (block.presetOnly === true) return [[withheldText(block.singleOnly)], ...lower];
+  if (block.value === null) return [["No data in this period"], ...lower];
   const { current, previous, previousValue } = block;
   const compared = previous !== undefined && previousValue !== undefined;
   const segments = inStrip
     ? []
     : current !== undefined
-      ? [formatTrailingSpan(current, data.asOf, locale)]
+      ? [[formatTrailingSpan(current, data.asOf, locale)]]
       : compared
         ? []
-        : ["All time"];
+        : [["All time"]];
   if (compared && previousValue === null) {
-    segments.push(`No ${formatPreviousSpan(previous, current, locale)} data to compare`);
+    segments.push([`No ${formatPreviousSpan(previous, current, locale)} data to compare`]);
   } else if (compared) {
     const value = formatValue(previousValue, metric, locale, "headline");
     const relation =
@@ -111,20 +111,24 @@ export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boo
         ? { text: formatPreviousSpan(previous, current, locale), range: true }
         : formatRelation(previous, current, locale);
     segments.push(
-      inStrip ? `vs ${value}` : `vs ${value}${relation.range ? " in" : ""} ${relation.text}`,
+      inStrip ? [`vs ${value}`] : [`vs ${value}`, `${relation.range ? "in " : ""}${relation.text}`],
     );
   }
   if (current?.endAt !== undefined) {
-    segments.push(`in progress (through ${timeOf(current.endAt, locale)})`);
+    segments.push([`in progress (through ${timeOf(current.endAt, locale)})`]);
   }
   return [...segments, ...lower];
 }
 
-const PHONE_LABEL_WIDTHS = [147, 326];
+const CHECK_WIDTHS = [147, 326];
+const TILE_WIDTHS = [131, ...CHECK_WIDTHS];
 
-/** Whether a KPI label needs more than the two lines phones show of it. */
+const cutAt = (label: string, widths: readonly number[]) =>
+  widths.some((width) => wrapLines(label, width, { size: 12 }, 2).cut);
+
+/** Whether a KPI label needs more than two lines on phones at the widths `hatchmark check` measures. */
 export function kpiLabelOverflows(label: string): boolean {
-  return PHONE_LABEL_WIDTHS.some((width) => wrapLines(label, width, { size: 12 }, 2).cut);
+  return cutAt(label, CHECK_WIDTHS);
 }
 
 export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): string {
@@ -251,17 +255,17 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
       ],
     })}</script>`;
   }
-  const labelTitle = kpiLabelOverflows(label) ? ` title="${esc(label)}"` : "";
+  const labelTitle = cutAt(label, TILE_WIDTHS) ? ` title="${esc(label)}"` : "";
   return [
     `<div class="hm-kpi" style="--span:${block.span}"${block.height && block.height !== "default" ? ` data-hm-height="${block.height}"` : ""}${runtime ? ` data-hm-chart="${esc(block.id)}"` : ""}>`,
     runtime,
     metric.description
-      ? `<div class="hm-kpi-label"${labelTitle}><button type="button" class="hm-kpi-about" aria-describedby="hm-${esc(block.id)}-about" aria-controls="hm-${esc(block.id)}-about" aria-expanded="false">${esc(label)}</button></div><div class="hm-kpi-desc" role="tooltip" id="hm-${esc(block.id)}-about">${esc(metric.description)}</div>`
+      ? `<div class="hm-kpi-label"${labelTitle}><button type="button" class="hm-kpi-about" aria-describedby="hm-${esc(block.id)}-about" aria-controls="hm-${esc(block.id)}-about" aria-expanded="false"><span class="hm-kpi-lt">${esc(label)}</span></button></div><div class="hm-kpi-desc" role="tooltip" id="hm-${esc(block.id)}-about">${esc(metric.description)}</div>`
       : `<div class="hm-kpi-label"${labelTitle}>${esc(label)}</div>`,
     `<div class="hm-kpi-figure"${lang}><span class="hm-kpi-value${block.value === null ? " hm-null" : ""}">${esc(value)}</span>${delta}</div>`,
     `<div class="hm-kpi-note">${esc(note)}</div>`,
     `<div class="hm-kpi-note-m">${kpiNoteSegments(block, ctx, inStrip)
-      .map((segment) => `<span>${esc(segment)}</span>`)
+      .map((parts) => `<span>${parts.map((part) => `<span>${esc(part)}</span>`).join(" ")}</span>`)
       .join("")}</div>`,
     spark,
     kpiTarget(block, ctx),

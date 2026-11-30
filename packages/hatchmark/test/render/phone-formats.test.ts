@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveRange } from "../../src/compiler/windows.js";
 import {
   formatDate,
   formatRelation,
@@ -45,6 +46,18 @@ describe("formatTrailingSpan", () => {
 describe("formatRelation", () => {
   const relation = (p: [string, string], c: [string, string], locale = "en-US") =>
     formatRelation(span(...p), span(...c), locale);
+
+  it("calls the compiler's previous-year window a year earlier across a leap day", () => {
+    const anchors = { year: "01-01", quarter: "01-01", week: "monday" } as const;
+    for (const current of [span("2024-02-29", "2024-03-02"), span("2024-02-01", "2024-03-01")]) {
+      const previous = resolveRange(current, "previous_year", "2024-03-01", anchors);
+      if (previous?.kind !== "bounded") throw new Error("no previous window");
+      expect(formatRelation(previous, current, "en-US")).toEqual({
+        text: "a year earlier",
+        range: false,
+      });
+    }
+  });
 
   it("names the comparison by how it relates to the current span", () => {
     expect(relation(["2024-10-31", "2025-10-31"], ["2025-10-31", "2026-10-31"])).toEqual({

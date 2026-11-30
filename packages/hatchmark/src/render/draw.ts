@@ -901,12 +901,17 @@ function kpiDrawList(
   y += 4;
   const segments =
     device === "phone"
-      ? elements(part("hm-kpi-note-m") as Node).map((n) => textOf(n))
-      : [visible(part("hm-kpi-note") as Node)];
+      ? elements(part("hm-kpi-note-m") as Node).map((n) => elements(n).map((p) => textOf(p)))
+      : [[visible(part("hm-kpi-note") as Node)]];
+  const fits = (line: string) => textWidth(line, { size: 12 }) <= inner;
   const lines =
     device === "phone"
-      ? segments.flatMap((segment) => wrapLines(segment, inner, { size: 12 }, Infinity).lines)
-      : wrapLines(segments[0] ?? "", inner, { size: 12 }, 2).lines;
+      ? segments.flatMap((parts) =>
+          fits(parts.join(" "))
+            ? [parts.join(" ")]
+            : parts.flatMap((p) => wrapLines(p, inner, { size: 12 }, Infinity).lines),
+        )
+      : wrapLines(segments[0]?.[0] ?? "", inner, { size: 12 }, 2).lines;
   for (const line of lines) {
     text(pad, y + 8, line, 12, "textSubtle");
     y += 16;
@@ -948,7 +953,13 @@ function kpiDrawList(
     const state = kt.attrs["data-hm-t"] ?? "none";
     const tone: ColorKey =
       state === "behind" ? "bad" : state === "ahead" || state === "even" ? "good" : "c1";
-    spoken = textOf(find(kt, (n) => classes(n).includes("hm-sr")) ?? "");
+    const sentence = find(kt, (n) => classes(n).includes("hm-sr"));
+    spoken = sentence
+      ? textOf(sentence)
+      : elements(kt)
+          .map((n) => visible(n).trim())
+          .filter(Boolean)
+          .join(", ");
     const wrapped = (content: string, color: ColorKey) => {
       for (const line of wrapLines(content, inner, { size: 12 }, Infinity).lines) {
         text(pad, y + 8, line, 12, color);
@@ -1011,16 +1022,15 @@ function kpiDrawList(
         });
       }
       if (plus) {
-        items.push({
-          type: "rect",
+        const surplus = {
+          type: "rect" as const,
           x: round(pad + percent(plus, "left") * inner),
           y,
           width: round(percent(plus, "width") * inner),
           height: meterHeight,
           rx: radius,
-          fill: tone,
-          fillOpacity: 0.45,
-        });
+        };
+        items.push({ ...surplus, fill: "card" }, { ...surplus, fill: tone, fillOpacity: 0.45 });
       }
       if (mark) {
         const x = pad + percent(mark, "left") * inner - tick.width / 2;
@@ -1060,7 +1070,7 @@ function kpiDrawList(
       visible(part("hm-kpi-label") as Node),
       value,
       change?.text ?? "",
-      segments.join(", "),
+      segments.map((parts) => parts.join(" ")).join(", "),
       spoken,
     ]
       .filter(Boolean)
@@ -1274,7 +1284,11 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
   const device = options.device ?? "phone";
   const ctx: RenderContext = { data, theme, paint: keyPaint };
   const half = Math.floor((options.width - theme.density.gap) / 2);
-  const strips = new Map(kpiStrips(data).flatMap((strip) => strip.map((k) => [k.id, strip])));
+  const all = kpiStrips(data);
+  const strips = new Map(all.flatMap((strip) => strip.map((k) => [k.id, strip])));
+  const periods = new Map(
+    all.map((strip) => [strip, device === "phone" ? stripPeriod(strip, data) : undefined]),
+  );
   const blocks = data.blocks.map((block, i): DrawBlock => {
     const heading =
       block.type === "kpi"
@@ -1288,19 +1302,17 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
             ? { title: block.title ?? "", subtitle: "" }
             : { title: block.title ?? block.id, subtitle: "" };
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
+    const strip = block.type === "kpi" ? strips.get(block.id) : undefined;
+    const period =
+      block.type !== "kpi" || device !== "phone"
+        ? undefined
+        : strip
+          ? periods.get(strip)
+          : stripPeriod([block], data);
     const list =
       block.type === "kpi"
-        ? kpiDrawList(
-            block,
-            ctx,
-            width,
-            device,
-            strips.get(block.id),
-            device === "phone" && stripPeriod(strips.get(block.id) ?? [block], data) !== undefined,
-          )
+        ? kpiDrawList(block, ctx, width, device, strips.get(block.id), period !== undefined)
         : blockDrawList(shown.blocks[i] ?? block, shown, { ...options, width, device, theme });
-    const strip = block.type === "kpi" ? strips.get(block.id) : undefined;
-    const period = strip && device === "phone" ? stripPeriod(strip, data) : undefined;
     const base = {
       id: block.id,
       blockType: block.type,
