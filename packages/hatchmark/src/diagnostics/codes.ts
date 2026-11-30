@@ -61,6 +61,11 @@ export const CODES = {
     explanation:
       "hatchmark render draws the built page in a Chromium-based browser so the PNG matches what readers see, and found none it could start. It looks for the executable in HATCHMARK_BROWSER, then Playwright's Chromium headless shell, then an installed Chrome or Edge. Install Chrome, set HATCHMARK_BROWSER to a Chrome or Chromium executable, or rerun with --install-browser to download the Chromium headless shell once into Playwright's browser cache.",
   },
+  HM0012: {
+    title: "suggestion not delivered",
+    explanation:
+      "hatchmark suggest did not get the suggestion accepted by Hatchmark's suggestion endpoint. The suggestion was not sent when the connection failed before the request went out: the network is down or blocks api.hatchmark.dev. Rejected by the service, with the status, when it answered anything other than 201: unavailable (5xx), a redirect (never followed) or too many suggestions from this network recently (the help line says when to try again); run the same command again later. Delivery is unconfirmed when there was no answer within 10 seconds or the connection dropped after the request went out: the suggestion may have arrived, and sending it again may deliver it twice; the JSON result then has sent: null. Hatchmark never queues a suggestion or resends it later. A suggestion typed at the prompt is saved as a draft that hatchmark suggest --from <path> sends.",
+  },
   HM1010: {
     title: "report structure",
     explanation:

@@ -73,3 +73,8 @@ ship with it (`hatchmark docs`) over memory.
   --scope ...` command doctor prints. Install refreshes an unchanged copy on its own, but never
   overwrites a copy that was edited unless you add `--force`.
 - The CLI disagrees with this skill: the CLI and `hatchmark docs` win.
+- Hatchmark lacks something the user needs: offer to suggest it with
+  `hatchmark suggest --title ... --body ... --json` (add `--component` and `--code` from the
+  diagnostic). Show the user the preview it prints and run its `send` command, which adds
+  `--yes`, only after they agree. Fill `--email` only with an address the user gave for this
+  purpose.

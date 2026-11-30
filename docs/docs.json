@@ -66,6 +66,7 @@
           "reference/dashboards",
           "reference/cli",
           "reference/diagnostics",
+          "reference/suggest",
           "reference/telemetry"
         ]
       },

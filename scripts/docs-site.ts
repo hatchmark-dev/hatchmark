@@ -27,7 +27,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "cli.md": {
     sidebarTitle: "CLI",
     description:
-      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain and skills, plus output modes, global options and exit codes.",
+      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain, mcp, skills, suggest and telemetry, plus output modes, global options and exit codes.",
   },
   "components/bar.md": {
     description:
@@ -121,6 +121,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     sidebarTitle: "Reports",
     description:
       "Write a report in Markdown: frontmatter with the period and paper, prose with metric references, dashboard blocks in fences, and page breaks, printed as a PDF.",
+  },
+  "suggest.md": {
+    sidebarTitle: "Suggestions",
+    description:
+      "What hatchmark suggest sends to the Hatchmark team with a feature suggestion, field by field, what it never sends, and how each response is handled.",
   },
   "telemetry.md": {
     sidebarTitle: "Telemetry",

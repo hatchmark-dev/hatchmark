@@ -21,7 +21,11 @@ export const GLOBAL_OPTIONS: OptionHelp[] = [
   { flag: "--cwd <dir>", description: "Run as if started in <dir>." },
   { flag: "--quiet", description: "Print nothing on success in human mode." },
   { flag: "--no-color", description: "Disable colour (also honours NO_COLOR)." },
-  { flag: "--yes, -y", description: "Accepted for scripts; Hatchmark never asks questions." },
+  {
+    flag: "--yes, -y",
+    description:
+      "Send without asking in hatchmark suggest, the only command that ever asks; accepted by every command.",
+  },
   { flag: "--help, -h", description: "Show help for the command." },
 ];
 
@@ -56,7 +60,8 @@ export function renderTopHelp(commands: readonly CommandHelp[], version: string)
     "Run hatchmark <command> --help for its options and an example.",
     "",
     "Output: human text in a terminal; one line of JSON on stdout when stdout is not a terminal,",
-    "an AI agent runs the command, or --json is passed. Logs go to stderr. Nothing ever prompts.",
+    "an AI agent runs the command, or --json is passed. Logs go to stderr. Nothing prompts, except",
+    "hatchmark suggest run by a person in a terminal.",
     "",
     "Exit codes: 0 ok (warnings allowed), 1 errors in your files, 2 usage or config error,",
     "3 environment problem (such as a missing data file), 4 internal bug.",
