@@ -40,8 +40,9 @@ What it draws:
 - The sparkline sits 12 px below the note. Hover, tap or focus it and use the arrow keys to see
   each month's value in the same tooltip as the line chart.
 - KPIs beside a taller chart stretch to its height. When they fill less than a third of the row
-  at 1440 px, that is warning HM5080: stack them in a group with `direction: column`, turn on
-  their sparklines, or give them a row of their own.
+  at 1440 px (or, beside the navigation sidebar, at the width a 1440 px window leaves), that is
+  warning HM5080. Its help prints the changes that would fill the row for your spec: stacking the
+  KPIs, turning on their sparklines, or giving them a row of their own.
 - An undefined value shows `—` with "No data in this period"; a real zero shows `$0`. With no
   previous value the note says "No Sep data to compare" and there is no change.
 

@@ -89,8 +89,8 @@ its blocks keep their own cards.
 - A row group drawn as a column at 1440 px because a share is below its block's minimum is a
   warning (HM2035). Narrower pages may stack a row that fits at 1440 px.
 - A group of only KPIs that fills less than a third of the row a taller chart beside it sets is a
-  warning (HM5080). Set `direction: column`, turn on the KPIs' sparklines, or give the group
-  `span: 12`.
+  warning (HM5080). Its help prints the changes that would fill the row for that group, such as
+  `direction: column` or `span: 12`.
 
 Block ids still default to `<type>_<index>`, counting the blocks inside groups in the order they
 are written, so a dashboard without groups keeps its ids. Diagnostics point into the group, such as

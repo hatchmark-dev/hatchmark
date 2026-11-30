@@ -1846,7 +1846,13 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     1,
     false,
   );
-  if (file.report === undefined) checkKpiFill(r, top, leaves, theme, desktop, rows.at);
+  if (file.report === undefined) {
+    const timed = (i: number) => {
+      const block = leaves[i]?.block;
+      return block?.type === "kpi" && metricHasTime(block.metric, metrics);
+    };
+    checkKpiFill(r, top, leaves, theme, desktop, rows.at, timed);
+  }
   const blockIds = new Map<string, number>();
   leaves.forEach(({ block, index, pointer: base, grouped }) => {
     if (block.type === "table" && block.overflow === "page" && shared.has(index)) {
@@ -2572,9 +2578,10 @@ function checkKpiFill(
   theme: Theme,
   measure: GroupMeasure,
   at: string,
+  timed: (index: number) => boolean,
 ): void {
   const blocks = leaves.map(({ block }) => block);
-  for (const fill of kpiFills(top, blocks, theme, measure)) {
+  for (const fill of kpiFills(top, blocks, theme, measure, timed)) {
     const first = leaves[fill.item.blocks[0] as number];
     if (first === undefined) continue;
     const grouped = fill.item.kind === "group";
@@ -2610,9 +2617,12 @@ function kpiFillHelp(fill: KpiFill, grouped: boolean, blocks: readonly LeafBlock
     if (option === "sparklines") {
       return `turn on ${count === 1 ? "its sparkline" : "their sparklines"}: set sparkline: true on ${count === 1 ? "the KPI" : someOn ? "each KPI without one" : "each KPI"}`;
     }
-    return grouped
-      ? `give ${count === 1 ? "it" : "them"} a row of ${count === 1 ? "its" : "their"} own: set span: 12 on the group`
-      : `give ${count === 1 ? "it" : "them"} a row of ${count === 1 ? "its" : "their"} own: set span: ${Math.floor(12 / count)} on ${count === 1 ? "the KPI" : "each KPI"}`;
+    if (grouped) {
+      return `give ${count === 1 ? "it" : "them"} a row of ${count === 1 ? "its" : "their"} own: set span: 12 on the group`;
+    }
+    return count === 1
+      ? "give it a row of its own: set span: 12 on the KPI"
+      : "give them a row of their own: put them in a group with span: 12";
   });
 }
 

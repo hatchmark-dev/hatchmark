@@ -65,7 +65,7 @@ export interface KpiFill {
   strip: LayoutItem;
   height: number;
   row: number;
-  /** The changes that leave no warning by the same estimate; a row of their own always does. */
+  /** The valid changes that leave no warning by the same estimate; a row of their own always does. */
   options: KpiOption[];
 }
 
@@ -79,7 +79,8 @@ interface RowBlock {
 
 /**
  * KPI strips, and groups that hold only KPIs, whose content fills less than KPI_FILL_MIN of the
- * height a fixed-height chart beside them gives their row. A row is at least as tall as its
+ * height a fixed-height chart beside them gives their row. Like the renderer, only a strip inside a
+ * group stacks when its KPIs do not fit side by side. A row is at least as tall as its
  * fixed-height charts, so cards whose height depends on the data are left out of the row height.
  */
 export function kpiFills(
@@ -87,6 +88,7 @@ export function kpiFills(
   blocks: readonly (RowBlock | undefined)[],
   theme: Theme,
   measure: GroupMeasure,
+  timed: (index: number) => boolean,
 ): KpiFill[] {
   return top.flatMap((item) => {
     const strip =
@@ -104,14 +106,14 @@ export function kpiFills(
     });
     if (charts.length === 0) return [];
     const row = Math.max(...charts);
+    const grouped = item.kind === "group";
     const width =
-      columnsWidth(measure, item.span) -
-      (item.kind === "group" && item.card === true && !measure.ruled ? 2 : 0);
+      columnsWidth(measure, item.span) - (grouped && item.card === true && !measure.ruled ? 2 : 0);
     const tiles = strip.blocks.map((i) => ({
       sparkline: blocks[i]?.sparkline === true,
       target: blocks[i]?.target !== undefined,
     }));
-    const stacked = strip.direction === "column" || !stripFits(strip, width, measure);
+    const stacked = strip.direction === "column" || (grouped && !stripFits(strip, width, measure));
     const fill = (shape: KpiShape) => {
       const height = kpiShapeHeight(shape, strip.height, item.title !== undefined, theme);
       return { height, clears: height >= row * KPI_FILL_MIN };
@@ -122,8 +124,9 @@ export function kpiFills(
     if (!stacked && tiles.length > 1 && fill({ tiles, stacked: true }).clears) {
       options.push("stack");
     }
+    const lacking = strip.blocks.filter((i) => blocks[i]?.sparkline !== true);
     const sparked = tiles.map((t) => ({ ...t, sparkline: true }));
-    if (tiles.some((t) => !t.sparkline) && fill({ tiles: sparked, stacked }).clears) {
+    if (lacking.length > 0 && lacking.every(timed) && fill({ tiles: sparked, stacked }).clears) {
       options.push("sparklines");
     }
     options.push("row");
