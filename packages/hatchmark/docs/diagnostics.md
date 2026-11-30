@@ -116,6 +116,11 @@ and plot, and a bar list for its names, bars and values. A smaller `span` is a w
 the block is drawn 3 columns wide anyway, and
 the grid row reflows around it. The safe fix sets `span: 3`. `check` and `build` both report it.
 
+In a row group, blocks share the group's width by `span`, and none is drawn below its minimum: a
+chart keeps a 3-column card, a KPI its tile. A row whose shares fall below that at 1440 px is drawn
+as a column there, warning HM2035. Give the group or the narrow block a larger `span`, or set
+`direction: column`.
+
 A table with `overflow: page` grows with its rows. In a grid row shared with other blocks,
 that stretches the other cards to the table's height, so it is a warning, HM2026. Remove `overflow`
 (a table in a shared row scrolls inside its card by default), or give the table `span: 12`.

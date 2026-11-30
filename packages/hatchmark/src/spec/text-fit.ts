@@ -2,7 +2,7 @@ import type { BlockData } from "../compiler/dashboard-data.js";
 import { cardWidth, LAYOUTS } from "../render/page.js";
 import { textCardHeight } from "../render/text.js";
 import { DEFAULT_THEME } from "../render/theme.js";
-import { type HeightPreset, layoutItems } from "./layout.js";
+import { type GroupLayout, type HeightPreset, layoutItems, nestBlocks } from "./layout.js";
 
 /** The desktop layout text heights are compared at: 1280 px wide, the common laptop width. */
 export const FIT_LAYOUT = LAYOUTS[1];
@@ -65,13 +65,17 @@ export interface TableFit {
  * Text cards taller than every card in a row that holds a table, once the table's rows are known.
  * Rows with a card whose height this cannot know (KPIs, horizontal bars, pies, maps) are skipped.
  */
-export function tableFits(blocks: readonly BlockData[], split: ReadonlySet<string>): TableFit[] {
-  const layout = layoutItems(blocks);
+export function tableFits(
+  blocks: readonly BlockData[],
+  split: ReadonlySet<string>,
+  groups: readonly GroupLayout[] = [],
+): TableFit[] {
+  const layout = layoutItems(nestBlocks(blocks, groups));
   const fixedChartAt = (b: BlockData | undefined) =>
     fixedHeightChart(b, b !== undefined && split.has(b.id));
   return layout.flatMap((item) => {
     const block = blocks[item.blocks[0] as number];
-    if (block?.type !== "text") return [];
+    if (item.kind !== "text" || block?.type !== "text") return [];
     const mates = layout.filter((i) => i.row === item.row && i !== item);
     const tables = mates.flatMap((i) => {
       const t = blocks[i.blocks[0] as number];

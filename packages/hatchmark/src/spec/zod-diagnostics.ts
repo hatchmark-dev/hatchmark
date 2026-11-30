@@ -349,6 +349,17 @@ export function issuesToDiagnostics(
       }
       case "invalid_union": {
         if ("discriminator" in issue && issue.discriminator !== undefined) {
+          if (at.value === "group" && path.filter((p) => p === "blocks").length > 2) {
+            push(
+              "HM3007",
+              path.slice(0, -1),
+              "a group inside a group cannot hold another group: groups nest one level deep",
+              {
+                help: "move these blocks into the group around it, or make this group a top-level block",
+              },
+            );
+            break;
+          }
           const options = ((issue as { options?: unknown[] }).options ?? []).map(String);
           push("HM3004", path, `invalid ${String(key)} ${JSON.stringify(at.value)}`, {
             expected: options,
@@ -390,6 +401,12 @@ export function issuesToDiagnostics(
         const inclusive = issue.inclusive ?? true;
         const noun =
           issue.origin === "array" ? "item" : issue.origin === "string" ? "character" : undefined;
+        if (small && issue.origin === "array" && path.length > 1 && path.at(-1) === "blocks") {
+          push("HM3005", path, `a group holds at least ${bound} blocks`, {
+            help: "add a block to the group, or replace the group with the block it holds",
+          });
+          break;
+        }
         const message = noun
           ? `must have ${small ? "at least" : "at most"} ${bound} ${noun}${bound === 1 ? "" : "s"}`
           : `must be ${small ? (inclusive ? "at least" : "more than") : inclusive ? "at most" : "less than"} ${bound}`;

@@ -6,7 +6,7 @@ import type {
   RangeSpec,
   TimeGrain,
 } from "../spec/index.js";
-import type { HeightPreset } from "../spec/layout.js";
+import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import type { SourceHorizon } from "./horizons.js";
 
 /**
@@ -707,4 +707,6 @@ export interface DashboardData {
   metrics: Record<string, MetricInfo>;
   /** Blocks in spec order. Block types the engine cannot produce yet are omitted with a warning. */
   blocks: BlockData[];
+  /** Group blocks, holding the ids of the blocks they lay out together. */
+  layoutGroups?: GroupLayout[];
 }

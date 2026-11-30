@@ -7,7 +7,6 @@ import {
   type Severity,
   type SpecDocument,
 } from "../diagnostics/index.js";
-import { cardWidth, LAYOUTS } from "../render/page.js";
 import { DEFAULT_THEME } from "../render/theme.js";
 import {
   foldColumn,
@@ -30,8 +29,11 @@ import {
   blockId,
   type Dashboard,
   DEFAULT_PERIOD,
+  type LeafBlock,
+  leafBlocks,
   PAGE_PARAMETERS,
   PIE_READABLE_LIMIT,
+  type PlacedBlock,
 } from "./dashboard.js";
 import { ENTITY_NAMES, type Expr, exprRefs, parseExpr, shapeError } from "./expr.js";
 import {
@@ -50,11 +52,15 @@ import {
   sourceTables,
 } from "./graph.js";
 import {
+  columnsWidth,
   type HeightPreset,
+  LAYOUTS,
   type LayoutItem,
   layoutItems,
+  layoutLeaves,
   MIN_CHART_SPAN,
   MIN_TEXT_SPAN,
+  rowWidths,
 } from "./layout.js";
 import type { Filter, Metric, MetricTest, TableMetric } from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
@@ -1080,11 +1086,12 @@ function checkBlockTarget(
   r: Reporter,
   project: Project,
   file: SpecFile<"dashboard">,
-  block: Block,
+  block: LeafBlock,
   index: number,
+  base: string,
   metrics: ReadonlyMap<string, Metric>,
 ): void {
-  const pointer = `/blocks/${index}/target`;
+  const pointer = `${base}/target`;
   const found = blockTarget(block, metrics);
   const names = blockMetricRefs(block).map((ref) => ref.name);
   const quoted = (list: readonly string[]) => list.map((n) => `"${n}"`).join(", ");
@@ -1165,7 +1172,7 @@ function checkBlockTarget(
   }
 }
 
-function blockMetricRefs(block: Block): { pointer: string; name: string }[] {
+function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] {
   switch (block.type) {
     case "kpi":
     case "bar_list":
@@ -1524,13 +1531,57 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     return false;
   };
 
-  const layout = layoutItems(dashboard.blocks);
+  const layout = layoutLeaves(layoutItems(dashboard.blocks));
   const shared = new Set(layout.filter((item) => !item.alone).flatMap((item) => item.blocks));
   const drawnAt = new Map(layout.flatMap((item) => item.blocks.map((i) => [i, item] as const)));
 
+  const leaves = leafBlocks(dashboard.blocks);
+  const desktop = { ...DEFAULT_THEME.density, content: LAYOUTS[0].content };
+  const checkRowGroups = (
+    items: readonly LayoutItem[],
+    widths: readonly number[],
+    depth: number,
+    inCard: boolean,
+  ) => {
+    items.forEach((item, j) => {
+      if (item.kind !== "group") return;
+      const width = widths[j] ?? 0;
+      const fitted = rowWidths(item, width, desktop, inCard);
+      const first = leaves[item.blocks[0] ?? -1];
+      if (item.direction === "row" && fitted === undefined && first) {
+        r.report(
+          "HM2035",
+          first.pointer
+            .split("/")
+            .slice(0, 1 + 2 * depth)
+            .join("/"),
+          `at ${LAYOUTS[0].min} px this row group is too narrow to give each of its blocks its minimum width, so they are drawn one above the other`,
+          {
+            severity: "warning",
+            label: "drawn as a column",
+            help: `a chart needs ${MIN_CHART_SPAN} grid columns and a KPI its tile; give the group a larger span, give the narrow block a larger span in the group, or set direction: column`,
+          },
+        );
+      }
+      const children = item.children ?? [];
+      const outer = width - (item.card === true ? 2 : 0);
+      checkRowGroups(
+        children,
+        fitted ?? children.map(() => outer),
+        depth + 1,
+        inCard || item.card === true,
+      );
+    });
+  };
+  const top = layoutItems(dashboard.blocks);
+  checkRowGroups(
+    top,
+    top.map((item) => columnsWidth(desktop, item.span)),
+    1,
+    false,
+  );
   const blockIds = new Map<string, number>();
-  dashboard.blocks.forEach((block, index) => {
-    const base = `/blocks/${index}`;
+  leaves.forEach(({ block, index, pointer: base, grouped }) => {
     if (block.type === "table" && block.overflow === "page" && shared.has(index)) {
       r.report(
         "HM2026",
@@ -1604,6 +1655,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "scatter" ||
         block.type === "map" ||
         block.type === "bar_list") &&
+      !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
     ) {
@@ -1628,7 +1680,6 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         },
       );
     }
-
     for (const ref of blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
       if (!checkRef(pointer, ref.name)) continue;
@@ -1648,7 +1699,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
 
     if ("target" in block && block.target !== undefined) {
-      checkBlockTarget(r, project, file, block, index, metrics);
+      checkBlockTarget(r, project, file, block, index, base, metrics);
     }
 
     if (block.type === "table") {
@@ -1736,7 +1787,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (block.type === "text") {
       const pointer = `${base}/markdown`;
       const node = file.document.locate(pointer)?.node;
-      checkTextLayout(r, file, dashboard, index, layout);
+      checkTextLayout(r, file, leaves, leaves[index] as PlacedBlock, layoutItems(dashboard.blocks));
       const compared = new Set<string>();
       for (const { index, raw, name, field } of textReferences(block.markdown)) {
         const range =
@@ -1794,11 +1845,11 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           continue;
         }
         const page = dashboard.period?.compare ?? DEFAULT_PERIOD.compare;
-        const kpi = dashboard.blocks.findIndex(
-          (b) =>
+        const kpi = leaves.findIndex(
+          ({ block: b }) =>
             b.type === "kpi" && b.metric === name && b.compare !== undefined && b.compare !== page,
         );
-        const other = dashboard.blocks[kpi];
+        const other = leaves[kpi]?.block;
         if (other?.type === "kpi" && !compared.has(name)) {
           compared.add(name);
           r.report(
@@ -1826,7 +1877,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   });
 
   const configured = project.config.spec?.sources ?? {};
-  const blockSources = dashboard.blocks.map((block) => {
+  const blockSources = leaves.map(({ block }) => {
     const names =
       block.type === "text"
         ? textMetrics(block.markdown)
@@ -1870,7 +1921,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     });
   }
 
-  dashboard.blocks.forEach((block, index) => {
+  leaves.forEach(({ index, pointer }) => {
     const sources = blockSources[index] ?? new Set<string>();
     if (sources.size < 2) return;
     const list = [...sources].sort();
@@ -1889,7 +1940,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           continue;
         r.report(
           "HM2013",
-          `/blocks/${index}`,
+          pointer,
           unknown.length > 0
             ? `cannot confirm that every source of this block (${list.join(", ")}) has the columns of segment "${name}" for filter "${filter.id}"`
             : `segment "${name}" of filter "${filter.id}" would apply to ${list.filter((src) => !lacking.includes(src)).join(", ")} but not to ${lacking.join(", ")} in this block`,
@@ -1910,7 +1961,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         continue;
       r.report(
         "HM2013",
-        `/blocks/${index}`,
+        pointer,
         unknown.length > 0
           ? `cannot confirm that every source of this block (${list.join(", ")}) has column "${filter.column}" for filter "${filter.id}"`
           : `filter "${filter.id}" would apply to ${list.filter((s) => !lacking.includes(s)).join(", ")} but not to ${lacking.join(", ")} in this block`,
@@ -1949,9 +2000,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       );
     }
   };
-  dashboard.blocks.forEach((block, i) => {
+  leaves.forEach(({ block, pointer }) => {
     if (!("grains" in block) || block.grains === undefined || block.grain === undefined) return;
-    checkGrains(block.grains, `/blocks/${i}/grains`, block.grain, `/blocks/${i}/grain`, "grain");
+    checkGrains(block.grains, `${pointer}/grains`, block.grain, `${pointer}/grain`, "grain");
   });
   (dashboard.filters ?? []).forEach((filter, i) => {
     if (filter.type !== "grain") return;
@@ -1965,7 +2016,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   });
 
   const switched = new Set(
-    dashboard.blocks.flatMap((block) =>
+    leaves.flatMap(({ block }) =>
       "grains" in block && block.grains !== undefined ? block.grains.map(resolvedKey) : [],
     ),
   );
@@ -2033,7 +2084,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           : ["sum", "count", "min", "max", "avg"].includes(metric.aggregate);
       if (!additive) presetOnly.add(name);
     };
-    for (const block of dashboard.blocks) {
+    for (const { block } of leaves) {
       for (const ref of blockMetricRefs(block)) visit(ref.name, new Set());
     }
     for (const name of [...presetOnly].sort()) {
@@ -2250,13 +2301,12 @@ const MARKDOWN_NAMES = {
 function checkTextLayout(
   r: Reporter,
   file: SpecFile<"dashboard">,
-  dashboard: Dashboard,
-  index: number,
+  leaves: readonly PlacedBlock[],
+  placed: PlacedBlock,
   layout: LayoutItem[],
 ): void {
-  const block = dashboard.blocks[index];
-  if (block?.type !== "text") return;
-  const base = `/blocks/${index}`;
+  const { block, index, pointer: base, grouped } = placed;
+  if (block.type !== "text") return;
   const pointer = `${base}/markdown`;
   const node = file.document.locate(pointer)?.node;
   const at = (offset: number, length: number) =>
@@ -2315,7 +2365,7 @@ function checkTextLayout(
     }
   }
 
-  if (block.span !== undefined && block.span < MIN_TEXT_SPAN) {
+  if (!grouped && block.span !== undefined && block.span < MIN_TEXT_SPAN) {
     r.report(
       "HM5052",
       `${base}/span`,
@@ -2339,7 +2389,7 @@ function checkTextLayout(
   }
 
   if (style === "lede" && !ledeAllowed(index)) {
-    const first = dashboard.blocks.findIndex((b) => b.type === "text" && b.style === "lede");
+    const first = leaves.findIndex(({ block: b }) => b.type === "text" && b.style === "lede");
     r.report(
       "HM5053",
       `${base}/style`,
@@ -2357,10 +2407,10 @@ function checkTextLayout(
     );
   }
 
-  const item = layout.find((i) => i.blocks.includes(index));
+  const item = layout.find((i) => i.kind === "text" && i.blocks.includes(index));
   const mates = layout.filter((i) => i.row === item?.row && i !== item && i.kind !== "text");
   const fixed = mates.every((i) => {
-    const chart = dashboard.blocks[i.blocks[0] as number];
+    const chart = leaves[i.blocks[0] as number]?.block;
     const split = chart !== undefined && "split" in chart && chart.split !== undefined;
     return i.kind === "chart" && fixedHeightChart(chart, split);
   });
@@ -2384,7 +2434,7 @@ function checkTextLayout(
     [...part.matchAll(LITERAL_AMOUNT)].map((m) => m[0].trim()),
   );
   if (literal.length > 0) {
-    const used = [...new Set(dashboard.blocks.flatMap(blockMetricNames))];
+    const used = [...new Set(leaves.flatMap(({ block: b }) => blockMetricNames(b)))];
     r.report(
       "HM5054",
       pointer,
@@ -2405,7 +2455,7 @@ function ledeAllowed(index: number): boolean {
   return index === 0;
 }
 
-function blockMetricNames(block: Block): string[] {
+function blockMetricNames(block: LeafBlock): string[] {
   return block.type === "text"
     ? textMetrics(block.markdown)
     : blockMetricRefs(block).map((r) => r.name);

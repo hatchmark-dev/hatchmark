@@ -1,6 +1,6 @@
 import { normalizePath } from "./common.js";
 import { isFileSource, type Source } from "./config.js";
-import type { Block } from "./dashboard.js";
+import { type LeafBlock, leafBlocks } from "./dashboard.js";
 import type { Filter, Metric, Target } from "./metric.js";
 import type { Project } from "./project.js";
 import { metricDeps } from "./semantics.js";
@@ -20,7 +20,7 @@ function metricRefs(project: Project, name: string): string[] {
   const spec = project.dashboards.get(name)?.spec;
   if (spec === undefined) return [];
   const out: string[] = [];
-  for (const block of spec.blocks) {
+  for (const { block } of leafBlocks(spec.blocks)) {
     if (
       block.type === "kpi" ||
       block.type === "bar_list" ||
@@ -116,7 +116,7 @@ export function dashboardDependencies(project: Project, dashboard: string): Dash
   for (const name of metricRefs(project, dashboard)) visit(name);
   const specs = new Map<string, Metric>();
   for (const [name, file] of project.metrics) if (file.spec) specs.set(name, file.spec);
-  for (const block of project.dashboards.get(dashboard)?.spec?.blocks ?? []) {
+  for (const { block } of leafBlocks(project.dashboards.get(dashboard)?.spec?.blocks ?? [])) {
     const table = blockTarget(block, specs)?.target.table;
     if (table !== undefined) sources.add(table);
   }
@@ -145,7 +145,7 @@ export function proratedTargetNote(
  * names none or no metric defines it (HM2022).
  */
 export function blockTarget(
-  block: Block,
+  block: LeafBlock,
   metrics: ReadonlyMap<string, Metric>,
 ): { metric: string; target: Target; index: number } | undefined {
   if (!("target" in block) || block.target === undefined) return undefined;

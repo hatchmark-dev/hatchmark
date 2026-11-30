@@ -19,6 +19,9 @@ const PAGES: readonly (readonly [id: string, label: string, path: string])[] = [
   ["period", "Date range picker", "dashboard/explorer/"],
   ["periods", "Picker variants", "periods/"],
   ["segments", "Segment filter", "segments/"],
+  ["layout-rail", "KPI rail", "layouts/payments/"],
+  ["layout-hero", "Headline card", "layouts/saas/"],
+  ["layout-groups", "Group variants", "layouts/variants/"],
 ];
 
 const STYLE = `:root {

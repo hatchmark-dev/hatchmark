@@ -195,6 +195,9 @@ describe("preview shell links", () => {
         "Date range picker",
         "Picker variants",
         "Segment filter",
+        "KPI rail",
+        "Headline card",
+        "Group variants",
       ]);
     await page.close();
   });

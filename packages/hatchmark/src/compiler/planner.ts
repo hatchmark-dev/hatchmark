@@ -13,8 +13,11 @@ import {
   grainKey,
   groupAdditive,
   hasColumn,
+  type LeafBlock,
+  leafBlocks,
   type Metric,
   mapValues,
+  type PlacedBlock,
   type Project,
   plainAggregate,
   planningSources,
@@ -523,10 +526,8 @@ export function shownGrain(
 
 function planBlockAt(
   ctx: Context,
-  block: Block,
-  index: number,
+  { block, index, pointer }: PlacedBlock,
 ): { block?: BlockPlan; queries: PlannedQuery[]; diagnostics: Diagnostic[] } {
-  const pointer = `/blocks/${index}`;
   const id = blockId(block, index);
   if (!(PLANNED_BLOCK_TYPES as readonly string[]).includes(block.type)) {
     return {
@@ -752,7 +753,7 @@ function planBlockAt(
     }
   })();
 
-  const target = plannedTarget(ctx, block, index, readings.measures);
+  const target = plannedTarget(ctx, block, index, pointer, readings.measures);
   const all = [
     readings.measures,
     readings.previous,
@@ -809,8 +810,9 @@ function planBlockAt(
  */
 function plannedTarget(
   ctx: Context,
-  block: Block,
+  block: LeafBlock,
   index: number,
+  blockPointer: string,
   reading: Reading,
 ):
   | { metric: string; planned: PlannedTarget; query?: PlannedQuery; skipped?: undefined }
@@ -842,7 +844,7 @@ function plannedTarget(
   const input = ctx.sources[table];
   if (input === undefined) return undefined;
   if (input.type === "lookup") {
-    const pointer = `/blocks/${index}/target`;
+    const pointer = `${blockPointer}/target`;
     return {
       metric,
       skipped: {
@@ -1048,8 +1050,8 @@ export function planDashboard(project: Project, dashboard: string): PlanResult<Q
   const config = project.config.spec;
   const blocks: BlockPlan[] = [];
   const queries = new Map<string, PlannedQuery>();
-  ctx.spec.blocks.forEach((block, index) => {
-    const planned = planBlockAt(ctx, block, index);
+  leafBlocks(ctx.spec.blocks).forEach((placed) => {
+    const planned = planBlockAt(ctx, placed);
     diagnostics.push(...planned.diagnostics);
     if (planned.block) blocks.push(planned.block);
     for (const query of planned.queries) if (!queries.has(query.id)) queries.set(query.id, query);
@@ -1079,9 +1081,8 @@ export function planBlock(
 ): PlanResult<{ block: BlockPlan; queries: PlannedQuery[] }> {
   const { ctx, diagnostics } = context(project, dashboard);
   if (ctx === undefined) return { diagnostics };
-  const index = ctx.spec.blocks.findIndex((block, i) => blockId(block, i) === id);
-  const block = ctx.spec.blocks[index];
-  if (block === undefined) {
+  const placed = leafBlocks(ctx.spec.blocks).find((p) => blockId(p.block, p.index) === id);
+  if (placed === undefined) {
     return {
       diagnostics: [
         {
@@ -1094,7 +1095,7 @@ export function planBlock(
       ],
     };
   }
-  const planned = planBlockAt(ctx, block, index);
+  const planned = planBlockAt(ctx, placed);
   return {
     ...(planned.block ? { plan: { block: planned.block, queries: planned.queries } } : {}),
     diagnostics: planned.diagnostics,

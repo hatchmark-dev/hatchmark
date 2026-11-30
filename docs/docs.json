@@ -74,7 +74,8 @@
           "components/scatter",
           "components/table",
           "components/map",
-          "components/text"
+          "components/text",
+          "components/layout"
         ]
       },
       {

@@ -465,6 +465,9 @@
         },
         {
           "$ref": "#/$defs/TextBlock"
+        },
+        {
+          "$ref": "#/$defs/GroupBlock"
         }
       ]
     },
@@ -1464,6 +1467,159 @@
       ],
       "additionalProperties": false,
       "description": "Prose with live metric values."
+    },
+    "GroupBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "group"
+        },
+        "title": {
+          "description": "Card title, for a group drawn as a card.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "direction": {
+          "description": "\"row\" (default): the blocks sit side by side and share the width in proportion to their span. \"column\": the blocks stack, such as a rail of KPIs beside a map. On phones a row stacks, and KPIs in a column become a two-up strip.",
+          "type": "string",
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "card": {
+          "description": "true (default): one card holds the blocks, divided by hairlines. false: each block keeps its own card and the group only arranges them.",
+          "type": "boolean"
+        },
+        "blocks": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/KpiBlock"
+              },
+              {
+                "$ref": "#/$defs/LineBlock"
+              },
+              {
+                "$ref": "#/$defs/AreaBlock"
+              },
+              {
+                "$ref": "#/$defs/BarBlock"
+              },
+              {
+                "$ref": "#/$defs/PieBlock"
+              },
+              {
+                "$ref": "#/$defs/DonutBlock"
+              },
+              {
+                "$ref": "#/$defs/BarListBlock"
+              },
+              {
+                "$ref": "#/$defs/TableBlock"
+              },
+              {
+                "$ref": "#/$defs/ScatterBlock"
+              },
+              {
+                "$ref": "#/$defs/MapBlock"
+              },
+              {
+                "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/NestedGroupBlock"
+              }
+            ]
+          },
+          "description": "The blocks in the group, at least 2. Consecutive KPIs form one strip that follows the group's direction."
+        }
+      },
+      "required": [
+        "type",
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "description": "Blocks laid out together in one grid cell, in a row or a column. The group is as tall as the tallest card in its grid row."
+    },
+    "NestedGroupBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "group"
+        },
+        "span": {
+          "description": "Share of the outer row group's width, relative to the other blocks' spans.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "direction": {
+          "description": "\"row\" (default): the blocks sit side by side and share the width in proportion to their span. \"column\": the blocks stack, such as a rail of KPIs beside a map. On phones a row stacks, and KPIs in a column become a two-up strip.",
+          "type": "string",
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "blocks": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/KpiBlock"
+              },
+              {
+                "$ref": "#/$defs/LineBlock"
+              },
+              {
+                "$ref": "#/$defs/AreaBlock"
+              },
+              {
+                "$ref": "#/$defs/BarBlock"
+              },
+              {
+                "$ref": "#/$defs/PieBlock"
+              },
+              {
+                "$ref": "#/$defs/DonutBlock"
+              },
+              {
+                "$ref": "#/$defs/BarListBlock"
+              },
+              {
+                "$ref": "#/$defs/TableBlock"
+              },
+              {
+                "$ref": "#/$defs/ScatterBlock"
+              },
+              {
+                "$ref": "#/$defs/MapBlock"
+              },
+              {
+                "$ref": "#/$defs/TextBlock"
+              }
+            ]
+          },
+          "description": "The blocks in the group, at least 2. Consecutive KPIs form one strip that follows the group's direction. A group inside a group holds no further groups."
+        }
+      },
+      "required": [
+        "type",
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "description": "A group inside a group, such as a row of KPIs under a headline figure."
     }
   }
 }

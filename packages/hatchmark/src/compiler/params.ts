@@ -1,4 +1,10 @@
-import { dashboardDependencies, hasColumn, type Metric, type Project } from "../spec/index.js";
+import {
+  dashboardDependencies,
+  hasColumn,
+  leafBlocks,
+  type Metric,
+  type Project,
+} from "../spec/index.js";
 import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
 
 /**
@@ -57,7 +63,7 @@ export function resolveParams(project: Project, dashboard: string): PlanParam[] 
     }
     const fallback = filter.default;
     const geos = new Set(
-      spec.blocks.flatMap((b) =>
+      leafBlocks(spec.blocks).flatMap(({ block: b }) =>
         b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase() ? [b.geo] : [],
       ),
     );
