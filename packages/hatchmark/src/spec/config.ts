@@ -32,12 +32,66 @@ export const PALETTE_NAMES = ["default", ...Object.keys(paletteTokens.palettes)]
   ...Exclude<PaletteName, "default">[],
 ];
 
-const supported = (key: "timeZone"): Set<string> => new Set(Intl.supportedValuesOf(key));
-const timeZones = supported("timeZone");
+const AREA_LOCATION = /^[A-Za-z][\w+-]*(\/[\w+-]+)+$/;
 
-export const timeZone = z.string().refine((t) => t === "UTC" || timeZones.has(t), {
-  error: "must be an IANA time zone, such as UTC or America/New_York",
-});
+/**
+ * The zone Intl resolves name to, which is how current names (Asia/Kathmandu, Europe/Kyiv) and
+ * their aliases (Asia/Katmandu, utc) are told apart from unknown ones: Intl.supportedValuesOf
+ * lists only one name per zone, often the legacy one on Node.
+ */
+function resolveZone(name: string): string | undefined {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: name }).resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+}
+
+const isAreaLocation = (zone: string) => AREA_LOCATION.test(zone) && !zone.startsWith("Etc/");
+
+/**
+ * Area/Location replacements suggested for POSIX-style names and common abbreviations, which
+ * some ICU builds resolve to themselves rather than to an Area/Location zone.
+ */
+const SUGGESTED_ZONES: Record<string, string> = {
+  CST6CDT: "America/Chicago",
+  EST5EDT: "America/New_York",
+  MST7MDT: "America/Denver",
+  PST8PDT: "America/Los_Angeles",
+  CET: "Europe/Brussels",
+  EET: "Europe/Athens",
+  MET: "Europe/Brussels",
+  WET: "Europe/Lisbon",
+  EST: "America/Panama",
+  MST: "America/Phoenix",
+  HST: "Pacific/Honolulu",
+  CST: "America/Chicago",
+  PST: "America/Los_Angeles",
+};
+
+function zoneProblem(name: string): string | undefined {
+  const zone = resolveZone(name);
+  const named = name.toUpperCase() === "UTC" || AREA_LOCATION.test(name);
+  if (zone !== undefined && named && (zone === "UTC" || isAreaLocation(zone))) return undefined;
+  const example = "use an IANA Area/Location name, such as America/New_York, or UTC";
+  if (zone === undefined) return `unknown time zone ${JSON.stringify(name)}; ${example}`;
+  const suggested = isAreaLocation(zone) ? zone : SUGGESTED_ZONES[name.toUpperCase()];
+  return suggested !== undefined
+    ? `${JSON.stringify(name)} is not an IANA Area/Location time zone; use ${JSON.stringify(suggested)}`
+    : `${JSON.stringify(name)} is not an IANA Area/Location time zone; ${example}`;
+}
+
+/**
+ * An IANA time zone by its Area/Location name or UTC, or an alias of one (Asia/Kathmandu,
+ * Asia/Katmandu, Etc/UTC, utc), parsed to the one name Intl resolves it to. POSIX rule names
+ * (CST6CDT), abbreviations (CST, IST) and fixed offsets (Etc/GMT+5) are refused.
+ */
+export const timeZone = z
+  .string()
+  .refine((name) => zoneProblem(name) === undefined, {
+    error: (issue) => zoneProblem(String(issue.input)),
+  })
+  .transform((name) => resolveZone(name) as string);
 
 const freshnessSchema = z
   .union([
