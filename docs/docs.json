@@ -81,6 +81,7 @@
           "components/scatter",
           "components/table",
           "components/map",
+          "components/cohort",
           "components/text",
           "components/layout"
         ]
