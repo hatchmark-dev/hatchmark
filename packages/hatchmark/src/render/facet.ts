@@ -1,5 +1,11 @@
 import type { BarData, Facet, LineData, Value } from "../compiler/dashboard-data.js";
-import { type HeightPreset, LAYOUTS, type LayoutTier } from "../spec/layout.js";
+import {
+  type HeightPreset,
+  LAYOUTS,
+  type LayoutTier,
+  NAV_SIDEBAR_MIN,
+  NAV_TIER,
+} from "../spec/layout.js";
 import { barHeight, barMarks, drawKey, renderBar } from "./bar.js";
 import { isNumber, type RenderContext, seriesName } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
@@ -224,7 +230,10 @@ export function facetStyles(ladder: readonly LayoutTier[]): string {
         { length: MAX_COLUMNS },
         (_, c) => `.hm-fg${i}-${c + 1}{grid-template-columns:repeat(${c + 1},minmax(0,1fr))}`,
       ).join("");
-      return `@container hm ${query}{${cols}}`;
+      const rule = `@container hm ${query}{${cols}}`;
+      if (layout === NAV_TIER) return `@media (min-width:${NAV_SIDEBAR_MIN}px){${rule}}`;
+      if (upper !== NAV_TIER) return rule;
+      return `${rule}@media (max-width:${NAV_SIDEBAR_MIN - 0.02}px){@container hm (min-width:${NAV_TIER.min}px){${cols}}}`;
     })
     .join("");
   return `.hm-facet{display:flex;flex-direction:column;gap:12px}.hm-facets{display:grid;gap:${PANEL_ROW_GAP}px ${PANEL_GAP}px}.hm-facet-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-facet-status{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-facet-status i{width:12px;height:8px;flex:none;background:repeating-linear-gradient(135deg,var(--hm-text-subtle) 0 1px,transparent 1px 3px),var(--hm-card-alt)}${rules}`;
