@@ -28,7 +28,7 @@ afterAll(async () => {
   await Promise.all(browsers.map((b) => b.close()));
 });
 
-const revenue = (id: string, value: number, previous: number) =>
+const revenue = (id: string, value: number, previous: number | null) =>
   kpi(id, "revenue", value, previous);
 const euros = (data: DashboardData, compact?: boolean): DashboardData => {
   const metric = data.metrics.revenue;
@@ -78,6 +78,36 @@ const CASES: [string, DashboardData][] = [
     ),
   ],
   [
+    "a full de-DE euro figure with no comparison",
+    euros(
+      dashboard("missing", "Missing", [
+        revenue("short", 123, 120),
+        revenue("long", 1_234_567_890, null),
+      ]),
+      false,
+    ),
+  ],
+  [
+    "a longer figure with no comparison beside a zoomed one",
+    euros(
+      dashboard("zoomed", "Zoomed", [
+        revenue("short", 12_345_678, 12_000_000),
+        revenue("long", 1_234_567_890_123, null),
+      ]),
+      false,
+    ),
+  ],
+  [
+    "no comparisons",
+    euros(
+      dashboard("none", "None", [
+        revenue("short", 123, null),
+        revenue("long", 1_234_567_890, null),
+      ]),
+      false,
+    ),
+  ],
+  [
     "four KPIs of different lengths",
     dashboard("four", "Four", [
       revenue("a", 8_730_000, 6_410_000),
@@ -101,9 +131,9 @@ describe("KPI changes in a strip", () => {
           return [...document.querySelectorAll(".hm-strip")].map((strip) =>
             [...strip.querySelectorAll(".hm-kpi")].map((tile) => {
               const value = tile.querySelector(".hm-kpi-value") as HTMLElement;
-              const delta = tile.querySelector(".hm-delta") as HTMLElement;
+              const delta = tile.querySelector(".hm-delta") as HTMLElement | null;
               const edge = tile.getBoundingClientRect().right;
-              const texts = [value, delta].flatMap((el) =>
+              const texts = [value, ...(delta ? [delta] : [])].flatMap((el) =>
                 [...el.childNodes].filter(
                   (n) =>
                     n.nodeType === 3 || (n as Element).getAttribute?.("aria-hidden") === "true",
@@ -117,15 +147,16 @@ describe("KPI changes in a strip", () => {
                   return [...range.getClientRects()].map((r) => r.right - edge);
                 }),
               );
-              const below =
-                delta.getBoundingClientRect().top >= value.getBoundingClientRect().bottom - 0.5;
+              const below = delta
+                ? delta.getBoundingClientRect().top >= value.getBoundingClientRect().bottom - 0.5
+                : undefined;
               return { below, spill };
             }),
           );
         });
         for (const tiles of strips) {
           const at = `${browser.browserType().name()} ${width}px`;
-          expect(new Set(tiles.map((t) => t.below)).size, at).toBe(1);
+          expect(new Set(tiles.flatMap((t) => t.below ?? [])).size, at).toBeLessThanOrEqual(1);
           for (const t of tiles) expect(t.spill, at).toBeLessThanOrEqual(0.5);
         }
       }

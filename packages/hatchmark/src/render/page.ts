@@ -490,19 +490,18 @@ function deltaFit(
   stacks: readonly number[],
 ): DeltaFit {
   const fit: DeltaFit = { classes: [], vars: [] };
-  const figures = kpis.flatMap((kpi) => {
+  const figures = kpis.map((kpi) => {
     const figure = kpiFigure(kpi, ctx);
-    if (figure.change === undefined) return [];
     const marker = figure.arrow ? ARROW_EM * 13 : 0;
-    return [
-      {
-        kpi,
-        value: figure.value,
-        delta: marker + textWidth(figure.change, { size: 13, weight: 500 }),
-      },
-    ];
+    return {
+      kpi,
+      value: figure.value,
+      delta:
+        figure.change === undefined
+          ? undefined
+          : marker + textWidth(figure.change, { size: 13, weight: 500 }),
+    };
   });
-  if (figures.length === 0) return fit;
   const { kpiPadding } = ctx.theme.density;
   LAYOUTS.forEach((layout, i) => {
     const full = layout.grid
@@ -525,18 +524,31 @@ function deltaFit(
     };
     const fits = (scale: number) => {
       const r = room(scale);
-      return sizes.every((s, j) => s.figure + s.gap + s.delta <= (r[j] ?? 0));
+      return sizes.every(
+        (s, j) => s.delta === undefined || s.figure + s.gap + s.delta <= (r[j] ?? 0),
+      );
     };
-    const below = (suffix: string) => {
-      fit.classes.push(`hm-db${suffix}`);
-      const r = room(narrowest);
-      const zoom = Math.min(1, ...sizes.map((s, j) => (r[j] ?? 0) / Math.max(s.figure, s.delta)));
+    const place = (suffix: string, scale: number, below: boolean) => {
+      if (below) fit.classes.push(`hm-db${suffix}`);
+      const r = room(scale);
+      const zoom = Math.min(
+        1,
+        ...sizes.map(({ figure, gap, delta }, j) => {
+          const width =
+            delta === undefined ? figure : below ? Math.max(figure, delta) : figure + gap + delta;
+          return (r[j] ?? 0) / width;
+        }),
+      );
       if (zoom >= 1) return;
       fit.classes.push(`hm-kz${suffix}`);
       fit.vars.push(`--hm-kz${suffix}:${Math.floor(zoom * 100) / 100}`);
     };
-    if (!fits(1)) below(String(i));
-    else if (!fits(narrowest)) below("n");
+    if (!fits(1)) {
+      place(String(i), narrowest, true);
+      return;
+    }
+    place(String(i), 1, false);
+    if (narrowest < 1) place("n", narrowest, !fits(narrowest));
   });
   return fit;
 }
