@@ -208,7 +208,7 @@ describe("measureOnce network ledger in Chromium", () => {
     const body = Buffer.alloc(4 * 1024 * 1024, 0x31);
     let hits = 0;
     const result = await measure((req, res) => {
-      if (req.url === "/review-cache") {
+      if (req.url === "/cached.bin") {
         hits++;
         res.writeHead(200, {
           "content-type": "application/octet-stream",
@@ -221,9 +221,9 @@ describe("measureOnce network ledger in Chromium", () => {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
         html(`<script>(async () => {
-        await (await fetch("/review-cache")).arrayBuffer();
+        await (await fetch("/cached.bin")).arrayBuffer();
         const controller = new AbortController();
-        const response = await fetch("/review-cache", {signal: controller.signal});
+        const response = await fetch("/cached.bin", {signal: controller.signal});
         await response.body.getReader().read();
         controller.abort();
       })()</script>`),
