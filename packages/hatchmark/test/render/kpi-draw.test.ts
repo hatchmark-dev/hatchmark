@@ -86,6 +86,27 @@ describe("phone KPI draw lists", () => {
     expect(mixed.map((b) => b.strip)).toEqual([{ id: "own" }, { id: "own" }]);
   });
 
+  it("names the days point-in-time KPIs read at, with no shared period line", () => {
+    const spans = {
+      current: { start: "2026-10-01", end: "2026-11-01" },
+      previous: { start: "2025-10-01", end: "2025-11-01" },
+    };
+    const level = kpi("level", "revenue", 125, 120, {
+      ...spans,
+      currentAt: "2026-10-31",
+      previousAt: "2025-10-31",
+    });
+    const data = dashboard("levels", "Levels", [level, kpi("other", "orders", 100, 90, spans)]);
+    const doc = dashboardDrawList(data, { width: 358, device: "phone" });
+    expect(doc.blocks.map((b) => b.strip)).toEqual([{ id: "level" }, { id: "level" }]);
+    const { list } = tile(data, "level");
+    const note = list.items
+      .flatMap((i) => (i.type === "text" && i.fill === "textSubtle" ? [i.text] : []))
+      .join(" ");
+    expect(note).toContain("Oct 2025");
+    expect(note).not.toContain("a year earlier");
+  });
+
   it("keeps desktop KPIs free of strip period lines", () => {
     const blocks = dashboardDrawList(GLOBAL_SALES as unknown as DashboardData, {
       width: 1392,

@@ -68,6 +68,8 @@ export function stripPeriod(kpis: readonly KpiData[], data: DashboardData): stri
   if (current === undefined || previous === undefined) return undefined;
   const same = kpis.every(
     (k) =>
+      k.currentAt === undefined &&
+      k.previousAt === undefined &&
       k.current?.start === current.start &&
       k.current.end === current.end &&
       k.previous?.start === previous.start &&
@@ -93,23 +95,33 @@ export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boo
   const lower = metric.better === "down" ? [["lower is better"]] : [];
   if (block.presetOnly === true) return [[withheldText(block.singleOnly)], ...lower];
   if (block.value === null) return [["No data in this period"], ...lower];
-  const { current, previous, previousValue } = block;
+  const { current, previous, previousValue, currentAt, previousAt } = block;
   const compared = previous !== undefined && previousValue !== undefined;
   const segments = inStrip
     ? []
-    : current !== undefined
-      ? [[formatTrailingSpan(current, data.asOf, locale)]]
-      : compared
-        ? []
-        : [["All time"]];
+    : currentAt !== undefined
+      ? [[formatReadAt(current, currentAt, locale).at]]
+      : current !== undefined
+        ? [[formatTrailingSpan(current, data.asOf, locale)]]
+        : compared
+          ? []
+          : [["All time"]];
+  const read =
+    compared && previousAt !== undefined
+      ? formatReadAt(previous, previousAt, locale, currentAt)
+      : undefined;
   if (compared && previousValue === null) {
-    segments.push([`No ${formatPreviousSpan(previous, current, locale)} data to compare`]);
+    segments.push([
+      `No ${read?.at ?? formatPreviousSpan(previous, current, locale)} data to compare`,
+    ]);
   } else if (compared) {
     const value = formatValue(previousValue, metric, locale, "headline");
     const relation =
-      current === undefined
-        ? { text: formatPreviousSpan(previous, current, locale), range: true }
-        : formatRelation(previous, current, locale);
+      read !== undefined
+        ? { text: read.phrase, range: false }
+        : current === undefined
+          ? { text: formatPreviousSpan(previous, current, locale), range: true }
+          : formatRelation(previous, current, locale);
     segments.push(
       inStrip ? [`vs ${value}`] : [`vs ${value}`, `${relation.range ? "in " : ""}${relation.text}`],
     );

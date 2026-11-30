@@ -335,6 +335,7 @@ export function formatReadAt(
   }
   const at = formatDay(read, locale);
   return { at, phrase: `on ${at}` };
+}
 
 const DAY = 86_400_000;
 const daysFrom = (a: Date, b: Date): number => Math.round((b.getTime() - a.getTime()) / DAY);
