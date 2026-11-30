@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { docs, headingAnchor } from "../../src/cli/commands/docs.js";
 import { run } from "../../src/cli/main.js";
+import { agentsBlock } from "../../src/cli/sample.js";
 import { VERSION } from "../../src/version.js";
 
 const DOCS = path.resolve(import.meta.dirname, "../../docs");
@@ -114,5 +115,20 @@ describe("hatchmark docs", () => {
     expect((await cli(["docs", "cli", "--search", "x"])).code).toBe(2);
     expect((await cli(["docs", "--search", " "])).json().diagnostics[0].code).toBe("HM0003");
     expect((await cli(["docs", "--search", "x", "--limit", "0"])).code).toBe(2);
+  });
+
+  it("prints the agent setup steps that the AGENTS.md block and the skill point to", async () => {
+    const text = await readFile(path.join(DOCS, "agent-setup.md"), "utf8");
+    expect((await cli(["docs", "agent-setup"])).json().content).toBe(text);
+    const pointer = "Setup or upgrade steps: `hatchmark docs agent-setup`.";
+    expect(agentsBlock(VERSION)).toContain(pointer);
+    expect(await readFile(path.join(DOCS, "../skills/hatchmark/SKILL.md"), "utf8")).toContain(
+      pointer,
+    );
+    const targets = [...text.matchAll(/`hatchmark docs ([\w/-]+#[\w-]+)`/g)].map((m) => m[1]);
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      expect((await cli(["docs", target ?? ""])).code, target).toBe(0);
+    }
   });
 });

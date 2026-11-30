@@ -3,6 +3,10 @@
 Hatchmark turns short YAML files into checked dashboard pages, and every command runs without
 prompts so an agent can follow along.
 
+> Using a coding agent? Give it this prompt, and it installs Hatchmark, sets up a project and
+> builds a first page: "Set me up with Hatchmark: fetch https://hatchmark.dev/docs/agent-setup.md
+> and follow it." The steps it follows are in [agent-setup.md](agent-setup.md).
+
 ## Install
 
 Hatchmark is not on npm yet. Build it from the repository (Node.js 22.18+ or 23.6+, pnpm):

@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "bench": "node src/cli.ts",
+    "agent-setup": "node src/agent-setup-cli.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

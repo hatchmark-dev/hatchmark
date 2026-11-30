@@ -267,6 +267,7 @@ export function agentsBlock(version: string): string {
     "",
     '- Read the bundled docs before writing or editing specs: `hatchmark docs` lists them, `hatchmark docs <topic>` prints one, `hatchmark docs --search "<words>"` finds a section. `hatchmark schema <project|metric|dashboard>` prints the JSON Schema.',
     '- Look at the data before writing a metric: `hatchmark data describe <source> --json` lists columns, types, nulls and time ranges; `hatchmark data query "<sql>" --json` runs a read-only SELECT over the sources.',
+    "- Setup or upgrade steps: `hatchmark docs agent-setup`.",
     "- One file per thing: `metrics/<name>.yaml` and `dashboards/<name>.yaml`; the file name is the name. Settings live in `hatchmark.yaml`.",
     "- Run `hatchmark check --json` after every edit and fix every error before you finish. `hatchmark explain <code>` explains a code.",
     "- Commands never prompt an agent. Exit codes: 0 ok, 1 errors in files, 2 usage or config, 3 environment, 4 internal bug.",

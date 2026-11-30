@@ -14,6 +14,11 @@ const ASSETS: Record<string, string> = {
 };
 
 const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
+  "agent-setup.md": {
+    sidebarTitle: "Set up with an agent",
+    description:
+      "The steps a coding agent follows to set up Hatchmark for a user: install the CLI, create or reuse a project, connect one data source and build a first checked page.",
+  },
   "benchmark.md": {
     sidebarTitle: "Benchmark",
     description:

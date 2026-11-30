@@ -1,6 +1,7 @@
 # Hatchmark docs
 
-New to Hatchmark? [quickstart.md](quickstart.md) builds a first dashboard. Start with [cli.md](cli.md) for the commands. `hatchmark docs` prints these pages from the
+New to Hatchmark? [quickstart.md](quickstart.md) builds a first dashboard, and
+[agent-setup.md](agent-setup.md) has the setup and upgrade steps for a coding agent. Start with [cli.md](cli.md) for the commands. `hatchmark docs` prints these pages from the
 installed version, and `hatchmark docs --search "<words>"` searches them. Then, in the order you write the files:
 
 - [project.md](project.md): `hatchmark.yaml` and data sources, and what to do after `init --template minimal`.

@@ -41,11 +41,17 @@
       "github": "https://github.com/hatchmark-dev/hatchmark"
     }
   },
+  "markdown": {
+    "instructions": "To set up Hatchmark for a user, follow https://hatchmark.dev/docs/agent-setup.md. Inside a Hatchmark project, prefer `hatchmark docs`: it prints the docs of the installed version."
+  },
+  "contextual": {
+    "options": ["copy", "view"]
+  },
   "navigation": {
     "groups": [
       {
         "group": "Get started",
-        "pages": ["quickstart"]
+        "pages": ["agent-setup", "quickstart"]
       },
       {
         "group": "Guides",
