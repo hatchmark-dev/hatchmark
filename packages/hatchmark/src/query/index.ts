@@ -56,7 +56,7 @@ export async function answerQuery(
   const plan = planDashboard(built.project, QUERY_DASHBOARD).plan;
   if (run.data === undefined || plan === undefined) return { diagnostics };
   return {
-    answer: toAnswer(query, built.shape, built.blocks, run.data, plan, project, built.project),
+    answer: toAnswer(query, built.shape, built.blocks, run.data, plan, built.page, built.project),
     diagnostics,
   };
 }

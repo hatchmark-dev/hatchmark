@@ -1,5 +1,6 @@
 import { closestMatch, type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import {
+  blockId,
   type DashboardFilter,
   DEFAULT_PERIOD,
   type Filter,
@@ -24,6 +25,12 @@ export interface QueryDashboard {
   shape: QueryShape;
   /** The ids of the blocks that answer the query, in metric order for single values. */
   blocks: string[];
+  /**
+   * The blocks of the query's dashboard, run beside the query's own so that its filters, map
+   * geographies and as-of horizons apply exactly as on the page. Empty unless the query reads the
+   * page at its defaults, the only case where those blocks show what a reader of the page sees.
+   */
+  page: string[];
   /** The segment file that holds the query's filters, when it has any. */
   segmentFile?: string;
   diagnostics: Diagnostic[];
@@ -83,6 +90,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     return {
       shape,
       blocks: [],
+      page: [],
       diagnostics: [
         usage(
           base === undefined
@@ -98,16 +106,21 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
   const own = spec?.filters ?? [];
   const segmentFilter = own.find((f) => f.type === "segment");
   const filters: DashboardFilter[] = own.filter(
-    (f) => f.type === "select" || (f.type === "period" && query.range === undefined),
+    (f) => f.type !== "segment" && (f.type !== "period" || query.range === undefined),
   );
   const compare = query.compare ?? (shape === "value" ? period.compare : "none");
+  const atPageDefaults =
+    query.range === undefined &&
+    query.as_of === undefined &&
+    query.filters === undefined &&
+    query.segments === undefined;
 
   const userFilters = query.filters ?? [];
   const querySegments = (query.segments ?? []).flatMap(
     (name) => project.segments.get(name)?.spec?.filters ?? [],
   );
   const missing = missingFilterColumns(project, query, [...userFilters, ...querySegments]);
-  if (missing.length > 0) return { shape, blocks: [], diagnostics: missing };
+  if (missing.length > 0) return { shape, blocks: [], page: [], diagnostics: missing };
 
   const segments = new Map(project.segments);
   const on = [...new Set([...(segmentFilter?.default ?? []), ...(query.segments ?? [])])];
@@ -129,6 +142,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     return {
       shape,
       blocks: [],
+      page: [],
       diagnostics: [
         usage(
           `at most ${MAX_SEGMENTS} segments can be on at once, counting the dashboard's defaults and the query's filters; ${on.length} are`,
@@ -146,11 +160,13 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     });
   }
 
+  const page = (spec?.blocks ?? []).map((b, i) => blockId(b, i));
+  const id = (name: string) => freeName(name, (n) => page.includes(n));
   let blocks: Record<string, unknown>[];
   if (shape === "value") {
     blocks = query.metrics.map((metric, i) => ({
       type: "kpi",
-      id: `value_${i}`,
+      id: id(`value_${i}`),
       metric,
       compare,
     }));
@@ -158,7 +174,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     blocks = [
       {
         type: "line",
-        id: "series",
+        id: id("series"),
         metrics: query.metrics,
         grain: query.grain,
         ...(query.by?.[0] !== undefined ? { split: query.by[0] } : {}),
@@ -174,7 +190,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     blocks = [
       {
         type: "table",
-        id: "rows",
+        id: id("rows"),
         by: query.by,
         metrics: query.metrics,
         ...(additive.length > 0 ? { percentOfTotal: additive } : {}),
@@ -193,7 +209,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
       compare,
     },
     ...(filters.length > 0 ? { filters } : {}),
-    blocks,
+    blocks: [...(spec?.blocks ?? []), ...blocks],
   };
   const parsed: SpecFile<"dashboard"> = parseSpecFile(
     "dashboard",
@@ -208,6 +224,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     },
     shape,
     blocks: blocks.map((b) => String(b.id)),
+    page: atPageDefaults ? page : [],
     ...(segmentFile !== undefined ? { segmentFile } : {}),
     diagnostics: [],
   };

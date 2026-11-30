@@ -1,4 +1,6 @@
 import {
+  type BarData,
+  type BlockData,
   type BlockPlan,
   canonicalJson,
   type DashboardData,
@@ -9,7 +11,6 @@ import {
   type MetricInfo,
   type PartialBucket,
   PLAN_VERSION,
-  planDashboard,
   planHash,
   type QueryPlan,
   type TableData,
@@ -227,42 +228,107 @@ const sameExpressions = (
     : b !== undefined && canonicalJson(a) === canonicalJson(b);
 };
 
+const same = (a: unknown, b: unknown) => canonicalJson(a ?? null) === canonicalJson(b ?? null);
+
+const isTimeSeries = (b: BlockData): b is LineData | BarData =>
+  (b.type === "line" || b.type === "area" || b.type === "bar") && b.axis.kind === "time";
+
+function sameNumbers(ours: BlockData, theirs: BlockData, metrics: readonly string[]): boolean {
+  if (ours.type === "kpi" && theirs.type === "kpi") {
+    const shown = (b: KpiData) => [
+      b.value,
+      b.previousValue,
+      b.change,
+      b.current,
+      b.previous,
+      b.empty,
+    ];
+    return ours.metric === theirs.metric && same(shown(ours), shown(theirs));
+  }
+  if (ours.type === "line" && isTimeSeries(theirs)) {
+    const axis = theirs.axis;
+    if (
+      axis.kind !== "time" ||
+      !same(ours.axis.buckets, axis.buckets) ||
+      !same(ours.axis.grain, axis.grain)
+    ) {
+      return false;
+    }
+    return ours.series.every((s) =>
+      theirs.series.some(
+        (t) =>
+          t.metric === s.metric &&
+          same(t.splitValue, s.splitValue) &&
+          same(t.values, s.values) &&
+          same(t.partial, s.partial),
+      ),
+    );
+  }
+  if (ours.type === "table" && theirs.type === "table") {
+    const pick = (values: Record<string, Value> | undefined) => metrics.map((m) => values?.[m]);
+    const rows = (b: TableData) => [
+      b.by.map((c) => c.column),
+      b.rows.map((r) => [r.kind, r.keys, r.count, pick(r.values)]),
+      pick(b.total?.values),
+      b.rowCount,
+    ];
+    return same(rows(ours), rows(theirs));
+  }
+  return false;
+}
+
 /**
- * Dashboard blocks that show the same numbers as the answer: for every metric of the answer block,
- * the same measure expressions, and so the same query ids, which hash the whole query including its
- * window, grouping and filter defaults.
+ * Blocks of the query's dashboard that show exactly the answer's numbers: the same measure
+ * expressions, read in the same run (so the same as-of, window, filters and segments), and the same
+ * values, windows and groups once assembled, Other row and total included. Blocks are only
+ * candidates when the query reads the page at its defaults; a match is never inferred.
  */
 export function answerMatches(
-  project: Project,
+  dashboard: string | undefined,
   plan: QueryPlan,
+  data: DashboardData,
   blocks: readonly string[],
+  page: readonly string[],
 ): AnswerMatch[] {
-  const ours = blocks.flatMap((id) => plan.blocks.filter((b) => b.blockId === id));
+  if (dashboard === undefined) return [];
   const out: AnswerMatch[] = [];
-  for (const name of [...project.dashboards.keys()].sort()) {
-    const theirs = planDashboard(project, name).plan;
-    if (theirs === undefined) continue;
-    for (const block of ours) {
-      const metrics = Object.keys(block.measures).sort();
-      for (const candidate of theirs.blocks) {
-        const same = metrics.every(
-          (m) =>
-            sameExpressions(block, candidate, m, "measures") &&
-            sameExpressions(block, candidate, m, "previous"),
-        );
-        if (same) out.push({ dashboard: name, block: candidate.blockId, metrics });
+  for (const id of blocks) {
+    const block = plan.blocks.find((b) => b.blockId === id);
+    const shown = data.blocks.find((b) => b.id === id);
+    if (block === undefined || shown === undefined) continue;
+    const metrics = Object.keys(block.measures).sort();
+    for (const candidate of plan.blocks) {
+      if (!page.includes(candidate.blockId)) continue;
+      const theirs = data.blocks.find((b) => b.id === candidate.blockId);
+      const expressions = metrics.every(
+        (m) =>
+          sameExpressions(block, candidate, m, "measures") &&
+          sameExpressions(block, candidate, m, "previous"),
+      );
+      if (expressions && theirs !== undefined && sameNumbers(shown, theirs, metrics)) {
+        out.push({ dashboard, block: candidate.blockId, metrics });
       }
     }
   }
   return out;
 }
 
-function provenance(project: Project, data: DashboardData, plan: QueryPlan): Provenance {
+function provenance(
+  project: Project,
+  data: DashboardData,
+  plan: QueryPlan,
+  metrics: readonly string[],
+  blocks: readonly string[],
+): Provenance {
   const configured = project.config.spec?.sources ?? {};
-  const read = [...new Set(plan.queries.map((q) => q.source))].sort();
+  const ids = new Set(
+    plan.blocks.filter((b) => blocks.includes(b.blockId)).flatMap((b) => b.queryIds),
+  );
+  const queries = plan.queries.filter((q) => ids.has(q.id));
+  const read = [...new Set(queries.map((q) => q.source))].sort();
   return {
     definitions: Object.fromEntries(
-      Object.keys(data.metrics)
+      [...metrics]
         .sort()
         .map((m) => [m, { file: project.metrics.get(m)?.file ?? `metrics/${m}.yaml` }]),
     ),
@@ -278,7 +344,7 @@ function provenance(project: Project, data: DashboardData, plan: QueryPlan): Pro
     timezone: data.timezone,
     locale: data.locale,
     currency: data.currency,
-    plan: { version: PLAN_VERSION, hash: planHash(plan), queries: plan.queries.map((q) => q.id) },
+    plan: { version: PLAN_VERSION, hash: planHash(plan), queries: queries.map((q) => q.id) },
     engine: `hatchmark ${VERSION}`,
   };
 }
@@ -294,7 +360,7 @@ export function toAnswer(
   blocks: readonly string[],
   data: DashboardData,
   plan: QueryPlan,
-  original: Project,
+  page: readonly string[],
   queried: Project,
 ): QueryAnswer {
   const shown = data.blocks.filter((b) => blocks.includes(b.id));
@@ -318,8 +384,8 @@ export function toAnswer(
     kind: shape,
     metrics,
     window: data.period,
-    provenance: provenance(queried, data, plan),
-    matches: answerMatches(original, plan, blocks),
+    provenance: provenance(queried, data, plan, query.metrics, blocks),
+    matches: answerMatches(query.dashboard, plan, data, blocks, page),
   };
   if (shape === "value") {
     answer.values = shown.flatMap((b) => (b.type === "kpi" ? [valueAnswer(b, data)] : []));
