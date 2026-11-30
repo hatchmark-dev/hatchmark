@@ -26,7 +26,12 @@ import {
   renderHuman,
 } from "../diagnostics/index.js";
 import { GEOGRAPHY_DATA, usedGeographies } from "../geo/index.js";
-import { createDatabaseStore, createDuckDbExecutor, nodeProjectHost } from "../node/index.js";
+import {
+  createDatabaseStore,
+  createDuckDbExecutor,
+  nodeProjectHost,
+  projectPath,
+} from "../node/index.js";
 import {
   cssPaint,
   DEFAULT_THEME,
@@ -45,6 +50,7 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  normalizePath,
   type Project,
   type ProjectConfig,
   parseDiagnostics,
@@ -215,7 +221,7 @@ export async function startDevServer(
     return files;
   };
   const logoPath = (spec: ProjectConfig | undefined) =>
-    spec?.brand?.logo === undefined ? undefined : path.resolve(root, spec.brand.logo);
+    spec?.brand?.logo === undefined ? undefined : projectPath(root, normalizePath(spec.brand.logo));
 
   const render = ({ data, periods, segments }: Page): Rendered => {
     const geographies = usedGeographies(data.blocks);

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -348,6 +348,28 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     const encoded = encodeURIComponent(logo("#a03060"));
     expect(await (await fetch(new URL("/", server.url))).text()).toContain(encoded);
     expect(await (await fetch(new URL("/sales/", server.url))).text()).toContain(encoded);
+  });
+
+  it("watches a logo path written with backslashes", async () => {
+    const logo = (fill: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle r="12" fill="${fill}"/></svg>`;
+    const reloads = () =>
+      hmr.messages.filter((m) => m.event === "hatchmark:reload").map((m) => m.data?.dashboard);
+    await mkdir(path.join(dir, "art"), { recursive: true });
+    await writeFile(path.join(dir, "art/logo.svg"), logo("#2f6b4f"));
+    hmr.clear();
+    await edit(
+      "hatchmark.yaml",
+      (t) =>
+        `${t.replace(/\nbrand:\n {2}logo: .*\n/, "\n").trimEnd()}\nbrand:\n  logo: art\\logo.svg\n`,
+    );
+    await expect.poll(reloads, { timeout: 15_000 }).toContain("/");
+    hmr.clear();
+    await writeFile(path.join(dir, "art/logo.svg"), logo("#7a2f6b"));
+    await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));
+    expect(await (await fetch(new URL("/sales/", server.url))).text()).toContain(
+      encodeURIComponent(logo("#7a2f6b")),
+    );
   });
 });
 
