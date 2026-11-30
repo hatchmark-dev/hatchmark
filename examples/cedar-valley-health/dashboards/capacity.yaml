@@ -1,5 +1,5 @@
 title: Hospital capacity
-description: Quarter to date against the same weeks of last quarter, all 9 hospitals, adult inpatient beds. Occupancy is occupied staffed bed-hours divided by staffed bed-hours, summed over hospitals before dividing. No patient-level data is stored; the census is an hourly count per unit.
+description: Synthetic example. Quarter to date against the same weeks of last quarter, all 9 hospitals, adult inpatient beds. Occupancy is occupied staffed bed-hours divided by staffed bed-hours, summed over hospitals before dividing. No patient-level data is stored; the census is an hourly count per unit.
 period:
   asOf: 2026-11-29
   range:
@@ -20,7 +20,7 @@ blocks:
   - type: kpi
     metric: staffed_beds
   - type: group
-    title: Beds run out on weekday afternoons
+    title: Beds are fullest on Mondays and mid-afternoon
     blocks:
       - type: bar
         title: Mondays run fullest
@@ -32,7 +32,7 @@ blocks:
           order: desc
         span: 4
       - type: bar
-        title: Occupancy peaks mid-afternoon
+        title: Occupancy peaks at 94.8% at 3 pm
         metrics: [occupancy_by_hour]
         by: hour
         target: ceiling

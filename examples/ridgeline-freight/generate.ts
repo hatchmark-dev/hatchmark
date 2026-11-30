@@ -103,7 +103,6 @@ const HUBS: Hub[] = (
   vsTypical,
 }));
 
-const NOW_MINUTE = 32;
 const NOW_HOUR = 14;
 const DAYS = [
   "2026-11-22",
@@ -136,20 +135,11 @@ const rawProfile = Array.from(
 );
 const profileSum = rawProfile.reduce((a, b) => a + b, 0);
 const profile = rawProfile.map((p) => p / profileSum);
-const partial = NOW_MINUTE / 60;
-const hourShare = (h: number, day: string): number =>
-  day === TODAY && h === NOW_HOUR ? partial : 1;
-const throughNow =
-  profile.slice(0, NOW_HOUR).reduce((a, b) => a + b, 0) + (profile[NOW_HOUR] ?? 0) * partial;
+const throughNow = profile.slice(0, NOW_HOUR).reduce((a, b) => a + b, 0);
 
 const pad = (n: number): string => String(n).padStart(2, "0");
-const stamp = (day: string, h: number, m = 0): string => `${day} ${pad(h)}:${pad(m)}:00`;
-const nextStamp = (day: string, h: number): string => {
-  if (h < 23) return stamp(day, h + 1);
-  const next = new Date(`${day}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return stamp(next.toISOString().slice(0, 10), 0);
-};
+const stamp = (day: string, h: number, m = 0, s = 0): string =>
+  `${day} ${pad(h)}:${pad(m)}:${pad(s)}`;
 
 type Row = {
   hour: string;
@@ -170,12 +160,12 @@ const base = (hub: Hub): number => dailyBase.get(hub.name) ?? 0;
 const normalRate = (hub: Hub): number =>
   hub.rate < 0.94 ? 0.938 + 0.01 * random() : hub.rate - 0.004;
 const typicalAt = (hub: Hub, day: string, h: number): number =>
-  base(hub) * (DOW[day] ?? 1) * (profile[h] ?? 0) * hourShare(h, day);
+  base(hub) * (DOW[day] ?? 1) * (profile[h] ?? 0);
 
 const rows: Row[] = [];
 
 for (const day of DAYS) {
-  const hours = day === TODAY ? NOW_HOUR + 1 : 24;
+  const hours = day === TODAY ? NOW_HOUR : 24;
   const dayRows: Row[] = [];
   for (const hub of HUBS) {
     const rate = normalRate(hub);
@@ -188,7 +178,7 @@ for (const day of DAYS) {
       );
       dayRows.push({
         hour: stamp(day, h),
-        updated: day === TODAY && h === NOW_HOUR ? stamp(day, h, NOW_MINUTE) : nextStamp(day, h),
+        updated: stamp(day, h, 59, 59),
         hub,
         shipped,
         onTime: shipped - late,
@@ -226,13 +216,13 @@ for (const day of DAYS) {
       own.forEach((row, h) => {
         row.shipped = shipped[h] ?? 0;
         row.onTime = row.shipped - (lateByHour[h] ?? 0);
-        row.lateOpen = Math.round(hub.late * ((h + 1) / (NOW_HOUR + 1)) ** 2);
+        row.lateOpen = Math.round(hub.late * ((h + 1) / NOW_HOUR) ** 2);
       });
     }
   }
 
   if (day === TODAY || day === LAST_WEEK) {
-    const window = dayRows.filter((row) => Number(row.hour.slice(11, 13)) <= NOW_HOUR);
+    const window = dayRows.filter((row) => Number(row.hour.slice(11, 13)) < NOW_HOUR);
     const exceptionTotal = day === TODAY ? 312 : 221;
     const exceptions = allocate(
       exceptionTotal,
@@ -253,7 +243,7 @@ for (const day of DAYS) {
         row.onTime = row.shipped - (lates[i] ?? 0);
       });
     }
-    const atNow = window.filter((row) => Number(row.hour.slice(11, 13)) === NOW_HOUR);
+    const atNow = window.filter((row) => Number(row.hour.slice(11, 13)) === NOW_HOUR - 1);
     const transit = allocate(
       day === TODAY ? 18420 : 17360,
       atNow.map((row) => base(row.hub) * (day === TODAY && row.hub.vsTypical < -0.05 ? 1.5 : 1)),
@@ -262,7 +252,7 @@ for (const day of DAYS) {
       const value = transit[i] ?? 0;
       for (const other of window.filter((r) => r.hub === row.hub)) {
         const h = Number(other.hour.slice(11, 13));
-        other.inTransit = Math.round(value * (0.85 + (0.15 * h) / NOW_HOUR));
+        other.inTransit = Math.round(value * (0.85 + (0.15 * h) / (NOW_HOUR - 1)));
       }
     });
   }

@@ -1,5 +1,5 @@
 title: Network operations
-description: Today compared with the same hours last Monday, times in Central. On time means delivered or scanned at the next hub within the promised window. Typical is the average of the same hours on the last 8 same weekdays.
+description: Synthetic example. Today through the last complete hour compared with the same hours last Monday, times in Central. On time means delivered or scanned at the next hub within the promised window. Typical is the average of the same hours on the last 8 same weekdays.
 period:
   asOf: 2026-11-30
   range:
@@ -8,16 +8,6 @@ period:
     shift:
       unit: week
       by: -1
-filters:
-  - type: period
-    id: period
-    options:
-      - to_date: day
-      - start: 2026-11-29
-        end: 2026-11-30
-    default:
-      to_date: day
-    custom: false
 blocks:
   - type: kpi
     metric: on_time_rate

@@ -7,7 +7,7 @@ A phone-first operations page for a freight network of 38 hubs in US metros. It 
 - Which hubs are running late right now, and where are they?
 - Which hubs are under the target, and which are shipping less than on a typical day?
 
-Today's figures run through 2:32 PM Central on Monday, November 30, 2026, and compare with the same hours of the Monday before. A period control switches to the full day before.
+Today's figures run through the last complete hour, 1:59 PM Central on Monday, November 30, 2026, and compare with the same hours of the Monday before.
 
 ## Build
 
