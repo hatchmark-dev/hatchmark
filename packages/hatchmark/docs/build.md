@@ -78,6 +78,7 @@ Hatchmark):
 | `postgres`                   | `postgres` | `extensions.duckdb.org`           |
 | `mysql`                      | `mysql`    | `extensions.duckdb.org`           |
 | `sqlserver`                  | `mssql`    | `community-extensions.duckdb.org` |
+| `bigquery`                   | `bigquery` | `community-extensions.duckdb.org` |
 | `s3://`, `gs://` or `gcs://` | `httpfs`   | `extensions.duckdb.org`           |
 | `az://` or `azure://`        | `azure`    | `extensions.duckdb.org`           |
 

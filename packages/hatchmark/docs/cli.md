@@ -135,7 +135,7 @@ the types metrics see. The session time zone is UTC: timestamps with an offset p
 `number`, `boolean`, `text` or `other`), the number of nulls and of distinct non-null values, and
 the min and max of `time` and `number` columns. It also prints the row count and the first rows in
 file order (`--limit <n>`, default 5, `0` for none). A lookup source is not a file; describe the
-sources it joins. A `postgres`, `mysql` or `sqlserver` source is read from a local copy, using
+sources it joins. A `postgres`, `mysql`, `sqlserver` or `bigquery` source is read from a local copy, using
 the same copy mechanism as `build`. A matching copy younger than `max_age` is reused, except
 for PostgreSQL sources with `read: aggregate`. Otherwise, the rows are fetched into
 `.hatchmark/tmp` and removed when the command finishes. If a fetch is needed, an unset or
