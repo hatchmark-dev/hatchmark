@@ -335,6 +335,23 @@ describe("gallery pages opened on their own", () => {
     await page.close();
   });
 
+  it("opens an index link in a new tab at the shell when it is clicked with a modifier", async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${origin}/?scroll=thin#/?theme=dark&width=mobile`);
+    await expect.poll(() => shown(page)).toBe("/components/?scroll=thin");
+    const opened = context.waitForEvent("page");
+    await gallery(page)
+      .getByRole("link", { name: "pie donut" })
+      .click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
+    const tab = await opened;
+    await tab.waitForLoadState();
+    expect(tab.url()).toBe(`${origin}/?scroll=thin#/pie/donut?theme=dark&width=mobile`);
+    expect(await shown(page)).toBe("/components/?scroll=thin");
+    expect(hash(page).route).toBe("");
+    await context.close();
+  });
+
   it("keeps the theme an embed link asks for when it is opened on its own", async () => {
     const page = await browser.newPage({ colorScheme: "light" });
     await page.goto(`${origin}/components/pie/?embed=donut&theme=dark&scroll=thin`);

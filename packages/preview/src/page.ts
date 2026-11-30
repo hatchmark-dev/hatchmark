@@ -428,8 +428,13 @@ frame.addEventListener("load", () => {
   doc.addEventListener("click", (event) => {
     const target = event.target.closest("a[data-route]");
     if (target) {
+      const shellLink = "#/" + target.dataset.route + params();
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        target.href = new URL(location.search + shellLink, location.href).href;
+        return;
+      }
       event.preventDefault();
-      location.hash = "/" + target.dataset.route + params();
+      location.hash = shellLink.slice(1);
       return;
     }
     const button = event.target.closest("button[data-copy]");
