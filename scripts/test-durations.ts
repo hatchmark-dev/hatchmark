@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Durations } from "./test-shards.ts";
+import { type Durations, parseDurations } from "./test-shards.ts";
 
 const output = new URL("test-durations.json", import.meta.url);
 const cacheRoot = "node_modules/.vite/vitest";
@@ -9,7 +9,7 @@ const resultFiles = readdirSync(cacheRoot, { withFileTypes: true })
   .map((entry) => join(cacheRoot, entry.name, "results.json"))
   .filter((file) => existsSync(file));
 
-const durations: Durations = JSON.parse(readFileSync(output, "utf8"));
+const durations: Durations = existsSync(output) ? parseDurations(readFileSync(output, "utf8")) : {};
 for (const file of resultFiles) {
   const results: { projects: Record<string, { files?: Record<string, { duration: number }> }> } =
     JSON.parse(readFileSync(file, "utf8"));
