@@ -46,11 +46,13 @@ export function releaseImageTags(
       `The release tag "${release.tag}" must be v${packageVersion}, the package version.`,
     );
   }
-  const core = release.prerelease ? undefined : stableCore(packageVersion);
-  if (!core) return [packageVersion];
-  const stable = published.flatMap(({ tag_name, draft, prerelease }) => {
-    if (draft || prerelease || !tag_name.startsWith("v")) return [];
-    const other = stableCore(tag_name.slice(1));
+  const stableReleases = published.filter(({ draft, prerelease }) => !draft && !prerelease);
+  const core = stableCore(packageVersion);
+  const isStable =
+    !release.prerelease && stableReleases.some(({ tag_name }) => tag_name === release.tag);
+  if (!core || !isStable) return [packageVersion];
+  const stable = stableReleases.flatMap(({ tag_name }) => {
+    const other = tag_name.startsWith("v") ? stableCore(tag_name.slice(1)) : undefined;
     return other ? [other] : [];
   });
   const tags = [packageVersion];

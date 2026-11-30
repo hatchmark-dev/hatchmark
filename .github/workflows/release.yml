@@ -41,11 +41,12 @@ jobs:
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -o pipefail
+          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
           if [ -z "$RELEASE_TAG" ]; then
             RELEASE_TAG="v$(node -p "require('./packages/hatchmark/package.json').version")"
-            echo "Dry run as release $RELEASE_TAG: nothing is pushed."
+            echo "Dry run as stable release $RELEASE_TAG: nothing is pushed."
+            PUBLISHED_RELEASES=$(printf '%s\n{"tag_name":"%s","draft":false,"prerelease":false}' "$PUBLISHED_RELEASES" "$RELEASE_TAG")
           fi
-          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
           RELEASE_TAG="$RELEASE_TAG" PUBLISHED_RELEASES="$PUBLISHED_RELEASES" node scripts/release-image-tags.ts
 
   dry-run:
@@ -153,6 +154,10 @@ jobs:
   publish:
     if: github.event_name == 'release' && github.repository == 'hatchmark-dev/hatchmark'
     needs: build
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -10,21 +10,37 @@ const published = (tag_name: string, prerelease = false, draft = false): Publish
 
 describe("releaseImageTags", () => {
   it("tags the first stable release with its version, major.minor and latest", () => {
-    expect(releaseImageTags(stable("1.4.2"), "1.4.2", [])).toEqual(["1.4.2", "1.4", "latest"]);
-    expect(releaseImageTags(stable("0.1.0"), "0.1.0", [published("v0.1.0")])).toEqual([
-      "0.1.0",
-      "0.1",
+    expect(releaseImageTags(stable("1.4.2"), "1.4.2", [published("v1.4.2")])).toEqual([
+      "1.4.2",
+      "1.4",
       "latest",
     ]);
   });
 
   it("gives a prerelease only its exact version", () => {
-    expect(releaseImageTags(stable("1.5.0-rc.1"), "1.5.0-rc.1", [])).toEqual(["1.5.0-rc.1"]);
-    expect(releaseImageTags({ tag: "v1.4.3", prerelease: true }, "1.4.3", [])).toEqual(["1.4.3"]);
+    expect(
+      releaseImageTags(stable("1.5.0-rc.1"), "1.5.0-rc.1", [published("v1.5.0-rc.1")]),
+    ).toEqual(["1.5.0-rc.1"]);
+    expect(
+      releaseImageTags({ tag: "v1.4.3", prerelease: true }, "1.4.3", [published("v1.4.3", true)]),
+    ).toEqual(["1.4.3"]);
+  });
+
+  it("moves no alias when the release is no longer published as stable", () => {
+    expect(releaseImageTags(stable("1.4.3"), "1.4.3", [published("v1.4.2")])).toEqual(["1.4.3"]);
+    expect(
+      releaseImageTags(stable("1.4.3"), "1.4.3", [published("v1.4.2"), published("v1.4.3", true)]),
+    ).toEqual(["1.4.3"]);
+    expect(
+      releaseImageTags(stable("1.4.3"), "1.4.3", [
+        published("v1.4.2"),
+        published("v1.4.3", false, true),
+      ]),
+    ).toEqual(["1.4.3"]);
   });
 
   it("keeps latest on the stable release when a prerelease follows it", () => {
-    const releases = [published("v1.4.2"), published("v2.0.0", true)];
+    const releases = [published("v1.4.2"), published("v2.0.0", true), published("v1.4.3")];
     expect(releaseImageTags({ tag: "v2.0.0", prerelease: true }, "2.0.0", releases)).toEqual([
       "2.0.0",
     ]);
@@ -36,7 +52,12 @@ describe("releaseImageTags", () => {
   });
 
   it("ignores tags without a published release, drafts and non-semver tags", () => {
-    const releases = [published("v1.4.2"), published("v3.0.0", false, true), published("vbogus")];
+    const releases = [
+      published("v1.4.2"),
+      published("v1.4.3"),
+      published("v3.0.0", false, true),
+      published("vbogus"),
+    ];
     expect(releaseImageTags(stable("1.4.3"), "1.4.3", releases)).toEqual([
       "1.4.3",
       "1.4",
@@ -45,18 +66,22 @@ describe("releaseImageTags", () => {
   });
 
   it("never moves major.minor or latest back to an older stable release", () => {
-    const releases = [published("v2.0.0"), published("v1.4.5"), published("v1.4.2")];
+    const releases = [
+      published("v2.0.0"),
+      published("v1.4.5"),
+      published("v1.4.3"),
+      published("v1.4.2"),
+      published("v1.3.9"),
+      published("v2.0.1"),
+      published("v1.10.0"),
+    ];
     expect(releaseImageTags(stable("1.4.3"), "1.4.3", releases)).toEqual(["1.4.3"]);
     expect(releaseImageTags(stable("1.4.2"), "1.4.2", releases)).toEqual(["1.4.2"]);
     expect(releaseImageTags(stable("1.3.9"), "1.3.9", releases)).toEqual(["1.3.9", "1.3"]);
+    expect(releaseImageTags(stable("1.10.0"), "1.10.0", releases)).toEqual(["1.10.0", "1.10"]);
     expect(releaseImageTags(stable("2.0.1"), "2.0.1", releases)).toEqual([
       "2.0.1",
       "2.0",
-      "latest",
-    ]);
-    expect(releaseImageTags(stable("1.10.0"), "1.10.0", [published("v1.9.0")])).toEqual([
-      "1.10.0",
-      "1.10",
       "latest",
     ]);
   });
