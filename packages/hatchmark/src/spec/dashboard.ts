@@ -12,6 +12,7 @@ import {
   schemaRef,
 } from "./common.js";
 import { type GroupDirection, HEIGHT_PRESETS } from "./layout.js";
+import { titleReferences } from "./text.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   FACET_PANELS,
@@ -31,7 +32,10 @@ const blockCommon = {
     description:
       "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
   }),
-  title: z.string().optional().meta({ description: "Card title; state the finding." }),
+  title: z.string().optional().meta({
+    description:
+      "Card title; state the finding. {{metric}} inserts the metric's current value under the page's filters, as in a text block, so the finding stays true when a reader changes them; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert its comparison.",
+  }),
   span: z
     .number()
     .int()
@@ -800,6 +804,15 @@ const groupBlock = z
   })
   .superRefine((g, ctx) => {
     groupRules(g, ctx);
+    if (titleReferences(g.title).length > 0) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["title"],
+          "a group title shows no metric values; put the {{reference}} in the title of one of its blocks",
+        ),
+      );
+    }
     if (g.card === false && g.title !== undefined) {
       ctx.addIssue(
         customIssue(

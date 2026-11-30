@@ -144,7 +144,10 @@ export interface MetricInfo {
 
 export interface BlockCommon {
   id: string;
+  /** The title as the spec writes it, {{references}} included. */
   title?: string;
+  /** The values of the metrics the title references, as TextData.values; absent when it has none. */
+  titleValues?: Record<string, TextValue>;
   /** Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI). */
   span: number;
   /** Height preset as the spec sets it; absent when it sets none, which draws as "default". */

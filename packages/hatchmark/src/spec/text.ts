@@ -27,14 +27,81 @@ export function textReferences(markdown: string): TextReference[] {
   return raws.map((raw) => {
     const index = markdown.indexOf(raw, from);
     if (index >= 0) from = index + raw.length;
-    const parsed = TEXT_REFERENCE_BODY.exec(raw.slice(2, -2).trim());
-    return {
-      index,
-      raw,
-      ...(parsed?.[1] === undefined ? {} : { name: parsed[1] }),
-      ...(parsed?.[2] === undefined ? {} : { field: parsed[2] }),
-    };
+    return parseReference(raw, index);
   });
+}
+
+/** A {{...}} reference as written, read: its metric name and field when the body is valid. */
+export function parseReference(raw: string, index: number): TextReference {
+  const parsed = TEXT_REFERENCE_BODY.exec(raw.slice(2, -2).trim());
+  return {
+    index,
+    raw,
+    ...(parsed?.[1] === undefined ? {} : { name: parsed[1] }),
+    ...(parsed?.[2] === undefined ? {} : { field: parsed[2] }),
+  };
+}
+
+export type TitlePart =
+  | { kind: "text"; text: string; literal?: true }
+  | { kind: "ref"; raw: string; index: number };
+
+/**
+ * A card title as text and the {{metric}} and {{metric.field}} references a text block takes;
+ * \{ shows a brace. Everything else, Markdown included, is text.
+ */
+export function titleParts(title: string): TitlePart[] {
+  const out: TitlePart[] = [];
+  const push = (text: string) => {
+    const last = out.at(-1);
+    if (last?.kind === "text" && !last.literal) last.text += text;
+    else out.push({ kind: "text", text });
+  };
+  let i = 0;
+  while (i < title.length) {
+    if (title.startsWith("\\{", i)) {
+      out.push({ kind: "text", text: "{", literal: true });
+      i += 2;
+      continue;
+    }
+    if (title.startsWith("{{", i)) {
+      const end = title.indexOf("}}", i + 2);
+      if (end >= 0 && !/[{}]/.test(title.slice(i + 2, end))) {
+        out.push({ kind: "ref", raw: title.slice(i, end + 2), index: i });
+        i = end + 2;
+        continue;
+      }
+    }
+    push(title[i] as string);
+    i += 1;
+  }
+  return out;
+}
+
+/** The references a card title draws, in order, with each one's offset in the title. */
+export function titleReferences(title: string | undefined): TextReference[] {
+  return title === undefined
+    ? []
+    : titleParts(title).flatMap((p) => (p.kind === "ref" ? [parseReference(p.raw, p.index)] : []));
+}
+
+/** The metrics a card title references, each once, in order of first use. */
+export function titleMetrics(title: string | undefined): string[] {
+  return [
+    ...new Set(titleReferences(title).flatMap((r) => (r.name === undefined ? [] : [r.name]))),
+  ];
+}
+
+/** Whether a card title draws a {{ as text: one that opens no reference. */
+export function titleUnclosed(title: string): boolean {
+  return titleParts(title).some((p) => p.kind === "text" && !p.literal && p.text.includes("{{"));
+}
+
+/** A card title as it reads, with each reference drawn by reference. */
+export function titleText(title: string, reference: (raw: string) => string): string {
+  return titleParts(title)
+    .map((p) => (p.kind === "text" ? p.text : reference(p.raw)))
+    .join("");
 }
 
 function refsIn(tokens: InlineToken[]): string[] {

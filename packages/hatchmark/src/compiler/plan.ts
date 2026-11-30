@@ -354,6 +354,15 @@ export interface BlockPlan {
   /** A KPI's metric by month over the current window, when the block asks for a sparkline. */
   sparkline?: Record<string, MeasureExpression>;
   /**
+   * The metrics the block's title references, as a text block reads them: one row under the page's
+   * filters, and over the comparison window for those a field compares: a KPI's own compare when it
+   * sets one, else the page's.
+   */
+  title?: {
+    measures: Record<string, MeasureExpression>;
+    previous?: Record<string, MeasureExpression>;
+  };
+  /**
    * A grouped split block's metrics by split value under its filters, over every period up to the
    * horizon instant: every value the page can show, so each keeps its colour whichever period is
    * shown.

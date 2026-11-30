@@ -23,6 +23,7 @@ import { pagesProject } from "./pages.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
 import { selectProject } from "./selects.js";
+import { titleProject } from "./titles.js";
 
 const PACKAGES = dirname(
   await packageRoot(dirname(fileURLToPath(import.meta.url)), "@hatchmark/preview"),
@@ -262,6 +263,12 @@ try {
   buildDashboards(selects, join(site, "selects"));
 } finally {
   rmSync(selects, { recursive: true, force: true });
+}
+const titled = titleProject(example);
+try {
+  buildDashboards(titled, join(site, "titles"));
+} finally {
+  rmSync(titled, { recursive: true, force: true });
 }
 const linked = pagesProject(example);
 try {

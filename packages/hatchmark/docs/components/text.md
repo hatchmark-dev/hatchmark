@@ -57,6 +57,29 @@ category belong in a table block.
 A reference prints the same value as a KPI of that metric, with the page's filters and segments.
 Comparisons use the dashboard's `period.compare`. No value prints a dash.
 
+## References in titles
+
+The title of any block takes the same references, so a finding can carry its number:
+
+```yaml
+type: bar
+title: "The US brings in {{us_revenue_share}} of revenue"
+metrics: [revenue]
+by: country
+```
+
+- A reference in a title reads exactly what it reads in a text block: the metric over the page's
+  period, filters and segments, formatted as its KPI shows it. When the reader picks another
+  period, value or segment, the title changes with the chart under it.
+- No value prints a dash, as in text, so a title never shows a number it does not have. On a
+  custom range, a metric that cannot be added up from days prints a dash too.
+- Only `{{...}}` is special in a title: Markdown prints as written. Write `\{` for a literal brace,
+  in single quotes so YAML keeps the backslash: `title: 'Write \{{revenue}} to show the reference'`.
+- In a KPI's title, the comparison fields use that KPI's own `compare` when it sets one, so the
+  title and the tile state the same change. Every other title uses the page's `period.compare`.
+- The checks are those of text references (HM2003, HM2005, HM2007, HM2011, HM5055). A group's
+  title takes no references (HM3007): put the reference in the title of one of its blocks.
+
 ## Behavior
 
 - A lede is one or two sentences, at most 140 characters, and the first block of the page.
@@ -78,7 +101,7 @@ Comparisons use the dashboard's `period.compare`. No value prints a dash.
 | HM5052 | `span` is below 4.                                                                |
 | HM5053 | A lede that isn't the first block, or a second lede.                              |
 | HM5054 | A number typed into the prose, which won't change with the data. Use a reference. |
-| HM5055 | A comparison reference to a metric whose KPI sets its own `compare`.              |
+| HM5055 | A comparison reference to a metric whose KPI compares differently.                |
 | HM2035 | In a row group, the text is drawn as a column at 1440 px.                         |
 
 `hatchmark explain <code>` explains a check and how to fix it.

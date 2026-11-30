@@ -1006,7 +1006,13 @@ function largeResults(
         found.set(metric, Math.max(found.get(metric) ?? 0, maxAbs));
       }
     };
-    for (const readings of [block.measures, block.previous, block.sparkline]) {
+    for (const readings of [
+      block.measures,
+      block.previous,
+      block.sparkline,
+      block.title?.measures,
+      block.title?.previous,
+    ]) {
       for (const expression of Object.values(readings ?? {})) visit(expression);
     }
     for (const [metric, maxAbs] of found) {

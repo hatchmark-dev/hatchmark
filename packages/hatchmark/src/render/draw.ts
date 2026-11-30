@@ -21,7 +21,14 @@ import { renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
 import { renderTable } from "./table.js";
-import { REPORT_TYPE, referenceText, TEXT_TYPE, withheldNote } from "./text.js";
+import {
+  REPORT_TYPE,
+  readTitle,
+  readTitles,
+  referenceText,
+  TEXT_TYPE,
+  withheldNote,
+} from "./text.js";
 import {
   type ColorKey,
   colorValue,
@@ -1072,13 +1079,14 @@ export interface DrawOptions {
  * a target, return undefined.
  */
 export function blockDrawList(
-  block: BlockData,
+  shown: BlockData,
   data: DashboardData,
   options: DrawOptions,
 ): BlockDrawList | undefined {
   const theme = options.theme ?? DEFAULT_THEME;
   const device = options.device ?? "phone";
   const ctx: RenderContext = { data, theme, paint: keyPaint };
+  const block = readTitle(shown, ctx);
   if (block.type === "kpi") {
     return block.target === undefined ? kpiDrawList(block, ctx, options.width, device) : undefined;
   }
@@ -1122,13 +1130,14 @@ const CARD_COLORS = ["page", "card", "border", "text", "textMuted", "textSubtle"
  * Draw lists for every block of a dashboard. Blocks are laid out for the given content width; a
  * KPI takes half of it on a phone, as a two-up strip.
  */
-export function dashboardDrawList(data: DashboardData, options: DrawOptions): DashboardDrawList {
+export function dashboardDrawList(shown: DashboardData, options: DrawOptions): DashboardDrawList {
+  const data = readTitles(shown);
   const theme = options.theme ?? DEFAULT_THEME;
   const device = options.device ?? "phone";
   const ctx: RenderContext = { data, theme, paint: keyPaint };
   const half = Math.floor((options.width - theme.density.gap) / 2);
   const strips = new Map(kpiStrips(data).flatMap((strip) => strip.map((k) => [k.id, strip])));
-  const blocks = data.blocks.map((block): DrawBlock => {
+  const blocks = data.blocks.map((block, i): DrawBlock => {
     const heading =
       block.type === "kpi"
         ? { title: block.title ?? metricOf(ctx, block.metric).label, subtitle: "" }
@@ -1144,7 +1153,7 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
     const list =
       block.type === "kpi" && block.target === undefined
         ? kpiDrawList(block, ctx, width, device, strips.get(block.id))
-        : blockDrawList(block, data, { ...options, width, device, theme });
+        : blockDrawList(shown.blocks[i] ?? block, shown, { ...options, width, device, theme });
     const base = { id: block.id, blockType: block.type, ...heading };
     if (list) return { ...base, status: "drawn", list };
     return { ...base, status: "unsupported", reason: block.type === "kpi" ? "target" : "type" };

@@ -4,7 +4,7 @@ import { type LeafBlock, leafBlocks } from "./dashboard.js";
 import type { Filter, Metric, Target } from "./metric.js";
 import type { Project } from "./project.js";
 import { metricDeps } from "./semantics.js";
-import { textMetrics } from "./text.js";
+import { textMetrics, titleMetrics } from "./text.js";
 import { mapValues } from "./units.js";
 
 export interface DashboardDependencies {
@@ -38,6 +38,7 @@ function metricRefs(project: Project, name: string): string[] {
     } else if (block.type === "waterfall") {
       out.push(block.metric, ...block.steps);
     } else out.push(...block.metrics);
+    out.push(...titleMetrics(block.title));
   }
   return out;
 }

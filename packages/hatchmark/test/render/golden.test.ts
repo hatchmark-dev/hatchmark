@@ -35,7 +35,12 @@ function golden(name: string, actual: string): void {
     writeFileSync(file, actual);
     return;
   }
-  expect(actual === readFileSync(file, "utf8"), `${name} differs from its golden`).toBe(true);
+  const expected = readFileSync(file, "utf8");
+  if (actual === expected) return;
+  let at = 0;
+  while (actual[at] === expected[at]) at++;
+  const around = (text: string) => text.slice(Math.max(0, at - 120), at + 120);
+  expect(around(actual), `${name} differs from its golden at offset ${at}`).toBe(around(expected));
 }
 
 const ASSETS = {
@@ -78,7 +83,11 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
           charts(each, (b) => `${entry.variant}.${b.id}`);
         return;
       }
-      if (["kpi", "table", "map", "text", "bar-list", "cohort"].includes(entry.component)) {
+      if (
+        ["kpi", "table", "map", "text", "card-title", "bar-list", "cohort"].includes(
+          entry.component,
+        )
+      ) {
         golden(`${dir}${entry.variant}.html`, `${renderBlocks(entry.data.blocks, ctx)}\n`);
         return;
       }

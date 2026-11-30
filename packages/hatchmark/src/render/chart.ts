@@ -51,7 +51,7 @@ export const BODY = 13;
 export const TICK_PADDING = 8;
 export const LABEL_LINE = 16;
 
-export function metricOf(ctx: RenderContext, name: string): MetricInfo {
+export function metricOf(ctx: Pick<RenderContext, "data">, name: string): MetricInfo {
   return (
     ctx.data.metrics[name] ?? {
       name,

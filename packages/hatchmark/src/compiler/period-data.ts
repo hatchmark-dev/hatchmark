@@ -1,6 +1,6 @@
 import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
-import type { DashboardData, DateSpan, Value } from "./dashboard-data.js";
+import type { DashboardData, DateSpan, TextValue, Value } from "./dashboard-data.js";
 import { decimalNumber } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { SelectValue } from "./params.js";
@@ -681,7 +681,16 @@ function assembleCubes(
   const singleOnly = values === undefined ? undefined : named ? plural(named) : "values";
   const only = singleOnly === undefined ? {} : { singleOnly };
   const mark = { presetOnly: true as const, ...only };
-  const blocks = read.blocks.map((b) => {
+  const marked = (values: Record<string, TextValue>) =>
+    Object.fromEntries(
+      Object.entries(values).map(([name, v]) => [
+        name,
+        dependsOn(custom, name, presetOnly) ? { value: null, ...mark } : v,
+      ]),
+    );
+  const blocks = read.blocks.map((own) => {
+    const b =
+      own.titleValues === undefined ? own : { ...own, titleValues: marked(own.titleValues) };
     if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) return { ...b, ...mark };
     if (b.type === "line" || b.type === "area" || b.type === "bar" || b.type === "table") {
       const shown = b.type === "table" ? b.metrics : [...new Set(b.series.map((s) => s.metric))];
@@ -692,14 +701,7 @@ function assembleCubes(
       );
       return metrics.length === 0 ? b : { ...b, withheld: { metrics, ...only } };
     }
-    if (b.type !== "text") return b;
-    const values = Object.fromEntries(
-      Object.entries(b.values).map(([name, v]) => [
-        name,
-        dependsOn(custom, name, presetOnly) ? { value: null, ...mark } : v,
-      ]),
-    );
-    return { ...b, values };
+    return b.type === "text" ? { ...b, values: marked(b.values) } : b;
   });
   return {
     ...read,
