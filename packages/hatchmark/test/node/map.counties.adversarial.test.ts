@@ -340,15 +340,15 @@ describe("us-counties maps against an independent DuckDB oracle", () => {
       const map = mapOf(s.id);
       const regions = map.regions;
       const people = new Map(US_COUNTIES.regions.map((r) => [r.id, r.population ?? 0]));
-      const pool = map.additive
-        ? regions
-        : regions.filter((r) => (people.get(r.id) ?? 0) >= 20_000);
-      expect(list, s.id).toEqual(pool.slice(0, 10).map((r) => [r.id, String(r.rank ?? "")]));
-      if (pool.length > 10)
-        expect(fig, s.id).toContain(
-          `Highest 10 of ${pool.length.toLocaleString("en-US")} counties${map.additive ? "" : " with 20,000+ people"}</p>`,
-        );
-      else expect(fig, s.id).not.toContain("Highest 10 of");
+      const pool = regions.filter(
+        (r) => typeof r.value === "number" && (map.additive || (people.get(r.id) ?? 0) >= 20_000),
+      );
+      const rankIn = (r: (typeof pool)[number]) =>
+        1 + pool.filter((o) => (o.value as number) > (r.value as number)).length;
+      expect(list, s.id).toEqual(pool.slice(0, 10).map((r) => [r.id, String(rankIn(r))]));
+      expect(fig, s.id).toContain(
+        `Highest ${Math.min(10, pool.length)} of ${pool.length.toLocaleString("en-US")} counties${map.additive ? "" : " with 20,000+ people"}</p>`,
+      );
       const json = JSON.parse(
         /<script type="application\/json">(.*?)<\/script>/s.exec(fig)?.[1] ?? "{}",
       ) as {
@@ -381,4 +381,108 @@ describe("us-counties maps against an independent DuckDB oracle", () => {
         ]);
     }
   });
+});
+
+describe("us-counties top-10 pool against DuckDB", () => {
+  const people = new Map(US_COUNTIES.regions.map((r) => [r.id, r.population as number]));
+  let seed = 251;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const lines = ["id,sold_on,county,amount"];
+  let n = 0;
+  for (const { id } of US_COUNTIES.regions) {
+    const allNull = rand() < 0.05;
+    for (let k = 0; k < 2; k++)
+      lines.push(
+        `${++n},2026-11-${String(1 + Math.floor(rand() * 28)).padStart(2, "0")},${id},${allNull ? "" : (rand() * 100).toFixed(2)}`,
+      );
+  }
+  const metric = (aggregate: string) => ({
+    label: `M ${aggregate}`,
+    format: { type: "number" },
+    better: "up",
+    type: "aggregate",
+    table: "sales",
+    time: "sold_on",
+    aggregate,
+    column: "amount",
+  });
+  const AGGREGATES = [
+    ["avg", "avg(x.amount::DOUBLE)", true],
+    ["mx", "max(x.amount::DOUBLE)", true],
+    ["s", "coalesce(sum(x.amount::DOUBLE), 0)", false],
+  ] as const;
+  let poolPage = "";
+  let poolData: DashboardData;
+  let oracle: Oracle;
+
+  beforeAll(async () => {
+    const w = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Pool",
+        timezone: "America/New_York",
+        sources: { sales: { type: "csv", path: "sales.csv" } },
+      },
+      "sales.csv": `${lines.join("\n")}\n`,
+      "metrics/avg.yaml": metric("avg"),
+      "metrics/mx.yaml": metric("max"),
+      "metrics/s.yaml": metric("sum"),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "latest_data", range: "all_time", compare: "none" },
+        blocks: AGGREGATES.map(([id]) => ({
+          type: "map",
+          id,
+          geo: "us-counties",
+          region: "county",
+          value: id,
+        })),
+      },
+    });
+    const ran = await run(w.root, w.project, "d");
+    if (!ran.data) throw new Error(JSON.stringify(ran.diagnostics).slice(0, 2000));
+    poolData = ran.data;
+    await buildProject(w.root);
+    poolPage = await readFile(path.join(w.root, "dist", "d", "index.html"), "utf8");
+    oracle = await Oracle.open();
+    await oracle.run(
+      `CREATE TABLE sales AS SELECT * FROM read_csv('${path.join(w.root, "sales.csv")}', all_varchar = true)`,
+    );
+    await oracle.run("CREATE TABLE pop (id VARCHAR, p BIGINT)");
+    await oracle.run(
+      `INSERT INTO pop VALUES ${[...people].map(([k, v]) => `('${k}', ${v})`).join(",")}`,
+    );
+  }, 600_000);
+
+  afterAll(() => oracle?.close());
+
+  it.each(AGGREGATES)(
+    "%s: lists the top ten counties with a value among those the base admits, numbered within them",
+    async (id, aggregate, based) => {
+      const fig =
+        new RegExp(`<figure class="hm-chart hm-map" data-hm-map="${id}">(.*?)</figure>`, "s").exec(
+          poolPage,
+        )?.[1] ?? "";
+      const list = [
+        ...fig.matchAll(/<li data-hm-r="([^"]+)"><span class="hm-ml-k">([^<]*)<\/span>/g),
+      ].map((x) => [x[1], x[2]]);
+      const where = based ? "WHERE p.p >= 20000" : "";
+      const valued = await oracle.rows(
+        `SELECT x.county AS id, ${aggregate} AS v FROM sales x JOIN pop p ON p.id = x.county ${where} GROUP BY 1 HAVING v IS NOT NULL ORDER BY v DESC, id`,
+      );
+      const values = valued.map((r) => Number(r.v));
+      const rankOf = (v: number) => 1 + values.filter((o) => o > v).length;
+      const top = valued.slice(0, 10);
+      expect(new Set(list.map(([r]) => r))).toEqual(new Set(top.map((r) => String(r.id))));
+      expect(list.map(([, k]) => k)).toEqual(top.map((r) => String(rankOf(Number(r.v)))));
+      expect(fig).toContain(
+        `Highest 10 of ${valued.length.toLocaleString("en-US")} counties${based ? " with 20,000+ people" : ""}</p>`,
+      );
+      const map = poolData.blocks.find((b) => b.id === id) as MapData;
+      expect(map.regions.some((g) => g.value === null)).toBe(based);
+    },
+  );
 });

@@ -158,10 +158,12 @@ Counties retired since 2010 that data from older years still carries, such as Co
 counties, are reported as not drawn, so the warning names them instead of calling them typos.
 
 On a map of more than 500 regions the borders are thinner and the bar list shows the ten highest
-counties, followed by how many have a value. When the metric is not additive, such as a rate or an
-average, the list ranks only counties of 20,000 or more people (Census Bureau estimates for July 1,
-2024), so a handful of tiny counties can't fill it; the map, tooltip and table still rank every
-county. The tooltip and the screen-reader table cover every
+counties with a value, followed by how many have one. When the metric is not additive, such as a
+rate or an average, the list ranks only counties of 20,000 or more people (Census Bureau estimates
+for July 1, 2024), so a handful of tiny counties can't fill it, and says so when none of them has a
+value. The list numbers its rows among the counties it ranks; the tooltip gives each county's rank
+among all of them, and the map and table still cover every county. Symbols are not available on a
+county map (HM2037): 3,222 circles cover each other. The tooltip and the screen-reader table cover every
 county: those with a value in rank order, then those without one as "No data", and the arrow keys
 step through them in the same order. A county map adds about 210 KB (gzipped) to its page,
 and only pages that draw one carry the county boundaries.
@@ -213,6 +215,7 @@ and shipped per paid order counts a row shipped in the window even if it was ord
 | `HM5042` | Build warning. A value could name more than one region, such as "Congo" or "Korea".                                                                       | Use a code or the full name.                                                         |
 | `HM5043` | Build warning. Values name regions the map does not draw, such as Guam or Singapore.                                                                      | Show them in a table or bar chart beside the map, or filter them out.                |
 | `HM2033` | Error. `shape: tiles` on a geography without a tile layout (only us-states has one).                                                                      | Remove `shape`, or set `geo: us-states`.                                             |
+| `HM2037` | Error. `shape: symbols` on `geo: us-counties`.                                                                                                            | Remove `shape` to colour the counties, or set `geo: us-states`.                      |
 | `HM2034` | Warning. `tile` on a map that draws boundaries.                                                                                                           | Add `shape: tiles`, or remove `tile`.                                                |
 | `HM2032` | Error. A threshold scale's midpoint leaves more classes on one side than the other.                                                                       | Make the midpoint the middle break, or put it inside the middle class.               |
 | `HM3007` | Error. `breaks` without `type: threshold`, `classes` that disagree with `breaks`, or a diverging scale with too few or an odd number of quantile classes. | Follow the message.                                                                  |

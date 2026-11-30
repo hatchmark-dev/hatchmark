@@ -4,7 +4,7 @@ import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
 import { tileGeography } from "../../src/geo/us-tiles.js";
 import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
-import { breakLabels, classColors, renderMapSvg } from "../../src/render/map.js";
+import { breakLabels, classColors, mapBody, renderMapSvg } from "../../src/render/map.js";
 
 const variant = GALLERY.find((v) => v.variant === "map-us-rate");
 if (variant === undefined) throw new Error("map-us-rate gallery variant missing");
@@ -137,4 +137,63 @@ describe("diverging ramp", () => {
       expect(down.get(high)).toBe(up.get(low));
     },
   );
+});
+
+describe("county top-10 base", () => {
+  const county = GALLERY.find((v) => v.variant === "map-us-counties-rate");
+  if (county === undefined) throw new Error("map-us-counties-rate gallery variant missing");
+  const base = county.data.blocks[0] as MapData;
+  const at: RenderContext = { data: county.data, theme: DEFAULT_THEME, paint: cssPaint };
+  const render = (regions: MapData["regions"], additive = base.additive) => {
+    const html = mapBody(
+      { ...base, additive, regions },
+      at,
+      "",
+      [960],
+      GEOGRAPHY_DATA["us-counties"],
+    );
+    return {
+      listed: [...html.matchAll(/<li data-hm-r="([^"]+)"/g)].map((m) => m[1]),
+      ranks: [...html.matchAll(/<li data-hm-r="[^"]+"><span class="hm-ml-k">([^<]*)</g)].map(
+        (m) => m[1],
+      ),
+      note: /<p class="hm-map-note">([^<]*)<\/p>/.exec(html)?.[1],
+    };
+  };
+  const small = [
+    { id: "06003", value: 0.09, rank: 1, class: 4 },
+    { id: "48269", value: 0.08, rank: 2, class: 4 },
+    { id: "72001", value: 0.07, rank: 3, class: 3 },
+  ];
+
+  it("lists no county when none of 20,000+ people has a value", () => {
+    const none = { listed: [], ranks: [], note: "No counties with 20,000+ people have a value" };
+    expect(render(small)).toEqual(none);
+    expect(render([...small, { id: "01001", value: null }])).toEqual(none);
+  });
+
+  it("counts and lists only counties of 20,000+ people that have a value", () => {
+    const regions = [
+      ...small,
+      { id: "06037", value: 0.05, rank: 4, class: 2 },
+      { id: "17031", value: 0.05, rank: 4, class: 2 },
+      { id: "48201", value: 0.04, rank: 6, class: 1 },
+      { id: "01001", value: null },
+      { id: "04013", value: null },
+    ];
+    expect(render(regions)).toEqual({
+      listed: ["06037", "17031", "48201"],
+      ranks: ["1", "1", "3"],
+      note: "Highest 3 of 3 counties with 20,000+ people",
+    });
+  });
+
+  it("keeps every county with a value in the list of an additive metric", () => {
+    const regions = [...small, { id: "01001", value: null }];
+    expect(render(regions, true)).toEqual({
+      listed: ["06003", "48269", "72001"],
+      ranks: ["1", "2", "3"],
+      note: "Highest 3 of 3 counties",
+    });
+  });
 });

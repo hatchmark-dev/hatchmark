@@ -643,23 +643,28 @@ function barList(
 ): string {
   const dense = geography.regions.length > DENSE_REGIONS;
   const population = new Map(geography.regions.map((g) => [g.id, g.population]));
-  const populous = block.regions.filter(
-    (g) => (population.get(g.id) ?? 0) >= DENSE_LIST_MIN_POPULATION,
+  const based =
+    dense && !block.additive && geography.regions.some((g) => g.population !== undefined);
+  const pool = block.regions.filter(
+    (g) =>
+      isNumber(g.value) && (!based || (population.get(g.id) ?? 0) >= DENSE_LIST_MIN_POPULATION),
   );
-  const based = dense && !block.additive && populous.length > 0;
-  const pool = based ? populous : block.regions;
+  const poolRank = new Map<number | undefined, number>();
+  pool.forEach((g, i) => {
+    if (!poolRank.has(g.rank)) poolRank.set(g.rank, i + 1);
+  });
   const colors = mapColors(block, ctx);
   const symbols = block.shape === "symbols";
-  const peak = Math.max(0, ...block.regions.map((g) => Math.abs(g.value ?? 0)));
   const lang = langAttr(ctx.data.locale);
   const shown = dense ? pool.slice(0, DENSE_LIST_ROWS) : block.regions;
+  const peak = Math.max(0, ...shown.map((g) => Math.abs(g.value ?? 0)));
   const rows = shown.map((g) => {
     const color = symbols ? (isNumber(g.value) ? "f1" : undefined) : regionColor(g, colors);
     const share = peak === 0 || !isNumber(g.value) ? 0 : (Math.abs(g.value) / peak) * 100;
     return rankedRow(
       {
         attrs: ` data-hm-r="${esc(g.id)}"`,
-        rank: g.rank,
+        rank: dense ? poolRank.get(g.rank) : g.rank,
         name: names.get(g.id) ?? g.id,
         value: regionTexts(block, ctx, g).short,
         missing: !isNumber(g.value),
@@ -671,9 +676,13 @@ function barList(
     );
   });
   const list = `<ol class="hm-map-list" aria-label="${esc(metricOf(ctx, block.metric).label)}, ranked">${rows.join("")}</ol>`;
-  if (shown.length === block.regions.length) return list;
-  const base = based ? ` with ${DENSE_LIST_MIN_POPULATION.toLocaleString("en-US")}+ people` : "";
-  return `${list}<p class="hm-map-note">Highest ${shown.length} of ${pool.length.toLocaleString("en-US")} ${NOUNS[block.geo].many.replace(/^US /, "")}${base}</p>`;
+  const noun = NOUNS[block.geo].many.replace(/^US /, "");
+  const counted = based
+    ? `${noun} with ${DENSE_LIST_MIN_POPULATION.toLocaleString("en-US")}+ people`
+    : noun;
+  if (!dense) return list;
+  if (pool.length === 0) return `<p class="hm-map-note">No ${counted} have a value</p>`;
+  return `${list}<p class="hm-map-note">Highest ${shown.length} of ${pool.length.toLocaleString("en-US")} ${counted}</p>`;
 }
 
 /** One sentence for screen readers: what the map shows and its top and bottom regions. */
