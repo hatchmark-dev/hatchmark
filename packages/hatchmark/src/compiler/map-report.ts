@@ -34,7 +34,8 @@ export interface MapMatchReport {
   rows: {
     total: number;
     matched: number;
-    outside: number;
+    /** With focus: rows naming a region outside it. */
+    outside?: number;
     notDrawn: number;
     ambiguous: number;
     unmatched: number;
@@ -99,7 +100,7 @@ export function matchReport(dashboard: string, data: MapData): MapMatchReport {
     rows: {
       total: matched + outside + notDrawn + ambiguous + unmatched,
       matched,
-      outside,
+      ...(data.focus === undefined ? {} : { outside }),
       notDrawn,
       ambiguous,
       unmatched,
