@@ -19,6 +19,7 @@ example. `hatchmark docs` lists every docs page; the files a project holds are d
 | `explain <code>`                          | Explains a diagnostic code such as `HM2003` and how to fix it.                                                                                                                                                                                                                                           |
 | `explain <metric>`                        | Prints the SQL that build runs for a metric. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                  |
 | `explain --dashboard <name> --block <id>` | Prints the SQL of one block. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                                  |
+| `query <metric>...`                       | Answers a question about metrics with the numbers a dashboard would show: a value with its comparison, a series with `--grain`, or groups with `--by`, each with its formatted text. See [query](#query).                                                                                                |
 | `skills install`                          | Installs or refreshes the Hatchmark agent skill for Claude Code and Codex. See [skills](#skills).                                                                                                                                                                                                        |
 | `skills status`                           | Shows each agent skill directory, project and user, and the version of the Hatchmark skill in it. See [skills](#skills).                                                                                                                                                                                 |
 | `test [metric\|source ...]`               | Runs the tests pinned in metric files and the row-count tests of sources against the data. Exits 1 when one fails. See [test](#test).                                                                                                                                                                    |
@@ -162,6 +163,82 @@ to displayed numbers.
 
 Rows are arrays in column order. Integers beyond ±2^53, and DECIMAL values a JSON number cannot
 hold exactly, are strings, so no digit is lost; dates are `YYYY-MM-DD` text and timestamps are DuckDB's text.
+
+## query
+
+`hatchmark query` reads metric values the way a dashboard computes them, for scripts and agents that
+need a number without building a page. The question becomes a one-block dashboard (a KPI per metric,
+a line with `--grain`, or a table with `--by`) and runs through the same plan, executor and
+formatting as `build`, so a value matches the card that shows the same metric, period and filters.
+
+```sh
+hatchmark query revenue --range last_complete_quarter --compare previous_year
+hatchmark query revenue --dashboard sales
+hatchmark query revenue --grain month --by region --range year_to_date
+hatchmark query revenue orders --by country --where channel=Direct,Partner --sort revenue --limit 10
+```
+
+- `--range` takes a named range such as `last_90_days` or `year_to_date`, or `first..last` days with
+  both days included. `--as-of` takes `latest_data` (default), `latest_common_data` or a date.
+- `--compare` (`none`, `previous_period`, `previous_year`) applies to single values only.
+- `--by` takes up to two columns; with `--grain` it splits the series by one column and one metric.
+  `--sort <name>[:asc|desc]` and `--limit <n>` (1 to 500, default 50) order and cut the groups;
+  the groups past the limit fold into one Other row. Totals and Other rows are recomputed from the
+  rows, never added up, so counts of distinct values and averages stay right.
+- `--where` keeps rows by one column: `region=West`, `channel=Direct,Partner` (any of),
+  `region!=West`, `amount>=100`. Values that look like numbers are numbers. `!=` keeps rows where
+  the column is empty, as the `neq` filter does. The filters apply to every metric, so a column one
+  of the metrics' sources lacks gives `HM2018`.
+- `--segment <name>` turns a segment on; `--dashboard <name>` starts from that dashboard's period,
+  select defaults and default segments.
+- `--query <json|@file|->` takes the whole question as one JSON object instead: every filter
+  operator and range form of the dashboard grammar, with the fields `metrics`, `range`, `as_of`,
+  `compare`, `grain`, `by`, `filters`, `segments`, `sort`, `limit` and `dashboard`. It can't be
+  combined with the other options. A question that has no single answer, such as `--limit` on a
+  series or `--compare` with `--by`, gives `HM3007` with a JSON Pointer to the field.
+
+Human output is a few lines built only from the formatted text: one line per value with its
+comparison, or a Markdown table of at most 50 rows, then the definition files, the as-of date and
+the dashboard blocks that show the same numbers. JSON output is the diagnostic report plus the answer:
+
+```json
+{
+  "format_version": "1",
+  "ok": true,
+  "kind": "value",
+  "metrics": {
+    "revenue": { "label": "Revenue", "format": { "type": "currency" }, "better": "up" }
+  },
+  "window": {
+    "range": "last_12_months",
+    "compare": "previous_period",
+    "current": { "start": "2025-10-31", "end": "2026-10-31" }
+  },
+  "values": [
+    {
+      "metric": "revenue",
+      "value": 257312.4,
+      "formatted": "$257K",
+      "previous": 200231.9,
+      "previous_formatted": "$200K",
+      "change_pct": 0.285,
+      "change_formatted": "+28.5%",
+      "direction": "good"
+    }
+  ],
+  "provenance": {
+    "definitions": { "revenue": { "file": "metrics/revenue.yaml" } },
+    "as_of": "2026-10-31",
+    "plan": { "hash": "…" }
+  },
+  "matches": [{ "dashboard": "sales", "block": "revenue", "metrics": ["revenue"] }],
+  "diagnostics": []
+}
+```
+
+`kind` `"series"` gives `series` (`buckets`, `labels` and one line per metric or split value, with
+partial buckets marked) and `"rows"` gives `rows` (`items`, `other`, `total`, and `groups` before
+the limit) in place of `values`. Every number comes with the text the page shows for it.
 
 ## init
 

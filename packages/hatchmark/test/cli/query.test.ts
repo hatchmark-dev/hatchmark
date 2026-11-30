@@ -1,0 +1,207 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { query } from "../../src/cli/commands/query.js";
+import { run } from "../../src/cli/main.js";
+import { copyProject, EXAMPLE } from "../node/fixture.js";
+
+let root: string;
+let scratch: string;
+beforeAll(async () => {
+  root = await copyProject(EXAMPLE, "hatchmark-query-");
+  scratch = await mkdtemp(path.join(tmpdir(), "hatchmark-query-input-"));
+});
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+  await rm(scratch, { recursive: true, force: true });
+});
+
+async function cli(argv: string[], json = true) {
+  let stdout = "";
+  const code = await run([...argv, "--cwd", root, ...(json ? ["--json"] : ["--format", "human"])], {
+    stdout: (t) => {
+      stdout += t;
+    },
+    stderr: () => {},
+    cwd: root,
+    env: {},
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  });
+  return { code, stdout, json: () => JSON.parse(stdout) };
+}
+
+const codes = (out: { diagnostics: { code: string; pointer?: string }[] }) =>
+  out.diagnostics.map((d) => [d.code, d.pointer]);
+
+describe("hatchmark query", () => {
+  it("answers a dashboard's KPI with its value, formatted text, comparison and matching card", async () => {
+    const out = await cli(["query", "revenue", "orders", "--dashboard", "sales"]);
+    expect(out.code).toBe(0);
+    const answer = out.json();
+    expect(answer).toMatchObject({ format_version: "1", ok: true, kind: "value", error_count: 0 });
+    expect(answer.values.map((v: { metric: string }) => v.metric)).toEqual(["revenue", "orders"]);
+    expect(answer.values[0]).toMatchObject({ change_kind: "relative" });
+    expect(typeof answer.values[0].value).toBe("number");
+    expect(answer.matches).toContainEqual({
+      dashboard: "sales",
+      block: "revenue",
+      metrics: ["revenue"],
+    });
+
+    const human = await cli(["query", "revenue", "orders", "--dashboard", "sales"], false);
+    expect(human.code).toBe(0);
+    const lines = human.stdout.trim().split("\n");
+    const [revenue, orders] = answer.values;
+    expect(lines[0]?.startsWith(`Revenue: ${revenue.formatted} for `)).toBe(true);
+    expect(lines[0]).toContain(
+      `, ${revenue.change_formatted} vs ${revenue.previous_formatted} for `,
+    );
+    expect(lines[1]).toContain(`Orders: ${orders.formatted}`);
+    expect(lines).toContain(
+      "Definitions: Revenue (metrics/revenue.yaml), Orders (metrics/orders.yaml).",
+    );
+    expect(lines).toContain("Same numbers as block revenue on dashboard sales.");
+    expect(lines.some((l) => /^As of \w{3} \d{1,2}, \d{4} \(orders\)\.$/.test(l))).toBe(true);
+  });
+
+  it("builds the same question from options as from the --query JSON", async () => {
+    const flags = await cli([
+      "query",
+      "revenue",
+      "orders",
+      "--range",
+      "2026-01-01..2026-03-31",
+      "--as-of",
+      "2026-03-31",
+      "--by",
+      "country",
+      "--where",
+      "channel=Direct,Paid search",
+      "--where",
+      "region!=EMEA",
+      "--where",
+      "amount>=20",
+      "--sort",
+      "orders:asc",
+      "--limit",
+      "3",
+    ]);
+    const json = {
+      metrics: ["revenue", "orders"],
+      range: { start: "2026-01-01", end: "2026-04-01" },
+      as_of: "2026-03-31",
+      by: ["country"],
+      filters: [
+        { column: "channel", op: "in", values: ["Direct", "Paid search"] },
+        { column: "region", op: "neq", value: "EMEA" },
+        { column: "amount", op: "gte", value: 20 },
+      ],
+      sort: { by: "orders", order: "asc" },
+      limit: 3,
+    };
+    const inline = await cli(["query", "--query", JSON.stringify(json)]);
+    await writeFile(path.join(scratch, "q.json"), JSON.stringify(json));
+    const file = await cli(["query", "--query", `@${path.join(scratch, "q.json")}`]);
+    expect(flags.code).toBe(0);
+    expect(flags.json()).toEqual(inline.json());
+    expect(file.json()).toEqual(inline.json());
+    const rows = flags.json().rows;
+    expect(rows.items).toHaveLength(3);
+    expect(rows.groups).toBeGreaterThan(3);
+    expect(rows.other.groups).toBe(rows.groups - 3);
+    const counts = rows.items.map(
+      (i: { values: { orders: { value: number } } }) => i.values.orders.value,
+    );
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+
+    const human = (await cli(["query", "--query", JSON.stringify(json)], false)).stdout.split("\n");
+    expect(human).toContain("| country | Revenue | Orders |");
+    expect(human.some((l) => l.startsWith(`| Other (${rows.other.groups} groups) |`))).toBe(true);
+    expect(human).toContain(
+      `| Total | ${rows.total.values.revenue.formatted} | ${rows.total.values.orders.formatted} |`,
+    );
+  });
+
+  it("reads --query from standard input", async () => {
+    const result = await query(
+      {
+        io: {
+          stdout() {},
+          stderr() {},
+          cwd: root,
+          env: {},
+          stdoutIsTTY: false,
+          isAgent: async () => false,
+        },
+        root,
+        mode: "json",
+        color: false,
+        quiet: false,
+      },
+      [],
+      { by: [], where: [], segments: [], query: "-" },
+      undefined,
+      async () => '{"metrics":["orders"],"range":"all_time"}',
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.json).toMatchObject({ kind: "value", values: [{ metric: "orders" }] });
+  });
+
+  it("prints a series as a table with the partial bucket marked", async () => {
+    const out = await cli([
+      "query",
+      "revenue",
+      "--grain",
+      "month",
+      "--by",
+      "region",
+      "--range",
+      "year_to_date",
+    ]);
+    expect(out.code).toBe(0);
+    const series = out.json().series;
+    expect(series.lines.length).toBeGreaterThan(1);
+    const human = (
+      await cli(
+        ["query", "revenue", "--grain", "month", "--by", "region", "--range", "year_to_date"],
+        false,
+      )
+    ).stdout.split("\n");
+    const header = `|  | ${series.lines.map((l: { split: string }) => l.split).join(" | ")} |`;
+    expect(human).toContain(header);
+    const last = series.labels.length - 1;
+    const partial = series.lines[0].partial?.some((p: { index: number }) => p.index === last);
+    const row = human.find((l) => l.startsWith(`| ${series.labels[last]}`));
+    expect(row?.includes("(partial)")).toBe(partial === true);
+  });
+
+  it("refuses unclear input with the reason and how to fix it", async () => {
+    const cases: [string[], number, (string | undefined)[][]][] = [
+      [["query"], 2, [["HM0003", undefined]]],
+      [["query", "revenue", "--query", '{"metrics":["revenue"]}'], 2, [["HM0002", undefined]]],
+      [["query", "--query", "{"], 2, [["HM0002", undefined]]],
+      [["query", "revenue", "--where", "region"], 2, [["HM0002", undefined]]],
+      [["query", "revenue", "--where", "amount>1,2"], 2, [["HM0002", undefined]]],
+      [["query", "revenue", "--limit", "2.5", "--by", "region"], 2, [["HM0002", undefined]]],
+      [["query", "revenue", "--grain", "month", "--limit", "3"], 2, [["HM3007", "/limit"]]],
+      [
+        ["query", "revenue", "--compare", "previous_year", "--by", "region"],
+        2,
+        [["HM3007", "/compare"]],
+      ],
+    ];
+    for (const [argv, code, expected] of cases) {
+      const out = await cli(argv);
+      expect([argv.join(" "), out.code, codes(out.json())]).toEqual([
+        argv.join(" "),
+        code,
+        expected,
+      ]);
+    }
+    const unknown = await cli(["query", "revenu"]);
+    expect(unknown.code).toBe(1);
+    expect(unknown.json().diagnostics.map((d: { code: string }) => d.code)).toContain("HM2003");
+  });
+});

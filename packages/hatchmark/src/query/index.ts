@@ -12,6 +12,7 @@ export * from "./answer.js";
 export * from "./dashboard.js";
 export * from "./exposure.js";
 export * from "./schema.js";
+export * from "./text.js";
 
 const QUERY_INPUT = "query";
 
