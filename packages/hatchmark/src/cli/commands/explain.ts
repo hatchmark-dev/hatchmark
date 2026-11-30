@@ -278,6 +278,6 @@ function explainCode(input: string): CommandResult {
   return {
     exitCode: EXIT.ok,
     json: { format_version: "1", code, title, explanation },
-    human: `${code}: ${title}\n\n${explanation}\n\nThe diagnostic format is described in node_modules/hatchmark/docs/diagnostics.md.`,
+    human: `${code}: ${title}\n\n${explanation}\n\nhatchmark docs diagnostics describes the diagnostic format.`,
   };
 }

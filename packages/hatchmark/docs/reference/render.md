@@ -3,7 +3,7 @@
 `hatchmark render` turns a dashboard, or one block of it, into a PNG: a chart to drop into a chat,
 a doc or a slide, or a whole page to attach to a report. With an `--out` ending in `.pdf` it prints
 the whole dashboard as a PDF report instead (see [PDF reports](#pdf-reports)), and it prints a
-Markdown report from `reports/` the same way ([reports.md](reports.md)). The picture is the built page drawn by a
+Markdown report from `reports/` the same way ([reports.md](../guides/reports.md)). The picture is the built page drawn by a
 real browser, so it has the same fonts, colours and layout a reader sees at that width and theme.
 Like every command it never asks questions and prints one line of JSON when an agent runs it.
 

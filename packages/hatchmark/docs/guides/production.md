@@ -58,7 +58,7 @@ host, a deploy job, or a git-sync sidecar in Kubernetes. The next build picks it
 ## Secrets
 
 `hatchmark.yaml` names environment variables and never holds a connection string (see
-[project.md](project.md)). Give the container those variables, for example with an env file that
+[database sources](../reference/sources.md#credentials)). Give the container those variables, for example with an env file that
 only the deploy user can read:
 
 ```sh
@@ -92,7 +92,7 @@ the cache and is the slowest. A project whose data grows gets a longer timeout a
 down, without a setting.
 
 Frequent builds stay cheap. Each one reuses the results of queries whose inputs didn't change (the
-[build cache](build.md#build-cache)), and a database source reuses its local copy while it is younger
+[build cache](../reference/build.md#build-cache)), and a database source reuses its local copy while it is younger
 than its `max_age`. Match `max_age` to how often the table really changes: a table loaded once a
 night needs `max_age: { hours: 12 }` even when the dashboards build every hour. The cache lives in
 the state directory, so it survives restarts.
@@ -178,7 +178,7 @@ yourself, use the hosted version of Hatchmark.
 ## Agents over MCP
 
 serve can also answer AI agents, such as Claude Code or Codex, on the same port at `/mcp`: the same
-four read-only tools as `hatchmark mcp` (see [cli.md](cli.md#mcp)), over MCP's Streamable HTTP
+four read-only tools as `hatchmark mcp` (see [cli.md](../reference/cli.md#mcp)), over MCP's Streamable HTTP
 transport. It stays off until you give it tokens. Put one named token per person or agent in
 `HATCHMARK_MCP_TOKENS`, comma separated:
 

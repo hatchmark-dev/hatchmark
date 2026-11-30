@@ -186,7 +186,7 @@ describe("hatchmark init and check", () => {
     const cwd = await tempDir();
     await cli(["init"], { cwd });
     const production = await readFile(
-      path.resolve(import.meta.dirname, "../../docs/production.md"),
+      path.resolve(import.meta.dirname, "../../docs/guides/production.md"),
       "utf8",
     );
     const documented = production

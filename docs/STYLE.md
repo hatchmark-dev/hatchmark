@@ -4,7 +4,9 @@ The pages live in `packages/hatchmark/docs/`. The same files ship in the package
 `hatchmark docs` prints them for the installed version, and `scripts/docs-site.ts` builds the site at
 https://hatchmark.dev/docs from them. `docs/docs.json` sets the navigation.
 
-Every page is one of four kinds. Write it in that kind's shape.
+Every page is one of four kinds. Write it in that kind's shape, in that kind's folder:
+`get-started/`, `guides/`, `components/` or `reference/` (`performance/` holds the benchmark). A
+page's path without `.md` is its site route and its `hatchmark docs` topic.
 
 ## Get started
 
@@ -33,6 +35,9 @@ One page per block type, in this order:
 5. Feature sections such as `## Targets`.
 6. `## Behavior`: what a reader notices, in up to six bullets.
 7. `## Checks`: a table of the diagnostic codes the block raises.
+
+`pnpm docs:gen` fails when a component page doesn't open with `## Options` and `## Examples` or
+doesn't end with `## Checks`.
 
 ## Reference
 

@@ -1,7 +1,7 @@
 # hatchmark build
 
 `hatchmark build` turns a project into static HTML: one page per dashboard and per
-[report](reports.md), ready for any static host. It never asks questions and prints one line of
+[report](../guides/reports.md), ready for any static host. It never asks questions and prints one line of
 JSON when an agent runs it.
 
 ```sh
@@ -12,7 +12,7 @@ hatchmark build --no-cache # run every query instead of reusing .hatchmark/cache
 ```
 
 To rebuild on a schedule and serve the pages from inside your network, see
-[production.md](production.md).
+[production.md](../guides/production.md).
 
 While you edit, `hatchmark dev` serves the same pages locally and updates them on every save; see
 [cli.md](cli.md#dev).
@@ -22,7 +22,7 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
 1. Loads the project and checks it, like `hatchmark check`. Any error stops the build before a
    query runs (exit 1, the same diagnostics as check).
 2. Plans every dashboard, runs its queries in DuckDB over the project's sources (data files, and
-   local copies of cloud storage and database sources; see [project.md](project.md#sources)), and resolves
+   local copies of cloud storage and database sources; see [project.md](sources.md)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
 3. Renders each dashboard with the West Coast theme, the project's `palette` and `brand.logo`, and
@@ -49,7 +49,7 @@ dist/
   ([project.md](project.md#navigation)).
 - Asset names carry a content hash, so they can be cached forever.
 - With more than one dashboard, a link from one page to another (the navigation, or a relative
-  link in a `text` block such as `[Markets](../markets/)`) keeps the reader's choice for each
+  link in a `text` block such as `[Markets](../../markets/)`) keeps the reader's choice for each
   filter the target page also has, with the same `type` and `id` (and, for `select`, the same
   `column`). A period and region picked on one page open the next page on the same view; filters
   the target lacks are left behind, and a value written into the link itself
@@ -114,12 +114,12 @@ Hatchmark):
 
 When the download fails, the command stops with `HM2044`. Behind a corporate proxy, set
 `http_proxy` and Hatchmark downloads them through it
-([Proxy and certificates](project.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
+([Proxy and certificates](sources.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
 same Hatchmark version once on a connected machine with the same operating system and processor,
 read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
 directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB
 version, which needs its own copy. The Docker image has these extensions installed already
-([production.md](production.md)). The Docker image does not include the BigQuery extension; it
+([production.md](../guides/production.md)). The Docker image does not include the BigQuery extension; it
 downloads it on first use.
 
 Apart from reading its sources, `hatchmark build` downloads nothing else: fonts, the browser runtime
@@ -143,7 +143,7 @@ an offline host, install Chrome or Chromium from your own package source and set
 - Charts carry a text description and a hidden data table for screen readers, and can be stepped
   through with the arrow keys after focusing them (Tab).
 
-See [components/](components/) for each block type.
+See [components/](../components/) for each block type.
 
 ## JSON result
 

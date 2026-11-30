@@ -51,10 +51,10 @@ describe("hatchmark docs", () => {
 
   it("prints one section up to the next heading of its level", async () => {
     const out = (await cli(["docs", "cli#data"])).json();
-    expect(out).toMatchObject({ topic: "cli", section: "data", title: "data" });
+    expect(out).toMatchObject({ topic: "reference/cli", section: "data", title: "data" });
     expect(out.content).toMatch(/^## data\r?\n/);
     expect(out.content).not.toContain("## init");
-    const cli_md = await readFile(path.join(DOCS, "cli.md"), "utf8");
+    const cli_md = await readFile(path.join(DOCS, "reference/cli.md"), "utf8");
     expect(cli_md.split(/\r?\n/)[out.line - 1]).toBe("## data");
     expect(cli_md).toContain(out.content);
   });
@@ -110,6 +110,9 @@ describe("hatchmark docs", () => {
       code: "HM0002",
       help: 'did you mean "metrics"?',
     });
+    expect((await cli(["docs", "components/tble"])).json().diagnostics[0].help).toBe(
+      'did you mean "components/table"?',
+    );
     const section = (await cli(["docs", "cli#dta"])).json().diagnostics[0];
     expect(section).toMatchObject({ code: "HM0002", help: 'did you mean "data"?' });
     expect((await cli(["docs", "cli", "--search", "x"])).code).toBe(2);
@@ -118,7 +121,7 @@ describe("hatchmark docs", () => {
   });
 
   it("prints the agent setup steps that the AGENTS.md block and the skill point to", async () => {
-    const text = await readFile(path.join(DOCS, "agent-setup.md"), "utf8");
+    const text = await readFile(path.join(DOCS, "get-started/agent-setup.md"), "utf8");
     expect((await cli(["docs", "agent-setup"])).json().content).toBe(text);
     const pointer = "Setup or upgrade steps: `hatchmark docs agent-setup`.";
     expect(agentsBlock(VERSION)).toContain(pointer);

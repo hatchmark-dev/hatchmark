@@ -64,6 +64,33 @@ Boundaries follow Natural Earth's default, de facto lines; Hatchmark does not ed
 
 `india-states` follows the same default lines. Jammu and Kashmir and Ladakh cover the area India administers; the Pakistani-administered part of Kashmir and Aksai Chin are not drawn as part of India, and Arunachal Pradesh is drawn with India. Maps published in India show India's claimed boundary. Hatchmark keeps one neutral source for every viewer rather than a version per country, so these maps match the world map.
 
+## Focus presets
+
+Presets for a map's `focus` on `world-countries`. Names match ignoring case, spaces and punctuation,
+and `&` reads as `and`, so `Latin America & the Caribbean` works too.
+
+| Preset                                                                                                                                                                                                                                                                                                                                                                                                                             | Countries                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `africa`, `americas`, `asia`, `europe`, `oceania`                                                                                                                                                                                                                                                                                                                                                                                  | UN M49 regions, from the [UN Statistics Division](https://unstats.un.org/unsd/methodology/m49/overview/).                                                                                 |
+| `northern-africa`, `sub-saharan-africa`, `eastern-africa`, `middle-africa`, `southern-africa`, `western-africa`, `latin-america-and-the-caribbean`, `caribbean`, `central-america`, `south-america`, `northern-america`, `central-asia`, `eastern-asia`, `south-eastern-asia`, `southern-asia`, `western-asia`, `eastern-europe`, `northern-europe`, `southern-europe`, `western-europe`, `australia-and-new-zealand`, `melanesia` | UN M49 sub-regions and intermediate regions. Micronesia and Polynesia are left out: each of their countries is only a dot at the map's scale.                                             |
+| `eu27`                                                                                                                                                                                                                                                                                                                                                                                                                             | The 27 member states of the European Union ([european-union.europa.eu](https://european-union.europa.eu/principles-countries-history/eu-countries_en)).                                   |
+| `mena`                                                                                                                                                                                                                                                                                                                                                                                                                             | Middle East and North Africa as the IMF groups it in its Regional Economic Outlook: Middle East and Central Asia (October 2025): 22 countries and territories, without Israel or Türkiye. |
+
+UN M49 does not list Taiwan, Kosovo, Northern Cyprus or Somaliland, which the world map draws; the
+presets place each with its neighbour (Eastern Asia, Southern Europe, Western Asia and Eastern
+Africa). Northern Cyprus and Somaliland are drawn inside the borders of Cyprus and Somalia, so any
+focus with Cyprus or Somalia takes them too.
+
+The frame fits each country's main body and each dot it draws, so overseas parts such as French
+Guiana or Alaska don't stretch it. `europe` and `eastern-europe` colour all of Russia but frame the
+continent, so Russia is cut at the frame's eastern edge.
+
+A focus country too small to draw, such as Singapore or Malta, is a dot at its location. A dot more
+than about 1,000 km, and more than 15% of the frame's longer side, outside the other countries'
+frame is left out of the drawing, such as Svalbard in `europe` or Bouvet Island in
+`latin-america-and-the-caribbean`. It keeps its value, rank, share and bar list row, and a note
+under the map names it: "Not drawn, outside the frame: Bouvet Island."
+
 ## Matching rows to regions
 
 A map's region column is matched to region ids through an alias table per geography:

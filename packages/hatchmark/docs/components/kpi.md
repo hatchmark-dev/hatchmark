@@ -59,7 +59,7 @@ metric: refund_rate
 
 ## Targets
 
-`target: plan` names one of the metric's [targets](../metrics.md#targets). The card adds the
+`target: plan` names one of the metric's [targets](../reference/metrics.md#targets). The card adds the
 attainment, a progress bar and the target itself.
 
 ```yaml

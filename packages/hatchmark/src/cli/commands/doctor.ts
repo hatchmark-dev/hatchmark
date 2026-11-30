@@ -141,13 +141,14 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
       : `Node.js ${process.versions.node} is not supported; install 22.18 or later on the 22 line, or 23.6 or later`,
   });
 
-  const docs = path.join(root, "docs", "diagnostics.md");
+  const docs = path.join(root, "docs");
+  const docsFound = await exists(path.join(docs, "reference", "diagnostics.md"));
   checks.push({
     name: "docs",
-    status: (await exists(docs)) ? "ok" : "fail",
-    detail: (await exists(docs))
-      ? `bundled docs for ${VERSION} at ${path.dirname(docs)}`
-      : `bundled docs missing at ${path.dirname(docs)}; reinstall hatchmark`,
+    status: docsFound ? "ok" : "fail",
+    detail: docsFound
+      ? `bundled docs for ${VERSION} at ${docs}`
+      : `bundled docs missing at ${docs}; reinstall hatchmark`,
   });
 
   const missing: string[] = [];

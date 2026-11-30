@@ -56,7 +56,7 @@ export const checkHelp: CommandHelp = {
   example: {
     command: "hatchmark check --json",
     description:
-      'Prints {"format_version":"1","ok":true,...}; see docs/diagnostics.md for the format.',
+      'Prints {"format_version":"1","ok":true,...}; see docs/reference/diagnostics.md for the format.',
   },
 };
 

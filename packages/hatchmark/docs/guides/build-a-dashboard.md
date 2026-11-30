@@ -1,7 +1,7 @@
 # Build a dashboard
 
 You will end with a page of revenue by region, with a headline, a trend, a breakdown and a filter,
-built on the sample project from the [quickstart](quickstart.md). It takes about ten minutes.
+built on the sample project from the [quickstart](../get-started/quickstart.md). It takes about ten minutes.
 
 Keep `hatchmark dev --open` running while you work. The page updates on every save, and problems
 show over the page.
@@ -21,7 +21,7 @@ blocks: []
 ```
 
 `period` sets one window for every block on the page. The values are in the
-[dashboards reference](dashboards.md#period).
+[dashboards reference](../reference/dashboards.md#period).
 
 ## 2. Lead with the headline numbers
 
@@ -41,7 +41,7 @@ blocks:
 ```
 
 Each KPI shows its change against the previous period, coloured by the metric's `better`. See
-[KPI](components/kpi.md).
+[KPI](../components/kpi.md).
 
 ## 3. Show the trend
 
@@ -86,8 +86,8 @@ Put a ranking beside the trend and the detail below it.
 ```
 
 A table's total row is recomputed from the rows, so the average order value in it is the real
-average, not an average of averages. See [Bar](components/bar.md) and
-[Table](components/table.md).
+average, not an average of averages. See [Bar](../components/bar.md) and
+[Table](../components/table.md).
 
 ## 5. Let readers filter
 
@@ -108,7 +108,7 @@ filters:
 The page stays static: build computes every preset and value up front, and the page carries the
 numbers each choice needs.
 The choice is kept in the URL, so a shared link opens the same view. See
-[Filters](dashboards.md#filters).
+[Filters](../reference/dashboards.md#filters).
 
 ## 6. Check and build
 
@@ -122,6 +122,6 @@ says more about one code. `build` writes `dist/regions/index.html`.
 
 ## Next
 
-- [Components](components/kpi.md): every block type, with examples.
-- [Metrics](metrics.md): define your own numbers, targets and formats.
-- [Render to PNG or PDF](render.md): share a page or one chart outside the browser.
+- [Components](../components/kpi.md): every block type, with examples.
+- [Metrics](../reference/metrics.md): define your own numbers, targets and formats.
+- [Render to PNG or PDF](../reference/render.md): share a page or one chart outside the browser.

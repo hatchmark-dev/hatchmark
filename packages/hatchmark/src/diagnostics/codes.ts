@@ -381,7 +381,7 @@ export const CODES = {
   HM2057: {
     title: "unknown focus preset or country",
     explanation:
-      'A world-countries map block\'s focus names a preset that does not exist, or lists a country that matches no country, could be several (such as "Congo" or "Korea"), or is listed twice. Presets are the UN M49 regions and sub-regions in lower case with hyphens (such as "europe", "western-asia", "south-eastern-asia", "latin-america-and-the-caribbean"), plus "eu27" and "mena"; docs/components/map.md lists them with their sources. List countries by ISO 3166 code (FRA, FR or 250) or English name, each once.',
+      'A world-countries map block\'s focus names a preset that does not exist, or lists a country that matches no country, could be several (such as "Congo" or "Korea"), or is listed twice. Presets are the UN M49 regions and sub-regions in lower case with hyphens (such as "europe", "western-asia", "south-eastern-asia", "latin-america-and-the-caribbean"), plus "eu27" and "mena"; hatchmark docs geo#focus-presets lists them with their sources. List countries by ISO 3166 code (FRA, FR or 250) or English name, each once.',
   },
   HM2058: {
     title: "focus on a map that cannot frame countries",

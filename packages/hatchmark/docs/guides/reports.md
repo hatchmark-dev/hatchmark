@@ -55,13 +55,13 @@ next to the dashboards, at `dist/2026-10/index.html`.
 ## The parts
 
 - **Frontmatter**, between two `---` lines at the top, is YAML with a dashboard's `title`,
-  `description` and `period` ([dashboards.md](dashboards.md)), plus `pdf` below. A report has no
+  `description` and `period` ([dashboards.md](../reference/dashboards.md)), plus `pdf` below. A report has no
   `filters`: it is one fixed reading of the data, so it prints the same for everyone who opens it.
-- **Prose** is the Markdown of a [text block](components/text.md#markdown), with `{{metric}}`
+- **Prose** is the Markdown of a [text block](../components/text.md#markdown), with `{{metric}}`
   references, plus `##` and `###` section headings. The report's own heading is its `title`, so a
   `#` heading is an error (HM3020), and so are images, tables and HTML.
 - **A fence tagged `hatchmark`** holds one block, written exactly as an item of a dashboard's `blocks`:
-  `kpi`, `line`, `table` and every other block type, such as a [table](components/table.md). A fence holds one
+  `kpi`, `line`, `table` and every other block type, such as a [table](../components/table.md). A fence holds one
   block as a mapping; an empty fence, a list or a fence with no closing line is an error (HM1010).
 - **A `---` line** between blocks starts a new page in the PDF. On screen it draws nothing.
 
@@ -73,7 +73,7 @@ line of the report, as it would in a dashboard file.
 Write every number as a reference such as `{{revenue}}` or `{{revenue.change_pct}}`, never by
 hand: check warns about an amount or a percentage typed into the prose (HM5054), because it would
 not follow the data. References read the metric over the report's `period` and print what a KPI of
-that metric prints ([text block references](components/text.md#references)).
+that metric prints ([text block references](../components/text.md#references)).
 
 A report with a fixed `asOf` date is a record of that period: its numbers and its words stay true.
 With `asOf: latest_data` the numbers move with every build but the words do not, so a sentence such
@@ -89,7 +89,7 @@ words that stay true, or fix its `asOf`.
 
 These are the defaults when `hatchmark render` prints the report; `--paper` and `--landscape` on
 the command line win. Everything else about the printed pages, the footer, the fitting of tables and
-the page PNGs, is as for a dashboard ([render.md](render.md#pdf-reports)).
+the page PNGs, is as for a dashboard ([render.md](../reference/render.md#pdf-reports)).
 
 ## Names
 

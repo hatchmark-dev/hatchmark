@@ -2,7 +2,7 @@
 
 A dashboard is one page: a title, a period, filters and blocks in reading order. The file name is
 the page's name and URL: `dashboards/sales.yaml` builds `dist/sales/index.html`. For a walkthrough,
-see [Build a dashboard](build-a-dashboard.md). `hatchmark schema dashboard` prints the JSON Schema.
+see [Build a dashboard](../guides/build-a-dashboard.md). `hatchmark schema dashboard` prints the JSON Schema.
 
 ```yaml
 title: Global sales
@@ -91,20 +91,20 @@ window by whole units.
 
 ## Blocks
 
-| `type`         | Shows                                                      | Docs                                 |
-| -------------- | ---------------------------------------------------------- | ------------------------------------ |
-| `kpi`          | One metric with its change.                                | [KPI](components/kpi.md)             |
-| `line`, `area` | Metrics over time.                                         | [Line](components/line.md)           |
-| `bar`          | Metrics by category or time bucket.                        | [Bar](components/bar.md)             |
-| `pie`, `donut` | How one total splits into a few parts.                     | [Pie](components/pie.md)             |
-| `bar_list`     | One metric by category, ranked.                            | [Bar list](components/bar-list.md)   |
-| `table`        | Metrics by one to three columns, with a total row.         | [Table](components/table.md)         |
-| `scatter`      | Two metrics per category as points.                        | [Scatter](components/scatter.md)     |
-| `map`          | One metric per region.                                     | [Map](components/map.md)             |
-| `cohort`       | Entities by their first period, with the share kept after. | [Cohort](components/cohort.md)       |
-| `waterfall`    | A balance at the start, the changes, and the end.          | [Waterfall](components/waterfall.md) |
-| `text`         | Notes with live metric values.                             | [Text](components/text.md)           |
-| `group`        | Blocks in a row or a column inside one grid cell.          | [Group](components/layout.md)        |
+| `type`         | Shows                                                      | Docs                                    |
+| -------------- | ---------------------------------------------------------- | --------------------------------------- |
+| `kpi`          | One metric with its change.                                | [KPI](../components/kpi.md)             |
+| `line`, `area` | Metrics over time.                                         | [Line](../components/line.md)           |
+| `bar`          | Metrics by category or time bucket.                        | [Bar](../components/bar.md)             |
+| `pie`, `donut` | How one total splits into a few parts.                     | [Pie](../components/pie.md)             |
+| `bar_list`     | One metric by category, ranked.                            | [Bar list](../components/bar-list.md)   |
+| `table`        | Metrics by one to three columns, with a total row.         | [Table](../components/table.md)         |
+| `scatter`      | Two metrics per category as points.                        | [Scatter](../components/scatter.md)     |
+| `map`          | One metric per region.                                     | [Map](../components/map.md)             |
+| `cohort`       | Entities by their first period, with the share kept after. | [Cohort](../components/cohort.md)       |
+| `waterfall`    | A balance at the start, the changes, and the end.          | [Waterfall](../components/waterfall.md) |
+| `text`         | Notes with live metric values.                             | [Text](../components/text.md)           |
+| `group`        | Blocks in a row or a column inside one grid cell.          | [Group](../components/layout.md)        |
 
 Metric names are metric file names ([metrics.md](metrics.md)). Columns in `by`, `split` and `facet`
 are source columns.
@@ -139,16 +139,16 @@ least 3 columns (HM2024). Below 1024 px wide, every block takes the full width.
 - **Default:** `default`
 
 A preset, not pixels: the theme sets each preset for desktop and phone, so labels and figures stay
-legible ([theme.md](theme.md#block-heights)). Every block takes it except `text`, `bar_list`,
+legible ([theme.md](../guides/theme.md#block-heights)). Every block takes it except `text`, `bar_list`,
 `cohort` and `group`.
 
-| Block                                     | What `height` sets                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| `line`, `area`, vertical `bar`, `scatter` | The chart's height. A key above the plot adds to it.                        |
-| `pie`, `donut`                            | How large the pie may grow. On phones the card's width caps it.             |
-| horizontal `bar`                          | How tall each row may be; the number of bars sets most of the height.       |
-| `kpi`                                     | The size of the figure and the sparkline.                                   |
-| `table`                                   | The rows shown before the table [scrolls](components/table.md#long-tables). |
+| Block                                     | What `height` sets                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| `line`, `area`, vertical `bar`, `scatter` | The chart's height. A key above the plot adds to it.                           |
+| `pie`, `donut`                            | How large the pie may grow. On phones the card's width caps it.                |
+| horizontal `bar`                          | How tall each row may be; the number of bars sets most of the height.          |
+| `kpi`                                     | The size of the figure and the sparkline.                                      |
+| `table`                                   | The rows shown before the table [scrolls](../components/table.md#long-tables). |
 
 Cards side by side end level: on wide screens, the charts in one grid row are drawn at the tallest
 preset among them, and a KPI strip at the tallest preset of its KPIs (HM2028). A group is as tall as
@@ -160,12 +160,12 @@ block is an error with a fix that removes it, and on a table with `overflow: pag
 ### Series, facets and targets
 
 - `groups` (`line`, `area`, `bar`): related series share one hue. See
-  [Series groups](components/groups.md).
+  [Series groups](../components/groups.md).
 - `facet` (`line`, `area`, `bar`): one small chart per value of a column. See
-  [Small multiples](components/facet.md).
+  [Small multiples](../components/facet.md).
 - `target` (`kpi`, `line`, `area`, `bar`): one of the metric's [targets](metrics.md#targets); with
-  several metrics, the first that defines it. See [KPI](components/kpi.md#targets),
-  [line and area](components/line.md#targets) and [bar](components/bar.md#targets).
+  several metrics, the first that defines it. See [KPI](../components/kpi.md#targets),
+  [line and area](../components/line.md#targets) and [bar](../components/bar.md#targets).
 
 ## Filters
 
