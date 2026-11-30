@@ -1655,13 +1655,21 @@ class Assembler {
     const rowsAll = this.keys([measures[first]], 0);
     const detail = rowsAll.filter((k) => drawn.has(JSON.stringify(k[0] ?? null)));
     const hides = data.axis.kind === "time" && (block.incomplete ?? "mark") === "hide";
-    const last = data.axis.kind === "time" ? data.axis.buckets.at(-1) : undefined;
-    const bounds = this.bounds(measures[first]);
+    const shown = data.axis.kind === "time" ? data.axis.buckets : [];
+    const [start] = shown;
+    const last = shown.at(-1);
+    const bounds = span(this.bounds(measures[first]), this.context.timezone);
     const unit =
       plan.grain ?? (block.grain ? resolveGrain(block.grain, this.plan.anchors) : undefined);
     const window =
-      hides && last !== undefined && unit !== undefined && bounds?.kind === "bounded"
-        ? { start: bounds.start.slice(0, 10), end: bucketEnd(last, unit) }
+      hides && start !== undefined && last !== undefined && unit !== undefined
+        ? {
+            start: bounds !== undefined && bounds.start > start ? bounds.start : start,
+            end:
+              bounds !== undefined && bounds.end < bucketEnd(last, unit)
+                ? bounds.end
+                : bucketEnd(last, unit),
+          }
         : undefined;
     const narrowed = hides || detail.length < rowsAll.length;
     const over = (value: Key): Value => {
