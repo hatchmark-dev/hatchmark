@@ -330,6 +330,11 @@ export const CODES = {
     explanation:
       "The database refused the query of a database source, so Hatchmark could not read its columns. The message carries the database's own error. A SQL Server query is read as SELECT * FROM (<query>) AS hm_q, with any WITH clause kept in front: it must be one SELECT that names every column, and it cannot end in ORDER BY without TOP or OFFSET. Run the query in the database to fix it.",
   },
+  HM2052: {
+    title: "column not open to queries",
+    explanation:
+      "A metric query (hatchmark query, or an agent's query tool) groups, filters or sorts by a column the project doesn't show. Queries reach only the columns a dashboard block groups, splits, maps or colours by, the columns a dashboard select, a segment or a metric filters on, and the columns query.columns in hatchmark.yaml adds per source (or \"all\" for every column of a source). This keeps columns such as emails out of answers unless the project opens them. The expected list names the columns the query can use.",
+  },
   HM2060: {
     title: "brand logo not found",
     explanation:
