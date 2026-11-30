@@ -828,39 +828,35 @@ const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+class DeadlockVictim extends DatabaseError {}
+
 /**
- * Runs `run` again, up to DEADLOCK_ATTEMPTS times in all, while SQL Server ends it with error
- * 1205: the server rolled the session's transaction back to break a deadlock and asks for a rerun.
+ * SQL Server error 1205, read from the error header the mssql extension writes before any
+ * context is added or a secret redacted: the server rolled the session's transaction back to
+ * break a deadlock and asks for a rerun.
  */
-export async function rerunDeadlockVictims<T>(
-  type: DatabaseSource["type"],
-  run: () => Promise<T>,
-  pause = (attempt: number) =>
-    new Promise<void>((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random()))),
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await run();
-    } catch (error) {
-      const victim = type === "sqlserver" && /SQL Server error \[1205\b/.test(message(error));
-      if (!victim || attempt === DEADLOCK_ATTEMPTS) throw error;
-      await pause(attempt);
-    }
-  }
-}
+const isDeadlockVictim = (text: string) =>
+  /^(?:[A-Za-z ]+ Error: )?SQL Server error \[1205, /.test(text);
 
 /**
  * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
  * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted. A SQL
- * Server deadlock victim reruns `use` on a new session.
+ * Server deadlock victim reruns `use` on a new session, up to DEADLOCK_ATTEMPTS times in all.
  */
-function withDatabase<T>(
+async function withDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
   name: string,
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
 ): Promise<T> {
-  return rerunDeadlockVictims(source.type, () => openDatabase(env, name, source, use));
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await openDatabase(env, name, source, use);
+    } catch (error) {
+      if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
+    }
+  }
 }
 
 async function openDatabase<T>(
@@ -982,6 +978,9 @@ async function openDatabase<T>(
         throw missingTable(name, source.table);
       }
       if (source.type === "bigquery") bigqueryFailure(name, source, text, fail);
+      if (source.type === "sqlserver" && isDeadlockVictim(text)) {
+        throw new DeadlockVictim("HM2015", clean(`database source "${name}": ${text}`).trim());
+      }
       return fail("HM2015", `database source "${name}": ${text}`);
     } finally {
       if (source.type === "sqlserver") await connection.run("ROLLBACK").catch(() => undefined);
