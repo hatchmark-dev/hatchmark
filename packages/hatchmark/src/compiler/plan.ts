@@ -92,6 +92,19 @@ export type PlannedDimension =
     }
   | { kind: "region"; column: string; geo: GeographyId; unmatched?: "keep" }
   /**
+   * The cohort a row belongs to: the bucket, at grain, of the first local date on which its entity
+   * has a row that passes filters and the query's params, over all of the source's rows whatever
+   * the window. Rows whose entity is null, or whose entity has no such row, get null and are left
+   * out of the query.
+   */
+  | {
+      kind: "cohort";
+      column: string;
+      entity: string;
+      grain: ResolvedGrain;
+      filters: Filter[];
+    }
+  /**
    * The snapshot a row belongs to: its time column's value, as "YYYY-MM-DD" for a DATE column and
    * as the UTC instant "YYYY-MM-DDTHH:MM:SS.ffffffZ" for a timestamp, with nine fraction digits for
    * a TIMESTAMP_NS column, so values a nanosecond apart stay apart. Only in a snapshot query's day

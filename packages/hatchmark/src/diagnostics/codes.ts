@@ -218,7 +218,7 @@ export const CODES = {
   HM2024: {
     title: "chart narrower than 3 columns",
     explanation:
-      'A line, area, bar, pie, donut, scatter, map or bar_list block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
+      'A line, area, bar, pie, donut, scatter, map, bar_list or cohort block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
   },
   HM2026: {
     title: "table grows with the page in a shared row",
@@ -369,6 +369,16 @@ export const CODES = {
     title: "brand logo is not a usable SVG",
     explanation:
       "brand.logo must be a well-formed XML document whose root is the svg element in the SVG namespace (xmlns='http://www.w3.org/2000/svg'), of at most 64 KiB, because it is inlined into every page. It is drawn as an image 20 px tall, so scripts and external references inside it never run or load. Export the logo as an optimised SVG, such as with SVGO.",
+  },
+  HM2070: {
+    title: "cohort metric cannot be followed per entity",
+    explanation:
+      "A cohort block groups entities by the first period they have a row in and shows, for every later period, the metric over that cohort's rows as a share of its first period. That needs an aggregate metric with a time column that adds rows over each period: count_distinct of the entity (active customers, so the share is the share of the cohort still active), sum (revenue, so the share is revenue kept or grown against the first period) or count (orders). Ratios, formulas, SQL metrics, averages, medians, minimums, maximums and point-in-time metrics (over_time other than sum, active, trailing) have no such share. Pick or add a metric of that shape, such as a count_distinct of customer_id on the orders table.",
+  },
+  HM2071: {
+    title: "cohort block names no entity",
+    explanation:
+      "A cohort block follows entities, such as customers or accounts, from the first period they appear in. With a count_distinct metric the entity defaults to the column it counts; a sum or count metric names no one, so the block needs entity: <column>, such as entity: customer_id for revenue retention by customer.",
   },
   HM3001: {
     title: "missing required property",
@@ -609,6 +619,11 @@ export const CODES = {
     title: "block taller than a printed page",
     explanation:
       "hatchmark render keeps every card on one page of the PDF. This block is taller than a page, so the browser splits it across two pages. Give the block a smaller height, such as height: compact, or split it into two blocks. A table card on its own is exempt: it splits between rows, repeats its column headings on every page and prints its total once, at the end. A group that holds a table is not exempt.",
+  },
+  HM5070: {
+    title: "too many cohorts",
+    explanation:
+      "A cohort grid draws at most 36 cohorts: past that each row is too thin to read and the page gets heavy. The dashboard period holds more periods at the block's grain (a year of weeks has 52), so Hatchmark kept the latest 36 and left the older ones out; the warning says how many, and the card says so too. The numbers of the cohorts shown are unaffected. Use a coarser grain, such as month instead of week, or a shorter dashboard period.",
   },
   HM5010: {
     title: "too many slices",

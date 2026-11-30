@@ -70,7 +70,7 @@ describe("golden renders", () => {
           charts(each, (b) => `${entry.variant}.${b.id}`);
         return;
       }
-      if (["kpi", "table", "map", "text", "bar-list"].includes(entry.component)) {
+      if (["kpi", "table", "map", "text", "bar-list", "cohort"].includes(entry.component)) {
         golden(`${entry.variant}.html`, `${renderBlocks(entry.data.blocks, ctx)}\n`);
         return;
       }

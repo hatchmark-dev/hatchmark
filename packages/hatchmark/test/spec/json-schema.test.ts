@@ -21,6 +21,7 @@ const DEFINITIONS: Record<SpecKind, string[]> = {
     "AreaBlock",
     "BarBlock",
     "BarListBlock",
+    "CohortBlock",
     "DonutBlock",
     "PieBlock",
     "Block",

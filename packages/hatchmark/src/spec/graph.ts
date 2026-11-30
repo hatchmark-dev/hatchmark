@@ -24,6 +24,7 @@ function metricRefs(project: Project, name: string): string[] {
     if (
       block.type === "kpi" ||
       block.type === "bar_list" ||
+      block.type === "cohort" ||
       block.type === "pie" ||
       block.type === "donut"
     )

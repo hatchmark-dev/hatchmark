@@ -42,6 +42,10 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "The bar_list block ranks categories by one metric, each row with its rank, name, a bar and the value, highest first or lowest first, with a limit.",
   },
+  "components/cohort.md": {
+    description:
+      "The cohort block groups customers or accounts by the first period they appear in and shows the share each cohort keeps in every later period, with partial periods marked.",
+  },
   "components/kpi.md": {
     description:
       "The kpi block shows a headline number with its change against the previous period or year, coloured by whether the change is good, and an optional sparkline.",

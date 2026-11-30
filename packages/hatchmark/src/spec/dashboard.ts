@@ -586,6 +586,32 @@ const mapBlock = z
     oneOf: [{ required: ["value"] }, { required: ["values"] }],
   });
 
+/** Aggregates a cohort grid follows per entity: each adds a cohort's rows over a period. */
+export const COHORT_AGGREGATES: ReadonlySet<string> = new Set(["sum", "count", "count_distinct"]);
+
+const cohortBlock = z
+  .strictObject({
+    ...blockCommon,
+    type: z.literal("cohort"),
+    metric: metricName.meta({
+      description:
+        "An aggregate metric with a time column: count_distinct of the entity (such as active customers) shows the share of each cohort still active; a sum or count (such as revenue) shows each period's value as a share of the cohort's first period.",
+    }),
+    entity: columnName.optional().meta({
+      description:
+        "Column that identifies who is followed, such as customer_id. Each entity joins the cohort of the first period it has a row in. Defaults to the metric's column when the metric is a count_distinct.",
+    }),
+    grain: grainSchema.optional().meta({
+      description:
+        'Period of the cohorts and of the columns after them, such as "week" or "quarter". Default month.',
+    }),
+  })
+  .meta({
+    id: "CohortBlock",
+    description:
+      "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts that start in the dashboard period are shown, and periods the data does not fully cover are marked.",
+  });
+
 const textBlock = z
   .strictObject({
     ...blockCommon,
@@ -613,6 +639,7 @@ const leafBlocksSchemas = [
   scatterBlock,
   mapBlock,
   textBlock,
+  cohortBlock,
 ] as const;
 
 export const GROUP_DIRECTIONS = ["row", "column"] as const satisfies readonly GroupDirection[];

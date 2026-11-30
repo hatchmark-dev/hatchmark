@@ -2,6 +2,7 @@
 // tooltip is position:fixed so the strip's overflow does not clip it, and .hm-root's container-type
 // makes .hm-root its containing block.
 
+import { attachCohort } from "./cohort.js";
 import { attachMap } from "./map.js";
 import {
   loadEngine,
@@ -530,6 +531,7 @@ function mount(root: ParentNode): void {
     if (source?.textContent) attach(figure, JSON.parse(source.textContent) as RuntimeChart);
   }
   for (const figure of all("[data-hm-map]")) attachMap(figure);
+  for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
   for (const card of all("section.hm-table")) wireTable(card);
   for (const wrap of all(".hm-table-wrap")) {
     wrap.addEventListener("keydown", (event) => {
