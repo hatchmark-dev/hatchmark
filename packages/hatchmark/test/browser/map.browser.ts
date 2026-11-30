@@ -453,6 +453,101 @@ describe("map in a browser", () => {
       await page.close();
     },
   );
+
+  const hitPoint = async (page: Page, id: string) => {
+    const point = await page.evaluate((region) => {
+      const path = [...document.querySelectorAll(`.hm-map-hits [data-hm-r="${region}"] path`)].find(
+        (p) => p.closest<HTMLElement>(".hm-map-layers")?.checkVisibility(),
+      );
+      const b = path?.getBoundingClientRect();
+      return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : undefined;
+    }, id);
+    if (point === undefined) throw new Error(`no fallback target for ${id}`);
+    return point;
+  };
+
+  for (const [engine, width] of [
+    ["chromium", 320],
+    ["chromium", 390],
+    ["webkit", 320],
+    ["webkit", 390],
+  ] as const)
+    it(`gives a small region's 24 px fallback target to that region in ${engine} at ${width} px`, async () => {
+      const engineBrowser = engine === "webkit" ? safari : browser;
+      const us = await open("map-us-narrow", width, true, undefined, engineBrowser);
+      for (const id of ["CT", "RI", "DC"]) {
+        const at = await hitPoint(us, id);
+        await us.touchscreen.tap(at.x, at.y);
+        expect(await us.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r"), id).toBe(id);
+      }
+      await us.close();
+      const india = await open("map-india-states", width, false, undefined, engineBrowser);
+      const delhi = await hitPoint(india, "IN-DL");
+      await india.mouse.move(delhi.x + 11, delhi.y);
+      expect(await india.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("IN-DL");
+      await india.mouse.move(delhi.x, delhi.y + 40);
+      expect(await india.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).not.toBe(
+        "IN-DL",
+      );
+      await india.close();
+    });
+
+  it.each(["map-france-regions", "map-us-diverging", "map-us-tiles-narrow"])(
+    "%s at 320 px: the legend keeps its text size and stays inside the card",
+    async (name) => {
+      const page = await open(name, 320);
+      const legend = await box(page, ".hm-map-classes");
+      const card = await box(page, ".hm-map");
+      expect(legend.x + legend.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      const sizes = await page.$$eval(".hm-map-classes text", (texts) =>
+        texts.map((t) => Math.round(t.getBoundingClientRect().height)),
+      );
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
+      await page.close();
+    },
+  );
+
+  it("makes a named inset frame its region's target and anchors the tooltip to the frame", async () => {
+    const page = await open("map-japan-prefectures", 1440);
+    const frame = await box(page, "svg[data-hm-kind=map] .hm-inset-hit");
+    await page.mouse.move(frame.x + 2, frame.y + 2);
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("JP-47");
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("Okinawa");
+    const tip = await box(page, ".hm-tip");
+    await page.mouse.move(frame.x + frame.width - 2, frame.y + frame.height - 2);
+    expect(await box(page, ".hm-tip")).toEqual(tip);
+    await page.close();
+  });
+
+  it.each([
+    ["map-japan-prefectures", "JP-47", "Okinawa"],
+    ["map-india-states", "IN-DL", "Delhi"],
+  ] as const)(
+    "%s: the keyboard reaches %s without rows through its frame or label",
+    async (name, id, label) => {
+      const page = await open(name, 1440, false, (block) => ({
+        ...block,
+        regions: block.regions.filter((r) => r.id !== id),
+      }));
+      const steps = await page.evaluate(
+        () =>
+          (
+            JSON.parse(document.querySelector(".hm-map > script")?.textContent ?? "{}") as {
+              order: string[];
+            }
+          ).order,
+      );
+      expect(steps).toContain(id);
+      await page.locator("svg[data-hm-kind=map]").first().focus();
+      const heard: string[] = [];
+      for (let i = 0; i < steps.length; i++) {
+        await page.keyboard.press("ArrowDown");
+        heard.push((await page.locator(".hm-map .hm-sr[aria-live]").textContent()) ?? "");
+      }
+      expect(heard).toContain(label);
+      await page.close();
+    },
+  );
 });
 
 describe("symbol map in a browser", () => {

@@ -1,5 +1,5 @@
 import type { MapData, MapMatch, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
-import type { Geography } from "../geo/types.js";
+import type { Geography, GeoRegion } from "../geo/types.js";
 import type { Format } from "../spec/index.js";
 import { rankedListStyles, rankedRow } from "./bar-list.js";
 import { CAPTION, isNumber, lowerFirst, metricOf, type RenderContext, SHARE } from "./chart.js";
@@ -20,7 +20,6 @@ export const MAP_LIST_WIDTH = 260;
 export const MAP_LIST_GAP = 24;
 const MAX_HEIGHT = 520;
 const LEADER_SWATCH = 8;
-const LEADER_HIT = 24;
 const INSET_CAPTION = { size: 12, pad: 6 };
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
@@ -276,9 +275,8 @@ export function mapLayers(
   const labels = geography.regions.flatMap((g) => {
     if (symbols || g.leader === undefined) return [];
     if (dropped) {
-      const side = u(LEADER_HIT);
       return [
-        `<g class="hm-leader" data-hm-r="${esc(g.id)}"><rect x="${r(g.label[0] - side / 2)}" y="${r(g.label[1] - side / 2)}" width="${side}" height="${side}" fill="transparent"/></g>`,
+        `<g class="hm-dot hm-hit" data-hm-r="${esc(g.id)}" stroke-linecap="round"><path class="hm-dot-h" d="M${g.label[0]} ${g.label[1]}h0" stroke="transparent" stroke-width="${DOT_HIT}" pointer-events="stroke" vector-effect="non-scaling-stroke"/></g>`,
       ];
     }
     const fill = regionColor(byId.get(g.id), colors);
@@ -583,7 +581,7 @@ export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
     `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{display:block;flex:none}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
-    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-layers .hm-map-insets{position:absolute;inset:0}.hm-map-labels .hm-leader,.hm-map-hits .hm-leader{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
+    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-layers .hm-map-insets{position:absolute;inset:0}.hm-map-labels .hm-leader,.hm-map-hits .hm-dot{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
     `.hm-map .hm-region,.hm-map .hm-leader{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
     `.hm-map-side{min-width:0}.hm-map-side-in{display:flex;flex-direction:column;gap:8px}${list}`,
     item,
@@ -639,6 +637,7 @@ export function mapHeading(
 const SWATCH_MIN = 24;
 const SWATCH_MAX = 40;
 const LEGEND_LABEL_GAP = 6;
+const LEGEND_MAX_WIDTH = 248;
 
 /** The geometry of a map's legend: swatch width, the indent for half a label, and strip width. */
 export interface LegendFrame {
@@ -657,7 +656,9 @@ export function legendFrame(block: MapData, ctx: RenderContext): LegendFrame {
     Math.max(SWATCH_MIN, ...labels.map((l) => Math.ceil(textWidth(l, style)) + 8)),
   );
   const pad = Math.ceil(Math.max(0, ...labels.map((l) => textWidth(l, style))) / 2);
-  return { swatch, pad, width: mapColors(block, ctx).length * swatch };
+  const classes = mapColors(block, ctx).length;
+  const fit = Math.min(swatch, Math.floor((LEGEND_MAX_WIDTH - 2 * pad) / classes));
+  return { swatch: fit, pad, width: classes * fit };
 }
 
 /** One frame that holds every frame given, so legends switched in place keep their position. */
@@ -1002,9 +1003,13 @@ export function mapBody(
   const names = new Map(geography.regions.map((g) => [g.id, g.name]));
   const dense = geography.regions.length > DENSE_REGIONS;
   const withRows = new Set(block.regions.map((g) => g.id));
-  const noData = dense
-    ? geography.regions.flatMap((g) => (withRows.has(g.id) || g.remote ? [] : [g.id]))
-    : [];
+  const reachable = (g: GeoRegion) =>
+    dense ||
+    g.leader !== undefined ||
+    geography.insets.some((f) => f.caption !== undefined && f.id === g.inset);
+  const noData = geography.regions.flatMap((g) =>
+    withRows.has(g.id) || g.remote || !reachable(g) ? [] : [g.id],
+  );
   const variants = new Map<
     number,
     { under: string; over: string; key: string; layouts: number[] }

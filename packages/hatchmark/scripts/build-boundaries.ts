@@ -551,6 +551,7 @@ const LEADER_GAP = 21;
 const LEADER_COLUMN = 60;
 const LEADER_OFFSET = 14;
 
+const LEADER_START = 6;
 const LEADER_LABEL = { width: 56, height: 18, clear: 3, scale: 0.42 };
 
 function nearLeaders(built: Built[], ids: string[], width: number, height: number) {
@@ -588,28 +589,47 @@ function nearLeaders(built: Built[], ids: string[], width: number, height: numbe
   for (const id of ids) {
     const region = built.find((b) => b.region.id === id)?.region as GeoRegion;
     const [cx, cy] = region.label;
-    let best: { x: number; y: number; left: boolean } | undefined;
-    for (let d = 20; d <= 500 && best === undefined; d += 4)
-      for (let k = 0; k < 16 && best === undefined; k++) {
-        const a = (k * Math.PI) / 8;
-        const x = Math.round(cx + d * Math.cos(a));
-        const y = Math.round(cy + d * Math.sin(a));
-        const left = x < cx;
-        const bx0 = (left ? x - lw : x) - clear;
-        const bx1 = (left ? x : x + lw) + clear;
-        const by0 = y - lh / 2 - clear;
-        const by1 = y + lh / 2 + clear;
-        if (bx0 < 0 || by0 < 0 || bx1 > width || by1 > height) continue;
-        if (taken.some(([a0, b0, a1, b1]) => bx0 < a1 && bx1 > a0 && by0 < b1 && by1 > b0))
-          continue;
-        let free = true;
-        for (let px = bx0; px <= bx1 && free; px += 4)
-          for (let py = by0; py <= by1 && free; py += 4) if (land(px, py)) free = false;
-        if (free) {
-          best = { x, y, left };
-          taken.push([bx0, by0, bx1, by1]);
-        }
+    const overSea = (x: number, y: number) => {
+      const steps = Math.ceil(Math.hypot(x - cx, y - cy) / 2);
+      for (let i = 0; i <= steps; i++) {
+        const px = cx + ((x - cx) * i) / steps;
+        const py = cy + ((y - cy) * i) / steps;
+        if (Math.hypot(px - cx, py - cy) <= LEADER_START) continue;
+        for (const [ox, oy] of [
+          [0, 0],
+          [clear, 0],
+          [-clear, 0],
+          [0, clear],
+          [0, -clear],
+        ] as const)
+          if (land(px + ox, py + oy)) return false;
       }
+      return true;
+    };
+    let best: { x: number; y: number; left: boolean } | undefined;
+    for (const sea of [true, false])
+      for (let d = 20; d <= 500 && best === undefined; d += 4)
+        for (let k = 0; k < 16 && best === undefined; k++) {
+          const a = (k * Math.PI) / 8;
+          const x = Math.round(cx + d * Math.cos(a));
+          const y = Math.round(cy + d * Math.sin(a));
+          const left = x < cx;
+          const bx0 = (left ? x - lw : x) - clear;
+          const bx1 = (left ? x : x + lw) + clear;
+          const by0 = y - lh / 2 - clear;
+          const by1 = y + lh / 2 + clear;
+          if (bx0 < 0 || by0 < 0 || bx1 > width || by1 > height) continue;
+          if (sea && !overSea(x, y)) continue;
+          if (taken.some(([a0, b0, a1, b1]) => bx0 < a1 && bx1 > a0 && by0 < b1 && by1 > b0))
+            continue;
+          let free = true;
+          for (let px = bx0; px <= bx1 && free; px += 4)
+            for (let py = by0; py <= by1 && free; py += 4) if (land(px, py)) free = false;
+          if (free) {
+            best = { x, y, left };
+            taken.push([bx0, by0, bx1, by1]);
+          }
+        }
     if (best === undefined) throw new Error(`no free spot for the leader label of ${id}`);
     region.leader = { x: best.x, y: best.y };
     if (best.left) region.leader.side = "left";
@@ -1172,6 +1192,7 @@ interface Admin1Spec {
   move?: { box: Box; to: string }[];
   insets?: { layout: "column" | "corner"; ids: string[] };
   leaders?: string[];
+  leaderRoom?: number;
 }
 
 const ISO_RENAMES: Record<string, string> = {
@@ -1308,6 +1329,7 @@ const ADMIN1_SPECS: Admin1Spec[] = [
     project: conic([12, 28], 80),
     regionOf: isoOf,
     leaders: ["IN-CH", "IN-DL", "IN-DH", "IN-LD"],
+    leaderRoom: 40,
   },
   {
     geo: "brazil-states",
@@ -1487,7 +1509,9 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
   const insetIds = new Set(spec.insets?.ids ?? []);
   const main = [...shapes].filter(([id]) => !insetIds.has(id)).map(([, s]) => s);
   const collection = { type: "FeatureCollection" as const, features: main };
-  const left = spec.insets?.layout === "column" ? MARGIN + ADMIN1_INSET_COLUMN + INSET_GAP : MARGIN;
+  const left =
+    (spec.insets?.layout === "column" ? MARGIN + ADMIN1_INSET_COLUMN + INSET_GAP : MARGIN) +
+    (spec.leaderRoom ?? 0);
   const projection = spec
     .project()
     .precision(0)
