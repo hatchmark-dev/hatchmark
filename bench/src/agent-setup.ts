@@ -19,7 +19,7 @@ export interface CommandRun {
   json: Record<string, unknown>;
 }
 
-export type Runner = (args: string[], cwd: string) => CommandRun;
+export type Runner = (args: string[], cwd: string) => CommandRun | Promise<CommandRun>;
 
 export interface TranscriptStats {
   turns: number;
@@ -138,14 +138,14 @@ function weeklyMetrics(
 
 const errorCount = (json: Spec) => (typeof json.error_count === "number" ? json.error_count : null);
 
-export function gradeSetup(dir: string, runner: Runner, csv: string): SetupGrade {
+export async function gradeSetup(dir: string, runner: Runner, csv: string): Promise<SetupGrade> {
   const project = findProject(dir);
   if (project === null) {
     return { project: null, check: null, build: null, weeklyBlocks: [], passed: false };
   }
-  const checked = runner(["check"], project);
+  const checked = await runner(["check"], project);
   const check = { exitCode: checked.exitCode, errorCount: errorCount(checked.json) };
-  const built = runner(["build"], project);
+  const built = await runner(["build"], project);
   const builtPages: { path?: unknown; dashboard?: unknown }[] = Array.isArray(built.json.pages)
     ? built.json.pages
     : [];
@@ -157,20 +157,21 @@ export function gradeSetup(dir: string, runner: Runner, csv: string): SetupGrade
     dashboardsDir === null
       ? new Map<string, string>()
       : weeklyMetrics(project, dashboardsDir, new Set(builtPages.map((p) => String(p.dashboard))));
-  const weeklyBlocks = [...candidates].map(([block, metric]) => {
-    const answer = runner(["query", metric, "--range", WHOLE_DATASET], project).json;
+  const weeklyBlocks: SetupGrade["weeklyBlocks"] = [];
+  for (const [block, metric] of candidates) {
+    const answer = (await runner(["query", metric, "--range", WHOLE_DATASET], project)).json;
     const values = Array.isArray(answer.values) ? answer.values : [];
     const hit: { value?: unknown; current?: { start?: unknown; end?: unknown } } | undefined =
       values.find((v: { metric?: unknown }) => v.metric === metric);
     const { start, end } = hit?.current ?? {};
-    return {
+    weeklyBlocks.push({
       block,
       metric,
       value: typeof hit?.value === "number" ? hit.value : null,
       expected:
         typeof start === "string" && typeof end === "string" ? paidRevenue(csv, start, end) : null,
-    };
-  });
+    });
+  }
   return {
     project: relative(dir, project) || ".",
     check,

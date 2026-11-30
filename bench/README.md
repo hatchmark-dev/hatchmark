@@ -290,3 +290,96 @@ before the last, incomplete day; the CSV's timestamps are UTC. With a Claude Cod
 records the turns, how many times the agent ran `hatchmark check`, whether the first check was
 clean, whether the agent printed the whole setup-complete block, and the cost and wall time the
 transcript reports.
+
+## Agent benchmark
+
+The agent benchmark measures how well a coding agent with no memory of earlier runs gets common
+dashboard work done with Hatchmark. Six fixed tasks run with a fresh agent each time, and every run is
+graded against the data, not against what the agent says it did.
+
+| Task            | Starting point                                                                     | Prompt                                                                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup`         | an empty directory with `orders.csv`                                               | the setup prompt above; the scripted reply is sent once when the agent stops to ask                                                    |
+| `refund-kpi`    | a project with `revenue` and `orders` (paid) metrics and an `overview` dashboard   | Add a KPI for the refund rate, refunded orders as a share of all orders, to the overview dashboard.                                    |
+| `channel-bars`  | the same project                                                                   | Add a bar chart of revenue by channel to the overview dashboard, largest channel first.                                                |
+| `country-table` | the same project                                                                   | Add a table of the 10 countries with the most revenue to the overview dashboard, with their revenue, paid orders and paying customers. |
+| `region-filter` | the same project                                                                   | Let readers of the overview dashboard filter it by region.                                                                             |
+| `fix-check`     | the same project with a wrong source path, a misspelt column and a misspelt metric | hatchmark check reports errors in this project. Fix them so the overview dashboard builds, without changing what the metrics measure.  |
+
+Every project reads 20,000 rows of the dataset above. The tasks and their graders are in
+[`src/agent/tasks.ts`](src/agent/tasks.ts).
+
+### Grading
+
+A run passes when `hatchmark check` exits 0 with no errors, `hatchmark build` writes the dashboard,
+and the dashboard holds what was asked with the right numbers. The grader reads the dashboard YAML to
+find the blocks and the rows each one shows (its sort, order and limit, with the component's
+defaults), asks `hatchmark query` for each block's metric over the whole dataset, and compares
+the answer with the same number computed straight from the CSV in
+[`src/agent/orders.ts`](src/agent/orders.ts), which shares no code with Hatchmark:
+
+- `setup`: a built block with `grain: week` whose metric equals paid revenue;
+- `refund-kpi`: a `kpi` block whose metric equals refunded orders divided by all orders;
+- `channel-bars`: a `bar` or `bar_list` block by `channel` that shows every channel, sorted
+  descending by a metric that equals paid revenue for every channel;
+- `country-table`: a `table` block by `country` that shows 10 rows sorted descending by a metric
+  that equals paid revenue for every country, with metrics that equal paid orders and distinct
+  paying customers for every country;
+- `region-filter`: a `select` filter on `region`;
+- `fix-check`: blocks whose metrics equal paid revenue and paid orders.
+
+Money must match to the cent, counts exactly, and the refund rate within 10⁻⁹. Each grader has a
+reference solution and an untouched starting project in [`test/agent-bench.test.ts`](test/agent-bench.test.ts):
+the solution must pass and the starting project must fail.
+
+### What each run records
+
+- **First-try success:** whether the run passed after one session, with no help beyond the task's
+  prompt (and, for `setup`, the one scripted reply).
+- **check runs:** how many times the agent ran `hatchmark check`.
+- **CLI errors:** `check` runs that reported errors plus other `hatchmark` commands that failed.
+- **Where the agent got lost:** every error code `check` reported, every failed command with its
+  first error message, a question the agent ended on, the docs it looked up, and, for a failed run,
+  which requirement the grader found missing.
+- **Output tokens, cost and wall time,** as the agent's harness reports them.
+
+`prepare` writes a small wrapper next to the project (`<dir>.cli/hatchmark.mjs`) and the prompt tells
+the agent to run Hatchmark through it, so every `hatchmark` command, its exit code and its output are
+logged whatever agent runs the task, and the log is the source of every CLI number. The prompt also
+tells the agent to learn Hatchmark only from the CLI and `hatchmark docs`. A run is marked
+contaminated, and left out of every number, when a step in its transcript names a path into the
+repository's source, tests or docs, or a GitHub file page of the repository; `--forbid` adds
+patterns. Detection sees only what the transcript records: without a transcript it cannot see file
+or web reads at all, and a read that names none of those paths passes.
+
+### Running it
+
+From the repository root, with the CLI installed outside the checkout so the agent can't read its
+source:
+
+```sh
+pnpm install --frozen-lockfile && pnpm --filter hatchmark build
+HM=/tmp/hatchmark-agent-bench
+mkdir -p "$HM/cli"
+(cd packages/hatchmark && pnpm pack --pack-destination "$HM")
+(cd "$HM/cli" && npm init -y >/dev/null && npm install "$HM"/hatchmark-*.tgz)
+CLI="$HM/cli/node_modules/hatchmark/dist/cli/bin.js"
+MODEL="claude-sonnet-5-5"
+node bench/src/agent-cli.ts prepare refund-kpi "$HM/runs/refund-kpi-1" --cli "$CLI"   # prints the prompt
+# give the prompt to a fresh agent; for Claude Code, save its transcript:
+#   claude -p "$PROMPT" --model "$MODEL" --output-format stream-json --verbose > "$HM/runs/refund-kpi-1.jsonl"
+node bench/src/agent-cli.ts grade refund-kpi "$HM/runs/refund-kpi-1" --cli "$CLI" \
+  --claude-code "$HM/runs/refund-kpi-1.jsonl" --agent "Claude Code" --model "$MODEL" --run 1
+node bench/src/agent-cli.ts report bench/.work/agent-results.json
+```
+
+`grade` appends the run to `--out` (default `bench/.work/agent-results.json`) and exits 0 when it
+passed. Other agents pass `--steps`, a JSON Lines file of steps in the shape of `Step` in
+[`src/agent/steps.ts`](src/agent/steps.ts) (`command`, `read`, `edit`, `fetch` or `message`),
+with `--output-tokens`, `--cost` and `--wall-seconds` when the transcript does not give them; Claude
+Code's transcript gives its own duration, and `--wall-seconds` overrides it with prompt-to-last-message
+time. Without a transcript, `grade` still reads the wrapper's log. A results file holds one CLI version and one row
+count; `report` prints a table per agent and model, the most common places agents got lost, and the
+docs they looked up most.
+
+The results published for each release are in [`results/`](results/).
