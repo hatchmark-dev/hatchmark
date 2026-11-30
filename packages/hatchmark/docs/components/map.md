@@ -140,7 +140,8 @@ values take the good colour.
 ## Behavior
 
 - A legend above the map labels every class boundary, plus a "No data" swatch while a region on
-  the map has no data.
+  the map has no data. On a card too narrow for every label, it keeps its text size and labels
+  fewer boundaries, down to the first and last.
 - Hovering a region or a bar list row highlights both, with the value, the rank and, for a total,
   the share. The arrow keys step through regions in rank order.
 - The US map puts Alaska, Hawaii and Puerto Rico in insets. On the world map, countries too small
@@ -154,6 +155,12 @@ values take the good colour.
   rows. When no row names a region the map draws, every inset stays. A tile map follows the same
   rule for the Alaska, Hawaii and Puerto Rico tiles, so data without Puerto Rico has no Puerto Rico
   tile.
+- The smallest regions of the US and country maps, such as DC, Delhi or Mexico City, get a label
+  with a leader line beside the map: US states by their postal code, other regions by name, wrapped
+  onto up to three lines. Where the card is too narrow for a label, the region keeps a 24 px hover
+  and tap target.
+- An inset frame that holds one region is that region's hover and tap target. Okinawa carries its
+  name inside its frame, and France's overseas regions under theirs where the map is wide enough.
 - A note under the map counts the rows that aren't on it: "Not on the map: 15 rows with Guam, Narnia."
 - `build --json` and `check --json` carry the full match report under `maps`.
 
