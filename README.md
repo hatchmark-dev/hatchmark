@@ -24,7 +24,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.jpg">
-    <img alt="Two Hatchmark dashboards: an online store's revenue, orders and conversion on a laptop, and a SaaS company's revenue and retention on a phone" src="assets/readme/hero-light.jpg">
+    <img alt="A Hatchmark dashboard for an online store: revenue, orders, conversion and average order value, revenue by channel, the checkout funnel, top products and orders by state" src="assets/readme/hero-light.jpg">
   </picture>
 </p>
 
@@ -55,9 +55,7 @@ npx hatchmark build        # static pages in dist/
 - **Beautiful by default.** Every chart, map and table is carefully designed, in light and dark, on desktop and phone. Your pages look finished without design work.
 - **One number for the whole team.** Each metric is defined once, and every chart, page and agent reads the same definition, so revenue means the same thing everywhere.
 - **Everything is code.** Metrics and dashboards are short YAML files in git that your agent can write and you can review. `hatchmark check` catches mistakes before your readers do.
-- **Fast.** Pages are ready the moment they open, even on a phone ([benchmark](#fast)).
-
-## Fast
+- **Fast.** Pages are ready the moment they open, even on a phone. On the same 24-chart dashboard:
 
 <p align="center">
   <picture>
