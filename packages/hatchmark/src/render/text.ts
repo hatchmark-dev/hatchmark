@@ -222,8 +222,19 @@ export function renderText(block: TextData, ctx: RenderContext): string {
     const text = referenceText(raw, block.values, ctx);
     return text === undefined ? esc(raw) : `<span class="hm-ref"${lang}>${esc(text)}</span>`;
   });
-  const withheld = withheldNote(block.values, ctx);
-  const note = withheld === undefined ? "" : `<p class="hm-text-preset">${esc(withheld)}</p>`;
+  const waiting = Object.entries(block.values).filter(([, v]) => v.presetOnly === true);
+  const note =
+    waiting.length === 0
+      ? ""
+      : `<p class="hm-text-preset">${esc(
+          withheldText(
+            waiting.find(([, v]) => v.singleOnly !== undefined)?.[1].singleOnly,
+            withheldLabels(
+              waiting.map(([name]) => name),
+              ctx,
+            ),
+          ),
+        )}</p>`;
   const id = `hm-${block.id}-t`;
   const head =
     block.title === undefined
