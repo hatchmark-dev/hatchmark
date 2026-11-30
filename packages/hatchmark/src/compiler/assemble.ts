@@ -52,6 +52,7 @@ import {
   type MapRegion,
   type MapValue,
   type MetricInfo,
+  type MetricRead,
   type PartialBucket,
   type PeriodFilter,
   type PeriodOption,
@@ -99,6 +100,7 @@ import {
   measureHorizon,
   NAMED,
   nextDay,
+  previousDay,
   queryBounds,
   resolveRange,
   timeBuckets,
@@ -471,6 +473,34 @@ class Assembler {
   bounds(expression: MeasureExpression | undefined): WindowBounds | undefined {
     const query = expression && this.queries.get(refs(expression)[0] ?? "")?.query;
     return query && queryBounds(query, this.context);
+  }
+
+  reads(metrics: string[], measures: BlockPlan["measures"]): MetricRead[] {
+    const groups = new Map<string, MetricRead>();
+    for (const metric of metrics) {
+      const read = this.read(measures[metric]);
+      const key = JSON.stringify(read);
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, { metrics: [metric], ...read });
+      else group.metrics.push(metric);
+    }
+    return [...groups.values()];
+  }
+
+  read(expression: MeasureExpression | undefined): Omit<MetricRead, "metrics"> {
+    const empty = this.empty(expression);
+    if (empty !== undefined) return { empty };
+    const bounds = this.bounds(expression);
+    if (bounds?.kind === "bounded") {
+      const window = span(bounds, this.context.timezone);
+      return window === undefined ? {} : { window };
+    }
+    const end = bounds?.end;
+    const before =
+      end === undefined
+        ? undefined
+        : span({ kind: "bounded", start: end, end }, this.context.timezone)?.end;
+    return before === undefined ? {} : { through: previousDay(before) };
   }
 
   empty(expression: MeasureExpression | undefined): EmptyWindow | undefined {
@@ -1577,6 +1607,7 @@ class Assembler {
           : [this.evaluate(plan.measures[first], 1, [null])],
         percent: true,
         ...(rest.length > 0 ? { otherParts: rest.length } : {}),
+        reads: this.reads([first], plan.measures),
       };
     }
     const column = block.by;
@@ -1622,6 +1653,7 @@ class Assembler {
       ...extra,
       ...(omitted > 0 ? { omittedCategories: omitted } : {}),
       ...(targeted.target ? { target: targeted.target } : {}),
+      reads: this.reads(split ? [first] : block.metrics, plan.measures),
     };
   }
 
