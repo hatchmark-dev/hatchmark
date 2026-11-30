@@ -71,7 +71,6 @@ What it doesn't change:
   partial-period notes and the picker's presets.
 - The first day of the week comes from `anchors.week`, not from the locale. `hatchmark init` writes
   the one that fits the locale it writes (`sunday` for en-US); change it to suit your team.
-  `weekStart` is the older spelling of `anchors.week`.
 - Dates are bucketed in `timezone`, and amounts are in `currency` or the metric's own currency.
 - Dates use the Gregorian calendar, even for a locale whose default calendar is another one: a
   `th-TH` project shows 2026, not 2569.

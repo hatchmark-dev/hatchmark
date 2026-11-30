@@ -29,11 +29,10 @@ option that changes it. When a project relies on such a default, check reports a
 definition, naming the default and the option. The human form folds them into one line per file:
 
 ```
-note[HM4040]: dashboards/sales.yaml: 3 default definitions, run hatchmark check --explain-defaults
+note[HM4040]: dashboards/sales.yaml: 3 default definitions, listed in hatchmark check --json
 ```
 
-`hatchmark check --explain-defaults` prints every note in full. The JSON form always lists every
-note. Notes don't change `ok`, the counts or the exit code, `--strict` included, and check leaves
+The JSON form (`hatchmark check --json`) lists every note in full. Notes don't change `ok`, the counts or the exit code, `--strict` included, and check leaves
 them out while the project has errors. Setting an option explicitly, even to its default value,
 silences its note.
 

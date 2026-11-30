@@ -174,13 +174,6 @@ describe("plans and KPIs for anchors and shifts", SWEEP, () => {
 
   it.each([
     [
-      "weekStart sunday and anchors.week sunday",
-      [
-        [{ weekStart: "sunday" }, dashboard(P)],
-        [{ anchors: { week: "sunday" } }, dashboard(P)],
-      ],
-    ],
-    [
       "no anchors and the explicit default anchors",
       [
         [{}, dashboard(P)],

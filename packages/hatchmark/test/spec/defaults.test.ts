@@ -13,7 +13,7 @@ const BASE = {
     orders: { ...CONFIG.sources.orders, freshness: { column: "ordered_at" } },
   },
 };
-const { weekStart: _, ...noAnchors } = BASE;
+const { anchors: _, ...noAnchors } = BASE;
 
 const dashboard = (blocks: unknown[], period?: unknown) => ({
   title: "Sales",
@@ -174,12 +174,11 @@ describe("check explains the defaults it applies (HM4040)", () => {
     const report = createReport(ds);
     expect(report).toMatchObject({ ok: true, error_count: 0, warning_count: 0 });
     expect(renderHuman(report).split("\n\n")).toEqual([
-      "note[HM4040]: dashboards/d.yaml: 3 default definitions, run hatchmark check --explain-defaults",
+      "note[HM4040]: dashboards/d.yaml: 3 default definitions, listed in hatchmark check --json",
       "ok: 0 errors, 0 warnings",
     ]);
-    const all = renderHuman(report, { explainDefaults: true });
-    expect(all.match(/^note\[HM4040\]: /gm)).toHaveLength(3);
-    expect(all).toMatch(/= help: set edges: clip/);
+    expect(report.diagnostics.map((d) => d.code)).toEqual(["HM4040", "HM4040", "HM4040"]);
+    expect(report.diagnostics.map((d) => d.help).join("\n")).toMatch(/set edges: clip/);
   });
 
   it("uses the period and grain a page shows first, from its filters", () => {
@@ -300,9 +299,12 @@ describe("check explains the defaults it applies (HM4040)", () => {
         config: { ...noAnchors, anchors: { week: "monday", year: "01-01" } },
       }),
     ).toEqual([]);
-    expect(notes(blocks, { ...options, config: { ...BASE, anchors: { year: "01-01" } } })).toEqual(
-      [],
-    );
+    expect(
+      notes(blocks, {
+        ...options,
+        config: { ...BASE, anchors: { ...BASE.anchors, year: "01-01" } },
+      }),
+    ).toEqual([]);
   });
 
   it("names the year of a date outside the as-of year", () => {

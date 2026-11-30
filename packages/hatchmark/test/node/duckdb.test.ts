@@ -209,7 +209,7 @@ const CONFIG = {
   ...PROJECT_DEFAULTS,
   name: "Edge cases",
   timezone: NY,
-  weekStart: "sunday",
+  anchors: { week: "sunday" },
   sources: {
     orders: { type: "csv", path: "data/orders.csv" },
     sessions: { type: "csv", path: "data/sessions.csv" },

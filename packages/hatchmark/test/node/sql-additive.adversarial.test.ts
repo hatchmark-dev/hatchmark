@@ -22,7 +22,7 @@ async function kpi(
       telemetry: false,
       locale: "en-US",
       currency: "USD",
-      weekStart: "sunday",
+      anchors: { week: "sunday" },
       theme: "default",
       dataDir: "data",
       metricsDir: "metrics",

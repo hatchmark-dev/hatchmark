@@ -64,7 +64,7 @@ const FILES: Record<string, unknown> = {
     locale: "en-US",
     currency: "USD",
     timezone: "America/Los_Angeles",
-    weekStart: "sunday",
+    anchors: { week: "sunday" },
     theme: "default",
     telemetry: false,
     sources: {

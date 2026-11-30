@@ -87,7 +87,7 @@ async function project(sources: Source[], dashboards: Record<string, unknown>) {
       ...PROJECT_DEFAULTS,
       name: "Partial flags",
       timezone: TZ,
-      weekStart: "sunday",
+      anchors: { week: "sunday" },
       locale: "en-US",
       currency: "USD",
       sources: Object.fromEntries(

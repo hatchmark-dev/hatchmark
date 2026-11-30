@@ -449,7 +449,7 @@ async function writeProjectAt(seed: number) {
       locale: "en-US",
       currency: "USD",
       timezone: r.pick(["America/New_York", "UTC", "Pacific/Auckland", "America/Los_Angeles"]),
-      weekStart: r.pick(["sunday", "monday"]),
+      anchors: { week: r.pick(["sunday", "monday"]) },
       theme: "default",
       telemetry: false,
       sources: {

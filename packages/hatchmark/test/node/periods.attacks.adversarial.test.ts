@@ -624,7 +624,6 @@ describe.each([
   {
     name: "shifted anchors (week wednesday, quarter 02-15, year 08-15)",
     config: {
-      weekStart: undefined,
       anchors: { week: "wednesday", quarter: "02-15", year: "08-15" },
     },
     anchors: { week: "wednesday", quarter: "02-15", year: "08-15" },
@@ -675,7 +674,6 @@ describe.each([
   {
     name: "a horizon in the repeated fall-back hour, 1:30 a.m. EST on 2025-11-02 (wall-clock 1.5 of 25 hours)",
     config: {
-      weekStart: undefined,
       anchors: { week: "wednesday", quarter: "02-15", year: "08-15" },
     },
     anchors: { week: "wednesday", quarter: "02-15", year: "08-15" },

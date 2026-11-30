@@ -346,7 +346,7 @@ beforeAll(async () => {
       locale: "en-US",
       currency: "USD",
       timezone: "America/New_York",
-      weekStart: "sunday",
+      anchors: { week: "sunday" },
       theme: "default",
       telemetry: false,
       sources: {

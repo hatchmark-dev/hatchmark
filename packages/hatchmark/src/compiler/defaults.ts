@@ -167,11 +167,7 @@ export function explainDefaults(project: Project): Diagnostic[] {
   const onlyBlocks = (unit: AnchorUnit) => blockAnchored.has(unit) && !rangeAnchored.has(unit);
   const blockOption = (unit: AnchorUnit, anchor: string) =>
     onlyBlocks(unit) ? `, or a block's grain: {unit: ${unit}, anchor: ${anchor}}` : "";
-  if (
-    anchored.has("week") &&
-    config?.anchors?.week === undefined &&
-    config?.weekStart === undefined
-  ) {
+  if (anchored.has("week") && config?.anchors?.week === undefined) {
     out.push(
       note(
         project.config,

@@ -379,7 +379,7 @@ describe("a hostile project's printed SQL runs like its bound SQL", () => {
         locale: "en-US",
         currency: "USD",
         timezone: "America/New_York",
-        weekStart: "sunday",
+        anchors: { week: "sunday" },
         theme: "default",
         telemetry: false,
         sources: { events: { type: "csv", path: "data/events.csv" } },

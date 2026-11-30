@@ -587,7 +587,7 @@ export function layoutProject(): string {
       locale: "en-US",
       currency: "USD",
       timezone: "UTC",
-      weekStart: "sunday",
+      anchors: { week: "sunday" },
       theme: "default",
       telemetry: false,
       sources: {

@@ -200,7 +200,7 @@ describe("checkReferences", () => {
   });
 
   it("compares grains at the project anchors and needs the shown grain in the list (HM3007)", () => {
-    const config = { ...CONFIG, weekStart: "sunday" };
+    const config = { ...CONFIG, anchors: { week: "sunday" } };
     const line = (extra: Record<string, unknown>) => ({
       type: "line",
       metrics: ["revenue"],
@@ -249,7 +249,7 @@ describe("checkReferences", () => {
     });
     const codes = (blocks: unknown[], options: unknown[]) =>
       refs({
-        config: { ...CONFIG, weekStart: "sunday" },
+        config: { ...CONFIG, anchors: { week: "sunday" } },
         dashboards: {
           sales: {
             ...DASHBOARD,

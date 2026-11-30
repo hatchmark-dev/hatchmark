@@ -564,9 +564,6 @@ export const projectConfigSchema = z
       description: "Default currency for currency-formatted metrics.",
     }),
     timezone: timeZone.meta({ description: "Time zone that dates are bucketed in." }),
-    weekStart: z.enum(["monday", "sunday"]).optional().meta({
-      description: 'Older spelling of anchors.week ("monday" or "sunday"); use anchors instead.',
-    }),
     anchors: z
       .strictObject({
         week: weekday
@@ -651,11 +648,6 @@ export const projectConfigSchema = z
         );
       }
     }
-    if (c.weekStart !== undefined && c.anchors?.week !== undefined) {
-      ctx.addIssue(
-        customIssue("HM3007", ["weekStart"], 'use either "weekStart" or "anchors.week", not both'),
-      );
-    }
     const { quarter, year } = c.anchors ?? {};
     if (quarter !== undefined && year !== undefined) {
       const months = (m: string) => Number(m.slice(0, 2));
@@ -676,13 +668,11 @@ export const projectConfigSchema = z
 
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;
 
-/** The project's bucket anchors: anchors, else weekStart for weeks; quarters follow the year. */
-export function projectAnchors(
-  config: Pick<ProjectConfig, "anchors" | "weekStart"> | undefined,
-): Anchors {
+/** The project's bucket anchors, with the defaults filled in; quarters follow the year. */
+export function projectAnchors(config: Pick<ProjectConfig, "anchors"> | undefined): Anchors {
   const year = config?.anchors?.year ?? DEFAULT_ANCHORS.year;
   return {
-    week: config?.anchors?.week ?? config?.weekStart ?? DEFAULT_ANCHORS.week,
+    week: config?.anchors?.week ?? DEFAULT_ANCHORS.week,
     quarter: config?.anchors?.quarter ?? year,
     year,
   };
