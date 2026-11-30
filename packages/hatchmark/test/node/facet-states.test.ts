@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BarData, DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
+import { combinedState, stateKey } from "../../src/compiler/index.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import type { SegmentData } from "../../src/compiler/segment-build.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -295,7 +296,7 @@ const DASH = {
       options: ["year_to_date", { last_complete: "month" }],
       default: "year_to_date",
     },
-    { type: "select", id: "channel", column: "channel" },
+    { type: "select", id: "channel", column: "channel", multiple: true },
     { type: "segment", id: "segments", segments: ["big"] },
   ],
   blocks: BLOCKS,
@@ -515,8 +516,10 @@ function stateScope(key: string, state: SegmentData["states"][string]): Scope {
   return { label: key || "(none)", where: parts.length ? parts.join(" AND ") : "TRUE" };
 }
 
+const FULL = process.env.HM_SWEEP === "full";
+
 const sampled = () =>
-  Object.entries(seg?.states ?? {}).filter((_, i, all) => i === 0 || i === all.length - 1);
+  Object.entries(seg?.states ?? {}).filter((_, i, all) => FULL || i === 0 || i === all.length - 1);
 
 const faceted = (data: DashboardData) =>
   data.blocks.filter(
@@ -580,6 +583,53 @@ describe("faceted panels against SQL across filter states and periods", () => {
         }
       }
     }
+    expect(problems).toEqual([]);
+  });
+});
+
+describe("faceted panels against SQL for combined multi-select sets", () => {
+  it("matches SQL over each combined set, panel order included", async () => {
+    const problems: string[] = [];
+    let checked = 0;
+    const combine = (seg as unknown as { combine?: unknown })?.combine;
+    const select = (
+      seg as unknown as { selects?: { id: string; options: { key: string; value: string }[] }[] }
+    ).selects?.find((s) => s.id === "channel");
+    const sets = [
+      ["Online store", "Marketplace"],
+      ["Marketplace", "Retail partners", "Wholesale"],
+      ["Online store", "Wholesale"],
+    ].slice(0, FULL ? undefined : 1);
+    for (const segments of ["", "big"]) {
+      for (const set of sets) {
+        const options = (select?.options ?? []).filter((o) => set.includes(String(o.value)));
+        const state = combinedState(
+          combine as never,
+          stateKey([[]], segments),
+          { channel: options.map((o) => o.key) },
+          { channel: options.map((o) => o.value) as never },
+        );
+        if (!state) {
+          problems.push(`no combined state ${set.join("+")}|${segments}`);
+          continue;
+        }
+        const scope = {
+          label: set.join("+") + (segments ? "|big" : ""),
+          where: inKeys("channel", set) + (segments ? " AND amount >= 150" : ""),
+        };
+        for (const [preset, data] of Object.entries(
+          state.periods?.presets ?? { default: state.data },
+        )) {
+          for (const block of faceted(data).filter((b) => b.withheld === undefined)) {
+            checked++;
+            problems.push(
+              ...(await checkBlock(block, data, { ...scope, label: `${scope.label}|${preset}` })),
+            );
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
     expect(problems).toEqual([]);
   });
 });
