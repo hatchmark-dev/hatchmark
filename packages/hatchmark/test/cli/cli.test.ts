@@ -198,7 +198,10 @@ describe("hatchmark init and check", () => {
     expect(compose).toBe(
       documented
         ?.replace(":<version>", `:${VERSION}`)
-        .replace("./analytics:/project", ".:/project"),
+        .replace("--tz, America/New_York", "--tz, UTC"),
+    );
+    expect(fromYaml(compose).services.hatchmark.command).toContain(
+      fromYaml(await readFile(path.join(cwd, "hatchmark.yaml"), "utf8")).timezone,
     );
     expect(fromYaml(compose)).toMatchObject({
       services: {

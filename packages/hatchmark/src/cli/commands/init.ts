@@ -54,12 +54,12 @@ const GITIGNORE = ["dist/", ".hatchmark/", "hatchmark.env"];
 const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 const ENV_EXAMPLE = "hatchmark.env.example";
 
-function composeYaml(): string {
+function composeYaml(timezone: string): string {
   return [
     "services:",
     "  hatchmark:",
     `    image: ghcr.io/hatchmark-dev/hatchmark:${VERSION}`,
-    '    command: [serve, --host, 0.0.0.0, --port, "8080", --at, "06:00", --tz, America/New_York]',
+    `    command: [serve, --host, 0.0.0.0, --port, "8080", --at, "06:00", --tz, ${timezone}]`,
     "    restart: unless-stopped",
     '    ports: ["8080:8080"]',
     "    env_file: hatchmark.env",
@@ -306,7 +306,7 @@ export async function init(
         `${present.join(", ")} already ${present.length === 1 ? "exists" : "exist"}; init never overwrites ${file}, so it left ${present.length === 1 ? "it" : "them"} as ${present.length === 1 ? "it is" : "they are"}`,
       );
     };
-    await writeOnce("compose.yaml", composeYaml(), COMPOSE_FILES.slice(1));
+    await writeOnce("compose.yaml", composeYaml(config.timezone), COMPOSE_FILES.slice(1));
     await writeOnce(ENV_EXAMPLE, envExample(config.sources));
 
     const gitignore = (await readOptional(path.join(target, ".gitignore"))) ?? "";
