@@ -177,6 +177,8 @@ function untimedSources(
   if (metric.type === "aggregate" || metric.type === "sql") {
     return metricHasTime(name, metrics) ? [] : [name];
   }
+  if (metric.type === "per_entity") return metricHasTime(metric.of, metrics) ? [] : undefined;
+  if (metric.type === "formula" && !parseExpr(metric.expr, "formula").ok) return undefined;
   const next = new Set(seen).add(name);
   const sources: string[] = [];
   for (const dep of metricDeps(metric)) {
@@ -2038,24 +2040,26 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     for (const ref of blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
       if (!checkRef(pointer, ref.name)) continue;
-      const untimed =
-        needsTime(block, dashboard) && !metricHasTime(ref.name, metrics)
-          ? untimedSources(ref.name, metrics)
-          : undefined;
-      if (untimed !== undefined && untimed.length > 0) {
-        const files = untimed.map((name) => `metrics/${name}.yaml`).join(" and ");
-        r.report(
-          "HM2005",
-          pointer,
-          `metric "${ref.name}" has no time column, which this ${block.type} block needs`,
-          {
-            help:
-              block.type === "kpi"
-                ? `add "time" to ${files}, or set compare: none on this block`
-                : `add time: <date column> to ${files}`,
-          },
-        );
-      }
+      if (!needsTime(block, dashboard) || metricHasTime(ref.name, metrics)) continue;
+      const untimed = untimedSources(ref.name, metrics);
+      if (untimed === undefined) continue;
+      if (untimed.length === 0 && timeNature(ref.name, metrics) === "mixed") continue;
+      const files = untimed
+        .map((name) => project.metrics.get(name)?.file ?? `metrics/${name}.yaml`)
+        .join(" and ");
+      const fix =
+        files === ""
+          ? `use a metric built from metrics with a time column`
+          : block.type === "kpi"
+            ? `add "time" to ${files}`
+            : `add time: <date column> to ${files}`;
+      const compareOnly = block.type === "kpi" && block.sparkline !== true;
+      r.report(
+        "HM2005",
+        pointer,
+        `metric "${ref.name}" has no time column, which this ${block.type} block needs`,
+        { help: compareOnly ? `${fix}, or set compare: none on this block` : fix },
+      );
     }
 
     if ("target" in block && block.target !== undefined) {

@@ -127,6 +127,56 @@ describe("checkReferences", () => {
     expect(
       help({ share: ratio("broken", "orders"), broken: invalid }, { type: "kpi", metric: "share" }),
     ).toEqual([]);
+    const formula = (expr: string) => ({
+      label: "Formula",
+      type: "formula",
+      expr,
+      format: { type: "number" },
+      better: "up",
+    });
+    expect(
+      help(
+        { share: ratio("bad", "merchants"), bad: formula("orders +") },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([]);
+    const perEntity = {
+      label: "Per merchant",
+      type: "per_entity",
+      of: "merchants",
+      key: "merchant_id",
+      prior: { months: 12 },
+      format: { type: "number" },
+      better: "up",
+    };
+    expect(
+      help(
+        { share: ratio("each", "merchants"), each: perEntity },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([]);
+    expect(help({ seven: formula("7") }, { type: "kpi", metric: "seven" })).toEqual([
+      [
+        "/blocks/0/metric",
+        "use a metric built from metrics with a time column, or set compare: none on this block",
+      ],
+    ]);
+    expect(
+      help(
+        { share: ratio("orders", "merchants") },
+        { type: "kpi", metric: "share", compare: "none", sparkline: true },
+      ),
+    ).toEqual([["/blocks/0/metric", 'add "time" to metrics/merchants.yaml']]);
+  });
+
+  it("names the metric file where it was loaded from", () => {
+    const project = projectFrom({ dashboards: withBlocks({ type: "kpi", metric: "merchants" }) });
+    const merchants = project.metrics.get("merchants");
+    if (merchants === undefined) throw new Error("no merchants metric");
+    project.metrics.set("merchants", { ...merchants, file: "kpis/merchants.yaml" });
+    expect(checkReferences(project).find((d) => d.code === "HM2005")?.help).toBe(
+      'add "time" to kpis/merchants.yaml, or set compare: none on this block',
+    );
   });
 
   it("allows percent of total only for additive metrics in the table", () => {
