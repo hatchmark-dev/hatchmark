@@ -1686,6 +1686,12 @@ function checkMap(
       help: "remove shape to draw the boundaries, or set geo: us-states",
     });
   }
+  if (symbols && block.geo === "us-counties") {
+    r.report("HM2037", `${base}/shape`, "there are no symbol maps for us-counties", {
+      label: "3,222 circles cover each other and make a page of several megabytes",
+      help: "remove shape to colour the counties, or set geo: us-states for a circle per state",
+    });
+  }
   if (block.tile !== undefined && block.shape !== "tiles") {
     r.report("HM2034", `${base}/tile`, `tile "${block.tile}" has no effect without shape: tiles`, {
       severity: "warning",

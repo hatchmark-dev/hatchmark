@@ -142,6 +142,8 @@ export interface Theme {
   /** Region borders and inset frames, in px at any scale; symbol circles in px. */
   map: {
     regionStroke: number;
+    denseRegionStroke: Record<Device, number> & { noData: number };
+    parentStroke: Record<Device, number>;
     insetStroke: number;
     symbol: {
       stroke: number;
@@ -336,6 +338,15 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
     },
     map: {
       regionStroke: tokens.map.regionStroke.width,
+      denseRegionStroke: {
+        desktop: tokens.map.regionStroke.dense.width.desktop,
+        phone: tokens.map.regionStroke.dense.width.mobile,
+        noData: tokens.map.regionStroke.dense.noData,
+      },
+      parentStroke: {
+        desktop: tokens.map.parentStroke.width.desktop,
+        phone: tokens.map.parentStroke.width.mobile,
+      },
       insetStroke: tokens.map.inset.width,
       symbol: {
         stroke: tokens.map.symbols.stroke.width,

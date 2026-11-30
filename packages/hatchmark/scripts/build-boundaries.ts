@@ -1,12 +1,13 @@
-// Generates src/geo/us-states.ts, src/geo/world-countries.ts and src/geo/world-codes.ts from pinned
-// public-domain boundary files: U.S. Census Bureau cartographic boundaries via us-atlas, and
-// Natural Earth admin 0 countries. Downloads are cached in HATCHMARK_GEO_CACHE (default: a
+// Generates src/geo/us-states.ts, src/geo/us-counties.ts, src/geo/world-countries.ts and
+// src/geo/world-codes.ts from pinned public-domain boundary files:
+// U.S. Census Bureau cartographic boundaries (states via us-atlas, counties from the Census
+// Bureau's own file), and Natural Earth admin 0 countries. Downloads are cached in HATCHMARK_GEO_CACHE (default: a
 // directory under the system temp dir) and checked against their SHA-256. Run: pnpm gen:boundaries
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gzipSync, inflateRawSync } from "node:zlib";
 import {
   type ExtendedFeature,
   type GeoProjection,
@@ -18,9 +19,8 @@ import { feature } from "topojson-client";
 import type * as UsAliases from "../src/geo/aliases-us.js";
 import type { Geography, GeoInset, GeoRegion } from "../src/geo/types.js";
 
-const { US_NOT_DRAWN, US_STATE_ENTRIES }: typeof UsAliases = await import(
-  new URL("../src/geo/aliases-us.ts", import.meta.url).href
-);
+const { countyShortName, US_NOT_DRAWN, US_RETIRED_COUNTIES, US_STATE_ENTRIES }: typeof UsAliases =
+  await import(new URL("../src/geo/aliases-us.ts", import.meta.url).href);
 
 const NE_COMMIT = "f1890d9f152c896d250a77557a5751a93d494776";
 const NE_BASE = `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/${NE_COMMIT}/geojson`;
@@ -29,6 +29,21 @@ const SOURCES = {
     file: "us-atlas-3.0.1-states-10m.json",
     url: "https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-10m.json",
     sha256: "d76b391ccfa8bff601d51e3e3da5d43a89fa46cd5caca72ce731b383be5596d0",
+  },
+  counties: {
+    file: "cb_2024_us_county_20m.zip",
+    url: "https://www2.census.gov/geo/tiger/GENZ2024/shp/cb_2024_us_county_20m.zip",
+    sha256: "c9a54fd95422436b8822e0b070a45a9bc3de08eb13f943cdba66e7a9c2a135ff",
+  },
+  countyPopulation: {
+    file: "cc-est2024-agesex-all.csv",
+    url: "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/counties/asrh/cc-est2024-agesex-all.csv",
+    sha256: "fecfb886971c4a3725ed518bfc7e31a0dacbb01c6d815fa5226f1c7c8849120e",
+  },
+  municipioPopulation: {
+    file: "cc-est2024-agesex-72.csv",
+    url: "https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/counties/asrh/cc-est2024-agesex-72.csv",
+    sha256: "9b480785c7a98b08e6f52cda9e633ee78e76bfa35d34dcba72b006cb3ea96a72",
   },
   ne110: {
     file: "natural-earth-5.1.2-ne_110m_admin_0_countries.geojson",
@@ -45,10 +60,15 @@ const SOURCES = {
 const CACHE = process.env.HATCHMARK_GEO_CACHE ?? join(tmpdir(), "hatchmark-geo-cache");
 const OUT = new URL("../src/geo/", import.meta.url);
 const BUDGET = 40 * 1024;
+const COUNTY_BUDGET = 210 * 1024;
 
 type Source = (typeof SOURCES)[keyof typeof SOURCES];
 
 async function load(source: Source): Promise<unknown> {
+  return JSON.parse(Buffer.from(await loadBytes(source)).toString("utf8"));
+}
+
+async function loadBytes(source: Source): Promise<Uint8Array> {
   mkdirSync(CACHE, { recursive: true });
   const file = join(CACHE, source.file);
   if (!existsSync(file)) {
@@ -61,7 +81,115 @@ async function load(source: Source): Promise<unknown> {
   if (sha256 !== source.sha256) {
     throw new Error(`${file}: sha256 ${sha256}, expected ${source.sha256}`);
   }
-  return JSON.parse(bytes.toString("utf8"));
+  return new Uint8Array(bytes);
+}
+
+function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("zip: no end of central directory");
+  const files = new Map<string, Uint8Array>();
+  let at = view.getUint32(end + 16, true);
+  for (let i = view.getUint16(end + 10, true); i > 0; i--) {
+    if (view.getUint32(at, true) !== 0x02014b50) throw new Error("zip: bad central directory");
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const local = view.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const data = bytes.subarray(start, start + size);
+    if (method !== 0 && method !== 8) throw new Error(`zip: ${name} uses method ${method}`);
+    files.set(name, method === 0 ? data : new Uint8Array(inflateRawSync(data)));
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return files;
+}
+
+type Position = [number, number];
+
+function shapefilePolygons(shp: Uint8Array): Position[][][] {
+  const view = new DataView(shp.buffer, shp.byteOffset, shp.byteLength);
+  const out: Position[][][] = [];
+  for (let at = 100; at < shp.length; at += 8 + view.getInt32(at + 4, false) * 2) {
+    const type = view.getInt32(at + 8, true);
+    if (type !== 5) throw new Error(`shapefile: record type ${type}, expected polygons`);
+    const parts = view.getInt32(at + 44, true);
+    const count = view.getInt32(at + 48, true);
+    const starts = Array.from({ length: parts }, (_, i) => view.getInt32(at + 52 + 4 * i, true));
+    const base = at + 52 + 4 * parts;
+    out.push(
+      starts.map((start, i) =>
+        Array.from({ length: (starts[i + 1] ?? count) - start }, (_, j): Position => {
+          const p = base + 16 * (start + j);
+          return [view.getFloat64(p, true), view.getFloat64(p + 8, true)];
+        }),
+      ),
+    );
+  }
+  return out;
+}
+
+function dbfRecords(dbf: Uint8Array): Record<string, string>[] {
+  const view = new DataView(dbf.buffer, dbf.byteOffset, dbf.byteLength);
+  const count = view.getUint32(4, true);
+  const headerLength = view.getUint16(8, true);
+  const recordLength = view.getUint16(10, true);
+  const text = new TextDecoder();
+  const fields: { name: string; length: number }[] = [];
+  for (let at = 32; dbf[at] !== 0x0d; at += 32) {
+    const name = text.decode(dbf.subarray(at, at + 11)).replace(/\0.*$/s, "");
+    fields.push({ name, length: dbf[at + 16] as number });
+  }
+  return Array.from({ length: count }, (_, i) => {
+    let at = headerLength + i * recordLength + 1;
+    const record: Record<string, string> = {};
+    for (const f of fields) {
+      record[f.name] = text.decode(dbf.subarray(at, at + f.length)).trim();
+      at += f.length;
+    }
+    return record;
+  });
+}
+
+function planarArea(ring: Position[]): number {
+  let sum = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i] as Position;
+    const b = ring[(i + 1) % ring.length] as Position;
+    sum += a[0] * b[1] - b[0] * a[1];
+  }
+  return sum / 2;
+}
+
+function insidePositions([x, y]: Position, ring: Position[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i] as Position;
+    const [xj, yj] = ring[j] as Position;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Shapefile rings as a GeoJSON MultiPolygon: clockwise rings are outer, each hole joins the smallest outer ring around it. */
+function multiPolygon(rings: Position[][]): Shape {
+  const outers = rings.filter((r) => planarArea(r) < 0);
+  const polygons = outers.map((r) => [r]);
+  for (const hole of rings.filter((r) => planarArea(r) > 0)) {
+    const owner = outers
+      .map((r, i) => ({ i, area: -planarArea(r) }))
+      .filter(({ i }) => insidePositions(hole[0] as Position, outers[i] as Position[]))
+      .sort((a, b) => a.area - b.area)[0];
+    if (owner === undefined) throw new Error("shapefile: a hole outside every outer ring");
+    polygons[owner.i]?.push(hole);
+  }
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: { type: "MultiPolygon", coordinates: polygons },
+  };
 }
 
 type Point = [number, number];
@@ -373,8 +501,11 @@ function build(inputs: Input[], tolerance: number, minArea: number): Built[] {
         return containing === outer;
       });
     const polygon = [largest.points, ...holesOf(largest).map((h) => h.points)];
-    const label = poleOfInaccessibility(polygon, 2).map((v) => Math.round(v)) as Point;
-    if (polygonDistance(label[0], label[1], polygon) <= 0) {
+    const inside = (p: Point) => polygonDistance(p[0], p[1], polygon) > 0;
+    let label = poleOfInaccessibility(polygon, 2).map((v) => Math.round(v)) as Point;
+    if (!inside(label))
+      label = poleOfInaccessibility(polygon, 0.05).map((v) => Math.round(v * 10) / 10) as Point;
+    if (!inside(label)) {
       throw new Error(`${input.id}: label point falls outside the shape`);
     }
     const area = kept.reduce((sum, r) => sum + r.area * sign, 0) / 100;
@@ -383,8 +514,8 @@ function build(inputs: Input[], tolerance: number, minArea: number): Built[] {
       id: input.id,
       name: input.name,
       d: pathData(ordered.map((r) => r.points)),
-      label: [label[0] / 10, label[1] / 10],
-      area: Math.round(area * 10) / 10,
+      label: [Math.round(label[0] * 10) / 100, Math.round(label[1] * 10) / 100],
+      area: area < 0.1 ? Math.round(area * 100) / 100 : Math.round(area * 10) / 10,
     };
     if (input.inset) region.inset = input.inset;
     return { region, rings: ordered.map((r) => r.points), largest: polygon };
@@ -406,28 +537,13 @@ const INSET_GAP = 10;
 const LEADER_GAP = 21;
 const SMALL_STATES = ["VT", "NH", "MA", "RI", "CT", "NJ", "DE", "MD", "DC"];
 
-function usGeography(topology: unknown): Geography {
-  const topo = topology as Parameters<typeof feature>[0] & {
-    objects: Record<string, Parameters<typeof feature>[1]>;
-  };
-  const states = topo.objects.states;
-  if (states === undefined) throw new Error("us-atlas: no states object");
-  const collection = feature(topo, states) as unknown as { features: (Shape & { id?: string })[] };
-  const byFips = new Map(US_STATE_ENTRIES.map((s) => [s.fips, s]));
-  const found = new Set(collection.features.map((f) => String(f.id)));
-  const missing = US_STATE_ENTRIES.filter((s) => !found.has(s.fips)).map((s) => s.usps);
-  const unknown = [...found].filter((f) => !byFips.has(f));
-  if (missing.length > 0 || unknown.length > 0) {
-    throw new Error(`us-atlas: missing ${missing.join(",")}, unknown FIPS ${unknown.join(",")}`);
-  }
-  const shape = (usps: string) => {
-    const fips = US_STATE_ENTRIES.find((s) => s.usps === usps)?.fips;
-    return collection.features.find((f) => String(f.id) === fips) as Shape;
-  };
-  const drawn = US_STATE_ENTRIES.filter((s) => !US_NOT_DRAWN.includes(s.usps));
-  const insetIds = new Set(["AK", "HI", "PR"]);
-  const mainland = drawn.filter((s) => !insetIds.has(s.usps)).map((s) => shape(s.usps));
+interface UsFrame {
+  lower48: GeoProjection;
+  insetProjections: Record<GeoInset["id"], GeoProjection>;
+  insets: GeoInset[];
+}
 
+function usFrame(mainland: Shape[], shape: (usps: string) => Shape): UsFrame {
   const lower48 = geoConicEqualArea()
     .parallels([29.5, 45.5])
     .rotate([96, 0])
@@ -466,6 +582,63 @@ function usGeography(topology: unknown): Geography {
     insets.push({ id, x: left, y: top, width, height });
     left += width + INSET_GAP;
   }
+  return { lower48, insetProjections, insets };
+}
+
+function checkInsets(
+  built: Built[],
+  insets: GeoInset[],
+  owner: (b: Built) => GeoInset["id"] | undefined,
+): void {
+  const mainPoints = built.filter((b) => owner(b) === undefined).flatMap((b) => b.rings.flat());
+  for (const inset of insets) {
+    const clash = mainPoints.find(
+      ([x, y]) =>
+        x / 10 >= inset.x - 2 &&
+        x / 10 <= inset.x + inset.width + 2 &&
+        y / 10 >= inset.y - 2 &&
+        y / 10 <= inset.y + inset.height + 2,
+    );
+    if (clash)
+      throw new Error(
+        `inset ${inset.id} overlaps the main map at ${clash[0] / 10},${clash[1] / 10}`,
+      );
+    const inside = built.filter((b) => owner(b) === inset.id).flatMap((b) => b.rings.flat());
+    const [bx0, by0, bx1, by1] = bounds(inside);
+    if (
+      bx0 < inset.x ||
+      by0 < inset.y ||
+      bx1 > inset.x + inset.width ||
+      by1 > inset.y + inset.height
+    ) {
+      throw new Error(`inset ${inset.id} does not enclose its regions`);
+    }
+  }
+}
+
+function usGeography(topology: unknown): { geography: Geography; frame: UsFrame } {
+  const topo = topology as Parameters<typeof feature>[0] & {
+    objects: Record<string, Parameters<typeof feature>[1]>;
+  };
+  const states = topo.objects.states;
+  if (states === undefined) throw new Error("us-atlas: no states object");
+  const collection = feature(topo, states) as unknown as { features: (Shape & { id?: string })[] };
+  const byFips = new Map(US_STATE_ENTRIES.map((s) => [s.fips, s]));
+  const found = new Set(collection.features.map((f) => String(f.id)));
+  const missing = US_STATE_ENTRIES.filter((s) => !found.has(s.fips)).map((s) => s.usps);
+  const unknown = [...found].filter((f) => !byFips.has(f));
+  if (missing.length > 0 || unknown.length > 0) {
+    throw new Error(`us-atlas: missing ${missing.join(",")}, unknown FIPS ${unknown.join(",")}`);
+  }
+  const shape = (usps: string) => {
+    const fips = US_STATE_ENTRIES.find((s) => s.usps === usps)?.fips;
+    return collection.features.find((f) => String(f.id) === fips) as Shape;
+  };
+  const drawn = US_STATE_ENTRIES.filter((s) => !US_NOT_DRAWN.includes(s.usps));
+  const insetIds = new Set(["AK", "HI", "PR"]);
+  const mainland = drawn.filter((s) => !insetIds.has(s.usps)).map((s) => shape(s.usps));
+  const frame = usFrame(mainland, shape);
+  const { lower48, insetProjections, insets } = frame;
 
   const inputs: Input[] = drawn.map((s) => {
     const inset = insetIds.has(s.usps) ? (s.usps as GeoInset["id"]) : undefined;
@@ -479,34 +652,11 @@ function usGeography(topology: unknown): Geography {
     return input;
   });
   const built = build(inputs, 0.6, 1.5);
+  checkInsets(built, insets, (b) => b.region.inset);
 
   const mainPoints = built
     .filter((b) => b.region.inset === undefined)
     .flatMap((b) => b.rings.flat());
-  for (const inset of insets) {
-    const clash = mainPoints.find(
-      ([x, y]) =>
-        x / 10 >= inset.x - 2 &&
-        x / 10 <= inset.x + inset.width + 2 &&
-        y / 10 >= inset.y - 2 &&
-        y / 10 <= inset.y + inset.height + 2,
-    );
-    if (clash)
-      throw new Error(
-        `inset ${inset.id} overlaps the main map at ${clash[0] / 10},${clash[1] / 10}`,
-      );
-    const region = built.find((b) => b.region.id === inset.id) as Built;
-    const [bx0, by0, bx1, by1] = bounds(region.rings.flat());
-    if (
-      bx0 < inset.x ||
-      by0 < inset.y ||
-      bx1 > inset.x + inset.width ||
-      by1 > inset.y + inset.height
-    ) {
-      throw new Error(`inset ${inset.id} does not enclose its region`);
-    }
-  }
-
   const right = Math.max(...mainPoints.map((p) => p[0] / 10));
   const column = Math.ceil(right + 14);
   if (W - column < 60) throw new Error(`leader column at x=${column} leaves too little room`);
@@ -522,7 +672,7 @@ function usGeography(topology: unknown): Geography {
     r.leader = { x: column, y: Math.round((ys[i] as number) + shift) };
   });
 
-  return {
+  const geography: Geography = {
     id: "us-states",
     version: "us-atlas@3.0.1+hm1",
     source:
@@ -535,6 +685,166 @@ function usGeography(topology: unknown): Geography {
     notDrawn: US_STATE_ENTRIES.filter((s) => US_NOT_DRAWN.includes(s.usps))
       .map((s) => ({ id: s.usps, name: s.name }))
       .sort((a, b) => (a.id < b.id ? -1 : 1)),
+  };
+  return { geography, frame };
+}
+
+interface County {
+  fips: string;
+  name: string;
+  full: string;
+  usps: string;
+}
+
+function bordersBetweenGroups(built: Built[], group: (id: string) => string): string {
+  const edges = new Map<string, { a: Point; b: Point; groups: Set<string> }>();
+  for (const b of built) {
+    for (const ring of b.rings) {
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length] as Point;
+        const [a, c] = key(p) < key(q) ? [p, q] : [q, p];
+        const k = `${key(a)} ${key(c)}`;
+        const edge = edges.get(k) ?? { a, b: c, groups: new Set<string>() };
+        edge.groups.add(group(b.region.id));
+        edges.set(k, edge);
+      });
+    }
+  }
+  const next = new Map<string, Point[]>();
+  const link = (p: Point, q: Point) => {
+    const list = next.get(key(p)) ?? [];
+    list.push(q);
+    next.set(key(p), list);
+  };
+  const kept = [...edges.values()].filter((e) => e.groups.size > 1);
+  for (const e of kept) {
+    link(e.a, e.b);
+    link(e.b, e.a);
+  }
+  const used = new Set<string>();
+  const edgeKey = (p: Point, q: Point) =>
+    key(p) < key(q) ? `${key(p)} ${key(q)}` : `${key(q)} ${key(p)}`;
+  const walk = (start: Point, first: Point): Point[] => {
+    const line = [start];
+    let from = start;
+    let to: Point | undefined = first;
+    while (to !== undefined) {
+      used.add(edgeKey(from, to));
+      line.push(to);
+      const here: Point = to;
+      to = (next.get(key(here)) ?? []).find((q) => !used.has(edgeKey(here, q)));
+      from = here;
+    }
+    return line;
+  };
+  const lines: Point[][] = [];
+  const ends = [...next].filter(([, list]) => list.length !== 2).map(([k]) => k);
+  for (const k of [...ends.sort(), ...[...next.keys()].sort()]) {
+    for (const q of next.get(k) ?? []) {
+      const p = k.split(",").map(Number) as Point;
+      if (!used.has(edgeKey(p, q))) lines.push(walk(p, q));
+    }
+  }
+  let out = "";
+  let start: Point | undefined;
+  for (const line of lines) {
+    const first = line[0] as Point;
+    out +=
+      start === undefined
+        ? `M${numbers(first)}`
+        : `m${numbers([first[0] - start[0], first[1] - start[1]])}`;
+    const deltas: number[] = [];
+    for (let i = 1; i < line.length; i++) {
+      const p = line[i] as Point;
+      const q = line[i - 1] as Point;
+      deltas.push(p[0] - q[0], p[1] - q[1]);
+    }
+    out += `l${numbers(deltas)}`;
+    start = line[line.length - 1];
+  }
+  return out;
+}
+
+const JULY_2024 = "6";
+
+function populations(csv: Uint8Array, state?: string): Map<string, number> {
+  const [header = "", ...lines] = Buffer.from(csv).toString("latin1").trim().split(/\r?\n/);
+  const column = Object.fromEntries(header.split(",").map((name, i) => [name, i]));
+  const out = new Map<string, number>();
+  for (const line of lines) {
+    const cells = line.split(",");
+    const at = (name: string) => cells[column[name] as number] ?? "";
+    if (at("SUMLEV") !== "050" || at("YEAR") !== JULY_2024) continue;
+    out.set(`${state ?? at("STATE")}${at("COUNTY")}`, Number(at("POPESTIMATE")));
+  }
+  return out;
+}
+
+function countiesGeography(
+  zip: Uint8Array,
+  frame: UsFrame,
+  population: Map<string, number>,
+): Geography {
+  const files = unzip(zip);
+  const shp = files.get("cb_2024_us_county_20m.shp");
+  const dbf = files.get("cb_2024_us_county_20m.dbf");
+  if (shp === undefined || dbf === undefined)
+    throw new Error("counties: no .shp or .dbf in the zip");
+  const shapes = shapefilePolygons(shp);
+  const records = dbfRecords(dbf);
+  if (shapes.length !== records.length) throw new Error("counties: .shp and .dbf disagree");
+  const states = new Set(
+    US_STATE_ENTRIES.filter((s) => !US_NOT_DRAWN.includes(s.usps)).map((s) => s.usps),
+  );
+  const counties: County[] = records.map((r) => ({
+    fips: String(r.GEOID),
+    name: String(r.NAME),
+    full: String(r.NAMELSAD),
+    usps: String(r.STUSPS),
+  }));
+  const unknown = counties.filter(
+    (c) => !states.has(c.usps) || !/^[0-9]{5}$/.test(c.fips) || countyShortName(c.full) !== c.name,
+  );
+  if (unknown.length > 0)
+    throw new Error(`counties: unexpected ${unknown.map((c) => c.fips).join(",")}`);
+  const retired = new Set(US_RETIRED_COUNTIES.map((c) => c.fips));
+  const clash = counties.filter((c) => retired.has(c.fips));
+  if (clash.length > 0)
+    throw new Error(`counties: ${clash.map((c) => c.fips).join(",")} are listed as retired`);
+  const inputs: Input[] = counties.map((c, i) => {
+    const inset = c.usps === "AK" || c.usps === "HI" || c.usps === "PR" ? c.usps : undefined;
+    const input: Input = {
+      id: c.fips,
+      name: `${c.full}, ${c.usps}`,
+      shape: multiPolygon(shapes[i] as Position[][]),
+      projection: inset ? frame.insetProjections[inset] : frame.lower48,
+    };
+    if (inset) input.inset = inset;
+    return input;
+  });
+  const unpopulated = counties.filter((c) => !Number.isInteger(population.get(c.fips)));
+  if (unpopulated.length > 0 || population.size !== counties.length)
+    throw new Error(
+      `counties: ${population.size} population estimates for ${counties.length} counties, none for ${unpopulated.map((c) => c.fips).join(",")}`,
+    );
+  const built = build(inputs, 0.3, 0.4);
+  for (const b of built) b.region.population = population.get(b.region.id) as number;
+  checkInsets(built, frame.insets, (b) => b.region.inset);
+  const stateOf = new Map(counties.map((c) => [c.fips, c.usps]));
+  return {
+    id: "us-counties",
+    version: "census-cb-2024-20m+hm1",
+    source:
+      "U.S. Census Bureau 2024 cartographic boundary file, counties 1:20,000,000, and Vintage 2024 county population estimates for July 1, 2024 (public domain)",
+    projection: "Albers USA composite (Alaska, Hawaii, Puerto Rico insets)",
+    width: W,
+    height: US_H,
+    regions: built.map((b) => b.region).sort((a, b) => (a.id < b.id ? -1 : 1)),
+    insets: frame.insets,
+    notDrawn: [...US_RETIRED_COUNTIES]
+      .map((c) => ({ id: c.fips, name: c.name }))
+      .sort((a, b) => (a.id < b.id ? -1 : 1)),
+    outlines: bordersBetweenGroups(built, (id) => stateOf.get(id) ?? id),
   };
 }
 
@@ -702,6 +1012,7 @@ function geographyModule(name: string, from: string, g: Geography): string {
       `id: ${JSON.stringify(r.id)}`,
       `name: ${JSON.stringify(r.name)}`,
       ...(r.inset ? [`inset: ${JSON.stringify(r.inset)}`] : []),
+      ...(r.population === undefined ? [] : [`population: ${r.population}`]),
       `area: ${r.area}`,
       `label: [${r.label[0]}, ${r.label[1]}]`,
       ...(r.leader ? [`leader: { x: ${r.leader.x}, y: ${r.leader.y} }`] : []),
@@ -709,11 +1020,46 @@ function geographyModule(name: string, from: string, g: Geography): string {
     ];
     return `    { ${fields.join(", ")} },`;
   };
+  if (g.regions.length > TS_ARRAY_LIMIT) {
+    const chunks = Array.from({ length: Math.ceil(g.regions.length / TS_ARRAY_LIMIT) }, (_, i) =>
+      g.regions.slice(i * TS_ARRAY_LIMIT, (i + 1) * TS_ARRAY_LIMIT),
+    );
+    return [
+      ...HEADER(from),
+      'import type { Geography, GeoRegion } from "./types.js";',
+      "",
+      ...chunks.flatMap((chunk, i) => [
+        `const REGIONS_${i}: GeoRegion[] = [`,
+        ...chunk.map(region),
+        "];",
+        "",
+      ]),
+      `export const ${name}: Geography = {`,
+      ...geographyFields(g),
+      `  regions: [${chunks.map((_, i) => `...REGIONS_${i}`).join(", ")}],`,
+      "};",
+      "",
+    ].join("\n");
+  }
   return [
     ...HEADER(from),
     'import type { Geography } from "./types.js";',
     "",
     `export const ${name}: Geography = {`,
+    ...geographyFields(g),
+    "  regions: [",
+    ...g.regions.map(region),
+    "  ],",
+    "};",
+    "",
+  ].join("\n");
+}
+
+/** TypeScript gives up on one array literal of a few thousand region objects (TS2590). */
+const TS_ARRAY_LIMIT = 1000;
+
+function geographyFields(g: Geography): string[] {
+  return [
     `  id: ${JSON.stringify(g.id)},`,
     `  version: ${JSON.stringify(g.version)},`,
     `  source: ${JSON.stringify(g.source)},`,
@@ -722,12 +1068,8 @@ function geographyModule(name: string, from: string, g: Geography): string {
     `  height: ${g.height},`,
     `  insets: ${JSON.stringify(g.insets)},`,
     `  notDrawn: [${g.notDrawn.map((n) => JSON.stringify(n)).join(", ")}],`,
-    "  regions: [",
-    ...g.regions.map(region),
-    "  ],",
-    "};",
-    "",
-  ].join("\n");
+    ...(g.outlines === undefined ? [] : [`  outlines: ${JSON.stringify(g.outlines)},`]),
+  ];
 }
 
 function codesModule(countries: Country[]): string {
@@ -754,20 +1096,42 @@ function write(file: string, text: string): void {
   const raw = Buffer.byteLength(text);
   const gz = gzipSync(text, { level: 9 }).length;
   console.log(`${file}: ${(raw / 1024).toFixed(1)} KB, ${(gz / 1024).toFixed(1)} KB gzipped`);
-  if (file !== "world-codes.ts" && gz > BUDGET)
-    throw new Error(`${file} is over the ${BUDGET / 1024} KB gzip budget`);
+  const budget = file === "us-counties.ts" ? COUNTY_BUDGET : BUDGET;
+  if (file !== "world-codes.ts" && gz > budget)
+    throw new Error(`${file} is over the ${budget / 1024} KB gzip budget`);
 }
 
-const [usTopology, ne110, ne10] = await Promise.all([
-  load(SOURCES.usAtlas),
-  load(SOURCES.ne110) as Promise<NaturalEarth>,
-  load(SOURCES.ne10) as Promise<NaturalEarth>,
-]);
+const [usTopology, countyZip, countyPopulation, municipioPopulation, ne110, ne10] =
+  await Promise.all([
+    load(SOURCES.usAtlas),
+    loadBytes(SOURCES.counties),
+    loadBytes(SOURCES.countyPopulation),
+    loadBytes(SOURCES.municipioPopulation),
+    load(SOURCES.ne110) as Promise<NaturalEarth>,
+    load(SOURCES.ne10) as Promise<NaturalEarth>,
+  ]);
 const us = usGeography(usTopology);
+const counties = countiesGeography(
+  countyZip,
+  us.frame,
+  new Map([...populations(countyPopulation), ...populations(municipioPopulation, "72")]),
+);
 const world = worldGeography(ne110, ne10);
 write(
   "us-states.ts",
-  geographyModule("US_STATES", "us-atlas 3.0.1 states-10m (U.S. Census Bureau, public domain)", us),
+  geographyModule(
+    "US_STATES",
+    "us-atlas 3.0.1 states-10m (U.S. Census Bureau, public domain)",
+    us.geography,
+  ),
+);
+write(
+  "us-counties.ts",
+  geographyModule(
+    "US_COUNTIES",
+    "the U.S. Census Bureau 2024 cartographic boundary file of counties, 1:20m (public domain)",
+    counties,
+  ),
 );
 write(
   "world-countries.ts",

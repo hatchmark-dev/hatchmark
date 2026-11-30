@@ -1,9 +1,16 @@
 import { editDistance } from "../diagnostics/suggest.js";
-import { US_AMBIGUOUS, US_NOT_DRAWN, US_STATE_ENTRIES } from "./aliases-us.js";
+import {
+  countyShortName,
+  US_AMBIGUOUS,
+  US_NOT_DRAWN,
+  US_RETIRED_COUNTIES,
+  US_STATE_ENTRIES,
+} from "./aliases-us.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "./aliases-world.js";
+import { US_COUNTIES } from "./us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "./world-codes.js";
 
-export type GeoId = "us-states" | "world-countries";
+export type GeoId = "us-states" | "us-counties" | "world-countries";
 
 export type MatchBy = "iso2" | "iso3" | "numeric" | "usps" | "fips" | "iso3166-2" | "name";
 
@@ -141,6 +148,7 @@ interface AliasTable {
   ambiguous: Map<string, string[]>;
   names: Map<string, string>;
   notDrawn: string[];
+  typoCandidates(key: string): Iterable<[string, Alias]>;
 }
 
 interface Source {
@@ -193,6 +201,7 @@ function buildTable(
     ambiguous,
     names: new Map(sources.map((s) => [s.id, s.name])),
     notDrawn: [...notDrawn].sort(),
+    typoCandidates: () => aliases,
   };
 }
 
@@ -211,6 +220,68 @@ function usTable(): AliasTable {
     }),
   );
   return buildTable(sources, [...US_NOT_DRAWN], US_AMBIGUOUS);
+}
+
+const SAINT: readonly (readonly [RegExp, string])[] = [
+  [/\bSt\. /g, "Saint "],
+  [/\bSte\. /g, "Sainte "],
+];
+
+function usCountyTable(): AliasTable {
+  const states = new Map(US_STATE_ENTRIES.map((s) => [s.usps, s.name]));
+  const counties = [
+    ...US_COUNTIES.regions,
+    ...US_RETIRED_COUNTIES.map((c) => ({ id: c.fips, ...c })),
+  ];
+  const sources = counties.map(({ id: fips, name: label }): Source => {
+    const full = label.slice(0, -4);
+    const usps = label.slice(-2);
+    const names = [...new Set([countyShortName(full), full])].flatMap((n) => [
+      n,
+      ...SAINT.filter(([pattern]) => n.match(pattern)).map(([pattern, to]) =>
+        n.replace(pattern, to),
+      ),
+    ]);
+    const state = states.get(usps) ?? usps;
+    return {
+      id: fips,
+      name: label,
+      keys: [
+        [fips, "fips"],
+        ...names.flatMap((n): [string, MatchBy][] => [
+          [`${n}, ${usps}`, "name"],
+          [`${n}, ${state}`, "name"],
+        ]),
+      ],
+    };
+  });
+  const t = buildTable(
+    sources,
+    US_RETIRED_COUNTIES.map((c) => c.fips),
+    {},
+  );
+  const suffixes = [...states].flatMap(([usps, name]): [string, string][] => [
+    [normalizeRegionKey(usps), usps],
+    [normalizeRegionKey(name), usps],
+  ]);
+  const stateOf = new Map(sources.map((s) => [s.id, s.name.slice(-2)]));
+  const byState = new Map<string, [string, Alias][]>();
+  for (const entry of t.aliases) {
+    if (entry[1].by !== "name") continue;
+    const usps = stateOf.get(entry[1].id) ?? "";
+    const list = byState.get(usps) ?? [];
+    list.push(entry);
+    byState.set(usps, list);
+  }
+  return {
+    ...t,
+    typoCandidates: (key) => {
+      const state = suffixes
+        .filter(([suffix]) => key.endsWith(` ${suffix}`))
+        .sort(([a], [b]) => b.length - a.length)[0];
+      return state === undefined ? [] : (byState.get(state[1]) ?? []);
+    },
+  };
 }
 
 function worldTable(): AliasTable {
@@ -237,7 +308,7 @@ const tables = new Map<GeoId, AliasTable>();
 function table(geo: GeoId): AliasTable {
   let t = tables.get(geo);
   if (t === undefined) {
-    t = geo === "us-states" ? usTable() : worldTable();
+    t = geo === "us-states" ? usTable() : geo === "us-counties" ? usCountyTable() : worldTable();
     tables.set(geo, t);
   }
   return t;
@@ -269,7 +340,7 @@ function suggest(t: AliasTable, key: string): string[] {
   if (key.length < 3) return [];
   const limit = Math.max(1, Math.floor(key.length / 3));
   const best = new Map<string, number>();
-  for (const [alias, { id, by }] of t.aliases) {
+  for (const [alias, { id, by }] of t.typoCandidates(key)) {
     if (by !== "name" || Math.abs(alias.length - key.length) > limit) continue;
     const distance = editDistance(key, alias);
     if (distance <= limit && distance < (best.get(id) ?? Number.POSITIVE_INFINITY)) {

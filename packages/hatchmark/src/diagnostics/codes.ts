@@ -283,6 +283,11 @@ export const CODES = {
     explanation:
       'scale sets how a filled map splits its values into colour classes. shape: "symbols" sizes a circle by each value instead, with no classes, so the scale has no effect. Remove scale, or remove shape to colour the regions by class.',
   },
+  HM2037: {
+    title: "symbols on a county map",
+    explanation:
+      'shape: "symbols" draws one circle per region. A county map has 3,222 regions, so the circles cover each other and the page grows to several megabytes. Colour the counties instead by removing shape (a rate, ratio or average reads well), or set geo: us-states for a circle per state.',
+  },
   HM2035: {
     title: "row group too narrow for its blocks",
     explanation:
@@ -730,7 +735,7 @@ export const CODES = {
   HM5043: {
     title: "rows for regions the map does not draw",
     explanation:
-      'Some values in the map block\'s "region" column name real regions that the map does not draw: on us-states, Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (Puerto Rico is drawn as an inset); on world-countries, Antarctica and countries too small for the boundary scale, such as Singapore, Malta or Bahrain. Their rows are left out of the map, the bar list and the totals, and the match report lists them as not drawn. Show them in a table or a bar chart beside the map, or filter them out on purpose.',
+      "Some values in the map block's \"region\" column name real regions that the map does not draw: on us-states, Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (Puerto Rico is drawn as an inset); on us-counties, counties retired since 2010 that older data still uses, such as Connecticut's eight counties; on world-countries, Antarctica and countries too small for the boundary scale, such as Singapore, Malta or Bahrain. Their rows are left out of the map, the bar list and the totals, and the match report lists them as not drawn. Show them in a table or a bar chart beside the map, or filter them out on purpose.",
   },
   HM5044: {
     title: "symbol map of a metric that does not add up",

@@ -8,11 +8,17 @@ import {
   regionAliases,
   regionKeySql,
 } from "../../src/geo/aliases.js";
-import { US_AMBIGUOUS, US_STATE_ENTRIES } from "../../src/geo/aliases-us.js";
+import {
+  countyShortName,
+  US_AMBIGUOUS,
+  US_RETIRED_COUNTIES,
+  US_STATE_ENTRIES,
+} from "../../src/geo/aliases-us.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "../../src/geo/aliases-world.js";
+import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
 
-const GEOS: GeoId[] = ["us-states", "world-countries"];
+const GEOS: GeoId[] = ["us-states", "us-counties", "world-countries"];
 
 const ODDITIES = [
   "",
@@ -78,6 +84,16 @@ const ODDITIES = [
 ];
 
 function rawAliases(geo: GeoId): string[] {
+  if (geo === "us-counties") {
+    return [
+      ...US_COUNTIES.regions.flatMap((r) => [
+        r.id,
+        r.name,
+        `${countyShortName(r.name.slice(0, -4))}${r.name.slice(-4)}`,
+      ]),
+      ...US_RETIRED_COUNTIES.flatMap((c) => [c.fips, c.name]),
+    ];
+  }
   if (geo === "us-states") {
     return [
       ...US_STATE_ENTRIES.flatMap((s) => [s.usps, s.fips, `US-${s.usps}`, s.name, ...s.aliases]),

@@ -1,4 +1,4 @@
-import { regionName } from "./aliases.js";
+import { US_STATE_ENTRIES } from "./aliases-us.js";
 import type { Geography, GeoRegion } from "./types.js";
 
 export type TileShape = "square" | "hex";
@@ -96,7 +96,8 @@ export function tileGeography(shape: TileShape): Geography {
   const regions = Object.entries(GRID)
     .map(([id, [column, row]]): GeoRegion => {
       const { d, label } = tile(shape, column, row);
-      return { id, name: regionName("us-states", id) ?? id, d, label, area: PITCH * PITCH };
+      const name = US_STATE_ENTRIES.find((s) => s.usps === id)?.name ?? id;
+      return { id, name, d, label, area: PITCH * PITCH };
     })
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const rows = Math.max(...Object.values(GRID).map(([, row]) => row)) + 1;

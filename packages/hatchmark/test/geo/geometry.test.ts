@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { Geography, GeoRegion } from "../../src/geo/types.js";
+import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { US_STATES } from "../../src/geo/us-states.js";
 import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 
@@ -59,9 +60,10 @@ const bbox = (points: Point[]) => ({
 });
 
 describe.each([
-  ["us-states.ts", US_STATES],
-  ["world-countries.ts", WORLD_COUNTRIES],
-] as [string, Geography][])("%s", (file, geography) => {
+  ["us-states.ts", US_STATES, 40],
+  ["us-counties.ts", US_COUNTIES, 210],
+  ["world-countries.ts", WORLD_COUNTRIES, 40],
+] as [string, Geography, number][])("%s", (file, geography, budget) => {
   const parsed = new Map(geography.regions.map((r) => [r.id, rings(r.d)]));
 
   it("has unique ids in sorted order and sorted not-drawn ids", () => {
@@ -99,9 +101,9 @@ describe.each([
     }
   });
 
-  it("stays within 40 KB gzipped", () => {
+  it(`stays within ${budget} KB gzipped`, () => {
     const source = readFileSync(new URL(`../../src/geo/${file}`, import.meta.url));
-    expect(gzipSync(source, { level: 9 }).length).toBeLessThanOrEqual(40 * 1024);
+    expect(gzipSync(source, { level: 9 }).length).toBeLessThanOrEqual(budget * 1024);
   });
 });
 
@@ -159,6 +161,76 @@ describe("us-states geography", () => {
   });
 });
 
+describe("us-counties geography", () => {
+  const byId = new Map(US_STATES.regions.map((r) => [r.id, r]));
+
+  it("shares the states' viewBox and inset frames, so a county sits where its state does", () => {
+    expect([US_COUNTIES.width, US_COUNTIES.height]).toEqual([US_STATES.width, US_STATES.height]);
+    expect(US_COUNTIES.insets).toEqual(US_STATES.insets);
+    for (const county of US_COUNTIES.regions) {
+      const points = rings(county.d).flat();
+      if (county.inset === undefined) {
+        for (const frame of US_COUNTIES.insets) {
+          const clash = points.filter(
+            ([x, y]) =>
+              x >= frame.x &&
+              x <= frame.x + frame.width &&
+              y >= frame.y &&
+              y <= frame.y + frame.height,
+          );
+          expect(clash, county.id).toEqual([]);
+        }
+        continue;
+      }
+      const frame = US_COUNTIES.insets.find((f) => f.id === county.inset);
+      const box = bbox(points);
+      expect(frame, county.id).toBeDefined();
+      if (!frame) continue;
+      expect(box.x0 >= frame.x && box.x1 <= frame.x + frame.width, county.id).toBe(true);
+      expect(box.y0 >= frame.y && box.y1 <= frame.y + frame.height, county.id).toBe(true);
+    }
+  });
+
+  it("puts the label point of a county inside its state's shape", () => {
+    const usps = new Map([
+      ["06037", "CA"],
+      ["17031", "IL"],
+      ["48201", "TX"],
+      ["02020", "AK"],
+      ["15003", "HI"],
+      ["72127", "PR"],
+      ["36061", "NY"],
+      ["12086", "FL"],
+    ]);
+    for (const [fips, state] of usps) {
+      const county = US_COUNTIES.regions.find((r) => r.id === fips) as GeoRegion;
+      expect(inside(county.label, rings((byId.get(state) as GeoRegion).d)), fips).toBe(true);
+    }
+  });
+
+  it("draws the state lines as open paths inside the viewBox", () => {
+    const d = US_COUNTIES.outlines ?? "";
+    expect(d).toMatch(/^M/);
+    expect(d).not.toMatch(/[zZ]/);
+    const points: Point[] = [];
+    let current: Point = [0, 0];
+    for (const [, command, args] of d.matchAll(/([Mml])([^Mml]*)/g)) {
+      const values = (args?.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+      for (let i = 0; i < values.length; i += 2) {
+        const [x, y] = [values[i] as number, values[i + 1] as number];
+        current = command === "M" && i === 0 ? [x, y] : [current[0] + x, current[1] + y];
+        points.push(current);
+      }
+    }
+    expect(points.length).toBeGreaterThan(1000);
+    const box = bbox(points);
+    expect(box.x0).toBeGreaterThanOrEqual(0);
+    expect(box.y0).toBeGreaterThanOrEqual(0);
+    expect(box.x1).toBeLessThanOrEqual(US_COUNTIES.width);
+    expect(box.y1).toBeLessThanOrEqual(US_COUNTIES.height);
+  });
+});
+
 describe("world-countries geography", () => {
   it("leaves out Antarctica and lists it as not drawn", () => {
     expect(WORLD_COUNTRIES.regions.some((r) => r.id === "ATA")).toBe(false);
@@ -176,5 +248,25 @@ describe("world-countries geography", () => {
   it("is about 975 wide with the southern ocean cropped", () => {
     expect(WORLD_COUNTRIES.width).toBe(975);
     expect(WORLD_COUNTRIES.height).toBeLessThan(475);
+  });
+});
+
+describe("us-counties population", () => {
+  const sum = (keep: (id: string) => boolean) =>
+    US_COUNTIES.regions.filter((r) => keep(r.id)).reduce((n, r) => n + (r.population ?? 0), 0);
+
+  it("gives every county a whole, positive population", () => {
+    for (const r of US_COUNTIES.regions)
+      expect(Number.isInteger(r.population) && (r.population ?? 0) > 0, r.id).toBe(true);
+  });
+
+  it("adds up to the Census Bureau's published July 1, 2024 estimates", () => {
+    expect(sum((id) => !id.startsWith("72"))).toBe(340_110_988);
+    expect(sum((id) => id.startsWith("72"))).toBe(3_203_295);
+  });
+
+  it("leaves population off the state and world geographies", () => {
+    for (const r of [...US_STATES.regions, ...WORLD_COUNTRIES.regions])
+      expect(r.population, r.id).toBeUndefined();
   });
 });

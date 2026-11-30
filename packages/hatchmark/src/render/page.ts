@@ -39,6 +39,7 @@ import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js
 import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
+  denseMapPhoneStyles,
   legendFrame,
   MAP_LIST_WIDTH,
   mapBody,
@@ -1034,6 +1035,7 @@ export function pageStyles(
             (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-bg-${k}{background:var(${cssVar(k)})}`,
           ).join(""),
           mapStyles(theme),
+          `@container hm ${PHONE_QUERY}{${denseMapPhoneStyles(theme)}}`,
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),

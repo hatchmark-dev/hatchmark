@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkReferences, parseDiagnostics } from "../../src/spec/index.js";
 import { DASHBOARD, projectFrom } from "./helpers.js";
 
-const CODES = new Set(["HM2036", "HM5040", "HM5044"]);
+const CODES = new Set(["HM2036", "HM2037", "HM5040", "HM5044"]);
 
 const check = (block: Record<string, unknown>) => {
   const project = projectFrom({
@@ -42,6 +42,15 @@ describe("map symbol checks", () => {
   it("warns about a scale on a symbol map (HM2036)", () => {
     expect(check({ shape: "symbols", value: "revenue", scale: { classes: 3 } })).toEqual([
       ["HM2036", "warning", "/blocks/0/scale"],
+    ]);
+  });
+
+  it("rejects symbols on us-counties (HM2037)", () => {
+    expect(
+      check({ geo: "us-counties", region: "county", shape: "symbols", value: "revenue" }),
+    ).toEqual([["HM2037", "error", "/blocks/0/shape"]]);
+    expect(check({ geo: "us-counties", region: "county", value: "revenue" })).toEqual([
+      ["HM5040", "warning", "/blocks/0/value"],
     ]);
   });
 

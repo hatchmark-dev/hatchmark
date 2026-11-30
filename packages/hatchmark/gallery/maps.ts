@@ -1,7 +1,8 @@
 import type { MapData, MapMatch, MetricInfo } from "../src/compiler/dashboard-data.js";
 import { classOf, type MapScaleSpec, mapScale } from "../src/compiler/map-scale.js";
-import { GEOGRAPHY_DATA } from "../src/geo/index.js";
+import { GEOGRAPHY_DATA, regionName } from "../src/geo/index.js";
 import type { GeographyId } from "../src/spec/index.js";
+import { COUNTY_SAMPLE } from "./county-sample.js";
 import { dashboard, METRICS, OCT } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";
 
@@ -53,6 +54,30 @@ const MAP_METRICS: Record<string, MetricInfo> = {
     label: "Net new ARR",
     format: { type: "currency", currency: "USD", compact: true },
     better: "up",
+  },
+  unemployment_rate: {
+    name: "unemployment_rate",
+    label: "Unemployment rate",
+    format: { type: "percent", decimals: 1 },
+    better: "down",
+  },
+  unemployment_change: {
+    name: "unemployment_change",
+    label: "Change in unemployment rate since 2019",
+    format: { type: "percent", decimals: 1 },
+    better: "down",
+  },
+  median_household_income: {
+    name: "median_household_income",
+    label: "Median household income",
+    format: { type: "currency", currency: "USD", decimals: 0 },
+    better: "up",
+  },
+  churn_change: {
+    name: "churn_change",
+    label: "Change in churn rate",
+    format: { type: "percent", decimals: 1 },
+    better: "down",
   },
   margin_vs_target: {
     name: "margin_vs_target",
@@ -138,7 +163,9 @@ function block(s: Spec): MapData {
     ...(s.tile === undefined ? {} : { shape: "tiles" as const, tile: s.tile }),
     ...(s.symbols ? { shape: "symbols" as const } : {}),
     metric: s.metric,
-    column: s.geo === "us-states" ? "state" : "country",
+    column: { "us-states": "state", "us-counties": "county_fips", "world-countries": "country" }[
+      s.geo
+    ],
     pair: s.pair ?? "bars",
     regions,
     total,
@@ -247,6 +274,34 @@ const SYMBOL_PAYMENTS: Spec = {
   symbols: true,
 };
 
+const COUNTIES = new Map(COUNTY_SAMPLE.map(([fips, ...values]) => [fips, values]));
+const percent = (v: number | null | undefined) =>
+  v === null || v === undefined ? null : Math.round(v * 10) / 1000;
+const unemployment = (id: string) => percent(COUNTIES.get(id)?.[1]);
+const unemploymentChange = (id: string) => {
+  const [before, after] = COUNTIES.get(id) ?? [];
+  return before === null || before === undefined || after === null || after === undefined
+    ? null
+    : percent(after - before);
+};
+const income = (id: string) => COUNTIES.get(id)?.[2] ?? null;
+const withoutRows = (value: (id: string) => number | null) =>
+  GEOGRAPHY_DATA["us-counties"].regions.flatMap((r) => (value(r.id) === null ? [r.id] : []));
+const SOUTH_CENTRAL = ["05", "22", "35", "40", "48"];
+const southCentral = (id: string) => (SOUTH_CENTRAL.includes(id.slice(0, 2)) ? income(id) : null);
+const RETIRED_ROWS: MapMatch[] = COUNTY_SAMPLE.flatMap(([fips, , rate]) =>
+  rate !== null && GEOGRAPHY_DATA["us-counties"].notDrawn.some((n) => n.id === fips)
+    ? [
+        {
+          key: regionName("us-counties", fips) ?? fips,
+          region: null,
+          rows: 12,
+          value: percent(rate),
+        },
+      ]
+    : [],
+);
+
 export const MAPS: GalleryVariant[] = [
   map("map-us-rate", "US states: revenue per customer, quantile, 5 classes", {
     id: "map_us_rate",
@@ -286,6 +341,18 @@ export const MAPS: GalleryVariant[] = [
     scale: { type: "threshold", breaks: [-0.06, -0.02, 0.02, 0.06], midpoint: 0 },
     only: 3,
   }),
+  map(
+    "map-us-diverging-down",
+    "Diverging, lower is better: churn rate change, cuts take the good colour",
+    {
+      id: "map_us_churn",
+      title: "Change in churn rate vs last year by state",
+      geo: "us-states",
+      metric: "churn_change",
+      value: (id) => Math.round(noise(id, 11) * 0.02 * 1000) / 1000,
+      scale: { type: "threshold", breaks: [-0.01, -0.003, 0.003, 0.01], midpoint: 0 },
+    },
+  ),
   map("map-us-sum", "A sum on a filled map mostly shows where people live; map a rate instead", {
     id: "map_us_sum",
     title: "Revenue by state",
@@ -409,6 +476,46 @@ export const MAPS: GalleryVariant[] = [
     symbols: true,
     empty: true,
   }),
+  map(
+    "map-us-counties-rate",
+    "US counties: unemployment rate 2023, quantile; the BLS still reports old Connecticut counties, which are listed as not on the map",
+    {
+      id: "map_us_counties_rate",
+      title: "Unemployment rate by county, 2023",
+      geo: "us-counties",
+      metric: "unemployment_rate",
+      value: unemployment,
+      skip: withoutRows(unemployment),
+      extra: RETIRED_ROWS,
+    },
+  ),
+  map(
+    "map-us-counties-diverging",
+    "US counties, diverging threshold, map alone: change in unemployment rate since 2019",
+    {
+      id: "map_us_counties_change",
+      title: "Change in unemployment rate, 2019 to 2023",
+      geo: "us-counties",
+      metric: "unemployment_change",
+      value: unemploymentChange,
+      skip: withoutRows(unemploymentChange),
+      scale: { type: "threshold", breaks: [-0.015, -0.005, 0.005, 0.015], midpoint: 0 },
+      pair: "none",
+    },
+  ),
+  map(
+    "map-us-counties-region",
+    "US counties on a narrow card (span 6): data in five states only, the rest hatched",
+    {
+      id: "map_us_counties_region",
+      title: "Median household income, South Central territory",
+      geo: "us-counties",
+      metric: "median_household_income",
+      value: southCentral,
+      skip: withoutRows(southCentral),
+      span: 6,
+    },
+  ),
   map("map-world-empty", "Empty period", {
     id: "map_world_empty",
     title: "Conversion rate by country",
