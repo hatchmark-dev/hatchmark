@@ -50,6 +50,7 @@ jobs:
           ! cmp -s image-0.png image-1.png
       - name: Remove the test comment
         if: always()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
