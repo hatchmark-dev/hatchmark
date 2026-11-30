@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stringify } from "yaml";
@@ -84,6 +84,43 @@ const DASHBOARDS: Record<string, unknown> = {
     ],
     blocks: [...KPIS, REGION_LINE, CHANNEL_BARS],
   },
+  "many-countries-exact": {
+    title: "Many countries, one country per account",
+    description:
+      "The same select over every country. Each account buys in one country only, so Accounts, a distinct count, adds up exactly for any set of countries, with no hint.",
+    period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
+    filters: [
+      {
+        type: "period",
+        id: "period",
+        options: [{ last: 30, unit: "day" }, { to_date: "quarter" }, { last: 12, unit: "month" }],
+        default: { last: 12, unit: "month" },
+      },
+      {
+        type: "select",
+        id: "country",
+        label: "Country",
+        column: "country",
+        multiple: true,
+        default: ["US", "CA", "MX"],
+      },
+    ],
+    blocks: [
+      ...KPIS.slice(0, 3),
+      { type: "kpi", id: "accounts", metric: "accounts" },
+      MAP,
+      CHANNEL_BARS,
+      {
+        type: "line",
+        id: "accounts_by_month",
+        title: "Accounts by month",
+        metrics: ["accounts"],
+        grain: "month",
+        span: 6,
+      },
+      { ...COUNTRIES, metrics: ["revenue", "orders", "accounts"], span: 6 },
+    ],
+  },
   "many-countries": {
     title: "Many countries at once",
     description:
@@ -151,6 +188,32 @@ export function selectProject(example: string): string {
   writeFileSync(
     join(root, "segments", "large_orders.yaml"),
     stringify({ label: "Orders of $100+", filters: [{ column: "amount", op: "gte", value: 100 }] }),
+  );
+  const orders = join(root, "data", "orders.csv");
+  const [header = "", ...rows] = readFileSync(orders, "utf8").trimEnd().split("\n");
+  const columns = header.split(",");
+  const customer = columns.indexOf("customer_id");
+  const country = columns.indexOf("country");
+  const accounts = rows.map((row) => {
+    const cells = row.split(",");
+    const id = cells[customer] ? `${cells[customer]}-${cells[country]}` : "";
+    return `${row},${id}`;
+  });
+  writeFileSync(orders, `${[`${header},account_id`, ...accounts].join("\n")}\n`);
+  writeFileSync(
+    join(root, "metrics", "accounts.yaml"),
+    stringify({
+      label: "Accounts",
+      description: "Distinct accounts with a paid order. An account buys in one country.",
+      type: "aggregate",
+      table: "orders",
+      aggregate: "count_distinct",
+      column: "account_id",
+      filters: [{ column: "status", op: "eq", value: "paid" }],
+      time: "ordered_at",
+      format: { type: "number" },
+      better: "up",
+    }),
   );
   for (const [name, spec] of Object.entries(DASHBOARDS)) {
     writeFileSync(join(root, "dashboards", `${name}.yaml`), stringify(spec));
