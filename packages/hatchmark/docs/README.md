@@ -6,7 +6,7 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [project.md](project.md): `hatchmark.yaml` and data sources, and what to do after `init --template minimal`.
 - [metrics.md](metrics.md): `metrics/<name>.yaml`: aggregate, ratio and SQL metrics, filters, formats.
 - [dashboards.md](dashboards.md): `dashboards/<name>.yaml`: period, blocks, span, filters.
-- [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [scatter](components/scatter.md), [table](components/table.md) and [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)).
+- [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)) and [text](components/text.md).
 - [build.md](build.md): `hatchmark build` and the pages it writes.
 - [render.md](render.md): `hatchmark render`, a dashboard or one block as a PNG.
 - [theme.md](theme.md): the Default theme's series colours, light and dark.
