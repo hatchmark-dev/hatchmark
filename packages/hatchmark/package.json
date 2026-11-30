@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
+    "@modelcontextprotocol/server": "2.4.0",
     "@vercel/detect-agent": "^1.2.7",
     "d3-array": "^3.2.5",
     "d3-scale": "^4.0.3",
@@ -52,6 +53,7 @@
     "hatchmark": "./dist/cli/bin.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/d3-array": "^3.2.2",
     "@types/d3-geo": "^3.1.1",
     "@types/d3-scale": "^4.0.9",

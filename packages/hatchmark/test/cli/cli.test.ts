@@ -509,6 +509,7 @@ describe("help", () => {
       "schema",
       "explain",
       "query",
+      "mcp",
       "test",
       "version",
       "doctor",
@@ -524,7 +525,7 @@ describe("help", () => {
         usage: expect.stringContaining(`hatchmark ${command}`),
       });
     }
-    expect((await cli(["help"], { cwd })).json().commands).toHaveLength(14);
+    expect((await cli(["help"], { cwd })).json().commands).toHaveLength(15);
     const top = await cli([], { cwd, tty: true });
     expect(top.code).toBe(0);
     expect(top.stdout).toContain("Exit codes: 0 ok");
