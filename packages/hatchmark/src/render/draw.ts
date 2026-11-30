@@ -20,7 +20,7 @@ import { renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
 import { renderTable } from "./table.js";
-import { REPORT_TYPE, referenceText, TEXT_TYPE } from "./text.js";
+import { REPORT_TYPE, referenceText, TEXT_TYPE, withheldNote } from "./text.js";
 import {
   type ColorKey,
   colorValue,
@@ -975,9 +975,7 @@ function textDrawList(block: TextData, ctx: RenderContext): TextDrawList {
       return runs(t.children, { ...style, href: t.href });
     });
   const prose = (text: string) => runs(inlineTokens(text));
-  const waiting = Object.entries(block.values)
-    .filter(([, v]) => v.presetOnly === true)
-    .map(([name]) => metricOf(ctx, name).label);
+  const note = withheldNote(block.values, ctx);
   return {
     type: "text",
     style: block.style,
@@ -987,7 +985,7 @@ function textDrawList(block: TextData, ctx: RenderContext): TextDrawList {
       if (b.kind === "h") return { kind: "h", level: b.level, runs: prose(b.text) };
       return { kind: b.kind, start: b.start, items: b.items.map(prose) };
     }),
-    ...(waiting.length > 0 ? { note: `Pick a preset to see ${waiting.join(", ")}` } : {}),
+    ...(note === undefined ? {} : { note }),
   };
 }
 

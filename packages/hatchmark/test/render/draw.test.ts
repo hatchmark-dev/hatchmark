@@ -666,6 +666,33 @@ describe("draw lists", () => {
     });
   });
 
+  it("matches the web note for withheld values", () => {
+    const data = GLOBAL_SALES as unknown as DashboardData;
+    const cases: [TextData["values"], string | undefined][] = [
+      [
+        { customers: { value: null, presetOnly: true, singleOnly: "countries" } },
+        "Can't add up customers across countries. Pick one.",
+      ],
+      [{ customers: { value: null, presetOnly: true } }, "Pick a preset to see Customers"],
+      [{}, undefined],
+    ];
+    for (const [values, expected] of cases) {
+      const block = {
+        type: "text",
+        id: "notes",
+        span: 12,
+        style: "note",
+        values,
+        markdown: "Customers: {{customers}}",
+      } as TextData;
+      const html = renderText(block, { data, theme: DEFAULT_THEME, paint: cssPaint });
+      const note = first(parseXml(html), (e) => hasClass(e, "hm-text-preset"));
+      const list = blockDrawList(block, data, { width: WIDTH }) as TextDrawList;
+      expect(note ? words(note) : undefined).toBe(expected);
+      expect(list.note).toBe(expected);
+    }
+  });
+
   it("sizes report prose as the report page body", () => {
     const data = { ...(GLOBAL_SALES as unknown as DashboardData), report: { breaks: [] } };
     const block = {

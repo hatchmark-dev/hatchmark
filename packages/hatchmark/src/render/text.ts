@@ -201,25 +201,29 @@ export function referenceText(
   }
 }
 
+export function withheldNote(
+  values: Record<string, TextValue>,
+  ctx: RenderContext,
+): string | undefined {
+  const waiting = Object.entries(values).filter(([, v]) => v.presetOnly === true);
+  if (waiting.length === 0) return undefined;
+  return withheldText(
+    waiting.find(([, v]) => v.singleOnly !== undefined)?.[1].singleOnly,
+    withheldLabels(
+      waiting.map(([name]) => name),
+      ctx,
+    ),
+  );
+}
+
 export function renderText(block: TextData, ctx: RenderContext): string {
   const lang = langAttr(ctx.data.locale);
   const body = renderMarkdown(block.markdown, (raw) => {
     const text = referenceText(raw, block.values, ctx);
     return text === undefined ? esc(raw) : `<span class="hm-ref"${lang}>${esc(text)}</span>`;
   });
-  const waiting = Object.entries(block.values).filter(([, v]) => v.presetOnly === true);
-  const note =
-    waiting.length === 0
-      ? ""
-      : `<p class="hm-text-preset">${esc(
-          withheldText(
-            waiting.find(([, v]) => v.singleOnly !== undefined)?.[1].singleOnly,
-            withheldLabels(
-              waiting.map(([name]) => name),
-              ctx,
-            ),
-          ),
-        )}</p>`;
+  const withheld = withheldNote(block.values, ctx);
+  const note = withheld === undefined ? "" : `<p class="hm-text-preset">${esc(withheld)}</p>`;
   const id = `hm-${block.id}-t`;
   const head =
     block.title === undefined
