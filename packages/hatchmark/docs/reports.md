@@ -63,7 +63,7 @@ next to the dashboards, at `dist/2026-10/index.html`.
 - **A fence tagged `hatchmark`** holds one block, written exactly as an item of a dashboard's `blocks`:
   `kpi`, `line`, `table` and every other block type, such as a [table](components/table.md). A fence holds one
   block as a mapping; an empty fence, a list or a fence with no closing line is an error (HM1010).
-- **A `---` line** between blocks starts a new page in the PDF. On screen it is a thin rule.
+- **A `---` line** between blocks starts a new page in the PDF. On screen it draws nothing.
 
 The prose between two fences becomes one text block, so a diagnostic in it or in a fence names the
 line of the report, as it would in a dashboard file.

@@ -916,17 +916,25 @@ function reportStyles(theme: Theme): string {
     `.hm-root:has(>.hm-report){max-width:768px;margin:0 auto}`,
     `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:14px;line-height:22px}`,
     `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
-    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em;padding-bottom:.3em;border-bottom:1px solid var(--hm-border)}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 16px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-grid>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
-    `.hm-break{grid-column:1/-1;height:0;margin:4px 0;border:0;border-top:1px solid var(--hm-border)}@media print{.hm-break{display:none}.hm-break+*{break-before:page}}`,
+    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 16px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-sections>.hm-grid:first-child>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
+    `.hm-sections{display:flex;flex-direction:column;gap:${theme.density.gap}px}@media print{.hm-sections>.hm-grid+.hm-grid{break-before:page}}`,
   ].join("");
 }
 
-function reportItems(data: DashboardData, ctx: RenderContext): string {
+function reportSections(data: DashboardData, ctx: RenderContext): string {
   const breaks = new Set(data.report?.breaks ?? []);
-  return gridItems(data.blocks, ctx)
+  const sections: BlockData[][] = [];
+  for (const block of data.blocks) {
+    const last = sections.at(-1);
+    if (last === undefined || breaks.has(block.id)) sections.push([block]);
+    else last.push(block);
+  }
+  return sections
     .map(
-      (item) =>
-        `${item.blocks.some((id) => breaks.has(id)) ? '<hr class="hm-break">' : ""}${item.html}`,
+      (blocks) =>
+        `<section class="hm-grid">${gridItems(blocks, ctx)
+          .map((item) => item.html)
+          .join("")}</section>`,
     )
     .join("");
 }
@@ -1067,8 +1075,10 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     ? `Source: ${options.sources.join(", ")}`
     : `Source: ${data.project}`;
   const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
-  const blocks = data.report ? reportItems(data, ctx) : renderBlocks(data.blocks, ctx);
-  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${header}<main class="hm-grid">${blocks}</main>${footer}</div>${embedded}`;
+  const main = data.report
+    ? `<main class="hm-sections">${reportSections(data, ctx)}</main>`
+    : `<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>`;
+  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${header}${main}${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
     pageHead(options.assets, theme, {
