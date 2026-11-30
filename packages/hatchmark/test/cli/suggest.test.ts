@@ -172,7 +172,7 @@ describe("hatchmark suggest without a person at a terminal", () => {
     );
     expect(human.stdout).toContain(SUGGEST_PRIVACY_NOTICE);
     expect(human.stdout).toContain(
-      "Nothing was sent. To send it, run:\n  HATCHMARK_API_URL=https://api.hatchmark.dev hatchmark suggest --title=",
+      "Suggestion not sent. To send it, run:\n  HATCHMARK_API_URL=https://api.hatchmark.dev hatchmark suggest --title=",
     );
   });
 
@@ -439,7 +439,7 @@ describe("hatchmark suggest --yes", () => {
     expect(result.code).toBe(exitCode);
     const json = result.json();
     expect(json).toMatchObject({ ok: false, sent: false });
-    expect(json.diagnostics[0].message).not.toContain("nothing was sent");
+    expect(json.diagnostics[0].message).not.toContain("suggestion not sent");
     expect(json.draft).toBeUndefined();
     expect(json.diagnostics.map((d: { message: string }) => d.message).join("\n")).toContain(
       message,
@@ -480,7 +480,7 @@ describe("hatchmark suggest --yes", () => {
     expect(result.json().diagnostics[0]).toMatchObject({
       code: "HM0012",
       message:
-        "cannot reach https://api.hatchmark.dev/v1/suggest (getaddrinfo ENOTFOUND api.hatchmark.dev); nothing was sent",
+        "cannot reach https://api.hatchmark.dev/v1/suggest (getaddrinfo ENOTFOUND api.hatchmark.dev); suggestion not sent",
     });
   });
 
@@ -804,7 +804,7 @@ describe("hatchmark suggest asks only a person at a terminal", () => {
     const result = await cli(["suggest", "--title", TITLE, "--body", BODY, ...extra], opts);
     expect(result.code).toBe(0);
     expect(result.prompts).toEqual([]);
-    expect(result.stdout).toContain("Nothing was sent.");
+    expect(result.stdout).toContain("Suggestion not sent.");
   });
 
   it("treats CI=false as no CI", async () => {
@@ -821,7 +821,7 @@ describe("hatchmark suggest asks only a person at a terminal", () => {
 });
 
 describe("hatchmark suggest says when delivery is unconfirmed", () => {
-  it("does not claim nothing was sent when the service took the request and never answered", async () => {
+  it("does not claim the suggestion was not sent when the service took the request and never answered", async () => {
     const bodies: string[] = [];
     const server = await listen((req) => {
       let body = "";
@@ -847,14 +847,14 @@ describe("hatchmark suggest says when delivery is unconfirmed", () => {
       };
       expect(json.sent).toBeNull();
       expect(json.diagnostics[0]?.message).toMatch(/^delivery unconfirmed: no answer from /);
-      expect(json.diagnostics[0]?.message).not.toContain("nothing was sent");
+      expect(json.diagnostics[0]?.message).not.toContain("suggestion not sent");
       expect(json.diagnostics[0]?.help).toContain("may deliver it twice");
     } finally {
       await server.close();
     }
   });
 
-  it("says nothing was sent when the connection was refused", async () => {
+  it("says the suggestion was not sent when the connection was refused", async () => {
     const server = await listen(() => {});
     await server.close();
     const { value, out } = io({ env: { HATCHMARK_API_URL: server.base } });
@@ -863,7 +863,7 @@ describe("hatchmark suggest says when delivery is unconfirmed", () => {
     expect(code).toBe(3);
     const json = JSON.parse(out.stdout);
     expect(json.sent).toBe(false);
-    expect(json.diagnostics[0].message).toMatch(/^cannot reach .*; nothing was sent$/);
+    expect(json.diagnostics[0].message).toMatch(/^cannot reach .*; suggestion not sent$/);
   });
 
   it("offers the saved draft only for the case it did not arrive", async () => {

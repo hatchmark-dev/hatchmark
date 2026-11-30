@@ -384,7 +384,7 @@ async function send(
       return failure(
         EXIT.environment,
         "HM0012",
-        `cannot reach ${url} (${reason}); nothing was sent`,
+        `cannot reach ${url} (${reason}); suggestion not sent`,
         "check the network connection and run the same command again",
       );
     }
@@ -623,7 +623,7 @@ export async function suggest(
         privacy: SUGGEST_PRIVACY_NOTICE,
         send: command,
       },
-      human: `${preview(payload, url)}\n\nNothing was sent. To send it, run:\n  ${command}`,
+      human: `${preview(payload, url)}\n\nSuggestion not sent. To send it, run:\n  ${command}`,
     };
   }
 
