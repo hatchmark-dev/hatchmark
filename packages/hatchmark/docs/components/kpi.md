@@ -37,6 +37,12 @@ What it draws:
   the strip draws its figures and changes smaller at that width so every digit stays in view. They
   are never drawn below half size; a figure still too wide at half size wraps onto more lines.
 - The note names the comparison: "vs $5.58M in Sep".
+- A metric read at one instant (a snapshot read with `over_time` `last` or `first`, or a ratio of
+  such metrics) names the period it reads, not the whole window: "vs 158M in Oct 2025" for a
+  12-month shift, "in 2001" for whole-year windows, "on Sep 1, 2026" for windows that are not
+  whole months. When the source has no snapshot at the window's edge, the note names the one read
+  instead ("in Sep 2025"). With no comparison the note names that period instead of the window or
+  "All time". Sums, averages and other metrics that summarise the window keep the window.
 - The sparkline sits 12 px below the note. Hover, tap or focus it and use the arrow keys to see
   each month's value in the same tooltip as the line chart.
 - KPIs beside a taller chart stretch to its height. When they fill less than a third of the row
