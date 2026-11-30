@@ -84,6 +84,25 @@ const CASES: Case[] = [
     filters: { segments: "paid_marketing" },
     block: { id: "countries", find: (page) => page.locator("section.hm-map-card") },
   },
+  {
+    name: "text block without a title",
+    dashboard: "regions",
+    width: 1280,
+    scale: 2,
+    theme: "light",
+    block: {
+      id: "summary",
+      find: (page) => page.locator("section.hm-text", { hasText: /^Revenue was/ }),
+    },
+  },
+  {
+    name: "text block with a title, dark",
+    dashboard: "regions",
+    width: 1280,
+    scale: 1,
+    theme: "dark",
+    block: { id: "about", find: card("About these numbers") },
+  },
 ];
 
 beforeAll(async () => {
@@ -100,8 +119,15 @@ beforeAll(async () => {
         period,
         filters: [{ type: "segment", id: "segments", segments: ["paid_marketing", "americas"] }],
         blocks: [
+          { type: "text", id: "summary", style: "lede", markdown: "Revenue was {{revenue}}." },
           { type: "kpi", id: "revenue", metric: "revenue" },
           { type: "kpi", id: "orders", metric: "orders" },
+          {
+            type: "text",
+            id: "about",
+            title: "About these numbers",
+            markdown: "Revenue counts **paid orders** net of refunds.",
+          },
           {
             type: "map",
             id: "countries",
@@ -292,6 +318,56 @@ describe("hatchmark render matches the built page in a browser", () => {
       pixel_height: height,
     });
     if (!c.block) expect(width).toBe(c.width * c.scale);
+  });
+
+  it("refuses a report text card that draws nothing at once, and renders the one after it", async () => {
+    const fence = (...lines: string[]) => ["```hatchmark", ...lines, "```", ""];
+    const report = [
+      "---",
+      "title: Report review",
+      "period:",
+      "  asOf: latest_data",
+      "  range: last_12_months",
+      "  compare: previous_period",
+      "---",
+      "",
+      "Report opening.",
+      "",
+      ...fence("type: text", "id: empty", 'markdown: ""'),
+      ...fence("type: text", "id: after", "markdown: Revenue was {{revenue}}."),
+    ].join("\n");
+    await mkdir(path.join(root, "reports"), { recursive: true });
+    await writeFile(path.join(root, "reports", "doc.md"), report);
+    expect((await buildProject(root)).code).toBe(0);
+    const doc = async (id: string) => {
+      let stdout = "";
+      const out = path.join(root, "renders", `doc-${id}.png`);
+      const code = await run(
+        ["render", "doc", "--block", id, "--json", "--cwd", root, "--out", out],
+        {
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: () => {},
+          cwd: root,
+          env: {},
+          stdoutIsTTY: false,
+          isAgent: async () => false,
+        },
+      );
+      return { code, json: JSON.parse(stdout) };
+    };
+    const started = performance.now();
+    const empty = await doc("empty");
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(empty.code).not.toBe(0);
+    expect(
+      empty.json.diagnostics.map((d: { code: string; message: string }) => [d.code, d.message]),
+    ).toEqual([["HM0002", 'block "empty" of dashboard "doc" draws nothing on the page']]);
+    const after = await doc("after");
+    expect(after.code).toBe(0);
+    expect(after.json).toMatchObject({ ok: true, block: "after" });
+    expect(after.json.pixel_height).toBeGreaterThan(0);
   });
 
   it("applies filters: the same block without them is a different picture", async () => {
