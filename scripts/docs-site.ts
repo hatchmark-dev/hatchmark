@@ -117,6 +117,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Turn a dashboard or one of its blocks into a PNG with hatchmark render: width, scale, theme and filters, the JSON result, which browser it uses and how exact it is.",
   },
+  "reports.md": {
+    sidebarTitle: "Reports",
+    description:
+      "Write a report in Markdown: frontmatter with the period and paper, prose with metric references, dashboard blocks in fences, and page breaks, printed as a PDF.",
+  },
   "theme.md": {
     description:
       "The Default theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, and block heights.",
