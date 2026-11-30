@@ -191,11 +191,15 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   of the metrics' sources lacks gives `HM2018`.
 - `--segment <name>` turns a segment on; `--dashboard <name>` starts from that dashboard's period,
   select defaults and default segments.
-- `--query <json|@file|->` takes the whole question as one JSON object instead: every filter
-  operator and range form of the dashboard grammar, with the fields `metrics`, `range`, `as_of`,
-  `compare`, `grain`, `by`, `filters`, `segments`, `sort`, `limit` and `dashboard`. It can't be
-  combined with the other options. A question that has no single answer, such as `--limit` on a
-  series or `--compare` with `--by`, gives `HM3007` with a JSON Pointer to the field.
+- `--query <json|@file|->` takes the whole question as one JSON object instead: every range form
+  and every filter operator of the dashboard grammar except `in_table` and `not_in_table`, which
+  belong in a segment, with the fields `metrics`, `range`, `as_of`, `compare`, `grain`, `by`,
+  `filters`, `segments`, `sort`, `limit` and `dashboard`. It can't be combined with the other
+  options. A question that has no single answer, such as `--limit` on a series or `--compare` with
+  `--by`, gives `HM3007` with a JSON Pointer to the field.
+- Queries group, filter and sort only by the columns the project shows, plus those `query.columns`
+  opens (see [project.md](project.md#metric-queries)); any other column gives `HM2052`.
+- `--quiet` prints nothing for an answer without warnings.
 
 Human output is a few lines built only from the formatted text: one line per value with its
 comparison, or a Markdown table of at most 50 rows, then the definition files, the as-of date and
@@ -211,14 +215,14 @@ the dashboard blocks that show the same numbers. JSON output is the diagnostic r
   },
   "window": {
     "range": "last_12_months",
-    "compare": "previous_period",
-    "current": { "start": "2025-10-31", "end": "2026-10-31" }
+    "compare": "previous_period"
   },
   "values": [
     {
       "metric": "revenue",
       "value": 257312.4,
       "formatted": "$257K",
+      "current": { "start": "2025-10-31", "end": "2026-10-31" },
       "previous": 200231.9,
       "previous_formatted": "$200K",
       "change_pct": 0.285,

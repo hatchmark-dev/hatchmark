@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,6 +10,7 @@ let root: string;
 let scratch: string;
 beforeAll(async () => {
   root = await copyProject(EXAMPLE, "hatchmark-query-");
+  await appendFile(path.join(root, "hatchmark.yaml"), "query:\n  columns:\n    orders: [amount]\n");
   scratch = await mkdtemp(path.join(tmpdir(), "hatchmark-query-input-"));
 });
 afterAll(async () => {
@@ -36,6 +37,14 @@ const codes = (out: { diagnostics: { code: string; pointer?: string }[] }) =>
   out.diagnostics.map((d) => [d.code, d.pointer]);
 
 describe("hatchmark query", () => {
+  it("prints nothing for a clean answer with --quiet, and states the operators --query refuses", async () => {
+    const quiet = await cli(["query", "orders", "--quiet"], false);
+    expect([quiet.code, quiet.stdout]).toEqual([0, ""]);
+    const help = (await cli(["query", "--help"], false)).stdout;
+    expect(help).toContain("except in_table and not_in_table");
+    expect(help).not.toContain("every filter operator and");
+  });
+
   it("answers a dashboard's KPI with its value, formatted text, comparison and matching card", async () => {
     const out = await cli(["query", "revenue", "orders", "--dashboard", "sales"]);
     expect(out.code).toBe(0);
@@ -190,6 +199,24 @@ describe("hatchmark query", () => {
         ["query", "revenue", "--compare", "previous_year", "--by", "region"],
         2,
         [["HM3007", "/compare"]],
+      ],
+      [["query", "--query", '{"metrics":["orders"],"exitCode":2}'], 2, [["HM3002", "/exitCode"]]],
+      [["query", "orders", "--range", "2026-02-01..2026-02-30"], 2, [["HM0002", undefined]]],
+      [["query", "orders", "--range", "2026-02-01..2026-13-01"], 2, [["HM0002", undefined]]],
+      [
+        ["query", "orders", "--by", "region", "--sort", "orders:asc:typo"],
+        2,
+        [["HM0002", undefined]],
+      ],
+      [["query", "orders", "--by", "region", "--sort", "orders:up"], 2, [["HM0002", undefined]]],
+      [
+        [
+          "query",
+          "--query",
+          '{"metrics":["orders"],"filters":[{"column":"region","op":"in_table","table":"orders","key":"region"}]}',
+        ],
+        2,
+        [["HM3007", "/filters/0/op"]],
       ],
     ];
     for (const [argv, code, expected] of cases) {

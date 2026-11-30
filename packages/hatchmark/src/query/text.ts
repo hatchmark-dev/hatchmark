@@ -38,10 +38,10 @@ function table(head: string[], body: string[][], omitted: number): string[] {
 
 function valueLine(v: ValueAnswer, answer: QueryAnswer, locale: string): string {
   const label = safe(answer.metrics[v.metric]?.label ?? v.metric);
-  const span = v.current ?? answer.window.current;
+  const span = v.current;
   const during = span === undefined ? "" : ` for ${formatSpan(span, locale)}`;
   if (v.empty !== undefined) return `${label}: ${EMPTY[v.empty]}${during}.`;
-  const before = v.previous_window ?? answer.window.previous;
+  const before = v.previous_window;
   const previous =
     v.previous_formatted === undefined
       ? ""
@@ -95,7 +95,25 @@ export function answerText(answer: QueryAnswer): string {
   if (answer.rows !== undefined) {
     const { rows } = answer;
     const metrics = Object.keys(answer.metrics);
-    lines.push(...windowLine(rows.window ?? answer.window.current, locale));
+    lines.push(...windowLine(rows.window, locale));
+    if (rows.through !== undefined) lines.push(`Through ${formatDate(rows.through, locale)}.`);
+    for (const [m, span] of Object.entries(rows.windows ?? {})) {
+      lines.push(`Window for ${safe(label(m))}: ${formatSpan(span, locale)}.`);
+    }
+    for (const [m, day] of Object.entries(rows.throughs ?? {})) {
+      lines.push(`${safe(label(m))} through ${formatDate(day, locale)}.`);
+    }
+    for (const m of rows.all_time ?? []) {
+      lines.push(`${safe(label(m))} reads all rows, whatever the window.`);
+    }
+    for (const [m, reason] of Object.entries(rows.empty_metrics ?? {})) {
+      lines.push(`${safe(label(m))}: ${EMPTY[reason]}.`);
+    }
+    for (const m of Object.keys(rows.shares_omitted ?? {})) {
+      lines.push(
+        `${safe(label(m))} has no shares of the total: some groups or the total are negative or zero.`,
+      );
+    }
     if (rows.empty !== undefined) {
       lines.push(`${EMPTY[rows.empty]}.`);
     } else {
