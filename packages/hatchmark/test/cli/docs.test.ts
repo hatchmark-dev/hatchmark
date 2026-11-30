@@ -110,6 +110,9 @@ describe("hatchmark docs", () => {
       code: "HM0002",
       help: 'did you mean "metrics"?',
     });
+    expect((await cli(["docs", "components/tble"])).json().diagnostics[0].help).toBe(
+      'did you mean "components/table"?',
+    );
     const section = (await cli(["docs", "cli#dta"])).json().diagnostics[0];
     expect(section).toMatchObject({ code: "HM0002", help: 'did you mean "data"?' });
     expect((await cli(["docs", "cli", "--search", "x"])).code).toBe(2);

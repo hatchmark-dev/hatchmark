@@ -100,7 +100,7 @@ better: up
 | Field                         | Type        | Default  | Description                                                        |
 | ----------------------------- | ----------- | -------- | ------------------------------------------------------------------ |
 | `table`                       | source name | required | The source the expression reads.                                   |
-| `sql`                         | string      | required | One aggregate expression. Use `sql:                                | ` for more than a line. |
+| `sql`                         | string      | required | One aggregate expression. A YAML block scalar spans several lines. |
 | `additive`                    | boolean     | required | `true` only if summing over groups gives the metric over all rows. |
 | `filters`, `segments`, `time` |             |          | As for [aggregate](#aggregate).                                    |
 
@@ -162,7 +162,8 @@ A filter keeps the rows whose column matches. All filters of a metric must match
 | `between`                             | `from`, `to`, both inclusive | `{ column: ordered_at, op: between, from: 2026-01-01, to: 2026-03-31 }` |
 | `is_null`, `not_null`                 | none                         | `{ column: coupon, op: not_null }`                                      |
 
-`neq` and `not_in` keep rows whose column is empty; the others never match an empty value. Dates
+`neq` and `not_in` keep rows whose column is empty, and `is_null` matches only those; the other
+operators never match an empty value. Dates
 are `YYYY-MM-DD` and match the whole local day. [numbers.md](numbers.md#filters) has the exact rules.
 
 ## Format

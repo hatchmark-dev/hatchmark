@@ -23,11 +23,23 @@ hatchmark render sales --width 390 --theme dark --out sales-phone.png
 
 ## 3. Show a filtered view
 
-On a dashboard with a period, grain or segment filter, `--filter` sets it to the value the page URL
-would carry:
+`--filter` sets a period, grain or segment filter to a value the page URL would carry. Add a period
+filter to `dashboards/sales.yaml`, after its region filter:
+
+```yaml
+filters:
+  - type: select
+    id: region
+    label: Region
+    column: region
+  - type: period
+    id: period
+    options: [last_30_days, last_12_months]
+    default: last_12_months
+```
 
 ```sh
-hatchmark render explorer --filter period=last_30_days --filter grain=day --out last-30-days.png
+hatchmark render sales --filter period=last_30_days --out last-30-days.png
 ```
 
 An unknown value fails with the values the filter accepts, instead of falling back to the default.

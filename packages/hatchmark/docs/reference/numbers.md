@@ -20,7 +20,7 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
 - **Horizons.** A source is complete through its horizon: by default the latest value of the time
   column a metric uses, over all rows, ignoring filters. A timestamp gives that instant; a date is
   complete through the end of that day. The source's `freshness` can measure another column, take
-  a lag off, or fix the date (project.md). Each build's DashboardData lists the horizons it used.
+  a lag off, or fix the date ([sources.md](sources.md#files)). Each build's DashboardData lists the horizons it used.
 - **latest_data** resolves once per dashboard, before any query runs, to the newest horizon the
   dashboard reads; the as-of date is its last local date, and every block's window ends on that
   day. `latest_common_data` takes the oldest horizon instead, so no source ends before the others.

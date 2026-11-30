@@ -58,7 +58,7 @@ host, a deploy job, or a git-sync sidecar in Kubernetes. The next build picks it
 ## Secrets
 
 `hatchmark.yaml` names environment variables and never holds a connection string (see
-[project.md](../reference/project.md)). Give the container those variables, for example with an env file that
+[database sources](../reference/sources.md#credentials)). Give the container those variables, for example with an env file that
 only the deploy user can read:
 
 ```sh

@@ -43,8 +43,11 @@ hatchmark check
 hatchmark test
 ```
 
-Run both on every pull request. Neither writes anything, and `check` runs without database access:
-it only warns that it couldn't read a database source's columns.
+Run both on every pull request. Neither changes your specs or the published pages. `check` runs
+without database access and only warns that it couldn't read a database source's columns. `test`
+reads the data, so a test on a database source needs the connection variable or a
+[fixture file](../reference/metrics.md#tests), and it may keep a local copy of the rows in
+`.hatchmark/cache/`.
 
 ## 5. Rebuild when the data changes
 

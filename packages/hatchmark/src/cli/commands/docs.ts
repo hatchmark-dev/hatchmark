@@ -201,7 +201,7 @@ export async function docs(
     return usageError("HM0002", `unknown docs topic "${name}"`, {
       expected: pages.map((p) => {
         const short = p.topic.split("/").at(-1) ?? p.topic;
-        return findPage(pages, short) === p ? short : p.topic;
+        return name.includes("/") || findPage(pages, short) !== p ? p.topic : short;
       }),
       input: name,
     });

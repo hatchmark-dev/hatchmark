@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { componentShapeError } from "./docs-shape.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SOURCE = "packages/hatchmark/docs";
@@ -222,15 +223,10 @@ function load(source: string, route: string): Doc {
   const lines = read(posix.join(SOURCE, source)).split("\n");
   const heading = /^# (.+)$/.exec(lines[0] ?? "");
   if (heading === null) throw new Error(`${source} must start with a # heading`);
-  const sections = lines.filter((line) => line.startsWith("## "));
-  if (
-    source.startsWith("components/") &&
-    (sections[0] !== "## Options" ||
-      sections[1] !== "## Examples" ||
-      sections.at(-1) !== "## Checks")
-  ) {
-    throw new Error(`${source} must open with ## Options and ## Examples and end with ## Checks`);
-  }
+  const shapeError = source.startsWith("components/")
+    ? componentShapeError(source, lines.join("\n"))
+    : null;
+  if (shapeError !== null) throw new Error(shapeError);
   const title = heading[1] ?? "";
   const fields = Object.entries({ title, ...meta }).filter(
     (field): field is [string, string] => field[1] !== undefined,

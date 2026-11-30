@@ -144,24 +144,29 @@ hatchmark query revenue --grain month --by region --range year_to_date
 hatchmark query revenue orders --by country --where channel=Direct,Partner --sort revenue --limit 10
 ```
 
-| Option                      | Description                                                                                                                       |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `--range <range>`           | A [named range](dashboards.md#range), or `first..last` days, both included.                                                       |
-| `--as-of <date>`            | `latest_data` (default), `latest_common_data` or a date.                                                                          |
-| `--compare <compare>`       | `none`, `previous_period` or `previous_year`. Single values only.                                                                 |
-| `--grain <grain>`           | Return a series.                                                                                                                  |
-| `--by <column>`             | Up to two columns; with `--grain`, one column and one metric.                                                                     |
-| `--sort <name>[:asc\|desc]` | Order the groups.                                                                                                                 |
-| `--limit <n>`               | 1 to 500, default 50. The rest fold into one Other row, recomputed from rows.                                                     |
-| `--where <filter>`          | `region=West`, `channel=Direct,Partner`, `region!=West`, `amount>=100`. Applies to every metric.                                  |
-| `--segment <name>`          | Turn a segment on.                                                                                                                |
-| `--dashboard <name>`        | Start from that dashboard's period, select defaults and segments.                                                                 |
-| `--query <json\|@file\|->`  | The whole question as one JSON object, with every range and filter of the dashboard grammar. Not combined with the other options. |
-| `--quiet`                   | Print nothing for an answer without warnings.                                                                                     |
+| Option                      | Description                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--range <range>`           | A [named range](dashboards.md#range), or `first..last` days, both included.                                        |
+| `--as-of <date>`            | `latest_data` (default), `latest_common_data` or a date.                                                           |
+| `--compare <compare>`       | `none`, `previous_period` or `previous_year`. Single values only.                                                  |
+| `--grain <grain>`           | Return a series.                                                                                                   |
+| `--by <column>`             | Up to two columns; with `--grain`, one column and one metric.                                                      |
+| `--sort <name>[:asc\|desc]` | Order the groups.                                                                                                  |
+| `--limit <n>`               | 1 to 500, default 50. The rest fold into one Other row, recomputed from rows.                                      |
+| `--where <filter>`          | `region=West`, `channel=Direct,Partner`, `region!=West`, `amount>=100`. Applies to every metric.                   |
+| `--segment <name>`          | Turn a segment on.                                                                                                 |
+| `--dashboard <name>`        | Start from that dashboard's period, select defaults and segments.                                                  |
+| `--query <json\|@file\|->`  | The whole question as one JSON object ([below](#the-whole-question-as-json)). Not combined with the other options. |
+| `--quiet`                   | Print nothing for an answer without warnings.                                                                      |
 
 - Queries group, filter and sort only by the columns the project shows, plus those `query.columns`
-  opens ([metric queries](project.md#metric-queries)). Any other column is HM2052.
-- A question with no single answer, such as `--compare` with `--by`, is HM3007.
+  opens ([metric queries](project.md#metric-queries)). Any other column is HM2052. A column must be
+  known for every source the metrics read, so a ratio over two sources can use only the columns
+  both offer.
+- `--where` passes each value as written, so a number column compares exactly. `!=` keeps rows
+  where the column is empty, as the `neq` filter does.
+- A question with no single answer, such as `--compare` with `--by` or `--limit` on a series, is
+  HM3007.
 - Diagnostics about the data give only their code and title, since their text can quote data;
   `check` and `build` print the details.
 - Human output prints the formatted values, or a Markdown table of at most 50 rows, then the
@@ -204,6 +209,18 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
 
 `kind: "series"` gives `series` (`buckets`, `labels` and one line per metric or split value) and
 `kind: "rows"` gives `rows` (`items`, `other`, `total` and `groups`) instead of `values`.
+
+### The whole question as JSON
+
+`--query` takes the fields `metrics`, `range`, `as_of`, `compare`, `grain`, `by`, `filters`,
+`segments`, `sort`, `limit` and `dashboard`. `range` takes every range form and `filters` every
+filter operator of the [dashboard grammar](dashboards.md), except `in_table` and `not_in_table`:
+put those in a segment and name it in `segments`. Either one in `filters` is HM3007, with a JSON
+Pointer to the field.
+
+```sh
+hatchmark query --query '{"metrics":["revenue"],"range":"year_to_date","by":["region"],"filters":[{"column":"plan","op":"in","values":["Growth","Enterprise"]}]}'
+```
 
 ## mcp
 
