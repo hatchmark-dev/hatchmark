@@ -4,6 +4,8 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "../../diagnostics/index.js";
+import { nodeMcpHost } from "../../node/mcp.js";
+import { createMcpHttp, MCP_PATH, MCP_TOKENS_ENV, parseMcpTokens } from "../../node/mcp-http.js";
 import { createHandler, type ServeView, STATUS_FILE } from "../../serve/http.js";
 import {
   type BuildOutcome,
@@ -32,7 +34,7 @@ import { replaceStatus, statusJson, writeOutput } from "./build.js";
 export const serveHelp: CommandHelp = {
   name: "serve",
   summary:
-    "Rebuild every dashboard on a schedule and serve the last good build over HTTP: one long-running process next to your data.",
+    "Rebuild every dashboard on a schedule and serve the last good build over HTTP: one long-running process next to your data. With HATCHMARK_MCP_TOKENS set, it also answers AI agents over MCP at /mcp.",
   usage:
     "hatchmark serve [--every <duration> | --at <HH:MM> [--tz <zone>]] [--timeout <duration>] [--port <n>] [--host <host>] [--state-dir <dir>] [--out <dir>]",
   options: [
@@ -368,6 +370,8 @@ export async function serve(
   if (webhook === null) {
     return usageError("HM0002", "HATCHMARK_WEBHOOK_URL must be an http or https URL");
   }
+  const tokens = parseMcpTokens(ctx.io.env[MCP_TOKENS_ENV]);
+  if (typeof tokens === "string") return usageError("HM0002", `${MCP_TOKENS_ENV}: ${tokens}`);
   const store = createStateStore(stateDir);
   const initial = await store.load();
   const { clock } = deps;
@@ -572,9 +576,23 @@ export async function serve(
     }
   };
 
+  const mcp =
+    tokens.length === 0
+      ? undefined
+      : createMcpHttp(nodeMcpHost(root, ctx.io.env), tokens, (entry) =>
+          log(
+            { event: "mcp", ...entry },
+            `MCP ${entry.method} ${entry.status}${entry.token === null ? "" : ` (${entry.token})`}`,
+          ),
+        );
+  const files = createHandler(view);
+  const handler: ReturnType<typeof createHandler> = (req, res) =>
+    mcp !== undefined && new URL(req.url ?? "/", "http://localhost").pathname === MCP_PATH
+      ? mcp.handle(req, res)
+      : files(req, res);
   let server: Awaited<ReturnType<ServeDeps["listen"]>>;
   try {
-    server = await deps.listen(createHandler(view), port, flags.host ?? "localhost");
+    server = await deps.listen(handler, port, flags.host ?? "localhost");
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "EADDRINUSE" && code !== "EADDRNOTAVAIL" && code !== "EACCES") throw error;
@@ -592,8 +610,9 @@ export async function serve(
       schedule: describeSchedule(schedule),
       state_dir: stateDir,
       serving: initial.updated_at ?? null,
+      mcp: mcp === undefined ? null : { path: MCP_PATH, tokens: tokens.map((t) => t.name) },
     },
-    `Serving ${server.url} and rebuilding ${describeSchedule(schedule)}${initial.updated_at ? ` (the build from ${initial.updated_at} until the first one finishes)` : ""}`,
+    `Serving ${server.url} and rebuilding ${describeSchedule(schedule)}${initial.updated_at ? ` (the build from ${initial.updated_at} until the first one finishes)` : ""}${mcp === undefined ? "" : `; MCP at ${MCP_PATH} for ${tokens.map((t) => t.name).join(", ")}`}`,
   );
   const running = refresher.run();
   const watching = watchLateness();
@@ -601,6 +620,7 @@ export async function serve(
   refresher.stop();
   stopping.abort();
   await Promise.all([running, watching]);
+  await mcp?.close();
   await server.close();
   return { exitCode: EXIT.ok, printed: true };
 }

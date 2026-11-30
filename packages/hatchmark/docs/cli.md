@@ -624,9 +624,12 @@ same environment variables. It writes the same pages as `hatchmark build`, plus 
 update time and banner that read serve's `/_hatchmark/status.json`. Besides the pages, serve answers `/healthz`,
 `/readyz`, `/status` and `/_hatchmark/status.json`; see
 [production.md](production.md#health-checks). `HATCHMARK_WEBHOOK_URL` turns on the
-[webhook](production.md#webhook).
+[webhook](production.md#webhook). With `HATCHMARK_MCP_TOKENS` set to named tokens
+(`kim=<token>,lee=<token>`), serve also answers MCP at `/mcp` for clients that send one of them as
+a bearer token; see [production.md](production.md#agents-over-mcp).
 
-Output: one JSON line per event in JSON mode (`listening`, then `build` after each build, `late`
+Output: one JSON line per event in JSON mode (`listening` (with the MCP token names, or `null`), then `build` after each build, `mcp` per MCP request
+(the token's name or `null`, the HTTP method and status), `late`
 and `recovered` when the data turns late and up to date again, `webhook` after each delivery, and
 `out` when `--out` can't be written), or one readable line each in human mode. serve runs until it is
 stopped with Ctrl-C (SIGINT) or SIGTERM, stops a build in progress, and exits 0.
