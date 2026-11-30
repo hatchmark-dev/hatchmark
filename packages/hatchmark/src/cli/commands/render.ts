@@ -475,6 +475,16 @@ export async function render(
   const shot = await withPage(launched, files, url, (tab) => screenshot(tab, selector)).finally(
     () => rm(dir, { recursive: true, force: true }),
   );
+  if (shot.png === undefined) {
+    return usageError(
+      "HM0002",
+      `block "${block}" of dashboard "${name}" draws nothing on the page`,
+      {
+        input: block ?? "",
+        help: "give the block something to show, or render the whole dashboard without --block",
+      },
+    );
+  }
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, shot.png);
   const pixels = pngSize(shot.png);
@@ -579,13 +589,15 @@ function nextFrames(page: Tab): Promise<unknown> {
 async function screenshot(
   page: Tab,
   selector: { css: string; nth: number } | undefined,
-): Promise<{ png: Uint8Array }> {
+): Promise<{ png?: Uint8Array }> {
   const shot = { type: "png", animations: "disabled", caret: "hide" } as const;
   if (selector === undefined) return { png: await page.screenshot({ ...shot, fullPage: true }) };
   const element = page.locator(selector.css).nth(selector.nth);
   if ((await element.count()) === 0) {
     throw new Error(`no element on the rendered page matches ${selector.css}`);
   }
+  const box = await element.boundingBox();
+  if (box === null || box.width < 1 || box.height < 1) return {};
   return { png: await element.screenshot(shot) };
 }
 
