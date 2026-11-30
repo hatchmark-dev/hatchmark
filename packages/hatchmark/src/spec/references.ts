@@ -1501,8 +1501,8 @@ function checkCohort(
             ? metric.time === undefined
               ? "a metric with no time column"
               : ownTimeNature(metric) === "flow"
-              ? `${metric.aggregate} does not add up over a cohort's rows`
-              : "a point-in-time metric"
+                ? `${metric.aggregate} does not add up over a cohort's rows`
+                : "a point-in-time metric"
             : `a ${metric.type} metric`,
         help: "use an aggregate metric with a time column whose aggregate is count_distinct (such as active customers), sum (such as revenue) or count (such as orders)",
       },
