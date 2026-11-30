@@ -105,6 +105,15 @@ describe("a KPI card with a metric description", () => {
       await page.mouse.move(0, 0);
       expect(await tip(page).isVisible()).toBe(false);
     }
+    await about(page, "Revenue").hover();
+    const revenue = page.locator("#hm-revenue-about");
+    const spark = await page
+      .locator(".hm-kpi", { has: about(page, "Revenue") })
+      .locator(".hm-spark")
+      .boundingBox();
+    const under = await revenue.boundingBox();
+    expect(spark && under && under.y >= spark.y + spark.height).toBe(true);
+    await page.mouse.move(0, 0);
     await about(page).hover();
     expect(await tip(page).isVisible()).toBe(true);
     const value = page.locator(".hm-kpi", { has: about(page) }).locator(".hm-kpi-value");
