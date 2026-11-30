@@ -244,3 +244,52 @@ describe("an open dev tab whose dashboard comes and goes", () => {
     }
   });
 });
+
+describe("a dev tab with a select filter", () => {
+  it("keeps the reader's choice across a rebuild and shows the rebuilt numbers for it", async () => {
+    const own = await ownServer(async (root) => {
+      await writeFile(
+        path.join(root, "dashboards", "picked.yaml"),
+        [
+          "title: Picked",
+          "filters:",
+          "  - type: select",
+          "    id: region",
+          "    label: Region",
+          "    column: region",
+          "blocks:",
+          "  - type: kpi",
+          "    id: orders",
+          "    metric: orders",
+          "",
+        ].join("\n"),
+      );
+    });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      const live = connected(page);
+      await page.goto(new URL("/picked/", own.server.url).href);
+      await live;
+      await page.locator('[data-hm-select="region"] .hm-select-button').click();
+      await page.locator('[data-hm-select="region"] [data-hm-option="APAC"]').click();
+      const value = page.locator(".hm-kpi-value");
+      await expect.poll(() => new URL(page.url()).searchParams.get("region")).toBe("APAC");
+      const apac = await value.textContent();
+      const metric = path.join(own.root, "metrics", "orders.yaml");
+      await writeFile(metric, (await readFile(metric, "utf8")).replace("op: eq\n", "op: neq\n"));
+      await expect.poll(() => value.textContent(), { timeout: 15_000 }).not.toBe(apac);
+      expect(
+        await page.locator('[data-hm-select="region"] [data-hm-select-value]').textContent(),
+      ).toBe("APAC");
+      const shown = Number((await value.textContent())?.replace(/[^0-9]/g, ""));
+      await page.locator('[data-hm-select="region"] .hm-select-button').click();
+      await page.locator('[data-hm-select="region"] [data-hm-all]').click();
+      await expect.poll(() => value.textContent()).not.toBe(String(shown));
+      const all = Number((await value.textContent())?.replace(/[^0-9]/g, ""));
+      expect(all).toBeGreaterThan(shown);
+    } finally {
+      await page.close();
+      await own.close();
+    }
+  });
+});

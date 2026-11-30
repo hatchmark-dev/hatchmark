@@ -1,3 +1,4 @@
+import { matchRegion, regionName } from "../geo/aliases.js";
 import {
   dashboardDependencies,
   type GeographyId,
@@ -179,4 +180,20 @@ export function segmentValues(
     );
   }
   return bound;
+}
+
+export type SelectValue = string | number | boolean;
+
+/**
+ * The option a select value falls under: the name of the map region it names when the filter
+ * matches regions, so every spelling of a region is one option, else the value as text.
+ */
+export function optionKey(value: SelectValue, geo: GeographyId | undefined): string {
+  if (geo !== undefined) {
+    const match = matchRegion(geo, value);
+    if (match.kind === "matched" || match.kind === "not_drawn") {
+      return regionName(geo, match.id) ?? match.id;
+    }
+  }
+  return String(value);
 }

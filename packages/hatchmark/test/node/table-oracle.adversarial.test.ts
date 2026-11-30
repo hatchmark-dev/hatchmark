@@ -607,7 +607,7 @@ describe("tables against a raw-row oracle", () => {
   it("builds, warning only where Other cannot fold and leaving the formula table out", () => {
     expect(built.ok).toBe(true);
     const codes = new Set(built.diagnostics.map((d) => d.code));
-    expect([...codes].sort()).toEqual(["HM4023", "HM4063"]);
+    expect([...codes].sort()).toEqual(["HM4023", "HM4026", "HM4063"]);
     expect(data.main?.has("formula")).toBe(false);
   });
 

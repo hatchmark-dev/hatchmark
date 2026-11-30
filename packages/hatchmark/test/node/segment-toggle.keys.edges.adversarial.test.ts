@@ -1,7 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { KpiData, MapData, SegmentData } from "../../src/compiler/index.js";
+import {
+  type KpiData,
+  type MapData,
+  type SegmentData,
+  stateKey,
+} from "../../src/compiler/index.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -191,10 +196,10 @@ describe("in_table toggle edges", () => {
     const seg = embedded(await readFile(path.join(root, "dist", "d", "index.html"), "utf8"));
     const [o] = await oracle.rows(
       "SELECT count(*) AS n FROM eo WHERE " +
-        spanOf(seg?.states.referred as never, "orders") +
+        spanOf(seg?.states[stateKey([["EMEA"]], "referred")] as never, "orders") +
         " AND region = 'EMEA' AND customer IN (SELECT referrer FROM eo WHERE referrer IS NOT NULL)",
     );
-    expect(kpi(seg?.states.referred as never, "orders")?.value).toBe(o?.n);
+    expect(kpi(seg?.states[stateKey([["EMEA"]], "referred")] as never, "orders")?.value).toBe(o?.n);
   });
 
   it("a rebuild after the key table changes shows the new keys", async () => {

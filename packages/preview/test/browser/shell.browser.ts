@@ -195,6 +195,7 @@ describe("preview shell links", () => {
         "Date range picker",
         "Picker variants",
         "Segment filter",
+        "Select filter",
         "KPI rail",
         "Headline card",
         "Group variants",

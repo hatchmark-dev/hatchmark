@@ -24,6 +24,8 @@ import {
   runPeriodData,
   runSegmentData,
   type SegmentData,
+  stateBindings,
+  stateKey,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -465,28 +467,49 @@ export async function periodPage(
   project: Project,
   name: string,
   executor: DashboardExecutor,
-  data: DashboardData,
+  built: DashboardData,
   now: Date,
 ): Promise<{ page: Page; diagnostics: Diagnostic[] }> {
   const withSpan = (d: DashboardData, p: PeriodData | undefined) => {
     const span = p?.custom?.span;
     return span && d.periodFilter ? { ...d, periodFilter: { ...d.periodFilter, custom: span } } : d;
   };
-  const segments = await runSegmentData(project, name, executor, data, now);
-  const id = segments.data?.filter ?? "";
-  const all = data.periodFilter === undefined ? undefined : segments.data?.states[""];
-  const widest =
-    all === undefined
+  const segments = await runSegmentData(project, name, executor, built, now);
+  const data = segments.page ?? built;
+  const states = segments.data;
+  const all =
+    data.periodFilter === undefined || states === undefined
       ? undefined
-      : await runPeriodData(project, name, executor, all.data, now, { [id]: [] });
+      : states.states[
+          stateKey(
+            (states.selects ?? []).map(() => []),
+            "",
+          )
+        ];
+  const widest =
+    all === undefined || states === undefined
+      ? undefined
+      : await runPeriodData(project, name, executor, all.data, now, stateBindings(states, all));
   const spanStart = widest?.data?.custom?.span.start;
+  const shown =
+    segments.page === undefined || states === undefined
+      ? undefined
+      : Object.values(states.states).find((state) => state.data === data);
   const periods =
     widest !== undefined && all?.data === data
       ? widest
-      : await runPeriodData(project, name, executor, data, now, {}, spanStart);
+      : await runPeriodData(
+          project,
+          name,
+          executor,
+          data,
+          now,
+          states && shown ? stateBindings(states, shown) : {},
+          spanStart,
+        );
   const diagnostics = [...periods.diagnostics, ...segments.diagnostics];
-  if (segments.data !== undefined && all !== undefined) {
-    for (const state of Object.values(segments.data.states)) {
+  if (states !== undefined && all !== undefined) {
+    for (const state of Object.values(states.states)) {
       const own =
         state.data === data
           ? periods
@@ -498,7 +521,7 @@ export async function periodPage(
                 executor,
                 state.data,
                 now,
-                { [id]: state.selected },
+                stateBindings(states, state),
                 spanStart,
               );
       diagnostics.push(...(state.data === data ? [] : own.diagnostics));

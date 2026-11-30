@@ -485,6 +485,16 @@ export const CODES = {
     explanation:
       "Apart from to-date ranges, which read through the horizon itself, a KPI, table or category chart reads whole days ending at the last complete day of its data. Its window has begun, but no day of it is complete yet, such as a last complete unit or an explicit range whose first day isn't complete, so it shows no value rather than 0. It fills in once a day is complete. Set period.asOf to an earlier date to show a complete day instead.",
   },
+  HM4025: {
+    title: "too many filter combinations",
+    explanation:
+      'A built page computes every combination of its select and segment filters ahead, so each choice a reader makes shows exact numbers without a server: "All" and each value of a select filter, every set of values of a multiple one, times every combination of segments. It builds at most 256 combinations; past that the build is too slow and the page too heavy. The message counts each filter\'s choices. Filter on a column with fewer values, drop multiple: true (a multiple select of n values has 2^n choices), or move the filter to a dashboard with fewer filters.',
+  },
+  HM4026: {
+    title: "many filter combinations",
+    explanation:
+      'A built page computes every combination of its select and segment filters ahead, and each combination is a full run of the dashboard with its own period presets. Past 16 combinations, build warns with the count, such as "builds 64 states": the build takes that many times longer and the page carries that many copies of its data. A multiple select of 6 values alone has 64 sets. Filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters. Past 256 combinations build stops (HM4025).',
+  },
   HM4014: {
     title: "partial bucket shown as complete",
     explanation:

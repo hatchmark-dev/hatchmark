@@ -7,6 +7,7 @@ import {
   type KpiData,
   type PeriodData,
   type SegmentData,
+  stateKey,
   type TableData,
 } from "../../src/compiler/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -100,6 +101,7 @@ interface Case {
   defaults: string[];
   metricSegment: string;
   select: string;
+  regions: string[];
   hasPeriod: boolean;
   custom: boolean;
   label: string;
@@ -266,6 +268,7 @@ async function makeCase(seed: number, now: number): Promise<Case> {
     defaults,
     metricSegment,
     select,
+    regions,
     hasPeriod,
     custom,
     label: JSON.stringify({ seed, tz, toggles, defaults, metricSegment, select, options, custom }),
@@ -474,13 +477,34 @@ async function checkCase(seed: number): Promise<string[]> {
   const seg = embedded<SegmentData>(html, "data-hm-segments");
   if (seg === undefined) return ["no data-hm-segments"];
   if (seg.filter !== "audience") problems.push("filter id " + seg.filter);
+  const options = seg.selects?.[0]?.options.map((o) => o.key) ?? [];
+  if (c.regions.length > 0) {
+    const distinct = (
+      await oracle.rows("SELECT DISTINCT region FROM o WHERE region IS NOT NULL AND region <> ''")
+    )
+      .map((r) => String(r.region))
+      .sort();
+    if (JSON.stringify([...options].sort()) !== JSON.stringify(distinct))
+      problems.push(
+        "select options " + JSON.stringify(options) + " != " + JSON.stringify(distinct),
+      );
+  }
+  const stateOf = (regions: readonly string[], on: string[]) =>
+    c.regions.length > 0
+      ? stateKey([options.filter((o) => regions.includes(o))], keyOf(on, c.toggles))
+      : keyOf(on, c.toggles);
   const want = combos(c.toggles)
-    .map((on) => keyOf(on, c.toggles))
+    .flatMap((on) =>
+      (c.regions.length > 0
+        ? combos(options).filter((r) => r.length === 0 || r.length < options.length)
+        : [[]]
+      ).map((r) => stateOf(r, on)),
+    )
     .sort();
   const got = Object.keys(seg.states).sort();
   if (JSON.stringify(got) !== JSON.stringify(want))
     problems.push("keys " + JSON.stringify(got) + " != " + JSON.stringify(want));
-  const defaultKey = keyOf(c.defaults, c.toggles);
+  const defaultKey = stateOf(c.regions, c.defaults);
   const pagePeriods = embedded<PeriodData>(html, "data-hm-periods");
   const defaultState = seg.states[defaultKey];
   if (c.hasPeriod) {
@@ -505,15 +529,24 @@ async function checkCase(seed: number): Promise<string[]> {
   };
   for (const [key, state] of Object.entries(seg.states)) {
     const on = state.selected;
-    if (keyOf(on, c.toggles) !== key)
+    const regions = (state.select?.region ?? []).map(String);
+    if (stateOf(regions, on) !== key)
       problems.push("state " + key + " selected " + JSON.stringify(on));
+    const sc: Case =
+      c.regions.length > 0
+        ? {
+            ...c,
+            select:
+              regions.length > 0 ? "region IN (" + regions.map(quote).join(", ") + ")" : "TRUE",
+          }
+        : c;
     const span = spanOf(state.data);
     if (!span) {
       problems.push(key + ": no window");
       continue;
     }
     ref("page", state.data);
-    problems.push(...(await compare(c, state.data, on, windowSql(c, span), "[" + key + "] page")));
+    problems.push(...(await compare(sc, state.data, on, windowSql(c, span), "[" + key + "] page")));
     if (!c.hasPeriod) {
       if (state.periods !== undefined) problems.push(key + ": periods without a period filter");
       continue;
@@ -526,7 +559,7 @@ async function checkCase(seed: number): Promise<string[]> {
       const s = spanOf(data);
       if (!s) continue;
       ref(preset, data);
-      problems.push(...(await compare(c, data, on, windowSql(c, s), "[" + key + "] " + preset)));
+      problems.push(...(await compare(sc, data, on, windowSql(c, s), "[" + key + "] " + preset)));
     }
     const custom = state.periods.custom;
     if (c.custom !== (custom !== undefined))
@@ -569,7 +602,7 @@ async function checkCase(seed: number): Promise<string[]> {
               problems.push(label + ": empty window shows " + m);
           continue;
         }
-        problems.push(...(await compare(c, d, on, windowSql(c, s), label, true)));
+        problems.push(...(await compare(sc, d, on, windowSql(c, s), label, true)));
       }
     }
   }

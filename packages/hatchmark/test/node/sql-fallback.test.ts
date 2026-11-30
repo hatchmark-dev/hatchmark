@@ -118,10 +118,14 @@ async function setup() {
 const values = (data: DashboardData | undefined) =>
   (data?.blocks ?? []).map((b) => (b as KpiData).value);
 
-async function truth(selected: readonly string[], range?: { start: string; end: string }) {
+async function truth(
+  selected: readonly string[],
+  range?: { start: string; end: string },
+  region: readonly unknown[] = ["US"],
+) {
   const where = [
     "status = 'paid'",
-    "region = 'US'",
+    ...region.map((r) => `region = '${String(r)}'`),
     ...selected.map(
       (s) =>
         `${s === "inside" ? "" : "NOT "}EXISTS (SELECT 1 FROM fb_keys k WHERE r.customer = k.customer)`,
@@ -141,31 +145,33 @@ describe("SQL metrics with a fallback for no rows", () => {
       const base = await runDashboard(project, "d", executor);
       const segments = await runSegmentData(project, "d", executor, base.data as DashboardData);
       const states = Object.values(segments.data?.states ?? {});
-      expect(states.length).toBe(4);
+      expect(states.length).toBe(4 * 3);
       for (const state of states) {
-        const key = state.selected.join(",") || "none";
-        expect(values(state.data), key).toEqual(await truth(state.selected));
+        const region = state.select?.region ?? [];
+        const key = `${state.selected.join(",") || "none"} ${region.join(",") || "all"}`;
+        expect(values(state.data), key).toEqual(await truth(state.selected, undefined, region));
         const periods = await runPeriodData(
           project,
           "d",
           executor,
           state.data,
           undefined,
-          { seg: state.selected },
+          { seg: state.selected, region },
           "2026-10-16",
         );
         const custom = periods.data?.custom;
         if (custom === undefined) throw new Error("no custom range cube");
         expect(custom.presetOnly, key).toEqual(["fallback_sum"]);
         const cube = customRangeDashboard(custom, "p", RANGE);
-        const [n, z] = await truth(state.selected, RANGE);
+        const [n, z] = await truth(state.selected, RANGE, region);
         expect(values(cube).slice(0, 2), key).toEqual([n, z]);
         expect((cube.blocks[2] as KpiData).presetOnly, key).toBe(true);
         const bound = await runDashboard(project, "d", executor, undefined, {
           p: RANGE,
           seg: state.selected,
+          region,
         });
-        expect(values(bound.data), key).toEqual(await truth(state.selected, RANGE));
+        expect(values(bound.data), key).toEqual(await truth(state.selected, RANGE, region));
       }
     } finally {
       await executor.close();

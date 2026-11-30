@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BarData, DashboardData, DateSpan } from "../../src/compiler/dashboard-data.js";
-import { runDashboard } from "../../src/compiler/index.js";
+import { runDashboard, type SegmentState } from "../../src/compiler/index.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { renderFragment } from "../../src/render/index.js";
@@ -196,7 +196,7 @@ let oracle: Oracle;
 let root: string;
 let file: string;
 let payload: PeriodData;
-let segments: Record<string, { data: DashboardData }>;
+let segments: Record<string, SegmentState>;
 let built: string;
 
 beforeAll(async () => {
@@ -445,16 +445,18 @@ describe("one bar of shares: adversarial", () => {
       big: "amount >= 100",
       nowhere: "region = 'Antarctica'",
     };
-    expect(Object.keys(segments).length).toBe(8);
+    const [{ n: regions } = { n: 0 }] = await oracle.rows(
+      "SELECT count(DISTINCT region) AS n FROM o WHERE region IS NOT NULL AND region <> ''",
+    );
+    expect(Object.keys(segments).length).toBe(8 * (Number(regions) + 1));
     const problems: string[] = [];
     for (const [key, state] of Object.entries(segments)) {
+      const region = state.select?.region ?? [];
       const where =
-        key === ""
-          ? "TRUE"
-          : key
-              .split(/[,+]/)
-              .map((k) => SQL[k] as string)
-              .join(" AND ");
+        [
+          ...state.selected.map((k) => SQL[k] as string),
+          ...region.map((r) => `region = ${"'" + String(r).replaceAll("'", "''") + "'"}`),
+        ].join(" AND ") || "TRUE";
       await checkData(state.data, where, `segment [${key}]`, problems);
     }
     expect(problems.slice(0, 20)).toEqual([]);
