@@ -89,6 +89,41 @@ describe("answerText", () => {
     expect(line).toMatch(/^Revenue: 2 for .+, against 0 for .+\.$/);
   });
 
+  it("names the day a point-in-time value is read at, at the window's unit", () => {
+    const value = (extra: Record<string, unknown>): QueryAnswer => ({
+      ...base,
+      kind: "value",
+      window: { range: "last_complete_month", compare: "previous_period" },
+      values: [
+        {
+          metric: "revenue",
+          ...v(5),
+          previous: 4,
+          previous_formatted: "4",
+          change_formatted: "+25%",
+          ...extra,
+        },
+      ],
+    });
+    const months = {
+      current: { start: "2026-10-01", end: "2026-11-01" },
+      previous_window: { start: "2026-09-01", end: "2026-10-01" },
+    };
+    const line = (extra: Record<string, unknown>) => answerText(value(extra)).split("\n")[0];
+    expect(line({ ...months, current_at: "2026-10-31", previous_at: "2026-09-30" })).toBe(
+      "Revenue: 5 in Oct 2026, +25% vs 4 in Sep.",
+    );
+    expect(
+      line({
+        current: { start: "2026-10-04", end: "2026-11-01" },
+        previous_window: { start: "2026-09-06", end: "2026-10-04" },
+        current_at: "2026-10-31",
+        previous_at: "2026-10-03",
+      }),
+    ).toBe("Revenue: 5 on Oct 31, 2026, +25% vs 4 on Oct 3, 2026.");
+    expect(line(months)).toMatch(/^Revenue: 5 for .+, \+25% vs 4 for .+\.$/);
+  });
+
   it("keeps distinct numeric group and split keys distinct", () => {
     const table = answerText(rowsAnswer([1.0001, 1.0002])).split("\n");
     expect(table).toContain("| 1.0001 | 1 |");

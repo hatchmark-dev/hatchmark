@@ -35,7 +35,11 @@ export interface FormattedValue {
 export interface ValueAnswer extends FormattedValue {
   metric: string;
   current?: DateSpan;
+  /** The local day a point-in-time value is read at, inside current. */
+  current_at?: string;
   previous_window?: DateSpan;
+  /** The local day the point-in-time previous value is read at, inside previous_window. */
+  previous_at?: string;
   previous?: Value;
   previous_formatted?: string;
   change?: Value;
@@ -144,7 +148,9 @@ function valueAnswer(block: KpiData, data: DashboardData): ValueAnswer {
     value: block.value,
     formatted: text(block.value),
     ...(block.current !== undefined ? { current: block.current } : {}),
+    ...(block.currentAt !== undefined ? { current_at: block.currentAt } : {}),
     ...(block.previous !== undefined ? { previous_window: block.previous } : {}),
+    ...(block.previousAt !== undefined ? { previous_at: block.previousAt } : {}),
     ...(block.previousValue !== undefined
       ? { previous: block.previousValue, previous_formatted: text(block.previousValue) }
       : {}),
