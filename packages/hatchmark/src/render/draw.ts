@@ -20,7 +20,7 @@ import { renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
 import { renderTable } from "./table.js";
-import { referenceText, TEXT_TYPE } from "./text.js";
+import { REPORT_TYPE, referenceText, TEXT_TYPE } from "./text.js";
 import {
   type ColorKey,
   colorValue,
@@ -981,7 +981,7 @@ function textDrawList(block: TextData, ctx: RenderContext): TextDrawList {
   return {
     type: "text",
     style: block.style,
-    ...TEXT_TYPE[block.style],
+    ...(ctx.data.report === undefined ? TEXT_TYPE[block.style] : REPORT_TYPE),
     blocks: markdownBlocks(block.markdown).map((b): TextDrawBlock => {
       if (b.kind === "p") return { kind: "p", runs: prose(b.text) };
       if (b.kind === "h") return { kind: "h", level: b.level, runs: prose(b.text) };
@@ -1008,7 +1008,8 @@ export interface DrawNavGroup {
 /** The project's navigation as the web page resolves it, for a client that lists the pages. */
 export function drawNav(config: NavConfig | undefined, pages: readonly NavPage[]): DrawNavGroup[] {
   const byName = new Map(pages.map((p) => [p.name, p]));
-  const groups = projectNav(config, pages).map((g) => ({
+  const sorted = [...pages].sort((a, b) => (a.name < b.name ? -1 : 1));
+  const groups = projectNav(config, sorted).map((g) => ({
     group: config === undefined ? null : (g.label ?? null),
     pages: g.links.map((link): DrawNavPage => {
       const page = byName.get(link.name) as NavPage;

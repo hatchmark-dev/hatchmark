@@ -24,7 +24,7 @@ import {
   type TableDrawList,
   type TextDrawList,
 } from "../../src/render/index.js";
-import { renderText } from "../../src/render/text.js";
+import { REPORT_TYPE, renderText } from "../../src/render/text.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const WIDTH = 329;
@@ -664,6 +664,29 @@ describe("draw lists", () => {
       status: "drawn",
       title: "",
     });
+  });
+
+  it("sizes report prose as the report page body", () => {
+    const data = { ...(GLOBAL_SALES as unknown as DashboardData), report: { breaks: [] } };
+    const block = {
+      type: "text",
+      id: "body",
+      span: 12,
+      style: "lede",
+      values: {},
+      markdown: "Body.",
+    } as TextData;
+    const list = blockDrawList(block, data, { width: WIDTH }) as TextDrawList;
+    expect(list).toMatchObject({ style: "lede", ...REPORT_TYPE });
+  });
+
+  it("orders pages by file name before resolving nav, as the web build does", () => {
+    const unordered = ["z", "a"].map((name) => ({ name, title: name, report: false }));
+    expect(drawNav(undefined, unordered)[0]?.pages.map((p) => p.name)).toEqual(["a", "z"]);
+    expect(drawNav([{ page: "z" }], unordered).flatMap((g) => g.pages.map((p) => p.name))).toEqual([
+      "z",
+      "a",
+    ]);
   });
 
   const pages = [
