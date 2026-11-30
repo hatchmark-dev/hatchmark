@@ -27,6 +27,12 @@ beforeAll(async () => {
       title: "D",
       period: { asOf: "2026-06-30", range: "all_time", compare: "none" },
       filters: [
+        {
+          type: "period",
+          id: "period",
+          options: ["all_time", "last_90_days"],
+          default: "all_time",
+        },
         { type: "select", id: "category", column: "category", multiple: true, default: ["", "B"] },
       ],
       blocks: [{ type: "kpi", id: "total", metric: "total" }],

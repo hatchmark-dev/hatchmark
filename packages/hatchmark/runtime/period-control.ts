@@ -40,40 +40,45 @@ function addMonths(day: string, n: number): string {
 
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 
-export function writeParam(name: string, value: string | undefined): void {
+// URLSearchParams writes a bare `?name` back as `?name=`, so the query is edited as text.
+function rewriteQuery(name: string, tokens: readonly string[], inPlace: boolean): void {
   try {
     const url = new URL(location.href);
-    if (value === undefined) url.searchParams.delete(name);
-    else url.searchParams.set(name, value);
+    const key = new URLSearchParams([[name, ""]]).toString().slice(0, -1);
+    const parts = url.search
+      .slice(1)
+      .split("&")
+      .filter((part) => part !== "");
+    const own = (part: string) => part === key || part.startsWith(`${key}=`);
+    const at = inPlace ? parts.findIndex(own) : -1;
+    const kept = parts.filter((part) => !own(part));
+    const spot = at < 0 ? kept.length : parts.slice(0, at).filter((part) => !own(part)).length;
+    kept.splice(spot, 0, ...tokens);
+    url.search = kept.join("&");
     history.replaceState(history.state, "", url);
   } catch {
-    // file:// pages in some browsers refuse replaceState; the range still applies.
+    // file:// pages in some browsers refuse replaceState; the choice still applies.
   }
+}
+
+const token = (name: string, value: string) => new URLSearchParams([[name, value]]).toString();
+
+export function writeParam(name: string, value: string | undefined): void {
+  rewriteQuery(name, value === undefined ? [] : [token(name, value)], true);
 }
 
 /** Sets a query parameter to one or more values (repeated), or removes it for undefined. */
 export function writeParams(name: string, values: readonly string[] | undefined): void {
-  try {
-    const url = new URL(location.href);
-    url.searchParams.delete(name);
-    for (const value of values ?? []) url.searchParams.append(name, value);
-    history.replaceState(history.state, "", url);
-  } catch {
-    // file:// pages in some browsers refuse replaceState; the choice still applies.
-  }
+  rewriteQuery(
+    name,
+    (values ?? []).map((value) => token(name, value)),
+    false,
+  );
 }
 
 /** Sets a query parameter with no value (`?name`), which reads apart from `?name=`. */
 export function writeBareParam(name: string): void {
-  try {
-    const url = new URL(location.href);
-    url.searchParams.delete(name);
-    const key = encodeURIComponent(name);
-    url.search = url.search === "" ? key : `${url.search}&${key}`;
-    history.replaceState(history.state, "", url);
-  } catch {
-    // file:// pages in some browsers refuse replaceState; the choice still applies.
-  }
+  rewriteQuery(name, [new URLSearchParams([[name, ""]]).toString().slice(0, -1)], false);
 }
 
 let engine: Promise<Engine> | undefined;
