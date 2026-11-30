@@ -75,6 +75,7 @@ import {
 } from "./tables.js";
 import { TARGETS } from "./targets.js";
 import { TEXTS } from "./text.js";
+import { CARD_TITLES } from "./titles.js";
 import { WATERFALLS } from "./waterfalls.js";
 
 export interface GalleryVariant {
@@ -93,6 +94,7 @@ export interface GalleryVariant {
     | "height"
     | "map"
     | "text"
+    | "card-title"
     | "waterfall";
   variant: string;
   title: string;
@@ -1899,6 +1901,7 @@ export const GALLERY: GalleryVariant[] = [
   ...MAPS,
   ...TARGETS,
   ...TEXTS,
+  ...CARD_TITLES,
   ...WATERFALLS,
 ].map((v) => ({ ...v, data: withCurrencies(v.data) }));
 

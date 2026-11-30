@@ -1,4 +1,10 @@
-import type { MetricInfo, TextData, TextValue } from "../compiler/dashboard-data.js";
+import type {
+  BlockData,
+  DashboardData,
+  MetricInfo,
+  TextData,
+  TextValue,
+} from "../compiler/dashboard-data.js";
 import { MIN_TEXT_SPAN } from "../spec/layout.js";
 import {
   type InlineToken,
@@ -6,6 +12,7 @@ import {
   markdownBlocks,
   proseText,
   textReferences,
+  titleText,
 } from "../spec/text.js";
 import { metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
 import { formatChange, formatValue } from "./format.js";
@@ -174,7 +181,7 @@ function signed(value: number, metric: MetricInfo, locale: string): string {
 export function referenceText(
   raw: string,
   values: Record<string, TextValue>,
-  ctx: RenderContext,
+  ctx: Pick<RenderContext, "data">,
 ): string | undefined {
   const [ref] = textReferences(raw);
   const value = ref?.name === undefined ? undefined : values[ref.name];
@@ -199,6 +206,23 @@ export function referenceText(
     default:
       return undefined;
   }
+}
+
+/** A block whose title reads as it shows: each {{reference}} drawn from the block's title values. */
+export function readTitle<T extends BlockData>(block: T, ctx: Pick<RenderContext, "data">): T {
+  const { title, titleValues, ...rest } = block;
+  if (title === undefined || titleValues === undefined) return block;
+  return {
+    ...rest,
+    title: titleText(title, (raw) => referenceText(raw, titleValues, ctx) ?? raw),
+  } as T;
+}
+
+/** A dashboard whose block titles read as they show (readTitle). */
+export function readTitles(data: DashboardData): DashboardData {
+  return data.blocks.some((b) => b.titleValues !== undefined)
+    ? { ...data, blocks: data.blocks.map((b) => readTitle(b, { data })) }
+    : data;
 }
 
 export function withheldNote(

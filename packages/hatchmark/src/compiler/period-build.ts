@@ -506,9 +506,14 @@ export async function runCubeData(
   >();
   const shown = new Set(
     plan.blocks.flatMap((b) =>
-      [b.measures, b.previous, b.sparkline, ...(b.grains ?? []).map((g) => g.measures)].flatMap(
-        (m) => Object.values(m ?? {}).flatMap(expressionQueries),
-      ),
+      [
+        b.measures,
+        b.previous,
+        b.sparkline,
+        b.title?.measures,
+        b.title?.previous,
+        ...(b.grains ?? []).map((g) => g.measures),
+      ].flatMap((m) => Object.values(m ?? {}).flatMap(expressionQueries)),
     ),
   );
   const domains = new Set(

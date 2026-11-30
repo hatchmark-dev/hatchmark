@@ -78,7 +78,11 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
           charts(each, (b) => `${entry.variant}.${b.id}`);
         return;
       }
-      if (["kpi", "table", "map", "text", "bar-list", "cohort"].includes(entry.component)) {
+      if (
+        ["kpi", "table", "map", "text", "card-title", "bar-list", "cohort"].includes(
+          entry.component,
+        )
+      ) {
         golden(`${dir}${entry.variant}.html`, `${renderBlocks(entry.data.blocks, ctx)}\n`);
         return;
       }

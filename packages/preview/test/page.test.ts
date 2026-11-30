@@ -29,6 +29,7 @@ describe("preview site", () => {
         "height",
         "map",
         "text",
+        "card-title",
         "waterfall",
       ]),
     );

@@ -30,9 +30,12 @@ import {
   type SpecFile,
   sameColumn,
   type TableSource,
+  type TextReference,
   textMetrics,
   textReferences,
   timeNature,
+  titleMetrics,
+  titleReferences,
 } from "../spec/index.js";
 import { canonicalJson, sha256Hex } from "./hash.js";
 import { planHorizons, type TimeColumn } from "./horizons.js";
@@ -553,6 +556,28 @@ export function shownGrain(
   return listed ? chosen : own;
 }
 
+/**
+ * The one-row readings the {{metric}} references of a text or a title draw: every metric's value,
+ * and its value over the page's comparison window for those a field compares.
+ */
+function referenceReadings(
+  ctx: Context,
+  references: TextReference[],
+): { measures: Reading; previous?: Reading } {
+  const names = [...new Set(references.flatMap((r) => (r.name === undefined ? [] : [r.name])))];
+  const previous = names.filter((name) =>
+    references.some(
+      (r) => r.name === name && r.field !== undefined && r.field !== "value" && hasTime(ctx, name),
+    ),
+  );
+  return {
+    measures: planReading(ctx, names, [], [[]], "none"),
+    ...(ctx.compare !== "none" && previous.length > 0
+      ? { previous: planReading(ctx, previous, [], [[]], ctx.compare) }
+      : {}),
+  };
+}
+
 function planBlockAt(
   ctx: Context,
   { block, index, pointer }: PlacedBlock,
@@ -576,7 +601,7 @@ function planBlockAt(
     };
   }
 
-  const shown = shownMetrics(block);
+  const shown = [...new Set([...shownMetrics(block), ...titleMetrics(block.title)])];
   for (const name of shown) {
     const tables = new Set(
       leaves(name, ctx.metrics).flatMap((leaf) => {
@@ -772,24 +797,8 @@ function planBlockAt(
               }),
         };
       }
-      case "text": {
-        const names = textMetrics(block.markdown);
-        const compared = textReferences(block.markdown).flatMap((r) =>
-          r.name !== undefined &&
-          r.field !== undefined &&
-          r.field !== "value" &&
-          hasTime(ctx, r.name)
-            ? [r.name]
-            : [],
-        );
-        const previous = names.filter((name) => compared.includes(name));
-        return {
-          measures: planReading(ctx, names, [], [[]], "none"),
-          ...(ctx.compare !== "none" && previous.length > 0
-            ? { previous: planReading(ctx, previous, [], [[]], ctx.compare) }
-            : {}),
-        };
-      }
+      case "text":
+        return referenceReadings(ctx, textReferences(block.markdown));
       case "scatter":
         return {
           measures: planReading(
@@ -836,9 +845,15 @@ function planBlockAt(
   })();
 
   const target = plannedTarget(ctx, block, index, pointer, readings.measures);
+  const title =
+    titleMetrics(block.title).length === 0
+      ? undefined
+      : referenceReadings(ctx, titleReferences(block.title));
   const all = [
     readings.measures,
     readings.previous,
+    title?.measures,
+    title?.previous,
     readings.sparkline,
     readings.domain,
     readings.report,
@@ -867,6 +882,14 @@ function planBlockAt(
           }
         : {}),
       ...(readings.grain ? { grain: readings.grain } : {}),
+      ...(title
+        ? {
+            title: {
+              measures: title.measures.measures,
+              ...(title.previous ? { previous: title.previous.measures } : {}),
+            },
+          }
+        : {}),
       ...(target?.planned ? { targets: { [target.metric]: target.planned } } : {}),
       ...(readings.facet
         ? {

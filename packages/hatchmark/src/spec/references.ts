@@ -91,8 +91,12 @@ import {
   proseText,
   sentenceCount,
   TEXT_REFERENCE_FIELDS,
+  type TextReference,
   textMetrics,
   textReferences,
+  titleMetrics,
+  titleReferences,
+  titleUnclosed,
   unclosedReferences,
   unsupportedMarkdown,
 } from "./text.js";
@@ -2162,20 +2166,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       }
     }
 
-    if (block.type === "text") {
-      const pointer = `${base}/markdown`;
+    const compared = new Set<string>();
+    const checkMetricReferences = (pointer: string, refs: TextReference[]) => {
       const node = file.document.locate(pointer)?.node;
-      checkTextLayout(
-        r,
-        file,
-        leaves,
-        leaves[index] as PlacedBlock,
-        layoutItems(dashboard.blocks),
-        theme,
-        hasNav(project),
-      );
-      const compared = new Set<string>();
-      for (const { index, raw, name, field } of textReferences(block.markdown)) {
+      for (const { index, raw, name, field } of refs) {
         const range =
           node && node.kind === "string" && index >= 0
             ? file.document.rangeAt(
@@ -2250,6 +2244,30 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           );
         }
       }
+    };
+
+    if (block.title !== undefined) {
+      const pointer = `${base}/title`;
+      checkMetricReferences(pointer, titleReferences(block.title));
+      if (titleUnclosed(block.title)) {
+        r.report("HM2007", pointer, "the title opens a reference with {{ that does not close", {
+          help: "close it with }}, or write \\{{ to show the braces",
+        });
+      }
+    }
+
+    if (block.type === "text") {
+      const pointer = `${base}/markdown`;
+      checkTextLayout(
+        r,
+        file,
+        leaves,
+        leaves[index] as PlacedBlock,
+        layoutItems(dashboard.blocks),
+        theme,
+        hasNav(project),
+      );
+      checkMetricReferences(pointer, textReferences(block.markdown));
       const unclosed = unclosedReferences(block.markdown);
       if (unclosed > 0) {
         r.report(
@@ -2264,10 +2282,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
   const configured = project.config.spec?.sources ?? {};
   const blockSources = leaves.map(({ block }) => {
-    const names =
-      block.type === "text"
-        ? textMetrics(block.markdown)
-        : blockMetricRefs(block).map((ref) => ref.name);
+    const names = [...blockMetricNames(block), ...titleMetrics(block.title)];
     return new Set(
       names
         .flatMap((name) => [...metricSources(project, name)])

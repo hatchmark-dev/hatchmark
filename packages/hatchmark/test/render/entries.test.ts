@@ -23,6 +23,7 @@ describe("gallery entries", () => {
         "height",
         "map",
         "text",
+        "card-title",
         "cohort",
         "waterfall",
       ]),

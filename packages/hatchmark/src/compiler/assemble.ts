@@ -11,7 +11,7 @@ import type {
   RangeSpec,
   ResolvedGrain,
 } from "../spec/index.js";
-import type { GroupLayout, HeightPreset } from "../spec/layout.js";
+import type { GroupLayout } from "../spec/layout.js";
 import { hasNav } from "../spec/nav.js";
 import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
 import { fitTier, tableFits } from "../spec/text-fit.js";
@@ -31,6 +31,7 @@ import {
   type BarData,
   type BarListData,
   type BarListRow,
+  type BlockCommon,
   type BlockData,
   type BlockTarget,
   type CategoryAxis,
@@ -1303,7 +1304,7 @@ class Assembler {
   /** A metric's value over a block's one-row reading, and its change against the previous one. */
   comparison(
     name: string,
-    plan: BlockPlan,
+    plan: Pick<BlockPlan, "measures" | "previous">,
   ): { value: Value; empty?: EmptyWindow; previous?: TextValue & { previousValue: Value } } {
     const empty = this.empty(plan.measures[name]);
     const value = empty ? null : this.evaluate(plan.measures[name], 0, []);
@@ -1401,18 +1402,23 @@ class Assembler {
     }
   }
 
-  text(block: Block & { type: "text" }, plan: BlockPlan, common: Common): TextData {
+  /** The values {{metric}} references draw, from a text block's or a title's readings. */
+  referenceValues(plan: Pick<BlockPlan, "measures" | "previous">): Record<string, TextValue> {
     const values: Record<string, TextValue> = {};
-    for (const name of textMetrics(block.markdown)) {
+    for (const name of Object.keys(plan.measures)) {
       const { value, previous } = this.comparison(name, plan);
       values[name] = previous ?? { value };
     }
+    return values;
+  }
+
+  text(block: Block & { type: "text" }, plan: BlockPlan, common: Common): TextData {
     return {
       ...common,
       type: "text",
       markdown: block.markdown,
       style: block.style ?? "note",
-      values,
+      values: this.referenceValues(plan),
     };
   }
 
@@ -2695,7 +2701,7 @@ class Assembler {
   }
 }
 
-type Common = { id: string; title?: string; span: number; height?: HeightPreset };
+type Common = Pick<BlockCommon, "id" | "title" | "titleValues" | "span" | "height">;
 
 const MAX_POINTS = 1000;
 
@@ -2865,6 +2871,7 @@ export function assembleWith(
     const common: Common = {
       id: blockPlan.blockId,
       ...(block.title === undefined ? {} : { title: block.title }),
+      ...(blockPlan.title ? { titleValues: assembler.referenceValues(blockPlan.title) } : {}),
       span: block.span ?? (block.type === "kpi" ? 3 : 12),
       ...("height" in block && block.height !== undefined ? { height: block.height } : {}),
     };

@@ -73,7 +73,7 @@ import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 export { scriptJson };
 
 import { renderTable, tableHeight } from "./table.js";
-import { MEASURE, REPORT_TYPE, renderText, textStyles } from "./text.js";
+import { MEASURE, REPORT_TYPE, readTitle, renderText, textStyles } from "./text.js";
 import {
   type BlockHeight,
   COLOR_KEYS,
@@ -806,8 +806,9 @@ function cardInset(theme: Theme): number {
 }
 
 export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): GridItem[] {
-  return layoutItems(nestBlocks(blocks, ctx.data.layoutGroups)).map((item) =>
-    gridItem(item, blocks, ctx, {
+  const read = blocks.map((block) => readTitle(block, ctx));
+  return layoutItems(nestBlocks(read, ctx.data.layoutGroups)).map((item) =>
+    gridItem(item, read, ctx, {
       span: item.span,
       outerWidths: tiers(ctx).map((layout) => cardWidth(layout, item.span, ctx.theme)),
       inset: cardInset(ctx.theme),
