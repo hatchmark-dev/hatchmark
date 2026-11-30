@@ -1,4 +1,5 @@
 import type { TimeAxis } from "../src/compiler/dashboard-data.js";
+import { formatSpan } from "../src/render/format.js";
 import {
   bucketRange,
   parseZoom,
@@ -16,6 +17,7 @@ interface Payload {
     axis: TimeAxis;
     grains?: { selected: string; options: { key: string; axis: TimeAxis }[] };
   };
+  data: { locale: string };
 }
 
 const zooms = new Map<string, ZoomRange>();
@@ -99,6 +101,15 @@ async function draw(card: HTMLElement, mount: (root: ParentNode) => void, said?:
   if (said !== undefined) announce(`${said} ${span}`);
 }
 
+function reset(card: HTMLElement, mount: (root: ParentNode) => void): boolean {
+  const id = payloadOf(card)?.block.id;
+  if (id === undefined || !zooms.has(id)) return false;
+  zooms.delete(id);
+  write(id);
+  void draw(card, mount, "Showing");
+  return true;
+}
+
 function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void {
   const head = card.querySelector(".hm-card-head");
   if (!head) return;
@@ -111,14 +122,17 @@ function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void
   button.type = "button";
   button.className = "hm-zoom-reset";
   button.textContent = "Reset zoom";
-  button.addEventListener("click", () => {
-    const id = payloadOf(card)?.block.id;
-    if (id === undefined) return;
-    zooms.delete(id);
-    write(id);
-    void draw(card, mount, "Showing");
-  });
-  line.append(button);
+  button.addEventListener("click", () => reset(card, mount));
+  const action = document.createElement("span");
+  action.className = "hm-zoom-act";
+  action.append(" \u00B7 ", button);
+  line.append(action);
+}
+
+/** Shows every bucket of the chart's card again; false when the card was not zoomed. */
+export function resetZoom(figure: HTMLElement, mount: (root: ParentNode) => void): boolean {
+  const card = figure.closest<HTMLElement>("[data-hm-zoom]");
+  return card !== null && reset(card, mount);
 }
 
 /** Wires a time chart's card: draws it over its zoom when one is set, and offers a reset. */
@@ -156,18 +170,32 @@ export function zoomTo(
   last: number,
   mount: (root: ParentNode) => void,
 ): void {
+  const chosen = choice(figure, first, last);
+  if (!chosen) return;
+  zooms.set(chosen.payload.block.id, chosen.range);
+  write(chosen.payload.block.id);
+  void draw(chosen.card, mount, "Zoomed to");
+}
+
+/** The days the buckets first to last of a chart cover, as its subtitle would name them. */
+export function zoomSpan(figure: HTMLElement, first: number, last: number): string {
+  const chosen = choice(figure, first, last);
+  if (!chosen) return "";
+  const { from, to } = chosen.range;
+  const end = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return formatSpan({ start: from, end }, chosen.payload.data.locale);
+}
+
+function choice(figure: HTMLElement, first: number, last: number) {
   const card = figure.closest<HTMLElement>("[data-hm-zoom]");
   const payload = card && payloadOf(card);
-  if (!card || !payload) return;
+  if (!card || !payload) return undefined;
   const { block } = payload;
   const grain = figure.closest<HTMLElement>(".hm-grain-panel")?.dataset.hmGrain;
   const axis = grain ? block.grains?.options.find((o) => o.key === grain)?.axis : block.axis;
-  if (!axis) return;
+  if (!axis) return undefined;
   const current = zooms.get(block.id);
   const offset = (current && zoomIndices(axis, current)?.[0]) ?? 0;
   const range = bucketRange(axis, offset + first, offset + last);
-  if (zoomIndices(axis, range) === undefined) return;
-  zooms.set(block.id, range);
-  write(block.id);
-  void draw(card, mount, "Zoomed to");
+  return zoomIndices(axis, range) === undefined ? undefined : { card, payload, range };
 }

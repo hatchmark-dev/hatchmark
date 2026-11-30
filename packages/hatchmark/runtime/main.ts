@@ -18,7 +18,15 @@ import {
 } from "./period-control.js";
 import { mountSelect, type SelectHandle } from "./select.js";
 import { wireTable } from "./table.js";
-import { attachZoom, prepareZoom, readZooms, settleZooms, zoomTo } from "./zoom.js";
+import {
+  attachZoom,
+  prepareZoom,
+  readZooms,
+  resetZoom,
+  settleZooms,
+  zoomSpan,
+  zoomTo,
+} from "./zoom.js";
 
 interface RuntimeSeries {
   label: string;
@@ -500,6 +508,16 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     );
     svg.insertBefore(mark, svg.firstChild);
     current.mark = mark;
+    if (lo === hi) return;
+    const label = svgElement("text", {
+      y: top - 6,
+      "text-anchor": "middle",
+      class: "hm-brush-label",
+    }) as SVGTextElement;
+    label.textContent = zoomSpan(figure, lo, hi);
+    mark.append(label);
+    const half = label.getComputedTextLength() / 2;
+    label.setAttribute("x", String(Math.max(left + half, Math.min(right - half, (from + to) / 2))));
   };
 
   const zoomBrush = () => {
@@ -548,6 +566,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     figure.addEventListener("selectstart", (event) => {
       if (drag) event.preventDefault();
     });
+    figure.addEventListener("dblclick", (event) => {
+      if ((event.target as Element).closest?.("svg[data-hm-kind]")) resetZoom(figure, mount);
+    });
   }
 
   const onPointer = (event: PointerEvent) => {
@@ -590,7 +611,11 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       drag = undefined;
       return clearBrush();
     }
-    if (event.key === "Escape") return hide();
+    if (event.key === "Escape" && current) return hide();
+    if (event.key === "Escape") {
+      resetZoom(figure, mount);
+      return;
+    }
     if (event.key === "Enter" && brush?.svg === svg && brush.anchor !== brush.head) {
       event.preventDefault();
       return zoomBrush();

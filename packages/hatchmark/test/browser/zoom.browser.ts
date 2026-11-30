@@ -52,7 +52,9 @@ const subtitle = (page: Page, id: string) =>
     .locator(".hm-card-head p")
     .evaluate((line) =>
       [...line.childNodes]
-        .filter((n) => !(n instanceof HTMLElement && (n.hidden || n.tagName === "BUTTON")))
+        .filter(
+          (n) => !(n instanceof HTMLElement && (n.hidden || n.classList.contains("hm-zoom-act"))),
+        )
         .map((n) => n.textContent)
         .join(""),
     );
@@ -150,6 +152,18 @@ describe("zoom and brush", () => {
     expect(await subtitle(page, "revenue_by_region")).toBe("Revenue by month, Feb – Jul 2026");
     await page.locator('[data-hm-grain-filter] button[data-hm-grain^="week"]').click();
     expect(await subtitle(page, "revenue_by_region")).toBe("Revenue by week, Feb 1 – Aug 1, 2026");
+    await shownSvg(page, "revenue_by_region").dblclick();
+    await zoomed(page, "revenue_by_region", false);
+    expect(query(page).has("zoom.revenue_by_region")).toBe(false);
+    await page.goto(`${file("trends")}?zoom.revenue_by_region=2026-02-01..2026-07-31`);
+    await zoomed(page, "revenue_by_region", true);
+    await shownSvg(page, "revenue_by_region").focus();
+    await page.keyboard.press("Escape");
+    await zoomed(page, "revenue_by_region", false);
+    await page.goto(
+      `${file("trends")}?zoom.revenue_by_region=2026-02-01..2026-07-31&grain=week%3Asunday`,
+    );
+    await zoomed(page, "revenue_by_region", true);
     await card(page, "revenue_by_region").locator(".hm-zoom-reset").click();
     await zoomed(page, "revenue_by_region", false);
     expect(query(page).has("zoom.revenue_by_region")).toBe(false);
@@ -166,6 +180,9 @@ describe("zoom and brush", () => {
     await shownSvg(page, "orders_over_time").focus();
     await page.keyboard.press("End");
     for (let k = 0; k < 3; k++) await page.keyboard.press("Shift+ArrowLeft");
+    expect(await card(page, "orders_over_time").locator(".hm-brush-label").textContent()).toBe(
+      "Jun – Sep 2026",
+    );
     expect(
       await card(page, "orders_over_time").locator(".hm-sr[aria-live]").first().textContent(),
     ).toContain("Enter zooms in");
