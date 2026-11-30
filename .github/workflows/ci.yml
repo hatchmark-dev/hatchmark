@@ -39,52 +39,98 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
 
-  test-node-22:
-    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
+  test-22-shard-1:
+    name: test (node 22, shard 1/4)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["22"]
-        shard: [1, 2, 3, 4]
+    env:
+      NODE_VERSION: "22"
+      SHARD: 1
     steps: &test-shard-steps
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test --shard=${{ matrix.shard }}/4
+      - run: pnpm test --shard="$SHARD/4"
 
-  test-node-lts:
-    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
+  test-22-shard-2:
+    name: test (node 22, shard 2/4)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["lts/*"]
-        shard: [1, 2, 3, 4]
+    env:
+      NODE_VERSION: "22"
+      SHARD: 2
+    steps: *test-shard-steps
+
+  test-22-shard-3:
+    name: test (node 22, shard 3/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "22"
+      SHARD: 3
+    steps: *test-shard-steps
+
+  test-22-shard-4:
+    name: test (node 22, shard 4/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "22"
+      SHARD: 4
+    steps: *test-shard-steps
+
+  test-lts-shard-1:
+    name: test (node lts/*, shard 1/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 1
+    steps: *test-shard-steps
+
+  test-lts-shard-2:
+    name: test (node lts/*, shard 2/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 2
+    steps: *test-shard-steps
+
+  test-lts-shard-3:
+    name: test (node lts/*, shard 3/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 3
+    steps: *test-shard-steps
+
+  test-lts-shard-4:
+    name: test (node lts/*, shard 4/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 4
     steps: *test-shard-steps
 
   test-22:
     name: test (node 22)
-    needs: test-node-22
+    needs: [test-22-shard-1, test-22-shard-2, test-22-shard-3, test-22-shard-4]
     if: always()
     runs-on: ubuntu-latest
     env:
-      SHARDS_RESULT: ${{ needs.test-node-22.result }}
+      RESULTS: ${{ join(needs.*.result, ' ') }}
     steps: &test-gate-steps
       - name: Require every shard to have succeeded
-        run: test "$SHARDS_RESULT" = success
+        run: |
+          echo "shard results: $RESULTS"
+          test "$RESULTS" = "success success success success"
 
   test-lts:
     name: test (node lts/*)
-    needs: test-node-lts
+    needs: [test-lts-shard-1, test-lts-shard-2, test-lts-shard-3, test-lts-shard-4]
     if: always()
     runs-on: ubuntu-latest
     env:
-      SHARDS_RESULT: ${{ needs.test-node-lts.result }}
+      RESULTS: ${{ join(needs.*.result, ' ') }}
     steps: *test-gate-steps
 
   databases:
