@@ -5,6 +5,7 @@ import type {
   KpiData,
   LineData,
   TableData,
+  Value,
 } from "../compiler/dashboard-data.js";
 import { barHeight, renderBar } from "./bar.js";
 import { type ChartSize, metricOf, type RenderContext } from "./chart.js";
@@ -121,7 +122,9 @@ export interface HitRegion {
 export interface DrawSeriesData {
   name: string;
   color: ColorKey;
+  /** What the chart plots against the domain: each value's share of its position on a 100% chart. */
   values: (number | null)[];
+  /** The tooltip's text for each value, which on a 100% chart is the underlying amount. */
   text: string[];
   /** Buckets that are still in progress. */
   partial?: number[];
@@ -171,13 +174,21 @@ export interface TableDrawList {
 
 export type BlockDrawList = ChartDrawList | TableDrawList;
 
-export interface DrawBlock {
+interface DrawBlockHeading {
   id: string;
+  /** The dashboard block type, such as "kpi", "line" or "pie". */
+  blockType: BlockData["type"];
   title: string;
   subtitle: string;
-  /** Unsupported block types carry only their headings. */
-  list?: BlockDrawList;
 }
+
+/**
+ * A dashboard block: drawn, or unsupported with only its headings. reason "type" means the block
+ * type has no draw list; "target" means a KPI shows a target, which draw lists do not carry.
+ */
+export type DrawBlock =
+  | (DrawBlockHeading & { status: "drawn"; list: BlockDrawList })
+  | (DrawBlockHeading & { status: "unsupported"; reason: "type" | "target" });
 
 export interface DrawPalette {
   colors: Record<string, string>;
@@ -641,16 +652,16 @@ function regionsOf(svg: Node, chart: ChartRuntimeData): HitRegion[] {
   });
 }
 
-function dataOf(svg: Node, chart: ChartRuntimeData): DrawData {
+function dataOf(svg: Node, chart: ChartRuntimeData, plotted?: Value[][]): DrawData {
   const [d0, d1] = nums(svg.attrs["data-hm-y"]);
   return {
     categories: chart.headers,
-    series: chart.series.map((s) => ({
+    series: chart.series.map((s, k) => ({
       name: s.name ?? s.label,
       color: (s.color === 0
         ? "context"
         : `${chart.swatch === "square" ? "f" : "c"}${s.color}`) as ColorKey,
-      values: s.v,
+      values: plotted?.[k] ?? s.v,
       text: s.text,
       ...(s.partial && s.partial.length > 0 ? { partial: s.partial } : {}),
     })),
@@ -681,7 +692,11 @@ function chartDrawList(
       : {
           select: block.type === "bar" ? "point" : "x",
           regions: regionsOf(svg, chart),
-          data: dataOf(svg, chart),
+          data: dataOf(
+            svg,
+            chart,
+            block.percent ? block.series.map((s) => s.share ?? s.values) : undefined,
+          ),
         }),
   };
 }
@@ -931,7 +946,8 @@ export interface DrawOptions {
 
 /**
  * The draw list of one block at a width: the primitives its renderer draws and the regions a
- * reader can select. KPI, line, area, bar and table blocks are supported; others return undefined.
+ * reader can select. KPI, line, area, bar and table blocks are supported; others, and KPIs with a
+ * target, return undefined.
  */
 export function blockDrawList(
   block: BlockData,
@@ -941,7 +957,9 @@ export function blockDrawList(
   const theme = options.theme ?? DEFAULT_THEME;
   const device = options.device ?? "phone";
   const ctx: RenderContext = { data, theme, paint: keyPaint };
-  if (block.type === "kpi") return kpiDrawList(block, ctx, options.width, device);
+  if (block.type === "kpi") {
+    return block.target === undefined ? kpiDrawList(block, ctx, options.width, device) : undefined;
+  }
   if (block.type === "table") return tableDrawList(block, ctx);
   const sizes = theme.height[block.height ?? "default"][device];
   if (block.type === "line" || block.type === "area") {
@@ -998,7 +1016,9 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
           : { title: block.title ?? block.id, subtitle: "" };
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
     const list = blockDrawList(block, data, { ...options, width, device, theme });
-    return { id: block.id, ...heading, ...(list ? { list } : {}) };
+    const base = { id: block.id, blockType: block.type, ...heading };
+    if (list) return { ...base, status: "drawn", list };
+    return { ...base, status: "unsupported", reason: block.type === "kpi" ? "target" : "type" };
   });
   const used = colorKeys(blocks, new Set([...TABLE_COLORS, ...CARD_COLORS, "good", "bad"]));
   const palette = Object.fromEntries(

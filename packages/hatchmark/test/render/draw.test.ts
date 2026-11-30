@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { BarData, DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
+import type {
+  BarData,
+  DashboardData,
+  KpiData,
+  LineData,
+  TableData,
+} from "../../src/compiler/dashboard-data.js";
 import {
   blockDrawList,
   type ChartDrawList,
@@ -10,83 +16,319 @@ import {
   DEFAULT_THEME,
   type DrawItem,
   dashboardDrawList,
-  parseMarkup,
   renderChartSvg,
+  renderKpi,
+  renderTable,
+  type TableDrawList,
 } from "../../src/render/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const WIDTH = 329;
+const MODE = "dark";
 
-interface Placed {
-  name: string;
-  x: number;
-  y: number;
-  text?: string;
-  fill?: string;
-  stroke?: string;
+interface El {
+  tag: string;
+  attrs: Map<string, string>;
+  kids: (El | string)[];
 }
 
-function flatten(items: DrawItem[], dx = 0, dy = 0, out: Placed[] = []): Placed[] {
-  const color = (key: string) => colorValue(DEFAULT_THEME, "dark", key as never);
-  for (const item of items) {
-    if (item.type === "group") {
-      flatten(item.items, dx + (item.x ?? 0), dy + (item.y ?? 0), out);
+const VOID = new Set(["br", "hr", "img", "input", "meta", "link", "wbr", "col"]);
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(Number.parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+function parseXml(src: string): El {
+  const doc: El = { tag: "#doc", attrs: new Map(), kids: [] };
+  const open = [doc];
+  let i = 0;
+  const isSpace = (c: string | undefined) => c === " " || c === "\n" || c === "\t" || c === "\r";
+  while (i < src.length) {
+    const top = open[open.length - 1] as El;
+    if (src.startsWith("<!--", i)) {
+      i = src.indexOf("-->", i) + 3;
+    } else if (src.startsWith("</", i)) {
+      const end = src.indexOf(">", i);
+      const tag = src.slice(i + 2, end).trim();
+      const at = open.map((e) => e.tag).lastIndexOf(tag);
+      if (at > 0) open.length = at;
+      i = end + 1;
+    } else if (src[i] === "<") {
+      let j = i + 1;
+      while (j < src.length && !isSpace(src[j]) && src[j] !== ">" && src[j] !== "/") j++;
+      const el: El = { tag: src.slice(i + 1, j), attrs: new Map(), kids: [] };
+      let selfClosing = false;
+      for (;;) {
+        while (isSpace(src[j])) j++;
+        if (src[j] === ">") {
+          j++;
+          break;
+        }
+        if (src.startsWith("/>", j)) {
+          selfClosing = true;
+          j += 2;
+          break;
+        }
+        let k = j;
+        while (src[k] !== "=" && src[k] !== ">" && !isSpace(src[k]) && !src.startsWith("/>", k))
+          k++;
+        const name = src.slice(j, k);
+        if (src[k] === "=") {
+          const quote = src[k + 1] as string;
+          const close = src.indexOf(quote, k + 2);
+          el.attrs.set(name, decodeEntities(src.slice(k + 2, close)));
+          j = close + 1;
+        } else {
+          el.attrs.set(name, "");
+          j = k;
+        }
+      }
+      top.kids.push(el);
+      i = j;
+      if (el.tag === "script" || el.tag === "style") {
+        const close = src.indexOf(`</${el.tag}`, i);
+        el.kids.push(src.slice(i, close));
+        i = src.indexOf(">", close) + 1;
+      } else if (!selfClosing && !VOID.has(el.tag)) open.push(el);
+    } else {
+      const next = src.indexOf("<", i);
+      const end = next === -1 ? src.length : next;
+      top.kids.push(decodeEntities(src.slice(i, end)));
+      i = end;
+    }
+  }
+  return doc;
+}
+
+const children = (el: El) => el.kids.filter((k): k is El => typeof k !== "string");
+const hasClass = (el: El, name: string) =>
+  (el.attrs.get("class") ?? "").split(/\s+/).includes(name);
+
+function first(el: El, test: (e: El) => boolean): El | undefined {
+  for (const kid of children(el)) {
+    if (test(kid)) return kid;
+    const found = first(kid, test);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function all(el: El, test: (e: El) => boolean, out: El[] = []): El[] {
+  for (const kid of children(el)) {
+    if (test(kid)) out.push(kid);
+    else all(kid, test, out);
+  }
+  return out;
+}
+
+function words(el: El | string, skip: (e: El) => boolean = () => false): string {
+  if (typeof el === "string") return el;
+  if (skip(el)) return "";
+  return el.kids.map((k) => words(k, skip)).join("");
+}
+
+const hex = (key: string) => colorValue(DEFAULT_THEME, MODE, key as never);
+
+function pathTokens(d: string): string {
+  return (d.match(/[A-Za-z]|-?[\d.]+(?:e-?\d+)?/g) ?? [])
+    .map((t) => (/[A-Za-z]/.test(t) ? t : String(Number(t))))
+    .join(" ");
+}
+
+function pointsPath(points: string): string {
+  const pairs = points.trim().split(/\s+/);
+  return pathTokens(pairs.map((p, n) => `${n === 0 ? "M" : "L"}${p}`).join(""));
+}
+
+interface Leaf {
+  type: string;
+  at: [number, number];
+  hidden: boolean;
+  alpha: number;
+  geometry: Record<string, unknown>;
+  paint: Record<string, unknown>;
+}
+
+interface Inherited {
+  dx: number;
+  dy: number;
+  hidden: boolean;
+  alpha: number;
+  fill?: string | undefined;
+  stroke?: string | undefined;
+  size?: string | undefined;
+  weight?: string | undefined;
+  anchor?: string | undefined;
+}
+
+function svgPaint(el: El, inherited: Inherited, type: string): Record<string, unknown> {
+  const a = el.attrs;
+  const fill = a.get("fill") ?? inherited.fill;
+  const stroke = a.get("stroke") ?? inherited.stroke;
+  const width = a.get("stroke-width");
+  return {
+    fill:
+      fill === undefined
+        ? type === "line"
+          ? undefined
+          : hex("text")
+        : fill === "none"
+          ? undefined
+          : fill,
+    stroke,
+    strokeWidth: width !== undefined ? Number(width) : stroke ? 1 : undefined,
+    dash: a
+      .get("stroke-dasharray")
+      ?.split(/[\s,]+/)
+      .map(Number),
+    cap: a.get("stroke-linecap"),
+    join: a.get("stroke-linejoin"),
+    opacity: a.has("opacity") ? Number(a.get("opacity")) : undefined,
+    fillOpacity: a.has("fill-opacity") ? Number(a.get("fill-opacity")) : undefined,
+    clip: a.get("clip-path"),
+  };
+}
+
+function svgLeaves(el: El, inherited: Inherited, out: Leaf[] = []): Leaf[] {
+  for (const kid of children(el)) {
+    const a = kid.attrs;
+    if (kid.tag === "defs" || kid.tag === "title" || kid.tag === "desc") continue;
+    const hidden = inherited.hidden || a.get("visibility") === "hidden";
+    if (kid.tag === "g") {
+      const move = /translate\(\s*([-\d.]+)[\s,]+([-\d.]+)\s*\)/.exec(a.get("transform") ?? "");
+      svgLeaves(
+        kid,
+        {
+          dx: inherited.dx + Number(move?.[1] ?? 0),
+          dy: inherited.dy + Number(move?.[2] ?? 0),
+          hidden,
+          alpha: inherited.alpha * Number(a.get("opacity") ?? 1),
+          fill: a.get("fill") ?? inherited.fill,
+          stroke: a.get("stroke") ?? inherited.stroke,
+          size: a.get("font-size") ?? inherited.size,
+          weight: a.get("font-weight") ?? inherited.weight,
+          anchor: a.get("text-anchor") ?? inherited.anchor,
+        },
+        out,
+      );
       continue;
     }
-    const at =
-      item.type === "text" || item.type === "rect"
-        ? [item.x, item.y]
-        : item.type === "line"
-          ? [item.x1, item.y1]
-          : item.type === "circle"
-            ? [item.cx, item.cy]
-            : [0, 0];
+    const n = (name: string) => Number(a.get(name) ?? 0);
+    let type = kid.tag;
+    let geometry: Record<string, unknown>;
+    if (kid.tag === "path") geometry = { d: pathTokens(a.get("d") ?? "") };
+    else if (kid.tag === "polyline") {
+      type = "path";
+      geometry = { d: pointsPath(a.get("points") ?? "") };
+    } else if (kid.tag === "rect") {
+      geometry = {
+        x: n("x"),
+        y: n("y"),
+        width: n("width"),
+        height: n("height"),
+        rx: a.has("rx") ? n("rx") : undefined,
+      };
+    } else if (kid.tag === "line")
+      geometry = { x1: n("x1"), y1: n("y1"), x2: n("x2"), y2: n("y2") };
+    else if (kid.tag === "circle") geometry = { cx: n("cx"), cy: n("cy"), r: n("r") };
+    else if (kid.tag === "text") {
+      const title = children(kid).find((t) => t.tag === "title");
+      geometry = {
+        x: n("x"),
+        y: n("y"),
+        text: words(kid, (e) => e.tag === "title"),
+        title: title ? words(title) : undefined,
+        size: Number(a.get("font-size") ?? inherited.size ?? 13),
+        weight: Number(a.get("font-weight") ?? inherited.weight ?? 400),
+        anchor: a.get("text-anchor") ?? inherited.anchor ?? "start",
+      };
+    } else throw new Error(`unexpected <${kid.tag}> in chart svg`);
     out.push({
-      name: item.type,
-      x: Math.round(((at[0] as number) + dx) * 10) / 10,
-      y: Math.round(((at[1] as number) + dy) * 10) / 10,
-      ...(item.type === "text" ? { text: item.text } : {}),
-      ...(typeof item.fill === "string" && item.type !== "path" ? { fill: color(item.fill) } : {}),
-      ...(item.stroke ? { stroke: color(item.stroke) } : {}),
+      type,
+      at: [inherited.dx, inherited.dy],
+      hidden,
+      alpha: inherited.alpha,
+      geometry,
+      paint: svgPaint(kid, inherited, type),
     });
   }
   return out;
 }
 
-function fromSvg(svg: string): Placed[] {
-  const root = parseMarkup(svg);
-  const out: Placed[] = [];
-  const walk = (node: ReturnType<typeof parseMarkup>, dx: number, dy: number) => {
-    for (const child of node.children) {
-      if (typeof child === "string" || child.name === "defs") continue;
-      const a = child.attrs;
-      if (child.name === "svg") {
-        walk(child, dx, dy);
-        continue;
-      }
-      if (child.name === "g") {
-        const move = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(a.transform ?? "");
-        walk(child, dx + Number(move?.[1] ?? 0), dy + Number(move?.[2] ?? 0));
-        continue;
-      }
-      const x = Number(a.x ?? a.x1 ?? a.cx ?? 0);
-      const y = Number(a.y ?? a.y1 ?? a.cy ?? 0);
-      const text =
-        child.name === "text"
-          ? child.children.filter((c) => typeof c === "string").join("")
-          : undefined;
-      out.push({
-        name: child.name === "polyline" ? "path" : child.name,
-        x: child.name === "path" || child.name === "polyline" ? 0 : Math.round((x + dx) * 10) / 10,
-        y: child.name === "path" || child.name === "polyline" ? 0 : Math.round((y + dy) * 10) / 10,
-        ...(text === undefined ? {} : { text }),
-        ...(a.fill?.startsWith("#") && child.name !== "path" ? { fill: a.fill } : {}),
-        ...(a.stroke?.startsWith("#") ? { stroke: a.stroke } : {}),
-      });
+const ROOT: Inherited = { dx: 0, dy: 0, hidden: false, alpha: 1 };
+
+function listLeaves(
+  items: DrawItem[],
+  dx = 0,
+  dy = 0,
+  hidden = false,
+  alpha = 1,
+  out: Leaf[] = [],
+): Leaf[] {
+  for (const item of items) {
+    if (item.type === "group") {
+      listLeaves(
+        item.items,
+        dx + (item.x ?? 0),
+        dy + (item.y ?? 0),
+        hidden || Boolean(item.hidden),
+        alpha * (item.opacity ?? 1),
+        out,
+      );
+      continue;
     }
-  };
-  walk(root, 0, 0);
-  return out.slice(1);
+    const {
+      type,
+      fill,
+      stroke,
+      strokeWidth,
+      dash,
+      cap,
+      join,
+      opacity,
+      fillOpacity,
+      clip,
+      key: _key,
+      ...geometry
+    } = item;
+    const { tracking: _tracking, ...shape } = geometry as Record<string, unknown>;
+    if (type === "path") shape.d = pathTokens(shape.d as string);
+    out.push({
+      type,
+      at: [dx, dy],
+      hidden,
+      alpha,
+      geometry: {
+        ...(type === "rect" ? { rx: undefined } : {}),
+        ...(type === "text" ? { title: undefined } : {}),
+        ...shape,
+      },
+      paint: {
+        fill:
+          fill === undefined
+            ? undefined
+            : typeof fill === "string"
+              ? hex(fill)
+              : `url(#${fill.pattern})`,
+        stroke: stroke === undefined ? undefined : hex(stroke),
+        strokeWidth,
+        dash,
+        cap,
+        join,
+        opacity: opacity === "partialRegion" ? DEFAULT_THEME.partial.regionOpacity[MODE] : opacity,
+        fillOpacity,
+        clip: clip === undefined ? undefined : `url(#${clip})`,
+      },
+    });
+  }
+  return out;
 }
 
 const charts = GALLERY.flatMap((entry) =>
@@ -98,22 +340,78 @@ const charts = GALLERY.flatMap((entry) =>
     .map((block) => ({ name: entry.variant, block, data: entry.data })),
 );
 
+const blocksOf = <T extends DashboardData["blocks"][number]>(type: T["type"]) =>
+  GALLERY.flatMap((entry) =>
+    (entry.data.blocks as DashboardData["blocks"])
+      .filter((b): b is T => b.type === type)
+      .map((block) => ({ name: entry.variant, block, data: entry.data })),
+  );
+
+const gallery = (variant: string) =>
+  GALLERY.find((e) => e.variant === variant)?.data as DashboardData;
+const squash = (text: string) => text.replace(/\s+/g, "");
+
 describe("draw lists", () => {
   it("covers the gallery's line, area and bar charts", () => {
     expect(charts.length).toBeGreaterThan(40);
   });
 
   for (const { name, block, data } of charts) {
-    it(`${name}/${block.id} draws what the web chart draws`, () => {
+    it(`${name}/${block.id} draws every primitive the web chart draws`, () => {
       const list = blockDrawList(block, data, { width: WIDTH }) as ChartDrawList;
-      const svg = renderChartSvg(block, data, { width: WIDTH, device: "phone", mode: "dark" });
-      expect(flatten(list.items)).toEqual(fromSvg(svg));
-      expect(`${list.width}x${list.height}`).toBe(
-        /width="([\d.]+)" height="([\d.]+)"/.exec(svg)?.slice(1).join("x"),
+      const markup = renderChartSvg(block, data, { width: WIDTH, device: "phone", mode: MODE });
+      const svg = first(parseXml(markup), (e) => e.tag === "svg") as El;
+      const background = children(svg).find(
+        (e) =>
+          e.tag === "rect" &&
+          !e.attrs.has("x") &&
+          !e.attrs.has("y") &&
+          e.attrs.get("width") === svg.attrs.get("width") &&
+          e.attrs.get("height") === svg.attrs.get("height") &&
+          e.attrs.get("fill") === hex("card"),
       );
+      expect(background).toBeDefined();
+      svg.kids = svg.kids.filter((k) => k !== background);
+      expect(listLeaves(list.items)).toEqual(svgLeaves(svg, ROOT));
+      expect([list.width, list.height]).toEqual([
+        Number(svg.attrs.get("width")),
+        Number(svg.attrs.get("height")),
+      ]);
+      const defs = children(svg)
+        .filter((e) => e.tag === "defs")
+        .flatMap(children);
+      const patterns = Object.fromEntries(
+        defs
+          .filter((e) => e.tag === "pattern")
+          .map((p) => [
+            p.attrs.get("id"),
+            {
+              box: ["x", "y", "width", "height"].map((k) => Number(p.attrs.get(k) ?? 0)),
+              leaves: svgLeaves(p, ROOT),
+            },
+          ]),
+      );
+      expect(
+        Object.fromEntries(
+          Object.entries(list.patterns ?? {}).map(([id, p]) => [
+            id,
+            { box: [p.x, p.y, p.width, p.height], leaves: listLeaves(p.items) },
+          ]),
+        ),
+      ).toEqual(patterns);
+      const clips = Object.fromEntries(
+        defs
+          .filter((e) => e.tag === "clipPath")
+          .map((c) => [
+            c.attrs.get("id"),
+            children(c).map((r) =>
+              ["x", "y", "width", "height"].map((k) => Number(r.attrs.get(k) ?? 0)),
+            ),
+          ]),
+      );
+      expect(list.clips ?? {}).toEqual(clips);
       if (list.regions) {
-        const headers = JSON.parse(JSON.stringify(list.data?.categories));
-        expect(list.regions.map((r) => r.index)).toEqual(headers.map((_: string, i: number) => i));
+        expect(list.regions.map((r) => r.index)).toEqual(list.data?.categories.map((_, i) => i));
         for (const region of list.regions) {
           const [x, y, w, h] = region.rect;
           expect(w).toBeGreaterThanOrEqual(0);
@@ -123,6 +421,113 @@ describe("draw lists", () => {
           expect(region.label).not.toBe("");
         }
       }
+    });
+  }
+
+  it("plots shares, not amounts, on a 100% chart", () => {
+    const data = gallery("area-percent");
+    const block = data.blocks[0] as LineData;
+    const list = blockDrawList(block, data, { width: WIDTH }) as ChartDrawList;
+    const [d0, d1] = list.data?.domain ?? [];
+    for (const [k, series] of (list.data?.series ?? []).entries()) {
+      expect(series.values).toEqual(block.series[k]?.share);
+      for (const v of series.values) {
+        if (v === null) continue;
+        expect(v).toBeGreaterThanOrEqual(d0 as number);
+        expect(v).toBeLessThanOrEqual(d1 as number);
+      }
+      expect(series.text).toEqual(
+        chartRuntimeData(block, { data, theme: DEFAULT_THEME, paint: cssPaint }).series[k]?.text,
+      );
+    }
+  });
+
+  const kpis = blocksOf<KpiData>("kpi");
+
+  it("covers KPIs with and without a target", () => {
+    expect(kpis.filter((k) => k.block.target === undefined).length).toBeGreaterThan(20);
+    expect(kpis.filter((k) => k.block.target !== undefined).length).toBeGreaterThan(5);
+  });
+
+  for (const { name, block, data } of kpis) {
+    it(`${name}/${block.id} shows what the web KPI shows`, () => {
+      const list = blockDrawList(block, data, { width: 160 }) as ChartDrawList | undefined;
+      if (block.target !== undefined) {
+        expect(list).toBeUndefined();
+        return;
+      }
+      const tile = first(
+        parseXml(renderKpi(block, { data, theme: DEFAULT_THEME, paint: cssPaint })),
+        (e) => hasClass(e, "hm-kpi"),
+      ) as El;
+      const shown = (cls: string) => {
+        const part = first(tile, (e) => hasClass(e, cls));
+        return part ? words(part, (e) => hasClass(e, "hm-sr")) : "";
+      };
+      const texts = (list?.items ?? []).flatMap((i) =>
+        i.type === "text" ? [i.title ?? i.text] : [],
+      );
+      const expected = [
+        shown("hm-kpi-label"),
+        shown("hm-kpi-value"),
+        shown("hm-delta"),
+        shown("hm-kpi-note"),
+      ];
+      expect(squash(texts.join(""))).toBe(squash(expected.join("")));
+      const spark = first(tile, (e) => e.tag === "svg" && hasClass(e, "hm-spark"));
+      const paths = (list?.items ?? []).filter((i) => i.type === "path");
+      expect(paths.length).toBe(spark ? children(spark).filter((e) => e.tag === "path").length : 0);
+      if (spark) {
+        const web = children(spark)
+          .filter((e) => e.tag === "path")
+          .map((p) => pathTokens(p.attrs.get("d") ?? "").replace(/[-\d.]+/g, "n"));
+        expect(
+          paths.map((p) => pathTokens((p as { d: string }).d).replace(/[-\d.]+/g, "n")),
+        ).toEqual(web);
+      }
+    });
+  }
+
+  const tables = blocksOf<TableData>("table");
+
+  it("covers the gallery's tables", () => {
+    expect(tables.length).toBeGreaterThan(10);
+  });
+
+  for (const { name, block, data } of tables) {
+    it(`${name}/${block.id} shows every cell the web table shows`, () => {
+      const list = blockDrawList(block, data, { width: WIDTH }) as TableDrawList;
+      const doc = parseXml(renderTable(block, { data, theme: DEFAULT_THEME, paint: cssPaint }));
+      const hidden = (e: El) =>
+        e.tag === "svg" ||
+        ["hm-sr", "hm-win-tip", "hm-winw", "hm-win-print", "hm-track"].some((c) => hasClass(e, c));
+      const head = first(doc, (e) => e.tag === "thead");
+      expect(list.columns.map((c) => squash(c.label))).toEqual(
+        head
+          ? all(head, (e) => e.tag === "th").map((th) =>
+              squash(words(th, (e) => hidden(e) || hasClass(e, "hm-msub"))),
+            )
+          : [],
+      );
+      const rows = ["tbody", "tfoot"].flatMap((section) => {
+        const body = first(doc, (e) => e.tag === section);
+        return body
+          ? all(body, (e) => e.tag === "tr").filter((tr) => !tr.attrs.has("data-hm-solo"))
+          : [];
+      });
+      expect(
+        list.rows.map((r) => r.cells.map((c) => squash(c.text + (c.sub ?? ""))).join("|")),
+      ).toEqual(
+        rows.map((tr) => {
+          const cells = children(tr).filter((c) => c.tag === "td" || c.tag === "th");
+          const span = Number(cells[0]?.attrs.get("colspan") ?? 1);
+          const texts = cells.map((c) => squash(words(c, hidden)));
+          return [texts[0], ...Array.from({ length: span - 1 }, () => ""), ...texts.slice(1)].join(
+            "|",
+          );
+        }),
+      );
+      for (const row of list.rows) expect(row.cells.length).toBe(list.columns.length);
     });
   }
 
@@ -151,14 +556,16 @@ describe("draw lists", () => {
   it("lays a dashboard out with one palette per mode", () => {
     const doc = dashboardDrawList(GLOBAL_SALES as unknown as DashboardData, { width: WIDTH });
     expect(doc.version).toBe(1);
-    expect(doc.blocks.map((b) => b.list?.type)).toEqual([
-      "kpi",
-      "kpi",
-      "kpi",
-      "kpi",
-      "line",
-      "bar",
-      "table",
+    expect(
+      doc.blocks.map((b) => [b.status, b.blockType, b.status === "drawn" ? b.list.type : b.reason]),
+    ).toEqual([
+      ["drawn", "kpi", "kpi"],
+      ["drawn", "kpi", "kpi"],
+      ["drawn", "kpi", "kpi"],
+      ["drawn", "kpi", "kpi"],
+      ["drawn", "line", "line"],
+      ["drawn", "bar", "bar"],
+      ["drawn", "table", "table"],
     ]);
     for (const block of doc.blocks) {
       const keys = JSON.stringify(block).match(/"(?:fill|stroke|color)":"([^"]+)"/g) ?? [];
@@ -168,15 +575,30 @@ describe("draw lists", () => {
         expect(doc.palette.dark.colors[name], name).toMatch(/^#[0-9a-f]{6}$/i);
       }
     }
-    const kpi = doc.blocks[0]?.list as ChartDrawList;
-    expect(kpi.width).toBe(Math.floor((WIDTH - DEFAULT_THEME.density.gap) / 2));
+    const kpi = doc.blocks[0];
+    expect(kpi?.status === "drawn" && kpi.list.type !== "table" && kpi.list.width).toBe(
+      Math.floor((WIDTH - DEFAULT_THEME.density.gap) / 2),
+    );
+  });
+
+  it("names the blocks it cannot draw", () => {
+    const pie = gallery("pie-countries");
     expect(
-      kpi.items.filter((i) => i.type === "text").map((i) => (i as { text: string }).text)[0],
-    ).toBe("Revenue");
-    const table = doc.blocks[6]?.list;
-    expect(table?.type).toBe("table");
-    if (table?.type === "table") {
-      for (const row of table.rows) expect(row.cells.length).toBe(table.columns.length);
-    }
+      blockDrawList(pie.blocks[0] as DashboardData["blocks"][number], pie, { width: WIDTH }),
+    ).toBeUndefined();
+    expect(
+      JSON.parse(JSON.stringify(dashboardDrawList(pie, { width: WIDTH }).blocks[0])),
+    ).toMatchObject({
+      id: pie.blocks[0]?.id,
+      blockType: pie.blocks[0]?.type,
+      status: "unsupported",
+      reason: "type",
+    });
+    const targets = gallery("target-kpi-states");
+    const onTrack = dashboardDrawList(targets, { width: WIDTH }).blocks.find(
+      (b) => b.id === "on_track",
+    );
+    expect(onTrack).toMatchObject({ blockType: "kpi", status: "unsupported", reason: "target" });
+    expect(onTrack).not.toHaveProperty("list");
   });
 });
