@@ -26,7 +26,7 @@ const STEPS: Record<string, MetricInfo> = Object.fromEntries(
     ["approved", "Applicants approved for a credit line"],
     ["first_purchase", "Cardholders with a first purchase within 30 days"],
     ["app_users", "App users"],
-    ["buy_now", "Buy now taps"],
+    ["buy_now", "Taps on Buy now"],
     ["shipping", "Shoppers with a shipping address"],
     ["users", "Users"],
     ["referrers", "Referring customers"],
