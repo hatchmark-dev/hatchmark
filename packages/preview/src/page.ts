@@ -339,6 +339,10 @@ function copy(button, clipboard) {
     setTimeout(() => delete button.dataset.copied, 1500);
   }, () => {});
 }
+function openInNewTab(inner, target) {
+  const url = new URL(location.search + "#/" + target.dataset.route + params(), location.href);
+  inner.open(url.href, "_blank", "noopener");
+}
 function toggleTheme() {
   state.theme = state.theme === "dark" ? "light" : "dark";
   apply();
@@ -457,7 +461,8 @@ frame.addEventListener("load", () => {
     const target = event.target.closest("a[data-route]");
     if (target) {
       event.preventDefault();
-      location.hash = "/" + target.dataset.route + params();
+      if (event.metaKey || event.ctrlKey || event.shiftKey) openInNewTab(inner, target);
+      else location.hash = "/" + target.dataset.route + params();
       return;
     }
     const button = event.target.closest("button[data-copy]");
@@ -467,6 +472,12 @@ frame.addEventListener("load", () => {
     paint();
     mark();
     copy(button, inner.navigator.clipboard);
+  });
+  doc.addEventListener("auxclick", (event) => {
+    const target = event.target.closest("a[data-route]");
+    if (!target || event.button !== 1) return;
+    event.preventDefault();
+    openInNewTab(inner, target);
   });
   for (const type of ["wheel", "touchmove", "keydown", "mousedown"]) {
     doc.addEventListener(type, () => { userScrolled = true; }, { passive: true });
