@@ -179,9 +179,9 @@ summary a { flex: 1; padding-left: 2px; }
 summary code { padding: 0 8px; }
 details ul a { padding-left: 26px; color: var(--muted); }
 #none { color: var(--muted); margin: 12px 8px; }
-main { grid-area: main; display: flex; justify-content: center; background: var(--surface); min-width: 0; min-height: 0; }
-iframe { width: 100%; height: 100%; border: 0; background: var(--bg); }
-body[data-width="mobile"] iframe { box-sizing: content-box; width: 390px; border-inline: 1px solid var(--line); }
+main { grid-area: main; display: flex; background: var(--surface); min-width: 0; min-height: 0; overflow-x: auto; }
+iframe { width: 100%; height: 100%; border: 0; margin-inline: auto; background: var(--bg); }
+body[data-width="mobile"] iframe { box-sizing: content-box; flex: none; width: 390px; border-inline: 1px solid var(--line); }
 @media (max-width: 640px) {
   body { grid-template: "bar" 44px "main" minmax(0, 1fr) / minmax(0, 1fr); }
   header { gap: 2px; padding: 0 6px; }
@@ -312,7 +312,10 @@ function paint() {
   document.documentElement.dataset.theme = state.theme;
   document.body.dataset.width = state.width;
   const inner = frame.contentDocument?.documentElement;
-  if (inner) inner.dataset.theme = state.theme;
+  if (inner) {
+    inner.dataset.theme = state.theme;
+    inner.dataset.width = state.width;
+  }
   themeButton.setAttribute("aria-pressed", String(state.theme === "dark"));
   for (const button of document.querySelectorAll("button[data-width]")) {
     button.setAttribute("aria-pressed", String(button.dataset.width === state.width));
@@ -627,11 +630,9 @@ figcaption { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px;
 .index ul { list-style: none; padding: 0; margin: 0 0 32px; columns: 2 320px; column-gap: 32px; }
 .index li { break-inside: avoid; padding: 2px 0; }
 @media (hover: none) { .copy { opacity: 1; } }
-@media (max-width: 640px) {
-  main { padding-inline: 0; }
-  main > :not(section), section > h2, figcaption { margin-inline: 16px; }
-  .tile { border-inline: 0; border-radius: 0; padding-inline: 0; }
-}
+[data-width="mobile"] main { padding-inline: 0; }
+[data-width="mobile"] :is(main > :not(section), main > section > :not(figure), .entry > figcaption) { margin-inline: 16px; }
+[data-width="mobile"] .tile { border-inline: 0; border-radius: 0; padding-inline: 0; }
 footer { color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }`;
 
 const GALLERY_SCRIPT = `<script>

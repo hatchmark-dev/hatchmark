@@ -145,6 +145,24 @@ describe("preview shell links", () => {
     await page.close();
   });
 
+  it("keeps the phone frame at 390 CSS px and the desktop tile just above the drawer width", async () => {
+    for (const outer of [641, 647, 800]) {
+      const page = await browser.newPage({ viewport: { width: outer, height: 800 } });
+      for (const [width, viewport, padding] of [
+        ["mobile", 390, "0px"],
+        ["desktop", outer - 256, "16px"],
+      ] as const) {
+        await page.goto(`${origin}/#/pie/donut?theme=light&width=${width}`);
+        await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+        const tile = gallery(page).locator("#pie--donut .tile");
+        await expect
+          .poll(() => tile.evaluate((el) => [window.innerWidth, getComputedStyle(el).paddingLeft]))
+          .toEqual([viewport, padding]);
+      }
+      await page.close();
+    }
+  });
+
   it("copies links that reopen the entry in the same theme and width", async () => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
