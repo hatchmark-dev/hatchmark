@@ -7,8 +7,21 @@ import { url } from "../links.ts";
 import { ENTERPRISE_FEATURES, TEAM_FEATURES } from "../plans.ts";
 
 const plans = [
-  { id: "team", name: "Team", price: "$1,000", unit: "per month", features: TEAM_FEATURES },
-  { id: "enterprise", name: "Enterprise", price: "Custom", features: ENTERPRISE_FEATURES },
+  {
+    id: "team",
+    name: "Team",
+    title: "Talk to us: Hatchmark for teams",
+    price: "$1,000",
+    unit: "per month",
+    features: TEAM_FEATURES,
+  },
+  {
+    id: "enterprise",
+    name: "Enterprise",
+    title: "Talk to us: Hatchmark for enterprise",
+    price: "Custom",
+    features: ENTERPRISE_FEATURES,
+  },
 ];
 
 const sizeLabel = (size: string): string =>
@@ -16,7 +29,7 @@ const sizeLabel = (size: string): string =>
 ---
 
 <Landing
-  title="Talk to us: Hatchmark for teams"
+  title={plans[0].title}
   description="Tell us about your team, and we will get back to you about hosted Hatchmark."
 >
   <header class="nav">
@@ -34,7 +47,7 @@ const sizeLabel = (size: string): string =>
       <p class="lead">Tell us about your team and the pages you want to share. We reply by email.</p>
       {
         plans.map((plan) => (
-          <div class="plan" data-plan={plan.id} hidden={plan.id !== "team"}>
+          <div class="plan" data-plan={plan.id} data-title={plan.title} hidden={plan.id !== "team"}>
             <p class="plan-name">{plan.name}</p>
             <p class="plan-price">
               <span>{plan.price}</span> {plan.unit}
@@ -138,8 +151,10 @@ const sizeLabel = (size: string): string =>
 
   const plans = document.querySelectorAll<HTMLElement>("[data-plan]");
   const requested = new URLSearchParams(location.search).get("plan");
-  if ([...plans].some((plan) => plan.dataset.plan === requested)) {
-    for (const plan of plans) plan.hidden = plan.dataset.plan !== requested;
+  const match = [...plans].find((plan) => plan.dataset.plan === requested);
+  if (match) {
+    for (const plan of plans) plan.hidden = plan !== match;
+    document.title = match.dataset.title ?? document.title;
   }
 
   const form = document.getElementById("contact-form") as HTMLFormElement;
