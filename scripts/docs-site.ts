@@ -6,7 +6,7 @@ const SOURCE = "packages/hatchmark/docs";
 const CONFIG = "docs/docs.json";
 const OUT = "dist/docs-site";
 const REPO_BLOB = "https://github.com/hatchmark-dev/hatchmark/blob/main/";
-const PREVIEW = "https://hatchmark-preview.hatchmark.workers.dev";
+const PREVIEW = "https://components.hatchmark.dev";
 const ASSETS: Record<string, string> = {
   "assets/brand/hatchmark-mark-light.svg": "logo/hatchmark-mark-light.svg",
   "assets/brand/hatchmark-mark-dark.svg": "logo/hatchmark-mark-dark.svg",
@@ -225,12 +225,12 @@ function prose(text: string, from: string, docs: Map<string, Doc>): string {
 
 function preview(component: string): string {
   const frame = (theme: string, visibility: string) =>
-    `<iframe src="${PREVIEW}/components/?embed=${component}&theme=${theme}" title="Live preview of the ${component} component" loading="lazy" className="${visibility} w-full rounded-md border border-gray-950/10 dark:border-white/10" style={{ height: "560px" }} />`;
+    `<iframe src="${PREVIEW}/components/${component}/?embed&theme=${theme}" title="Live preview of the ${component} component" loading="lazy" className="${visibility} w-full rounded-md border border-gray-950/10 dark:border-white/10" style={{ height: "560px" }} />`;
   return [
     frame("light", "block dark:hidden"),
     frame("dark", "hidden dark:block"),
     "",
-    `The preview above is the live component gallery. [Open it full size](${PREVIEW}/#section=${component}) to switch between desktop and phone widths.`,
+    `The preview above is the live component gallery. [Open it full size](${PREVIEW}/#/${component}) to switch between desktop and phone widths.`,
   ].join("\n");
 }
 
