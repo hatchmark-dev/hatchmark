@@ -38,7 +38,7 @@ Set me up with Hatchmark: fetch https://hatchmark.dev/docs/get-started/agent-set
 
 It installs Hatchmark, asks which data to use, and builds a first checked page.
 
-Or do it yourself with Node.js 22.18 or later. `init` writes a sample project with US orders data, four metrics and a sales dashboard:
+Or do it yourself with Node.js 22.18 or later (23.6 or later on Node.js 23). `init` writes a sample project with US orders data, four metrics and a sales dashboard:
 
 ```sh
 mkdir shop && cd shop
@@ -46,10 +46,15 @@ npm install --save-dev --save-exact hatchmark
 npx hatchmark init         # sample data and a dashboard
 npx hatchmark check        # find problems, each with a fix
 npx hatchmark dev --open   # live preview as you edit
+```
+
+The preview keeps running and updates every time you save a file. Stop it with Ctrl+C, then build the pages:
+
+```sh
 npx hatchmark build        # static pages in dist/
 ```
 
-`hatchmark init` also sets up your agent: a Hatchmark block in `AGENTS.md`, the Hatchmark skill and the Hatchmark MCP server, for Claude Code, Codex and other agents. See the [quickstart](https://hatchmark.dev/docs/get-started/quickstart) and [agent setup](https://hatchmark.dev/docs/get-started/agent-setup).
+`hatchmark init` also sets up your agent: a Hatchmark block in `AGENTS.md`, the Hatchmark skill for Claude Code, Codex and other agents, and the Hatchmark MCP server for Claude Code and Codex. See the [quickstart](https://hatchmark.dev/docs/get-started/quickstart) and [agent setup](https://hatchmark.dev/docs/get-started/agent-setup).
 
 ## Why Hatchmark
 
@@ -61,12 +66,12 @@ npx hatchmark build        # static pages in dist/
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.png">
-    <img alt="Bar chart of dashboard-ready time: Hatchmark 236 ms, Metabase 4.96 s, Evidence 5.48 s, Apache Superset 7.78 s" src="assets/readme/benchmark-light.png" width="640">
+    <img alt="Bar chart of dashboard-ready time on a 24-visual dashboard: Hatchmark 236 ms, Metabase 4.96 s, Evidence 5.48 s, Apache Superset 7.78 s" src="assets/readme/benchmark-light.png" width="640">
   </picture>
 </p>
 
 <p align="center">
-  <i>Time until the same 24-chart dashboard, built in each tool, shows the right numbers on a mid-range phone over 4G, median of 7 runs.<br><a href="https://hatchmark.dev/docs/performance/benchmark">How we measured</a> · <a href="bench/">Run it yourself</a></i>
+  <i>Dashboard-ready time for the same 24-visual dashboard built in each tool, on a simulated mid-range phone on 4G: the later of the median first paint and the median time until all 24 visuals show the right numbers, 7 runs each.<br><a href="https://hatchmark.dev/docs/performance/benchmark">How we measured</a> · <a href="bench/">Run it yourself</a></i>
 </p>
 
 ## Examples
@@ -132,7 +137,7 @@ More: [Harbor Hotels](https://components.hatchmark.dev/examples/harbor-hotels/po
 
 ## Connect your data
 
-Postgres, MySQL and MariaDB, SQL Server, SQLite, DuckDB, BigQuery, and Parquet, CSV or JSON files. Hatchmark only reads your data and never writes to it. See [Connect your data](https://hatchmark.dev/docs/guides/connect-your-data).
+Postgres, MySQL and MariaDB, SQL Server (preview), SQLite, DuckDB, BigQuery, and Parquet, CSV or JSON files. Hatchmark reads your data and doesn't change it; for a database, give it a user that may only read. See [Connect your data](https://hatchmark.dev/docs/guides/connect-your-data).
 
 ## Publish
 
