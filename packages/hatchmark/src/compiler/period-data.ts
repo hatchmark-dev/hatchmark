@@ -15,7 +15,7 @@ import type {
   SnapshotEvaluation,
 } from "./plan.js";
 import { withReadDays } from "./reads.js";
-import { bucketStart, queryBounds } from "./windows.js";
+import { bucketStart, queryBounds, type WindowBounds } from "./windows.js";
 
 /**
  * What a static page embeds so its period filter works without a server.
@@ -145,8 +145,8 @@ export function cubeResult(
   cube: DayCube,
   spanStart: string,
   context: ExecutionContext,
+  bounds = queryBounds(query, context),
 ): QueryResult | undefined {
-  const bounds = queryBounds(query, context);
   if (bounds === undefined) return undefined;
   const origin = dayNumber(spanStart);
   const dayOf = (bound: string, up: boolean): number => {
@@ -612,6 +612,11 @@ function assembleCubes(
   withSpan: boolean,
   values: Chosen | undefined,
 ): DashboardData {
+  const known = new Map<string, WindowBounds | undefined>();
+  const boundsOf = (query: PlannedQuery) => {
+    if (!known.has(query.id)) known.set(query.id, queryBounds(query, context));
+    return known.get(query.id);
+  };
   const results = new Map<string, QueryResult>();
   for (const query of custom.plan.queries) {
     const keyed = values?.exact[query.id];
@@ -626,7 +631,7 @@ function assembleCubes(
       continue;
     }
     const cube = custom.cubes[source.cube];
-    const result = cube && cubeResult(query, cube, custom.span.start, context);
+    const result = cube && cubeResult(query, cube, custom.span.start, context, boundsOf(query));
     if (result) results.set(query.id, result);
   }
   const none = { locationOf: () => ({}) };
@@ -662,7 +667,7 @@ function assembleCubes(
       m.edge === undefined ? [] : [[name, m.edge] as const],
     ),
   );
-  const read = withReadDays(data, custom.plan, context, edges, (query) => {
+  const read = withReadDays(data, custom.plan, context, edges, boundsOf, (query) => {
     const source = custom.queries[query.id];
     const cube = source !== undefined && "cube" in source ? custom.cubes[source.cube] : undefined;
     return cube?.snapshots?.instants;

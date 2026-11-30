@@ -592,10 +592,16 @@ export async function runDashboardBindings(
     }
     const data =
       assembled.data &&
-      withReadDays(assembled.data, plan, context, edges, (query) =>
-        query.evaluation === undefined
-          ? undefined
-          : markers.get(snapshotKey(query.source, query.evaluation.column)),
+      withReadDays(
+        assembled.data,
+        plan,
+        context,
+        edges,
+        (query) => queryBounds(query, context),
+        (query) =>
+          query.evaluation === undefined
+            ? undefined
+            : markers.get(snapshotKey(query.source, query.evaluation.column)),
       );
     out.push({
       ...(data ? { data } : {}),

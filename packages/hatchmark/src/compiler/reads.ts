@@ -2,7 +2,7 @@ import type { ReadEdge } from "../spec/index.js";
 import type { DashboardData, KpiData } from "./dashboard-data.js";
 import { DAY_NS, formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { ExecutionContext, MeasureExpression, PlannedQuery, QueryPlan } from "./plan.js";
-import { boundInstant, queryBounds } from "./windows.js";
+import { boundInstant, type WindowBounds } from "./windows.js";
 
 const queryIds = (e: MeasureExpression): string[] =>
   e.op === "ref" ? [e.queryId] : [...queryIds(e.numerator), ...queryIds(e.denominator)];
@@ -43,6 +43,7 @@ export function withReadDays(
   plan: QueryPlan,
   context: ExecutionContext,
   edges: ReadonlyMap<string, ReadEdge>,
+  boundsOf: (query: PlannedQuery) => WindowBounds | undefined,
   snapshots: (query: PlannedQuery) => readonly string[] | undefined,
 ): DashboardData {
   const { timezone } = context;
@@ -58,7 +59,7 @@ export function withReadDays(
   const readOf = (query: PlannedQuery, edge: ReadEdge): string | undefined => {
     const key = `${edge} ${query.id}`;
     if (reads.has(key)) return reads.get(key);
-    const bounds = queryBounds(query, context);
+    const bounds = boundsOf(query);
     let read: string | undefined;
     if (bounds !== undefined) {
       const start = bounds.kind === "bounded" ? bounds.start : undefined;
@@ -70,16 +71,18 @@ export function withReadDays(
           read = end === undefined ? undefined : localDay(boundInstant(end, timezone) - 1n);
         }
       } else {
+        const from = start === undefined ? undefined : boundInstant(start, timezone);
+        const to = end === undefined ? undefined : boundInstant(end, timezone);
+        const civil = (marker: string, bound: string) =>
+          !marker.endsWith("Z") && !bound.endsWith("Z");
         const after = (marker: string) =>
           start === undefined ||
-          (start.endsWith("Z")
-            ? boundInstant(marker, timezone) >= boundInstant(start, timezone)
-            : dayOf(marker) >= start);
+          from === undefined ||
+          (civil(marker, start) ? marker >= start : boundInstant(marker, timezone) >= from);
         const before = (marker: string) =>
           end === undefined ||
-          (end.endsWith("Z")
-            ? boundInstant(marker, timezone) < boundInstant(end, timezone)
-            : dayOf(marker) < end);
+          to === undefined ||
+          (civil(marker, end) ? marker < end : boundInstant(marker, timezone) < to);
         const markers = snapshots(query);
         const sorted = markers === undefined ? [] : inOrder(markers);
         const picked =
