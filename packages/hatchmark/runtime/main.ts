@@ -3,6 +3,7 @@
 // makes .hm-root its containing block.
 
 import { attachCohort } from "./cohort.js";
+import { placeBelow, wireInfo } from "./info.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
 import { linkPages } from "./pages.js";
@@ -535,6 +536,10 @@ function mount(root: ParentNode): void {
   for (const figure of all("[data-hm-map]")) attachMap(figure);
   for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
   for (const card of all("section.hm-table")) wireTable(card);
+  wireInfo(
+    [...document.querySelectorAll<HTMLButtonElement>(".hm-kpi-label button.hm-win")],
+    placeBelow,
+  );
   for (const wrap of all(".hm-table-wrap")) {
     wrap.addEventListener("keydown", (event) => {
       const step = event.key === "ArrowRight" ? 40 : event.key === "ArrowLeft" ? -40 : 0;

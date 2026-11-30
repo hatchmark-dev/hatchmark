@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../../schema/metric.schema.json
 label: Average order value
+description: Revenue divided by paid orders, recomputed for every group and total.
 type: ratio
 numerator: revenue
 denominator: orders

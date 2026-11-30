@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../../schema/metric.schema.json
 label: Refunded orders
+description: Orders with status refunded, counted when they were placed.
 type: aggregate
 table: orders
 aggregate: count
