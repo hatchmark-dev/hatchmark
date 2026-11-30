@@ -15,6 +15,7 @@ import type { DashboardData } from "./dashboard-data.js";
 import { canonicalJson } from "./hash.js";
 import {
   type PlannedHorizon,
+  planHorizons,
   planTimeColumns,
   type SourceHorizon,
   type TimeColumn,
@@ -148,7 +149,10 @@ export async function executionContext(
   plan: QueryPlan,
   executor: DashboardExecutor,
   now?: Date,
+  voting?: ReadonlySet<string>,
 ): Promise<{ context?: ExecutionContext; diagnostics: Diagnostic[] }> {
+  const votes = (h: PlannedHorizon) =>
+    h.votes && (voting === undefined || voting.has(horizonKey(h)));
   const config = project.config;
   const tz = plan.timezone;
   const atSource = (source: string) => {
@@ -214,14 +218,14 @@ export async function executionContext(
   let fixedAsOf: string | undefined;
   const asOfRule = plan.period.asOf;
   if (asOfRule === "latest_data" || asOfRule === "latest_common_data") {
-    const voting = plan.horizons
-      .filter((h) => h.votes)
+    const voted = plan.horizons
+      .filter(votes)
       .map((h) => measured.get(h))
       .filter((v): v is bigint => v !== undefined)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const picked = asOfRule === "latest_data" ? voting[voting.length - 1] : voting[0];
+    const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
     if (picked === undefined) {
-      const empty = plan.horizons.filter((h) => h.votes && h.column !== undefined);
+      const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {
         diagnostics: [
           {
@@ -478,24 +482,27 @@ export interface RunOptions {
   voters?: readonly string[];
 }
 
-function withVoters(plan: QueryPlan, voters: readonly string[] | undefined): QueryPlan {
-  if (voters === undefined) return plan;
+const horizonKey = (h: { source: string; column?: string | undefined }) =>
+  JSON.stringify([h.source, h.column ?? ""]);
+
+/**
+ * The horizons that vote on the as-of when only some blocks may: exactly the voting horizons those
+ * blocks would plan on their own, configured freshness included.
+ */
+function votingHorizons(
+  project: Project,
+  plan: QueryPlan,
+  voters: readonly string[] | undefined,
+): ReadonlySet<string> | undefined {
+  if (voters === undefined) return undefined;
   const ids = new Set(
     plan.blocks.filter((b) => voters.includes(b.blockId)).flatMap((b) => b.queryIds),
   );
-  const read = planTimeColumns({ queries: plan.queries.filter((q) => ids.has(q.id)) });
-  const sources = new Set(read.map((c) => c.source));
-  return {
-    ...plan,
-    horizons: plan.horizons.map((h) =>
-      h.votes &&
-      (h.column === undefined
-        ? sources.has(h.source)
-        : read.some((c) => c.source === h.source && c.column === h.column))
-        ? h
-        : { ...h, votes: false },
-    ),
-  };
+  const own = planHorizons(
+    plan.queries.filter((q) => ids.has(q.id)),
+    project.config.spec?.sources ?? {},
+  );
+  return new Set(own.filter((h) => h.votes).map(horizonKey));
 }
 
 export async function runDashboardBindings(
@@ -511,9 +518,15 @@ export async function runDashboardBindings(
   const planned = planDashboard(project, dashboard);
   const { diagnostics } = planned;
   if (planned.plan === undefined) return bindingsList.map(() => ({ diagnostics }));
-  const plan = withVoters(planned.plan, options.voters);
+  const { plan } = planned;
 
-  const resolved = await executionContext(project, plan, executor, now);
+  const resolved = await executionContext(
+    project,
+    plan,
+    executor,
+    now,
+    votingHorizons(project, plan, options.voters),
+  );
   diagnostics.push(...resolved.diagnostics);
   const base = resolved.context;
   if (base === undefined) return bindingsList.map(() => ({ diagnostics }));
