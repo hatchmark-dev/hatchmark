@@ -90,7 +90,10 @@ export function renderDiagnostic(diagnostic: Diagnostic, options: HumanRenderOpt
   }
   const fix = describeFix(diagnostic);
   notes.push(fix ? `${fix}   ·   ${diagnostic.docs}` : `see: ${diagnostic.docs}`);
-  for (const note of notes) out.push(`${pad} ${paint(color, "blue", "=")} ${note}`);
+  for (const note of notes) {
+    const indent = " ".repeat(pad.length + 3 + note.indexOf(": ") + 2);
+    out.push(`${pad} ${paint(color, "blue", "=")} ${note.split("\n").join(`\n${indent}`)}`);
+  }
   return out.join("\n");
 }
 
