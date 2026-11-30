@@ -458,8 +458,9 @@ export async function runDashboard(
   executor: DashboardExecutor,
   now?: Date,
   bindings: ParamBindings = {},
+  options: RunOptions = {},
 ): Promise<{ data?: DashboardData; diagnostics: Diagnostic[] }> {
-  const [run] = await runDashboardBindings(project, dashboard, executor, [bindings], now);
+  const [run] = await runDashboardBindings(project, dashboard, executor, [bindings], now, options);
   return run ?? { diagnostics: [] };
 }
 
@@ -469,17 +470,48 @@ export async function runDashboard(
  * are worked out once; each query runs once for every set through the executor's executeMany when
  * it has one, and sets that give a query the same window and select values share its run.
  */
+export interface RunOptions {
+  /**
+   * The blocks whose time columns decide a latest_data or latest_common_data as-of; the other blocks
+   * read up to it without voting. Every block votes when absent.
+   */
+  voters?: readonly string[];
+}
+
+function withVoters(plan: QueryPlan, voters: readonly string[] | undefined): QueryPlan {
+  if (voters === undefined) return plan;
+  const ids = new Set(
+    plan.blocks.filter((b) => voters.includes(b.blockId)).flatMap((b) => b.queryIds),
+  );
+  const read = planTimeColumns({ queries: plan.queries.filter((q) => ids.has(q.id)) });
+  const sources = new Set(read.map((c) => c.source));
+  return {
+    ...plan,
+    horizons: plan.horizons.map((h) =>
+      h.votes &&
+      (h.column === undefined
+        ? sources.has(h.source)
+        : read.some((c) => c.source === h.source && c.column === h.column))
+        ? h
+        : { ...h, votes: false },
+    ),
+  };
+}
+
 export async function runDashboardBindings(
   project: Project,
   dashboard: string,
   executor: DashboardExecutor,
   bindingsList: ParamBindings[],
   now?: Date,
+  options: RunOptions = {},
 ): Promise<{ data?: DashboardData; diagnostics: Diagnostic[] }[]> {
   const errors = blockingErrors(project, dashboard);
   if (errors.length > 0) return bindingsList.map(() => ({ diagnostics: errors }));
-  const { plan, diagnostics } = planDashboard(project, dashboard);
-  if (plan === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const planned = planDashboard(project, dashboard);
+  const { diagnostics } = planned;
+  if (planned.plan === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const plan = withVoters(planned.plan, options.voters);
 
   const resolved = await executionContext(project, plan, executor, now);
   diagnostics.push(...resolved.diagnostics);

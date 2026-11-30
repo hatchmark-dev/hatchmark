@@ -61,12 +61,27 @@ export async function answerQuery(
         ? { ...shown, expected: shown.expected.filter(open) }
         : shown;
     });
-  const run = await runDashboard(built.project, QUERY_DASHBOARD, executor, now);
+  const run = await runDashboard(
+    built.project,
+    QUERY_DASHBOARD,
+    executor,
+    now,
+    {},
+    query.dashboard === undefined ? {} : { voters: built.page },
+  );
   const diagnostics = local(run.diagnostics);
   const plan = planDashboard(built.project, QUERY_DASHBOARD).plan;
   if (run.data === undefined || plan === undefined) return { diagnostics };
   return {
-    answer: toAnswer(query, built.shape, built.blocks, run.data, plan, built.page, built.project),
+    answer: toAnswer(
+      query,
+      built.shape,
+      built.blocks,
+      run.data,
+      plan,
+      built.citable ? built.page : [],
+      built.project,
+    ),
     diagnostics,
   };
 }

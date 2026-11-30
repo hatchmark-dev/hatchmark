@@ -27,11 +27,17 @@ export interface QueryDashboard {
   /** The ids of the blocks that answer the query, in metric order for single values. */
   blocks: string[];
   /**
-   * The blocks of the query's dashboard, run beside the query's own so that its filters, map
-   * geographies and as-of horizons apply exactly as on the page. Empty unless the query reads the
-   * page at its defaults, the only case where those blocks show what a reader of the page sees.
+   * The blocks of the query's dashboard, run beside the query's own so that its filters and map
+   * geographies apply exactly as on the page; only they decide a latest_data or latest_common_data
+   * as-of.
    */
   page: string[];
+  /**
+   * Whether the page's blocks show what a reader of the page sees, so a match may cite them: the
+   * query reads the page at its defaults, with no range, as-of, comparison, filter or segment of its
+   * own.
+   */
+  citable: boolean;
   /** The segment file that holds the query's filters, when it has any. */
   segmentFile?: string;
   diagnostics: Diagnostic[];
@@ -89,6 +95,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
       shape,
       blocks: [],
       page: [],
+      citable: false,
       diagnostics: [
         usage(
           base === undefined
@@ -107,9 +114,10 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     (f) => f.type !== "segment" && (f.type !== "period" || query.range === undefined),
   );
   const compare = query.compare ?? (shape === "value" ? period.compare : "none");
-  const atPageDefaults =
+  const citable =
     query.range === undefined &&
     query.as_of === undefined &&
+    query.compare === undefined &&
     query.filters === undefined &&
     query.segments === undefined;
 
@@ -118,12 +126,14 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     (name) => project.segments.get(name)?.spec?.filters ?? [],
   );
   const hidden = unexposedColumns(project, query);
-  if (hidden.length > 0) return { shape, blocks: [], page: [], diagnostics: hidden };
+  if (hidden.length > 0)
+    return { shape, blocks: [], page: [], citable: false, diagnostics: hidden };
   const missing = filterColumnsMissingFromMetricSources(project, query, [
     ...userFilters,
     ...querySegments,
   ]);
-  if (missing.length > 0) return { shape, blocks: [], page: [], diagnostics: missing };
+  if (missing.length > 0)
+    return { shape, blocks: [], page: [], citable: false, diagnostics: missing };
 
   const segments = new Map(project.segments);
   const on = [...new Set([...(segmentFilter?.default ?? []), ...(query.segments ?? [])])];
@@ -146,6 +156,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
       shape,
       blocks: [],
       page: [],
+      citable: false,
       diagnostics: [
         usage(
           `at most ${MAX_SEGMENTS} segments can be on at once, counting the dashboard's defaults and the query's filters; ${on.length} are`,
@@ -227,7 +238,8 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     },
     shape,
     blocks: blocks.map((b) => String(b.id)),
-    page: atPageDefaults ? page : [],
+    page,
+    citable,
     ...(segmentFile !== undefined ? { segmentFile } : {}),
     diagnostics: [],
   };

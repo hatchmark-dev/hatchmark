@@ -1,12 +1,12 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { type Filter, hasColumn, metricSources, type Project } from "../spec/index.js";
+import { type Filter, foldColumn, hasColumn, metricSources, type Project } from "../spec/index.js";
 import type { MetricQuery } from "./schema.js";
 
-/** Columns of one source that queries may group and filter by: a set of lower-cased names, or every column. */
+/** Columns of one source that queries may group and filter by: names folded as column resolution folds them, or every column. */
 export type Exposed = ReadonlySet<string> | "all";
 
 const COLUMN_FIELDS = ["by", "split", "region", "color"] as const;
-const METRIC_FIELDS = ["metric", "metrics", "x", "y", "size", "value"] as const;
+const METRIC_FIELDS = ["metric", "metrics", "x", "y", "size", "value", "values", "bars"] as const;
 
 const names = (value: unknown): string[] =>
   typeof value === "string"
@@ -27,7 +27,7 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
     for (const source of sources) {
       const set = out.get(source) ?? new Set<string>();
       if (set === "all") continue;
-      for (const column of columns) set.add(column.toLowerCase());
+      for (const column of columns) set.add(foldColumn(column));
       out.set(source, set);
     }
   };
@@ -74,7 +74,7 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
 
 export function isExposed(exposed: Map<string, Exposed>, source: string, column: string): boolean {
   const set = exposed.get(source);
-  return set === "all" || set?.has(column.toLowerCase()) === true;
+  return set === "all" || set?.has(foldColumn(column)) === true;
 }
 
 /** The columns a source's known columns offer to queries, for a diagnostic's expected list. */
