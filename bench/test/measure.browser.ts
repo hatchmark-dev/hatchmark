@@ -204,6 +204,43 @@ describe("measureOnce network ledger in Chromium", () => {
     });
   });
 
+  it("counts only network bytes for a fetch cancelled on a cache hit", async () => {
+    const body = Buffer.alloc(4 * 1024 * 1024, 0x31);
+    let hits = 0;
+    const result = await measure((req, res) => {
+      if (req.url === "/review-cache") {
+        hits++;
+        res.writeHead(200, {
+          "content-type": "application/octet-stream",
+          "content-length": String(body.length),
+          "cache-control": "public, max-age=600",
+        });
+        res.end(body);
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end(
+        html(`<script>(async () => {
+        await (await fetch("/review-cache")).arrayBuffer();
+        const controller = new AbortController();
+        const response = await fetch("/review-cache", {signal: controller.signal});
+        await response.body.getReader().read();
+        controller.abort();
+      })()</script>`),
+      );
+    });
+    expect(hits).toBe(1);
+    const expected = {
+      abortedRequests: 1,
+      unreadBodies: 0,
+      pendingRequests: 0,
+      failedRequests: 0,
+      dataEncoded: body.length,
+    };
+    expect(result.initialBytes).toMatchObject(expected);
+    expect(result.totalBytes).toMatchObject(expected);
+  });
+
   it("reports the encoded size of gzip WASM fetched by a dedicated worker", async () => {
     const wasm = gzipSync(Buffer.alloc(4096, 0x31));
     const result = await measure((req, res) => {

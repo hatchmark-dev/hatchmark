@@ -186,6 +186,24 @@ describe("measureOnce", () => {
     expect(result.initialBytes).toMatchObject({ abortedRequests: 1, unreadBodies: 1 });
   });
 
+  it.each(["disk", "served"] as const)(
+    "counts no network bytes for a request the page cancels on a %s cache hit",
+    async (cache) => {
+      const result = await cdpFixture({
+        cancels: ["1"],
+        transfers: [
+          { id: "1", bytes: [1000], outcome: "cancelled", encodedAfterData: true, cache },
+        ],
+      });
+      expect(result.initialBytes).toMatchObject({
+        failedRequests: 0,
+        abortedRequests: 1,
+        unreadBodies: 0,
+        dataEncoded: 0,
+      });
+    },
+  );
+
   it("counts a cancelled request as failed when the page recorded no cancel for it", async () => {
     const result = await cdpFixture({
       cancels: [],
@@ -264,6 +282,7 @@ interface TransferFixture {
   outcome: "finished" | "cancelled";
   encoding?: string;
   encodedAfterData?: boolean;
+  cache?: "disk" | "served";
 }
 
 async function cdpFixture(fixture: {
@@ -287,9 +306,13 @@ async function cdpFixture(fixture: {
       const requestId = `cdp-${transfer.id}`;
       context.emit("request", request);
       cdp.emit("Network.requestWillBeSent", { requestId, request: { url: ARROW, headers } });
+      if (transfer.cache === "served") cdp.emit("Network.requestServedFromCache", { requestId });
       cdp.emit("Network.responseReceived", {
         requestId,
-        response: { headers: transfer.encoding ? { "content-encoding": transfer.encoding } : {} },
+        response: {
+          headers: transfer.encoding ? { "content-encoding": transfer.encoding } : {},
+          fromDiskCache: transfer.cache === "disk",
+        },
       });
       context.emit("response", {
         headers: () => ({ "content-type": "application/octet-stream" }),

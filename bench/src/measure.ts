@@ -340,6 +340,7 @@ export async function measureOnce(
         id: string | null;
         responded: boolean;
         identity: boolean;
+        cached: boolean;
         bytes: number;
         decoded: number;
         failed: boolean;
@@ -365,6 +366,7 @@ export async function measureOnce(
         id: event.request.headers?.[REQUEST_HEADER] ?? null,
         responded: false,
         identity: false,
+        cached: false,
         bytes: 0,
         decoded: 0,
         failed: false,
@@ -374,9 +376,14 @@ export async function measureOnce(
       const transfer = transfers.get(event.requestId);
       if (!transfer) return;
       transfer.responded = true;
+      if (event.response.fromDiskCache || event.response.fromPrefetchCache) transfer.cached = true;
       transfer.identity = Object.entries(event.response.headers).every(
         ([name, value]) => name.toLowerCase() !== "content-encoding" || value === "identity",
       );
+    });
+    cdp.on("Network.requestServedFromCache", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer) transfer.cached = true;
     });
     cdp.on("Network.dataReceived", (event) => {
       const transfer = transfers.get(event.requestId);
@@ -409,6 +416,7 @@ export async function measureOnce(
             .flatMap((t) => {
               // Chromium holds an encoded length that arrives after a chunk until the next chunk or
               // loadingFinished, and drops it when the request is cancelled first.
+              if (t.cached) return [[t.id as string, t.bytes] as const];
               const bytes = t.identity ? Math.max(t.bytes, t.decoded) : t.bytes;
               return bytes === 0 && t.decoded > 0 ? [] : [[t.id as string, bytes] as const];
             }),
