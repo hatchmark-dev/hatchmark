@@ -443,6 +443,22 @@ export async function writeOutput(
     await discard();
     return failed(error, "none of its files changed");
   }
+  const claimed = `${JSON.stringify({ format_version: "1", files: [...new Set([...checked.previous, ...owned])].sort() }, null, 2)}\n`;
+  const manifest = path.join(outDir, ...MANIFEST.split("/"));
+  const claim = await openFresh(manifest).catch(() => undefined);
+  try {
+    if (claim === undefined) throw new Error("no free temporary name for the manifest");
+    try {
+      await claim.handle.writeFile(claimed);
+    } finally {
+      await claim.handle.close();
+    }
+    await rename(claim.path, manifest);
+  } catch (error) {
+    if (claim !== undefined) await rm(claim.path, { force: true });
+    await discard();
+    return failed(error, "none of its files changed");
+  }
   for (const [i, { from, to }] of staged.entries()) {
     try {
       await rename(from, to);
@@ -450,7 +466,7 @@ export async function writeOutput(
       await Promise.all(staged.slice(i).map((s) => rm(s.from, { force: true })));
       return failed(
         error,
-        "files are replaced in place, so it now mixes this build and the previous one until a build succeeds",
+        "files are replaced in place, so it now mixes this build and the previous one until a build succeeds; the next build takes over every file either one wrote",
       );
     }
   }

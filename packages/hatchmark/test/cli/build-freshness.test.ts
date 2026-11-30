@@ -1,4 +1,5 @@
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { chmod, copyFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -94,4 +95,33 @@ describe("build output", () => {
     expect(await page(root)).toBe(before);
     expect(await tree(path.join(root, "dist"))).toEqual(files);
   });
+  it.runIf(process.platform === "darwin")(
+    "takes over files a build moved into place before a later move failed",
+    async () => {
+      const root = await project();
+      expect((await build(ctx(root), {})).exitCode).toBe(0);
+      await copyFile(
+        path.join(root, "dashboards/sales.yaml"),
+        path.join(root, "dashboards/aaa.yaml"),
+      );
+      await retitle(root, "Sales by region");
+      const locked = path.join(root, "dist/sales/index.html");
+      execFileSync("chflags", ["uchg", locked]);
+      try {
+        const failed = await build(ctx(root), {});
+        expect(failed.exitCode).toBe(3);
+        expect(JSON.stringify(failed.json)).toContain("mixes this build and the previous one");
+      } finally {
+        execFileSync("chflags", ["nouchg", locked]);
+      }
+      const retried = await build(ctx(root), {});
+      expect(retried.exitCode).toBe(0);
+      expect(await page(root)).toContain("Sales by region");
+      const manifest = JSON.parse(
+        await readFile(path.join(root, "dist/_hatchmark/manifest.json"), "utf8"),
+      );
+      expect(manifest.files).toContain("aaa/index.html");
+      expect(manifest.files).toContain("index.html");
+    },
+  );
 });

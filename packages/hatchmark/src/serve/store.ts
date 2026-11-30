@@ -30,11 +30,17 @@ export interface StateStore {
 export function createStateStore(stateDir: string): StateStore {
   const builds = path.join(stateDir, "builds");
   const file = path.join(stateDir, "state.json");
-  const writeState = async (state: ServeState) => {
-    await mkdir(stateDir, { recursive: true });
-    const staged = `${file}.${randomUUID()}.tmp`;
-    await writeFile(staged, `${JSON.stringify(state, null, 2)}\n`);
-    await rename(staged, file);
+  let writes: Promise<void> = Promise.resolve();
+  const writeState = (state: ServeState): Promise<void> => {
+    const write = async () => {
+      await mkdir(stateDir, { recursive: true });
+      const staged = `${file}.${randomUUID()}.tmp`;
+      await writeFile(staged, `${JSON.stringify(state, null, 2)}\n`);
+      await rename(staged, file);
+    };
+    const next = writes.then(write, write);
+    writes = next.catch(() => {});
+    return next;
   };
   return {
     workspace: path.join(stateDir, "workspace"),
