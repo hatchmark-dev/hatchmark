@@ -1,7 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { BarData, DashboardData, LineData } from "../../src/compiler/index.js";
+import {
+  type BarData,
+  type DashboardData,
+  type LineData,
+  type SegmentData,
+  stateKey,
+} from "../../src/compiler/index.js";
 import { DEFAULT_THEME, seriesPaints } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";
@@ -219,9 +225,18 @@ describe("series groups across periods, filters and stacks", () => {
     expect((await buildProject(scoped.root)).code).toBe(0);
     for (const name of ["plain", "grouped"]) {
       const html = await readFile(path.join(scoped.root, "dist", name, "index.html"), "utf8");
-      expect(html, name).toContain("Partners");
-      expect(html, name).not.toContain("EastOnlyChannel");
-      expect(html, name).not.toContain("987654321");
+      const states = /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s;
+      const filters = JSON.parse(html.match(states)?.[1] ?? "{}") as SegmentData;
+      const page = html.replace(states, "");
+      expect(page, name).toContain("Partners");
+      expect(page, name).not.toContain("EastOnlyChannel");
+      expect(page, name).not.toContain("987654321");
+      const shown = (region: string[]) =>
+        JSON.stringify(filters.states[stateKey([region], "")] ?? null);
+      expect(shown(["West"]), name).toContain("Partners");
+      expect(shown(["West"]), name).not.toContain("EastOnlyChannel");
+      expect(shown(["West"]), name).not.toContain("987654321");
+      expect(shown(["East"]), name).toContain("EastOnlyChannel");
     }
     const grouped = await readFile(path.join(scoped.root, "dist", "grouped", "index.html"), "utf8");
     const payload = JSON.parse(
