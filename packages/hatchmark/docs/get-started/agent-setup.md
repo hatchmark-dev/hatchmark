@@ -20,24 +20,23 @@ node --version
 Hatchmark needs Node.js 22.18 or later (on Node.js 23, 23.6 or later). If Node.js is missing or
 older, tell the user which version is installed and stop.
 
-Then see whether the CLI is already installed: run `hatchmark doctor --json`, and if that command
-is not found, `node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js doctor --json`. If either
-reports `"ok": true` (a `warn` for the project is fine), use that command and go to step 3.
-
 ## 2. Install the CLI
 
-Hatchmark is not on npm yet, so build it from the repository. This needs git and pnpm
-(`corepack enable` provides pnpm if it is missing). Clone it outside the user's project:
+Hatchmark is the `hatchmark` package on npm. When the user's directory has a `package.json`, add it
+there, so the project pins its version:
 
 ```sh
-git clone --depth 1 https://github.com/hatchmark-dev/hatchmark.git ~/.hatchmark-cli
-cd ~/.hatchmark-cli && pnpm install --frozen-lockfile && pnpm --filter hatchmark build
-node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js doctor --json
+npm install --save-dev hatchmark
 ```
 
-From here on, wherever a command on this page or in the skill says `hatchmark`, run
-`node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js`. Shell aliases do not carry over between
-your commands, so write the full path each time.
+Then confirm it runs:
+
+```sh
+npx -y hatchmark doctor --json
+```
+
+It must report `"ok": true` (a `warn` for the project is fine). From here on, wherever a command on
+this page or in the skill says `hatchmark`, run `npx -y hatchmark`.
 
 ## 3. Ask for the data source
 
@@ -148,9 +147,8 @@ Restart your agent to load the Hatchmark skill and MCP server.
 Preview the pages with: <the hatchmark command you ran> dev --open
 ```
 
-In the preview line, write the command you actually ran, such as
-`node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js dev --open`. `init` points the MCP
-server at that same CLI.
+In the preview line, write the command you actually ran, such as `npx hatchmark dev --open`.
+`init` points the MCP server at the same package.
 
 After the block, say in a sentence or two what you added: the metrics and dashboards you wrote.
 

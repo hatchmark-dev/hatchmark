@@ -6,31 +6,31 @@ Build a first dashboard from sample data in five commands.
 > https://hatchmark.dev/docs/get-started/agent-setup.md and follow it." The steps it follows are in
 > [agent-setup.md](agent-setup.md).
 
-## Install
-
-Hatchmark is not on npm yet. Build it from the repository (Node.js 22.18+ or 23.6+, pnpm):
-
-```sh
-git clone https://github.com/hatchmark-dev/hatchmark.git
-cd hatchmark
-pnpm install
-pnpm build
-alias hatchmark="node '$PWD/packages/hatchmark/dist/cli/bin.js'"
-```
-
 ## Create a project
 
+Hatchmark needs Node.js 22.18 or later (23.6 or later on Node.js 23).
+
 ```sh
-hatchmark init shop && cd shop
+npx hatchmark init shop && cd shop
 ```
 
 This writes a sample project: US orders data, four metrics and a `sales` dashboard. For an empty
 project, see [project.md](../reference/project.md#starting-from-init---template-minimal).
 
+## Install
+
+```sh
+npm install --save-dev hatchmark
+```
+
+This pins the version in `package.json`, so everyone on the project and the agent's MCP server run
+the same one. The docs write commands as `hatchmark <command>`; in a project, run them as
+`npx hatchmark <command>`, or install it everywhere with `npm install --global hatchmark`.
+
 ## Check it
 
 ```sh
-hatchmark check
+npx hatchmark check
 ```
 
 Each problem comes with a code and a fix.
@@ -38,7 +38,7 @@ Each problem comes with a code and a fix.
 ## Preview it
 
 ```sh
-hatchmark dev --open
+npx hatchmark dev --open
 ```
 
 The page updates every time you save a file.
@@ -46,7 +46,7 @@ The page updates every time you save a file.
 ## Build it
 
 ```sh
-hatchmark build
+npx hatchmark build
 ```
 
 Open `dist/sales/index.html`. The pages hold the numbers they show, so publish `dist/` only where

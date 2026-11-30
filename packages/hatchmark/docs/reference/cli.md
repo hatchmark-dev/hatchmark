@@ -232,9 +232,6 @@ the project at `--cwd`, over stdin and stdout.
 claude mcp add hatchmark -- npx hatchmark mcp --cwd /path/to/project
 ```
 
-With a CLI built from a clone, use the absolute path to `packages/hatchmark/dist/cli/bin.js` in
-place of `npx hatchmark`; the agent doesn't see a shell alias.
-
 ## init
 
 `hatchmark init [dir] [--template minimal] [--force]` creates a project. It writes the same files
@@ -334,8 +331,7 @@ config. At `--scope user` it writes none, because the server serves the project 
 | `codex`   | `.codex/config.toml` | `[mcp_servers.hatchmark]` |
 
 - The entry runs `npx hatchmark mcp` when `package.json` lists `hatchmark`, so the server matches the
-  pinned version, and `npx -y hatchmark@<version> mcp` otherwise. A CLI built from a clone writes
-  `node <path to its bin.js> mcp`.
+  pinned version, and `npx -y hatchmark@<version> mcp` otherwise.
 - Install changes only its own entry and leaves every other byte as it was. When it can't, it writes
   nothing, and HM0010 prints the entry to paste by hand.
 - A `hatchmark` entry Hatchmark didn't write is HM0010 unless you pass `--force`.

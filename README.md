@@ -10,7 +10,12 @@
 
 Hatchmark is an open-core, agent-first dashboard renderer. An agent writes a short YAML spec; Hatchmark owns the look, the metric definitions, and the checks.
 
-Status: early. Hatchmark is not on npm yet; [the quickstart](packages/hatchmark/docs/get-started/quickstart.md#install) builds it from this repository.
+```sh
+npx hatchmark init shop && cd shop
+npx hatchmark dev --open
+```
+
+The [quickstart](https://hatchmark.dev/docs/get-started/quickstart) takes it from there, and the [docs](https://hatchmark.dev/docs) cover everything else. To have a coding agent set it up, give it this prompt: "Set me up with Hatchmark: fetch https://hatchmark.dev/docs/get-started/agent-setup.md and follow it."
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and request features.
 
@@ -36,6 +41,8 @@ pnpm typecheck
 pnpm build
 pnpm test        # Vitest
 ```
+
+To try a change, run the CLI from the clone with `node packages/hatchmark/dist/cli/bin.js`. `init` and `skills install` then point the MCP server at that path.
 
 CI runs lint, typecheck with build, and tests on Node 22 and the current LTS for every pull request.
 

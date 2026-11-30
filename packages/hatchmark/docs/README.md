@@ -57,5 +57,4 @@ Spec files are YAML with the `.yaml` extension ([diagnostics.md](reference/diagn
 `hatchmark schema <project|metric|dashboard>` prints each file's JSON Schema, also shipped in the
 package's `schema/` directory. `hatchmark init` writes a first line such as
 `# yaml-language-server: $schema=../node_modules/hatchmark/schema/metric.schema.json` in every
-file. With a clone of the repository ([quickstart.md](get-started/quickstart.md#install)), point it at
-`packages/hatchmark/schema/` in the clone instead, as an absolute path.
+file, which editors resolve once the project installs `hatchmark`.
