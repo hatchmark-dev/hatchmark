@@ -18,6 +18,12 @@ sparkline: true
 
 What it draws:
 
+- When the metric has a [description](../metrics.md), the label gets a dotted underline and
+  shows it. On desktop, hovering the label with a mouse or focusing it with the keyboard shows the
+  description as a tooltip above the label, or under the KPI when there is no room above, so it
+  never covers the figure. On phones and touch screens a tap expands it under the label instead,
+  one KPI at a time. Escape, a tap elsewhere or a second tap on the label closes it. Printed pages
+  leave descriptions out.
 - Consecutive KPI blocks share one card, split by hairlines (the KPI strip). On screens 1024 px
   and wider the strip draws every KPI at the tallest `height` among them, so figures in one strip
   match, and a KPI set lower gets warning HM2028. Below 1024 px the strip wraps and each KPI keeps
