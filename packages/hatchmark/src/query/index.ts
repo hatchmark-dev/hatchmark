@@ -62,16 +62,30 @@ export async function answerQuery(
         ? { ...shown, expected: shown.expected.filter(open) }
         : shown;
     });
+  const page =
+    query.dashboard === undefined ? undefined : planDashboard(project, query.dashboard).plan;
+  const geographies =
+    page === undefined
+      ? {}
+      : Object.fromEntries(
+          page.params.flatMap((p) =>
+            p.kind === "select" && p.geo !== undefined ? [[p.id, p.geo] as const] : [],
+          ),
+        );
   const run = await runDashboard(
     built.project,
     QUERY_DASHBOARD,
     executor,
     now,
     {},
-    query.dashboard === undefined ? {} : { voters: built.page },
+    page === undefined ? {} : { voting: page.horizons.filter((h) => h.votes), geographies },
   );
   const diagnostics = local(run.diagnostics);
-  const plan = planDashboard(built.project, QUERY_DASHBOARD).plan;
+  const plan = planDashboard(
+    built.project,
+    QUERY_DASHBOARD,
+    page === undefined ? {} : { geographies },
+  ).plan;
   if (run.data === undefined || plan === undefined) return { diagnostics };
   return {
     answer: toAnswer(
@@ -82,6 +96,7 @@ export async function answerQuery(
       plan,
       built.citable ? built.page : [],
       built.project,
+      built.lowest,
     ),
     diagnostics,
   };

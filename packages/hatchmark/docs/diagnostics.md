@@ -102,6 +102,17 @@ default). `"unsafe"` fixes are likely but must be read first; for example, repla
 metric name with the closest existing one could pick the wrong metric. `hatchmark check --fix`
 applies only safe fixes.
 
+## Columns open to queries (HM2052)
+
+A metric query, from `hatchmark query` or an agent's query tool, may group, filter or sort only by
+columns the project already shows: the columns a dashboard block groups, splits, maps or colours
+by, the columns a dashboard select, a segment or a metric filters on, and the columns
+`query.columns` in `hatchmark.yaml` adds per source (see
+[metric queries](project.md#metric-queries)). Any other column is error HM2052, and its
+`expected` list names the columns the query can use. This keeps columns such as emails out of
+answers unless the project opens them. `check` and `build` never report it, because dashboards
+are not affected.
+
 ## Diagnostics describe the checked text
 
 Every `range`, `frame` and fix range refers to the exact text that was checked, and is never

@@ -34,6 +34,11 @@ export interface QueryDashboard {
    */
   page: string[];
   /**
+   * For each metric that gets shares in a rows answer, the block that lists its smallest group, so a
+   * negative group folded into Other still withholds the shares.
+   */
+  lowest?: Record<string, string>;
+  /**
    * Whether the page's blocks show what a reader of the page sees, so a match may cite them: the
    * query reads the page at its defaults, with no range, as-of, comparison, filter or segment of its
    * own.
@@ -175,9 +180,15 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     });
   }
 
-  const page = leafBlocks(spec?.blocks ?? []).map((p) => blockId(p.block, p.index));
-  const id = (name: string) => freeName(name, (n) => page.includes(n));
+  const all = leafBlocks(spec?.blocks ?? []).map(
+    (p) => [p.block, blockId(p.block, p.index)] as const,
+  );
+  const pageBlocks = citable ? all.map(([b, id]) => ({ ...b, id })) : [];
+  const page = citable ? all.map(([, id]) => id) : [];
+  const id = (name: string) => freeName(name, (n) => all.some(([, b]) => b === n));
   let blocks: Record<string, unknown>[];
+  let lowest: Record<string, string> | undefined;
+  const extra: Record<string, unknown>[] = [];
   if (shape === "value") {
     blocks = query.metrics.map((metric, i) => ({
       type: "kpi",
@@ -214,6 +225,19 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
         other: true,
       },
     ];
+    lowest = Object.fromEntries(
+      additive.filter((m) => !query.by?.includes(m)).map((m) => [m, id(`lowest_${m}`)]),
+    );
+    for (const [metric, lowestId] of Object.entries(lowest)) {
+      extra.push({
+        type: "table",
+        id: lowestId,
+        by: query.by,
+        metrics: [metric],
+        sort: { by: metric, order: "asc" },
+        limit: 1,
+      });
+    }
   }
 
   const dashboard = {
@@ -224,7 +248,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
       compare,
     },
     ...(filters.length > 0 ? { filters } : {}),
-    blocks: [...(spec?.blocks ?? []), ...blocks],
+    blocks: [...pageBlocks, ...blocks, ...extra],
   };
   const parsed: SpecFile<"dashboard"> = parseSpecFile(
     "dashboard",
@@ -241,6 +265,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     blocks: blocks.map((b) => String(b.id)),
     page,
     citable,
+    ...(lowest !== undefined ? { lowest } : {}),
     ...(segmentFile !== undefined ? { segmentFile } : {}),
     diagnostics: [],
   };

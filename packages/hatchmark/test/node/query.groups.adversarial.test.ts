@@ -115,4 +115,16 @@ describe("a page that lays out its blocks in groups", () => {
       { dashboard: "grouped", block: kpi?.id, metrics: ["revenue"] },
     ]);
   });
+
+  it("answers a filtered question on a grouped page", async () => {
+    const answer = await ask({
+      dashboard: "grouped",
+      filters: [{ column: "state", op: "eq", value: "CA" }],
+    });
+    const [row] = await oracle.rows(
+      `SELECT sum(amount)::DOUBLE AS v FROM ${orders} WHERE state = 'CA'`,
+    );
+    expect(answer?.values?.[0]?.value).toBe(Number(row?.v));
+    expect(answer?.matches).toEqual([]);
+  });
 });

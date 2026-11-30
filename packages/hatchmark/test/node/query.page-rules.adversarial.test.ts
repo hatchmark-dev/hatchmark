@@ -57,6 +57,9 @@ const FILES = {
     asOf: "latest_common_data",
   }),
   "dashboards/compare.yaml": page("Compared", [kpi("revenue")], { compare: "previous_period" }),
+  "dashboards/groups.yaml": page("Groups", [
+    { type: "table", id: "groups", by: ["bucket"], metrics: ["revenue", "net"] },
+  ]),
   "dashboards/map_only.yaml": page("Map", [
     {
       type: "map",
@@ -151,5 +154,33 @@ describe("exposure follows the planner's column rules", () => {
       (result.answer?.rows?.items ?? []).map((i) => [i.key.postal, i.values.revenue?.value]),
     );
     expect(sums).toEqual({ CA: 10, NY: 50, WA: 40 });
+  });
+});
+
+describe("shares in a rows answer", () => {
+  it("withholds shares when a negative group is folded into Other", async () => {
+    const groups =
+      "(VALUES ('Head', 100, 10), ('TailPlus', 10, 50), ('TailMinus', -9, 40)) AS t(bucket, net, amount)";
+    const result = await ask({
+      dashboard: "groups",
+      metrics: ["net", "revenue"],
+      by: ["bucket"],
+      limit: 1,
+    });
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const rows = result.answer?.rows;
+    expect(await value(`SELECT min(net) AS v FROM ${groups}`)).toBe(-9);
+    expect(rows?.total?.values.net?.value).toBe(await value(`SELECT sum(net) AS v FROM ${groups}`));
+    expect(rows?.other?.values.net?.value).toBe(
+      await value(`SELECT sum(net) AS v FROM ${groups} WHERE bucket <> 'Head'`),
+    );
+    expect(rows?.other?.values.net?.share).toBeUndefined();
+    expect(rows?.items.map((i) => i.values.net?.share)).toEqual([undefined]);
+    expect(Object.keys(rows?.shares_omitted ?? {})).toEqual(["net"]);
+    const revenue = await value(`SELECT sum(amount) AS v FROM ${groups}`);
+    expect(rows?.other?.values.revenue?.share).toBeCloseTo(
+      (await value(`SELECT sum(amount) AS v FROM ${groups} WHERE bucket <> 'Head'`)) / revenue,
+      12,
+    );
   });
 });
