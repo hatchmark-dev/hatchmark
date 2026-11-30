@@ -85,6 +85,11 @@ describe("symbol key labels", () => {
     const at = (peak: number, format: Parameters<typeof symbolKeyLabel>[1]) =>
       symbolKeyLabel(symbolDotLimit(peak, DEFAULT_THEME, DESKTOP, format), format, "en-US");
     expect(at(1e-120, usd)).toBe("$0.01");
+    expect(at(1e-323, usd)).toBe("$0.01");
+    expect(at(5e-324, usd)).toBe("$0.01");
+    expect(symbolRadius(5e-324, 1e-323, DEFAULT_THEME, DESKTOP, usd)).toBe(0);
+    expect(symbolDotLimit(0, DEFAULT_THEME, DESKTOP, usd)).toBe(0);
+    expect(symbolDotLimit(Number.POSITIVE_INFINITY, DEFAULT_THEME, DESKTOP, usd)).toBe(0);
     expect(at(1, usd)).toBe("$0.01");
     expect(at(1e-9, { type: "percent" })).toBe("0.1%");
     expect(at(1e-9, NUM)).toBe("0.01");
@@ -197,6 +202,18 @@ describe("symbol map dot cutoff in the page", () => {
     expect(tx.some((m) => !m.includes("hm-sym-dot"))).toBe(true);
     expect(marks(html, "NY").length).toBeGreaterThan(0);
     for (const m of marks(html, "NY")) expect(m).toContain("hm-sym-dot");
+  });
+
+  it("draws dots under $0.01 when the cutoff underflows", () => {
+    const html = page([
+      ["CA", 1e-323],
+      ["TX", 5e-324],
+    ]);
+    expect(html).toContain("Under $0.01<");
+    for (const id of ["CA", "TX"]) {
+      expect(marks(html, id).length).toBeGreaterThan(0);
+      for (const m of marks(html, id)) expect(m).toContain("hm-sym-dot");
+    }
   });
 
   it("renders values far below Intl's 20 decimals", () => {

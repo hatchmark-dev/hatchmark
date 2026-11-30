@@ -115,8 +115,9 @@ export function symbolDotLimit(
   format: Format,
 ): number {
   const { maxRadius, minRadius } = theme.map.symbol;
+  if (!(peak > 0) || !Number.isFinite(peak)) return 0;
   const raw = peak * (minRadius / maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"]) ** 2;
-  if (!(raw > 0) || !Number.isFinite(raw)) return 0;
+  if (!(raw > 0)) return formatStep(format);
   const near = Number(raw.toPrecision(2));
   const up =
     near >= raw ? near : Number((near + 10 ** (Math.floor(Math.log10(near)) - 1)).toPrecision(2));
