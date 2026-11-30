@@ -185,6 +185,17 @@ const METRICS = {
     column: "customer_id",
     segments: ["enterprise"],
   }),
+  spend_expr: metric(
+    {
+      label: "Spend",
+      type: "aggregate",
+      table: "events",
+      time: "at",
+      aggregate: "sum",
+      value: "spend * 1",
+    },
+    { type: "currency", currency: "USD" },
+  ),
   cust_ex: metric({
     label: "Customers",
     type: "aggregate",
@@ -276,6 +287,29 @@ const DASHBOARDS = {
       { type: "cohort", id: "t1", metric: "cust_ex" },
       { type: "cohort", id: "t2", metric: "revenue", entity: "customer_id", grain: "quarter" },
     ],
+  },
+  vx: {
+    title: "VX",
+    period: P12,
+    blocks: [{ type: "cohort", id: "ve", metric: "spend_expr", entity: "customer_id" }],
+  },
+  hist: {
+    title: "Hist",
+    period: {
+      asOf: "2026-11-18",
+      range: { start: "2026-03-15", end: "2026-07-15" },
+      compare: "none",
+    },
+    blocks: [
+      { type: "cohort", id: "hm1", metric: "customers", grain: "month" },
+      { type: "cohort", id: "hw1", metric: "customers", grain: "week" },
+    ],
+  },
+  nomatch: {
+    title: "NM",
+    period: P12,
+    filters: [{ type: "select", id: "region", column: "region", default: "XX" }],
+    blocks: [{ type: "cohort", id: "nm", metric: "customers", grain: "week" }],
   },
 };
 const CONFIG = {
@@ -636,6 +670,32 @@ describe("cohort attacks", () => {
         cellWhere: `${paid} AND ${VIPQ}`,
       },
     ],
+    [
+      "hist",
+      "hm1",
+      {
+        end: "TIMESTAMP '2026-07-15 00:00:00'",
+        value: "count(DISTINCT customer_id)",
+        unit: "month",
+        time: "at",
+        rangeStart: "2026-03-15",
+        cohortWhere: paid,
+        cellWhere: paid,
+      },
+    ],
+    [
+      "hist",
+      "hw1",
+      {
+        end: "TIMESTAMP '2026-07-15 00:00:00'",
+        value: "count(DISTINCT customer_id)",
+        unit: "week",
+        time: "at",
+        rangeStart: "2026-03-15",
+        cohortWhere: paid,
+        cellWhere: paid,
+      },
+    ],
   ];
   for (const [d, id, s] of cases) {
     it(`${d}/${id} matches the oracle`, async () => {
@@ -657,6 +717,16 @@ describe("cohort attacks", () => {
   it("draws the grid over period.range, whatever the period filter's default", () => {
     const b = block(runs.get("pf")?.data, "p1");
     expect(b.window?.start).toBe("2025-12-01");
+  });
+  it("leaves out a cohort on a value-expression metric with one HM4023", () => {
+    expect(runs.get("vx")?.diagnostics.map((d) => `${d.code}:${d.pointer}`)).toEqual([
+      "HM4023:/blocks/0",
+    ]);
+    expect(runs.get("vx")?.data?.blocks.some((b) => b.id === "ve")).toBe(false);
+  });
+  it("draws no cohorts when the select filter matches no rows", () => {
+    expect(runs.get("nomatch")?.diagnostics).toEqual([]);
+    expect(block(runs.get("nomatch")?.data, "nm").cohorts).toEqual([]);
   });
 });
 
