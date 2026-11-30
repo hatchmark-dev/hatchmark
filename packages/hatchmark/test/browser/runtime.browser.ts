@@ -557,7 +557,12 @@ describe("browser runtime", () => {
       await page.goto(allUrl);
       const layouts = await page.locator(".hm-card svg[data-hm-readout]").evaluateAll((svgs) =>
         svgs
-          .filter((svg) => svg.getBoundingClientRect().width > 0 && svg.querySelector(".hm-rh"))
+          .filter(
+            (svg) =>
+              svg.getBoundingClientRect().width > 0 &&
+              svg.querySelector(".hm-rh") &&
+              !svg.closest(".hm-facet"),
+          )
           .map((svg) => {
             const period = (svg.querySelector(".hm-rh") as SVGTextElement).getBoundingClientRect();
             const rows = new Map<number, { top: number; left: number }>();
@@ -588,6 +593,30 @@ describe("browser runtime", () => {
       }
     });
   }
+
+  it("puts a desktop facet panel's period on its title line, with no key rows", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(allUrl);
+    const heads = await page.locator(".hm-facet svg[data-hm-readout]").evaluateAll((svgs) =>
+      svgs
+        .filter((svg) => svg.getBoundingClientRect().width > 0 && svg.querySelector(".hm-rh"))
+        .map((svg) => {
+          const period = (svg.querySelector(".hm-rh") as SVGTextElement).getBoundingClientRect();
+          const title = (
+            svg.querySelector(".hm-readout text") as SVGTextElement
+          ).getBoundingClientRect();
+          return {
+            middle: Math.abs((period.top + period.bottom) / 2 - (title.top + title.bottom) / 2),
+            rows: svg.querySelectorAll(".hm-readout circle, .hm-readout .hm-rg").length,
+          };
+        }),
+    );
+    expect(heads.length).toBeGreaterThan(0);
+    for (const head of heads) {
+      expect(head.middle).toBeLessThanOrEqual(0.5);
+      expect(head.rows).toBe(0);
+    }
+  });
 
   it("switches to dark with data-theme", async () => {
     const page = await browser.newPage();
