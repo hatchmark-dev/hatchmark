@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
 title: Online store
-description: Conversion rate is orders divided by sessions. Revenue is net of discounts and before returns.
+description: Synthetic example data. Conversion rate is orders divided by sessions. Revenue is net of discounts and before returns.
 period:
   asOf: 2026-11-29
   range: last_90_days
@@ -30,7 +30,7 @@ blocks:
     sparkline: true
   - type: line
     id: revenue_by_channel
-    title: Email drove the Black Friday week, not paid search
+    title: Every channel peaked in the Black Friday week
     metrics: [revenue]
     split: channel
     grain: week
@@ -52,7 +52,7 @@ blocks:
     span: 4
   - type: table
     id: top_products
-    title: A linen duvet cover leads at $419K; bedding takes three of the top 12
+    title: A linen duvet cover leads; bedding takes three of the top 12
     by: [product, category]
     metrics: [product_revenue, units]
     bars: [product_revenue]
@@ -67,7 +67,7 @@ blocks:
     blocks:
       - type: map
         id: orders_per_resident
-        title: Colorado and Washington order the most per resident
+        title: Orders per resident by state
         geo: us-states
         region: state
         value: orders_per_10k_residents

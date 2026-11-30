@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
 title: Global payments
-description: Authorization rate is approved payments divided by attempts. Region rates are recomputed from their rows, never averaged.
+description: Synthetic example data. Authorization rate is approved payments divided by attempts. Region rates are recomputed from their rows, never averaged.
 period:
   asOf: 2026-11-30
   range: last_30_days
@@ -26,7 +26,7 @@ blocks:
     blocks:
       - type: map
         id: volume_by_country
-        title: Volume grew in every region; Latin America led at +31%
+        title: Where payment volume comes from, by card-issuing country
         geo: world-countries
         region: country
         value: payment_volume
@@ -52,7 +52,7 @@ blocks:
         metric: payments
   - type: line
     id: daily_volume
-    title: Black Friday set a daily record of $1.3B
+    title: Black Friday was the busiest day
     metrics: [payment_volume, prior_volume]
     grain: day
     edges: snap
@@ -63,7 +63,7 @@ blocks:
     span: 4
   - type: bar_list
     id: decline_reasons
-    title: Insufficient funds causes 4 in 10 declines
+    title: Insufficient funds is the top reason for declines
     metric: declines
     by: reason
     span: 4
@@ -79,7 +79,7 @@ blocks:
     span: 4
   - type: table
     id: by_region
-    title: Latin America authorizes 4.7 points below the rest
+    title: Latin America has the lowest authorization rate and the highest chargeback rate
     by: [region, country]
     metrics: [payment_volume, payments, auth_rate, chargeback_rate]
     bars: [payment_volume]
