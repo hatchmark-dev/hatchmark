@@ -199,7 +199,7 @@ export async function runSegmentData(
   const { selects } = choices;
   const order = segment?.segments ?? [];
   const choiceCounts = selects.map((s) =>
-    s.multiple ? 2 ** s.options.length - 1 : s.options.length + 1,
+    s.multiple ? Math.max(1, 2 ** s.options.length - 1) : s.options.length + 1,
   );
   const total = choiceCounts.reduce((n, count) => n * count, 2 ** order.length);
   const widest = selects[choiceCounts.indexOf(Math.max(...choiceCounts))]?.id;

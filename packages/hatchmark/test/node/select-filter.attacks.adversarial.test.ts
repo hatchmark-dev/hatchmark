@@ -278,4 +278,55 @@ describe("select filter attacks", () => {
       diagnostics(b.report).filter((d) => d.severity === "error" && d.code !== "HM3001").length,
     ).toBeGreaterThan(0);
   });
+
+  it("gives a multiple select defaulting to every value, next to a segment default, presets for All", async () => {
+    const rows = ORDERS(400, (i) => ({ channel: ["Email", "Paid", null, ""][i % 4] ?? null }));
+    const b = await build(rows, {
+      d: D([
+        {
+          type: "period",
+          id: "period",
+          options: ["last_30_days", "last_90_days", "all_time"],
+          default: "all_time",
+        },
+        { type: "segment", id: "segments", segments: ["big"], default: ["big"] },
+        {
+          type: "select",
+          id: "channel",
+          column: "channel",
+          multiple: true,
+          default: ["Email", "Paid"],
+        },
+      ]),
+    });
+    expect(b.code, JSON.stringify(b.report).slice(0, 1500)).toBe(0);
+    const shown = segments(b.pages.get("d"))?.states['[[],"big"]'];
+    expect(shown).toBeDefined();
+    const problems: string[] = [];
+    const runs = [
+      ["state", shown?.data],
+      ...Object.entries(shown?.periods?.presets ?? {}).map(([p, d]) => [`preset ${p}`, d] as const),
+    ] as const;
+    expect(runs.length).toBeGreaterThan(2);
+    for (const [label, data] of runs) {
+      const state = { ...shown, data } as SegmentData["states"][string];
+      const want = await sql(b.root, "amount >= 250", spanOf(state));
+      const got = kpis(state);
+      if (got.k_orders !== want.k_orders || Number(got.k_revenue) !== want.k_revenue)
+        problems.push(`${label}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("counts a multiple select over a column with no values as one choice", async () => {
+    const rows = ORDERS(400, (i) => ({ empty: null, c300: `v${i % 300}` }));
+    const b = await build(rows, {
+      d: D([
+        { type: "select", id: "empty", column: "empty", multiple: true },
+        { type: "select", id: "c300", column: "c300" },
+      ]),
+    });
+    expect(diagnostics(b.report).map((d) => d.code)).toContain("HM4025");
+    expect(Object.keys(segments(b.pages.get("d"))?.states ?? {})).toHaveLength(0);
+  });
 });
