@@ -147,6 +147,7 @@ export interface Theme {
     insetStroke: number;
     /** Countries around a focused map's region: no data, no borders between them. */
     contextLand: Record<Mode, string>;
+    countryDot: { radius: number };
     symbol: {
       stroke: number;
       fillOpacity: number;
@@ -351,6 +352,7 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
       },
       insetStroke: tokens.map.inset.width,
       contextLand: tokens.map.contextLand,
+      countryDot: tokens.map.countryDot,
       symbol: {
         stroke: tokens.map.symbols.stroke.width,
         fillOpacity: tokens.map.symbols.fillOpacity,

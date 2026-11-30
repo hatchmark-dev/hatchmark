@@ -6,6 +6,12 @@ interface RuntimeMap {
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+/**
+ * How far from a dot's centre, in screen pixels, a pointer still picks it: half its 24 px tap
+ * target. WebKit hit-tests a non-scaling stroke at its scaled width, so the runtime checks the
+ * distance itself.
+ */
+const DOT_REACH = 12;
 
 function div(className: string, text?: string): HTMLDivElement {
   const node = document.createElement("div");
@@ -86,7 +92,9 @@ export function attachMap(figure: HTMLElement): void {
   };
 
   const symbols = (id: string) =>
-    figure.querySelectorAll(`.hm-map-symbols [data-hm-r="${CSS.escape(id)}"]`);
+    figure.querySelectorAll(
+      `.hm-map-symbols [data-hm-r="${CSS.escape(id)}"],.hm-map-dots [data-hm-r="${CSS.escape(id)}"]`,
+    );
   const select = (id: string | undefined, scroll: boolean) => {
     if (id === current) return;
     if (current !== undefined) {
@@ -111,9 +119,32 @@ export function attachMap(figure: HTMLElement): void {
     }
   };
 
-  const target = (event: Event) =>
-    (event.target as Element | null)?.closest<Element>("[data-hm-r]")?.getAttribute("data-hm-r") ??
-    undefined;
+  const hitAt = (event: PointerEvent) => {
+    let dot: Element | undefined;
+    let under: Element | undefined;
+    let far = DOT_REACH;
+    for (const hit of document.elementsFromPoint(event.clientX, event.clientY)) {
+      const mark = hit.closest(".hm-dot");
+      if (mark === null) {
+        under ??= hit;
+        continue;
+      }
+      const b = hit.getBoundingClientRect();
+      const d = Math.hypot(
+        b.left + b.width / 2 - event.clientX,
+        b.top + b.height / 2 - event.clientY,
+      );
+      if (d <= far) {
+        far = d;
+        dot = mark;
+      }
+    }
+    return dot ?? under;
+  };
+  const target = (event: PointerEvent) =>
+    hitAt(event)?.closest<Element>("[data-hm-r]")?.getAttribute("data-hm-r") ?? undefined;
+  const shown = (element: Element) =>
+    element.closest<HTMLElement>(".hm-map-layers")?.checkVisibility() ?? true;
 
   const point = (event: PointerEvent, scroll: boolean) => {
     const id = target(event);
@@ -129,6 +160,7 @@ export function attachMap(figure: HTMLElement): void {
   ] as const) {
     area?.addEventListener("pointermove", (event) => point(event, scroll));
     area?.addEventListener("pointerdown", (event) => {
+      if ((event.target as Element).closest(".hm-dot")) event.preventDefault();
       if (event.pointerType === "touch") point(event, scroll);
     });
     area?.addEventListener("pointerleave", (event) => {
@@ -157,10 +189,18 @@ export function attachMap(figure: HTMLElement): void {
       const at = current === undefined ? (step > 0 ? -1 : order.length) : order.indexOf(current);
       const id = order[Math.max(0, Math.min(order.length - 1, at + step))] as string;
       select(id, true);
-      const shape = svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`);
-      const box = shape?.getBoundingClientRect();
-      tooltip(id);
-      if (box) place(box.left + box.width / 2, box.top + box.height / 2);
+      const row = rows.get(id);
+      const anchor =
+        svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`) ??
+        [...figure.querySelectorAll(`.hm-map-dots [data-hm-r="${CSS.escape(id)}"] .hm-dot-v`)].find(
+          shown,
+        ) ??
+        (row?.checkVisibility() ? row : undefined);
+      const box = anchor?.getBoundingClientRect();
+      if (box) {
+        tooltip(id);
+        place(box.left + box.width / 2, box.top + box.height / 2);
+      } else if (tip) tip.style.display = "none";
       const region = data.regions[id];
       live.textContent = [region?.n, region?.v, region?.k, region?.s].filter(Boolean).join(", ");
     });

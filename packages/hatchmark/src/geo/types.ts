@@ -18,6 +18,10 @@ export interface GeoRegion {
   inset?: string;
   /** Where the label of a region too small to label in place sits, outside the map. */
   leader?: { x: number; y: number };
+  /** Drawn as a dot at its label point, too small to have a boundary at the geography's scale; its d is empty. */
+  dot?: true;
+  /** On a focus map, a dot too far from the focus to fit its frame: a region with no mark. */
+  remote?: true;
 }
 
 /** A boxed inset frame of a composite projection. */

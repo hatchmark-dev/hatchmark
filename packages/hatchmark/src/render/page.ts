@@ -49,6 +49,7 @@ import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js
 import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
+  countryDotStyles,
   denseMapPhoneStyles,
   focusStyles,
   legendFrame,
@@ -1035,6 +1036,8 @@ export interface PageFeatures {
   tiles?: boolean;
   symbols?: boolean;
   focus?: boolean;
+  /** A world map, which draws the countries too small for its scale as dots. */
+  countryDots?: boolean;
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
@@ -1061,6 +1064,7 @@ export function pageStyles(
     tiles = false,
     symbols = false,
     focus = false,
+    countryDots = false,
     targets = false,
     text = false,
     barLists = false,
@@ -1215,6 +1219,9 @@ export function pageStyles(
     ...(tiles ? [tileStyles(theme)] : []),
     ...(symbols ? [symbolStyles()] : []),
     ...(focus ? [focusStyles(theme)] : []),
+    ...(countryDots
+      ? [countryDotStyles(), MAP_COLORS.map((k) => `.hm-s-${k}{stroke:var(${cssVar(k)})}`).join("")]
+      : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
@@ -1469,6 +1476,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
       symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),
       focus: data.blocks.some((b) => b.type === "map" && b.focus !== undefined),
+      countryDots: data.blocks.some((b) => b.type === "map" && b.geo === "world-countries"),
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),

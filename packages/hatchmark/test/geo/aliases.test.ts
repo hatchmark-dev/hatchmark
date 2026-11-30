@@ -553,11 +553,11 @@ describe("world-countries aliases", () => {
     expect(matchRegion("world-countries", "Holland").kind).toBe("unmatched");
   });
 
-  it("lists Antarctica and the countries too small for 1:110m as not drawn", () => {
-    for (const id of ["ATA", "SGP", "MLT", "AND", "HKG", "BHR", "GUM", "VIR", "REU"]) {
-      expect(notDrawnIds("world-countries")).toContain(id);
-      expect(matchRegion("world-countries", id).kind).toBe("not_drawn");
-    }
+  it("lists only Antarctica as not drawn and matches the countries drawn as dots", () => {
+    expect([...notDrawnIds("world-countries")]).toEqual(["ATA"]);
+    expect(matchRegion("world-countries", "Antarctica").kind).toBe("not_drawn");
+    for (const id of ["SGP", "MLT", "AND", "HKG", "BHR", "GUM", "VIR", "REU", "BVT", "SGS", "HMD"])
+      expect(matchRegion("world-countries", id)).toMatchObject({ kind: "matched", id });
   });
 
   it("keeps ambiguous names unmapped", () => {

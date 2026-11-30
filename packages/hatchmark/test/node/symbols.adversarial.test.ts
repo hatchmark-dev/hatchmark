@@ -322,6 +322,7 @@ beforeAll(async () => {
       [
         ...STATES.map((s) => "('us','" + s + "','" + s + "')"),
         ...COUNTRIES.map((c) => "('world','" + c + "','" + c + "')"),
+        "('world','Singapore','SGP')",
       ].join(","),
   );
 }, 900_000);

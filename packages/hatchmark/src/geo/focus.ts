@@ -91,8 +91,12 @@ function boxOf(
   return box;
 }
 
-/** The box around a country's main body, in the geography's coordinates: x0, y0, x1, y1. */
+/**
+ * The box around a country's main body, in the geography's coordinates: x0, y0, x1, y1. A country
+ * drawn as a dot is its label point.
+ */
 export function mainBodyBox(region: GeoRegion): Box {
+  if (region.dot) return [region.label[0], region.label[1], region.label[0], region.label[1]];
   const { rings, areas } = parsed(region);
   const largest = Math.max(...areas);
   const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -138,6 +142,46 @@ function boundsBox([west, south, east, north]: Bounds): Box {
   return boxOf(points);
 }
 
+/**
+ * A focus country drawn as a dot is remote when it lies outside the box around the main bodies of
+ * the focus's countries drawn as shapes, farther from it than this share of the box's longer side
+ * and than REMOTE_DOT_MIN, in world-countries units (about 1,000 km at the equator).
+ */
+export const REMOTE_DOT_SHARE = 0.15;
+export const REMOTE_DOT_MIN = 25;
+
+/**
+ * The focus countries drawn as dots that a focus map leaves out, so they don't stretch its frame:
+ * those outside a preset's frame, else those remote from the box around its shapes. A focus of
+ * dots alone has none.
+ */
+export function remoteDots(world: Geography, focus: Focus): ReadonlySet<string> {
+  const members = world.regions.filter((g) => focus.ids.includes(g.id));
+  const dots = members.filter((g) => g.dot);
+  if (focus.frame) {
+    const [x0, y0, x1, y1] = boundsBox(focus.frame);
+    return new Set(
+      dots.filter(({ label: [x, y] }) => x < x0 || x > x1 || y < y0 || y > y1).map((g) => g.id),
+    );
+  }
+  const bodies = members.filter((g) => !g.dot).map(mainBodyBox);
+  if (bodies.length === 0) return new Set();
+  const all = boxOf(
+    bodies.flatMap(([bx0, by0, bx1, by1]): Point[] => [
+      [bx0, by0],
+      [bx1, by1],
+    ]),
+  );
+  const reach = Math.max(
+    REMOTE_DOT_MIN,
+    REMOTE_DOT_SHARE * Math.max(all[2] - all[0], all[3] - all[1]),
+  );
+  const [x0, y0, x1, y1] = all;
+  const gap = ([x, y]: Point) =>
+    Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+  return new Set(dots.filter((g) => gap(g.label) > reach).map((g) => g.id));
+}
+
 const PAD_SHARE = 0.04;
 const MIN_ASPECT = 0.75;
 const MAX_ASPECT = 2.4;
@@ -152,9 +196,10 @@ export function focusFrame(world: Geography, focus: Focus): Box {
   if (focus.frame) box = boundsBox(focus.frame);
   else {
     const ids = new Set(focus.ids);
+    const remote = remoteDots(world, focus);
     box = [Infinity, Infinity, -Infinity, -Infinity];
     for (const g of world.regions) {
-      if (!ids.has(g.id)) continue;
+      if (!ids.has(g.id) || remote.has(g.id)) continue;
       const [bx0, by0, bx1, by1] = mainBodyBox(g);
       boxOf(
         [
@@ -318,7 +363,8 @@ const focusCache = new Map<string, Geography>();
  * around them as context land, every path moved into a frame that starts at 0,0 and is as large as
  * the focus frame. Paths run past the frame; the map clips them. A focus country whose label point
  * falls outside the frame gets one inside its largest visible part, so its symbol and tooltip stay on
- * the map. Context slivers the frame cuts down to almost nothing are left out. A focus region named in
+ * the map. Context slivers the frame cuts down to almost nothing are left out. The focus's remote dots
+ * (remoteDots) stay regions, marked remote, so a map can name them without drawing them. A focus region named in
  * `joined`, keyed by its id with its whole's id as the value, is drawn as part of that whole.
  */
 export function focusGeography(
@@ -345,6 +391,7 @@ export function focusGeography(
     const before = parts.get(whole) ?? { rings: [], area: 0 };
     parts.set(whole, { rings: [...before.rings, ...parsed(g).rings], area: before.area + g.area });
   }
+  const remote = remoteDots(world, focus);
   const regions: GeoRegion[] = [];
   const context: string[] = [];
   for (const g of world.regions) {
@@ -366,6 +413,8 @@ export function focusGeography(
         d: pathOf(part ? dissolve([...rings, ...part.rings]) : rings, x, y),
         label: [tenth(label[0] - x), tenth(label[1] - y)],
         area: g.area + (part?.area ?? 0),
+        ...(g.dot ? { dot: true as const } : {}),
+        ...(remote.has(g.id) ? { remote: true as const } : {}),
       });
       continue;
     }
