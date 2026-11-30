@@ -51,6 +51,7 @@ import {
   type Theme,
   themeFor,
 } from "../../render/index.js";
+import { zoomable } from "../../render/zoom.js";
 import {
   checkReferences,
   type GeographyId,
@@ -287,7 +288,9 @@ export async function build(
   );
   const look = pageLook(project);
   const assets = await bundledAssets(
-    pages.some((p) => p.periods !== undefined || p.segments !== undefined),
+    pages.some(
+      (p) => p.periods !== undefined || p.segments !== undefined || p.data.blocks.some(zoomable),
+    ),
     [...redrawn],
     flags.freshness === true,
     look.theme.font.display !== undefined,

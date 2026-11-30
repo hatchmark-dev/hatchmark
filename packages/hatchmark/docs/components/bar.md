@@ -45,6 +45,8 @@ What it draws:
 - Hover, tap or the arrow keys highlight a category and show a tooltip with every series and, for
   stacked bars, each series' share and the total, recomputed from rows. With several series each
   row starts with a square in its colour; a single series' tooltip has none.
+- Vertical bars over time zoom like [line charts](line.md): drag across them, or hold Shift with the
+  arrow keys and press Enter, and Reset zoom shows every bucket again.
 - A null category is a real group and shows as "(empty)".
 
 ## Targets

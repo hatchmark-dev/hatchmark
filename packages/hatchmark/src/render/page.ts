@@ -89,8 +89,11 @@ import {
   type RuleFrame,
   sizeCss,
   type Theme,
+  type ThemeName,
+  themeFor,
   typeCss,
 } from "./theme.js";
+import { type ZoomBlock, type ZoomRange, zoomable, zoomBlock } from "./zoom.js";
 
 export { LAYOUTS };
 export type Layout = LayoutTier;
@@ -448,6 +451,7 @@ function grainCard(
   ctx: RenderContext,
   rowHeight: HeightPreset,
   slot: Slot,
+  zoom: string,
 ): string {
   const id = `hm-${block.id}-t`;
   const { selected, options } = block.grains;
@@ -483,7 +487,7 @@ function grainCard(
       )
     }`,
   )}</header>`;
-  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains>${head}${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}${head}${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): string {
@@ -561,9 +565,17 @@ function card(
   alone: boolean,
   rowHeight: HeightPreset,
   slot: Slot,
+  whole = block,
 ): string {
+  const zoom = zoomable(whole) ? zoomScript(whole as ZoomBlock, ctx, rowHeight, slot) : "";
   if ((block.type === "line" || block.type === "area" || block.type === "bar") && block.grains) {
-    return grainCard(block as (LineData | BarData) & { grains: GrainSwitch }, ctx, rowHeight, slot);
+    return grainCard(
+      block as (LineData | BarData) & { grains: GrainSwitch },
+      ctx,
+      rowHeight,
+      slot,
+      zoom,
+    );
   }
   const { title, subtitle } = blockHeading(block, ctx);
   const id = `hm-${block.id}-t`;
@@ -577,7 +589,67 @@ function card(
     const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download ${esc(title)} as CSV" hidden>Download CSV</button>`;
     return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
   }
-  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+}
+
+/** What a time chart's card needs to draw itself again over a zoom range in the browser. */
+export interface ZoomPayload {
+  block: ZoomBlock;
+  height: HeightPreset;
+  slot: Slot;
+  theme: [ThemeName, Theme["palette"]];
+  data: DashboardData;
+}
+
+function zoomScript(
+  block: ZoomBlock,
+  ctx: RenderContext,
+  height: HeightPreset,
+  slot: Slot,
+): string {
+  const { version, name, title, project, asOf, asOfTime, horizons, period, metrics } = ctx.data;
+  const { locale, currency, timezone, anchors } = ctx.data;
+  const used = new Set([
+    ...block.series.map((s) => s.metric),
+    ...(block.grains?.options ?? []).flatMap((o) => o.series.map((s) => s.metric)),
+    ...(block.target ? [block.target.metric] : []),
+  ]);
+  const { height: own, ...rest } = block;
+  const payload: ZoomPayload = {
+    block: own === "default" ? rest : block,
+    height,
+    slot,
+    theme: [ctx.theme.id, ctx.theme.palette],
+    data: {
+      version,
+      name,
+      title,
+      project,
+      asOf,
+      ...(asOfTime === undefined ? {} : { asOfTime }),
+      horizons,
+      period,
+      locale,
+      currency,
+      timezone,
+      anchors,
+      metrics: Object.fromEntries(Object.entries(metrics).filter(([metric]) => used.has(metric))),
+      blocks: [],
+    },
+  };
+  return `<script type="application/json" data-hm-zoom>${scriptJson(payload)}</script>`;
+}
+
+/** A time chart's card over the buckets a zoom range touches, or whole without a range. */
+export function zoomCard(
+  payload: ZoomPayload,
+  range: ZoomRange | undefined,
+  layouts?: readonly LayoutTier[],
+): string {
+  const whole = payload.block;
+  const block = (range && zoomBlock(whole, range)) ?? whole;
+  const ctx = context(payload.data, themeFor(...payload.theme), undefined, layouts);
+  return card(block, ctx, false, payload.height, payload.slot, whole);
 }
 
 function strip(
@@ -970,6 +1042,8 @@ export interface PageFeatures {
   report?: boolean;
   freshness?: boolean;
   pages?: boolean;
+  /** Some time chart can be zoomed. */
+  zoom?: boolean;
   /** The page sits beside the navigation sidebar, so it uses NAV_LAYOUTS. */
   nav?: boolean;
   facets?: boolean;
@@ -994,6 +1068,7 @@ export function pageStyles(
     report = false,
     freshness = false,
     pages = false,
+    zoom = false,
     nav = false,
     facets = false,
   }: PageFeatures = {},
@@ -1083,6 +1158,11 @@ export function pageStyles(
     `.hm-seg{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;max-width:100%;min-width:0;gap:2px;padding:2px;background:var(--hm-card-alt);border:1px solid var(--hm-border);border-radius:${theme.radius.control}px}.hm-seg button{font:inherit;${typeCss(theme.type.label)};padding:3px 10px;border:0;border-radius:${Math.max(0, theme.radius.control - 2)}px;background:transparent;color:var(--hm-text-muted);cursor:pointer}.hm-seg button:hover{color:var(--hm-text)}.hm-seg button[aria-checked=true]{background:var(--hm-card);color:var(--hm-text);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-seg button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}[data-hm-grain][hidden]{display:none}`,
     periodStyles(theme),
     `.hm-chart{position:relative}.hm-v{display:none}.hm-v svg{display:block;max-width:100%;height:auto;overflow:visible;touch-action:pan-y}.hm-v svg:focus,.hm-spark:focus{outline:none}.hm-v svg:focus-visible,.hm-spark:focus-visible,.hm-table-wrap:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}`,
+    ...(zoom
+      ? [
+          `.hm-brush{fill:var(--hm-text);fill-opacity:.05}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hm-brush{fill-opacity:.12}}:root[data-theme=dark] .hm-brush{fill-opacity:.12}.hm-brush-edge{stroke:var(--hm-text-muted);stroke-width:1px}.hm-brush-label{fill:var(--hm-text-muted);font-size:${theme.type.caption.size}px}.hm-brushing .hm-tip,.hm-brushing .hm-hover{display:none!important}@media (pointer:fine){[data-hm-zoom] .hm-v svg{cursor:crosshair}}.hm-zoom-reset{font:inherit;padding:0;border:0;background:none;color:var(--hm-text-muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.hm-zoom-reset:hover{color:var(--hm-text)}.hm-zoom-reset:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:2px}@media print{.hm-zoom-act{display:none}}`,
+        ]
+      : []),
     `.hm-chart text{font-variant-numeric:tabular-nums}.hm-dim .hm-slice:not(.hm-on){opacity:.35}.hm-b-context{background:var(--hm-context)}`,
     `.hm-table-wrap{overflow-x:auto}.hm-table{width:100%;border-collapse:collapse}`,
     `.hm-table th,.hm-table td{height:${d.tableRow}px;padding:0 0 0 16px;text-align:right;font-weight:400;white-space:nowrap}.hm-table .hm-key{text-align:left;padding-left:0;white-space:normal;min-width:120px}.hm-table tbody .hm-key{padding-top:6px;padding-bottom:6px}.hm-table .hm-key2{padding-left:16px}.hm-table .hm-fill{width:100%}`,
@@ -1312,6 +1392,9 @@ function freshBanner(options: PageOptions, locale: string): string {
 
 const RANGES_SLOT = "<!--hm-ranges-->";
 
+const geoAttr = (geo: readonly string[]) =>
+  geo.length > 0 ? ` data-hm-geo="${esc(geo.join(" "))}"` : "";
+
 function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx = context(data, theme, options.geographies, options.nav ? NAV_LAYOUTS : undefined);
@@ -1354,7 +1437,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? `<script type="application/json" data-hm-periods>${scriptJson(options.periods)}</script>`
       : "",
     options.segments
-      ? `<script type="application/json" data-hm-segments${options.assets.periods ? ` data-hm-engine="${esc(options.assets.periods)}"` : ""}${geo.length > 0 ? ` data-hm-geo="${esc(geo.join(" "))}"` : ""}>${scriptJson(options.segments)}</script>`
+      ? `<script type="application/json" data-hm-segments${options.assets.periods ? ` data-hm-engine="${esc(options.assets.periods)}"` : ""}${geoAttr(geo)}>${scriptJson(options.segments)}</script>`
       : "",
     options.periods || options.segments ? RANGES_SLOT : "",
     options.pages ? pageLinksScript(options.pages, data.name) : "",
@@ -1367,9 +1450,13 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? ""
       : `<span data-hm-updated data-hm-locale="${esc(locale)}" hidden></span>`;
   const footer = `<footer class="hm-footer"><span>${esc(sources)}${updated}</span></footer>`;
+  const engine =
+    options.assets.periods && data.blocks.some(zoomable)
+      ? ` data-hm-engine="${esc(options.assets.periods)}"${options.periods || options.segments ? geoAttr(geo) : ""}`
+      : "";
   const main = data.report
-    ? `<main class="hm-sections">${reportSections(data, ctx)}</main>`
-    : `<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>`;
+    ? `<main class="hm-sections"${engine}>${reportSections(data, ctx)}</main>`
+    : `<main class="hm-grid"${engine}>${renderBlocks(data.blocks, ctx)}</main>`;
   const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
@@ -1389,6 +1476,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       report: data.report !== undefined,
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
+      zoom: data.blocks.some(zoomable),
       nav: options.nav !== undefined,
       facets: data.blocks.some(
         (b) =>

@@ -8,9 +8,10 @@ import {
 import { parseDaysKey } from "../src/compiler/periods.js";
 import type { Geographies } from "../src/render/chart.js";
 import { useRanges } from "../src/render/format.js";
-import { renderDashboardBlocks } from "../src/render/page.js";
+import { renderDashboardBlocks, type ZoomPayload, zoomCard } from "../src/render/page.js";
 import { periodCaption, periodText } from "../src/render/period.js";
 import { valueLang } from "../src/render/svg.js";
+import { parseZoom } from "../src/render/zoom.js";
 import { type LayoutTier, NAV_LAYOUTS } from "../src/spec/layout.js";
 
 export interface PeriodView {
@@ -89,4 +90,6 @@ function render(
     chosen: Record<string, string[]>,
     values: Record<string, (string | number | boolean)[]>,
   ) => combinedState(combine, base, chosen, values),
+  zoom: (payload: ZoomPayload, range: string | undefined) =>
+    zoomCard(payload, range === undefined ? undefined : parseZoom(range), layouts()),
 };

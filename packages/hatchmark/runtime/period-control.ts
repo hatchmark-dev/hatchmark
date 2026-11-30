@@ -20,6 +20,7 @@ interface Engine {
     chosen: Record<string, string[]>,
     values: Record<string, (string | number | boolean)[]>,
   ): { data: unknown; periods?: unknown } | undefined;
+  zoom(payload: unknown, range: string | undefined): string;
 }
 
 const DAY = 86_400_000;
