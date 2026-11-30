@@ -6,7 +6,7 @@ const SOURCE = "packages/hatchmark/docs";
 const CONFIG = "docs/docs.json";
 const OUT = "dist/docs-site";
 const REPO_BLOB = "https://github.com/hatchmark-dev/hatchmark/blob/main/";
-const PREVIEW = "https://preview.hatchmark.dev";
+const PREVIEW = "https://components.hatchmark.dev";
 const ASSETS: Record<string, string> = {
   "assets/brand/hatchmark-mark-light.svg": "logo/hatchmark-mark-light.svg",
   "assets/brand/hatchmark-mark-dark.svg": "logo/hatchmark-mark-dark.svg",
