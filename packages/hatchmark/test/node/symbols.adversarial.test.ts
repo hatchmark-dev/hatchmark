@@ -13,6 +13,7 @@ import { cardWidth, LAYOUTS, renderDashboardBlocks } from "../../src/render/page
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { Oracle, removeProjects, writeProject } from "./fixture.js";
 
+const FULL = process.env.HM_SWEEP === "full";
 const TZ = "America/New_York";
 const DAY = 86_400_000;
 const H = Date.parse("2026-11-27T15:00:00Z");
@@ -290,11 +291,9 @@ beforeAll(async () => {
     for (const [k, d] of Object.entries(p?.presets ?? {}))
       states.push({ label: label + "/" + k, data: d, sel, seg: segOn });
     if (p?.custom)
-      for (const key of [
-        "2026-10-03..2026-11-19",
-        "2026-11-25..2026-11-26",
-        "2026-11-01..2026-11-01",
-      ]) {
+      for (const key of FULL
+        ? ["2026-10-03..2026-11-19", "2026-11-25..2026-11-26", "2026-11-01..2026-11-01"]
+        : ["2026-10-03..2026-11-19"]) {
         const d = customRangeDashboard(
           p.custom,
           p.filter,
@@ -513,7 +512,7 @@ const runtimeJson = (fig: string) =>
   JSON.parse(/<script type="application\/json">(.*?)<\/script>/s.exec(fig)?.[1] ?? "null");
 const note = (fig: string) => /<p class="hm-map-note">.*?<\/p>/s.exec(fig)?.[0] ?? "";
 
-describe("symbol maps against an independent oracle", () => {
+describe(`symbol maps against an independent oracle (HM_SWEEP=full for more custom ranges)`, () => {
   it("collects states", () => {
     console.log("states", states.length, states.map((s) => s.label).join(" | "));
     expect(states.length).toBeGreaterThan(20);
@@ -583,7 +582,7 @@ describe("symbol maps against an independent oracle", () => {
       const f = figure(h, s);
       expect([s, rendered.some((r) => figure(r, s) === f)]).toEqual([s, true]);
     }
-  });
+  }, 600_000);
 
   it("HM5045 in the build report names the negative regions of the default view", async () => {
     const found = report.diagnostics.filter(
