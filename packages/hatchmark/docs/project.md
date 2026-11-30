@@ -288,8 +288,9 @@ The tests run against S3-compatible, GCS-compatible and Azure emulators, not the
 
 A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query from PostgreSQL, from MySQL or
 MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
-(`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). Metrics
-use it exactly like a file source.
+(`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). A
+`bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)). Metrics use it exactly like a
+file source.
 
 ```yaml
 sources:
@@ -512,6 +513,91 @@ SQL Server compares text with the column's collation, and the default, such as
 `SQL_Latin1_General_CP1_CI_AS`, ignores case and trailing spaces. Hatchmark checks a SQL Server
 text column as it checks a MySQL one (see above), and suggests a case- and accent-sensitive
 collation such as `SELECT region COLLATE Latin1_General_100_CS_AS AS region`.
+
+### BigQuery
+
+A `bigquery` source reads a table, a view or a GoogleSQL query from Google BigQuery through DuckDB's
+community `bigquery` extension, downloaded once from community-extensions.duckdb.org. `read` takes
+`window` (default) or `copy`.
+
+```yaml
+sources:
+  orders:
+    type: bigquery
+    env: BIGQUERY_CREDENTIALS
+    project: acme-analytics
+    table: sales.orders
+  signups:
+    type: bigquery
+    env: BIGQUERY_CREDENTIALS
+    project: acme-analytics
+    location: EU
+    query: SELECT user_id, plan, created_at FROM growth.signups WHERE created_at >= '2024-01-01'
+```
+
+| Option     | Meaning                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project`  | Required. The Google Cloud project that runs the queries and is billed for them. A `table` is read from this project; a `query` may name `other-project.dataset.table`. |
+| `table`    | A table or view as `dataset.table`. Views, materialized views and external tables are read through a query job.                                                                      |
+| `query`    | Instead of `table`: one GoogleSQL `SELECT`. Tables without a project are read from `project`.                                                                                 |
+| `location` | Where the queries run: the location of the datasets they read, such as `EU` or `asia-northeast1`. Default `US`.                                                                |
+
+`env`, `max_age`, `read`, `timezone`, `freshness` and `snapshot` work as for the other database sources.
+
+**Credentials.** The variable that `env` names holds one of:
+
+- the path of a credential file: a service account key, an external account file for workload
+  identity federation (as `gcloud iam workload-identity-pools create-cred-config` writes it), or an
+  authorized user file (as `gcloud auth application-default login` writes it, under
+  `~/.config/gcloud/application_default_credentials.json`). Use an absolute path.
+- the JSON of one of those files.
+- an OAuth access token, such as the output of `gcloud auth print-access-token`. A token lasts
+  about an hour, so use it for CI jobs that mint one per run, not for scheduled builds.
+
+Only that credential is used. Hatchmark never falls back to Application Default Credentials:
+`GOOGLE_APPLICATION_CREDENTIALS`, gcloud's default credential file, the metadata server of a Google
+Cloud machine and DuckDB's saved secrets are all ignored, so a build reads BigQuery as exactly the
+account you named. A credential that cannot be read, parsed or used fails with `HM2041`, and
+diagnostics replace the variable's value, the file's contents, private keys and tokens with `***`.
+
+**Permissions.** Give the account BigQuery Job User and BigQuery Read Session User on `project`
+and BigQuery Data Viewer on the datasets it reads. Hatchmark attaches the project read-only: it
+runs only `SELECT` statements, and a query that is a script, DDL or DML fails with `HM2015`
+before BigQuery runs it. Data Viewer keeps the account from writing anyway.
+
+**How it reads.** A table is read through the BigQuery Storage Read API without a query job; a view,
+materialized view, external table or `query` runs as a query job whose result is read the same
+way. Checking a table's columns runs one small query on the dataset's `INFORMATION_SCHEMA`. Query
+jobs are billed by bytes processed, so `max_age` and a `query` that selects only the rows and
+columns the dashboards need keep the cost down (see [Size of a database source](#size-of-a-database-source)).
+The copy is sorted by all of its columns, since BigQuery primary keys are not enforced.
+
+| BigQuery type                                     | Read as                    | Numbers rule                                                                                                                                                                                                |
+| ------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INT64`                                           | `BIGINT`                   | Summed exactly (as `HUGEINT`).                                                                                                                                                                              |
+| `NUMERIC`                                         | `DECIMAL(38,9)`            | Exact, summed in at most 38 digits.                                                                                                                                                                         |
+| `BIGNUMERIC`                                      | none                       | More digits than DuckDB keeps: a table with one fails with `HM2043`. Cast it in `query`, such as `CAST(amount AS NUMERIC)`. Through `query` it arrives as text, so a metric that sums it fails with `HM2043`. |
+| `FLOAT64`                                         | `DOUBLE`                   | Float rules (`HM4004`).                                                                                                                                                                                     |
+| `TIMESTAMP`                                       | `TIMESTAMP WITH TIME ZONE` | An instant. Through `query`: see below.                                                                                                                                                                   |
+| `DATETIME`                                        | `TIMESTAMP`                | Wall-clock time in the source's `timezone` (default UTC).                                                                                                                                                 |
+| `DATE`                                            | `DATE`                     | A calendar date.                                                                                                                                                                                            |
+| `STRING`, `JSON`, `TIME`                            | `VARCHAR`                  | Text, compared by its bytes as BigQuery does unless the column has a collation (below).                                                                                                                    |
+| `GEOGRAPHY`                                       | `VARCHAR`                  | Well-known text, such as `POINT (1 2)`.                                                                                                                                                                     |
+| `BOOL`                                            | `BOOLEAN`                  |                                                                                                                                                                                                             |
+| `BYTES`, `INTERVAL`, `ARRAY`, `STRUCT`                  | kept as DuckDB reads them  | A metric that uses one fails `check` with `HM2043`.                                                                                                                                                         |
+
+A query reads `DATETIME` and `TIMESTAMP` columns as the same type, as for MySQL. Without
+`timezone` on the source both read the same and the query is fine. With `timezone`, a date-time
+column in the query fails with `HM2045`: read it with `table`, or convert it to a UTC `DATETIME`
+in the query, such as `DATETIME(TIMESTAMP(created_at, 'America/New_York'))`, and remove `timezone`.
+
+BigQuery compares text by its bytes, so groups and filters on the copy match BigQuery's own SQL.
+A column with a collation, such as `COLLATE 'und:ci'` or a dataset's default collation, compares
+case-insensitively, and Hatchmark checks it as it checks a MySQL text column: `HM2046` when the
+collation and the bytes disagree on a group, a distinct count or a filter. Columns of a `table`
+are checked only when BigQuery declares a collation for them; every text column of a `query` that
+a dashboard groups or filters is checked, which runs one more query job per copy. Remove the
+collation in the query to compare by bytes, such as `SELECT COLLATE(region, '') AS region`.
 
 ### Checking without a connection
 
