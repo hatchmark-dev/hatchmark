@@ -1273,10 +1273,10 @@
           "minLength": 1
         },
         "limit": {
-          "description": "Points kept, largest first (by size, else by y). Default: every category, up to 500.",
+          "description": "Points kept, largest first (by size, else by y). Default: every category, up to 5,000.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 500
+          "maximum": 5000
         }
       },
       "required": [

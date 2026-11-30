@@ -13,14 +13,14 @@ size: revenue
 limit: 50
 ```
 
-| Field   | Meaning                                                                                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `x`     | The metric on the horizontal axis.                                                                                                   |
-| `y`     | The metric on the vertical axis. Use a different metric from `x` (HM5020).                                                           |
-| `by`    | The category column: one point per value. A null value is a real point, shown as "(empty)".                                          |
-| `size`  | Optional. A metric drawn as each point's area. Use a third metric that is zero or more (HM5021, HM4071). Omit it for dots.           |
-| `color` | Optional. A column that colours the points, such as `region` for countries, with a key above the plot. See "Colour" below.           |
-| `limit` | Optional, 1 to 500. Points kept, largest first: by `size`, else by `y`, ties by name. Without it every category is drawn, up to 500. |
+| Field   | Meaning                                                                                                                                  |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `x`     | The metric on the horizontal axis.                                                                                                       |
+| `y`     | The metric on the vertical axis. Use a different metric from `x` (HM5020).                                                               |
+| `by`    | The category column: one point per value. A null value is a real point, shown as "(empty)".                                              |
+| `size`  | Optional. A metric drawn as each point's area. Use a third metric that is zero or more (HM5021, HM4071). Omit it for dots.               |
+| `color` | Optional. A column that colours the points, such as `region` for countries, with a key above the plot. See "Colour" below.               |
+| `limit` | Optional, 1 to 5,000. Points kept, largest first: by `size`, else by `y`, ties by name. Without it every category is drawn, up to 5,000. |
 
 Every metric is computed per category from that category's rows, as in a table: a ratio such as
 average order value divides the category's revenue by its orders, never averages the orders'
@@ -65,6 +65,11 @@ left out because its x or y has no value is counted by HM4070 instead.
   overlapping points stay visible. Without `size` every dot has a 4 px radius; with it the area is
   proportional to the value (3 to 14 px radius, 10 on narrow cards), and "Bubble size: Revenue"
   names the metric above the plot.
+- From 1,000 points the page draws the circles on a canvas between the gridlines and the names, in
+  the same places, sizes and colours, so thousands of points stay quick to load and to hover. Axes,
+  names, the key and the tooltip stay SVG and behave as with fewer points. The canvas is redrawn
+  for the screen's pixel density, on a theme change and at print resolution, so `hatchmark render`
+  PNGs and PDFs show the marks sharply. A standalone SVG of the chart always draws circles.
 - Linear axes around the data. An axis starts at zero only when zero is close to the data (the
   smallest value is under a third of the largest); otherwise it spans the data with nice ticks, so
   average order values from $40 to $120 fill the plot. A vertical zero line marks an x axis that
@@ -92,5 +97,5 @@ left out because its x or y has no value is counted by HM4070 instead.
 | `HM4070` | Build warning. Some points have no `x` or `y` value (a ratio divided by zero, no rows), so they are left out. | Use metrics defined for every category, or narrow `by`.                    |
 | `HM4071` | Build warning. `size` has negative values; those points are drawn at the smallest size.                       | Size by a metric that is zero or more, and show the signed one on an axis. |
 | `HM4072` | Build warning. A category is drawn as several points, one per `color` value it has rows under.                | Colour by a column with one value per category, or fix the data.           |
-| `HM5022` | Build warning. More than 500 points and no `limit`: the 500 largest are drawn.                                | Set `limit`, filter the dashboard, or plot a coarser column.               |
+| `HM5022` | Build warning. More than 5,000 points and no `limit`: the 5,000 largest are drawn.                            | Set `limit`, filter the dashboard, or plot a coarser column.               |
 | `HM2024` | Warning. `span` under 3; the chart is drawn 3 columns wide.                                                   | Set `span` to 3 or more.                                                   |

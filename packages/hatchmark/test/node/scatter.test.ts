@@ -7,6 +7,7 @@ import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js"
 const NY = "America/New_York";
 const COUNTRIES = ["United States", "Germany", "Japan", "Brazil", "Canada", "Australia", ""];
 const CHANNELS = ["Online store", "Marketplace", "Retail partners"];
+const CAP = 5000;
 
 function random(seed: number): () => number {
   let state = seed >>> 0;
@@ -40,6 +41,25 @@ function orders(): string {
         quantity,
         margin,
         `c${Math.floor(rand() * 640)}`,
+      ].join(","),
+    );
+  }
+  for (let i = 0; i < CAP; i++) {
+    const at = `2026-${String(1 + (i % 6)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}T16:00:00Z`;
+    const country = COUNTRIES[i % COUNTRIES.length] as string;
+    const margin = country === "Brazil" ? "0.00" : ((i % 50) + 0.5).toFixed(2);
+    const amount = (20 + ((i * 37) % 200) + 0.001 * (1 + (i % 9))).toFixed(3);
+    lines.push(
+      [
+        10_000 + i,
+        at,
+        country,
+        CHANNELS[i % CHANNELS.length],
+        "paid",
+        amount,
+        1 + (i % 4),
+        margin,
+        `k${i}`,
       ].join(","),
     );
   }
@@ -287,7 +307,7 @@ describe("scatter blocks against a SQL oracle", () => {
     }
   });
 
-  it("caps a block at 500 points without a limit and says how many it left out (HM5022)", async () => {
+  it("caps a block at 5,000 points without a limit and says how many it left out (HM5022)", async () => {
     const customers = await run(project.root, project.project, "customers");
     const b = scatter(customers.data, "customers");
     const rows = await oracle.rows(
@@ -299,19 +319,19 @@ describe("scatter blocks against a SQL oracle", () => {
     );
     const placed = rows.length;
     expect(rows.some((r) => r.revenue === 0)).toBe(true);
-    expect(placed).toBeGreaterThan(500);
-    expect(b.points).toHaveLength(500);
-    expect(b.points.map((p) => p.key)).toEqual(rows.slice(0, 500).map((r) => r.customer_id));
-    rows.slice(0, 500).forEach((r, i) => {
+    expect(placed).toBeGreaterThan(CAP);
+    expect(b.points).toHaveLength(CAP);
+    expect(b.points.map((p) => p.key)).toEqual(rows.slice(0, CAP).map((r) => r.customer_id));
+    rows.slice(0, CAP).forEach((r, i) => {
       close(b.points[i]?.x, r.items as number);
       close(b.points[i]?.y, r.revenue as number);
     });
-    expect(b.omittedCategories).toBe(placed - 500);
+    expect(b.omittedCategories).toBe(placed - CAP);
     expect(b.omittedPoints).toBeUndefined();
     const cap = customers.diagnostics.find((d) => d.code === "HM5022");
     expect(cap?.pointer).toBe("/blocks/0/by");
     expect(cap?.message).toBe(
-      `block "customers" has ${placed} points; the 500 largest are drawn and ${placed - 500} left out`,
+      `block "customers" has ${placed} points; the ${CAP} largest are drawn and ${placed - CAP} left out`,
     );
     const ys = b.points.map((p) => p.y as number);
     expect(ys).toEqual([...ys].sort((a, b) => b - a));

@@ -23,12 +23,12 @@ describe("scatter checks", () => {
     expect(checkReferences(ok)).toEqual([]);
   });
 
-  it("rejects a missing by, an unknown property and a limit past 500", () => {
+  it("rejects a missing by, an unknown property and a limit past 5,000", () => {
     const codes = (extra: Record<string, unknown>) =>
       parseDiagnostics(project(scatter(extra))).map((d) => [d.code, d.pointer]);
     expect(codes({ by: undefined })).toEqual([["HM3001", "/blocks/0/by"]]);
     expect(codes({ metrics: ["revenue"] })).toEqual([["HM3002", "/blocks/0/metrics"]]);
-    expect(codes({ limit: 501 })).toEqual([["HM3005", "/blocks/0/limit"]]);
+    expect(codes({ limit: 5001 })).toEqual([["HM3005", "/blocks/0/limit"]]);
     expect(codes({ limit: 0 })).toEqual([["HM3005", "/blocks/0/limit"]]);
   });
 

@@ -412,9 +412,9 @@ const scatterBlock = z
       description:
         "Column that colours the points, such as region: one colour per value with a key. Up to 8 colours; past that the values with the fewest points share one grey Other.",
     }),
-    limit: z.number().int().min(1).max(500).optional().meta({
+    limit: z.number().int().min(1).max(5000).optional().meta({
       description:
-        "Points kept, largest first (by size, else by y). Default: every category, up to 500.",
+        "Points kept, largest first (by size, else by y). Default: every category, up to 5,000.",
     }),
   })
   .meta({ id: "ScatterBlock" });

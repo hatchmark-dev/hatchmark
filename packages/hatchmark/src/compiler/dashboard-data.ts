@@ -507,7 +507,7 @@ export interface ScatterData extends BlockCommon {
   points: ScatterPoint[];
   /** Points left out because x or y is null (HM4070): categories, or category and colour pairs with color. */
   omittedPoints?: number;
-  /** Categories with x and y that limit (or the 500-point cap, HM5022) left out. */
+  /** Categories with x and y that limit (or the 5,000-point cap, HM5022) left out. */
   omittedCategories?: number;
   /** The window x, y and size all read: through the earliest horizon among them. */
   window?: DateSpan;

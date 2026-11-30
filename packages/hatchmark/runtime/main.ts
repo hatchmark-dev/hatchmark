@@ -3,6 +3,7 @@
 // makes .hm-root its containing block.
 
 import { attachMap } from "./map.js";
+import { attachMarks, scatterPoints } from "./marks.js";
 import {
   loadEngine,
   mountPeriod,
@@ -45,12 +46,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const numbers = (svg: Element, name: string): number[] =>
   (svg.getAttribute(`data-hm-${name}`) ?? "").split(",").map(Number);
-
-const scatterPoints = (svg: Element): number[][] =>
-  (svg.getAttribute("data-hm-pts") ?? "")
-    .split(",")
-    .filter((p) => p !== "")
-    .map((p) => p.split(" ").map(Number));
 
 const SCATTER_PICK = 24;
 
@@ -527,7 +522,10 @@ function mount(root: ParentNode): void {
   }
   for (const figure of all("[data-hm-chart]")) {
     const source = figure.querySelector(":scope > script[type='application/json']");
-    if (source?.textContent) attach(figure, JSON.parse(source.textContent) as RuntimeChart);
+    if (!source?.textContent) continue;
+    const chart = JSON.parse(source.textContent) as RuntimeChart;
+    attach(figure, chart);
+    attachMarks(figure, chart.colors);
   }
   for (const figure of all("[data-hm-map]")) attachMap(figure);
   for (const card of all("section.hm-table")) wireTable(card);
