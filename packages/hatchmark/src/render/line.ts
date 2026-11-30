@@ -190,8 +190,7 @@ export function renderLine(
     ) + 8;
 
   const valueLabels = ctx.panel?.labels.value !== false;
-  const axisLabels = ctx.panel?.labels.axis !== false;
-  const bottomBand = axisLabels ? 24 : 8;
+  const bottomBand = 24;
   const top0 = 8;
   const valueAxis = (height: number) =>
     block.percent ? shareAxis(values, height, locale) : yAxis(values, height, metric, locale);
@@ -522,7 +521,7 @@ export function renderLine(
     });
   }
   parts.push(
-    ...(axisLabels ? timeLabels(block.axis, x, locale, 0, size.width) : []).map((label) =>
+    ...timeLabels(block.axis, x, locale, 0, size.width).map((label) =>
       svgText(paint, label.x, plotBottom + 16, label.text, {
         size: CAPTION,
         anchor: "middle",

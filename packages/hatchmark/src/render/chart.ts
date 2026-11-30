@@ -33,7 +33,7 @@ export interface RenderContext {
     title: string;
     extent: readonly number[];
     dated: boolean;
-    labels: { value: boolean; axis: boolean };
+    labels: { value: boolean };
     /** Every panel's bar labels, so each panel leaves the same room beside its bars. */
     marks?: readonly number[];
   };

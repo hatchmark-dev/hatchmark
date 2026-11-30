@@ -44,9 +44,10 @@ facet: region
 - Every panel shares the block's axis: the same time buckets, or the same categories, chosen and
   ordered for the whole chart (`sort` and `limit` apply to the whole chart, not per panel).
 - One value scale spans every panel, Other included, so equal heights mean equal values.
-- Each panel names its value and, for one series, its latest value. Only the first panel in each
-  row labels the value axis, and only the lowest panel in each column labels the time or category
-  axis. An in-progress last period is named once, under the card's subtitle.
+- Each panel names its value and, for one series, its latest value. Every panel labels its time or
+  category axis, so a panel reads on its own when the rows below it are scrolled out of view; only
+  the first panel in each row labels the value axis. An in-progress last period is named once,
+  under the card's subtitle.
 - Hovering or tapping a panel moves every panel to that period: each panel's header shows its
   value there, and the first panel names the period. With several series, the hovered panel's
   tooltip lists them.

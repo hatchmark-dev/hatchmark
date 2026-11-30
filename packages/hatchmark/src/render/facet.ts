@@ -21,7 +21,6 @@ const PANEL_GAP = 24;
 const PANEL_ROW_GAP = 20;
 const MAX_COLUMNS = 4;
 const DATED_WIDTH = 240;
-const AXIS_BAND = 16;
 
 function plural(noun: string): string {
   if (/[^aeiou]y$/.test(noun)) return `${noun.slice(0, -1)}ies`;
@@ -117,10 +116,7 @@ export function facetBody(
       else keys.push({ svg, layouts: [index] });
     }
     panels.forEach((panel, k) => {
-      const labels = {
-        value: k % cols === 0,
-        axis: horizontal || k + cols >= panels.length,
-      };
+      const labels = { value: k % cols === 0 };
       const panelCtx = {
         ...ctx,
         panel: {
@@ -131,11 +127,8 @@ export function facetBody(
           marks,
         },
       };
-      const trim = labels.axis ? 0 : AXIS_BAND;
       const height =
-        panel.type === "bar"
-          ? barHeight(panel, panelCtx, panelWidth, base, sizes) - trim
-          : base - trim;
+        panel.type === "bar" ? barHeight(panel, panelCtx, panelWidth, base, sizes) : base;
       const key = `${panelWidth}x${height}:${labels.value}`;
       const seen = variants[k]?.get(key);
       if (seen) {

@@ -480,8 +480,7 @@ export function renderBar(
   }
 
   const valueLabels = ctx.panel?.labels.value !== false;
-  const axisLabels = ctx.panel?.labels.axis !== false;
-  const bottomBand = axisLabels ? 24 : 8;
+  const bottomBand = 24;
   const valueStyle = { size: CAPTION } as const;
   const provisionalTop = key.height + 8;
   const axis0 = valueAxis(size.height - provisionalTop - bottomBand);
@@ -572,7 +571,7 @@ export function renderBar(
     );
   }
   const centre = (i: number) => (band(i) as number) + bw / 2;
-  if (axisLabels && block.axis.kind === "time") {
+  if (block.axis.kind === "time") {
     parts.push(
       ...timeLabels(block.axis, centre, locale, 0, size.width).map((l) =>
         svgText(paint, l.x, plotBottom + 16, l.text, {
@@ -583,7 +582,7 @@ export function renderBar(
         }),
       ),
     );
-  } else if (axisLabels) {
+  } else {
     const tick = { size: CAPTION };
     const fitted = names.map((t) => truncateEnd(t, step - 4, tick));
     const readable = fitted.every((t, i) => t === names[i] || Array.from(t).length >= 4);
