@@ -95,9 +95,10 @@ Fields every block takes:
 
 A `group` takes `title` and `span` but no `id` or `height`: its blocks keep their own.
 
-Metric names in blocks are metric file names (see [metrics.md](metrics.md)); columns in `by` and
-`split` are source columns. `line`, `area` and `bar` blocks with several series take `groups` to colour
-related series as one hue family ([components/groups.md](components/groups.md)). `kpi`, `line`,
+Metric names in blocks are metric file names (see [metrics.md](metrics.md)); columns in `by`,
+`split` and `facet` are source columns. `line`, `area` and `bar` blocks with several series take `groups` to colour
+related series as one hue family ([components/groups.md](components/groups.md)), and take `facet`
+to repeat the chart per value of a column as small multiples ([components/facet.md](components/facet.md)). `kpi`, `line`,
 `area` and `bar` blocks take `target: <id>`, one of the targets of the block's metric (with several
 metrics, the first that defines it; see [metrics.md](metrics.md#targets)). Each component shows it
 its own way: see [KPI](components/kpi.md#targets), [line and area](components/line.md#targets)

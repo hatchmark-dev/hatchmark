@@ -652,6 +652,7 @@ function assembleCubes(
     context,
     points,
     custom.textOrder,
+    false,
   );
   if (data === undefined) throw new Error("custom range assembly produced no data");
   const presetOnly = new Set(custom.presetOnly);

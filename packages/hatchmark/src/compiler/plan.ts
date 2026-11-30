@@ -382,6 +382,16 @@ export interface BlockPlan {
   };
   /** The target the block names, by the metric it belongs to. */
   targets?: Record<string, PlannedTarget>;
+  /**
+   * A faceted chart's metrics with the facet column appended to its axes: the measures' grouping
+   * sets, each with the facet dimension last and in the same order, then the facet dimension alone
+   * (each value's total over the window, which orders the panels).
+   */
+  facet?: {
+    column: string;
+    queryIds: string[];
+    measures: Record<string, MeasureExpression>;
+  };
   /** One reading per grain a block switches between (its grains, in spec order), all built ahead. */
   grains?: {
     grain: ResolvedGrain;
@@ -497,6 +507,10 @@ export interface QueryResult {
    * rows whose SQL metrics cannot be added up from their groups.
    */
   others?: {
+    /** The query's grouping set the rows read; 0 when absent. */
+    set?: number;
+    /** The dates [start, end) the rows were read over, when narrower than the query's window. */
+    window?: { start: string; end: string };
     rows: (string | number | boolean | null)[][];
     values: Record<string, number | null>;
   }[];

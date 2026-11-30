@@ -84,14 +84,22 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   figure.append(live);
   let tip: HTMLDivElement | undefined;
   let overlay: SVGElement | undefined;
-  let current: { svg: SVGSVGElement; index: number } | undefined;
+  let current: { svg: SVGSVGElement; index: number; quiet: boolean } | undefined;
 
-  const hide = () => {
+  const grid = figure.closest(".hm-facets");
+  const sync = (index: number) => {
+    for (const peer of grid?.querySelectorAll("[data-hm-chart]") ?? []) {
+      if (peer !== figure) peer.dispatchEvent(new CustomEvent("hm-sync", { detail: index }));
+    }
+  };
+
+  const hide = (quiet = false) => {
     overlay?.remove();
     overlay = undefined;
     if (current && chart.kind === "pie") current.svg.classList.remove("hm-dim");
     if (tip) tip.style.display = "none";
     if (current) resetReadout(current.svg);
+    if (current && !quiet) sync(-1);
     current = undefined;
   };
 
@@ -107,6 +115,8 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       }
     }
     if (last >= 0) fillReadout(svg, last);
+    const live = svg.querySelector(".hm-rh-live");
+    if (live) live.textContent = "";
   };
 
   const fillReadout = (svg: SVGSVGElement, index: number) => {
@@ -221,14 +231,17 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     if (!tip) return;
     const box = svg.getBoundingClientRect();
     const frame = figure.getBoundingClientRect();
+    const scale = box.height / svg.viewBox.baseVal.height;
     const px = box.left - frame.left + (x * box.width) / svg.viewBox.baseVal.width;
-    const py = box.top - frame.top + (y * box.height) / svg.viewBox.baseVal.height;
+    const py = box.top - frame.top + y * scale;
+    const bounds = (grid ?? figure).getBoundingClientRect();
     const width = tip.offsetWidth;
     const height = tip.offsetHeight;
     let left = px + 14;
-    if (left + width > frame.width) left = px - 14 - width;
-    tip.style.left = `${Math.max(0, left)}px`;
-    tip.style.top = `${Math.max(0, Math.min(frame.height - height, py))}px`;
+    if (frame.left + left + width > bounds.right) left = px - 14 - width;
+    const floor = grid ? box.top - frame.top + (numbers(svg, "plot")[1] ?? 0) * scale : 0;
+    tip.style.left = `${Math.max(bounds.left - frame.left, left)}px`;
+    tip.style.top = `${Math.max(floor, Math.min(bounds.bottom - frame.top - height, py))}px`;
   };
 
   const placeKpi = (svg: SVGSVGElement, x: number) => {
@@ -255,10 +268,16 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     tip.style.top = `${top - origin.top}px`;
   };
 
-  const show = (svg: SVGSVGElement, index: number) => {
-    if (current?.svg === svg && current.index === index) return;
+  const show = (svg: SVGSVGElement, index: number, quiet = false) => {
+    if (current?.svg === svg && current.index === index && (quiet || !current.quiet)) {
+      if (quiet && tip) tip.style.display = "none";
+      current.quiet = quiet;
+      return;
+    }
     overlay?.remove();
-    current = { svg, index };
+    if (tip && quiet) tip.style.display = "none";
+    current = { svg, index, quiet };
+    if (!quiet) sync(index);
     const [left = 0, top = 0, right = 0, bottom = 0] = numbers(svg, "plot");
     if (chart.kind === "scatter") {
       const [cx = 0, cy = 0, radius = 0] = scatterPoints(svg)[index] ?? [];
@@ -329,6 +348,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
         fillReadout(svg, index);
         return;
       }
+      if (quiet) return;
       tooltip(index);
       if (kpi) placeKpi(svg, x);
       else place(svg, x, highest + 12);
@@ -361,6 +381,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       "pointer-events": "none",
     });
     svg.insertBefore(overlay, svg.firstChild);
+    if (quiet) return;
     tooltip(index);
     if (vertical) place(svg, from + step, top);
     else place(svg, Math.min(right, (left + right) / 2), from + step);
@@ -428,7 +449,15 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   for (const type of ["pointermove", "pointerdown", "pointerleave", "pointercancel"]) {
     figure.addEventListener(type, onPointer as EventListener);
   }
-  window.addEventListener("beforeprint", hide);
+  window.addEventListener("beforeprint", () => hide());
+  figure.addEventListener("hm-sync", (event) => {
+    const index = (event as CustomEvent<number>).detail;
+    const svg = [...figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind]")].find(
+      (s) => s.getBoundingClientRect().width > 0,
+    );
+    if (index < 0 || !svg) hide(true);
+    else show(svg, index, true);
+  });
 
   figure.addEventListener("keydown", (event) => {
     const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
@@ -461,9 +490,11 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
         : []),
     ].join(", ");
   });
-  figure.addEventListener("focusout", hide);
+  figure.addEventListener("focusout", (event) => {
+    if (!grid?.contains(event.relatedTarget as Node | null)) hide();
+  });
   document.addEventListener("pointerdown", (event) => {
-    if (current && !figure.contains(event.target as Node)) hide();
+    if (current && !(grid ?? figure).contains(event.target as Node)) hide(true);
   });
 }
 

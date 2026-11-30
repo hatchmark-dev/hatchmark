@@ -286,6 +286,36 @@ export interface GrainSwitch {
   })[];
 }
 
+/** One panel of a faceted chart: the block's series over the rows of one facet value, or of Other. */
+export interface FacetPanel {
+  /** The facet column's value; absent for Other. null is a real group, shown as "(empty)". */
+  key?: string | number | boolean | null;
+  /** The value as text, or "Other (n more)". */
+  label: string;
+  /** Other only: how many values the panel folds, recomputed from their rows. */
+  other?: number;
+  /**
+   * The block's series in the block's order, with the same keys, labels and colours, each read
+   * over the panel's rows at the block's axis positions.
+   */
+  series: Series[];
+  /** Stacked blocks: each position's total over the panel's rows, as StackTotals.totals. */
+  totals?: Value[];
+}
+
+/**
+ * A chart repeated per value of a column (the block's facet). The block's own axis, series and
+ * totals stay the whole chart over every value; panels share that axis, so every panel has the same
+ * positions, and the renderer draws them on one value scale.
+ */
+export interface Facet {
+  column: string;
+  /** Largest first by the block's first metric over the window, ties by value; Other last. */
+  panels: FacetPanel[];
+  /** Values past the panel limit left out because a metric cannot be recomputed for Other. */
+  omitted?: number;
+}
+
 /** Related series a block colours as one hue family, in the order the spec lists them. */
 export interface SeriesGroup {
   label: string;
@@ -304,6 +334,8 @@ export interface LineData extends BlockCommon, StackTotals {
   grains?: GrainSwitch;
   /** Present when the block names a target. */
   target?: BlockTarget;
+  /** Present when the block sets facet. */
+  facet?: Facet;
 }
 
 export interface BarData extends BlockCommon, StackTotals {
@@ -321,6 +353,8 @@ export interface BarData extends BlockCommon, StackTotals {
   grains?: GrainSwitch;
   /** Present when the block names a target. */
   target?: BlockTarget;
+  /** Present when the block sets facet. */
+  facet?: Facet;
 }
 
 /** One slice of a pie or donut. */

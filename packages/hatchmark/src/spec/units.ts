@@ -87,6 +87,8 @@ export function mapValues(block: {
 
 export const PIE_DEFAULT_LIMIT = 5;
 export const BAR_LIST_DEFAULT_LIMIT = 10;
+/** Most panels a faceted chart draws; past it the largest FACET_PANELS - 1 values show and the rest fold into Other. */
+export const FACET_PANELS = 9;
 
 export interface PlacedBlock {
   block: LeafBlock;

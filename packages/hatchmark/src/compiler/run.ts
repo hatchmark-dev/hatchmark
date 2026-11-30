@@ -581,7 +581,7 @@ export async function runDashboardBindings(
       continue;
     }
     let assembled = assemble(project, plan, results, context);
-    if (assembled.others !== undefined) {
+    for (let pass = 0; pass < 3 && assembled.others !== undefined; pass++) {
       await foldExactly(executor, plan, results, assembled.others, context);
       assembled = assemble(project, plan, results, context);
     }
@@ -614,11 +614,11 @@ async function foldExactly(
   requests: readonly OtherRequest[],
   context: ExecutionContext,
 ): Promise<void> {
-  for (const { queryId: id, rows, among } of requests) {
+  for (const { queryId: id, set: index, rows, among, window } of requests) {
     const query = plan.queries.find((q) => q.id === id);
     const result = results.get(id);
     if (query === undefined || result === undefined) continue;
-    const set = query.groupingSets[0] ?? [];
+    const set = query.groupingSets[index] ?? [];
     const { id: _, orderBy: __, limit: ___, ...rest } = query;
     const shape = {
       ...rest,
@@ -628,6 +628,14 @@ async function foldExactly(
         dimensions: set.flatMap((i) => (query.dimensions[i] ? [query.dimensions[i]] : [])),
         rows: among.map((row) => set.map((i) => row[i] ?? null)),
       },
+      ...(window === undefined
+        ? {}
+        : {
+            window: { ...query.window, range: window },
+            params: query.params.filter(
+              (p) => !(p.kind === "period" && p.column === query.window.column),
+            ),
+          }),
     };
     let row: unknown[];
     let columns: string[];
@@ -646,7 +654,13 @@ async function foldExactly(
           return [c.id, typeof value === "number" ? value : null];
         }),
     );
-    results.set(id, { ...result, others: [...(result.others ?? []), { rows: [...rows], values }] });
+    results.set(id, {
+      ...result,
+      others: [
+        ...(result.others ?? []),
+        { set: index, rows: [...rows], values, ...(window === undefined ? {} : { window }) },
+      ],
+    });
   }
 }
 

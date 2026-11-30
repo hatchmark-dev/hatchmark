@@ -25,6 +25,7 @@ describe("preview site", () => {
         "scatter",
         "table",
         "groups",
+        "facet",
         "height",
         "map",
         "text",

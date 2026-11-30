@@ -14,6 +14,7 @@ import {
 import { type GroupDirection, HEIGHT_PRESETS } from "./layout.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
+  FACET_PANELS,
   GEOGRAPHIES,
   GROUP_MAX_COUNT,
   GROUP_MAX_SIZE,
@@ -108,6 +109,43 @@ const groupsField = z
     description: `Series that belong together, such as actual, target and forecast of one metric. A group shares one hue and steps through its lightness in the order listed; ungrouped series keep their usual colours. At most ${GROUP_MAX_COUNT} groups, and a series belongs to one group only.`,
   });
 
+const facetField = columnName.optional().meta({
+  description: `Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to ${FACET_PANELS} panels; past that the ${FACET_PANELS - 1} largest show and the rest share one Other panel.`,
+});
+
+function facetRules(
+  b: {
+    facet?: string | undefined;
+    split?: string | undefined;
+    by?: string | undefined;
+    grains?: Grain[] | undefined;
+    target?: string | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (b.facet === undefined) return;
+  for (const key of ["split", "by"] as const) {
+    if (b[key] === undefined || b[key] !== b.facet) continue;
+    ctx.addIssue(
+      customIssue(
+        "HM3007",
+        ["facet"],
+        `facet repeats the chart per value of "${b.facet}", which is already its ${key}; facet by another column`,
+      ),
+    );
+  }
+  for (const key of ["grains", "target"] as const) {
+    if (b[key] === undefined) continue;
+    ctx.addIssue(
+      customIssue(
+        "HM3007",
+        [key],
+        `a faceted chart does not take "${key}" yet; remove "${key}", or remove "facet"`,
+      ),
+    );
+  }
+}
+
 const timeSeriesFields = {
   ...blockCommon,
   height,
@@ -119,6 +157,7 @@ const timeSeriesFields = {
   split: columnName.optional().meta({ description: "Column that splits one metric into series." }),
   groups: groupsField,
   target,
+  facet: facetField,
 };
 
 function grainsField() {
@@ -171,12 +210,14 @@ const lineBlock = z
   .strictObject({ ...timeSeriesFields, type: z.literal("line") })
   .superRefine(oneMetricWhenSplit)
   .superRefine(grainInGrains)
+  .superRefine(facetRules)
   .meta({ id: "LineBlock" });
 
 const areaBlock = z
   .strictObject({ ...timeSeriesFields, type: z.literal("area"), stack: stackField })
   .superRefine(oneMetricWhenSplit)
   .superRefine(grainInGrains)
+  .superRefine(facetRules)
   .meta({ id: "AreaBlock" });
 
 const barBlock = z
@@ -205,6 +246,7 @@ const barBlock = z
     sort: sort.optional(),
     limit: z.number().int().min(1).max(100).optional(),
     target,
+    facet: facetField,
   })
   .superRefine((b, ctx) => {
     if (b.by !== undefined && b.grain !== undefined) {
@@ -220,7 +262,7 @@ const barBlock = z
       );
     }
     if (b.by === undefined && b.grain === undefined && b.split !== undefined) {
-      for (const key of ["orientation", "sort", "limit", "target"] as const) {
+      for (const key of ["orientation", "sort", "limit", "target", "facet"] as const) {
         if (b[key] === undefined) continue;
         ctx.addIssue(
           customIssue(
@@ -266,6 +308,7 @@ const barBlock = z
     }
     oneMetricWhenSplit(b, ctx);
     grainInGrains(b, ctx);
+    facetRules(b, ctx);
   })
   .meta({
     id: "BarBlock",

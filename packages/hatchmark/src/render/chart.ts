@@ -23,6 +23,20 @@ export interface RenderContext {
   geographies?: Geographies;
   /** The layout tiers blocks are drawn for; LAYOUTS unless the page has the navigation sidebar. */
   layouts?: readonly LayoutTier[];
+  /**
+   * Set while drawing one panel of a faceted chart: its title, drawn in place of the key; the
+   * values of every panel, which the value axis spans so all panels share one scale; whether it
+   * names the hovered period (the first panel, when panels are wide enough); and whether it labels
+   * the value axis (first in its row). Every panel labels its time or category axis.
+   */
+  panel?: {
+    title: string;
+    extent: readonly number[];
+    dated: boolean;
+    labels: { value: boolean };
+    /** Every panel's bar labels, so each panel leaves the same room beside its bars. */
+    marks?: readonly number[];
+  };
 }
 
 export type Geographies = Partial<Record<GeographyId, Geography>>;
@@ -137,17 +151,20 @@ export function drawYAxis(
   y: (v: number) => number,
   plotLeft: number,
   plotRight: number,
+  labels = true,
 ): string {
   return axis.ticks
     .map(
       (t, k) =>
         svgLine(paint, plotLeft, y(t), plotRight, y(t), t === 0 ? "baseline" : "grid") +
-        svgText(paint, plotLeft - TICK_PADDING, y(t), axis.labels[k] as string, {
-          size: CAPTION,
-          anchor: "end",
-          color: "textSubtle",
-          lang: axis.locale,
-        }),
+        (labels
+          ? svgText(paint, plotLeft - TICK_PADDING, y(t), axis.labels[k] as string, {
+              size: CAPTION,
+              anchor: "end",
+              color: "textSubtle",
+              lang: axis.locale,
+            })
+          : ""),
     )
     .join("");
 }

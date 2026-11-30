@@ -557,7 +557,12 @@ describe("browser runtime", () => {
       await page.goto(allUrl);
       const layouts = await page.locator(".hm-card svg[data-hm-readout]").evaluateAll((svgs) =>
         svgs
-          .filter((svg) => svg.getBoundingClientRect().width > 0 && svg.querySelector(".hm-rh"))
+          .filter(
+            (svg) =>
+              svg.getBoundingClientRect().width > 0 &&
+              svg.querySelector(".hm-rh") &&
+              !svg.closest(".hm-facet"),
+          )
           .map((svg) => {
             const period = (svg.querySelector(".hm-rh") as SVGTextElement).getBoundingClientRect();
             const rows = new Map<number, { top: number; left: number }>();
@@ -588,6 +593,39 @@ describe("browser runtime", () => {
       }
     });
   }
+
+  it("moves every facet panel to the hovered period and names it once, on the first panel", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(allUrl);
+    const grid = page.locator(".hm-facet:has(.hm-rh-live)").first();
+    const visible = (selector: string) =>
+      grid
+        .locator(selector)
+        .evaluateAll(
+          (nodes) =>
+            nodes.filter((n) => (n.closest("svg")?.getBoundingClientRect().width ?? 0) > 0).length,
+        );
+    const panels = await visible("svg[data-hm-readout]");
+    const live = () =>
+      grid.evaluate(
+        (g) =>
+          [...g.querySelectorAll(".hm-rh-live")].find(
+            (n) => (n.closest("svg")?.getBoundingClientRect().width ?? 0) > 0,
+          )?.textContent,
+      );
+    expect(await live()).toBe("");
+    const second = grid.locator("figure.hm-chart").nth(1).locator("svg[data-hm-kind]:visible");
+    await second.scrollIntoViewIfNeeded();
+    const box = await second.boundingBox();
+    if (box === null) throw new Error("no panel");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await visible(".hm-hover")).toBe(panels);
+    expect(await live()).not.toBe("");
+    expect(await grid.locator(".hm-rh").count()).toBe(await grid.locator(".hm-rh-live").count());
+    await page.mouse.move(0, 0);
+    expect(await visible(".hm-hover")).toBe(0);
+    expect(await live()).toBe("");
+  });
 
   it("switches to dark with data-theme", async () => {
     const page = await browser.newPage();
