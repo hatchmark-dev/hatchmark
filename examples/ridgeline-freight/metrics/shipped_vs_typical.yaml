@@ -1,0 +1,11 @@
+label: Shipped vs typical
+description: Shipments that left a hub compared with the typical count for the same hours, as a relative difference.
+type: sql
+table: hub_hours
+sql: sum(shipped) / nullif(sum(typical_shipped), 0) - 1
+additive: false
+time: hour
+format:
+  type: percent
+  decimals: 0
+better: up

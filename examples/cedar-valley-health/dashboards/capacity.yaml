@@ -1,5 +1,5 @@
 title: Hospital capacity
-description: Quarter to date against the same weeks of last quarter, all 9 hospitals, adult inpatient beds.
+description: Quarter to date against the same weeks of last quarter, all 9 hospitals, adult inpatient beds. Occupancy is occupied staffed bed-hours divided by staffed bed-hours, summed over hospitals before dividing. No patient-level data is stored; the census is an hourly count per unit.
 period:
   asOf: 2026-11-29
   range:
@@ -58,6 +58,3 @@ blocks:
       by: staffed_beds
       order: desc
     span: 6
-  - type: text
-    markdown: |
-      Occupancy is occupied staffed bed-hours divided by staffed bed-hours, summed over hospitals before dividing. No patient-level data is stored; the census is an hourly count per unit.
