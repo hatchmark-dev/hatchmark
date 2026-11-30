@@ -20,8 +20,9 @@ node --version
 Hatchmark needs Node.js 22.18 or later (on Node.js 23, 23.6 or later). If Node.js is missing or
 older, tell the user which version is installed and stop.
 
-If `hatchmark doctor --json` already runs and reports `"ok": true`, the CLI is installed: go to
-step 3.
+Then see whether the CLI is already installed: run `hatchmark doctor --json`, and if that command
+is not found, `node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js doctor --json`. If either
+reports `"ok": true` (a `warn` for the project is fine), use that command and go to step 3.
 
 ## 2. Install the CLI
 
@@ -34,64 +35,75 @@ cd ~/.hatchmark-cli && pnpm install --frozen-lockfile && pnpm --filter hatchmark
 node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js doctor --json
 ```
 
-From here on, wherever a command says `hatchmark`, run
+From here on, wherever a command on this page or in the skill says `hatchmark`, run
 `node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js`. Shell aliases do not carry over between
 your commands, so write the full path each time.
 
-## 3. Create or reuse the project
+## 3. Ask for the data source
+
+Ask the user which data to use, and wait for the answer before creating anything:
+
+- **A file** (CSV, Parquet, JSON, a DuckDB or SQLite file): get its path.
+- **A database** (PostgreSQL, MySQL, SQL Server, BigQuery): get which one and the table or query.
+  Ask the user to set an environment variable, such as `SHOP_DATABASE_URL`, to the connection
+  string in the environment that runs your commands, and to tell you its name. Never ask them to
+  paste the connection string to you.
+- **No data yet**: offer the sample data, US orders that the sample project ships with.
+
+## 4. Create or reuse the project
 
 If the user's directory already has a `hatchmark.yaml`, it is a project: skip `init` and go to
-step 4.
+step 5.
 
-Otherwise create one. With the user's own data, start empty:
+Otherwise create one. For the user's own data, start empty:
 
 ```sh
 hatchmark init <dir> --template minimal --json
 ```
 
-To try Hatchmark on sample data first, drop `--template minimal`: the sample template writes US
-orders data in `data/orders.csv`, four metrics and a `sales` dashboard, and its source `orders`
-is already connected.
+For the sample data, drop `--template minimal`: the sample project has US orders in
+`data/orders.csv`, four metrics and a `sales` dashboard with a weekly revenue chart, and its source
+`orders` is already connected.
 
 `init` never prompts and never runs git. Its JSON result lists what it wrote: `hatchmark.yaml`, a
-Hatchmark block in `AGENTS.md`, the agent skill under `.claude/skills/` and `.agents/skills/`, and
-the `hatchmark` MCP server in `.mcp.json` and `.codex/config.toml`. Tell the user what it wrote.
-Your agent loads the skill and the MCP server only after a restart, so keep using the CLI until
-then.
+Hatchmark block in `AGENTS.md` (and a `CLAUDE.md` that includes it), entries in `.gitignore`, the
+agent skill under `.claude/skills/` and `.agents/skills/`, and the `hatchmark` MCP server in
+`.mcp.json` and `.codex/config.toml`. Tell the user what it wrote. Your agent loads the skill and
+the MCP server only after a restart, so keep using the CLI until then.
 
 Run every later command from the project directory, or add `--cwd <dir>`.
 
-## 4. Connect the data source
+## 5. Connect the data source
 
-Ask the user which data to use. Then:
+- **A file**: move or copy it under `data/`, also when it already sits in the project directory,
+  and list it under `sources` in `hatchmark.yaml`, replacing the empty `sources: {}` that
+  `init --template minimal` writes: `orders: { type: csv, path: data/orders.csv }`. `path` is
+  relative to `hatchmark.yaml`.
+- **A database**: add a source with `type`, `env` (the variable's name, never its value) and
+  `table` or `query`. `hatchmark docs project#database-sources` has every option and the
+  connection string formats.
+- **The sample data**: nothing to do.
 
-- **A file** (CSV, Parquet, JSON, a DuckDB or SQLite file): copy it under `data/` and add it to
-  `sources` in `hatchmark.yaml`, such as `orders: { type: csv, path: data/orders.csv }`.
-  `path` is relative to `hatchmark.yaml`.
-- **A database** (PostgreSQL, MySQL, SQL Server, BigQuery): add a source with `type`, `env` and
-  `table` (or `query`). `env` is the name of an environment variable, such as
-  `SHOP_DATABASE_URL`. Ask the user to set that variable in the environment that runs your
-  commands; never ask them to paste the connection string to you. `hatchmark docs project#database-sources`
-  has every option and the connection string formats.
-- **The sample data**: nothing to do; the sample template's `orders` source is connected.
-
-Then look at the data:
+Then look at the data. The source must be in `hatchmark.yaml` first:
 
 ```sh
 hatchmark data describe <source> --json
 ```
 
-It lists the columns, their types, null and distinct counts and time ranges. If it fails, fix the
-source before writing anything else (see [Troubleshooting](#troubleshooting)).
+It lists the columns, their types, null and distinct counts and time ranges. Its success is what
+"connected" means below. If it fails, fix the source before writing anything else (see
+[Troubleshooting](#troubleshooting)).
 
-## 5. Build the first page
+## 6. Build the first page
 
 Follow the installed skill (`.claude/skills/hatchmark/SKILL.md` or `.agents/skills/hatchmark/SKILL.md`)
-to write the metrics and a dashboard for what the user asked. Trust `hatchmark docs` over memory:
-`hatchmark docs --search "<words>"` finds a section. With the sample template, the `sales`
-dashboard already exists.
+to write the metrics and a dashboard for what the user asked; its `references/metrics.md` and
+`references/dashboards.md` have short examples. A chart over time is a `line` block with a
+`grain` such as `week` (`hatchmark docs line`). Trust `hatchmark docs` over memory:
+`hatchmark docs --search "<words>"` finds a section. With the sample data, the `sales` dashboard
+already exists.
 
-## 6. Check that it worked
+## 7. Check that it worked
 
 Setup is done only when both of these succeed:
 
@@ -100,12 +112,13 @@ hatchmark check --json
 hatchmark build --json
 ```
 
-`check` must exit 0 with `"error_count": 0`; warnings and notes are fine. `build` must exit 0 and
-lists the pages it wrote in `pages`. A database source needs its variable set for `build`: `check`
-alone passes without it.
+`check` must exit 0 with `"error_count": 0`; warnings and notes are fine and need no change.
+`build` must exit 0 and lists the pages it wrote in `pages`. A database source needs its variable
+set for `build`: `check` alone passes without it.
 
 Then get the version from `hatchmark doctor --json` (its `version` field) and tell the user,
-filling in the values from the JSON results:
+filling in the values from the JSON results, with one `Built` line per page and `(sample data)`
+after the source when you used it:
 
 ```text
 Hatchmark setup complete
@@ -114,11 +127,13 @@ Hatchmark setup complete
 ✓ Project <project directory>
 ✓ Source <source name> connected
 ✓ hatchmark check: 0 errors
-✓ Built <path of each page, such as dist/sales/index.html>
+✓ Built <page path, such as dist/sales/index.html>
 
 Restart your agent to load the Hatchmark skill and MCP server.
 Preview the pages with: hatchmark dev --open
 ```
+
+After the block, say in a sentence or two what you added: the metrics and dashboards you wrote.
 
 If a step fails, show the lines that passed, then the failing step with the diagnostic's `code`,
 `message` and `help` line, such as `✗ hatchmark check: HM2010 data file not found` followed by
@@ -135,5 +150,6 @@ The diagnostics setup runs into most often ([diagnostics.md](diagnostics.md) has
 - `HM2018` or `HM2015`: a metric names a column the data does not have, or the data cannot be
   read. Compare with `hatchmark data describe <source> --json`.
 - `HM2040`: the variable a database source names in `env` is not set. Ask the user to set it.
+- `HM0002` from `data describe`: the source is not in `hatchmark.yaml` yet, or its name differs.
 - `HM2041`: the database cannot be reached with that connection string. Its message gives the
   driver's reason; ask the user to check the string and network access.
