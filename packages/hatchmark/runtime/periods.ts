@@ -1,5 +1,10 @@
 import type { DashboardData } from "../src/compiler/dashboard-data.js";
-import { customRangeDashboard, type PeriodData } from "../src/compiler/period-data.js";
+import {
+  type CombineData,
+  combinedState,
+  customRangeDashboard,
+  type PeriodData,
+} from "../src/compiler/period-data.js";
 import { parseDaysKey } from "../src/compiler/periods.js";
 import type { Geographies } from "../src/render/chart.js";
 import { useRanges } from "../src/render/format.js";
@@ -67,4 +72,13 @@ function render(
   };
 }
 
-(globalThis as { hatchmarkPeriods?: unknown }).hatchmarkPeriods = { view, render };
+(globalThis as { hatchmarkPeriods?: unknown }).hatchmarkPeriods = {
+  view,
+  render,
+  combine: (
+    combine: CombineData,
+    base: string,
+    chosen: Record<string, string[]>,
+    values: Record<string, (string | number | boolean)[]>,
+  ) => combinedState(combine, base, chosen, values),
+};

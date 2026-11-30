@@ -1,5 +1,7 @@
 import path from "node:path";
 import {
+  type DistinctSet,
+  distinctChecks,
   type ExplainedQuery,
   explainDashboard,
   explainDefaults,
@@ -30,6 +32,7 @@ import {
 } from "../../spec/index.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "../io.js";
+import { distinctSets } from "./build.js";
 import { type CreateSqlExecutor, renderQueries } from "./explain.js";
 import { asksInTerminal, suggestHint } from "./suggest.js";
 
@@ -178,6 +181,30 @@ export async function check(
       await executor.close();
     }
   }
+  const distinct: DistinctSet[] = [];
+  const multiple = [...project.dashboards].filter(
+    ([name, file]) =>
+      selected(file.file) &&
+      (file.spec?.filters ?? []).some((f) => f.type === "select" && f.multiple === true) &&
+      !unread(name),
+  );
+  if (
+    multiple.length > 0 &&
+    config !== undefined &&
+    !diagnostics.some((d) => d.severity === "error")
+  ) {
+    const executor = await createExecutor({ root: ctx.root, config, databases });
+    try {
+      for (const [name] of multiple.sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const run = await distinctChecks(project, name, executor, new Date());
+        const seen = new Set(diagnostics.map((d) => JSON.stringify(d)));
+        diagnostics.push(...run.diagnostics.filter((d) => !seen.has(JSON.stringify(d))));
+        distinct.push(...run.checks.sets);
+      }
+    } finally {
+      await executor.close();
+    }
+  }
   await databases.close();
   if (projectErrors || diagnostics.some((d) => d.severity === "error"))
     diagnostics = diagnostics.filter((d) => d.code !== "HM4040");
@@ -215,6 +242,7 @@ export async function check(
       ...report,
       ...(flags.sql === true ? { sql } : {}),
       ...(maps.length > 0 ? { maps } : {}),
+      ...(distinct.length > 0 ? { distinct_sets: distinctSets(distinct) } : {}),
     },
     human:
       printed.length > 0 ? `${[...printed, human].filter((s) => s !== "").join("\n\n")}` : human,

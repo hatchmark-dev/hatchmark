@@ -10,6 +10,7 @@ import {
   loadEngine,
   mountPeriod,
   type PeriodView,
+  writeBareParam,
   writeParam,
   writeParams,
 } from "./period-control.js";
@@ -594,7 +595,16 @@ function mountStates(params: URLSearchParams): void {
   const script = document.querySelector<HTMLElement>("script[data-hm-segments]");
   const payload = script?.textContent;
   if (!script || !payload) return;
-  const states: Record<string, { data: unknown; periods?: unknown }> = JSON.parse(payload).states;
+  const parsed: {
+    states: Record<string, { data: unknown; periods?: unknown }>;
+    selects?: {
+      id: string;
+      options: { key: string; value: string | number | boolean }[];
+      blanks?: true;
+    }[];
+    combine?: { selects: string[]; bases: Record<string, unknown> };
+  } = JSON.parse(payload);
+  const { states, combine } = parsed;
   const group = document.querySelector<HTMLElement>("[data-hm-segment-filter]");
   const segmentId = group?.dataset.hmSegmentFilter ?? "segments";
   const buttons = [...(group?.querySelectorAll<HTMLButtonElement>("[data-hm-segment]") ?? [])];
@@ -608,6 +618,33 @@ function mountStates(params: URLSearchParams): void {
     selects.length === 0
       ? segmentKey()
       : JSON.stringify([...selects.map((s) => s.keys()), segmentKey()]);
+  const combined = (select: SelectHandle) => combine?.selects.includes(select.id) === true;
+  const baseKey = () =>
+    JSON.stringify([...selects.map((s) => (combined(s) ? [] : s.keys())), segmentKey()]);
+  const reachable = () => states[key()] !== undefined || combine?.bases[baseKey()] !== undefined;
+  const stateOf = async (chosen: string) => {
+    const built = states[chosen];
+    const src = script.dataset.hmEngine;
+    if (built !== undefined || combine === undefined || !src) return built;
+    const geo = (script.dataset.hmGeo ?? "").split(" ").filter(Boolean);
+    const options = (id: string) => parsed.selects?.find((s) => s.id === id)?.options ?? [];
+    const base = baseKey();
+    const on = selects.filter(combined).map((s) => [s.id, s.keys()] as const);
+    const values = on.map(([id, keys]) => [
+      id,
+      options(id)
+        .filter((o) => keys.includes(o.key))
+        .map((o) => o.value),
+    ]);
+    const state = (await loadEngine(src, geo)).combine(
+      combine,
+      base,
+      Object.fromEntries(on),
+      Object.fromEntries(values),
+    );
+    if (state !== undefined) states[chosen] = state;
+    return state;
+  };
   const periods = document.querySelector("script[data-hm-periods]");
   const ranges: Record<string, string> = JSON.parse(
     document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}",
@@ -618,16 +655,23 @@ function mountStates(params: URLSearchParams): void {
   (group ?? document.querySelector(".hm-header-side") ?? document.body).append(live);
   let initialSegments = "";
   const initialSelects = new Map<string, string[]>();
+  const hasEmpty = (id: string) =>
+    parsed.selects?.find((s) => s.id === id)?.options.some((o) => o.key === "") === true;
   const writeSelect = (select: SelectHandle) => {
     const chosen = select.keys();
     const initial = initialSelects.get(select.id) ?? [];
     const same = chosen.length === initial.length && chosen.every((k, i) => k === initial[i]);
-    writeParams(select.id, same ? undefined : chosen.length === 0 ? [""] : chosen);
+    if (!same && chosen.length === 0 && hasEmpty(select.id)) writeBareParam(select.id);
+    else writeParams(select.id, same ? undefined : chosen.length === 0 ? [""] : chosen);
   };
   const show = async (announce: string | undefined) => {
     const chosen = key();
-    const state = states[chosen];
-    if (state === undefined) return;
+    const grid = document.querySelector<HTMLElement>("main.hm-grid");
+    if (states[chosen] === undefined) grid?.setAttribute("aria-busy", "true");
+    const state = await stateOf(chosen).finally(() => {
+      if (key() === chosen) grid?.removeAttribute("aria-busy");
+    });
+    if (state === undefined || key() !== chosen) return;
     if (buttons.length > 0) {
       const segments = segmentKey();
       writeParam(segmentId, segments === initialSegments ? undefined : segments);
@@ -639,7 +683,6 @@ function mountStates(params: URLSearchParams): void {
     } else {
       const src = script.dataset.hmEngine;
       if (!src) return;
-      const grid = document.querySelector<HTMLElement>("main.hm-grid");
       grid?.setAttribute("aria-busy", "true");
       try {
         const geo = (script.dataset.hmGeo ?? "").split(" ").filter(Boolean);
@@ -658,11 +701,19 @@ function mountStates(params: URLSearchParams): void {
       : `Showing ${on.map((b) => b.textContent).join(" and ")}`;
   };
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-select]")) {
-    const select: SelectHandle | undefined = mountSelect(root, () => {
-      if (select === undefined || states[key()] === undefined) return false;
-      void show(`${select.label}: ${select.text()}`);
-      return true;
-    });
+    const id = root.dataset.hmSelect;
+    const choices = parsed.selects?.find((s) => s.id === id);
+    const keys = choices?.options.map((o) => o.key);
+    const select: SelectHandle | undefined = mountSelect(
+      root,
+      keys,
+      choices?.blanks !== true,
+      () => {
+        if (select === undefined || !reachable()) return false;
+        void show(`${select.label}: ${select.text()}`);
+        return true;
+      },
+    );
     if (select) {
       selects.push(select);
       initialSelects.set(select.id, select.keys());
@@ -689,10 +740,14 @@ function mountStates(params: URLSearchParams): void {
       writeParam(segmentId, undefined);
     }
   }
+  const bare = location.search.slice(1).split("&");
   for (const select of selects) {
     const wanted = params.getAll(select.id);
     if (wanted.length === 0) continue;
-    const keys = wanted.length === 1 && wanted[0] === "" ? [] : wanted;
+    const all =
+      bare.includes(encodeURIComponent(select.id)) ||
+      (wanted.length === 1 && wanted[0] === "" && !hasEmpty(select.id));
+    const keys = all ? [] : wanted;
     if (select.set(keys)) requestedAny = true;
     else writeParams(select.id, undefined);
   }

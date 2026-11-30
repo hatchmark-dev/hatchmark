@@ -230,21 +230,35 @@ choosing it keeps all three, as the map does. A `default` of `CA` opens on "Cali
 name no region are listed as they are.
 
 With `multiple: true`, the list has a checkbox per value and the reader picks any set of them.
-"All" and every value checked are the same choice: choosing "All" checks every value, checking the
-last unchecked value checks "All", and unchecking a value leaves the others checked. Either way the
-page shows every row, including rows with no value, and the URL is the same. The last checked value
-stays checked. `default` may then be a list; a list of every value opens on "All".
+Choosing "All" checks every value too, and unchecking a value from there leaves the others checked.
+"All" shows every row, including rows with no value; every value checked without "All" shows only
+the rows that hold one of them. The last checked value stays checked, and with a single value,
+choosing it from "All" picks that value. `default` may then be a list.
 
-The built page stays static and every number on it is exact: build runs the dashboard once for
-"All" and once for each value (for each set of values with `multiple: true`), for every combination
-of segments and with each combination's period presets, the same way a build with that value as
-`default` would. Each combination is a full run of the dashboard, so past 16 combinations build
-warns with the count (`HM4026`, such as "builds 64 states"), and past 256 it stops with `HM4025`.
-Both count each filter's choices and name the fixes: a column with fewer values, a single select
-instead of `multiple: true`, or a split page. A multiple select of n values has 2^n - 1 choices, so
-it holds at most 8 values. The combinations count toward the page weight warning (`HM5002`).
+The built page stays static: build runs the dashboard once for "All" and once for each value, for
+every combination of segments and with each combination's period presets, the same way a build
+with that value as `default` would, so those numbers are exact. Each combination is a full run of
+the dashboard, so past 16 combinations build warns with the count (`HM4026`, such as "builds 64
+states"), and past 256 it stops with `HM4025`. Both count each filter's choices and name the fixes:
+a column with fewer values, or a split page.
+
+A set of two or more values of a multiple select is added up in the browser instead, from
+day-grain totals per value that the page carries, the same way a custom range adds up days. Sums,
+counts, minimums, maximums, averages and ratios of those come out exactly as SQL over the chosen
+values gives them, in every preset and custom range, and charts and tables rank and fold their rows
+(`limit`, `other`) over the set. A distinct count adds up across values only when no value it
+counts appears under two of them: build checks this once per metric over all of its rows, every
+period and the rows with no value included, and when that holds, every preset shows the set's
+distinct count exactly (an `other` row and a custom range still cannot). Otherwise, and for
+medians and SQL metrics that are not `additive`, a set shows "—" with "Can't add up across
+countries. Pick one." (the filter's `label`, or "values"); All, each single value and a `default`
+set, which build runs too, still show them. `build --json` and `check --json` list the result for
+each multiple select and distinct count in `distinct_sets`. The day-grain totals grow with the values times the groups
+each chart shows, and they count toward the page weight warning (`HM5002`), which says when they
+are the largest part. A multiple select whose filter reaches a query with no time column, or that
+reads numbers in one source and text in another, cannot be added up; it builds every set of values instead (2^n choices with "All", so at most 8 values).
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
 `?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a
-value). The button states the values the page shows without scripts and in print. A dashboard has
+value, or `?region` when empty text is one of the values, so `?region=` can stand for it). The button states the values the page shows without scripts and in print. A dashboard has
 at most one `period` filter (`HM3007`).

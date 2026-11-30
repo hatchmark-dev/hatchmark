@@ -148,6 +148,11 @@ export interface BlockCommon {
   span: number;
   /** Height preset as the spec sets it; absent when it sets none, which draws as "default". */
   height?: HeightPreset;
+  /**
+   * A chart or table on a custom range or a set of several select values: the metrics it cannot add
+   * up, whose values are null. singleOnly as KpiData.singleOnly.
+   */
+  withheld?: { metrics: string[]; singleOnly?: string };
 }
 
 export interface KpiData extends BlockCommon {
@@ -178,6 +183,11 @@ export interface KpiData extends BlockCommon {
    * data (a distinct count or a median): value is null, and the reader needs a preset.
    */
   presetOnly?: true;
+  /**
+   * With presetOnly: the value stands for several values of a multiple select, which cannot add it
+   * up. The plural of the select's label in lower case ("countries"), or "values".
+   */
+  singleOnly?: string;
   /** Present when the block names a target. */
   target?: KpiTarget;
 }
@@ -659,6 +669,11 @@ export interface TextValue {
   changeKind?: "relative" | "points";
   /** As KpiData.presetOnly: the value cannot be added up for a custom range. */
   presetOnly?: true;
+  /**
+   * With presetOnly: the value stands for several values of a multiple select, which cannot add it
+   * up. The plural of the select's label in lower case ("countries"), or "values".
+   */
+  singleOnly?: string;
 }
 
 export interface TextData extends BlockCommon {

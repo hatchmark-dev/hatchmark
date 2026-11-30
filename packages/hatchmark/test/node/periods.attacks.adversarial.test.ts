@@ -414,7 +414,7 @@ describe("empty and null groups, non-additive metrics, and a select default with
           compareData(
             blank(browser),
             blank(sql.data),
-            new Set(["periodFilter", "presetOnly"]),
+            new Set(["periodFilter", "presetOnly", "withheld"]),
             skipBlocks,
             diff,
             `${name} ${w}`,

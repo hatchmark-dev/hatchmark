@@ -197,19 +197,20 @@ describe("select filter attacks", () => {
     ]);
   });
 
-  it("stops a multiple select over 33 values with HM4025 instead of crashing", async () => {
+  it("builds a multiple select over 33 values as 34 states instead of crashing", async () => {
     const rows = ORDERS(200, (i) => ({ c33: `v${i % 33}` }));
     const b = await build(rows, {
       m: D([{ type: "select", id: "c33", column: "c33", multiple: true }]),
     });
     expect(JSON.stringify(b.report)).not.toMatch(/Invalid array length|RangeError|HM9001/);
-    expect(diagnostics(b.report).map((d) => d.code)).toContain("HM4025");
+    expect(b.code).toBe(0);
+    expect(Object.keys(segments(b.pages.get("m"))?.states ?? {})).toHaveLength(34);
   });
 
-  it("stops a multiple select over 22 values with HM4025 quickly", async () => {
-    const rows = ORDERS(200, (i) => ({ c22: `v${i % 22}` }));
+  it("stops a multiple select over 300 values with HM4025 quickly", async () => {
+    const rows = ORDERS(400, (i) => ({ c300: `v${i % 300}` }));
     const b = await build(rows, {
-      m: D([{ type: "select", id: "c22", column: "c22", multiple: true }]),
+      m: D([{ type: "select", id: "c300", column: "c300", multiple: true }]),
     });
     expect(diagnostics(b.report).map((d) => d.code)).toContain("HM4025");
     expect(b.ms).toBeLessThan(20_000);

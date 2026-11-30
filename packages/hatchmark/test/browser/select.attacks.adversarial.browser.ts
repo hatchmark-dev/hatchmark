@@ -4,7 +4,7 @@ import path from "node:path";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
-import { type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { combinedState, type SegmentData, stateKey } from "../../src/compiler/index.js";
 import { formatValue } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "../node/fixture.js";
@@ -18,6 +18,7 @@ const VALUES = [
   "a&b=c",
   "100% #1",
   " pad ",
+  "Nu\u0000l",
 ];
 
 let browser: Browser;
@@ -83,10 +84,11 @@ const shown = (data: DashboardData | undefined, m: string) => {
 const optionAt = "[data-hm-select] [role=option]:not([data-hm-all])";
 
 describe("select filter runtime attacks", () => {
-  it("shows each value's own numbers when clicked and after a share-link reload, CR included", async () => {
+  it("shows each value's own numbers when clicked and after a share-link reload, CR and NUL included", async () => {
     const data = await embedded("single");
     const keys = data.selects?.[0]?.options.map((o) => o.key) ?? [];
     expect(keys).toContain("Car\rriage");
+    expect(keys).toContain("Nu\u0000l");
     const problems: string[] = [];
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i] as string;
@@ -110,7 +112,7 @@ describe("select filter runtime attacks", () => {
     expect(problems).toEqual([]);
   });
 
-  it("shows each set's numbers as a multiple select over the same values narrows from All", async () => {
+  it("shows each set's numbers as a multiple select grows from one value", async () => {
     const data = await embedded("multi");
     const keys = data.selects?.[0]?.options.map((o) => o.key) ?? [];
     const page = await browser.newPage();
@@ -120,8 +122,18 @@ describe("select filter runtime attacks", () => {
     for (let i = 0; i < keys.length - 1; i++) {
       await page.locator(optionAt).nth(i).click();
       await page.waitForTimeout(200);
-      const chosen = keys.slice(i + 1);
-      const want = shown(data.states[stateKey([chosen], "")]?.data, "revenue");
+      const chosen = keys.slice(0, i + 1);
+      const built = data.states[stateKey([chosen], "")]?.data;
+      const want = shown(
+        built ??
+          combinedState(
+            data.combine as NonNullable<SegmentData["combine"]>,
+            stateKey([[]], ""),
+            { channel: chosen },
+            { channel: chosen },
+          )?.data,
+        "revenue",
+      );
       const got = await page.locator(".hm-kpi-value").first().textContent();
       if (got !== want) problems.push(JSON.stringify({ chosen, want, got }));
     }

@@ -1,4 +1,5 @@
 import type {
+  BlockCommon,
   DashboardData,
   MetricInfo,
   Series,
@@ -167,15 +168,33 @@ export function svgRoot(
   return `<svg${head} width="${r(size.width)}" height="${r(size.height)}" viewBox="0 0 ${r(size.width)} ${r(size.height)}" role="img" aria-label="${esc(label)}"${data}>${background}${body}</svg>`;
 }
 
+/**
+ * What a block says for metrics it cannot add up (BlockCommon.withheld, KpiData.presetOnly), naming
+ * them in labels when given.
+ */
+export function withheldText(singleOnly: string | undefined, labels?: readonly string[]): string {
+  if (singleOnly === undefined) return `Pick a preset to see ${labels?.join(", ") ?? "this"}`;
+  return labels === undefined
+    ? `Can't add up across ${singleOnly}. Pick one.`
+    : `Can't add up ${labels.map(lowerFirst).join(", ")} across ${singleOnly}. Pick one.`;
+}
+
+export const withheldLabels = (metrics: readonly string[], ctx: RenderContext) =>
+  metrics.map((name) => metricOf(ctx, name).label);
+
 export function emptyNote(
   paint: Paint,
   series: readonly Series[],
   ctx: RenderContext,
   x: number,
   y: number,
+  withheld?: BlockCommon["withheld"],
 ): string {
   const metric = series[0] ? metricOf(ctx, series[0].metric).label : "data";
-  return svgText(paint, x, y, `No ${lowerFirst(metric)} in this period`, {
+  const text = withheld
+    ? withheldText(withheld.singleOnly, withheldLabels(withheld.metrics, ctx))
+    : `No ${lowerFirst(metric)} in this period`;
+  return svgText(paint, x, y, text, {
     size: BODY,
     anchor: "middle",
     color: "textMuted",

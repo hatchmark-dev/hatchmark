@@ -2,11 +2,13 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  combinedState,
   customRangeDashboard,
   type DashboardData,
   type KpiData,
   type PeriodData,
   type SegmentData,
+  type SegmentState,
   stateKey,
   type TableData,
 } from "../../src/compiler/index.js";
@@ -563,18 +565,21 @@ async function checkCase(seed: number): Promise<string[]> {
     c.regions.length > 0
       ? stateKey([options.filter((o) => regions.includes(o))], keyOf(on, c.toggles))
       : keyOf(on, c.toggles);
-  const want = combos(c.toggles)
-    .flatMap((on) =>
-      (c.regions.length > 0
-        ? combos(options).filter((r) => r.length === 0 || r.length < options.length)
-        : [[]]
-      ).map((r) => stateOf(r, on)),
-    )
-    .sort();
+  const sets = (c.regions.length > 0 ? combos(options) : [[]]).filter(
+    (r) => r.length === 0 || r.length < options.length,
+  );
+  const defaultKey = stateOf(c.regions, c.defaults);
+  const want = [
+    ...new Set([
+      ...combos(c.toggles).flatMap((on) =>
+        sets.filter((r) => r.length < 2).map((r) => stateOf(r, on)),
+      ),
+      ...(seg.states[defaultKey] ? [defaultKey] : []),
+    ]),
+  ].sort();
   const got = Object.keys(seg.states).sort();
   if (JSON.stringify(got) !== JSON.stringify(want))
     problems.push("keys " + JSON.stringify(got) + " != " + JSON.stringify(want));
-  const defaultKey = stateOf(c.regions, c.defaults);
   const pagePeriods = embedded<PeriodData>(html, "data-hm-periods");
   const defaultState = seg.states[defaultKey];
   if (c.hasPeriod) {
@@ -597,7 +602,21 @@ async function checkCase(seed: number): Promise<string[]> {
     else if (was !== s)
       problems.push("window of " + key + " depends on the combination: " + s + " vs " + was);
   };
-  for (const [key, state] of Object.entries(seg.states)) {
+  const combined: [string, SegmentState][] = combos(c.toggles).flatMap((on) =>
+    sets.flatMap((r): [string, SegmentState][] => {
+      const key = stateOf(r, on);
+      if (r.length < 2 || seg.states[key] !== undefined) return [];
+      const state =
+        seg.combine && combinedState(seg.combine, stateOf([], on), { region: r }, { region: r });
+      if (state === undefined) {
+        problems.push(`${key}: no combined state`);
+        return [];
+      }
+      return [[key, { selected: on, select: { region: r }, ...state }]];
+    }),
+  );
+  for (const [key, state] of [...Object.entries(seg.states), ...combined]) {
+    const partial = seg.states[key] === undefined;
     const on = state.selected;
     const regions = (state.select?.region ?? []).map(String);
     if (stateOf(regions, on) !== key)
@@ -616,7 +635,9 @@ async function checkCase(seed: number): Promise<string[]> {
       continue;
     }
     ref("page", state.data);
-    problems.push(...(await compare(sc, state.data, on, windowSql(c, span), "[" + key + "] page")));
+    problems.push(
+      ...(await compare(sc, state.data, on, windowSql(c, span), "[" + key + "] page", partial)),
+    );
     if (!c.hasPeriod) {
       if (state.periods !== undefined) problems.push(key + ": periods without a period filter");
       continue;
@@ -629,7 +650,9 @@ async function checkCase(seed: number): Promise<string[]> {
       const s = spanOf(data);
       if (!s) continue;
       ref(preset, data);
-      problems.push(...(await compare(sc, data, on, windowSql(c, s), "[" + key + "] " + preset)));
+      problems.push(
+        ...(await compare(sc, data, on, windowSql(c, s), "[" + key + "] " + preset, partial)),
+      );
     }
     const custom = state.periods.custom;
     if (c.custom !== (custom !== undefined))

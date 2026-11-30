@@ -2,12 +2,15 @@ import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project, RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { DashboardData } from "./dashboard-data.js";
+import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
+import { optionKey, type SelectValue } from "./params.js";
 import {
   type CustomRangeData,
   type DayCube,
   dayNumber,
   dayText,
   type Key,
+  type KeyedResult,
   PERIOD_DATA_VERSION,
   type PeriodData,
   type PortableMetric,
@@ -35,16 +38,33 @@ import {
 } from "./run.js";
 import { nextDay, queryBounds } from "./windows.js";
 
+function keyedParams(query: PlannedQuery, keyed: readonly string[]) {
+  return query.params.flatMap((p) => (p.kind === "select" && keyed.includes(p.id) ? [p] : []));
+}
+
 /**
  * The day-grain query a custom range reads instead of a planned query: the same source, measures,
  * select filters, column and region dimensions, with every time dimension replaced by one day dimension on
- * the window column and the window opened to all time. Undefined when no period filter windows the
- * query.
+ * the window column and the window opened to all time. The select filters named in keyed are left
+ * unbound and their columns added as dimensions (unless the query already groups by them), so a
+ * set of their values is answered by adding up its rows. Undefined when neither a period filter nor
+ * a keyed select filters the query, or when it has no window column.
  */
-export function dayCubeQuery(query: PlannedQuery): PlannedQuery | undefined {
+export function dayCubeQuery(
+  query: PlannedQuery,
+  keyed: readonly string[] = [],
+): PlannedQuery | undefined {
   const column = query.window.column;
-  if (column === undefined || !query.params.some((p) => p.kind === "period")) return undefined;
-  if (query.evaluation !== undefined) return snapshotCubeQuery(query, query.evaluation);
+  const keys = keyedParams(query, keyed);
+  if (column === undefined) return undefined;
+  if (!query.params.some((p) => p.kind === "period") && keys.length === 0) return undefined;
+  const params = query.params.filter((p) => p.kind !== "period" && !keys.includes(p as never));
+  const grouped = query.dimensions.filter((d) => d.kind !== "time");
+  const added: PlannedDimension[] = keys
+    .filter((k) => !grouped.some((d) => d.kind === "column" && d.column === k.column))
+    .map((k) => ({ kind: "column", column: k.column }));
+  if (query.evaluation !== undefined)
+    return snapshotCubeQuery(query, query.evaluation, params, added);
   const sets = query.measures.flatMap((m) => m.components.flatMap((c) => c.anyOf ?? []));
   const split = new Set(sets.map((s) => s.time)).size > 1;
   if (split && sets.some((s) => s.time === undefined)) return undefined;
@@ -56,7 +76,7 @@ export function dayCubeQuery(query: PlannedQuery): PlannedQuery | undefined {
         grain: { unit: "day" },
         filters: s.filters,
       }));
-  const columns = query.dimensions.filter((d) => d.kind !== "time");
+  const columns = [...grouped, ...added];
   const shape: Omit<PlannedQuery, "id"> = {
     source: query.source,
     input: query.input,
@@ -70,14 +90,19 @@ export function dayCubeQuery(query: PlannedQuery): PlannedQuery | undefined {
       column,
       ...(query.window.horizons ? { horizons: query.window.horizons } : {}),
     },
-    params: query.params.filter((p) => p.kind !== "period"),
+    params,
   };
   return { id: queryId(shape), ...shape };
 }
 
-function snapshotCubeQuery(query: PlannedQuery, evaluation: SnapshotEvaluation): PlannedQuery {
+function snapshotCubeQuery(
+  query: PlannedQuery,
+  evaluation: SnapshotEvaluation,
+  params: PlannedQuery["params"],
+  added: PlannedDimension[],
+): PlannedQuery {
   const { column } = evaluation;
-  const columns = query.dimensions.filter((d) => d.kind !== "time");
+  const columns = [...query.dimensions.filter((d) => d.kind !== "time"), ...added];
   const lead: PlannedDimension[] = [
     { kind: "time", column, grain: { unit: "day" } },
     { kind: "snapshot", column },
@@ -96,7 +121,7 @@ function snapshotCubeQuery(query: PlannedQuery, evaluation: SnapshotEvaluation):
       column,
       ...(query.window.horizons ? { horizons: query.window.horizons } : {}),
     },
-    params: query.params.filter((p) => p.kind !== "period"),
+    params,
     evaluation: { ...evaluation, pick: "last" },
   };
   return { id: queryId(shape), ...shape };
@@ -183,6 +208,114 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
   return cube;
 }
 
+function keyCube(
+  cube: DayCube,
+  query: PlannedQuery,
+  cubeQuery: PlannedQuery,
+  keyed: readonly string[],
+): DayCube {
+  const params = keyedParams(query, keyed);
+  if (params.length === 0) return cube;
+  const lead = cubeQuery.dimensions.length - cube.keys.length;
+  const own = query.dimensions.filter((d) => d.kind !== "time").length;
+  const keys = [...cube.keys];
+  const columns = [...cube.columns];
+  const selects: Record<string, number> = {};
+  for (const param of params) {
+    const at = cubeQuery.dimensions
+      .slice(lead)
+      .findIndex((d) => d.kind === "column" && d.column === param.column);
+    const option = (raw: Key): Key =>
+      raw === null ? null : optionKey(raw as SelectValue, param.geo);
+    const mapped = (keys[at] ?? []).map(option);
+    if (at >= own) keys[at] = mapped;
+    else {
+      keys.push(mapped);
+      columns.push(param.column);
+    }
+    selects[param.id] = at >= own ? at : keys.length - 1;
+  }
+  return { ...cube, columns, keys, selects };
+}
+
+function keyedSets(query: PlannedQuery, at: readonly number[]) {
+  const sets: number[][] = [];
+  const of = query.groupingSets.map((set) => {
+    const keyed = [...new Set([...set, ...at])].sort((a, b) => a - b);
+    const found = sets.findIndex((s) => JSON.stringify(s) === JSON.stringify(keyed));
+    if (found >= 0) return found;
+    sets.push(keyed);
+    return sets.length - 1;
+  });
+  return { sets, of };
+}
+
+// Zones that fall back at midnight (America/Havana) repeat it, and a date bound there stands for
+// the later midnight while a day cube's day starts at the first.
+function startsDay(bound: string, timezone: string): boolean {
+  const ns = parseInstant(bound);
+  if (!bound.endsWith("Z")) return ns % DAY_NS === 0n && !isRepeated(ns, timezone);
+  const wall = toLocal(ns, timezone);
+  return wall % DAY_NS === 0n && firstAtWall(wall, timezone) === ns;
+}
+
+function groupedByKeys(query: PlannedQuery, keyed: readonly string[]): PlannedQuery {
+  const params = keyedParams(query, keyed);
+  const dimensions = [...query.dimensions];
+  const at = params.map((param) => {
+    const found = dimensions.findIndex((d) => d.kind === "column" && d.column === param.column);
+    if (found >= 0) return found;
+    dimensions.push({ kind: "column", column: param.column });
+    return dimensions.length - 1;
+  });
+  const { id: _, ...rest } = query;
+  const shape: Omit<PlannedQuery, "id"> = {
+    ...rest,
+    dimensions,
+    groupingSets: keyedSets(query, at).sets,
+    params: query.params.filter((p) => !params.includes(p as never)),
+  };
+  return { id: queryId(shape), ...shape };
+}
+
+function keyResult(
+  query: PlannedQuery,
+  keyedQuery: PlannedQuery,
+  result: QueryResult,
+  keyed: readonly string[],
+  adds: readonly string[],
+): KeyedResult {
+  const params = keyedParams(query, keyed);
+  const width = query.dimensions.length;
+  const extra = keyedQuery.dimensions.length - width;
+  const columns = result.columns.filter((_, i) => i < width || i >= width + extra);
+  const keys: Record<string, number> = {};
+  params.forEach((param, i) => {
+    keys[param.id] = columns.length + i;
+  });
+  const rows = result.rows.map((row) => [
+    ...row.filter((_, i) => i < width || i >= width + extra),
+    ...params.map((param) => {
+      const at = keyedQuery.dimensions.findIndex(
+        (d) => d.kind === "column" && d.column === param.column,
+      );
+      const raw = toKey(row[at]);
+      return raw === null ? null : optionKey(raw as SelectValue, param.geo);
+    }),
+  ]);
+  const at = keyedQuery.dimensions.flatMap((d, i) =>
+    i < width && !params.some((p) => d.kind === "column" && d.column === p.column) ? [] : [i],
+  );
+  return {
+    ...result,
+    columns,
+    rows,
+    keys,
+    sets: keyedSets(query, at).of,
+    ...(adds.length > 0 ? { adds: [...adds] } : {}),
+  };
+}
+
 function expressionQueries(e: MeasureExpression): string[] {
   return e.op === "ref"
     ? [e.queryId]
@@ -211,14 +344,16 @@ function addsUp(empty: Record<string, number | null> | undefined, id: string): b
 function presetOnlyMetrics(
   plan: QueryPlan,
   empty: (query: PlannedQuery) => Record<string, number | null> | undefined,
+  keyed: readonly string[] = [],
+  adds: (query: PlannedQuery) => readonly string[] = () => [],
 ): string[] {
   const names = new Set<string>();
   for (const query of plan.queries) {
-    if (dayCubeQuery(query) === undefined) continue;
+    if (dayCubeQuery(query, keyed) === undefined) continue;
     for (const measure of query.measures) {
       const cubeable = (c: MeasureComponent) =>
         query.evaluation === undefined
-          ? c.reaggregate !== "none" && addsUp(empty(query), c.id)
+          ? (c.reaggregate !== "none" && addsUp(empty(query), c.id)) || adds(query).includes(c.id)
           : snapshotCubeable(c);
       if (!measure.components.every(cubeable)) names.add(measure.metric);
     }
@@ -305,16 +440,68 @@ export async function runPeriodData(
   const data: PeriodData = { version: PERIOD_DATA_VERSION, filter: filter.id, presets };
   if (filter.custom === false) return { data, diagnostics };
 
+  const cubes = await runCubeData(project, dashboard, executor, base, now, bindings, spanStart);
+  if (cubes.failed) return { diagnostics: cubes.diagnostics };
+  diagnostics.push(...cubes.diagnostics);
+  if (cubes.data) data.custom = cubes.data;
+  return { data, diagnostics };
+}
+
+/**
+ * The day cubes of a dashboard's queries run with bindings (see CustomRangeData), for custom
+ * ranges and for sets of values of the select filters named in keyed, whose columns the cubes
+ * carry as option keys (DayCube.selects). Queries neither windows nor keyed filter keep their
+ * result. failed with HM2015 when a query fails; undefined data when the plan or context cannot be
+ * made, or (without keyed filters) when no row is in the span.
+ */
+export async function runCubeData(
+  project: Project,
+  dashboard: string,
+  executor: DashboardExecutor,
+  base: DashboardData,
+  now: Date | undefined,
+  bindings: ParamBindings,
+  spanStart?: string,
+  keyed: readonly string[] = [],
+  distinct: DistinctChecks["adds"] = {},
+): Promise<{
+  data?: CustomRangeData;
+  exact?: Record<string, Record<string, KeyedResult>>;
+  adds?: string[];
+  diagnostics: Diagnostic[];
+  failed?: true;
+}> {
+  const spec = project.dashboards.get(dashboard)?.spec;
+  const config = project.config.spec;
+  if (spec === undefined || config === undefined) return { diagnostics: [] };
+  const diagnostics: Diagnostic[] = [];
   const { plan } = planDashboard(project, dashboard);
-  if (plan === undefined) return { data, diagnostics };
+  if (plan === undefined) return { diagnostics };
   const resolved = await executionContext(project, plan, executor, now);
   const context = resolved.context && { ...resolved.context, bindings };
-  if (context === undefined) return { data, diagnostics };
+  if (context === undefined) return { diagnostics };
   const last = dayNumber(context.asOf);
+  const addsOf = (query: PlannedQuery) =>
+    keyed.length === 0 || query.evaluation !== undefined
+      ? []
+      : query.measures.flatMap((m) =>
+          m.components.flatMap((c) =>
+            c.aggregate === "count_distinct" &&
+            keyedParams(query, keyed).every((p) => distinct[query.id]?.[p.id]?.[c.id] === true)
+              ? [c.id]
+              : [],
+          ),
+        );
   const queries: CustomRangeData["queries"] = {};
+  const exact: Record<string, Record<string, KeyedResult>> = {};
   const runs = new Map<
     string,
-    { query: PlannedQuery; result: QueryResult; empty?: Record<string, number | null> }
+    {
+      planned: PlannedQuery;
+      query: PlannedQuery;
+      result: QueryResult;
+      empty?: Record<string, number | null>;
+    }
   >();
   const shown = new Set(
     plan.blocks.flatMap((b) =>
@@ -330,7 +517,7 @@ export async function runPeriodData(
   );
   try {
     for (const query of plan.queries) {
-      const cubeQuery = dayCubeQuery(query);
+      const cubeQuery = dayCubeQuery(query, keyed);
       if (cubeQuery === undefined) {
         if (queryBounds(query, context) !== undefined) {
           const result = await executor.execute(query, context);
@@ -345,14 +532,52 @@ export async function runPeriodData(
         const result = await executor.execute(cubeQuery, context);
         const empty = await emptyValues(executor, cubeQuery, context);
         runs.set(cubeQuery.id, {
+          planned: query,
           query: cubeQuery,
           result,
           ...(empty === undefined ? {} : { empty }),
         });
       }
     }
+    const period = spec.filters?.find((f) => f.type === "period");
+    const windows: [string, ParamBindings][] = period
+      ? period.options.map((option) => [rangeKey(option), { [period.id]: option }])
+      : [["", {}]];
+    for (const [key, bound] of keyed.length > 0 ? windows : []) {
+      if (exact[key] !== undefined) continue;
+      const within = { ...context, bindings: { ...context.bindings, ...bound } };
+      const own: Record<string, KeyedResult> = {};
+      for (const query of plan.queries) {
+        if (query.evaluation !== undefined) continue;
+        const bounds = queryBounds(query, within);
+        const aligned = (bound: string | undefined) =>
+          bound === undefined || startsDay(bound, context.timezone);
+        const adds = addsOf(query);
+        if (
+          bounds === undefined ||
+          (adds.length === 0 &&
+            aligned(bounds.kind === "bounded" ? bounds.start : undefined) &&
+            aligned(bounds.end))
+        )
+          continue;
+        const keyedQuery = groupedByKeys(query, keyed);
+        const result = await executor.execute(keyedQuery, within);
+        const empty = await emptyValues(executor, keyedQuery, within);
+        own[query.id] = keyResult(
+          query,
+          keyedQuery,
+          empty === undefined ? result : { ...result, empty },
+          keyed,
+          adds,
+        );
+      }
+      exact[key] = own;
+    }
   } catch (error) {
-    return { diagnostics: [dataFailure("day-grain query for custom ranges failed: ", error)] };
+    return {
+      diagnostics: [dataFailure("day-grain query for custom ranges failed: ", error)],
+      failed: true,
+    };
   }
   let first = spanStart === undefined ? last + 1 : dayNumber(spanStart);
   for (const { result } of spanStart === undefined ? runs.values() : []) {
@@ -361,13 +586,18 @@ export async function runPeriodData(
     }
   }
   const cubes: Record<string, DayCube> = {};
-  for (const [id, { query, result, empty }] of [...runs].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  if (first > last) {
+    if (keyed.length === 0) return { diagnostics };
+    first = last;
+  }
+  for (const [id, { planned, query, result, empty }] of [...runs].sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  )) {
     cubes[id] = {
-      ...cubeFrom(query, result, first, last),
+      ...keyCube(cubeFrom(query, result, first, last), planned, query, keyed),
       ...(empty === undefined ? {} : { empty }),
     };
   }
-  if (first > last) return { data, diagnostics };
   const metrics: Record<string, PortableMetric> = {};
   const points = pointMetrics(project);
   for (const [name, file] of [...project.metrics].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -388,10 +618,13 @@ export async function runPeriodData(
     const source = queries[query.id];
     return source !== undefined && "cube" in source ? cubes[source.cube] : undefined;
   };
-  const presetOnly = presetOnlyMetrics(plan, (query) => cubeOf(query)?.empty);
-  const unfolded = new Set(presetOnlyMetrics(plan, () => undefined));
+  const presetOnly = presetOnlyMetrics(plan, (query) => cubeOf(query)?.empty, keyed);
+  const settled = presetOnlyMetrics(plan, (query) => cubeOf(query)?.empty, keyed, addsOf);
+  const adds = presetOnly.filter((m) => !settled.includes(m));
+  const unfolded = new Set(presetOnlyMetrics(plan, () => undefined, keyed));
   const dashboardFile = project.dashboards.get(dashboard);
-  const pointer = `/filters/${spec.filters?.indexOf(filter) ?? 0}`;
+  const at = spec.filters?.findIndex((f) => f.type === "period") ?? -1;
+  const pointer = at >= 0 ? `/filters/${at}` : "";
   for (const query of plan.queries) {
     for (const measure of query.measures) {
       if (!presetOnly.includes(measure.metric) || unfolded.has(measure.metric)) continue;
@@ -417,7 +650,7 @@ export async function runPeriodData(
       });
     }
   }
-  data.custom = {
+  const data: CustomRangeData = {
     span: { start: dayText(first), end: nextDay(context.asOf) },
     dashboard: spec,
     metrics,
@@ -429,7 +662,135 @@ export async function runPeriodData(
     presetOnly,
     textOrder: textOrder(config.locale, cubes, queries),
   };
-  return { data, diagnostics };
+  return {
+    data,
+    ...(keyed.length > 0 ? { exact } : {}),
+    ...(adds.length > 0 ? { adds } : {}),
+    diagnostics,
+  };
+}
+
+/**
+ * Whether a multiple select filter's sets of values add up for a count_distinct metric: no value
+ * the metric counts appears under two of the filter's values (rows without a value, NULL or empty
+ * text, count as values of their own) anywhere in the rows the metric counts, whatever the other
+ * filters and the period.
+ */
+export interface DistinctSet {
+  dashboard: string;
+  filter: string;
+  metric: string;
+  addsUp: boolean;
+}
+
+export interface DistinctChecks {
+  sets: DistinctSet[];
+  /** By planned query id, filter id and component id: whether the component adds up. */
+  adds: Record<string, Record<string, Record<string, boolean>>>;
+}
+
+function overlapQuery(query: PlannedQuery, column: string): PlannedQuery {
+  const shape: Omit<PlannedQuery, "id"> = {
+    source: query.source,
+    input: query.input,
+    ...(query.tables === undefined ? {} : { tables: query.tables }),
+    measures: query.measures.filter((m) =>
+      m.components.some((c) => c.aggregate === "count_distinct"),
+    ),
+    dimensions: [{ kind: "column", column }],
+    groupingSets: [[0], []],
+    window: { range: "all_time", shift: "none" },
+    params: [],
+  };
+  return { id: queryId(shape), ...shape };
+}
+
+/**
+ * The DistinctSet of each multiple select filter of a dashboard and each count_distinct metric of
+ * a query it filters (snapshot reads aside), from one query per distinct query shape: the metric's
+ * rows over all time with no filter bound, grouped by the filter's column and in total. The values
+ * are disjoint exactly when the groups' distinct counts add up to the total's.
+ */
+export async function distinctChecks(
+  project: Project,
+  dashboard: string,
+  executor: DashboardExecutor,
+  now?: Date,
+): Promise<{ checks: DistinctChecks; diagnostics: Diagnostic[] }> {
+  const checks: DistinctChecks = { sets: [], adds: {} };
+  const { plan } = planDashboard(project, dashboard);
+  const targets = (plan?.queries ?? []).flatMap((query) =>
+    query.evaluation !== undefined
+      ? []
+      : query.params.flatMap((param) =>
+          param.kind === "select" &&
+          param.multiple &&
+          query.measures.some((m) => m.components.some((c) => c.aggregate === "count_distinct"))
+            ? [{ query, param }]
+            : [],
+        ),
+  );
+  if (plan === undefined || targets.length === 0) return { checks, diagnostics: [] };
+  const resolved = await executionContext(project, plan, executor, now);
+  if (resolved.context === undefined) return { checks, diagnostics: resolved.diagnostics };
+  const context = { ...resolved.context, bindings: {} };
+  const ran = new Map<string, Record<string, boolean>>();
+  const metrics = new Map<string, DistinctSet>();
+  try {
+    for (const { query, param } of targets) {
+      const check = overlapQuery(query, param.column);
+      let adds = ran.get(check.id);
+      if (adds === undefined) {
+        const result = await executor.execute(check, context);
+        const at = new Map(result.columns.map((c, i) => [c.name, i]));
+        const sums = new Map<string, number>();
+        const totals = new Map<string, number>();
+        result.rows.forEach((row, r) => {
+          for (const m of check.measures) {
+            for (const c of m.components) {
+              const value = Number(row[at.get(c.id) ?? -1] ?? 0);
+              const into = (result.groupingSet?.[r] ?? 0) === 0 ? sums : totals;
+              into.set(c.id, (into.get(c.id) ?? 0) + value);
+            }
+          }
+        });
+        adds = Object.fromEntries(
+          check.measures.flatMap((m) =>
+            m.components.map((c) => [c.id, (sums.get(c.id) ?? 0) === (totals.get(c.id) ?? 0)]),
+          ),
+        );
+        ran.set(check.id, adds);
+      }
+      checks.adds[query.id] = { ...checks.adds[query.id], [param.id]: adds };
+      for (const m of query.measures) {
+        const counted = m.components.filter((c) => c.aggregate === "count_distinct");
+        if (counted.length === 0) continue;
+        const key = JSON.stringify([param.id, m.metric]);
+        const prior = metrics.get(key)?.addsUp ?? true;
+        metrics.set(key, {
+          dashboard,
+          filter: param.id,
+          metric: m.metric,
+          addsUp: prior && counted.every((c) => adds?.[c.id] === true),
+        });
+      }
+    }
+  } catch (error) {
+    return {
+      checks: { sets: [], adds: {} },
+      diagnostics: [
+        dataFailure("distinct-count check for multiple select filters failed: ", error),
+      ],
+    };
+  }
+  checks.sets = [...metrics.values()].sort(
+    (a, b) => compareText(a.filter, b.filter) || compareText(a.metric, b.metric),
+  );
+  return { checks, diagnostics: [] };
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function textOrder(

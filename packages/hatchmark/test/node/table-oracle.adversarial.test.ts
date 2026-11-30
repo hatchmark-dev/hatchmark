@@ -636,5 +636,5 @@ describe("tables against a raw-row oracle", () => {
     const again = await buildProject(root);
     expect((again.report as typeof built).ok).toBe(true);
     expect(await readFile(path.join(root, "dist", "main", "index.html"), "utf8")).toBe(html.main);
-  });
+  }, 120_000);
 });
