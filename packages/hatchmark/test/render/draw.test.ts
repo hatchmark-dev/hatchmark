@@ -5,8 +5,8 @@ import type {
   BarData,
   DashboardData,
   KpiData,
-  MetricInfo,
   LineData,
+  MetricInfo,
   TableData,
   TextData,
 } from "../../src/compiler/dashboard-data.js";
