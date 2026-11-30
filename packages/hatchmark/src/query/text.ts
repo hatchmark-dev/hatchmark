@@ -3,14 +3,22 @@ import { formatDate, formatKey, formatPreviousSpan, formatSpan } from "../render
 import type { QueryAnswer, RowValue, ValueAnswer } from "./answer.js";
 
 export const ANSWER_TEXT_MAX_LINES = 50;
+export const ANSWER_TEXT_MAX_CELL = 120;
 
 const EMPTY = {
   no_complete_day: "no complete day yet",
   no_data: "no data",
 } as const;
 
+const UNSAFE = /[\p{Cc}\p{Cf}]/gu;
+
 function cell(text: string): string {
-  return text.replaceAll("|", "\\|").replaceAll("\n", " ");
+  const clean = text.replace(UNSAFE, " ");
+  const cut =
+    clean.length > ANSWER_TEXT_MAX_CELL
+      ? `${clean.slice(0, ANSWER_TEXT_MAX_CELL - 1)}\u2026`
+      : clean;
+  return cut.replaceAll("|", "\\|");
 }
 
 function table(head: string[], body: string[][], total: number): string[] {
