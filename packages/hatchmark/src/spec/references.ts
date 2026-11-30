@@ -167,6 +167,26 @@ export function metricHasTime(name: string, metrics: ReadonlyMap<string, Metric>
   return nature === "flow" || nature === "point";
 }
 
+function untimedSources(
+  name: string,
+  metrics: ReadonlyMap<string, Metric>,
+  seen: ReadonlySet<string> = new Set(),
+): string[] | undefined {
+  const metric = metrics.get(name);
+  if (metric === undefined || seen.has(name)) return undefined;
+  if (metric.type === "aggregate" || metric.type === "sql") {
+    return metricHasTime(name, metrics) ? [] : [name];
+  }
+  const next = new Set(seen).add(name);
+  const sources: string[] = [];
+  for (const dep of metricDeps(metric)) {
+    const found = untimedSources(dep, metrics, next);
+    if (found === undefined) return undefined;
+    sources.push(...found);
+  }
+  return [...new Set(sources)];
+}
+
 // DuckDB matches column names case-insensitively.
 function columnsOf(project: Project, source: string): Set<string> | undefined {
   const sources = project.config.spec?.sources ?? {};
@@ -2018,7 +2038,12 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     for (const ref of blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
       if (!checkRef(pointer, ref.name)) continue;
-      if (needsTime(block, dashboard) && !metricHasTime(ref.name, metrics)) {
+      const untimed =
+        needsTime(block, dashboard) && !metricHasTime(ref.name, metrics)
+          ? untimedSources(ref.name, metrics)
+          : undefined;
+      if (untimed !== undefined && untimed.length > 0) {
+        const files = untimed.map((name) => `metrics/${name}.yaml`).join(" and ");
         r.report(
           "HM2005",
           pointer,
@@ -2026,8 +2051,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           {
             help:
               block.type === "kpi"
-                ? `add "time" to metrics/${ref.name}.yaml, or set compare: none on this block`
-                : `add time: <date column> to metrics/${ref.name}.yaml`,
+                ? `add "time" to ${files}, or set compare: none on this block`
+                : `add time: <date column> to ${files}`,
           },
         );
       }

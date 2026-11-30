@@ -91,6 +91,44 @@ describe("checkReferences", () => {
     expect(ds[0]?.help).toContain("compare: none");
   });
 
+  it("names the parts without a time column when a ratio needs one", () => {
+    const ratio = (numerator: string, denominator: string) => ({
+      label: "Share",
+      type: "ratio",
+      numerator,
+      denominator,
+      format: { type: "percent" },
+      better: "up",
+    });
+    const help = (metrics: Record<string, unknown>, ...blocks: unknown[]) =>
+      refs({ metrics: { ...METRICS, ...metrics }, dashboards: withBlocks(...blocks) })
+        .filter((d) => d.code === "HM2005")
+        .map((d) => [d.pointer, d.help]);
+    expect(help({ share: ratio("orders", "merchants") }, { type: "kpi", metric: "share" })).toEqual(
+      [
+        [
+          "/blocks/0/metric",
+          'add "time" to metrics/merchants.yaml, or set compare: none on this block',
+        ],
+      ],
+    );
+    expect(
+      help(
+        { share: ratio("merchants", "untimed"), untimed: { ...(METRICS.merchants as object) } },
+        { type: "line", metrics: ["share"], grain: "month" },
+      ),
+    ).toEqual([
+      [
+        "/blocks/0/metrics/0",
+        "add time: <date column> to metrics/merchants.yaml and metrics/untimed.yaml",
+      ],
+    ]);
+    const { format: _, ...invalid } = METRICS.orders as Record<string, unknown>;
+    expect(
+      help({ share: ratio("broken", "orders"), broken: invalid }, { type: "kpi", metric: "share" }),
+    ).toEqual([]);
+  });
+
   it("allows percent of total only for additive metrics in the table", () => {
     const table = (percentOfTotal: string[]) => ({
       type: "table",
