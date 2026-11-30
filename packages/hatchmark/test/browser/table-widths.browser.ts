@@ -27,6 +27,15 @@ const cases = {
     ],
   },
   near: { span: 12, keys: [near] },
+  inner: {
+    span: 12,
+    keys: [
+      [
+        near[0] as string,
+        "Short token words make this other fairly long value wrap ".repeat(2).trim(),
+      ],
+    ],
+  },
   weighted: { span: 9, keys: [equal] },
   phone: {
     span: 12,
@@ -137,7 +146,7 @@ async function widths(page: Page) {
 }
 
 for (const engine of [chromium, webkit]) {
-  for (const fixture of ["short", "near", "weighted", "phone", "print"] as const) {
+  for (const fixture of ["short", "near", "inner", "weighted", "phone", "print"] as const) {
     it(engine.name() + " " + fixture, async () => {
       const browser = await engine.launch();
       try {
@@ -231,37 +240,66 @@ it("chromium native clipboard", async () => {
   }
 });
 
+async function longKey(browser: Browser, keys: string[]) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await context.newPage();
+  const by = [
+    { column: "category", label: "Category" },
+    { column: "product", label: "Product" },
+  ].slice(-keys.length);
+  const data = dashboard("long", "long", [
+    {
+      type: "table",
+      id: "long",
+      title: "Long key",
+      span: 12,
+      by,
+      metrics: ["revenue"],
+      percentOfTotal: [],
+      rowCount: 1,
+      rows: [{ keys, values: { revenue: 1 } }],
+    },
+  ]);
+  await page.setContent(
+    renderDashboardPage(data, { assets: { runtime: "hatchmark.js", fonts: {} } }),
+  );
+  return page;
+}
+
+const keyLines = (page: Page) =>
+  page.locator(".hm-table tbody .hm-fill span:not(.hm-m):not(.hm-sr)").evaluate((s) => ({
+    lines: s.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(s).lineHeight),
+    clamp: getComputedStyle(s).webkitLineClamp,
+    hidden: s.scrollHeight > s.clientHeight + 1,
+  }));
+
 for (const engine of [chromium, webkit]) {
-  it(engine.name() + " shows every line of a key that needs more than two", async () => {
+  it(engine.name() + " shows every line of a grouped key that needs more than two", async () => {
     const browser = await engine.launch();
     try {
-      const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
-      const page = await context.newPage();
-      const data = dashboard("long", "long", [
-        {
-          type: "table",
-          id: "long",
-          title: "Long key",
-          span: 12,
-          by: [{ column: "product", label: "Product" }],
-          metrics: ["revenue"],
-          percentOfTotal: [],
-          rowCount: 1,
-          rows: [{ keys: [long], values: { revenue: 1 } }],
-        },
-      ]);
-      await page.setContent(
-        renderDashboardPage(data, { assets: { runtime: "hatchmark.js", fonts: {} } }),
-      );
-      const span = await page.locator(".hm-table tbody .hm-key span").evaluate((s) => ({
-        height: s.getBoundingClientRect().height,
-        line: Number.parseFloat(getComputedStyle(s).lineHeight),
-        hidden: s.scrollHeight > s.clientHeight + 1,
-      }));
-      expect(span.height).toBeGreaterThan(span.line * 2.5);
+      const span = await keyLines(await longKey(browser, ["Outerwear", long]));
+      expect(span.lines).toBeGreaterThan(2.5);
       expect(span.hidden).toBe(false);
     } finally {
       await browser.close();
     }
   });
+
+  it(
+    engine.name() + " keeps the two-line key of a single-key table on screen and in print",
+    async () => {
+      const browser = await engine.launch();
+      try {
+        const page = await longKey(browser, [long]);
+        for (const media of ["screen", "print"] as const) {
+          await page.emulateMedia({ media });
+          const span = await keyLines(page);
+          expect(span.clamp).toBe("2");
+          expect(span.lines).toBeLessThan(2.5);
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+  );
 }

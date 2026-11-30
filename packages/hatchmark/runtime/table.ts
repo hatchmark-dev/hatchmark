@@ -210,7 +210,12 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement): void {
     table.classList.remove("hm-shrink");
     for (const th of keys) th.style.removeProperty("--hm-w");
     if (keys.some((th) => getComputedStyle(th).maxWidth === "0px")) return;
-    if (table.getBoundingClientRect().width <= room + 0.5) return;
+    const last = keys[keys.length - 1] as HTMLTableCellElement;
+    if (
+      table.getBoundingClientRect().width <= room + 0.5 &&
+      naturalWidth(table, last) <= last.getBoundingClientRect().width + 0.5
+    )
+      return;
     const natural = keys.map((th) => naturalWidth(table, th));
     const metrics = head
       .filter((th) => !th.classList.contains("hm-key"))
