@@ -647,4 +647,53 @@ describe("the time the data runs through", () => {
     expect(dates.data?.asOfTime).toBeUndefined();
     expect(header(dates.data)).toBe("Data through Oct 31, 2026");
   });
+
+  it("decides the time from voting sources, so a source complete through the as-of never hides it", async () => {
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Incomplete",
+        timezone: "America/New_York",
+        sources: {
+          orders: { type: "csv", path: "orders.csv" },
+          spans: { type: "csv", path: "spans.csv", freshness: { through: "as_of" } },
+        },
+      },
+      "orders.csv": orders("2026-10-31T22:54:53Z"),
+      "spans.csv": rows(["2026-10-01", 1]),
+      "metrics/orders.yaml": metric({
+        type: "aggregate",
+        table: "orders",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+      }),
+      "metrics/spans.yaml": metric({
+        type: "aggregate",
+        table: "spans",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-10-31", range: "last_complete_month", compare: "none" },
+        blocks: [...kpi, { type: "kpi", id: "spans", metric: "spans" }],
+      },
+    });
+    const { data } = await run(fixture.root, fixture.project, "d");
+    expect(header(data)).toBe("Data through Oct 31, 2026, 6:54 PM EDT");
+  });
+
+  it("shows the hour lag a date column declares, where its windows end", async () => {
+    const { data, block } = await dashboard({
+      timezone: "America/New_York",
+      sources: { orders: rows(["2026-10-01", 1], ["2026-10-31", 2]) },
+      freshness: { lag: { hours: 6 } },
+      period: { asOf: "latest_data", range: "month_to_date", compare: "none" },
+      blocks: kpi,
+    });
+    expect(header(data)).toBe("Data through Oct 31, 2026, 6:00 PM EDT");
+    expect(block<KpiData>("orders").current?.endAt).toBe("2026-10-31T18:00:00.000000");
+  });
 });
