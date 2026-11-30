@@ -43,6 +43,7 @@ sources:
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
 | `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |
 | `sources`       | Tables by name. Metrics refer to these names in their `table` field.                 |
+| `query`         | Optional. Columns metric queries may use. See [Metric queries](#metric-queries).     |
 
 ## Locale
 
@@ -763,8 +764,9 @@ query:
     signups: all
 ```
 
-`all` opens every column of the source. A query that groups, filters or sorts by any other column
-gets `HM2052`, whose `expected` list names the columns it can use. Dashboards are not affected.
+`all` opens every column of the source. A key that is not a source in `sources` is an error,
+`HM3007`. A query that groups, filters or sorts by any other column gets `HM2052`, whose `expected`
+list names the columns it can use. Dashboards are not affected.
 
 ## Starting from `init --template minimal`
 
