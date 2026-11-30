@@ -753,4 +753,137 @@ describe(`symbol maps against an independent oracle (HM_SWEEP=full for more cust
     }
     expect(problems.slice(0, 30)).toEqual([]);
   }, 600_000);
+
+  it("dot cutoff, key label and marks against an independent round-up", async () => {
+    const problems: string[] = [];
+    const roundUp = (t: number) => {
+      const e = Math.floor(Math.log10(t));
+      const p = 10 ** (e - 1);
+      let u = Math.ceil(t / p) * p;
+      if (u - p >= t * (1 + 1e-15)) u -= p;
+      return Math.max(0.01, Number(u.toPrecision(2)));
+    };
+    const parse = (t: string) => {
+      const s = t.replace(/&[^;]+;/g, "").replace(/[$,\s]/g, "");
+      const m = /^(-?[\d.]+)([KMBT]?)(%?)$/.exec(s);
+      if (!m) return Number.NaN;
+      const mult = ({ "": 1, K: 1e3, M: 1e6, B: 1e9, T: 1e12 } as Record<string, number>)[
+        m[2] as string
+      ] as number;
+      return (Number(m[1]) * mult) / (m[3] ? 100 : 1);
+    };
+    for (const st of states) {
+      const h = renderDashboardBlocks(st.data, DEFAULT_THEME, usedGeographies(st.data.blocks));
+      for (const [s] of TWINS) {
+        const b = block(st.data, s);
+        for (const r of readings(b)) {
+          const fig = figure(h, r.view) ?? "";
+          const want = await oracle(
+            r.metric,
+            b.geo,
+            r.window as { start: string; end: string },
+            st,
+          );
+          const peak = Math.max(0, ...[...want.values()].map((v) => (v !== null && v > 0 ? v : 0)));
+          if (peak === 0) continue;
+          const keyDivs = new Map(
+            [
+              ...fig.matchAll(
+                /<div class="hm-v ([^"]*)"><div class="hm-map-keys">(.*?)<\/div><\/div>/gs,
+              ),
+            ].map((k) => [k[1] as string, k[2] as string]),
+          );
+          for (const [, cls, body] of fig.matchAll(
+            /<div class="hm-v hm-map-layers ([^"]*)"><svg class="hm-map-layer hm-map-symbols"[^>]*>(.*?)<\/svg><\/div>/gs,
+          )) {
+            const g = geometry(b, Number((cls as string).split(" ")[0]?.slice(4)));
+            const U = roundUp(peak * (2 / g.maxR) ** 2);
+            const marks = new Map(
+              [
+                ...(body as string).matchAll(
+                  /<circle cx="[^"]*" cy="[^"]*" r="([\d.]+)" data-hm-r="([^"]+)"([^>]*)\/>/g,
+                ),
+              ].map((c) => [
+                c[2] as string,
+                { px: Number(c[1]) * g.s, dot: (c[3] as string).includes("hm-sym-dot") },
+              ]),
+            );
+            const smalls = [...want.values()].filter((v) => v !== null && v > 0 && v < U).length;
+            const label = /Under ([^<]+)<\/span>/.exec(keyDivs.get(cls as string) ?? "")?.[1];
+            if ((label !== undefined) !== smalls > 0)
+              problems.push(
+                st.label +
+                  " " +
+                  r.view +
+                  " " +
+                  cls +
+                  ": label " +
+                  label +
+                  " with " +
+                  smalls +
+                  " small",
+              );
+            if (label !== undefined && !(Math.abs(parse(label) - U) <= 1e-12 * U))
+              problems.push(
+                st.label +
+                  " " +
+                  r.view +
+                  " " +
+                  cls +
+                  ": label " +
+                  label +
+                  " parses " +
+                  parse(label) +
+                  " want " +
+                  U,
+              );
+            for (const [id, v] of want) {
+              const m = marks.get(id);
+              if (v === null || v <= 0) {
+                if (m) problems.push(st.label + " " + r.view + "/" + id + ": mark for " + v);
+                continue;
+              }
+              if (v < U) {
+                if (!m?.dot || Math.abs(m.px - DEFAULT_THEME.map.symbol.dot) > 0.01)
+                  problems.push(
+                    st.label +
+                      " " +
+                      r.view +
+                      "/" +
+                      id +
+                      " " +
+                      cls +
+                      ": want dot for " +
+                      v +
+                      " < " +
+                      U +
+                      ", got " +
+                      JSON.stringify(m),
+                  );
+                continue;
+              }
+              const px = g.maxR * Math.sqrt(v / peak);
+              if (!m || m.dot || Math.abs(m.px - px) > 0.01 || m.px < 2)
+                problems.push(
+                  st.label +
+                    " " +
+                    r.view +
+                    "/" +
+                    id +
+                    " " +
+                    cls +
+                    ": want ring " +
+                    px +
+                    " for " +
+                    v +
+                    ", got " +
+                    JSON.stringify(m),
+                );
+            }
+          }
+        }
+      }
+    }
+    expect(problems.slice(0, 30)).toEqual([]);
+  }, 600_000);
 });
