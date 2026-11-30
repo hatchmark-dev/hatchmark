@@ -167,6 +167,44 @@ export function metricHasTime(name: string, metrics: ReadonlyMap<string, Metric>
   return nature === "flow" || nature === "point";
 }
 
+function readsPerEntity(name: string, metrics: ReadonlyMap<string, Metric>): boolean {
+  const of = metrics.get(name);
+  return (
+    of?.type === "aggregate" &&
+    (of.aggregate === "sum" || of.aggregate === "count") &&
+    timeNature(name, metrics) === "point" &&
+    of.over_time !== "avg" &&
+    of.over_time !== "min" &&
+    of.over_time !== "max"
+  );
+}
+
+function untimedSources(
+  name: string,
+  metrics: ReadonlyMap<string, Metric>,
+  seen: ReadonlySet<string> = new Set(),
+): string[] | undefined {
+  const metric = metrics.get(name);
+  if (metric === undefined || seen.has(name)) return undefined;
+  if (metric.type === "aggregate" || metric.type === "sql") {
+    return metricHasTime(name, metrics) ? [] : [name];
+  }
+  if (metric.type === "per_entity") {
+    return !reaches(metric.of, name, metrics) && readsPerEntity(metric.of, metrics)
+      ? []
+      : undefined;
+  }
+  if (metric.type === "formula" && !parseExpr(metric.expr, "formula").ok) return undefined;
+  const next = new Set(seen).add(name);
+  const sources: string[] = [];
+  for (const dep of metricDeps(metric)) {
+    const found = untimedSources(dep, metrics, next);
+    if (found === undefined) return undefined;
+    sources.push(...found);
+  }
+  return [...new Set(sources)];
+}
+
 // DuckDB matches column names case-insensitively.
 function columnsOf(project: Project, source: string): Set<string> | undefined {
   const sources = project.config.spec?.sources ?? {};
@@ -745,14 +783,7 @@ function checkMetrics(project: Project, out: Diagnostic[]): void {
     } else {
       const of = metrics.get(metric.of);
       if (of !== undefined) {
-        if (
-          of.type !== "aggregate" ||
-          (of.aggregate !== "sum" && of.aggregate !== "count") ||
-          timeNature(metric.of, metrics) !== "point" ||
-          of.over_time === "avg" ||
-          of.over_time === "min" ||
-          of.over_time === "max"
-        ) {
+        if (!readsPerEntity(metric.of, metrics)) {
           r.report(
             "HM4008",
             "/of",
@@ -767,7 +798,7 @@ function checkMetrics(project: Project, out: Diagnostic[]): void {
               help: "point at an aggregate metric with sum or count and over_time last or first, active or trailing",
             },
           );
-        } else {
+        } else if (of.type === "aggregate") {
           checkColumns(r, project, of.table, [{ pointer: "/key", column: metric.key }]);
         }
       }
@@ -2018,19 +2049,26 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     for (const ref of blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
       if (!checkRef(pointer, ref.name)) continue;
-      if (needsTime(block, dashboard) && !metricHasTime(ref.name, metrics)) {
-        r.report(
-          "HM2005",
-          pointer,
-          `metric "${ref.name}" has no time column, which this ${block.type} block needs`,
-          {
-            help:
-              block.type === "kpi"
-                ? `add "time" to metrics/${ref.name}.yaml, or set compare: none on this block`
-                : `add time: <date column> to metrics/${ref.name}.yaml`,
-          },
-        );
-      }
+      if (!needsTime(block, dashboard) || metricHasTime(ref.name, metrics)) continue;
+      const untimed = untimedSources(ref.name, metrics);
+      if (untimed === undefined) continue;
+      if (untimed.length === 0 && timeNature(ref.name, metrics) === "mixed") continue;
+      const files = untimed
+        .map((name) => project.metrics.get(name)?.file ?? `metrics/${name}.yaml`)
+        .join(" and ");
+      const fix =
+        files === ""
+          ? `use a metric built from metrics with a time column`
+          : block.type === "kpi"
+            ? `add "time" to ${files}`
+            : `add time: <date column> to ${files}`;
+      const compareOnly = block.type === "kpi" && block.sparkline !== true;
+      r.report(
+        "HM2005",
+        pointer,
+        `metric "${ref.name}" has no time column, which this ${block.type} block needs`,
+        { help: compareOnly ? `${fix}, or set compare: none on this block` : fix },
+      );
     }
 
     if ("target" in block && block.target !== undefined) {

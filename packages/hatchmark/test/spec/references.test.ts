@@ -91,6 +91,133 @@ describe("checkReferences", () => {
     expect(ds[0]?.help).toContain("compare: none");
   });
 
+  it("names the parts without a time column when a ratio needs one", () => {
+    const ratio = (numerator: string, denominator: string) => ({
+      label: "Share",
+      type: "ratio",
+      numerator,
+      denominator,
+      format: { type: "percent" },
+      better: "up",
+    });
+    const help = (metrics: Record<string, unknown>, ...blocks: unknown[]) =>
+      refs({ metrics: { ...METRICS, ...metrics }, dashboards: withBlocks(...blocks) })
+        .filter((d) => d.code === "HM2005")
+        .map((d) => [d.pointer, d.help]);
+    expect(help({ share: ratio("orders", "merchants") }, { type: "kpi", metric: "share" })).toEqual(
+      [
+        [
+          "/blocks/0/metric",
+          'add "time" to metrics/merchants.yaml, or set compare: none on this block',
+        ],
+      ],
+    );
+    expect(
+      help(
+        { share: ratio("merchants", "untimed"), untimed: { ...(METRICS.merchants as object) } },
+        { type: "line", metrics: ["share"], grain: "month" },
+      ),
+    ).toEqual([
+      [
+        "/blocks/0/metrics/0",
+        "add time: <date column> to metrics/merchants.yaml and metrics/untimed.yaml",
+      ],
+    ]);
+    const { format: _, ...invalid } = METRICS.orders as Record<string, unknown>;
+    expect(
+      help({ share: ratio("broken", "orders"), broken: invalid }, { type: "kpi", metric: "share" }),
+    ).toEqual([]);
+    const formula = (expr: string) => ({
+      label: "Formula",
+      type: "formula",
+      expr,
+      format: { type: "number" },
+      better: "up",
+    });
+    expect(
+      help(
+        { share: ratio("bad", "merchants"), bad: formula("orders +") },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([]);
+    const perEntity = {
+      label: "Per merchant",
+      type: "per_entity",
+      of: "merchants",
+      key: "merchant_id",
+      prior: { months: 12 },
+      format: { type: "number" },
+      better: "up",
+    };
+    expect(
+      help(
+        { share: ratio("each", "merchants"), each: perEntity },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([]);
+    const timedDistinct = {
+      ...(METRICS.merchants as object),
+      time: "created_at",
+      over_time: "last",
+    };
+    expect(
+      help(
+        {
+          share: ratio("each", "plain"),
+          each: { ...perEntity, of: "timed" },
+          timed: timedDistinct,
+          plain: METRICS.merchants,
+        },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([]);
+    expect(
+      help(
+        {
+          share: ratio("each", "merchants"),
+          each: { ...perEntity, of: "back" },
+          back: formula("each + 1"),
+        },
+        { type: "line", metrics: ["share"], grain: "month" },
+      ),
+    ).toEqual([]);
+    expect(
+      help(
+        {
+          share: ratio("each", "plain"),
+          each: { ...perEntity, of: "stock" },
+          stock: { ...timedDistinct, aggregate: "count" },
+          plain: METRICS.merchants,
+        },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([
+      ["/blocks/0/metric", 'add "time" to metrics/plain.yaml, or set compare: none on this block'],
+    ]);
+    expect(help({ seven: formula("7") }, { type: "kpi", metric: "seven" })).toEqual([
+      [
+        "/blocks/0/metric",
+        "use a metric built from metrics with a time column, or set compare: none on this block",
+      ],
+    ]);
+    expect(
+      help(
+        { share: ratio("orders", "merchants") },
+        { type: "kpi", metric: "share", compare: "none", sparkline: true },
+      ),
+    ).toEqual([["/blocks/0/metric", 'add "time" to metrics/merchants.yaml']]);
+  });
+
+  it("names the metric file where it was loaded from", () => {
+    const project = projectFrom({ dashboards: withBlocks({ type: "kpi", metric: "merchants" }) });
+    const merchants = project.metrics.get("merchants");
+    if (merchants === undefined) throw new Error("no merchants metric");
+    project.metrics.set("merchants", { ...merchants, file: "kpis/merchants.yaml" });
+    expect(checkReferences(project).find((d) => d.code === "HM2005")?.help).toBe(
+      'add "time" to kpis/merchants.yaml, or set compare: none on this block',
+    );
+  });
+
   it("allows percent of total only for additive metrics in the table", () => {
     const table = (percentOfTotal: string[]) => ({
       type: "table",
