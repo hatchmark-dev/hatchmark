@@ -40,6 +40,19 @@ export function kpiDelta(
   return { text, direction, judged };
 }
 
+export function kpiFigure(
+  block: KpiData,
+  ctx: RenderContext,
+): { value: string; change?: string; arrow: string } {
+  const locale = ctx.data.locale;
+  const metric = metricOf(ctx, block.metric);
+  const value = formatValue(block.value, metric, locale, "headline");
+  const change = kpiDelta(block, metric, locale);
+  if (change === undefined) return { value, arrow: "" };
+  const arrow = change.direction === "up" ? "\u25B2" : change.direction === "down" ? "\u25BC" : "";
+  return { value, change: change.text, arrow };
+}
+
 export function renderKpi(block: KpiData, ctx: RenderContext): string {
   const locale = ctx.data.locale;
   const lang = langAttr(locale);

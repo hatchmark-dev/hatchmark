@@ -32,7 +32,7 @@ import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, metricOf, type RenderContext } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { formatDate, formatSpan, recordRanges } from "./format.js";
-import { renderKpi } from "./kpi.js";
+import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
   legendFrame,
@@ -42,6 +42,7 @@ import {
   mapStyles,
   sharedLegendFrame,
 } from "./map.js";
+import { textWidth } from "./measure.js";
 import { timeOf } from "./partial.js";
 import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText } from "./period.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
@@ -442,9 +443,11 @@ function strip(
   span: number,
   direction: GroupDirection,
   grouped: boolean,
+  outerWidths: readonly number[],
   stacks: readonly number[] = [],
 ): GridItem {
   const parts = kpis.map((k) => renderKpi(k, ctx));
+  const below = deltaBelow(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -461,9 +464,58 @@ function strip(
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${below.map((c) => ` ${c}`).join("")}" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
     kpis: parts,
   };
+}
+
+const PHONE_MIN = 320;
+
+/** The classes that put every change of a strip below its value at the layouts where some KPI of the strip cannot fit it beside; hm-dbn covers phones narrower than the smallest layout's content. */
+function deltaBelow(
+  kpis: readonly KpiData[],
+  ctx: RenderContext,
+  height: HeightPreset,
+  span: number,
+  direction: GroupDirection,
+  grouped: boolean,
+  outerWidths: readonly number[],
+  stacks: readonly number[],
+): string[] {
+  const figures = kpis.map((k) => ({ kpi: k, figure: kpiFigure(k, ctx) }));
+  if (figures.every((f) => f.figure.change === undefined)) return [];
+  const { kpiPadding } = ctx.theme.density;
+  return LAYOUTS.flatMap((layout, i) => {
+    const fitsAt = (scale: number) => {
+      const inner = ((outerWidths[i] ?? 0) - 2) * scale;
+      return figures.every(({ kpi, figure }) => {
+        if (figure.change === undefined) return true;
+        const tile =
+          direction === "column" ||
+          stacks.includes(i) ||
+          (grouped && kpis.length === 1 && !layout.grid)
+            ? inner
+            : layout.grid
+              ? (inner * kpi.span) / span
+              : inner / 2;
+        const preset = layout.grid ? height : (kpi.height ?? "default");
+        const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
+        const value = figure.value;
+        const tracking = (layout.mobile ? -0.01 : -0.02) * size * [...value].length;
+        const delta = figure.arrow ? `${figure.arrow}\u2009${figure.change}` : figure.change;
+        const need =
+          textWidth(value, { size }) +
+          tracking +
+          (layout.mobile ? 6 : 10) +
+          textWidth(delta, { size: 13, weight: 500 });
+        return need <= tile - 2 * kpiPadding - 2;
+      });
+    };
+    if (!fitsAt(1)) return [`hm-db${i}`];
+    if (layout.min === 0 && !fitsAt((PHONE_MIN - 2 * layout.page) / layout.content))
+      return ["hm-dbn"];
+    return [];
+  });
 }
 
 export interface GridItem {
@@ -521,6 +573,7 @@ function gridItem(
       item.span,
       item.direction ?? "row",
       grouped,
+      slot.outerWidths,
       stacks,
     );
   }
@@ -739,7 +792,11 @@ export function pageStyles(
     const mapSide = !maps
       ? ""
       : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}${column}${mobile}${mapSide}}`;
+    const phone =
+      layout.min === 0
+        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}}`
+        : "";
+    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}${column}${mobile}${mapSide}}${phone}`;
   }).join("");
   return [
     fonts,

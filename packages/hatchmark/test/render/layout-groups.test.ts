@@ -112,8 +112,8 @@ describe("group rendering", () => {
       [{ ...kpi("n"), span: 1 }, { ...kpi("w"), span: 12 }, line("l", 12)],
       [{ span: 12, direction: "row", card: true, blocks: ["n", "w"] }],
     );
-    expect(render(data)).toContain(
-      '<section class="hm-strip hm-ss0 hm-ss1 hm-ss2" style="--span:13"',
+    expect(render(data)).toMatch(
+      /<section class="hm-strip hm-ss0 hm-ss1 hm-ss2[ a-z0-9-]*" style="--span:13"/,
     );
     const css = renderDashboardPage(data, { assets: { runtime: "", fonts: {} } });
     expect(css).toContain(".hm-ss0{display:flex;flex-direction:column}");
