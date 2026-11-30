@@ -46,6 +46,12 @@ What it draws:
   stacked bars, each series' share and the total, recomputed from rows. With several series each
   row starts with a square in its colour; a single series' tooltip has none.
 - A null category is a real group and shows as "(empty)".
+- With `by` or `split`, the subtitle gives the dates the bars read, the same window as a KPI of the
+  metric: each metric's window ends at its own last complete day ([numbers.md](../numbers.md#time)),
+  so "last 12 months" can read "Oct 31, 2025 – Oct 30, 2026". A to-date range adds the time
+  ("Oct 2026, through 6:54 PM"), an `all_time` period says "through Oct 30, 2026", and a metric
+  without a time column says "all time". When the metrics read different windows, the subtitle
+  names each one ("Fresh: Jun 3 – 9, 2026; Stale: Jun 1 – 7, 2026").
 
 ## Targets
 
