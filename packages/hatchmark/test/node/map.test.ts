@@ -1168,3 +1168,81 @@ describe("HM5046 on a threshold map whose breaks miss a view's values", () => {
     expect(await build({ type: "quantile" }, [channel])).toEqual([]);
   });
 });
+describe("HM5046 view counting and precision", () => {
+  afterAll(removeProjects);
+
+  const build = async (breaks: number[], filters: unknown[]) => {
+    const { root } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Near",
+        sources: { s: { type: "csv", path: "s.csv" } },
+      },
+      "s.csv": [
+        "d,state,channel,v",
+        "2026-06-25,CA,web,1.499",
+        "2026-06-25,NY,web,1.4999",
+        "2026-06-25,CA,store,5",
+        "2026-06-25,NY,store,20",
+      ].join("\n"),
+      "metrics/amount.yaml": metric({
+        type: "aggregate",
+        table: "s",
+        time: "d",
+        aggregate: "sum",
+        column: "v",
+      }),
+      "dashboards/m.yaml": {
+        title: "Near",
+        period: { asOf: "2026-06-28", range: "last_30_days", compare: "none" },
+        filters,
+        blocks: [
+          {
+            type: "map",
+            id: "fixed",
+            geo: "us-states",
+            region: "state",
+            value: "amount",
+            scale: { type: "threshold", breaks },
+          },
+        ],
+      },
+    });
+    const { report } = await buildProject(root);
+    return ((report as { diagnostics: { code: string; message: string }[] }).diagnostics ?? [])
+      .filter((d) => d.code === "HM5046")
+      .map((d) => d.message);
+  };
+
+  const period = (custom: boolean) => ({
+    type: "period",
+    id: "period",
+    options: ["last_30_days"],
+    default: "last_30_days",
+    custom,
+  });
+  const channel = { type: "select", id: "channel", column: "channel" };
+
+  it.each([true, false])("counts a choice once when custom periods are %s", async (custom) => {
+    const found = await build([3, 10], [period(custom), channel]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/ in 1 period or filter choice: /);
+  });
+
+  it.each([
+    ["an implicit all", {}],
+    ["a default naming every option", { default: ["store", "web"] }],
+  ])("counts the landing view once under a multiple select with %s", async (_, extra) => {
+    const found = await build([30, 100], [{ ...channel, multiple: true, ...extra }]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/ in the landing view and 2 more period or filter choices: /);
+  });
+
+  it("prints the break and values precisely enough to keep them below it", async () => {
+    const found = await build([1.5, 10], [{ ...channel, default: "web" }]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(
+      /in the landing view: every region with a value falls below the lowest break, 1\.5 \(values from 1\.499 to 1\.4999\)/,
+    );
+  });
+});

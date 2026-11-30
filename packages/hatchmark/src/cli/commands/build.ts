@@ -713,12 +713,11 @@ export async function periodPage(
   }
   const views = [
     data,
-    built,
-    ...Object.values(periods.data?.presets ?? {}),
-    ...Object.values(states?.states ?? {}).flatMap((state) => [
-      state.data,
-      ...Object.values(state.periods?.presets ?? {}),
-    ]),
+    ...(states === undefined
+      ? Object.values(periods.data?.presets ?? {})
+      : Object.values(states.states).flatMap((state) =>
+          state.periods === undefined ? [state.data] : Object.values(state.periods.presets),
+        )),
   ];
   diagnostics.push(...symbolSizeDiagnostics(project, name, views));
   diagnostics.push(...thresholdScaleDiagnostics(project, name, views));

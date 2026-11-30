@@ -321,14 +321,24 @@ export function thresholdScaleDiagnostics(
         missed.set(key, found);
       });
     }
-  const round = (v: number) => String(Number(v.toPrecision(3)));
   return [...missed].flatMap(([key, { metric, breaks, landing, views: count, sides, lo, hi }]) => {
     const [id] = JSON.parse(key) as [string, number | null];
     const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === id);
     if (placed === undefined) return [];
     const pointer = `${placed.pointer}/scale`;
-    const lowest = round(breaks[0] as number);
-    const highest = round(breaks.at(-1) as number);
+    const lowest = breaks[0] as number;
+    const highest = breaks.at(-1) as number;
+    const kept = (digits: number) => {
+      const from = Number(lo.toPrecision(digits));
+      const to = Number(hi.toPrecision(digits));
+      return (
+        (sides.has("below") ? from < lowest : from >= highest) &&
+        (sides.has("above") ? to >= highest : to < lowest) &&
+        (lo === hi || from < to)
+      );
+    };
+    const digits = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].find(kept) ?? 17;
+    const range = `values from ${Number(lo.toPrecision(digits))} to ${Number(hi.toPrecision(digits))}`;
     const where = landing
       ? count > 1
         ? `in the landing view and ${plural(count - 1, "more period or filter choice", "more period or filter choices")}`
@@ -344,7 +354,7 @@ export function thresholdScaleDiagnostics(
       {
         code: "HM5046",
         severity: "warning",
-        message: `map "${id}" colours "${metric}" on fixed breaks that miss its values ${where}: every region with a value ${side} (values from ${round(lo)} to ${round(hi)}), so the map shows one colour there`,
+        message: `map "${id}" colours "${metric}" on fixed breaks that miss its values ${where}: every region with a value ${side} (${range}), so the map shows one colour there`,
         file: file.file,
         pointer,
         ...file.document.locationOf(pointer),
