@@ -3,10 +3,11 @@ import type { BarData, Value } from "../compiler/dashboard-data.js";
 import {
   NOTE_ROW,
   noteBands,
+  noteFootnotes,
   noteMarks,
-  noteRows,
   type PlacedNote,
   placeNotes,
+  planNotes,
 } from "./annotations.js";
 import { timeLabels } from "./axis.js";
 import {
@@ -512,10 +513,11 @@ export function renderBar(
     (band(i) as number) + bw + gap,
   ];
   const middle = (i: number) => (band(i) as number) + bw / 2;
-  const notes = blank ? [] : placeNotes(block.axis, block.annotations);
+  const notes = placeNotes(block.axis, block.annotations);
   const noteAnchor = (p: PlacedNote) => (p.span ? slot(p.first)[0] : middle(p.first));
-  const rows = noteRows(notes, noteAnchor, plotLeft, plotRight);
-  const top = provisionalTop + (showValues ? LABEL_LINE : 0) + rows * NOTE_ROW;
+  const plan = planNotes(notes, noteAnchor, plotLeft, plotRight, ctx.panel === undefined);
+  const footnotes = noteFootnotes(ctx, notes, plan, size.width);
+  const top = provisionalTop + (showValues ? LABEL_LINE : 0) + plan.rows * NOTE_ROW;
   const plotBottom = size.height - bottomBand;
   const axis = valueAxis(plotBottom - top);
   const [d0, d1] = axis.domain;
@@ -544,7 +546,7 @@ export function renderBar(
         },
         left: plotLeft,
         right: plotRight,
-        rows,
+        plan,
       },
       ctx.panel === undefined || ctx.panel.notes === true,
     ),
@@ -660,8 +662,9 @@ export function renderBar(
         block.withheld,
       ),
     );
+  parts.push(footnotes.svg(size.height));
   return svgRoot(
-    size,
+    { width: size.width, height: size.height + footnotes.height },
     label,
     {
       kind: "bar",

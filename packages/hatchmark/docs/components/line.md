@@ -118,11 +118,12 @@ At most 20 per chart. They work on line and area charts and on vertical bars wit
   from the start of the first to the end of the last. On a bar chart the rule stops above the bar
   and its value.
 - Labels sit in a row above the plot, beside the rule or at the start of the band, on the side with
-  room. Labels that would collide take a second row; one that still has no room is cut, with the
-  full label on hover, and left out when fewer than four characters would show.
-- Hovering, tapping or stepping with the arrow keys onto a marked bucket adds the label, its date
-  and the description to the tooltip and to what a screen reader announces; a chart with the
-  readout above it instead of a tooltip adds the label after the date. The chart's description
+  room. Labels that would collide take a second row. When a label still doesn't fit whole, as on a
+  narrow card or a phone, every mark is numbered instead and the full labels are listed under the
+  chart.
+- Hovering, tapping or stepping with the arrow keys onto a marked bucket shows the label, its date
+  and the description in the tooltip, also on charts that otherwise show their values in the
+  readout above the plot, and adds them to what a screen reader announces. The chart's description
   lists every mark in the window.
 - The marks follow the chart: a grain switch, a period preset, a custom range or a zoom places them
   on the buckets shown, and marks outside the window are left out. Small multiples draw them

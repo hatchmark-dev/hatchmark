@@ -141,15 +141,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     if (live) live.textContent = "";
   };
 
-  const fillReadout = (svg: SVGSVGElement, index: number, hovered = false) => {
+  const fillReadout = (svg: SVGSVGElement, index: number) => {
     const head = svg.querySelector(".hm-rh");
-    const marks = hovered && !head?.classList.contains("hm-rh-live") ? notesAt(chart, index) : [];
-    if (head) {
-      head.textContent = [
-        (chart.heads ?? chart.headers)[index] ?? "",
-        ...marks.map((note) => note.label),
-      ].join(" \u00B7 ");
-    }
+    if (head) head.textContent = (chart.heads ?? chart.headers)[index] ?? "";
     const status = svg.querySelector(".hm-rs");
     if (status) status.textContent = chart.status?.[index] ?? "";
     const hatched = chart.series.some((s) => s.partial?.includes(index));
@@ -176,6 +170,26 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
         if (node) node.textContent = texts?.[index] ?? "";
       }
     });
+  };
+
+  const noteBlocks = (index: number) =>
+    notesAt(chart, index).map((note) => {
+      const block = element("div", "hm-tip-note");
+      const head = element("div", "hm-tip-nh", note.label);
+      head.append(element("span", "hm-tip-nw", note.when));
+      block.append(head);
+      if (note.text) block.append(element("div", "hm-tip-nt", note.text));
+      return block;
+    });
+
+  const noteTip = (index: number) => {
+    if (!tip) {
+      tip = element("div", chart.swatch === "square" ? "hm-tip hm-tip-sq" : "hm-tip");
+      tip.setAttribute("aria-hidden", "true");
+      figure.append(tip);
+    }
+    tip.replaceChildren(...noteBlocks(index));
+    tip.style.display = "flex";
   };
 
   const tooltip = (index: number): HTMLDivElement => {
@@ -251,14 +265,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       detail("Pace to date", target.pace?.[index]);
       detail("Attained", target.att?.[index]);
     }
-    for (const note of notesAt(chart, index)) {
-      const block = element("div", "hm-tip-note");
-      const head = element("div", "hm-tip-nh", note.label);
-      head.append(element("span", "hm-tip-nw", note.when));
-      block.append(head);
-      if (note.text) block.append(element("div", "hm-tip-nt", note.text));
-      tip.append(block);
-    }
+    tip.append(...noteBlocks(index));
     tip.style.display = "flex";
     return tip;
   };
@@ -381,7 +388,13 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       });
       svg.append(overlay);
       if (svg.hasAttribute("data-hm-readout")) {
-        fillReadout(svg, index, true);
+        fillReadout(svg, index);
+        if (quiet || notesAt(chart, index).length === 0) {
+          if (tip) tip.style.display = "none";
+          return;
+        }
+        noteTip(index);
+        place(svg, x, top);
         return;
       }
       if (quiet) return;

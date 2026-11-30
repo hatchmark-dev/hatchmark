@@ -1033,7 +1033,7 @@ export function usesNotes(data: DashboardData): boolean {
 }
 
 function noteStyles(theme: Theme): string {
-  return `.hm-tip-note{${sizeCss(theme.type.caption)};display:flex;flex-direction:column;gap:2px;padding-top:6px;border-top:1px solid var(--hm-border);white-space:normal}.hm-tip-nh{font-weight:500;color:var(--hm-text)}.hm-tip-nw{font-weight:400;margin-left:6px;color:var(--hm-text-muted)}.hm-tip-nt{color:var(--hm-text-muted)}`;
+  return `.hm-tip-note{${sizeCss(theme.type.caption)};display:flex;flex-direction:column;gap:2px;padding-top:6px;border-top:1px solid var(--hm-border);white-space:normal;overflow-wrap:anywhere}.hm-tip>.hm-tip-note:first-child{padding-top:0;border-top:0}.hm-tip-nh{font-weight:500;color:var(--hm-text)}.hm-tip-nw{font-weight:400;margin-left:6px;color:var(--hm-text-muted)}.hm-tip-nt{color:var(--hm-text-muted)}`;
 }
 
 export function usesGroups(data: DashboardData): boolean {

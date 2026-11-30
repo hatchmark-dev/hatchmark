@@ -9,9 +9,9 @@ import type {
 } from "../../src/compiler/dashboard-data.js";
 import {
   layoutNotes,
-  noteRows,
   type PlacedNote,
   placeNotes,
+  planNotes,
 } from "../../src/render/annotations.js";
 import { renderBar } from "../../src/render/bar.js";
 import { CAPTION, type RenderContext } from "../../src/render/chart.js";
@@ -220,6 +220,75 @@ describe("drawing annotations", () => {
     expect(attr(panel(false), "plot")).toEqual(attr(panel(true), "plot"));
   });
 
+  it.each([320, 390])(
+    "numbers the marks and lists the full labels under a %ipx chart when a label would be cut",
+    (width) => {
+      const { block, data } = variant<LineData>("annotation-day");
+      const long = "November expansion and new distribution agreement signed";
+      const notes: Annotation[] = [
+        { label: long, from: "2026-11-27", to: "2026-11-27" },
+        { label: "Second event on the previous day", from: "2026-11-26", to: "2026-11-28" },
+      ];
+      const plain = renderLine(block, ctx(data), { width, height: 240 });
+      const svg = renderLine({ ...block, annotations: notes }, ctx(data), { width, height: 240 });
+      const texts = [
+        ...svg.matchAll(/<text x="([-\d.]+)"([^>]*)>(?:<title>[^<]*<\/title>)?([^<]*)<\/text>/g),
+      ];
+      const listed = texts.map((m) => m[3]).join(" ");
+      expect(listed).not.toContain("\u2026");
+      for (const word of [...long.split(" "), "Second", "previous"]) expect(listed).toContain(word);
+      for (const [, x, attrs, text] of texts) {
+        const w = textWidth(text as string, { size: CAPTION });
+        const shift = /text-anchor="end"/.test(attrs as string)
+          ? w
+          : /text-anchor="middle"/.test(attrs as string)
+            ? w / 2
+            : 0;
+        expect(Number(x) - shift).toBeGreaterThanOrEqual(-0.5);
+        expect(Number(x) - shift + w).toBeLessThanOrEqual(width + 0.5);
+      }
+      expect(attr(svg, "plot")[3]).toBe(attr(plain, "plot")[3]);
+      expect(attr(svg, "plot")[3]).toBeLessThan(Number(/height="([\d.]+)"/.exec(svg)?.[1]) - 40);
+    },
+  );
+
+  it("keeps whole labels in the rows above the plot when they fit", () => {
+    const { block, data } = variant<LineData>("annotation-day");
+    const svg = renderLine(block, ctx(data), { width: 800, height: 300 });
+    expect(svg).toContain(">Black Friday</text>");
+    expect(svg).not.toMatch(/font-weight="500"[^>]*>1<\/text>/);
+  });
+
+  it("draws the marks on a chart whose window holds no values", () => {
+    for (const name of ["annotation-day", "annotation-bars"]) {
+      const { block, data } = variant<LineData | BarData>(name);
+      const blank = {
+        ...block,
+        series: block.series.map((s) => ({ ...s, values: s.values.map(() => null) })),
+      };
+      const kinds = block.type === "bar" ? [blank] : [blank, { ...blank, type: "area" as const }];
+      for (const chart of kinds) {
+        const svg =
+          chart.type === "bar"
+            ? renderBar(chart as BarData, ctx(data), { width: 800, height: 300 })
+            : renderLine(chart as LineData, ctx(data), { width: 800, height: 300 });
+        expect(svg.match(/class="hm-note/g)?.length ?? 0).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("formats a span that ends on the last representable day", () => {
+    const { block, data } = variant<LineData>("annotation-day");
+    const open = {
+      ...block,
+      annotations: [{ label: "Open-ended", from: "2026-11-02", to: "9999-12-31" }],
+    };
+    expect(describeChart(open, ctx(data))).toContain(
+      "Open-ended, Nov 2, 2026 \u2013 Dec 31, 9999.",
+    );
+    expect(renderLine(open, ctx(data), { width: 800, height: 300 })).toContain("hm-note");
+  });
+
   it("names each mark in the tooltip data and the description", () => {
     const { block, data } = variant<LineData>("annotation-day");
     expect(chartRuntimeData(block, ctx(data)).notes).toEqual([
@@ -280,7 +349,7 @@ describe("annotation labels", () => {
         xs.set(p, Math.round(rand() * width));
         return p;
       });
-      const rows = noteRows(placed, (p) => xs.get(p) as number, 0, width);
+      const { rows } = planNotes(placed, (p) => xs.get(p) as number, 0, width, false);
       expect(rows === 1 || rows === 2).toBe(true);
       const layout = layoutNotes(placed, (p) => xs.get(p) as number, 0, width, rows);
       const boxes = placed.flatMap((p) => {

@@ -714,7 +714,39 @@
       "required": [
         "label"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "date"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "from"
+                ]
+              },
+              {
+                "required": [
+                  "to"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "from",
+            "to"
+          ],
+          "not": {
+            "required": [
+              "date"
+            ]
+          }
+        }
+      ]
     },
     "AreaBlock": {
       "type": "object",
@@ -1006,6 +1038,25 @@
                     "annotations"
                   ]
                 }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "orientation"
+            ],
+            "properties": {
+              "orientation": {
+                "const": "horizontal"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "annotations"
               ]
             }
           }

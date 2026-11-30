@@ -3,10 +3,11 @@ import type { LineData, Value } from "../compiler/dashboard-data.js";
 import {
   NOTE_ROW,
   noteBands,
+  noteFootnotes,
   noteMarks,
-  noteRows,
   type PlacedNote,
   placeNotes,
+  planNotes,
 } from "./annotations.js";
 import { timeLabels } from "./axis.js";
 import {
@@ -364,18 +365,25 @@ export function renderLine(
     readout = `<g class="hm-readout"${key.height > 0 ? ` transform="translate(0,${key.height})"` : ""}>${parts.join("")}</g>`;
   }
 
-  const notes = blank ? [] : placeNotes(block.axis, block.annotations);
+  const notes = placeNotes(block.axis, block.annotations);
   const noteAnchor = (from: number, to: number) => (p: PlacedNote) => {
     const at = (i: number) => (n > 1 ? from + (i * (to - from)) / (n - 1) : (from + to) / 2);
     if (!p.span) return at(p.first);
     return p.first > 0 ? (at(p.first - 1) + at(p.first)) / 2 : from;
   };
   const roughRight = size.width - (direct ? directWidth : 4);
-  const rows = noteRows(notes, noteAnchor(left, roughRight), left, roughRight);
+  const plan = planNotes(
+    notes,
+    noteAnchor(left, roughRight),
+    left,
+    roughRight,
+    ctx.panel === undefined,
+  );
+  const footnotes = noteFootnotes(ctx, notes, plan, size.width);
   const above = legendHeight > 0 ? legendHeight + 16 : top0;
-  const top = above + key.height + rows * NOTE_ROW;
-  const height = above + size.height - top0;
-  const plotBottom = height - bottomBand;
+  const top = above + key.height + plan.rows * NOTE_ROW;
+  const height = above + size.height - top0 + footnotes.height;
+  const plotBottom = height - bottomBand - footnotes.height;
   const axis = valueAxis(plotBottom - top);
   const [d0, d1] = axis.domain;
   const y = (v: number) => plotBottom - fraction(v, d0, d1) * (plotBottom - top);
@@ -460,7 +468,7 @@ export function renderLine(
       ctx,
       notes,
       noteAnchor(plotLeft, plotRight),
-      { top, bottom: plotBottom, left: plotLeft, right: plotRight, rows },
+      { top, bottom: plotBottom, left: plotLeft, right: plotRight, plan },
       ctx.panel === undefined || ctx.panel.notes === true,
     ),
   );
@@ -553,6 +561,7 @@ export function renderLine(
         lang: locale,
       }),
     ),
+    footnotes.svg(plotBottom + bottomBand),
   );
 
   if (empty)

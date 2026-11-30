@@ -1,13 +1,15 @@
 import type { Annotation, BarData, LineData } from "../compiler/dashboard-data.js";
 import { CAPTION, LABEL_LINE, type RenderContext } from "./chart.js";
-import { formatDay, formatSpan, parseDate } from "./format.js";
-import { textWidth, truncateEnd } from "./measure.js";
+import { formatDay, formatRange, parseDate } from "./format.js";
+import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { r, svgText } from "./svg.js";
 
 export const NOTE_ROW = LABEL_LINE + 4;
 const LABEL_GAP = 4;
 const LABEL_SPACING = 8;
 const MIN_CHARS = 4;
+const FOOTNOTE_LINES = 3;
+const FOOTNOTE_TOP = 8;
 const STYLE = { size: CAPTION } as const;
 
 /** An annotation on the axis it is drawn on: the buckets its first and last day fall in. */
@@ -47,9 +49,11 @@ export function placeNotes(
 }
 
 function noteWhen(note: Annotation, locale: string): string {
-  if (note.from === note.to) return formatDay(parseDate(note.from), locale);
-  const end = new Date(parseDate(note.to).getTime() + 86_400_000).toISOString().slice(0, 10);
-  return formatSpan({ start: note.from, end }, locale);
+  const from = parseDate(note.from);
+  if (note.from === note.to) return formatDay(from, locale);
+  const to = parseDate(note.to);
+  const months = from.getUTCDate() === 1 && new Date(to.getTime() + 86_400_000).getUTCDate() === 1;
+  return formatRange(from, to, locale, { day: !months, year: true });
 }
 
 export function noteRuntime(placed: readonly PlacedNote[], ctx: RenderContext): NoteRuntime[] {
@@ -109,6 +113,7 @@ export function layoutNotes(
   left: number,
   right: number,
   rows: number,
+  textOf: (p: PlacedNote) => string = (p) => p.note.label,
 ): Map<PlacedNote, NoteLabel | undefined> {
   const marks = placed
     .map((p) => ({ p, x: anchor(p) }))
@@ -117,7 +122,7 @@ export function layoutNotes(
   const out = new Map<PlacedNote, NoteLabel | undefined>();
   marks.forEach(({ p, x }, j) => {
     const next = marks.slice(j + 1).find((m) => !m.p.span)?.x ?? Number.POSITIVE_INFINITY;
-    const label = p.note.label;
+    const label = textOf(p);
     const full = textWidth(label, STYLE);
     const options = floors.map((floor, row) => {
       const after =
@@ -145,22 +150,77 @@ export function layoutNotes(
   return out;
 }
 
-/** How many label rows the marks need above the plot: 0 without marks, else 1 or 2. */
-export function noteRows(
+/**
+ * How the marks are labelled: rows is 0 without marks, else 1 or 2. When a label would be cut or
+ * left out and the chart has room under it (numberable), every mark is numbered instead and the
+ * full labels are listed under the chart, so no label is lost on a narrow card.
+ */
+export interface NotePlan {
+  rows: number;
+  numbers?: Map<PlacedNote, string>;
+}
+
+export function planNotes(
   placed: readonly PlacedNote[],
   anchor: (p: PlacedNote) => number,
   left: number,
   right: number,
-): number {
-  if (placed.length === 0) return 0;
-  const layout = layoutNotes(placed, anchor, left, right, 2);
-  return Math.max(1, ...[...layout.values()].map((l) => (l === undefined ? 1 : l.row + 1)));
+  numberable: boolean,
+): NotePlan {
+  if (placed.length === 0) return { rows: 0 };
+  const rowsOf = (layout: Map<PlacedNote, NoteLabel | undefined>) =>
+    Math.max(1, ...[...layout.values()].map((l) => (l === undefined ? 1 : l.row + 1)));
+  const labels = layoutNotes(placed, anchor, left, right, 2);
+  const whole = placed.every((p) => labels.get(p)?.text === p.note.label);
+  if (whole || !numberable) return { rows: rowsOf(labels) };
+  const order = [...placed].sort((a, b) => a.first - b.first || a.last - b.last);
+  const numbers = new Map(order.map((p, k) => [p, String(k + 1)]));
+  const textOf = (p: PlacedNote) => numbers.get(p) ?? "";
+  return { rows: rowsOf(layoutNotes(placed, anchor, left, right, 2, textOf)), numbers };
+}
+
+/** The numbered labels listed under the chart, wrapped to its width; empty unless numbered. */
+export function noteFootnotes(
+  ctx: RenderContext,
+  placed: readonly PlacedNote[],
+  plan: NotePlan,
+  width: number,
+): { height: number; svg: (top: number) => string } {
+  const numbers = plan.numbers;
+  if (numbers === undefined) return { height: 0, svg: () => "" };
+  const indent = textWidth(`${placed.length}`, STYLE) + 6;
+  const items = [...numbers].map(([p, n]) => ({
+    n,
+    lines: wrapLines(p.note.label, width - indent, STYLE, FOOTNOTE_LINES).lines,
+  }));
+  const count = items.reduce((sum, item) => sum + item.lines.length, 0);
+  return {
+    height: FOOTNOTE_TOP + count * LABEL_LINE,
+    svg: (top) => {
+      let y = top + FOOTNOTE_TOP + LABEL_LINE / 2;
+      return items
+        .map((item) => {
+          const out = [
+            svgText(ctx.paint, 0, y, item.n, { ...STYLE, weight: 500, color: "textMuted" }),
+            ...item.lines.map((line, k) =>
+              svgText(ctx.paint, indent, y + k * LABEL_LINE, line, {
+                ...STYLE,
+                color: "textMuted",
+              }),
+            ),
+          ];
+          y += item.lines.length * LABEL_LINE;
+          return out.join("");
+        })
+        .join("");
+    },
+  };
 }
 
 /**
  * Each day's dashed rule from its label down to bottom (the baseline, or above a bar and its value),
- * under the data, and the labels in the rows above the plot; labelled false draws the rules up to
- * row 0 and no labels.
+ * under the data, and the labels (or numbers) in the rows above the plot; labelled false draws the
+ * rules up to row 0 and no labels.
  */
 export function noteMarks(
   ctx: RenderContext,
@@ -171,13 +231,16 @@ export function noteMarks(
     bottom: number | ((p: PlacedNote) => number);
     left: number;
     right: number;
-    rows: number;
+    plan: NotePlan;
   },
   labelled: boolean,
 ): string {
   if (placed.length === 0) return "";
+  const numbers = frame.plan.numbers;
   const layout = labelled
-    ? layoutNotes(placed, anchor, frame.left, frame.right, frame.rows)
+    ? layoutNotes(placed, anchor, frame.left, frame.right, frame.plan.rows, (p) =>
+        numbers === undefined ? p.note.label : (numbers.get(p) ?? ""),
+      )
     : new Map<PlacedNote, NoteLabel | undefined>();
   const rowTop = (row: number) => frame.top - NOTE_ROW * (row + 1);
   return placed
@@ -192,6 +255,7 @@ export function noteMarks(
         rule +
         svgText(ctx.paint, label.x, rowTop(label.row) + LABEL_LINE / 2, label.text, {
           ...STYLE,
+          ...(numbers === undefined ? {} : { weight: 500 as const }),
           color: "textMuted",
           ...(label.end ? { anchor: "end" as const } : {}),
           ...(label.text === p.note.label ? {} : { title: p.note.label }),

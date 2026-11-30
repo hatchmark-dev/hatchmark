@@ -193,7 +193,13 @@ const annotation = z
       ctx.addIssue(customIssue("HM3007", ["to"], `"to" (${a.to}) is before "from" (${a.from})`));
     }
   })
-  .meta({ id: "Annotation" });
+  .meta({
+    id: "Annotation",
+    oneOf: [
+      { required: ["date"], not: { anyOf: [{ required: ["from"] }, { required: ["to"] }] } },
+      { required: ["from", "to"], not: { required: ["date"] } },
+    ],
+  });
 
 const annotationsField = z
   .array(annotation)
@@ -396,6 +402,11 @@ const barBlock = z
             ],
           },
         },
+      },
+      {
+        if: { required: ["orientation"], properties: { orientation: { const: "horizontal" } } },
+        // biome-ignore lint/suspicious/noThenProperty: a JSON Schema keyword, not a thenable
+        then: { not: { required: ["annotations"] } },
       },
     ],
   });
