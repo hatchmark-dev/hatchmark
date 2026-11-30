@@ -5,9 +5,9 @@ if (!project || !dataset || !token) {
   throw new Error("set BQ_PROJECT, BQ_DATASET and HM_BQ_TOKEN");
 }
 
-const literal = (text: string) => "'" + text.replaceAll("'", "''") + "'";
-const table = "smoke_" + (process.env.GITHUB_RUN_ID ?? String(Date.now()));
-const qualified = "\x60" + project + "." + dataset + "." + table + "\x60";
+const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
+const table = `smoke_${process.env.GITHUB_RUN_ID ?? String(Date.now())}`;
+const qualified = `\x60${project}.${dataset}.${table}\x60`;
 const count = 10_000;
 const expected = { rows: String(count), sum: String((count * (count + 1)) / 2 / 4), keys: "7" };
 
@@ -24,13 +24,13 @@ await connection.run("INSTALL bigquery FROM community");
 await connection.run("LOAD bigquery");
 await connection.run(
   "CREATE SECRET hm_bq (TYPE bigquery, SCOPE " +
-    literal("bq://" + project) +
+    literal(`bq://${project}`) +
     ", ACCESS_TOKEN " +
     literal(token) +
     ")",
 );
 await connection.run(
-  "ATTACH " + literal("project=" + project + " dataset=" + dataset) + " AS bq (TYPE bigquery)",
+  `ATTACH ${literal(`project=${project} dataset=${dataset}`)} AS bq (TYPE bigquery)`,
 );
 await connection.run(
   "CALL bigquery_execute('bq', " +
@@ -63,14 +63,12 @@ try {
   for (const [route, row] of Object.entries({ scanned: scanned[0], queried: queried[0] })) {
     const [rows, sum, keys] = row ?? [];
     if (rows !== expected.rows || Number(sum) !== Number(expected.sum) || keys !== expected.keys) {
-      throw new Error(
-        route + " read " + JSON.stringify(row) + ", expected " + JSON.stringify(expected),
-      );
+      throw new Error(`${route} read ${JSON.stringify(row)}, expected ${JSON.stringify(expected)}`);
     }
   }
 } finally {
   await connection.run(
-    "CALL bigquery_execute('bq', " + literal("DROP TABLE IF EXISTS " + qualified) + ")",
+    `CALL bigquery_execute('bq', ${literal(`DROP TABLE IF EXISTS ${qualified}`)})`,
   );
   connection.closeSync();
   instance.closeSync();
