@@ -516,7 +516,7 @@ export function tooltipOf(chart: ChartRuntimeData, index: number): Tooltip {
   const status = chart.status?.[index];
   const hatched = chart.series.some((s) => s.partial?.includes(index));
   const rows = chart.series.map((s, k) => ({ s, k, v: s.v[index] ?? null }));
-  if (rows.length > 1 && !chart.groups) {
+  if (rows.length > 1 && !chart.groups && !chart.ordered) {
     rows.sort(
       (a, b) => (b.v ?? Number.NEGATIVE_INFINITY) - (a.v ?? Number.NEGATIVE_INFINITY) || a.k - b.k,
     );

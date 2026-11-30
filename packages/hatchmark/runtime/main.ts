@@ -47,6 +47,7 @@ interface RuntimeChart {
   colors?: number[];
   cuts?: number[];
   groups?: string[];
+  ordered?: true;
   headers: string[];
   series: RuntimeSeries[];
   total?: string[];
@@ -187,7 +188,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     const rows = chart.series
       .map((s, k) => ({ s, k, v: s.v[index] ?? null }))
       .filter(({ s }) => s.text[index] !== "");
-    if (rows.length > 1 && !scatter && !chart.groups) {
+    if (rows.length > 1 && !scatter && !chart.groups && !chart.ordered) {
       rows.sort(
         (a, b) =>
           (b.v ?? Number.NEGATIVE_INFINITY) - (a.v ?? Number.NEGATIVE_INFINITY) || a.k - b.k,

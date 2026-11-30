@@ -24,6 +24,7 @@ span: 4
 | `grain`                         | `day` … `year`           | none                 | Time buckets on the axis. Use `by` or `grain`.                               |
 | `grains`                        | 2–6 grains               | none                 | Grains the card switches between; `grain` is the first shown.                |
 | `split`                         | column                   | none                 | One bar segment or group per value of the column.                            |
+| `split_order`                   | list of split values     | largest first        | With `split`: segment order, first at the bottom. See [Stacked](stacked.md). |
 | `stack`                         | `true`, `"percent"`      | grouped              | Stack the series, or stack them to 100%. See [Stacked](stacked.md).          |
 | `orientation`                   | `vertical`, `horizontal` | `vertical`           | Horizontal suits long names and rankings.                                    |
 | `sort`                          | `{ by, order }`          | first metric, `desc` | With `by`: sort by a metric or the column. Time buckets keep time order.     |

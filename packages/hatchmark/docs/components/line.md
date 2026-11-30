@@ -12,20 +12,21 @@ span: 8
 
 ## Options
 
-| Field                           | Type                   | Default  | Description                                                                     |
-| ------------------------------- | ---------------------- | -------- | ------------------------------------------------------------------------------- |
-| `type`                          | `line`, `area`         | required | `area` fills under each line.                                                   |
-| `metrics`                       | 1–8 metric names       | required | One line each, on one axis, so pick metrics with the same unit.                 |
-| `grain`                         | `day` … `year`         | required | The time bucket. `{ unit: year, anchor: 07-01 }` moves its start.               |
-| `grains`                        | 2–6 grains             | none     | Grains the card switches between; `grain` is shown first.                       |
-| `split`                         | column                 | none     | One line per value of the column. Needs exactly one metric.                     |
-| `stack`                         | `true`, `"percent"`    | `false`  | `area` only: stack the areas, or stack them to 100%. See [Stacked](stacked.md). |
-| `edges`                         | `snap`, `clip`         | `snap`   | How the first bucket meets the window. See [Partial buckets](#partial-buckets). |
-| `incomplete`                    | `mark`, `hide`, `show` | `mark`   | Buckets the data covers only part of. See [Partial buckets](#partial-buckets).  |
-| `groups`                        | list                   | none     | Series that belong together share a hue. See [Series groups](groups.md).        |
-| `facet`                         | column                 | none     | Repeat the chart per value. See [Small multiples](facet.md).                    |
-| `target`                        | target id              | none     | Draw one of the metric's [targets](#targets).                                   |
-| `span`, `height`, `title`, `id` |                        |          | As for [every block](../reference/dashboards.md#blocks). `span` defaults to 12. |
+| Field                           | Type                   | Default       | Description                                                                     |
+| ------------------------------- | ---------------------- | ------------- | ------------------------------------------------------------------------------- |
+| `type`                          | `line`, `area`         | required      | `area` fills under each line.                                                   |
+| `metrics`                       | 1–8 metric names       | required      | One line each, on one axis, so pick metrics with the same unit.                 |
+| `grain`                         | `day` … `year`         | required      | The time bucket. `{ unit: year, anchor: 07-01 }` moves its start.               |
+| `grains`                        | 2–6 grains             | none          | Grains the card switches between; `grain` is shown first.                       |
+| `split`                         | column                 | none          | One line per value of the column. Needs exactly one metric.                     |
+| `split_order`                   | list of split values   | largest first | With `split`: the order to draw and key the lines. See [Stacked](stacked.md).   |
+| `stack`                         | `true`, `"percent"`    | `false`       | `area` only: stack the areas, or stack them to 100%. See [Stacked](stacked.md). |
+| `edges`                         | `snap`, `clip`         | `snap`        | How the first bucket meets the window. See [Partial buckets](#partial-buckets). |
+| `incomplete`                    | `mark`, `hide`, `show` | `mark`        | Buckets the data covers only part of. See [Partial buckets](#partial-buckets).  |
+| `groups`                        | list                   | none          | Series that belong together share a hue. See [Series groups](groups.md).        |
+| `facet`                         | column                 | none          | Repeat the chart per value. See [Small multiples](facet.md).                    |
+| `target`                        | target id              | none          | Draw one of the metric's [targets](#targets).                                   |
+| `span`, `height`, `title`, `id` |                        |               | As for [every block](../reference/dashboards.md#blocks). `span` defaults to 12. |
 
 ## Examples
 

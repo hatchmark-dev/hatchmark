@@ -28,6 +28,28 @@ describe("stack checks", () => {
     expect(parseDiagnostics(bad).map((d) => d.code)).toContain("HM3004");
   });
 
+  it("takes split_order only with split (HM3007)", () => {
+    for (const type of ["line", "area", "bar"]) {
+      const project = projectFrom({
+        dashboards: dashboard(
+          {
+            type,
+            id: "with",
+            metrics: ["revenue"],
+            grain: "month",
+            split: "region",
+            split_order: ["EMEA", 2, true],
+          },
+          { type, id: "without", metrics: ["revenue"], grain: "month", split_order: ["EMEA"] },
+        ),
+      });
+      expect(
+        parseDiagnostics(project).map((d) => [d.code, d.pointer]),
+        type,
+      ).toEqual([["HM3007", "/blocks/1/split_order"]]);
+    }
+  });
+
   it("is quiet for 100% stacks of sums and counts", () => {
     expect(
       refs(
