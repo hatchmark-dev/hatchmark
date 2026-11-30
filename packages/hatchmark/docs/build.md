@@ -20,7 +20,8 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
 2. Plans every dashboard, runs its queries in DuckDB against the files in `dataDir`, and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
-3. Renders each dashboard with the Default theme and writes the output directory.
+3. Renders each dashboard with the Default theme, the project's `palette` and `brand.logo`, and
+   writes the output directory.
 
 ## Output
 

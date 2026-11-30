@@ -9,7 +9,7 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)) and [text](components/text.md).
 - [build.md](build.md): `hatchmark build` and the pages it writes.
 - [render.md](render.md): `hatchmark render`, a dashboard or one block as a PNG.
-- [theme.md](theme.md): the Default theme's series colours, light and dark.
+- [theme.md](theme.md): the Default theme's series colours, light and dark, the curated palettes and the brand logo.
 - [numbers.md](numbers.md): exactly how every number is computed.
 - [diagnostics.md](diagnostics.md): the diagnostic format; `hatchmark explain <code>` explains one code.
 - [benchmark.md](benchmark.md): how fast dashboards load against Evidence, Metabase and Apache Superset, and how to rerun it.
