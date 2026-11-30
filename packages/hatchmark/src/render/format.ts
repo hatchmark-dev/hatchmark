@@ -301,20 +301,25 @@ export function formatPreviousSpan(
 
 /**
  * The day a point-in-time value is read at, named at the window's own unit: its year when the
- * window runs in whole years ("2001"), its month when it runs in whole months ("Sep 2026", or "Sep"
- * in the year of `reference`), else the day itself. at is the bare name, phrase the name with its
- * preposition ("in 2001", "on Sep 29, 2026").
+ * window runs in whole years from midnight to midnight ("2001"), its month when it runs in whole
+ * months ("Sep 2026", or "Sep" in the year of `reference`), else the day itself, as for a window
+ * with no start. at is the bare name, phrase the name with its preposition ("in 2001", "on Sep 29,
+ * 2026").
  */
 export function formatReadAt(
-  window: DateSpan,
+  window: DateSpan | undefined,
   day: string,
   locale: string,
   reference?: string,
 ): { at: string; phrase: string } {
-  const start = parseDate(window.start);
-  const end = parseDate(window.end);
   const read = parseDate(day);
+  const start = window && parseDate(window.start);
+  const end = window && parseDate(window.end);
   const whole = (months: number) =>
+    start !== undefined &&
+    end !== undefined &&
+    window?.startAt === undefined &&
+    window?.endAt === undefined &&
     start.getUTCDate() === 1 &&
     end.getUTCDate() === 1 &&
     start.getUTCMonth() % months === 0 &&

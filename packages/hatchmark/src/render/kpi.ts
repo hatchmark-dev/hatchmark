@@ -73,11 +73,11 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
   }
   const shown = ctx.data.period.current;
   const currentAt =
-    block.current === undefined
-      ? undefined
-      : block.currentAt === undefined
-        ? formatSpan(block.current, locale)
-        : formatReadAt(block.current, block.currentAt, locale).at;
+    block.currentAt !== undefined
+      ? formatReadAt(block.current, block.currentAt, locale).at
+      : block.current === undefined
+        ? undefined
+        : formatSpan(block.current, locale);
   const own =
     block.current !== undefined &&
     shown !== undefined &&

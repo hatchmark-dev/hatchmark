@@ -549,6 +549,7 @@ export async function runDashboardBindings(
   const empties: (Record<string, number | null> | undefined)[] = [];
   for (const query of plan.queries) empties.push(await emptyValues(executor, query, base));
   const snapshots = await snapshotDays(plan, executor, base);
+  const markers = await snapshotMarkers(plan, executor, base);
   const edges = readEdges(project);
   const out: { data?: DashboardData; diagnostics: Diagnostic[] }[] = [];
   for (const [at, context] of contexts.entries()) {
@@ -591,10 +592,10 @@ export async function runDashboardBindings(
     }
     const data =
       assembled.data &&
-      withReadDays(assembled.data, plan, edges, (query) =>
+      withReadDays(assembled.data, plan, context, edges, (query) =>
         query.evaluation === undefined
           ? undefined
-          : snapshots.get(snapshotKey(query.source, query.evaluation.column)),
+          : markers.get(snapshotKey(query.source, query.evaluation.column)),
       );
     out.push({
       ...(data ? { data } : {}),
@@ -679,8 +680,7 @@ const snapshotKey = (source: string, column: string) => JSON.stringify([source, 
 
 /**
  * The local dates holding a snapshot of each source and time column a snapshot query buckets in
- * time or reads at one snapshot (over_time last or first), over all rows through the horizon and
- * ignoring filters (RFC 0001 section 6.7, HM4015).
+ * time, over all rows through the horizon and ignoring filters (RFC 0001 section 6.7, HM4015).
  * A column whose query fails is left out; the block's own query reports the failure.
  */
 async function snapshotDays(
@@ -691,9 +691,7 @@ async function snapshotDays(
   const out = new Map<string, string[]>();
   for (const query of plan.queries) {
     const column = query.evaluation?.column;
-    const pick = query.evaluation?.pick;
-    const timed = query.dimensions.some((d) => d.kind === "time");
-    if (column === undefined || !(timed || pick === "last" || pick === "first")) continue;
+    if (column === undefined || !query.dimensions.some((d) => d.kind === "time")) continue;
     const key = snapshotKey(query.source, column);
     if (out.has(key)) continue;
     const shape: Omit<PlannedQuery, "id"> = {
@@ -717,6 +715,56 @@ async function snapshotDays(
       out.set(
         key,
         result.rows.flatMap((row) => (typeof row[0] === "string" ? [row[0]] : [])).sort(),
+      );
+    } catch {}
+  }
+  return out;
+}
+
+/**
+ * Every snapshot of each source and time column a query reads at one snapshot (over_time last or
+ * first), as the snapshot dimension gives it ("YYYY-MM-DD" or a UTC "...Z" instant), over all rows
+ * through the horizon and ignoring filters, so a KPI can tell which one its window picked. A
+ * column whose query fails is left out.
+ */
+async function snapshotMarkers(
+  plan: QueryPlan,
+  executor: DashboardExecutor,
+  context: ExecutionContext,
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const query of plan.queries) {
+    const evaluation = query.evaluation;
+    if (evaluation === undefined || (evaluation.pick !== "last" && evaluation.pick !== "first")) {
+      continue;
+    }
+    const { column } = evaluation;
+    const key = snapshotKey(query.source, column);
+    if (out.has(key)) continue;
+    const shape: Omit<PlannedQuery, "id"> = {
+      source: query.source,
+      input: query.input,
+      measures: [ROWS_MEASURE],
+      dimensions: [
+        { kind: "time", column, grain: { unit: "day" } },
+        { kind: "snapshot", column },
+      ],
+      groupingSets: [[0, 1]],
+      window: {
+        range: "all_time",
+        shift: "none",
+        through: "horizon",
+        column,
+        horizons: [{ source: query.source, column }],
+      },
+      params: [],
+      evaluation: { kind: "snapshot", column, pick: "last" },
+    };
+    try {
+      const result = await executor.execute({ id: queryId(shape), ...shape }, context);
+      out.set(
+        key,
+        result.rows.flatMap((row) => (typeof row[1] === "string" ? [row[1]] : [])),
       );
     } catch {}
   }

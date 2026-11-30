@@ -657,16 +657,15 @@ function assembleCubes(
     false,
   );
   if (data === undefined) throw new Error("custom range assembly produced no data");
-  const origin = dayNumber(custom.span.start);
   const edges = new Map(
     Object.entries(custom.metrics).flatMap(([name, m]) =>
       m.edge === undefined ? [] : [[name, m.edge] as const],
     ),
   );
-  const read = withReadDays(data, custom.plan, edges, (query) => {
+  const read = withReadDays(data, custom.plan, context, edges, (query) => {
     const source = custom.queries[query.id];
     const cube = source !== undefined && "cube" in source ? custom.cubes[source.cube] : undefined;
-    return cube?.snapshots?.days.map((day) => dayText(origin + day));
+    return cube?.snapshots?.instants;
   });
   const presetOnly = new Set(custom.presetOnly);
   const adds = new Set(values?.adds);
