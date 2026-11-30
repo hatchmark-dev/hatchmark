@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type Browser, chromium, type Frame, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderSite } from "../../src/page.js";
 
@@ -335,22 +335,51 @@ describe("gallery pages opened on their own", () => {
     await page.close();
   });
 
-  it("opens an index link in a new tab at the shell when it is clicked with a modifier", async () => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await page.goto(`${origin}/?scroll=thin#/?theme=dark&width=mobile`);
-    await expect.poll(() => shown(page)).toBe("/components/?scroll=thin");
-    const opened = context.waitForEvent("page");
-    await gallery(page)
-      .getByRole("link", { name: "pie donut" })
-      .click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
-    const tab = await opened;
-    await tab.waitForLoadState();
-    expect(tab.url()).toBe(`${origin}/?scroll=thin#/pie/donut?theme=dark&width=mobile`);
-    expect(await shown(page)).toBe("/components/?scroll=thin");
-    expect(hash(page).route).toBe("");
-    await context.close();
-  });
+  for (const engine of ["chromium", "webkit"] as const) {
+    it(`opens index links in a new tab at the current shell address in ${engine}`, async () => {
+      const instance = engine === "chromium" ? browser : await webkit.launch();
+      const context = await instance.newContext();
+      const page = await context.newPage();
+      await page.goto(`${origin}/?scroll=thin#/?theme=dark&width=mobile`);
+      await expect.poll(() => shown(page)).toBe("/components/?scroll=thin");
+      const link = gallery(page).getByRole("link", { name: "pie donut" });
+      const opened = async (open: () => Promise<void>) => {
+        const next = context.waitForEvent("page");
+        await open();
+        const tab = await next;
+        if (tab.url() === "about:blank") await tab.waitForURL(/#/);
+        const url = tab.url();
+        await tab.close();
+        return url;
+      };
+
+      const contextMenuKey = engine === "chromium" && process.platform === "darwin";
+      const modifiers = contextMenuKey
+        ? (["Meta", "Shift"] as const)
+        : (["Meta", "Control", "Shift"] as const);
+      for (const modifier of modifiers) {
+        expect(await opened(() => link.click({ modifiers: [modifier] })), modifier).toBe(
+          `${origin}/?scroll=thin#/pie/donut?theme=dark&width=mobile`,
+        );
+      }
+      expect(await shown(page)).toBe("/components/?scroll=thin");
+      expect(hash(page).route).toBe("");
+
+      await page.getByRole("button", { name: "Dark theme" }).click();
+      await page.getByRole("button", { name: "Desktop" }).click();
+      expect(await opened(() => link.click({ button: "middle" }))).toBe(
+        `${origin}/?scroll=thin#/pie/donut?theme=light&width=desktop`,
+      );
+      expect(context.pages()).toHaveLength(1);
+
+      await link.click({ modifiers: ["Alt"] });
+      await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin#pie--donut");
+      expect(hash(page).route).toBe("pie/donut");
+      expect(context.pages()).toHaveLength(1);
+      await context.close();
+      if (instance !== browser) await instance.close();
+    });
+  }
 
   it("keeps the theme an embed link asks for when it is opened on its own", async () => {
     const page = await browser.newPage({ colorScheme: "light" });
