@@ -154,6 +154,17 @@ yourself, use the hosted version of Hatchmark.
 
 ## Docker Compose
 
+`hatchmark init` writes this `compose.yaml` into the project, with the image pinned to the version that
+wrote it, and a `hatchmark.env.example` that lists the variables your sources name. Copy the example
+to `hatchmark.env`, fill it in, and start it from the project directory:
+
+```sh
+cp hatchmark.env.example hatchmark.env
+docker compose up -d
+```
+
+`init` adds `hatchmark.env` to `.gitignore`, and serve leaves it out of the copy it builds from.
+
 ```yaml
 services:
   hatchmark:
@@ -163,7 +174,7 @@ services:
     ports: ["8080:8080"]
     env_file: hatchmark.env
     volumes:
-      - ./analytics:/project:ro
+      - .:/project:ro
       - hatchmark-data:/data
 volumes:
   hatchmark-data:

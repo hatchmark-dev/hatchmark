@@ -27,7 +27,7 @@ async function write(root: string, files: Record<string, string>) {
 }
 
 describe("copying the project for a build", () => {
-  it("copies the project, skipping state, version control, dependencies and build output", async () => {
+  it("copies the project, skipping state, version control, dependencies, build output and the env file", async () => {
     const base = await mkdtemp(path.join(tmpdir(), "hatchmark-sync-"));
     dirs.push(base);
     const project = path.join(base, "project");
@@ -39,6 +39,8 @@ describe("copying the project for a build", () => {
       ".hatchmark/cache/v1/q/a.parquet": "cache",
       ".git/HEAD": "ref",
       "node_modules/x/index.js": "",
+      "hatchmark.env": "SHOP_DATABASE_URL=secret",
+      "hatchmark.env.example": "SHOP_DATABASE_URL=replace-me",
       "dist/_hatchmark/manifest.json": "{}",
       "dist/sales/index.html": "",
     });
@@ -46,6 +48,7 @@ describe("copying the project for a build", () => {
     expect(await tree(copy)).toEqual([
       "dashboards/sales.yaml",
       "data/orders.csv",
+      "hatchmark.env.example",
       "hatchmark.yaml",
     ]);
   });

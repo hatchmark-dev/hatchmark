@@ -1,7 +1,7 @@
 import { copyFile, lstat, mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
 
-const SKIPPED = new Set([".hatchmark", ".git", "node_modules"]);
+const SKIPPED = new Set([".hatchmark", ".git", "node_modules", "hatchmark.env"]);
 const BUILD_MANIFEST = path.join("_hatchmark", "manifest.json");
 
 async function isBuildOutput(dir: string): Promise<boolean> {

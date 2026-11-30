@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { run } from "../../src/cli/main.js";
 import { jsonSchema } from "../../src/spec/index.js";
+import { VERSION } from "../../src/version.js";
 import { fromYaml } from "../yaml.js";
 
 const dirs: string[] = [];
@@ -59,6 +60,8 @@ describe("hatchmark init and check", () => {
       "dashboards/sales.yaml",
       "AGENTS.md",
       "CLAUDE.md",
+      "compose.yaml",
+      "hatchmark.env.example",
       ".gitignore",
     ]);
     const config = fromYaml(await readFile(path.join(cwd, "shop/hatchmark.yaml"), "utf8"));
@@ -165,7 +168,7 @@ describe("hatchmark init and check", () => {
     expect(agents.startsWith("# Team rules\n\nBe nice.\n\n<!-- hatchmark:start -->")).toBe(true);
     expect(await readFile(path.join(cwd, "CLAUDE.md"), "utf8")).toBe("Our own notes\n");
     expect(await readFile(path.join(cwd, ".gitignore"), "utf8")).toBe(
-      "node_modules/\ndist/\n.hatchmark/\n",
+      "node_modules/\ndist/\n.hatchmark/\nhatchmark.env\n",
     );
     await writeFile(
       path.join(cwd, "AGENTS.md"),
@@ -177,6 +180,68 @@ describe("hatchmark init and check", () => {
     expect(refreshed).not.toContain("## Stale");
     expect(refreshed.endsWith("<!-- hatchmark:end -->\nAfter.\n")).toBe(true);
     expect(refreshed.match(/hatchmark:start/g)).toHaveLength(1);
+  });
+
+  it("writes the compose.yaml from production.md, pinned to this version, and an env example", async () => {
+    const cwd = await tempDir();
+    await cli(["init"], { cwd });
+    const production = await readFile(
+      path.resolve(import.meta.dirname, "../../docs/production.md"),
+      "utf8",
+    );
+    const documented = production
+      .split("## Docker Compose")[1]
+      ?.split("```yaml\n")[1]
+      ?.split("```")[0];
+    const compose = await readFile(path.join(cwd, "compose.yaml"), "utf8");
+    expect(compose).toContain(`image: ghcr.io/hatchmark-dev/hatchmark:${VERSION}\n`);
+    expect(compose).toBe(
+      documented
+        ?.replace(":<version>", `:${VERSION}`)
+        .replace("./analytics:/project", ".:/project"),
+    );
+    expect(fromYaml(compose)).toMatchObject({
+      services: {
+        hatchmark: {
+          env_file: "hatchmark.env",
+          volumes: [".:/project:ro", "hatchmark-data:/data"],
+        },
+      },
+    });
+    const example = await readFile(path.join(cwd, "hatchmark.env.example"), "utf8");
+    expect(example).toContain("Never commit hatchmark.env");
+    expect(example).toContain("# SHOP_DATABASE_URL=");
+    expect((await readFile(path.join(cwd, ".gitignore"), "utf8")).split("\n")).toContain(
+      "hatchmark.env",
+    );
+    const again = await cli(["init", "--force"], { cwd });
+    expect(again.json().unchanged).toEqual(
+      expect.arrayContaining(["compose.yaml", "hatchmark.env.example"]),
+    );
+    expect(again.json().notes).toEqual([]);
+  });
+
+  it("never overwrites an existing compose file or env example, even with --force", async () => {
+    const cwd = await tempDir();
+    await writeFile(path.join(cwd, "compose.yaml"), "services: {}\n");
+    await writeFile(path.join(cwd, "hatchmark.env.example"), "OURS=1\n");
+    const first = await cli(["init", "--force"], { cwd });
+    expect(first.code).toBe(0);
+    expect(first.json().created).not.toContain("compose.yaml");
+    expect(first.json().notes).toEqual([
+      "compose.yaml already exists; init never overwrites compose.yaml, so it left it as it is",
+      "hatchmark.env.example already exists; init never overwrites hatchmark.env.example, so it left it as it is",
+    ]);
+    expect(await readFile(path.join(cwd, "compose.yaml"), "utf8")).toBe("services: {}\n");
+    expect(await readFile(path.join(cwd, "hatchmark.env.example"), "utf8")).toBe("OURS=1\n");
+
+    const legacy = await tempDir();
+    await writeFile(path.join(legacy, "docker-compose.yml"), "services: {}\n");
+    const second = await cli(["init"], { cwd: legacy });
+    expect(second.json().created).toContain("hatchmark.env.example");
+    expect(second.json().created).not.toContain("compose.yaml");
+    expect(second.json().notes[0]).toContain("docker-compose.yml already exists");
+    await expect(readFile(path.join(legacy, "compose.yaml"))).rejects.toThrow();
   });
 
   it("writes the week anchor of the project locale, Sunday for en-US", async () => {
