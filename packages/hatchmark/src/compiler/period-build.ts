@@ -699,12 +699,7 @@ function overlapQuery(query: PlannedQuery, column: string): PlannedQuery {
     ),
     dimensions: [{ kind: "column", column }],
     groupingSets: [[0], []],
-    window: {
-      range: "all_time",
-      shift: "none",
-      ...(query.window.column === undefined ? {} : { column: query.window.column }),
-      ...(query.window.horizons ? { horizons: query.window.horizons } : {}),
-    },
+    window: { range: "all_time", shift: "none" },
     params: [],
   };
   return { id: queryId(shape), ...shape };

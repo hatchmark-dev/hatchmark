@@ -14,7 +14,7 @@ import {
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { answerQuery, parseMetricQuery } from "../../src/query/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { buildProject, loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
 vi.setConfig({ testTimeout: 600_000, hookTimeout: 600_000 });
 
@@ -316,4 +316,76 @@ describe("distinct counts of a multiple select's sets", () => {
     }
     expect(problems).toEqual([]);
   });
+});
+
+describe("a distinct count whose values meet on the latest partial day", () => {
+  const events = (overlap: boolean) =>
+    [
+      "t,country,customer",
+      "2026-06-10T10:00:00Z,US,c0",
+      "2026-06-12T10:00:00Z,US,c1",
+      "2026-06-15T10:00:00Z,CA,c2",
+      "2026-06-28T09:00:00Z,MX,c3",
+      ...(overlap ? ["2026-06-29T10:00:00Z,CA,c0"] : []),
+      "2026-06-29T12:00:00Z,US,c4",
+    ].join("\n");
+
+  it.each([
+    [true, false, null],
+    [false, true, 4],
+  ])(
+    "overlap on the partial day %s: adds up %s, shows %s for US and CA",
+    async (overlap, adds, shown) => {
+      const { root: at } = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "partial",
+          timezone: "UTC",
+          sources: { events: { type: "csv", path: "events.csv" } },
+        },
+        "events.csv": `${events(overlap)}\n`,
+        "metrics/customers.yaml": metric({
+          type: "aggregate",
+          table: "events",
+          time: "t",
+          aggregate: "count_distinct",
+          column: "customer",
+        }),
+        "dashboards/d.yaml": {
+          title: "D",
+          period: { asOf: "latest_data", range: "month_to_date", compare: "none" },
+          filters: [
+            {
+              type: "period",
+              id: "period",
+              options: ["month_to_date", "last_30_days"],
+              default: "month_to_date",
+            },
+            COUNTRY,
+          ],
+          blocks: [{ type: "kpi", id: "customers", metric: "customers" }],
+        },
+      });
+      const built = await buildProject(at);
+      expect(built.code).toBe(0);
+      expect((built.report as { distinct_sets?: unknown }).distinct_sets).toEqual([
+        { dashboard: "d", filter: "country", metric: "customers", adds_up: adds },
+      ]);
+      const html = await readFile(path.join(at, "dist", "d", "index.html"), "utf8");
+      const data = JSON.parse(
+        html.match(
+          /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
+        )?.[1] ?? "null",
+      ) as SegmentData;
+      const state = combinedState(
+        data.combine as NonNullable<SegmentData["combine"]>,
+        stateKey([[]], ""),
+        { country: ["US", "CA"] },
+        { country: ["US", "CA"] },
+      );
+      const kpi = block<KpiData>(state?.periods?.presets.month_to_date, "customers");
+      expect(kpi?.current?.endAt).toBeDefined();
+      expect(kpi?.value).toBe(shown);
+    },
+  );
 });
