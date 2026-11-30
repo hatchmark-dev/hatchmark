@@ -151,17 +151,20 @@ export const REMOTE_DOT_SHARE = 0.15;
 export const REMOTE_DOT_MIN = 25;
 
 /**
- * The focus countries drawn as dots that a focus map leaves out, so they don't stretch its frame:
- * those outside a preset's frame, else those remote from the box around its shapes. A focus of
- * dots alone has none.
+ * The focus countries a focus map leaves out of its drawing and names instead: with a preset's
+ * frame, those wholly outside it, dots and shapes alike; else the dots remote from the box around
+ * its shapes, so they don't stretch the frame. A focus of dots alone has none.
  */
-export function remoteDots(world: Geography, focus: Focus): ReadonlySet<string> {
+export function remoteRegions(world: Geography, focus: Focus): ReadonlySet<string> {
   const members = world.regions.filter((g) => focus.ids.includes(g.id));
   const dots = members.filter((g) => g.dot);
   if (focus.frame) {
     const [x0, y0, x1, y1] = boundsBox(focus.frame);
+    const outside = ([bx0, by0, bx1, by1]: Box) => bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1;
     return new Set(
-      dots.filter(({ label: [x, y] }) => x < x0 || x > x1 || y < y0 || y > y1).map((g) => g.id),
+      members
+        .filter((g) => outside(g.dot ? mainBodyBox(g) : boxOf(parsed(g).rings.flat())))
+        .map((g) => g.id),
     );
   }
   const bodies = members.filter((g) => !g.dot).map(mainBodyBox);
@@ -182,6 +185,11 @@ export function remoteDots(world: Geography, focus: Focus): ReadonlySet<string> 
   return new Set(dots.filter((g) => gap(g.label) > reach).map((g) => g.id));
 }
 
+/**
+ * The least width and height, in world-countries units, of the frame around a focus whose countries
+ * are all dots, so the map shows their neighbourhood (about 2,000 km at the equator).
+ */
+export const DOT_FOCUS_MIN = 2 * REMOTE_DOT_MIN;
 const PAD_SHARE = 0.04;
 const MIN_ASPECT = 0.75;
 const MAX_ASPECT = 2.4;
@@ -196,10 +204,12 @@ export function focusFrame(world: Geography, focus: Focus): Box {
   if (focus.frame) box = boundsBox(focus.frame);
   else {
     const ids = new Set(focus.ids);
-    const remote = remoteDots(world, focus);
+    const remote = remoteRegions(world, focus);
     box = [Infinity, Infinity, -Infinity, -Infinity];
+    let shapes = false;
     for (const g of world.regions) {
       if (!ids.has(g.id) || remote.has(g.id)) continue;
+      shapes ||= !g.dot;
       const [bx0, by0, bx1, by1] = mainBodyBox(g);
       boxOf(
         [
@@ -210,6 +220,11 @@ export function focusFrame(world: Geography, focus: Focus): Box {
       );
     }
     if (!Number.isFinite(box[0])) return [0, 0, world.width, world.height];
+    if (!shapes) {
+      const growX = Math.max(0, DOT_FOCUS_MIN - (box[2] - box[0])) / 2;
+      const growY = Math.max(0, DOT_FOCUS_MIN - (box[3] - box[1])) / 2;
+      box = [box[0] - growX, box[1] - growY, box[2] + growX, box[3] + growY];
+    }
     const pad = Math.max(2, PAD_SHARE * Math.max(box[2] - box[0], box[3] - box[1]));
     box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
   }
@@ -363,8 +378,8 @@ const focusCache = new Map<string, Geography>();
  * around them as context land, every path moved into a frame that starts at 0,0 and is as large as
  * the focus frame. Paths run past the frame; the map clips them. A focus country whose label point
  * falls outside the frame gets one inside its largest visible part, so its symbol and tooltip stay on
- * the map. Context slivers the frame cuts down to almost nothing are left out. The focus's remote dots
- * (remoteDots) stay regions, marked remote, so a map can name them without drawing them. A focus region named in
+ * the map. Context slivers the frame cuts down to almost nothing are left out. The focus's remote regions
+ * (remoteRegions) stay regions, marked remote, so a map can name them without drawing them. A focus region named in
  * `joined`, keyed by its id with its whole's id as the value, is drawn as part of that whole.
  */
 export function focusGeography(
@@ -391,7 +406,7 @@ export function focusGeography(
     const before = parts.get(whole) ?? { rings: [], area: 0 };
     parts.set(whole, { rings: [...before.rings, ...parsed(g).rings], area: before.area + g.area });
   }
-  const remote = remoteDots(world, focus);
+  const remote = remoteRegions(world, focus);
   const regions: GeoRegion[] = [];
   const context: string[] = [];
   for (const g of world.regions) {

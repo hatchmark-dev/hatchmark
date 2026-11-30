@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  DOT_FOCUS_MIN,
   focusFrame,
   focusGeography,
   mainBodyBox,
   projectWorld,
-  remoteDots,
+  remoteRegions,
 } from "../../src/geo/focus.js";
 import { focusPresets, mapFocus, resolveFocus } from "../../src/geo/focus-presets.js";
 import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
@@ -188,9 +189,10 @@ describe("focus framing", () => {
         ids: [...preset.ids],
         frame: preset.frame,
       });
+      const remote = remoteRegions(WORLD_COUNTRIES, { ids: [...preset.ids], frame: preset.frame });
       for (const id of preset.ids) {
         const g = WORLD_COUNTRIES.regions.find((r) => r.id === id);
-        if (g === undefined || id === "RUS" || g.dot) continue;
+        if (g === undefined || id === "RUS" || g.dot || remote.has(id)) continue;
         const [bx0, by0, bx1, by1] = mainBodyBox(g);
         expect([name, id, bx0 >= x && by0 >= y && bx1 <= x + w && by1 <= y + h]).toEqual([
           name,
@@ -206,7 +208,10 @@ describe("focus framing", () => {
       const p = focusPresets().get(name);
       if (p === undefined) throw new Error(name);
       return [
-        ...remoteDots(WORLD_COUNTRIES, { ids: [...p.ids], ...(p.frame ? { frame: p.frame } : {}) }),
+        ...remoteRegions(WORLD_COUNTRIES, {
+          ids: [...p.ids],
+          ...(p.frame ? { frame: p.frame } : {}),
+        }),
       ];
     };
     expect(remote("latin-america-and-the-caribbean")).toEqual(["BVT"]);
@@ -215,14 +220,50 @@ describe("focus framing", () => {
     expect(remote("oceania")).toContain("PYF");
     expect(remote("caribbean")).toEqual([]);
     expect(remote("europe")).toEqual(["SJM"]);
-    expect(remoteDots(WORLD_COUNTRIES, { ids: ["GBR", "TUR", "BRA", "SGP", "KOR"] }).size).toBe(0);
-    expect(remoteDots(WORLD_COUNTRIES, { ids: ["SGP", "PYF"] }).size).toBe(0);
+    expect(remoteRegions(WORLD_COUNTRIES, { ids: ["GBR", "TUR", "BRA", "SGP", "KOR"] }).size).toBe(
+      0,
+    );
+    expect(remoteRegions(WORLD_COUNTRIES, { ids: ["SGP", "PYF"] }).size).toBe(0);
     const latam = focusPresets().get("latin-america-and-the-caribbean");
     if (latam === undefined) throw new Error("latam");
     const g = focusGeography(WORLD_COUNTRIES, { ids: [...latam.ids] });
     expect(g.regions.find((r) => r.id === "BVT")).toMatchObject({ dot: true, remote: true });
     const [x, , w] = focusFrame(WORLD_COUNTRIES, { ids: [...latam.ids] });
     expect(x + w).toBeLessThan(region("BVT").label[0]);
+  });
+
+  it("draws French Guiana and Svalbard as shapes of their own, apart from France and Norway", () => {
+    for (const [id, parent] of [
+      ["GUF", "FRA"],
+      ["SJM", "NOR"],
+    ] as const) {
+      const g = region(id);
+      expect([id, g.dot, g.area > 10, g.d.length > 0]).toEqual([id, undefined, true, true]);
+      const [x0, y0, x1, y1] = mainBodyBox(region(parent));
+      const [x, y] = g.label;
+      expect([id, x >= x0 && x <= x1 && y >= y0 && y <= y1]).toEqual([id, false]);
+    }
+  });
+
+  it("names Svalbard in europe as wholly outside the preset's frame, though it is a shape", () => {
+    const europe = focusPresets().get("europe");
+    if (europe === undefined) throw new Error("europe");
+    const g = focusGeography(WORLD_COUNTRIES, {
+      ids: [...europe.ids],
+      ...(europe.frame ? { frame: europe.frame } : {}),
+    });
+    expect(g.regions.find((r) => r.id === "SJM")).toMatchObject({ remote: true });
+    expect(g.regions.find((r) => r.id === "SJM")?.dot).toBeUndefined();
+    expect(g.regions.filter((r) => r.remote).map((r) => r.id)).toEqual(["SJM"]);
+  });
+
+  it("frames a focus of dots alone wide enough to show their neighbourhood", () => {
+    for (const ids of [["SGP"], ["MLT"], ["KIR"], ["SGP", "BHR"]]) {
+      const [, , w, h] = focusFrame(WORLD_COUNTRIES, { ids });
+      expect([ids, w >= DOT_FOCUS_MIN && h >= DOT_FOCUS_MIN]).toEqual([ids, true]);
+    }
+    const [, , w] = focusFrame(WORLD_COUNTRIES, { ids: ["LUX"] });
+    expect(w).toBeLessThan(DOT_FOCUS_MIN);
   });
 
   it("anchors every focus country's label inside the frame, on its own land", () => {

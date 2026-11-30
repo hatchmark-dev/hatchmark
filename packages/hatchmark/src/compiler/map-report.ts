@@ -290,6 +290,7 @@ export function thresholdScaleDiagnostics(
       sides: Set<"below" | "above">;
       lo: number;
       hi: number;
+      example?: DashboardData;
     }
   >();
   for (const [at, data] of [...new Set(views)].entries())
@@ -314,6 +315,7 @@ export function thresholdScaleDiagnostics(
           hi: Number.NEGATIVE_INFINITY,
         };
         found.landing ||= at === 0;
+        if (at > 0) found.example ??= data;
         found.views += 1;
         found.sides.add(only === 0 ? "below" : "above");
         found.lo = Math.min(found.lo, ...values);
@@ -321,46 +323,71 @@ export function thresholdScaleDiagnostics(
         missed.set(key, found);
       });
     }
-  return [...missed].flatMap(([key, { metric, breaks, landing, views: count, sides, lo, hi }]) => {
-    const [id] = JSON.parse(key) as [string, number | null];
-    const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === id);
-    if (placed === undefined) return [];
-    const pointer = `${placed.pointer}/scale`;
-    const lowest = breaks[0] as number;
-    const highest = breaks.at(-1) as number;
-    const kept = (digits: number) => {
-      const from = Number(lo.toPrecision(digits));
-      const to = Number(hi.toPrecision(digits));
-      return (
-        (sides.has("below") ? from < lowest : from >= highest) &&
-        (sides.has("above") ? to >= highest : to < lowest) &&
-        (lo === hi || from < to)
-      );
-    };
-    const digits = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].find(kept) ?? 17;
-    const range = `values from ${Number(lo.toPrecision(digits))} to ${Number(hi.toPrecision(digits))}`;
-    const where = landing
-      ? count > 1
-        ? `in the landing view and ${plural(count - 1, "more period or filter choice", "more period or filter choices")}`
-        : "in the landing view"
-      : `in ${plural(count, "period or filter choice", "period or filter choices")}`;
-    const side =
-      sides.size === 2
-        ? `falls below ${lowest} or at or above ${highest}, outside every break`
-        : sides.has("below")
-          ? `falls below the lowest break, ${lowest}`
-          : `is at or above the highest break, ${highest}`;
+  const choice = (d: DashboardData) => {
+    const segments = d.segmentFilter;
+    const period = d.periodFilter;
     return [
-      {
-        code: "HM5046",
-        severity: "warning",
-        message: `map "${id}" colours "${metric}" on fixed breaks that miss its values ${where}: every region with a value ${side} (${range}), so the map shows one colour there`,
-        file: file.file,
-        pointer,
-        ...file.document.locationOf(pointer),
-        help: "use a quantile or linear scale, which follows each period and filter, or set breaks that cover the filtered values",
-        docs: docsCommand("HM5046"),
-      } satisfies Diagnostic,
-    ];
-  });
+      ...(d.selectFilters ?? []).flatMap((f) =>
+        f.selected.length === 0 ? [] : [`${f.label}: ${f.selected.join(", ")}`],
+      ),
+      ...(segments === undefined || segments.selected.length === 0
+        ? []
+        : [
+            `${segments.label}: ${segments.selected.map((n) => segments.options.find((o) => o.name === n)?.label ?? n).join(" and ")}`,
+          ]),
+      ...(period === undefined
+        ? []
+        : [period.options.find((o) => o.key === period.selected)?.label ?? period.selected]),
+    ].join(", ");
+  };
+  const shown = (v: number, digits: number) => {
+    const rounded = Number(v.toPrecision(digits));
+    return Number.isFinite(rounded) ? rounded : v;
+  };
+  return [...missed].flatMap(
+    ([key, { metric, breaks, landing, views: count, sides, lo, hi, example }]) => {
+      const [id] = JSON.parse(key) as [string, number | null];
+      const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === id);
+      if (placed === undefined) return [];
+      const pointer = `${placed.pointer}/scale`;
+      const lowest = breaks[0] as number;
+      const highest = breaks.at(-1) as number;
+      const kept = (digits: number) => {
+        const from = shown(lo, digits);
+        const to = shown(hi, digits);
+        return (
+          (sides.has("below") ? from < lowest : from >= highest) &&
+          (sides.has("above") ? to >= highest : to < lowest) &&
+          (lo === hi || from < to)
+        );
+      };
+      const digits = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].find(kept) ?? 17;
+      const range = `values from ${shown(lo, digits)} to ${shown(hi, digits)}`;
+      const named = example === undefined ? "" : choice(example);
+      const instance = named === "" ? "" : ` (for example ${named})`;
+      const where = landing
+        ? count > 1
+          ? `in the landing view and ${plural(count - 1, "more period or filter choice", "more period or filter choices")}${instance}`
+          : "in the landing view"
+        : `in ${plural(count, "period or filter choice", "period or filter choices")}${instance}`;
+      const side =
+        sides.size === 2
+          ? `falls below ${lowest} or at or above ${highest}, outside every break`
+          : sides.has("below")
+            ? `falls below the lowest break, ${lowest}`
+            : `is at or above the highest break, ${highest}`;
+      return [
+        {
+          code: "HM5046",
+          severity: "warning",
+          message: `map "${id}" colours "${metric}" on fixed breaks that miss its values ${where}: every region with a value ${side} (${range}), so the map shows one colour there`,
+          file: file.file,
+          pointer,
+          ...file.document.locationOf(pointer),
+          help: "use a quantile or linear scale, which follows each period and filter, or set breaks that cover the filtered values",
+          docs: docsCommand("HM5046"),
+        } satisfies Diagnostic,
+      ];
+    },
+  );
 }
