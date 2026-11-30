@@ -491,7 +491,6 @@ Diagnostics go to stderr in both modes. Dev runs until it is stopped with Ctrl-C
 then exits 0. Without a `hatchmark.yaml` it exits 2 before starting. Dev never changes what
 `build` writes: the build output holds no Vite or HMR code.
 
-CONFLICT-UNHANDLED
 ## suggest
 
 `hatchmark suggest` sends a feature suggestion to the Hatchmark team, without a GitHub account. It
@@ -545,7 +544,7 @@ again. No answer says "delivery unconfirmed", and the help line warns that sendi
 deliver it twice. Nothing is queued or sent later. When a person typed
 the suggestion at the prompts, it is saved as JSON in the system temporary directory, and the output
 ends with the `hatchmark suggest --from <path>` command that sends it.
-=======
+
 ## serve
 
 `hatchmark serve` is the production server: it builds the project at once, then on a schedule,
