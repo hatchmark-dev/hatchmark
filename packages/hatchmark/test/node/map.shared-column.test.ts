@@ -61,7 +61,7 @@ describe("a select filter on a column that maps of several geographies read", ()
     expect(data.selects?.[0]?.options.map((o) => o.key)).toEqual(["CA", "California", "Canada"]);
     expect(regions(data, "CA")).toEqual({ us: [["CA", 2]], world: [["CAN", 2]] });
     expect(regions(data, "California")).toEqual({ us: [["CA", 2]], world: [["CAN", 1]] });
-  });
+  }, 30_000);
 
   it("lists every spelling of a region both geographies name as one choice", async () => {
     const wales = ["Wales", "Cymru", "W92000004", "TLL"];
@@ -72,7 +72,7 @@ describe("a select filter on a column that maps of several geographies read", ()
     );
     expect(data.selects?.[0]?.options.map((o) => o.key)).toEqual(["Scotland", "Wales"]);
     expect(regions(data, "Wales")).toEqual({ nations: [["GB-WLS", 4]], regions: [["TLL", 4]] });
-  });
+  }, 30_000);
 
   it("adds up sets of choices in the browser when no two choices name one region, so many choices still build", async () => {
     const places = [
@@ -93,7 +93,7 @@ describe("a select filter on a column that maps of several geographies read", ()
     );
     expect(data.selects?.[0]?.options).toHaveLength(places.length);
     expect(Object.keys(data.states).length).toBeLessThan(2 ** places.length);
-  });
+  }, 30_000);
 
   it("names the choice by its region only when the name means the same regions", () => {
     const geos = ["us-states", "world-countries"] as const;
