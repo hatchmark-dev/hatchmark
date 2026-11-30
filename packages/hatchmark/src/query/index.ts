@@ -6,49 +6,18 @@ import { issuesToDiagnostics } from "../spec/zod-diagnostics.js";
 import { type QueryAnswer, toAnswer } from "./answer.js";
 import { QUERY_DASHBOARD, QUERY_DASHBOARD_FILE, queryDashboard } from "./dashboard.js";
 import { exposedColumns, isExposed } from "./exposure.js";
+import { outboundDiagnostics } from "./outbound.js";
 import { type MetricQuery, metricQuerySchema } from "./schema.js";
 
 export * from "./answer.js";
 export * from "./catalog.js";
 export * from "./dashboard.js";
 export * from "./exposure.js";
+export * from "./outbound.js";
 export * from "./schema.js";
 export * from "./text.js";
 
 const QUERY_INPUT = "query";
-
-const ENGINE_CODES = new Set([
-  "HM2015",
-  "HM2040",
-  "HM2041",
-  "HM2042",
-  "HM2043",
-  "HM2044",
-  "HM2045",
-  "HM2046",
-  "HM2047",
-  "HM2048",
-  "HM2049",
-  "HM2051",
-]);
-
-/**
- * A data read's failure without the database's or engine's own text, which can quote rows and
- * columns the project doesn't open to queries. hatchmark build and check report the full error.
- */
-function scrubbed(d: Diagnostic): Diagnostic {
-  if (!ENGINE_CODES.has(d.code)) return d;
-  return {
-    code: d.code,
-    severity: d.severity,
-    message:
-      d.code === "HM2015"
-        ? "the data for this question could not be read or computed"
-        : "a source of this question could not be read",
-    help: "run hatchmark build to see the full error",
-    docs: d.docs,
-  };
-}
 
 function located(d: Diagnostic): Diagnostic {
   const { file: _, range, frame, fix, ...rest } = d;
@@ -74,10 +43,23 @@ export function parseMetricQuery(input: unknown): {
 /**
  * Answers a query through the dashboard numbers path: the query becomes a one-block dashboard,
  * which runs exactly as build runs a dashboard (checks, plan, as-of from the source horizons,
- * executor, assembly). Diagnostics of the query's own dashboard lose their file location, since
- * that file exists only in memory.
+ * executor, assembly). Every diagnostic passes outboundDiagnostics.
  */
 export async function answerQuery(
+  project: Project,
+  query: MetricQuery,
+  executor: DashboardExecutor,
+  now?: Date,
+): Promise<{ answer?: QueryAnswer; diagnostics: Diagnostic[] }> {
+  const { answer, diagnostics } = await answerUnfiltered(project, query, executor, now);
+  return {
+    ...(answer !== undefined ? { answer } : {}),
+    diagnostics: outboundDiagnostics(diagnostics),
+  };
+}
+
+/** Diagnostics of the query's own dashboard lose their file location: that file is only in memory. */
+async function answerUnfiltered(
   project: Project,
   query: MetricQuery,
   executor: DashboardExecutor,
@@ -91,7 +73,7 @@ export async function answerQuery(
     [...exposed.keys()].some((source) => isExposed(exposed, source, column));
   const local = (list: Diagnostic[]) =>
     list.map((d) => {
-      const shown = scrubbed(d.file !== undefined && own.has(d.file) ? located(d) : d);
+      const shown = d.file !== undefined && own.has(d.file) ? located(d) : d;
       return shown.code === "HM2018" && shown.expected !== undefined
         ? { ...shown, expected: shown.expected.filter(open) }
         : shown;

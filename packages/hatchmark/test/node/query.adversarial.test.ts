@@ -393,9 +393,9 @@ describe("query answers against an independent SQL oracle", () => {
     });
     expect(refused.diagnostics.map((d) => [d.code, d.severity, d.message])).toEqual([
       [
-        "HM2018",
+        "HM2052",
         "error",
-        'filter column "channel" is not a column of source "signups", which "per_signup" reads',
+        'column "channel" is not one queries of "per_signup" can group or filter by',
       ],
     ]);
     expect("answer" in refused && refused.answer).toBeFalsy();

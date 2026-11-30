@@ -105,16 +105,17 @@ function accepts(
   sources: readonly string[],
   column: string,
 ): boolean {
-  const offered = sources.some((s) => isExposed(exposed, s, column));
-  const hidden = sources.some(
-    (s) => !isExposed(exposed, s, column) && hasColumn(project.columns.get(s), column) !== false,
+  return (
+    sources.length > 0 &&
+    sources.every(
+      (s) => isExposed(exposed, s, column) && hasColumn(project.columns.get(s), column) !== false,
+    )
   );
-  return offered && !hidden;
 }
 
 /**
  * The known columns that queries of metrics reading these sources may group, filter and sort by:
- * exactly the columns unexposedColumns accepts, so a column one source of a ratio hides is left out.
+ * exactly the columns unexposedColumns accepts, which every source has and opens.
  */
 export function queryableColumns(
   project: Project,

@@ -229,7 +229,7 @@ describe("describeMetric", () => {
       label: "Revenue",
       definition: {
         file: "metrics/revenue.yaml",
-        summary: 'Sum of amount over orders where channel <> "Test", placed in time by d.',
+        summary: "Sum of amount over orders filtered on channel, placed in time by d.",
       },
       format: { type: "currency", currency: "EUR" },
       additive: true,
@@ -290,7 +290,8 @@ describe("describeMetric", () => {
 });
 
 describe("metricSummary", () => {
-  const summary = (spec: Record<string, unknown>) => metricSummary({ ...base, ...spec } as Metric);
+  const summary = (spec: Record<string, unknown>) =>
+    metricSummary({ ...base, ...spec } as Metric, new Set(["revenue", "refunds"]));
   it("says how every metric type is computed", () => {
     expect(summary({ type: "aggregate", table: "orders", aggregate: "count", time: "d" })).toBe(
       "Count of rows over orders, placed in time by d.",
@@ -311,7 +312,7 @@ describe("metricSummary", () => {
         ],
       }),
     ).toBe(
-      'Sum of balance over accounts where region in ("US", "CA") and closed is null, in segment americas, placed in time by d; each period reads the last snapshot per account.',
+      "Sum of balance over accounts filtered on region, closed, in segment americas, placed in time by d; each period reads the last snapshot per account.",
     );
     expect(
       summary({

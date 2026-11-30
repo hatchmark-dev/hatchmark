@@ -147,7 +147,7 @@ describe("the catalog shows only what the query gate accepts", () => {
     expect(isExposed(set, "signups", "shared_code")).toBe(false);
     const ratio = await describeMetric(project, "ratio_view", values);
     const columns = ratio.description?.columns.map((c) => c.name) ?? [];
-    expect(columns).toEqual(["private_choice", "region"]);
+    expect(columns).toEqual(["region"]);
     for (const column of columns) {
       const result = await ask({
         metrics: ["ratio_view"],

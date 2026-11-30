@@ -3,6 +3,7 @@ import {
   blockId,
   blockMetricNames,
   DEFAULT_PERIOD,
+  type Expr,
   type Filter,
   type Format,
   groupAdditive,
@@ -11,9 +12,11 @@ import {
   type Metric,
   metricSources,
   type Project,
+  parseExpr,
   timeNature,
 } from "../spec/index.js";
-import { queryableColumns } from "./exposure.js";
+import { exposedColumns, isExposed, queryableColumns } from "./exposure.js";
+import { outboundDiagnostics } from "./outbound.js";
 
 export const CATALOG_FORMAT_VERSION = "1";
 export const CATALOG_MAX_VALUES = 20;
@@ -156,39 +159,34 @@ export function listMetrics(project: Project, options: { search?: string } = {})
         file.spec === undefined ? [] : [{ name, label: file.spec.label }],
       )
       .sort((a, b) => (a.name < b.name ? -1 : 1)),
-    diagnostics,
+    diagnostics: outboundDiagnostics(diagnostics),
   };
 }
 
-function filterText(filter: Filter): string {
-  const literal = (v: unknown) => (typeof v === "string" ? JSON.stringify(v) : String(v));
-  switch (filter.op) {
-    case "eq":
-      return `${filter.column} = ${literal(filter.value)}`;
-    case "neq":
-      return `${filter.column} <> ${literal(filter.value)}`;
-    case "gt":
-      return `${filter.column} > ${literal(filter.value)}`;
-    case "gte":
-      return `${filter.column} >= ${literal(filter.value)}`;
-    case "lt":
-      return `${filter.column} < ${literal(filter.value)}`;
-    case "lte":
-      return `${filter.column} <= ${literal(filter.value)}`;
-    case "in":
-      return `${filter.column} in (${filter.values.map(literal).join(", ")})`;
-    case "not_in":
-      return `${filter.column} not in (${filter.values.map(literal).join(", ")})`;
-    case "is_null":
-      return `${filter.column} is null`;
-    case "not_null":
-      return `${filter.column} is not null`;
-    case "between":
-      return `${filter.column} between ${literal(filter.from)} and ${literal(filter.to)}`;
-    case "in_table":
-      return `${filter.column} found in ${filter.table}`;
-    case "not_in_table":
-      return `${filter.column} not found in ${filter.table}`;
+/** A formula rebuilt from its parse, or undefined when it names anything but known metrics. */
+function exprText(expr: Expr, known: ReadonlySet<string>): string | undefined {
+  switch (expr.kind) {
+    case "number":
+      return String(expr.value);
+    case "ref":
+      return known.has(expr.name) ? expr.name : undefined;
+    case "unary": {
+      const arg = exprText(expr.arg, known);
+      return arg === undefined ? undefined : `${expr.op === "-" ? "-" : "not "}${arg}`;
+    }
+    case "binary": {
+      const left = exprText(expr.left, known);
+      const right = exprText(expr.right, known);
+      return left === undefined || right === undefined
+        ? undefined
+        : `(${left} ${expr.op} ${right})`;
+    }
+    case "call": {
+      const args = expr.args.map((a) => exprText(a, known));
+      return args.some((a) => a === undefined) ? undefined : `${expr.fn}(${args.join(", ")})`;
+    }
+    default:
+      return undefined;
   }
 }
 
@@ -200,14 +198,15 @@ const span = (duration: Record<string, number | undefined>) =>
 
 /**
  * One sentence that says how a metric is computed, built from its spec alone. It names the
- * metric's own measure, time, entity and key columns and its filters, which the project already
- * shows, and never quotes an expression: SQL and row expressions can name any column.
+ * metric's own measure, time, entity and key columns and the columns its filters use, which the
+ * project already shows. It never quotes an expression or a filter value: SQL and row expressions
+ * can name any column, and values are data.
  */
-export function metricSummary(metric: Metric): string {
+export function metricSummary(metric: Metric, known: ReadonlySet<string> = new Set()): string {
   const where = (filters: Filter[] | undefined, segments: string[] | undefined) =>
     [
       ...(filters !== undefined && filters.length > 0
-        ? [` where ${filters.map(filterText).join(" and ")}`]
+        ? [` filtered on ${[...new Set(filters.map((f) => f.column))].join(", ")}`]
         : []),
       ...(segments !== undefined && segments.length > 0
         ? [` in segment ${segments.join(", ")}`]
@@ -255,8 +254,12 @@ export function metricSummary(metric: Metric): string {
       return `${metric.numerator} divided by ${metric.denominator}.`;
     case "sql":
       return `A SQL expression over ${metric.table}${where(metric.filters, metric.segments)}${placed(metric.time)}.`;
-    case "formula":
-      return `Formula ${metric.expr}.`;
+    case "formula": {
+      const parsed = parseExpr(metric.expr, "formula");
+      const shown = parsed.ok ? exprText(parsed.expr, known) : undefined;
+      if (shown === undefined) return "A formula over other metrics.";
+      return `Formula ${parsed.ok && parsed.expr.kind === "binary" ? shown.slice(1, -1) : shown}.`;
+    }
     case "per_entity":
       return `${metric.aggregate === "count" ? "Count of" : "Sum over"} ${metric.key} entities of ${metric.of}${metric.where !== undefined ? " that meet a condition" : ""}, compared with ${span(metric.prior)} earlier.`;
   }
@@ -325,12 +328,13 @@ export async function describeMetric(
         for (const c of held) failed.add(c);
       }
     }
-    for (const column of columns) {
+    for (const [at, column] of columns.entries()) {
       if (failed.has(column.name)) {
         diagnostics.push({
           code: "HM2015",
           severity: "warning",
           message: `the values of column "${column.name}" could not be read`,
+          pointer: `/columns/${at}`,
           help: "run hatchmark data describe on the source to see the error",
           docs: docsCommand("HM2015"),
         });
@@ -353,7 +357,7 @@ export async function describeMetric(
       label: spec.label,
       definition: {
         file: project.metrics.get(name)?.file ?? `metrics/${name}.yaml`,
-        summary: metricSummary(spec),
+        summary: metricSummary(spec, new Set(metrics.keys())),
       },
       format,
       better: spec.better,
@@ -380,14 +384,15 @@ export async function describeMetric(
         grain: t.grain,
       })),
       used_by: usedBy(project, name),
-      diagnostics,
+      diagnostics: outboundDiagnostics(diagnostics),
     },
-    diagnostics,
+    diagnostics: outboundDiagnostics(diagnostics),
   };
 }
 
 /** The project's dashboards with their period, filters and blocks, read from its files only. */
 export function listDashboards(project: Project): DashboardList {
+  const exposed = exposedColumns(project);
   const diagnostics: Diagnostic[] = [];
   const dashboards: DashboardEntry[] = [];
   for (const name of [...project.dashboards.keys()].sort()) {
@@ -398,25 +403,39 @@ export function listDashboards(project: Project): DashboardList {
       );
       continue;
     }
+    const blocks = leafBlocks(spec.blocks).map((placed) => ({
+      id: blockId(placed.block, placed.index),
+      type: placed.block.type,
+      title:
+        "title" in placed.block && placed.block.title !== undefined ? placed.block.title : null,
+      metrics: [...new Set(blockMetricNames(placed.block))],
+    }));
+    const sources = new Set(
+      blocks.flatMap((b) =>
+        b.metrics.flatMap((m) => (project.metrics.has(m) ? [...metricSources(project, m)] : [])),
+      ),
+    );
     dashboards.push({
       name,
       title: spec.title,
       ...(spec.description !== undefined ? { description: spec.description } : {}),
       period: { ...DEFAULT_PERIOD, ...spec.period },
-      filters: spec.filters ?? [],
-      blocks: leafBlocks(spec.blocks).map((placed) => ({
-        id: blockId(placed.block, placed.index),
-        type: placed.block.type,
-        title:
-          "title" in placed.block && placed.block.title !== undefined ? placed.block.title : null,
-        metrics: [...new Set(blockMetricNames(placed.block))],
-      })),
+      filters: (spec.filters ?? []).filter(
+        (f) =>
+          f.type !== "select" ||
+          [...sources].some(
+            (s) =>
+              isExposed(exposed, s, f.column) &&
+              hasColumn(project.columns.get(s), f.column) !== false,
+          ),
+      ),
+      blocks,
     });
   }
   return {
     format_version: CATALOG_FORMAT_VERSION,
     project: project.config.spec?.name ?? "",
     dashboards,
-    diagnostics,
+    diagnostics: outboundDiagnostics(diagnostics),
   };
 }
