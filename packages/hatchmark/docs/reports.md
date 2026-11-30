@@ -60,8 +60,8 @@ next to the dashboards, at `dist/2026-10/index.html`.
 - **Prose** is the Markdown of a [text block](components/text.md#markdown), with `{{metric}}`
   references, plus `##` and `###` section headings. The report's own heading is its `title`, so a
   `#` heading is an error (HM3020), and so are images, tables and HTML.
-- **A ```hatchmark fence** holds one block, written exactly as an item of a dashboard's `blocks`:
-  `kpi`, `line`, `table` and every other type in [components/](components/). A fence holds one
+- **A fence tagged `hatchmark`** holds one block, written exactly as an item of a dashboard's `blocks`:
+  `kpi`, `line`, `table` and every other block type, such as a [table](components/table.md). A fence holds one
   block as a mapping; an empty fence, a list or a fence with no closing line is an error (HM1010).
 - **A `---` line** between blocks starts a new page in the PDF. On screen it is a thin rule.
 
@@ -73,7 +73,7 @@ line of the report, as it would in a dashboard file.
 Write every number as a reference such as `{{revenue}}` or `{{revenue.change_pct}}`, never by
 hand: check warns about an amount or a percentage typed into the prose (HM5054), because it would
 not follow the data. References read the metric over the report's `period` and print what a KPI of
-that metric prints ([components/text.md](components/text.md#references)).
+that metric prints ([text block references](components/text.md#references)).
 
 A report with a fixed `asOf` date is a record of that period: its numbers and its words stay true.
 With `asOf: latest_data` the numbers move with every build but the words do not, so a sentence such
