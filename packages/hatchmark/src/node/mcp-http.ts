@@ -70,6 +70,11 @@ function webRequest(req: IncomingMessage, signal: AbortSignal): Request {
   } as RequestInit);
 }
 
+function isSerializedOrigin(origin: string): boolean {
+  if (!URL.canParse(origin)) return false;
+  return new URL(origin).origin === origin.toLowerCase();
+}
+
 async function sendResponse(response: Response, res: ServerResponse): Promise<void> {
   res.writeHead(response.status, Object.fromEntries(response.headers));
   if (response.body === null) {
@@ -105,17 +110,18 @@ export function createMcpHttp(
         if (!res.writableFinished) closed.abort();
       });
       const request = webRequest(req, closed.signal);
+      const origin = request.headers.get("origin");
       const rejected =
-        req.headers.origin === ""
-          ? Response.json(
+        origin === null || isSerializedOrigin(origin)
+          ? originValidationResponse(request, origins)
+          : Response.json(
               {
                 jsonrpc: "2.0",
                 id: null,
-                error: { code: -32000, message: "Forbidden: empty Origin header" },
+                error: { code: -32000, message: "Forbidden: malformed Origin header" },
               },
               { status: 403 },
-            )
-          : originValidationResponse(request, origins);
+            );
       if (rejected !== undefined) {
         log({ token: null, method, status: rejected.status });
         return sendResponse(rejected, res);

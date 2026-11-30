@@ -115,6 +115,8 @@ describe("attacks on MCP over HTTP", () => {
       [["Origin: http://localhost@evil.example"], 403],
       [["Origin: null"], 403],
       [["Origin: "], 403],
+      [["Origin: http://localhost:5173/"], 403],
+      [["Origin: localhost"], 403],
       [["Origin: http://0.0.0.0"], 403],
       [["Origin: file://"], 403],
       [["Origin: http://localhost", "Origin: https://evil.example"], 403],

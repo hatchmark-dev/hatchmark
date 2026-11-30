@@ -101,12 +101,22 @@ describe("hatchmark serve and MCP over HTTP", () => {
     expect(text).not.toContain(CI);
   });
 
-  it("refuses an empty Origin with 403 before asking for a token", async () => {
+  it("refuses an empty or malformed Origin with 403 before asking for a token", async () => {
     const root = await copyProject(EXAMPLE, "hatchmark-serve-mcp-");
     await served(root, { HATCHMARK_MCP_TOKENS: `alice=${ALICE}` }, async (base) => {
-      expect((await fetch(`${base}/mcp`, initialize({ origin: "" }))).status).toBe(403);
-      const both = initialize({ origin: "", authorization: `Bearer ${ALICE}` });
-      expect((await fetch(`${base}/mcp`, both)).status).toBe(403);
+      for (const origin of [
+        "",
+        "http://localhost:3000/",
+        "http://localhost:3000/x",
+        "localhost:3000",
+      ]) {
+        expect((await fetch(`${base}/mcp`, initialize({ origin }))).status, origin).toBe(403);
+        const both = initialize({ origin, authorization: `Bearer ${ALICE}` });
+        expect((await fetch(`${base}/mcp`, both)).status, origin).toBe(403);
+      }
+      expect(
+        (await fetch(`${base}/mcp`, initialize({ origin: "http://localhost:3000" }))).status,
+      ).toBe(401);
     });
   });
 
