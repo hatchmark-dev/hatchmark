@@ -38,11 +38,12 @@ Set me up with Hatchmark: fetch https://hatchmark.dev/docs/get-started/agent-set
 
 It installs Hatchmark, asks which data to use, and builds a first checked page.
 
-Or do it yourself, in five commands. The sample project has US orders data, four metrics and a sales dashboard:
+Or do it yourself with Node.js 22.18 or later. `init` writes a sample project with US orders data, four metrics and a sales dashboard:
 
 ```sh
-npx hatchmark init shop    # sample data and a dashboard
-cd shop
+mkdir shop && cd shop
+npm install --save-dev --save-exact hatchmark
+npx hatchmark init         # sample data and a dashboard
 npx hatchmark check        # find problems, each with a fix
 npx hatchmark dev --open   # live preview as you edit
 npx hatchmark build        # static pages in dist/
