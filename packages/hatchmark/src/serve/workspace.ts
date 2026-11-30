@@ -1,7 +1,7 @@
 import { copyFile, lstat, mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
 
-const SKIPPED = new Set([".hatchmark", ".git", "node_modules"]);
+const SKIPPED = new Set([".hatchmark", ".git", "node_modules", "hatchmark.env"]);
 const BUILD_MANIFEST = path.join("_hatchmark", "manifest.json");
 
 async function isBuildOutput(dir: string): Promise<boolean> {
@@ -33,7 +33,7 @@ export async function syncProject(source: string, target: string): Promise<void>
   await mkdir(target, { recursive: true });
   const wanted = new Set<string>();
   for (const entry of await readdir(source, { withFileTypes: true })) {
-    if (SKIPPED.has(entry.name)) continue;
+    if (SKIPPED.has(entry.name.toLowerCase())) continue;
     const from = path.join(source, entry.name);
     const to = path.join(target, entry.name);
     const info = await stat(from).catch(() => undefined);

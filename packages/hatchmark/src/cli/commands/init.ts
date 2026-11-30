@@ -28,7 +28,7 @@ import {
 export const initHelp: CommandHelp = {
   name: "init",
   summary:
-    "Create a project: hatchmark.yaml with every setting written out, sample US data, an AGENTS.md block, the agent skill, and the MCP client config.",
+    "Create a project: hatchmark.yaml with every setting written out, sample US data, an AGENTS.md block, the agent skill, the MCP client config, and a compose.yaml for hatchmark serve.",
   usage: "hatchmark init [dir] [--template sample|minimal] [--name <name>] [--force]",
   options: [
     {
@@ -50,7 +50,39 @@ export const initHelp: CommandHelp = {
 };
 
 const TEMPLATES = ["sample", "minimal"] as const;
-const GITIGNORE = ["dist/", ".hatchmark/"];
+const GITIGNORE = ["dist/", ".hatchmark/", "hatchmark.env"];
+const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
+const ENV_EXAMPLE = "hatchmark.env.example";
+
+function composeYaml(timezone: string): string {
+  return [
+    "services:",
+    "  hatchmark:",
+    `    image: ghcr.io/hatchmark-dev/hatchmark:${VERSION}`,
+    `    command: [serve, --host, 0.0.0.0, --port, "8080", --at, "06:00", --tz, ${timezone}]`,
+    "    restart: unless-stopped",
+    '    ports: ["8080:8080"]',
+    "    env_file: hatchmark.env",
+    "    volumes:",
+    "      - .:/project:ro",
+    "      - hatchmark-data:/data",
+    "volumes:",
+    "  hatchmark-data:",
+    "",
+  ].join("\n");
+}
+
+const ENV_EXAMPLE_TEXT = [
+  "# Copy this file to hatchmark.env and fill in the values; compose.yaml passes them to the container.",
+  "# Never commit hatchmark.env: it holds connection strings and keys. init lists it in .gitignore.",
+  "",
+  "# Add a line for each environment variable your sources in hatchmark.yaml name, for example:",
+  "# SHOP_DATABASE_URL=postgresql://hatchmark_reader:replace-me@db.internal:5432/shop",
+  "",
+  "# Optional: serve POSTs JSON here when the data turns late (production.md#webhook).",
+  "# HATCHMARK_WEBHOOK_URL=https://hooks.example.com/hatchmark",
+  "",
+].join("\n");
 
 function specYaml({ $schema, ...spec }: Record<string, unknown>): string {
   const document = new Document(spec, { aliasDuplicateObjects: false });
@@ -124,7 +156,8 @@ export async function init(
   const name = flags.name ?? path.basename(requested);
   const withData = template === "sample";
 
-  const owned = new Map<string, string>([[CONFIG_FILE, specYaml(sampleConfig(name, withData))]]);
+  const config = sampleConfig(name, withData);
+  const owned = new Map<string, string>([[CONFIG_FILE, specYaml(config)]]);
   if (withData) {
     owned.set("data/orders.csv", sampleOrdersCsv());
     for (const [metric, spec] of Object.entries(SAMPLE_METRICS))
@@ -246,6 +279,22 @@ export async function init(
         "CLAUDE.md exists and does not include @AGENTS.md; add that line so Claude Code reads the Hatchmark block",
       );
     }
+
+    const writeOnce = async (file: string, text: string, others: string[] = []): Promise<void> => {
+      const present: string[] = [];
+      for (const candidate of [file, ...others])
+        if ((await lstatEntry(path.join(target, candidate))) !== "missing") present.push(candidate);
+      if (present.length === 0) return write(file, text);
+      if (present.join() === file && (await readOptional(path.join(target, file))) === text) {
+        unchanged.push(file);
+        return;
+      }
+      notes.push(
+        `${present.join(", ")} already ${present.length === 1 ? "exists" : "exist"}; init never overwrites ${file}, so it left ${present.length === 1 ? "it" : "them"} as ${present.length === 1 ? "it is" : "they are"}`,
+      );
+    };
+    await writeOnce("compose.yaml", composeYaml(config.timezone), COMPOSE_FILES.slice(1));
+    await writeOnce(ENV_EXAMPLE, ENV_EXAMPLE_TEXT);
 
     const gitignore = (await readOptional(path.join(target, ".gitignore"))) ?? "";
     const lines = gitignore.split(/\r?\n/);

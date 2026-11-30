@@ -50,6 +50,18 @@ the people allowed to see the data can reach it ([build.md](build.md#who-can-see
 hatchmark dev --open
 ```
 
+## Run it on a server
+
+`init` also wrote `compose.yaml`, which rebuilds the dashboards every morning and serves them on port
+8080:
+
+```sh
+cp hatchmark.env.example hatchmark.env
+docker compose up -d
+```
+
+Read [production.md](production.md) before you put it where colleagues can reach it.
+
 ## Next
 
 - [metrics.md](metrics.md): define your own numbers.
