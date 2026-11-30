@@ -1,18 +1,28 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run } from "../../src/cli/main.js";
 import {
   errorCodes,
+  MAX_QUEUE,
+  SEND_INTERVAL_MS,
   sendInBackground,
   TELEMETRY_NOTICE,
-  type TelemetryEvent,
+  type TelemetryBatch,
 } from "../../src/cli/telemetry.js";
 import { VERSION } from "../../src/version.js";
 
+const START = Date.UTC(2026, 10, 30, 12, 0, 0);
 const dirs: string[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(START);
+});
+
 afterEach(async () => {
+  vi.useRealTimers();
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -22,16 +32,20 @@ async function tempDir(prefix: string): Promise<string> {
   return dir;
 }
 
+function later(ms: number): void {
+  vi.setSystemTime(Date.now() + ms);
+}
+
 async function setup() {
   const config = await tempDir("hatchmark-telemetry-config-");
   const cwd = await tempDir("hatchmark-telemetry-acme-secret-project-");
-  const sent: TelemetryEvent[] = [];
+  const sent: TelemetryBatch[] = [];
   const cli = async (
     argv: string[],
     opts: {
       env?: Record<string, string>;
       agent?: boolean;
-      send?: (e: TelemetryEvent) => void;
+      send?: (batch: TelemetryBatch) => void;
     } = {},
   ) => {
     let stdout = "";
@@ -47,45 +61,102 @@ async function setup() {
       env: { XDG_CONFIG_HOME: config, ...opts.env },
       stdoutIsTTY: false,
       isAgent: async () => opts.agent ?? false,
-      sendTelemetry: opts.send ?? ((event) => void sent.push(event)),
+      sendTelemetry: opts.send ?? ((batch) => void sent.push(batch)),
     });
     return { code, stdout, stderr, json: () => JSON.parse(stdout) };
   };
   const stateFile = path.join(config, "hatchmark", "telemetry.json");
-  return { cli, sent, cwd, config, stateFile };
+  const state = async () => JSON.parse(await readFile(stateFile, "utf8"));
+  return { cli, sent, cwd, config, stateFile, state };
 }
 
 describe("telemetry", () => {
-  it("shows the notice on the first run and sends nothing, then sends on the next", async () => {
-    const { cli, sent, stateFile } = await setup();
+  it("shows the notice first, queues for an hour, then sends every queued event in one batch", async () => {
+    const { cli, sent, state } = await setup();
     const first = await cli(["version"]);
     expect(first.code).toBe(0);
     expect(first.stderr).toBe(`${TELEMETRY_NOTICE}\n`);
-    expect(sent).toEqual([]);
-    const state = JSON.parse(await readFile(stateFile, "utf8"));
-    expect(state).toEqual({ enabled: true, id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    const { id } = await state();
+    expect(await state()).toEqual({
+      enabled: true,
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      sent_at: START,
+      queue: [],
+    });
 
     const second = await cli(["version"], { agent: true });
     expect(second.stderr).toBe("");
+    later(SEND_INTERVAL_MS - 1);
+    await cli(["help"]);
+    expect(sent).toEqual([]);
+    expect((await state()).queue).toHaveLength(2);
+
+    later(1);
+    await cli(["schema"]);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toEqual({
-      id: state.id,
-      command: "version",
-      codes: [],
-      version: VERSION,
-      os: process.platform,
-      duration_ms: expect.any(Number),
-      agent: true,
-    });
-    expect(Object.keys(sent[0] as object).sort()).toEqual([
-      "agent",
-      "codes",
-      "command",
-      "duration_ms",
-      "id",
-      "os",
-      "version",
+    expect(Object.keys(sent[0] as object).sort()).toEqual(["events", "id"]);
+    expect(sent[0]?.id).toBe(id);
+    expect(sent[0]?.events).toEqual([
+      {
+        command: "version",
+        codes: [],
+        version: VERSION,
+        os: process.platform,
+        duration_ms: expect.any(Number),
+        agent: true,
+      },
+      expect.objectContaining({ command: "help", agent: false }),
+      expect.objectContaining({ command: "schema" }),
     ]);
+    for (const event of sent[0]?.events ?? []) {
+      expect(Object.keys(event).sort()).toEqual([
+        "agent",
+        "codes",
+        "command",
+        "duration_ms",
+        "os",
+        "version",
+      ]);
+    }
+    expect(await state()).toEqual({ enabled: true, id, sent_at: Date.now(), queue: [] });
+  });
+
+  it("sends at most one request per hour, however many commands run", async () => {
+    const { cli, sent } = await setup();
+    await cli(["version"]);
+    later(SEND_INTERVAL_MS);
+    for (let i = 0; i < 30; i++) {
+      await cli(["version"]);
+      later(60_000);
+    }
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.events).toHaveLength(1);
+    later(SEND_INTERVAL_MS);
+    await cli(["version"]);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]?.events).toHaveLength(30);
+  });
+
+  it("keeps at most the newest MAX_QUEUE events, dropping the oldest", async () => {
+    const { cli, sent } = await setup();
+    await cli(["version"]);
+    for (let i = 0; i < MAX_QUEUE + 20; i++) await cli([i < 20 ? "help" : "version"]);
+    later(SEND_INTERVAL_MS);
+    await cli(["schema"]);
+    const events = sent[0]?.events ?? [];
+    expect(events).toHaveLength(MAX_QUEUE);
+    expect(events.filter((e) => e.command === "help")).toEqual([]);
+    expect(events.at(-1)?.command).toBe("schema");
+  });
+
+  it("sends when the clock has moved back before the last send", async () => {
+    const { cli, sent } = await setup();
+    await cli(["version"]);
+    await cli(["version"]);
+    later(-1000);
+    await cli(["version"]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.events).toHaveLength(2);
   });
 
   it("sends error codes, never arguments, paths or project names", async () => {
@@ -95,11 +166,13 @@ describe("telemetry", () => {
     await writeFile(path.join(cwd, "acme-secret-shop", "metrics", "revenue.yaml"), "label: [\n");
     const failed = await cli(["check", "--cwd", "acme-secret-shop"]);
     expect(failed.code).not.toBe(0);
+    later(SEND_INTERVAL_MS);
     await cli(["/Users/ada/acme-secret-shop", "SELECT 1"]);
-    expect(sent.map((e) => e.command)).toEqual(["init", "check", null]);
-    expect(sent[1]?.codes.length).toBeGreaterThan(0);
-    expect(sent[1]?.codes.every((c) => /^HM\d{4}$/.test(c))).toBe(true);
-    expect(sent[2]?.codes).toEqual(["HM0001"]);
+    const events = sent[0]?.events ?? [];
+    expect(events.map((e) => e.command)).toEqual(["init", "check", null]);
+    expect(events[1]?.codes.length).toBeGreaterThan(0);
+    expect(events[1]?.codes.every((c) => /^HM\d{4}$/.test(c))).toBe(true);
+    expect(events[2]?.codes).toEqual(["HM0001"]);
     const text = JSON.stringify(sent);
     for (const secret of ["acme", "Acme", "Users", "SELECT", cwd, "revenue"]) {
       expect(text).not.toContain(secret);
@@ -110,8 +183,9 @@ describe("telemetry", () => {
     const { cli, sent } = await setup();
     await cli(["version"]);
     await cli([]);
+    later(SEND_INTERVAL_MS);
     await cli(["help", "build"]);
-    expect(sent.map((e) => e.command)).toEqual(["help", "help"]);
+    expect(sent[0]?.events.map((e) => e.command)).toEqual(["help", "help"]);
   });
 
   it.each([
@@ -119,42 +193,48 @@ describe("telemetry", () => {
     ["DO_NOT_TRACK", "true"],
     ["HATCHMARK_TELEMETRY_DISABLED", "1"],
     ["HATCHMARK_TELEMETRY_DISABLED", "yes"],
-  ])("sends nothing and shows no notice with %s=%s", async (name, value) => {
+  ])("queues and sends nothing and shows no notice with %s=%s", async (name, value) => {
     const { cli, sent, stateFile } = await setup();
     const first = await cli(["version"], { env: { [name]: value } });
+    later(SEND_INTERVAL_MS);
     await cli(["version"], { env: { [name]: value } });
     expect(first.stderr).toBe("");
     expect(sent).toEqual([]);
     await expect(readFile(stateFile, "utf8")).rejects.toThrow();
     const status = await cli(["telemetry"], { env: { [name]: value } });
-    expect(status.json()).toMatchObject({ enabled: false, off: name });
+    expect(status.json()).toMatchObject({ enabled: false, off: name, queued: 0 });
   });
 
   it.each(["0", "false", ""])("treats DO_NOT_TRACK=%j as unset", async (value) => {
-    const { cli, sent } = await setup();
+    const { cli, state } = await setup();
     await cli(["version"], { env: { DO_NOT_TRACK: value } });
     await cli(["version"], { env: { DO_NOT_TRACK: value } });
-    expect(sent).toHaveLength(1);
+    expect((await state()).queue).toHaveLength(1);
   });
 
-  it("sends nothing from a project whose hatchmark.yaml sets telemetry: false", async () => {
-    const { cli, sent, cwd } = await setup();
+  it("queues nothing from a project whose hatchmark.yaml sets telemetry: false", async () => {
+    const { cli, cwd, state } = await setup();
     await cli(["version"]);
     await cli(["init", "shop"]);
     const config = path.join(cwd, "shop", "hatchmark.yaml");
     const text = await readFile(config, "utf8");
     expect(text).toContain("telemetry: true");
     await writeFile(config, text.replace("telemetry: true", "telemetry: false"));
-    sent.length = 0;
     await cli(["check", "--cwd", "shop"]);
-    await cli(["check"], {});
-    expect(sent.map((e) => e.command)).toEqual(["check"]);
+    await cli(["check"]);
+    expect((await state()).queue.map((e: { command: string }) => e.command)).toEqual([
+      "init",
+      "check",
+    ]);
     const status = await cli(["telemetry", "--cwd", "shop"]);
     expect(status.json()).toMatchObject({ enabled: false, off: "hatchmark.yaml" });
   });
 
-  it("turns off and on with hatchmark telemetry, which never sends an event itself", async () => {
-    const { cli, sent, stateFile } = await setup();
+  it("turns off and on with hatchmark telemetry, which never queues or sends itself", async () => {
+    const { cli, sent, stateFile, state } = await setup();
+    await cli(["version"]);
+    await cli(["version"]);
+    expect((await cli(["telemetry"])).json()).toMatchObject({ enabled: true, queued: 1 });
     const off = await cli(["telemetry", "disable"]);
     expect(off.code).toBe(0);
     expect(off.stderr).toBe("");
@@ -164,21 +244,26 @@ describe("telemetry", () => {
       enabled: false,
       off: "hatchmark telemetry disable",
       id: null,
+      queued: 0,
       file: stateFile,
     });
-    expect(JSON.parse(await readFile(stateFile, "utf8"))).toEqual({ enabled: false });
+    expect(await state()).toEqual({ enabled: false });
+    later(SEND_INTERVAL_MS);
     await cli(["version"]);
     expect(sent).toEqual([]);
 
     const on = await cli(["telemetry", "enable"]);
-    expect(on.json()).toMatchObject({ action: "enable", enabled: true, off: null });
+    expect(on.json()).toMatchObject({ action: "enable", enabled: true, off: null, queued: 0 });
     const id = on.json().id;
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
     const next = await cli(["version"]);
     expect(next.stderr).toBe("");
-    expect(sent.map((e) => [e.command, e.id])).toEqual([["version", id]]);
     await cli(["telemetry"]);
-    expect(sent).toHaveLength(1);
+    later(SEND_INTERVAL_MS);
+    await cli(["schema"]);
+    expect(sent.map((b) => [b.id, b.events.map((e) => e.command)])).toEqual([
+      [id, ["version", "schema"]],
+    ]);
   });
 
   it("refuses an unknown telemetry action", async () => {
@@ -188,22 +273,28 @@ describe("telemetry", () => {
     expect(result.json().diagnostics[0]).toMatchObject({ code: "HM0002" });
   });
 
-  it("keeps the command's result when sending throws", async () => {
-    const { cli } = await setup();
+  it("keeps the command's result when sending throws, and does not resend", async () => {
+    const { cli, state } = await setup();
     await cli(["version"]);
-    const result = await cli(["version"], {
-      send: () => {
-        throw new Error("no network");
-      },
-    });
+    later(SEND_INTERVAL_MS);
+    let calls = 0;
+    const send = () => {
+      calls++;
+      throw new Error("no network");
+    };
+    const result = await cli(["version"], { send });
     expect(result.code).toBe(0);
     expect(result.json()).toMatchObject({ version: VERSION });
+    await cli(["version"], { send });
+    expect(calls).toBe(1);
+    expect((await state()).queue).toHaveLength(1);
   });
 
-  it("sends nothing when the setting cannot be stored", async () => {
+  it("queues and sends nothing when the setting cannot be stored", async () => {
     const { cli, sent, config } = await setup();
     await writeFile(path.join(config, "hatchmark"), "a file where the directory should be");
     const first = await cli(["version"]);
+    later(SEND_INTERVAL_MS);
     await cli(["version"]);
     expect(first.code).toBe(0);
     expect(first.stderr).toBe("");
@@ -227,16 +318,21 @@ describe("telemetry", () => {
     await expect(readFile(path.join(config, "hatchmark", "telemetry.json"))).rejects.toThrow();
   });
 
-  it("hands the event to a background process without waiting for it", () => {
+  it("hands the batch to a background process without waiting for it", () => {
+    vi.useRealTimers();
     const started = performance.now();
     sendInBackground({
       id: "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
-      command: "build",
-      codes: [],
-      version: VERSION,
-      os: process.platform,
-      duration_ms: 1,
-      agent: false,
+      events: [
+        {
+          command: "build",
+          codes: [],
+          version: VERSION,
+          os: process.platform,
+          duration_ms: 1,
+          agent: false,
+        },
+      ],
     });
     expect(performance.now() - started).toBeLessThan(500);
   });

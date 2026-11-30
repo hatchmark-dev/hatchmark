@@ -18,7 +18,10 @@ export const telemetryHelp: CommandHelp = {
       flag: "enable",
       description: "Send anonymous usage events from this machine again, with a new random ID.",
     },
-    { flag: "disable", description: "Stop sending from this machine and delete the random ID." },
+    {
+      flag: "disable",
+      description: "Stop sending from this machine and delete the random ID and any queued events.",
+    },
   ],
   example: {
     command: "hatchmark telemetry disable",
@@ -40,6 +43,7 @@ function describe(status: TelemetryStatus, action: string): CommandResult {
   const lines = [
     status.off === null ? "Telemetry is on." : `Telemetry is ${OFF_TEXT[status.off]}.`,
     ...(status.id !== null ? [`Anonymous ID: ${status.id}`] : []),
+    ...(status.enabled ? [`Events waiting to be sent: ${status.queued}`] : []),
     ...(status.file !== null ? [`Setting stored in ${status.file}`] : []),
     "What is sent: hatchmark docs telemetry",
   ];
@@ -51,6 +55,7 @@ function describe(status: TelemetryStatus, action: string): CommandResult {
       enabled: status.enabled,
       off: status.off,
       id: status.id,
+      queued: status.queued,
       file: status.file,
     },
     human: lines.join("\n"),
@@ -82,7 +87,9 @@ export async function telemetry(
     }
     await writeState(
       file,
-      action === "enable" ? { enabled: true, id: randomUUID() } : { enabled: false },
+      action === "enable"
+        ? { enabled: true, id: randomUUID(), sent_at: Date.now(), queue: [] }
+        : { enabled: false },
     );
   }
   return describe(await telemetryStatus(ctx.io.env, ctx.root), action);

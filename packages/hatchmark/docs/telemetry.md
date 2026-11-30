@@ -1,28 +1,42 @@
 # Telemetry
 
-The `hatchmark` command line tool sends one small anonymous event after each command, so we can
-see which commands people use, which errors they hit, and how long commands take. It never sends
-your specs, data, SQL, file paths or project names. You can turn it off at any time.
+The `hatchmark` command line tool records one small anonymous event for each command and sends
+them at most once an hour, so we can see which commands people use, which errors they hit, and how
+long commands take. It never sends your specs, data, SQL, file paths or project names. You can turn it off at any time.
 
 ## What is sent
 
-One JSON object per command, posted to `https://api.hatchmark.dev/v1/telemetry`:
+At most one request an hour, posted to `https://api.hatchmark.dev/v1/telemetry`, carrying the
+machine's random ID and every event queued since the last request:
 
 ```json
 {
   "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
-  "command": "build",
-  "codes": ["HM2003"],
-  "version": "0.4.1",
-  "os": "darwin",
-  "duration_ms": 1834,
-  "agent": true
+  "events": [
+    {
+      "command": "build",
+      "codes": ["HM2003"],
+      "version": "0.4.1",
+      "os": "darwin",
+      "duration_ms": 1834,
+      "agent": true
+    },
+    {
+      "command": "check",
+      "codes": [],
+      "version": "0.4.1",
+      "os": "darwin",
+      "duration_ms": 412,
+      "agent": true
+    }
+  ]
 }
 ```
 
+`id` belongs to the request; each event has the fields below.
+
 | Field         | What it holds                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | A random UUID created on this machine the first time telemetry is on. It is not derived from anything about you or the machine.                         |
 | `command`     | The command name, such as `build` or `check`; `help` for help; `null` for a command Hatchmark doesn't know. Arguments and option values are never sent. |
 | `codes`       | The diagnostic codes of the errors the command reported, such as `HM2003`, at most 20, without their messages. Empty when it succeeded.                 |
 | `version`     | The Hatchmark version.                                                                                                                                  |
@@ -32,16 +46,21 @@ One JSON object per command, posted to `https://api.hatchmark.dev/v1/telemetry`:
 
 Nothing else is sent, and the collector refuses any event with another field. It does not keep or
 pass on your IP address, and it stores events with our analytics provider, PostHog, as anonymous
-events with no person profile and no location lookup.
+events with no person profile and no location lookup. Events carry no time of their own; they are
+dated when the request arrives, so their times are accurate to about an hour.
 
 ## When it is sent
 
-- The first time a command runs with telemetry on, Hatchmark prints a notice on stderr and sends
-  nothing. Events start with the next command.
-- After that, each command sends its event when it finishes. A separate background process sends
-  it with a 3 second timeout, so a slow or missing network never slows a command down or changes
-  its output or exit code.
-- `hatchmark telemetry` itself never sends an event.
+- The first time a command runs with telemetry on, Hatchmark creates the random ID, prints a
+  notice on stderr and records nothing for that command.
+- After that, each command adds its event to a queue in the setting file (below). At most 100
+  events are kept; when the queue is full, the oldest event is dropped.
+- When a command finishes and an hour or more has passed since the last request (or since the
+  notice), Hatchmark empties the queue and sends all of it in one request. A separate background
+  process sends it once, with a 3 second timeout, so a slow or missing network never slows a
+  command down or changes its output or exit code. A request that fails is not retried; its events
+  are dropped.
+- `hatchmark telemetry` itself is never recorded.
 
 ## Turning it off
 
@@ -53,12 +72,13 @@ Any one of these turns telemetry off. They are checked in this order, and the fi
    Hatchmark in that project, CI included. `hatchmark init` writes `telemetry: true`, which leaves
    the choice to each person.
 4. `hatchmark telemetry disable`, which turns it off for every project on this machine and deletes
-   the random ID. `hatchmark telemetry enable` turns it back on with a new ID.
+   the random ID and the queued events. `hatchmark telemetry enable` turns it back on with a new ID.
 
 `hatchmark telemetry` (or `hatchmark telemetry status`) shows whether events are sent, which switch
-turned them off, the random ID, and where the setting is stored. The setting lives in
+turned them off, the random ID, how many events are queued, and where the setting is stored. The setting lives in
 `telemetry.json` under `$XDG_CONFIG_HOME/hatchmark/`, `%APPDATA%\hatchmark\` on Windows, or
-`~/.config/hatchmark/` otherwise. When Hatchmark can't write that file, it sends nothing.
+`~/.config/hatchmark/` otherwise. The file holds the ID, the time of the last request and the queue, nothing else. When Hatchmark
+can't write it, it records and sends nothing.
 
 In JSON mode `hatchmark telemetry` prints:
 
@@ -69,6 +89,7 @@ In JSON mode `hatchmark telemetry` prints:
   "enabled": false,
   "off": "DO_NOT_TRACK",
   "id": null,
+  "queued": 0,
   "file": "/home/me/.config/hatchmark/telemetry.json"
 }
 ```
