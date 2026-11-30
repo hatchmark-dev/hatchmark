@@ -7,8 +7,18 @@ export interface BuildInfo {
   sha?: string;
 }
 
+export interface Example {
+  slug: string;
+  company: string;
+  title: string;
+  description: string;
+  path: string;
+}
+
 export interface SiteInput {
   entries: readonly GalleryEntry[];
+  /** Example projects built under examples/<slug>/, listed on the examples page. */
+  examples?: readonly Example[];
   head: string;
   build: BuildInfo;
   /** The gallery in other themes, each written under <name>/components/. */
@@ -93,10 +103,29 @@ export function buildLabel(build: BuildInfo): string {
   return build.sha ? `${source} · ${build.sha.slice(0, 7)}` : source;
 }
 
-function groupByComponent(entries: readonly GalleryEntry[]): Map<string, GalleryEntry[]> {
+function examplePages(
+  examples: readonly Example[],
+): (readonly [id: string, label: string, path: string])[] {
+  if (examples.length === 0) return [];
+  return [
+    ["examples", "All examples", "examples/"],
+    ...examples.map(
+      (example) => [`example-${example.slug}`, example.company, example.path] as const,
+    ),
+  ];
+}
+
+function groupByComponent(
+  entries: readonly GalleryEntry[],
+  examples: readonly Example[] = [],
+): Map<string, GalleryEntry[]> {
   const groups = new Map<string, GalleryEntry[]>();
   const seen = new Set<string>();
-  const pages = new Set(PAGES.map(([id]) => id));
+  const pages = new Set([...PAGES, ...examplePages(examples)].map(([id]) => id));
+  for (const { slug } of examples) {
+    if (!ID.test(slug))
+      throw new Error(`example slug "${slug}" must be lowercase letters, digits and dashes`);
+  }
   for (const entry of entries) {
     for (const id of [entry.component, entry.variant]) {
       if (!ID.test(id))
@@ -553,7 +582,7 @@ addEventListener("hashchange", () => {
 read();
 apply();`;
 
-function navigation(groups: Map<string, GalleryEntry[]>): string {
+function navigation(groups: Map<string, GalleryEntry[]>, examples: readonly Example[]): string {
   const components = [...groups].map(([component, variants]) => {
     const links = variants.map((entry) => {
       const title = escapeHtml(entry.title);
@@ -565,13 +594,16 @@ function navigation(groups: Map<string, GalleryEntry[]>): string {
   const pages = PAGES.map(
     ([id, label]) => `<li><a href="#/${id}" data-route="${id}">${label}</a></li>`,
   );
+  const showcase = examplePages(examples).map(
+    ([id, label]) => `<li><a href="#/${id}" data-route="${id}">${escapeHtml(label)}</a></li>`,
+  );
   const count = [...groups.values()].reduce((sum, variants) => sum + variants.length, 0);
   return `<nav id="nav" aria-label="Preview">
 <input id="search" type="search" placeholder="Search ${count} entries" aria-label="Search entries" autocomplete="off" spellcheck="false">
 <ul><li><a href="#/" data-route="">All components</a></li></ul>
 ${groups.size > 0 ? `<h2>Components</h2>\n${components.join("\n")}\n` : ""}<h2>Pages</h2>
 <ul>${pages.join("")}</ul>
-<p id="none" hidden>No matching entries</p>
+${showcase.length > 0 ? `<h2>Examples</h2>\n<ul>${showcase.join("")}</ul>\n` : ""}<p id="none" hidden>No matching entries</p>
 </nav>`;
 }
 
@@ -581,7 +613,10 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
   const palettes = PREVIEW_PALETTES.map(
     (p) => `<option value="${p}">${p[0]?.toUpperCase()}${p.slice(1)} palette</option>`,
   );
-  const pages = Object.fromEntries(PAGES.map(([id, , path]) => [id, path]));
+  const examples = input.examples ?? [];
+  const pages = Object.fromEntries(
+    [...PAGES, ...examplePages(examples)].map(([id, , path]) => [id, path]),
+  );
   const looks = (input.themes ?? []).map((t) => t.name);
   const lookOptions = (input.themes ?? []).map(
     (t) => `<option value="${t.name}">${escapeHtml(t.label)}</option>`,
@@ -599,7 +634,7 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
 <div role="group" aria-label="Width"><button type="button" data-width="desktop" aria-label="Desktop" aria-pressed="false" title="Desktop">${icon("desktop")}</button><button type="button" data-width="mobile" aria-label="390 px" aria-pressed="false" title="390 px wide">${icon("phone")}</button></div>
 <button type="button" id="copy" aria-label="Copy link" title="Copy a link that reopens this view">${icon("link")}<span>Copy link</span></button>
 </header>
-${navigation(groups)}
+${navigation(groups, examples)}
 <main><iframe id="frame" title="Preview" src="components/"></iframe></main>
 <script>
 const PAGES = ${JSON.stringify(pages)};
@@ -610,6 +645,11 @@ ${SHELL_SCRIPT}
 }
 
 const GALLERY_STYLE = `main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+.examples { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.examples a { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 16px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+.examples a:hover { border-color: var(--accent); }
+.examples span { font-weight: 500; }
+.examples small { color: var(--muted); font-size: 13px; }
 h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
 h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 p { margin: 0 0 8px; color: var(--muted); }
@@ -730,6 +770,20 @@ ${figures.join("\n")}
   );
 }
 
+function exampleIndex(input: SiteInput, examples: readonly Example[]): string {
+  const cards = examples.map(
+    (example) =>
+      `<li><a href="/${example.path}"><b>${escapeHtml(example.company)}</b><span>${escapeHtml(example.title)}</span><small>${escapeHtml(example.description)}</small></a></li>`,
+  );
+  return galleryDocument(
+    input,
+    "Hatchmark examples",
+    `<h1>Examples</h1>
+<p>Complete dashboards built with Hatchmark, one for each kind of business. Each is a project in the repository's <code>examples/</code> folder.</p>
+<ul class="examples">${cards.join("")}</ul>`,
+  );
+}
+
 function notice(title: string, text: string): string {
   return htmlDocument(
     title,
@@ -742,11 +796,13 @@ function notice(title: string, text: string): string {
 }
 
 export function renderSite(input: SiteInput): Map<string, string> {
-  const groups = groupByComponent(input.entries);
+  const examples = input.examples ?? [];
+  const groups = groupByComponent(input.entries, examples);
   const site = new Map([
     ["index.html", shell(input, groups)],
     ["components/index.html", componentIndex(input, groups)],
   ]);
+  if (examples.length > 0) site.set("examples/index.html", exampleIndex(input, examples));
   for (const [component, variants] of groups) {
     site.set(`components/${component}/index.html`, componentGallery(input, component, variants));
   }

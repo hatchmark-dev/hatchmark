@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Online store
+description: Synthetic example data. Conversion rate is orders divided by sessions. Revenue is net of discounts and before returns.
+period:
+  asOf: 2026-11-29
+  range: last_90_days
+  compare: previous_year
+filters:
+  - type: period
+    id: period
+    options: [last_30_days, last_90_days]
+    default: last_90_days
+    custom: false
+  - type: select
+    id: channel
+    label: Channel
+    column: channel
+blocks:
+  - type: kpi
+    metric: revenue
+    sparkline: true
+  - type: kpi
+    metric: orders
+    sparkline: true
+  - type: kpi
+    metric: conversion_rate
+    sparkline: true
+  - type: kpi
+    metric: avg_order_value
+    sparkline: true
+  - type: line
+    id: revenue_by_channel
+    title: Every channel peaked in the Black Friday week
+    metrics: [revenue]
+    split: channel
+    grain: week
+    grains: [day, week, month]
+    edges: snap
+    incomplete: mark
+    height: compact
+    span: 8
+  - type: bar
+    id: checkout_funnel
+    title: Three in four product viewers never add to cart
+    metrics: [funnel_sessions]
+    by: step
+    orientation: horizontal
+    sort:
+      by: funnel_sessions
+      order: desc
+    height: compact
+    span: 4
+  - type: table
+    id: top_products
+    title: A linen duvet cover leads; bedding takes three of the top 12
+    by: [product, category]
+    metrics: [product_revenue, units]
+    bars: [product_revenue]
+    sort:
+      by: product_revenue
+      order: desc
+    limit: 12
+    span: 7
+  - type: group
+    span: 5
+    direction: column
+    blocks:
+      - type: map
+        id: orders_per_resident
+        title: Orders per resident by state
+        geo: us-states
+        region: state
+        value: orders_per_10k_residents
+        pair: none
+      - type: bar_list
+        id: top_states
+        metric: orders_per_10k_residents
+        by: state
+        limit: 5

@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../packages/hatchmark/schema/project.schema.json
+version: 1
+name: Meridian Pay
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/New_York
+anchors:
+  week: sunday
+theme: west-coast
+palette: fern
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  payments:
+    type: csv
+    path: data/payments.csv
+    freshness:
+      column: date
+  declines:
+    type: csv
+    path: data/declines.csv
+    freshness:
+      column: date
+  prior_volume:
+    type: csv
+    path: data/prior_volume.csv
+    freshness:
+      column: date

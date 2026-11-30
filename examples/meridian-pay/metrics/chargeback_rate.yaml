@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Chargeback rate
+description: Chargebacks divided by approved payments.
+type: ratio
+numerator: chargebacks
+denominator: approved_payments
+format:
+  type: percent
+  decimals: 2
+better: down

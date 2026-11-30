@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../packages/hatchmark/schema/project.schema.json
+version: 1
+name: Juniper & Co.
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/Denver
+anchors:
+  week: tuesday
+theme: west-coast
+palette: berry
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  sales_daily:
+    type: csv
+    path: data/sales_daily.csv
+    freshness:
+      column: date
+  funnel_daily:
+    type: csv
+    path: data/funnel_daily.csv
+    freshness:
+      column: date
+  state_orders:
+    type: csv
+    path: data/state_orders.csv
+    freshness:
+      column: date
+  product_sales:
+    type: csv
+    path: data/product_sales.csv
+    freshness:
+      column: date

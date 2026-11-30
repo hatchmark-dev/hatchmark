@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck && tsc -p scripts/tsconfig.json",
+    "typecheck": "pnpm -r typecheck && tsc -p scripts/tsconfig.json && tsc -p examples/tsconfig.json",
     "lint": "node scripts/check-no-js.ts && node scripts/check-comments.ts && biome check .",
     "format": "biome check --write .",
     "test": "vitest run",

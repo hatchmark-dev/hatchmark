@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Previous 30 days
+description: Payment volume 30 days earlier, placed on the matching day of this period.
+type: aggregate
+table: prior_volume
+aggregate: sum
+column: volume
+time: date
+format:
+  type: currency
+  compact: true
+better: up

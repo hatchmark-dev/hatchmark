@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Sessions
+description: Sessions that reached each checkout step.
+type: aggregate
+table: funnel_daily
+aggregate: sum
+column: sessions
+time: date
+format:
+  type: number
+  compact: true
+better: up

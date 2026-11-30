@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Conversion rate
+description: Orders divided by sessions.
+type: ratio
+numerator: orders
+denominator: sessions
+format:
+  type: percent
+  decimals: 2
+better: up

@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Units
+description: Units sold.
+type: aggregate
+table: product_sales
+aggregate: sum
+column: units
+time: date
+format:
+  type: number
+better: up

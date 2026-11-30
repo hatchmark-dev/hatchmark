@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Chargebacks
+description: Approved payments later disputed by the cardholder, counted on the payment date.
+type: aggregate
+table: payments
+aggregate: sum
+column: chargebacks
+time: date
+format:
+  type: number
+better: down

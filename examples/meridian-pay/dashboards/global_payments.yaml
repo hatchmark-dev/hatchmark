@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Global payments
+description: Synthetic example data. Authorization rate is approved payments divided by attempts. Region rates are recomputed from their rows, never averaged.
+period:
+  asOf: 2026-11-29
+  range: last_30_days
+  compare: previous_period
+filters:
+  - type: period
+    id: period
+    options: [last_7_days, last_30_days]
+    default: last_30_days
+    custom: false
+  - type: select
+    id: network
+    label: Network
+    column: network
+  - type: select
+    id: channel
+    label: Channel
+    column: channel
+blocks:
+  - type: group
+    span: 9
+    direction: column
+    blocks:
+      - type: map
+        id: volume_by_country
+        title: Where payment volume comes from, by card-issuing country
+        geo: world-countries
+        region: country
+        value: payment_volume
+        shape: symbols
+        pair: none
+      - type: bar_list
+        id: top_countries
+        metric: payment_volume
+        by: country
+        limit: 8
+  - type: group
+    span: 3
+    direction: column
+    blocks:
+      - type: kpi
+        metric: payment_volume
+        sparkline: true
+      - type: kpi
+        metric: auth_rate
+      - type: kpi
+        metric: chargeback_rate
+      - type: kpi
+        metric: payments
+  - type: line
+    id: daily_volume
+    title: Black Friday was the busiest day
+    metrics: [payment_volume, prior_volume]
+    grain: day
+    edges: snap
+    incomplete: mark
+    groups:
+      - label: Payment volume
+        series: [payment_volume, prior_volume]
+    span: 4
+  - type: bar_list
+    id: decline_reasons
+    title: Insufficient funds is the top reason for declines
+    metric: declines
+    by: reason
+    span: 4
+  - type: bar
+    id: auth_by_region
+    title: North America authorizes the most, Latin America the least
+    metrics: [auth_rate]
+    by: region
+    orientation: horizontal
+    sort:
+      by: auth_rate
+      order: desc
+    span: 4
+  - type: table
+    id: by_region
+    title: Latin America has the lowest authorization rate and the highest chargeback rate
+    by: [region, country]
+    metrics: [payment_volume, payments, auth_rate, chargeback_rate]
+    bars: [payment_volume]
+    subtotals: true
+    sort:
+      by: payment_volume
+      order: desc
+    limit: 3

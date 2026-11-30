@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Authorization rate
+description: Approved payments divided by attempted payments.
+type: ratio
+numerator: approved_payments
+denominator: payments
+format:
+  type: percent
+  decimals: 1
+better: up
