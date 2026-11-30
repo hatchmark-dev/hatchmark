@@ -1,8 +1,8 @@
 # Diagnostics
 
-Every Hatchmark command that checks files reports problems as diagnostics in one format. People
-read the human form in a terminal; agents and tools read the JSON form, which is a versioned
-contract described here.
+Every Hatchmark command that checks files reports problems in one format. People read the human
+form in a terminal. Agents and tools read the JSON form, a versioned contract described here.
+`hatchmark explain <code>` explains one code and how to fix it.
 
 ## Human form
 
@@ -19,22 +19,86 @@ error[HM2003]: unknown metric "net_revenu"
 failed: 1 error, 0 warnings
 ```
 
-The layout may change between releases. Do not parse it; use the JSON form.
+The layout may change between releases. Don't parse it; use the JSON form.
 
-### Default notes (HM4040)
+## JSON form, format_version "1"
 
-Some choices differ between companies, such as where a week starts or whether a time series starts
-at the start of the bucket that holds the range start. Each one has a documented default and an
-option that changes it. When a project relies on such a default, check reports an HM4040 note per
-definition, naming the default and the option. The human form folds them into one line per file:
+A report is one line of JSON on stdout:
+
+```json
+{"format_version":"1","ok":false,"error_count":1,"warning_count":0,"diagnostics":[...]}
+```
+
+| Field                          | Type    | Description                                                                              |
+| ------------------------------ | ------- | ---------------------------------------------------------------------------------------- |
+| `format_version`               | `"1"`   | Changes only when a field is removed or changes meaning. Ignore unknown fields.          |
+| `ok`                           | boolean | `false` when there is at least one error. Warnings alone keep it `true`.                 |
+| `error_count`, `warning_count` | integer | Counts by severity. Notes aren't counted.                                                |
+| `diagnostics`                  | array   | Sorted by file, line, column, severity and code, so the same input gives the same bytes. |
+
+### Each diagnostic
+
+| Field      | Required | Description                                                                                                    |
+| ---------- | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `code`     | yes      | A stable code such as `HM2003`, never reused for another problem.                                              |
+| `severity` | yes      | `"error"`, `"warning"` or `"note"`.                                                                            |
+| `message`  | yes      | One line, lowercase, no trailing period.                                                                       |
+| `docs`     | yes      | The command that explains the code: `hatchmark explain HM2003`.                                                |
+| `file`     | no       | Project-relative path with forward slashes.                                                                    |
+| `pointer`  | no       | An RFC 6901 JSON Pointer into the file's parsed value.                                                         |
+| `range`    | no       | Where the problem is. See [Ranges](#ranges).                                                                   |
+| `frame`    | no       | `{ text, column, more }`: the source line at `range.start.line`, as a window from `column` on long lines.      |
+| `label`    | no       | Short text under the caret.                                                                                    |
+| `expected` | no       | The valid values, when there is a closed set.                                                                  |
+| `help`     | no       | One line of advice.                                                                                            |
+| `fix`      | no       | A proposed repair. See [Fixes](#fixes).                                                                        |
+| `suggest`  | no       | On codes for a feature Hatchmark doesn't offer: the start of the `hatchmark suggest` command that asks for it. |
+
+### Ranges
+
+`{"start": {"line", "column"}, "end": {"line", "column"}}`, 1-based, end exclusive.
+
+- Columns count Unicode code points, so an emoji is one column. Lines break at `\n`, `\r\n` and `\r`.
+- A range is always inside the checked text and never empty, except the zero-width span at the end
+  of an empty file.
+- Ranges refer to the exact text that was checked and are never updated. Apply fixes from the end of
+  the file backwards, or run `check` again after each edit.
+
+### Code ranges
+
+| Codes  | Area                                 |
+| ------ | ------------------------------------ |
+| HM1xxx | Files and YAML syntax                |
+| HM2xxx | References between files and to data |
+| HM3xxx | Spec shape                           |
+| HM4xxx | Data rules                           |
+| HM5xxx | Design rules                         |
+| HM9xxx | Internal errors                      |
+
+## Fixes
+
+A fix is `{ range, text, applicability, description }`: replace `range` with `text`, verbatim. An
+empty range inserts at that point.
+
+- `"safe"`: can't change what the file means beyond the repair, such as fixing letter case or quoting
+  a value YAML reads as a number. `hatchmark check --fix` applies only these.
+- `"unsafe"`: likely, but read it first. Replacing a misspelled metric with the closest one could
+  pick the wrong metric.
+
+## Default notes
+
+Some choices differ between companies, such as where a week starts. Each has a documented default
+and an option. When a project relies on one, `check` reports an HM4040 note naming the default and
+the option. Setting the option, even to its default, silences the note.
+
+The human form folds them into one line per file; `hatchmark check --json` lists every note.
 
 ```
 note[HM4040]: dashboards/sales.yaml: 3 default definitions, listed in hatchmark check --json
 ```
 
-The JSON form (`hatchmark check --json`) lists every note in full. Notes don't change `ok`, the counts or the exit code, `--strict` included, and check leaves
-them out while the project has errors. Setting an option explicitly, even to its default value,
-silences its note.
+Notes don't change `ok`, the counts or the exit code, even with `--strict`, and `check` leaves them
+out while the project has errors.
 
 | Default                                               | Reported on                                                                                                          | Option                                                                                                     |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -50,160 +114,32 @@ silences its note.
 | A flow target splits by days at a finer grain         | each target a block shows, on a metric that adds up over time                                                        | target `prorate`                                                                                           |
 | A point-in-time target moves linearly                 | each point-in-time target a block shows                                                                              | target `path`                                                                                              |
 
-The edges note names the first bucket's start and the range start when the page's first period is
-fixed (a date as `asOf`), using the period filter's and grain filter's defaults when the dashboard
-has them. A date outside the as-of year includes its year.
+## Suggesting a feature
 
-## JSON form, format_version "1"
-
-A report is one line of JSON on stdout:
-
-```json
-{"format_version":"1","ok":false,"error_count":1,"warning_count":0,"diagnostics":[...]}
-```
-
-| Field                          | Type    | Meaning                                                                                                                                    |
-| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `format_version`               | `"1"`   | Changes only when a field is removed or changes meaning. New optional fields may be added within a version; ignore fields you do not know. |
-| `ok`                           | boolean | `false` when there is at least one error. Warnings alone keep it `true`.                                                                   |
-| `error_count`, `warning_count` | integer | Counts by severity. Notes are not counted.                                                                                                 |
-| `diagnostics`                  | array   | Sorted by file, line, column, severity, code, then the rest of the diagnostic, so the same input always gives the same bytes.              |
-
-Each diagnostic:
-
-| Field      | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `code`     | yes      | Stable code such as `HM2003`. A code is never reused for another problem. `hatchmark explain <code>` prints its explanation.                                                                                                                                                                                                                                                                                                   |
-| `severity` | yes      | `"error"`, `"warning"` or `"note"`.                                                                                                                                                                                                                                                                                                                                                                                            |
-| `message`  | yes      | One line, lowercase, no trailing period.                                                                                                                                                                                                                                                                                                                                                                                       |
-| `file`     | no       | Project-relative path with forward slashes. Absent for problems not tied to a file.                                                                                                                                                                                                                                                                                                                                            |
-| `pointer`  | no       | RFC 6901 JSON Pointer into the file's parsed value.                                                                                                                                                                                                                                                                                                                                                                            |
-| `range`    | no       | `{"start": {"line", "column"}, "end": {"line", "column"}}`, 1-based, end exclusive. Columns count Unicode code points (an emoji is one column). Lines break at `\n`, `\r\n` and `\r`. Always inside the checked text (start ≤ end ≤ end of file) and never empty, except the zero-width span at end of input in an empty file, which renders as a caret.                                                                       |
-| `frame`    | no       | `{"text", "column", "more"}`: the source line at `range.start.line`, captured from the checked text. For long lines it is a window that starts at `column`; `more` is true when the line continues past it.                                                                                                                                                                                                                    |
-| `label`    | no       | Short text shown under the caret.                                                                                                                                                                                                                                                                                                                                                                                              |
-| `expected` | no       | The valid values here, when there is a closed set.                                                                                                                                                                                                                                                                                                                                                                             |
-| `help`     | no       | One line of advice.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `fix`      | no       | A proposed repair, below.                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `docs`     | yes      | The command that explains the code, such as `hatchmark explain HM2003`.                                                                                                                                                                                                                                                                                                                                                        |
-| `suggest`  | no       | Only on codes that describe a feature Hatchmark does not offer yet, or by design. The start of the `hatchmark suggest` command that asks for it, with `--component` when the block type is known, such as `hatchmark suggest --component map --code HM5040`. Add `--title` and `--body` to run it: without them it is a usage error, except for a person in a terminal, where it asks for them. Added within format version 1. |
-
-`hatchmark check` also ends its human output with one line when such a diagnostic was emitted:
-`Missing something? Suggest it: hatchmark suggest ...`,
-with every such code, and `--component` only when every one of them names the same block type.
-The command ends the line, so it can be copied as it is. The next line says what to do with it: in
-a person's terminal that it asks for a title and a description and sends only after they confirm,
-and anywhere else to add `--title` and `--body`, since without `--yes` it previews and sends nothing.
-Run by a person in a terminal, that command asks for the title, the description and an optional
-email, shows the request, and sends only after an explicit `Send? [y/N]` answer, no `--yes`
-needed. The codes are
-`HM2016`, `HM2019`, `HM2033`, `HM4002`, `HM4023`, `HM4041` and `HM5040`.
-
-Code ranges: HM1xxx files and YAML syntax, HM2xxx references between files and to data, HM3xxx
-spec shape, HM4xxx data rules, HM5xxx design rules, HM9xxx internal errors.
-
-## Fixes
-
-A fix is `{"range", "text", "applicability", "description"}`: replace the source `range` with
-`text`, verbatim. An empty range inserts `text` at that point. The range follows the same rules as
-a diagnostic's range, except that it may be empty.
-
-`applicability` is `"safe"` when applying the fix cannot change what the file means beyond the
-repair itself (fixing letter case, quoting a value YAML reads as a number, adding a documented
-default). `"unsafe"` fixes are likely but must be read first; for example, replacing a misspelled
-metric name with the closest existing one could pick the wrong metric. `hatchmark check --fix`
-applies only safe fixes.
-
-## Columns open to queries (HM2052)
-
-A metric query, from `hatchmark query` or an agent's query tool, may group, filter or sort only by
-columns the project already shows: the columns a dashboard block groups, splits, maps or colours
-by, the columns a dashboard select, a segment or a metric filters on, and the columns
-`query.columns` in `hatchmark.yaml` adds per source (see
-[metric queries](project.md#metric-queries)). The column must be exposed and known for every
-source the queried metrics read (or named explicitly in the project when a source's schema cannot
-be read), so a ratio over two sources can use only the columns both offer. Any other column is
-error HM2052, and its `expected` list names the columns the query can use. This keeps columns such
-as emails out of answers unless the project opens them. `check` and `build` never report it,
-because dashboards are not affected.
-
-## Diagnostics describe the checked text
-
-Every `range`, `frame` and fix range refers to the exact text that was checked, and is never
-updated afterwards. After applying one fix, the other ranges may no longer match the file: apply
-fixes from the end of the file backwards, or run `check` again for fresh diagnostics after
-each edit.
-
-## Chart width
-
-Line, area and bar charts need at least 3 of the 12 grid columns for their axis labels, readout
-and plot, and a bar list for its names, bars and values. A smaller `span` is a warning, HM2024:
-the block is drawn 3 columns wide anyway, and
-the grid row reflows around it. The safe fix sets `span: 3`. `check` and `build` both report it.
-
-In a row group, blocks share the group's width by `span`, and none is drawn below its minimum: a
-chart keeps a 3-column card, a KPI its tile. A row whose shares fall below that at 1440 px is drawn
-as a column there, warning HM2035. Give the group or the narrow block a larger `span`, or set
-`direction: column`.
-
-A table with `overflow: page` grows with its rows. In a grid row shared with other blocks,
-that stretches the other cards to the table's height, so it is a warning, HM2026. Remove `overflow`
-(a table in a shared row scrolls inside its card by default), or give the table `span: 12`.
-
-## Card height
-
-`height` takes a preset name: `compact`, `default` or `tall`. A pixel value such as `320` or
-`"320px"` is HM3004 with a help line that lists each preset's chart height, and an unsafe fix to
-the nearest one. Any other string is HM3004 that lists the presets, with a fix when one is close
-(`tal` to `tall`). `text`, `bar_list` and `cohort` blocks are as tall as their content: `height` on them is
-HM3002, and the safe fix removes it.
-
-A table with `overflow: page` grows with its rows, so `height` on it has no effect: warning HM2031,
-and the safe fix removes `height`.
-
-Cards side by side end level. On wide screens, charts in one grid row are drawn at the tallest
-preset among them, and the KPIs of one strip at the tallest among the strip's KPIs. A card set
-lower is a warning, HM2028, labelled with the height it is drawn at. Below 1024 px cards stack,
-and every card, each KPI included, keeps its own preset. The fix sets the card to the height it is drawn at;
-it is unsafe because it also changes how the card looks on phones.
-
-KPIs beside a taller chart stretch to the chart's height, and the figures sit at the top of a mostly
-empty card. Hatchmark draws the layout as written, so `check` and `build` warn instead, HM5080, when
-a KPI strip or a group of only KPIs fills less than a third of its row at 1440 px. The row's height
-comes from the line, area, scatter and vertical bar charts beside the KPIs, whose height is their
-preset. The help lists each change that would fill the row, with its spec change:
-
-```
-warning[HM5080]: at 1440 px these 2 KPIs fill about 106 px of the 486 px row the chart beside them sets, so about 380 px under them stays empty
- --> dashboards/sales.yaml:7:5
-  |
-7 |   - type: group
-  |     ^^^^^^^^^^^ about 380 px empty
-  = help: stack them: set direction: column on the group
-          give them a row of their own: set span: 12 on the group
-  = see: hatchmark explain HM5080
-```
-
-Turning on sparklines (`sparkline: true` on each KPI) is listed too when it would fill a third of the
-row, such as for KPIs beside a `default` chart.
+Diagnostics for a feature Hatchmark doesn't offer carry `suggest`, and `hatchmark check` ends with
+one line: `Missing something? Suggest it: hatchmark suggest ...`. Add `--title` and `--body` to send
+it; in a person's terminal it asks for them and sends only after a confirmation. The codes are
+HM2016, HM2019, HM2033, HM4002, HM4023, HM4041 and HM5040. See [suggest.md](suggest.md).
 
 ## YAML syntax
 
-Spec files are YAML 1.2, read with the core schema, one document per file, with the `.yaml`
-extension. Only the first syntax error in a file is reported (HM1002), at the line and column
-where the parser stopped. The core schema has no implicit surprises: `yes`, `no`, `on` and `off`
-are strings, and so are dates such as `2026-01-01`. Unquoted `2026`, `1.5`, `true` and `null` are
-a number, a boolean and null; where the spec expects a string, HM3003 says so and its safe fix
-quotes the value as written (`"0012"`, not `"12"`).
+Spec files are YAML 1.2 with the core schema, one document per file, with the `.yaml` extension.
 
-A few YAML features are errors so that every tool reads a file the same way: duplicate keys
-(HM1003), and anchors, aliases, merge keys (`<<`), tags other than the core ones, a core tag that
-does not fit its value, keys that are not strings, a `%YAML` directive other than 1.2 and a second
-document after `---` (HM1006). A number must be written as JSON writes it: `0123`, `+1`, `0x10`,
-`.5` and `.inf` are HM1006, and the safe fix quotes them as written. SQL must be a literal block
-(`sql: |`): a folded or multi-line plain value joins its lines with spaces, so a `--` comment
-would hide the lines after it. A `.json` or `.yml` file where a spec file belongs is not read;
-HM1007 names the `.yaml` file Hatchmark expects.
+- `yes`, `no`, `on`, `off` and dates such as `2026-01-01` are strings. Unquoted `2026`, `1.5`,
+  `true` and `null` are a number, a boolean and null; where a string is expected, HM3003's safe fix
+  quotes the value as written (`"0012"`, not `"12"`).
+- Duplicate keys are HM1003. Anchors, aliases, merge keys, custom tags, non-string keys, a `%YAML`
+  directive other than 1.2 and a second document are HM1006.
+- Numbers are written as JSON writes them: `0123`, `+1`, `0x10`, `.5` and `.inf` are HM1006, and the
+  safe fix quotes them.
+- SQL must be a literal block (`sql: |`): a folded value joins lines, so a `--` comment would hide
+  the rest.
+- A `#` after a space starts a comment, so `value: Store #12` reads as `Store`. A filter value, a
+  select default or a one-line `sql` followed by a comment is HM1008; quote the value.
+- A `.json` or `.yml` file where a spec belongs isn't read (HM1007).
+- Only the first syntax error in a file is reported (HM1002).
 
-A `#` after a space or tab starts a comment, so `value: Store #12` reads as `Store`. A filter
-value, a select default or a one-line `sql` followed by a comment on the same line is a warning
-(HM1008); quote the value to keep the `#`, or write SQL as a literal block.
+Layout checks such as chart width, card height and KPI rows are on the pages they apply to:
+[dashboards](dashboards.md#heights), [KPI](components/kpi.md#checks) and
+[Group](components/layout.md#checks). Query column checks (HM2052) are in
+[metric queries](project.md#metric-queries).
