@@ -326,9 +326,15 @@ describe("symbol map in a browser", () => {
       const map = await box(page, '.hm-map-symbols [data-hm-r="CA"] >> visible=true');
       const key = await box(page, ".hm-map-key circle >> visible=true >> nth=0");
       expect(Math.abs(map.width - key.width), String(width)).toBeLessThan(1);
+      const labels = page.locator(".hm-map-keylabels >> visible=true").locator("span");
+      expect(await labels.allTextContents()).toEqual(["$1M", "$200K", "$50K"]);
+      for (const size of await labels.evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().height),
+      ))
+        expect(size, String(width)).toBeGreaterThanOrEqual(12);
       expect(
-        await page.locator(".hm-map-key >> visible=true").locator("text").allTextContents(),
-      ).toEqual(["$1M", "$200K", "$50K"]);
+        await labels.evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize)),
+      ).toEqual(["12px", "12px", "12px"]);
       await page.close();
     }
   });
@@ -342,7 +348,7 @@ describe("symbol map in a browser", () => {
       ],
     }));
     expect(
-      await page.locator(".hm-map-key >> visible=true").locator("text").allTextContents(),
+      await page.locator(".hm-map-keylabels >> visible=true").locator("span").allTextContents(),
     ).toEqual(["$0.5", "$0.1", "$0.02"]);
     await page.close();
   });
@@ -352,7 +358,7 @@ describe("symbol map in a browser", () => {
     const ca = await box(page, '.hm-map-symbols [data-hm-r="CA"] >> visible=true');
     await page.touchscreen.tap(ca.x + ca.width / 2, ca.y + ca.height / 2);
     expect(await page.locator(".hm-tip-h").textContent()).toBe("California");
-    const key = await box(page, ".hm-map-key >> visible=true");
+    const key = await box(page, ".hm-map-keyset >> visible=true");
     const card = await box(page, ".hm-map");
     expect(key.x + key.width).toBeLessThanOrEqual(card.x + card.width);
     await page.close();

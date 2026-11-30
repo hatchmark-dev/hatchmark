@@ -90,26 +90,43 @@ export function symbolPeak(block: MapData): number {
  * the value, the peak at the theme's largest radius. Zero, negative and missing values, and values
  * whose circle would be under the theme's smallest radius, get no symbol (0).
  */
-export function symbolRadius(value: Value, peak: number, theme: Theme, mapWidth: number): number {
+export function symbolRadius(
+  value: Value,
+  peak: number,
+  theme: Theme,
+  mapWidth: number,
+  format: Format,
+): number {
   if (!isNumber(value) || value <= 0 || peak <= 0) return 0;
-  if (value < symbolDotLimit(peak, theme, mapWidth)) return 0;
+  if (value < symbolDotLimit(peak, theme, mapWidth, format)) return 0;
   const { maxRadius } = theme.map.symbol;
   return maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"] * Math.sqrt(value / peak);
 }
 
 /**
  * The value under which a region gets a dot instead of a circle: the value whose circle has the
- * theme's minimum radius, rounded up to three significant digits so the key can name it exactly
- * and no circle is drawn under the minimum.
+ * theme's minimum radius, rounded up to two significant digits and to at least the format's
+ * smallest step, so the key can name it exactly and no circle is drawn under the minimum.
  */
-export function symbolDotLimit(peak: number, theme: Theme, mapWidth: number): number {
+export function symbolDotLimit(
+  peak: number,
+  theme: Theme,
+  mapWidth: number,
+  format: Format,
+): number {
   const { maxRadius, minRadius } = theme.map.symbol;
   const raw = peak * (minRadius / maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"]) ** 2;
   if (!(raw > 0) || !Number.isFinite(raw)) return 0;
-  const near = Number(raw.toPrecision(3));
-  if (near >= raw) return near;
-  const step = 10 ** (Math.floor(Math.log10(near)) - 2);
-  return Number((near + step).toPrecision(3));
+  const near = Number(raw.toPrecision(2));
+  const up =
+    near >= raw ? near : Number((near + 10 ** (Math.floor(Math.log10(near)) - 1)).toPrecision(2));
+  return Math.max(up, formatStep(format));
+}
+
+function formatStep(format: Format): number {
+  if (format.type === "percent")
+    return Number((10 ** -(format.decimals ?? 1) / 100).toPrecision(1));
+  return Number((10 ** -(format.decimals ?? 2)).toPrecision(1));
 }
 
 /** The values the symbol key shows: round numbers near the peak, a quarter and a sixteenth of it. */
@@ -245,13 +262,14 @@ function symbolMarks(
   const s = mapScaleAt(geography, width);
   const u = (px: number) => Math.round((px / s) * 1e3) / 1e3;
   const peak = symbolPeak(block);
+  const { format } = metricOf(ctx, block.metric);
   const at = new Map(geography.regions.map((g) => [g.id, g]));
   const { symbol } = theme.map;
   const drawn = block.regions
     .flatMap((g) => {
       const region = at.get(g.id);
       if (region === undefined || !isNumber(g.value) || g.value <= 0) return [];
-      const radius = symbolRadius(g.value, peak, theme, width);
+      const radius = symbolRadius(g.value, peak, theme, width, format);
       return [
         {
           g,
@@ -425,7 +443,7 @@ export function mapStyles(theme: Theme): string {
  * selected circle thickens, and the plot is a size container so the key scales with the map.
  */
 export function symbolStyles(): string {
-  return `.hm-map-symbols .hm-sym{pointer-events:auto;cursor:default}.hm-map-symbols .hm-sym.hm-on{stroke-width:2.5px}.hm-map-sized{container-type:inline-size}.hm-map-sized>.hm-map-legend{margin-bottom:12px}.hm-map-key{display:block;height:auto}.hm-map-keys{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}`;
+  return `.hm-map-symbols .hm-sym{pointer-events:auto;cursor:default}.hm-map-symbols .hm-sym.hm-on{stroke-width:2.5px}.hm-map-sized{container-type:inline-size}.hm-map-sized>.hm-map-legend{margin-bottom:12px}.hm-map-key{display:block;height:auto}.hm-map-keys{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}.hm-map-keyset{display:flex;align-items:stretch;padding-top:4px}.hm-map-keylabels{position:relative;flex:none}.hm-map-keylabels span{position:absolute;left:4px;transform:translateY(-50%);font-size:${CAPTION}px;line-height:14px;color:var(--hm-text-muted);white-space:nowrap}`;
 }
 
 /** The card heading of a map: its title (else what it measures by region) and the window. */
@@ -519,24 +537,28 @@ function symbolKey(
   const style = { size: CAPTION } as const;
   const top = CAPTION / 2;
   const keys = symbolKeyValues(peak).flatMap((v) => {
-    const radius = symbolRadius(v, peak, theme, mapWidth);
+    const radius = symbolRadius(v, peak, theme, mapWidth, metric.format);
     return radius === 0
       ? []
       : [{ radius, label: symbolKeyLabel(v, metric.format, ctx.data.locale) }];
   });
+  const { symbol } = theme.map;
+  const under = symbolDotLimit(peak, theme, mapWidth, metric.format);
+  const small = block.regions.some((g) => isNumber(g.value) && g.value > 0 && g.value < under);
+  const dot = small
+    ? `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="${symbol.dot}"${paint.attrs("c1")}/></svg>Under ${esc(symbolKeyLabel(under, metric.format, ctx.data.locale))}</span>`
+    : "";
   const first = keys[0];
-  if (first === undefined) return "";
+  if (first === undefined) return dot ? `<div class="hm-map-keys">${dot}</div>` : "";
   const base = top + 2 * first.radius;
   const cx = first.radius + 1;
   const lineEnd = 2 * first.radius + 2 + SYMBOL_KEY_GAP;
   const pitch = CAPTION + 2;
   const ys: number[] = [];
   for (const k of keys) ys.push(Math.max(base - 2 * k.radius, (ys.at(-1) ?? -pitch) + pitch));
-  const width = Math.ceil(
-    lineEnd + 4 + Math.max(...keys.map((k) => textWidth(k.label, style))) + 1,
-  );
+  const width = Math.ceil(lineEnd + 1);
+  const labelWidth = Math.ceil(4 + Math.max(...keys.map((k) => textWidth(k.label, style))) + 1);
   const height = Math.ceil(Math.max(base, (ys.at(-1) ?? 0) + CAPTION / 2) + 1);
-  const { symbol } = theme.map;
   const marks = keys.map((k, i) => {
     const y = base - 2 * k.radius;
     const at = ys[i] as number;
@@ -544,25 +566,22 @@ function symbolKey(
       i === 0
         ? `${paint.attrs("c1", "c1")} fill-opacity="${symbol.fillOpacity}"`
         : paint.attrs("none", "c1");
-    return `<circle cx="${r(cx)}" cy="${r(base - k.radius)}" r="${r(k.radius)}"${fill} stroke-width="${symbol.stroke}"/><path d="M${r(cx)},${r(y)}L${r(lineEnd - 4)},${r(at)}H${r(lineEnd)}"${paint.attrs("none", "textSubtle")} stroke-width="${theme.leader.lineWidth}"/>${svgText(paint, lineEnd + 4, at, k.label, { ...style, color: "textMuted", lang: ctx.data.locale })}`;
+    return `<circle cx="${r(cx)}" cy="${r(base - k.radius)}" r="${r(k.radius)}"${fill} stroke-width="${symbol.stroke}"/><path d="M${r(cx)},${r(y)}L${r(lineEnd - 4)},${r(at)}H${r(lineEnd)}"${paint.attrs("none", "textSubtle")} stroke-width="${theme.leader.lineWidth}"/>`;
   });
+  const labels = keys.map(
+    (k, i) => `<span style="top:${r(((ys[i] as number) / height) * 100)}%">${esc(k.label)}</span>`,
+  );
   const frame = Math.floor((geography.width * MAX_HEIGHT) / geography.height);
   const scale =
     Math.round((width / (mapScaleAt(geography, mapWidth) * geography.width)) * 1e6) / 1e6;
-  const svg = `<svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg>`;
-  const under = symbolDotLimit(peak, theme, mapWidth);
-  const small = block.regions.some((g) => isNumber(g.value) && g.value > 0 && g.value < under);
-  const limit =
-    under > 0
-      ? `Under ${symbolKeyLabel(under, metric.format, ctx.data.locale)}`
-      : "Under the smallest shown value";
-  const dot = `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="${symbol.dot}"${paint.attrs("c1")}/></svg>${esc(limit)}</span>`;
-  return `<div class="hm-map-keys">${svg}${small ? dot : ""}</div>`;
+  const svg = `<div class="hm-map-keyset"><svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg><span class="hm-map-keylabels" style="width:${labelWidth}px"${langAttr(ctx.data.locale)}>${labels.join("")}</span></div>`;
+  return `<div class="hm-map-keys">${svg}${dot}</div>`;
 }
 
 /**
  * A key value of at most three significant digits as text, exactly: just enough decimals to show
- * it, compact from a thousand units up, and in scientific notation past the 20 decimals Intl allows.
+ * it, and compact from a thousand units up. Key values are never under the format's smallest step,
+ * so the decimals stay within the 20 Intl allows.
  */
 export function symbolKeyLabel(value: number, format: Format, locale: string): string {
   const shown = format.type === "percent" ? value * 100 : value;
@@ -571,10 +590,14 @@ export function symbolKeyLabel(value: number, format: Format, locale: string): s
   const mantissa = Number(shown.toPrecision(3)).toExponential().split("e")[0] ?? "";
   const digits = mantissa.replace(/\D/g, "").length;
   const decimals = Math.max(0, digits - 1 - Math.floor(Math.log10(shown) + 1e-9));
-  if (decimals > 20) return formatScientific(value, { format }, locale, 3);
   if (decimals === 0 && (format.type === "percent" || shown >= 1000 || Number.isInteger(shown)))
     return formatValue(value, { format }, locale, "compact");
-  return formatValue(value, { format: { ...format, decimals } as Format }, locale, "full");
+  return formatValue(
+    value,
+    { format: { ...format, decimals: Math.min(decimals, 20) } as Format },
+    locale,
+    "full",
+  );
 }
 
 function matchNote(block: MapData, ctx: RenderContext): string {

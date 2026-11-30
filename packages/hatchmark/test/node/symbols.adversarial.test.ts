@@ -373,9 +373,9 @@ const nice = (v: number) => {
 const dotCutoff = (peak: number, maxR: number) => {
   const raw = peak * (2 / maxR) ** 2;
   const [mantissa, exponent] = raw.toExponential(12).split("e") as [string, string];
-  const hundredths = Math.ceil(Number(mantissa) * 100 - 1e-9);
-  const up = Number(`${hundredths / 100}e${exponent}`);
-  return up >= raw ? up : Number(`${(hundredths + 1) / 100}e${exponent}`);
+  const tenths = Math.ceil(Number(mantissa) * 10 - 1e-9);
+  const up = Number(`${tenths / 10}e${exponent}`);
+  return Math.max(0.01, up >= raw ? up : Number(`${(tenths + 1) / 10}e${exponent}`));
 };
 
 const parseLabel = (t: string) => {
@@ -432,7 +432,7 @@ async function circleProblems(st: St, rendered: string, b: MapData): Promise<str
     ];
     const keys = [
       ...fig.matchAll(
-        /<div class="hm-v ([^"]*)"><div class="hm-map-keys"><svg class="hm-map-key"[^>]*>(.*?)<\/svg>/gs,
+        /<div class="hm-v ([^"]*)"><div class="hm-map-keys"><div class="hm-map-keyset"><svg class="hm-map-key"[^>]*>(.*?)<\/svg>/gs,
       ),
     ];
     const covered = new Set<number>();
@@ -662,8 +662,9 @@ describe(`symbol maps against an independent oracle (HM_SWEEP=full for more cust
         const b = block(st.data, id);
         const peak = Math.max(0, ...b.regions.map((g) => g.value ?? 0));
         const fig = figure(h, id) ?? "";
-        const key = /<svg class="hm-map-key"[^>]*>(.*?)<\/svg>/s.exec(fig)?.[1] ?? "";
-        const labels = [...key.matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((t) => t[1]);
+        const key =
+          /<span class="hm-map-keylabels"[^>]*>(.*?)<\/span><\/div>/s.exec(fig)?.[1] ?? "";
+        const labels = [...key.matchAll(/<span[^>]*>(.*?)<\/span>/g)].map((t) => t[1]);
         const vals = [...new Set([peak, peak / 4, peak / 16].map(nice))];
         seen.push(
           st.label +

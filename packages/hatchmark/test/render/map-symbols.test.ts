@@ -14,34 +14,36 @@ import {
 
 const DESKTOP = 900;
 const PHONE = 340;
+const NUM = { type: "number" } as const;
 
 describe("symbol sizes", () => {
   it("gives the peak the theme's largest radius, desktop and phone", () => {
-    expect(symbolRadius(500, 500, DEFAULT_THEME, DESKTOP)).toBe(
+    expect(symbolRadius(500, 500, DEFAULT_THEME, DESKTOP, NUM)).toBe(
       DEFAULT_THEME.map.symbol.maxRadius.desktop,
     );
-    expect(symbolRadius(500, 500, DEFAULT_THEME, PHONE)).toBe(
+    expect(symbolRadius(500, 500, DEFAULT_THEME, PHONE, NUM)).toBe(
       DEFAULT_THEME.map.symbol.maxRadius.mobile,
     );
   });
 
   it("makes area, not radius, proportional to the value", () => {
-    const peak = symbolRadius(400, 400, DEFAULT_THEME, DESKTOP);
-    const quarter = symbolRadius(100, 400, DEFAULT_THEME, DESKTOP);
+    const peak = symbolRadius(400, 400, DEFAULT_THEME, DESKTOP, NUM);
+    const quarter = symbolRadius(100, 400, DEFAULT_THEME, DESKTOP, NUM);
     expect((quarter / peak) ** 2).toBeCloseTo(0.25, 12);
   });
 
   it("draws no symbol for zero, negative, missing or non-finite values", () => {
     for (const v of [0, -5, null, Number.NaN, Number.NEGATIVE_INFINITY])
-      expect(symbolRadius(v, 100, DEFAULT_THEME, DESKTOP)).toBe(0);
-    expect(symbolRadius(10, 0, DEFAULT_THEME, DESKTOP)).toBe(0);
+      expect(symbolRadius(v, 100, DEFAULT_THEME, DESKTOP, NUM)).toBe(0);
+    expect(symbolRadius(10, 0, DEFAULT_THEME, DESKTOP, NUM)).toBe(0);
   });
 
-  it("draws no symbol under the smallest radius", () => {
-    const { maxRadius, minRadius } = DEFAULT_THEME.map.symbol;
-    const below = (minRadius / maxRadius.desktop) ** 2 * 0.99;
-    expect(symbolRadius(below, 1, DEFAULT_THEME, DESKTOP)).toBe(0);
-    expect(symbolRadius(below * 1.02, 1, DEFAULT_THEME, DESKTOP)).toBeGreaterThanOrEqual(minRadius);
+  it("draws a dot under the cutoff and a circle of at least the smallest radius from it", () => {
+    const limit = symbolDotLimit(100, DEFAULT_THEME, DESKTOP, NUM);
+    expect(symbolRadius(limit * (1 - 1e-9), 100, DEFAULT_THEME, DESKTOP, NUM)).toBe(0);
+    expect(symbolRadius(limit, 100, DEFAULT_THEME, DESKTOP, NUM)).toBeGreaterThanOrEqual(
+      DEFAULT_THEME.map.symbol.minRadius,
+    );
   });
 });
 
@@ -79,13 +81,14 @@ describe("symbol key labels", () => {
     expect(symbolKeyLabel(0.592, { type: "percent" }, "en-US")).toBe("59.2%");
   });
 
-  it("falls back to scientific notation past the decimals Intl allows, without throwing", () => {
-    for (const v of [1e-21, 5.92e-122, 1e-300]) {
-      const label = symbolKeyLabel(v, usd, "en-US");
-      expect(label, String(v)).toMatch(/E/);
-      expect(Number(label.replace(/[$,]/g, "").replace("E\u2212", "e-")), String(v)).toBe(v);
-    }
-    expect(symbolKeyLabel(1e-17, usd, "en-US")).toBe("$0.00000000000000001");
+  it("floors the cutoff at the format's smallest step", () => {
+    const at = (peak: number, format: Parameters<typeof symbolKeyLabel>[1]) =>
+      symbolKeyLabel(symbolDotLimit(peak, DEFAULT_THEME, DESKTOP, format), format, "en-US");
+    expect(at(1e-120, usd)).toBe("$0.01");
+    expect(at(1, usd)).toBe("$0.01");
+    expect(at(1e-9, { type: "percent" })).toBe("0.1%");
+    expect(at(1e-9, NUM)).toBe("0.01");
+    expect(at(1e-9, { type: "currency", currency: "USD", decimals: 0 })).toBe("$1");
   });
 
   it("names the dot cutoff with exactly the number circles are measured against", () => {
@@ -93,7 +96,6 @@ describe("symbol key labels", () => {
       Number(
         label
           .replace(/[$,]/g, "")
-          .replace("E\u2212", "e-")
           .replace("K", "e3")
           .replace("M", "e6")
           .replace("B", "e9")
@@ -101,19 +103,24 @@ describe("symbol key labels", () => {
       );
     for (const peak of [100, 1, 0.5, 3.3, 1234.5, 7e9, 1e-120, 31_415.9])
       for (const width of [DESKTOP, PHONE]) {
-        const limit = symbolDotLimit(peak, DEFAULT_THEME, width);
+        const limit = symbolDotLimit(peak, DEFAULT_THEME, width, usd);
         expect(limit, `${peak}`).toBeGreaterThan(0);
         expect(parse(symbolKeyLabel(limit, usd, "en-US")), `${peak}`).toBe(limit);
-        expect(symbolRadius(limit, peak, DEFAULT_THEME, width), `${peak}`).toBeGreaterThanOrEqual(
-          DEFAULT_THEME.map.symbol.minRadius,
-        );
+        expect(
+          symbolRadius(limit, peak, DEFAULT_THEME, width, usd),
+          `${peak}`,
+        ).toBeGreaterThanOrEqual(DEFAULT_THEME.map.symbol.minRadius);
         const below = limit * (1 - 1e-9);
-        expect(symbolRadius(below, peak, DEFAULT_THEME, width), `${peak}`).toBe(0);
+        expect(symbolRadius(below, peak, DEFAULT_THEME, width, usd), `${peak}`).toBe(0);
       }
-    expect(symbolKeyLabel(symbolDotLimit(100, DEFAULT_THEME, 1440), usd, "en-US")).toBe("$0.592");
-    expect(symbolRadius(0.75, 100, DEFAULT_THEME, 1440)).toBeGreaterThan(0);
-    expect(symbolRadius(0.25, 100, DEFAULT_THEME, 1440)).toBe(0);
-    expect(symbolKeyLabel(symbolDotLimit(1, DEFAULT_THEME, 1440), usd, "en-US")).toBe("$0.00592");
+    const label = (peak: number, width: number) =>
+      symbolKeyLabel(symbolDotLimit(peak, DEFAULT_THEME, width, usd), usd, "en-US");
+    expect(label(100, 1440)).toBe("$0.6");
+    expect(symbolRadius(0.75, 100, DEFAULT_THEME, 1440, usd)).toBeGreaterThan(0);
+    expect(symbolRadius(0.25, 100, DEFAULT_THEME, 1440, usd)).toBe(0);
+    expect(label(420_000_000, 1440)).toBe("$2.5M");
+    expect(label(420_000_000, PHONE)).toBe("$6.6M");
+    expect(label(1, 1440)).toBe("$0.01");
   });
 
   it("never labels a key value above the peak or as zero", () => {
@@ -177,14 +184,14 @@ describe("symbol map dot cutoff in the page", () => {
   const marks = (html: string, id: string) =>
     [...html.matchAll(new RegExp(`<circle [^>]*data-hm-r="${id}"[^>]*>`, "g"))].map((m) => m[0]);
 
-  it("draws a ring at or over the cutoff the key names, a dot under it: $0.592 wide, $1.57 narrow", () => {
+  it("draws a ring at or over the cutoff the key names, a dot under it: $0.6 wide, $1.6 narrow", () => {
     const html = page([
       ["CA", 100],
       ["TX", 0.75],
       ["NY", 0.25],
     ]);
-    expect(html).toContain("Under $0.592<");
-    expect(html).toContain("Under $1.57<");
+    expect(html).toContain("Under $0.6<");
+    expect(html).toContain("Under $1.6<");
     const tx = marks(html, "TX");
     expect(tx.some((m) => m.includes("hm-sym-dot"))).toBe(true);
     expect(tx.some((m) => !m.includes("hm-sym-dot"))).toBe(true);
@@ -198,7 +205,7 @@ describe("symbol map dot cutoff in the page", () => {
       ["TX", 5e-121],
       ["NY", 1e-125],
     ]);
-    expect(html).toContain("Under $5.92E\u2212123<");
+    expect(html).toContain("Under $0.01<");
     for (const m of marks(html, "NY")) expect(m).toContain("hm-sym-dot");
   });
 });

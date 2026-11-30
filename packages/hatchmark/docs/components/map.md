@@ -104,8 +104,8 @@ value: revenue
   with its area proportional to the value: twice the revenue, twice the area. The largest value gets
   a 26 px radius on a desktop map and 16 px on a map narrower than 400 px, and the circles shrink with
   the map on narrower cards. A value whose circle would be under 2 px is drawn as a small solid dot,
-  so it stays on the map: the cutoff is that value rounded up to three significant digits, and the
-  key names it exactly.
+  so it stays on the map: the cutoff is that value rounded up to two significant digits (and to at
+  least the format's smallest step, such as $0.01), and the key names it exactly.
 - Circles are drawn largest first, each over a card-coloured halo, so a small circle on top cuts the
   ring below it and takes the pointer. They are hollow with a faint fill, so overlapping circles
   stay readable. The small-state leader labels of a filled map are left out: the circle marks the
@@ -116,7 +116,7 @@ value: revenue
 - The key above the map shows one set of round values as nested circles (at most the largest value,
   about a quarter and a sixteenth of it), the dot with its cutoff ("Under $2.49M": every value under it is a dot, and only those), the
   number of regions with no circle because their value is zero or negative, and the "No data"
-  swatch. The key scales with the map, so its circles always match the map's. Regions with rows are
+  swatch. The key's circles scale with the map, so they always match the map's, and its labels stay at 12 px. Regions with rows are
   drawn in the land colour; regions without rows are crosshatched as on a filled map, and a period
   with no rows at all draws plain land.
 - The bar list, tooltip, keyboard steps, match report, note and HM5041 to HM5043 warnings are the
