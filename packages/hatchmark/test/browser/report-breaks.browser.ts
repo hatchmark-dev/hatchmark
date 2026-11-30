@@ -109,4 +109,26 @@ describe("report page breaks", () => {
       "SECTIONC",
     ]);
   }, 180000);
+
+  it("keep a table's footnote with its last rows at every page fill", async () => {
+    const full = process.env.HM_SWEEP === "full";
+    const cases = [
+      ...Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: true })),
+      ...(full ? Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: false })) : []),
+    ];
+    const out = path.join(root, "fill.pdf");
+    for (const { limit, totals } of cases) {
+      const report = REPORT.replace("limit: 80", `limit: ${limit}`);
+      await writeFile(
+        path.join(root, "reports/fill.md"),
+        totals ? report : report.replace("limit: ", "totals: false\nlimit: "),
+      );
+      expect((await buildProject(root)).code).toBe(0);
+      expect((await cli(["fill", "--out", out])).code).toBe(0);
+      const { pages } = await pdf(out);
+      const noted = pages.filter((p) => /Showing \d+ of \d+ rows/.test(p));
+      expect(noted, `limit ${limit}, totals ${totals}`).toHaveLength(1);
+      expect(noted[0], `limit ${limit}, totals ${totals}`).toMatch(/\$\d/);
+    }
+  }, 600000);
 });

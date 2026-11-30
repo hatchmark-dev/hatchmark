@@ -677,6 +677,39 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
     const labelled = item.querySelector("[aria-labelledby]") ?? item;
     tall.push({ block: labelled ? idOf(labelled) : "", height: Math.round(height) });
   }
+  for (const wrap of document.querySelectorAll(".hm-table-wrap")) {
+    const table = wrap.querySelector("table");
+    const body = table?.tBodies[table.tBodies.length - 1];
+    const notes = [];
+    for (let next = wrap.nextElementSibling; next?.matches(".hm-table-note"); next = next.nextElementSibling) notes.push(next);
+    if (!body || body.rows.length === 0 || notes.length === 0) continue;
+    const columns = Math.max(...[...table.rows].map((row) => [...row.cells].reduce((n, cell) => n + cell.colSpan, 0)));
+    const zoom = Number(table.style.zoom || 1);
+    for (const row of [...(table.tFoot?.rows ?? [])]) {
+      for (const cell of row.cells) {
+        const style = getComputedStyle(cell);
+        for (const name of ["font-weight", "border-top", "box-shadow", "background-color"]) {
+          cell.style.setProperty(name, style.getPropertyValue(name));
+        }
+      }
+      row.style.breakBefore = "avoid";
+      body.append(row);
+    }
+    for (const note of notes) {
+      const style = getComputedStyle(note);
+      const gap = parseFloat(getComputedStyle(note.parentElement).rowGap) || 0;
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = columns;
+      cell.className = note.className;
+      cell.textContent = note.textContent;
+      cell.style.cssText = "border:0;box-shadow:none;background:none;text-align:left;white-space:normal;padding:" + (gap + parseFloat(style.marginTop)) / zoom + "px 0 0;font:" + style.font + ";color:" + style.color + ";zoom:" + 1 / zoom;
+      row.style.breakBefore = "avoid";
+      row.append(cell);
+      body.append(row);
+      note.remove();
+    }
+  }
   return { tables, tall };
 })`;
 
