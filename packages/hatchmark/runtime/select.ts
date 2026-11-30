@@ -11,9 +11,11 @@ export interface SelectHandle {
 /**
  * Wires a select filter drawn by selectControl: the button opens the list, arrow keys, Home, End
  * and typing move through it, Enter or Space chooses, Escape closes. A single select closes on a
- * choice; a multiple one toggles values and "All" clears them. change runs after every choice.
+ * choice; a multiple one toggles values, where "All" and every value checked are one choice ([])
+ * and the last checked value stays checked. change runs after every choice and returns false when
+ * the page has no state for it, which puts the previous choice back.
  */
-export function mountSelect(root: HTMLElement, change: () => void): SelectHandle | undefined {
+export function mountSelect(root: HTMLElement, change: () => boolean): SelectHandle | undefined {
   const id = root.dataset.hmSelect ?? "";
   const multiple = root.hasAttribute("data-hm-multiple");
   const button = root.querySelector<HTMLButtonElement>(".hm-select-button");
@@ -31,13 +33,20 @@ export function mountSelect(root: HTMLElement, change: () => void): SelectHandle
   const owner = search ?? list;
   let active: HTMLElement | undefined;
 
-  const keys = () => options.filter((o) => o.getAttribute("aria-selected") === "true").map(keyOf);
+  const checked = () =>
+    options.filter((o) => o.getAttribute("aria-selected") === "true").map(keyOf);
+  const keys = () => {
+    const on = checked();
+    return multiple && on.length === options.length ? [] : on;
+  };
   const text = () => {
     const chosen = keys();
     return chosen.length === 0 ? "All" : chosen.join(", ");
   };
   const paint = (chosen: readonly string[]) => {
-    for (const o of options) o.setAttribute("aria-selected", String(chosen.includes(keyOf(o))));
+    const every = multiple && chosen.length === 0;
+    for (const o of options)
+      o.setAttribute("aria-selected", String(every || chosen.includes(keyOf(o))));
     all?.setAttribute("aria-selected", String(chosen.length === 0));
     value.textContent = text();
   };
@@ -84,18 +93,17 @@ export function mountSelect(root: HTMLElement, change: () => void): SelectHandle
   const choose = (item: HTMLElement) => {
     const key = keyOf(item);
     const before = keys();
+    const on = checked();
+    const toggled = on.includes(key)
+      ? on.filter((k) => k !== key)
+      : options.map(keyOf).filter((k) => k === key || on.includes(k));
     const next =
-      item === all
-        ? []
-        : multiple
-          ? before.includes(key)
-            ? before.filter((k) => k !== key)
-            : options.map(keyOf).filter((k) => k === key || before.includes(k))
-          : [key];
+      item === all ? [] : multiple ? (toggled.length === options.length ? [] : toggled) : [key];
     if (!multiple) close(true);
+    if (multiple && item !== all && toggled.length === 0) return;
     if (next.length === before.length && next.every((k, i) => k === before[i])) return;
     paint(next);
-    change();
+    if (!change()) paint(before);
   };
   const filter = () => {
     const query = (search?.value ?? "").trim().toLocaleLowerCase();
@@ -203,7 +211,8 @@ export function mountSelect(root: HTMLElement, change: () => void): SelectHandle
       const known = new Set(options.map(keyOf));
       if (!wanted.every((k) => known.has(k))) return false;
       if (!multiple && wanted.length > 1) return false;
-      paint(options.map(keyOf).filter((k) => wanted.includes(k)));
+      const chosen = options.map(keyOf).filter((k) => wanted.includes(k));
+      paint(multiple && chosen.length === options.length ? [] : chosen);
       return true;
     },
   };

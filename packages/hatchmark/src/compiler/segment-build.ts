@@ -169,14 +169,16 @@ async function selectChoices(
 
 function subsets<T>(items: readonly T[]): T[][] {
   return Array.from({ length: 2 ** items.length }, (_, mask) =>
-    items.filter((_, i) => (mask & (1 << i)) !== 0),
+    items.filter((_, i) => Math.floor(mask / 2 ** i) % 2 === 1),
   );
 }
 
 /**
  * Runs the dashboard for every combination of its segment filter's segments and its select
  * filters' choices: "All" and each value for a single select, every set of values for a multiple
- * one. base is the page's own data, reused for the combination it shows. Undefined data when the
+ * one, where every value at once is "All" (one state, so both routes show the same numbers). base
+ * is the page's own data, reused for the combination it shows; page is the data to show instead
+ * when base lists every value of a multiple select. Undefined data when the
  * dashboard has neither filter. Errors of any combination are returned, and HM4025 when the
  * combinations are more than MAX_FILTER_STATES; warnings of other combinations are left out, since
  * the page shows base first.
@@ -187,7 +189,7 @@ export async function runSegmentData(
   executor: DashboardExecutor,
   base: DashboardData,
   now?: Date,
-): Promise<{ data?: SegmentData; diagnostics: Diagnostic[] }> {
+): Promise<{ data?: SegmentData; page?: DashboardData; diagnostics: Diagnostic[] }> {
   const file = project.dashboards.get(dashboard);
   const filter = file?.spec?.filters?.find((f) => f.type === "segment");
   const segment = filter !== undefined && base.segmentFilter !== undefined ? filter : undefined;
@@ -196,14 +198,15 @@ export async function runSegmentData(
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
   const { selects } = choices;
   const order = segment?.segments ?? [];
-  const lists: SelectOption[][][] = selects.map((s) =>
-    s.multiple ? subsets(s.options) : [[], ...s.options.map((o) => [o])],
+  const choiceCounts = selects.map((s) =>
+    s.multiple ? 2 ** s.options.length - 1 : s.options.length + 1,
   );
-  const total = lists.reduce((n, list) => n * list.length, 2 ** order.length);
-  const at = file?.spec?.filters?.findIndex((f) => f.type === "select") ?? -1;
+  const total = choiceCounts.reduce((n, count) => n * count, 2 ** order.length);
+  const widest = selects[choiceCounts.indexOf(Math.max(...choiceCounts))]?.id;
+  const at = file?.spec?.filters?.findIndex((f) => f.type === "select" && f.id === widest) ?? -1;
   const pointer = at >= 0 ? `/filters/${at}` : "";
   const counts = [
-    ...selects.map((s, i) => `"${s.id}" ${s.options.length} values (${lists[i]?.length} choices)`),
+    ...selects.map((s, i) => `"${s.id}" ${s.options.length} values (${choiceCounts[i]} choices)`),
     ...(order.length > 0 ? [`${2 ** order.length} segment combinations`] : []),
   ].join(", ");
   const combinationsDiagnostic = (heavy: boolean): Diagnostic => ({
@@ -213,10 +216,15 @@ export async function runSegmentData(
       ? `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${counts}); ${COMBINATION_FIXES}`
       : `dashboard "${dashboard}" builds ${total} states, ${total} times the work and data of one page (${counts}); ${COMBINATION_FIXES}`,
     ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-    help: "a page computes every combination ahead so each choice is exact: a single select of n values has n + 1 choices, a multiple one 2^n, and the filters multiply",
+    help: "a page computes every combination ahead so each choice is exact: a single select of n values has n + 1 choices, a multiple one 2^n - 1 (every value is All), and the filters multiply",
     docs: docsCommand(heavy ? "HM4025" : "HM4026"),
   });
   if (total > MAX_FILTER_STATES) return { diagnostics: [combinationsDiagnostic(true)] };
+  const lists: SelectOption[][][] = selects.map((s) =>
+    s.multiple
+      ? subsets(s.options).filter((set) => set.length < s.options.length || set.length === 0)
+      : [[], ...s.options.map((o) => [o])],
+  );
   type Combination = { select: SelectOption[][]; segments: string[] };
   let combinations: Combination[] = subsets(order).map((segments) => ({ select: [], segments }));
   for (const list of lists) {
@@ -229,13 +237,17 @@ export async function runSegmentData(
       c.select.map((chosen) => chosen.map((o) => o.key)),
       segmentKey(c.segments, order),
     );
-  const shownSelect = selects.map((s) => {
+  const chosenByBase = selects.map((s) => {
     const on = base.selectFilters?.find((f) => f.id === s.id)?.selected ?? [];
     return s.options.filter((o) => on.includes(o.key));
   });
+  const shownSelect = chosenByBase.map((chosen, i) =>
+    selects[i]?.multiple && chosen.length === selects[i]?.options.length ? [] : chosen,
+  );
+  const reuse = shownSelect.every((chosen, i) => chosen.length === chosenByBase[i]?.length);
   const shownSegments = base.segmentFilter?.selected ?? [];
   const shown = keyOf({ select: shownSelect, segments: shownSegments });
-  const pending = combinations.filter((c) => keyOf(c) !== shown);
+  const pending = combinations.filter((c) => !reuse || keyOf(c) !== shown);
   const bindings = (c: Combination): ParamBindings => ({
     ...(segment ? { [segment.id]: c.segments } : {}),
     ...Object.fromEntries(selects.map((s, i) => [s.id, (c.select[i] ?? []).map((o) => o.value)])),
@@ -250,13 +262,15 @@ export async function runSegmentData(
         };
   const runs = await runDashboardBindings(project, dashboard, executor, pending.map(bindings), now);
   const diagnostics: Diagnostic[] = [];
-  const states: Record<string, SegmentState> = {
-    [shown]: {
-      selected: shownSegments,
-      ...selectOf({ select: shownSelect, segments: shownSegments }),
-      data: base,
-    },
-  };
+  const states: Record<string, SegmentState> = reuse
+    ? {
+        [shown]: {
+          selected: shownSegments,
+          ...selectOf({ select: shownSelect, segments: shownSegments }),
+          data: base,
+        },
+      }
+    : {};
   pending.forEach((c, i) => {
     const run = runs[i];
     diagnostics.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
@@ -274,6 +288,7 @@ export async function runSegmentData(
       ...(selects.length > 0 ? { selects } : {}),
       states: sorted,
     },
+    ...(!reuse && states[shown] ? { page: states[shown].data } : {}),
     diagnostics,
   };
 }

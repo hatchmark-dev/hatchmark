@@ -215,9 +215,8 @@ describe("select filter", () => {
 
   it("picks several values in a multiple select", async () => {
     const { states } = await embedded("multi");
-    const { page } = await open("multi");
+    const { page } = await open("multi", "?region=EMEA");
     await button(page, "region").click();
-    await option(page, "region", "EMEA").click();
     await option(page, "region", "APAC").click();
     await settled(page);
     expect(await button(page, "region").getAttribute("aria-expanded")).toBe("true");
@@ -226,6 +225,48 @@ describe("select filter", () => {
       .poll(() => kpi(page, "Revenue"))
       .toBe(shown(states[stateKey([["APAC", "EMEA"]], "")]?.data, "revenue"));
     expect(new URL(page.url()).searchParams.getAll("region")).toEqual(["APAC", "EMEA"]);
+  });
+
+  it("treats All and every value checked as one choice in a multiple select", async () => {
+    const { states, selects } = await embedded("multi");
+    const keys = (selects?.[0]?.options ?? []).map((o) => o.key);
+    expect(keys.length).toBeGreaterThan(2);
+    const allRevenue = shown(states[stateKey([[]], "")]?.data, "revenue");
+    const all = (page: Page) => page.locator('[data-hm-select="region"] [data-hm-all]');
+    const checked = (page: Page) =>
+      page
+        .locator('[data-hm-select="region"] [data-hm-option][aria-selected="true"]')
+        .evaluateAll((items) => items.map((i) => (i as HTMLElement).dataset.hmOption));
+
+    const first = await open("multi");
+    await button(first.page, "region").click();
+    expect(await all(first.page).getAttribute("aria-selected")).toBe("true");
+    expect(await checked(first.page)).toEqual(keys);
+    await option(first.page, "region", keys[0] ?? "").click();
+    await settled(first.page);
+    expect(await all(first.page).getAttribute("aria-selected")).toBe("false");
+    expect(await checked(first.page)).toEqual(keys.slice(1));
+    expect(await value(first.page, "region")).toBe(keys.slice(1).join(", "));
+    expect(new URL(first.page.url()).searchParams.getAll("region")).toEqual(keys.slice(1));
+    await all(first.page).click();
+    await settled(first.page);
+    expect(await checked(first.page)).toEqual(keys);
+    expect(await value(first.page, "region")).toBe("All");
+    await expect.poll(() => kpi(first.page, "Revenue")).toBe(allRevenue);
+    const viaAll = first.page.url();
+
+    const second = await open("multi", `?region=${encodeURIComponent(keys[0] ?? "")}`);
+    await button(second.page, "region").click();
+    expect(await checked(second.page)).toEqual(keys.slice(0, 1));
+    await option(second.page, "region", keys[0] ?? "").click();
+    expect(await checked(second.page)).toEqual(keys.slice(0, 1));
+    for (const key of keys.slice(1)) await option(second.page, "region", key).click();
+    await settled(second.page);
+    expect(await all(second.page).getAttribute("aria-selected")).toBe("true");
+    expect(await value(second.page, "region")).toBe("All");
+    await expect.poll(() => kpi(second.page, "Revenue")).toBe(allRevenue);
+    expect(second.page.url()).toBe(viaAll);
+    expect(new URL(viaAll).searchParams.has("region")).toBe(false);
   });
 
   it("ignores a URL value that is not an option", async () => {

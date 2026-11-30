@@ -494,7 +494,12 @@ async function checkCase(seed: number): Promise<string[]> {
       ? stateKey([options.filter((o) => regions.includes(o))], keyOf(on, c.toggles))
       : keyOf(on, c.toggles);
   const want = combos(c.toggles)
-    .flatMap((on) => (c.regions.length > 0 ? combos(options) : [[]]).map((r) => stateOf(r, on)))
+    .flatMap((on) =>
+      (c.regions.length > 0
+        ? combos(options).filter((r) => r.length === 0 || r.length < options.length)
+        : [[]]
+      ).map((r) => stateOf(r, on)),
+    )
     .sort();
   const got = Object.keys(seg.states).sort();
   if (JSON.stringify(got) !== JSON.stringify(want))

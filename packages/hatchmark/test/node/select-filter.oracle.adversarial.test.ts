@@ -108,6 +108,7 @@ const DASHBOARDS: Record<string, unknown> = {
     STATE_OPTIONS.map((o) => [`m_${slug(o)}`, dashboard([STATE({ default: o })], MAP_BLOCKS)]),
   ),
   multi: dashboard([CHANNEL({ multiple: true, default: ["Social", "Email"] })]),
+  multi_every: dashboard([CHANNEL({ multiple: true, default: ["Social", "Paid", "Email"] })]),
   both: dashboard([
     PRESETS,
     CHANNEL({ default: "Paid" }),
@@ -309,7 +310,8 @@ describe("select filter states", () => {
 
   it("builds every set of values of a multiple select", async () => {
     const data = states("multi");
-    expect(Object.keys(data.states)).toHaveLength(2 ** CHANNEL_OPTIONS.length);
+    expect(Object.keys(data.states)).toHaveLength(2 ** CHANNEL_OPTIONS.length - 1);
+    expect(data.states[stateKey([CHANNEL_OPTIONS], "")]).toBeUndefined();
     const problems: string[] = [];
     for (const [key, state] of Object.entries(data.states)) {
       const chosen = (state.select?.channel ?? []).map(String);
@@ -320,6 +322,24 @@ describe("select filter states", () => {
     expect(problems).toEqual([]);
     const shown = data.states[stateKey([["Email", "Social"]], "")];
     expect(shown?.select?.channel).toEqual(["Email", "Social"]);
+  });
+
+  it("treats a multiple select at every value as All, with the null and empty rows", async () => {
+    const data = states("multi_every");
+    expect(Object.keys(data.states)).toEqual(Object.keys(states("multi").states));
+    const all = data.states[stateKey([[]], "")];
+    expect(all?.select?.channel).toEqual([]);
+    const html = pages.get("multi_every") ?? "";
+    expect(html).toContain("data-hm-select-value>All</span>");
+    expect(html.match(/role="option"[^>]*aria-selected="true"/g)).toHaveLength(
+      CHANNEL_OPTIONS.length + 1,
+    );
+    const problems = await checkKpis(all?.data as DashboardData, "TRUE", "every value");
+    const [nulls] = await oracle.rows(
+      "SELECT count(*) AS n FROM orders WHERE channel IS NULL OR channel = ''",
+    );
+    expect(Number(nulls?.n)).toBeGreaterThan(0);
+    expect(problems).toEqual([]);
   });
 
   it("combines a select filter with segments and presets", async () => {

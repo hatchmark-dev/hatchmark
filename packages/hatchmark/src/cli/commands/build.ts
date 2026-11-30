@@ -467,14 +467,15 @@ export async function periodPage(
   project: Project,
   name: string,
   executor: DashboardExecutor,
-  data: DashboardData,
+  built: DashboardData,
   now: Date,
 ): Promise<{ page: Page; diagnostics: Diagnostic[] }> {
   const withSpan = (d: DashboardData, p: PeriodData | undefined) => {
     const span = p?.custom?.span;
     return span && d.periodFilter ? { ...d, periodFilter: { ...d.periodFilter, custom: span } } : d;
   };
-  const segments = await runSegmentData(project, name, executor, data, now);
+  const segments = await runSegmentData(project, name, executor, built, now);
+  const data = segments.page ?? built;
   const states = segments.data;
   const all =
     data.periodFilter === undefined || states === undefined

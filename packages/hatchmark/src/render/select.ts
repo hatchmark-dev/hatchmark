@@ -21,7 +21,8 @@ export function selectText(selected: readonly string[]): string {
 
 /**
  * A select filter: a button naming the filter and the values the page shows, which opens a list of
- * "All" and every value (a search field above it for long lists). The button states the applied
+ * "All" and every value (a search field above it for long lists); a multiple select at "All" checks
+ * every value too. The button states the applied
  * values on a page without scripts and in print. Without choices (a page built without them) only
  * the statement is drawn.
  */
@@ -33,8 +34,9 @@ export function selectControl(filter: SelectFilter, choices: SelectChoices | und
     return `<div class="hm-select" data-hm-select-static><span class="hm-select-button">${face}</span></div>`;
   }
   const option = (key: string, label: string, all: boolean) => {
-    const on = all ? filter.selected.length === 0 : filter.selected.includes(key);
-    return `<li role="option" id="${id}-${all ? "all" : esc(encodeURIComponent(key).replaceAll("%", "_"))}" aria-selected="${on}"${all ? " data-hm-all" : ` data-hm-option="${esc(key)}"`}>${CHECK}<span>${esc(label)}</span></li>`;
+    const every = filter.selected.length === 0;
+    const on = all ? every : (filter.multiple && every) || filter.selected.includes(key);
+    return `<li role="option" id="${id}-${all ? "all" : esc(encodeURIComponent(key).replaceAll("%", "_"))}" aria-selected="${on}"${all ? " data-hm-all" : ` data-hm-option="${esc(key).replaceAll("\r", "&#13;")}"`}>${CHECK}<span>${esc(label)}</span></li>`;
   };
   const items = [
     option("", "All", true),

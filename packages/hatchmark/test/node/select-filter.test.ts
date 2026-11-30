@@ -11,11 +11,11 @@ vi.setConfig({ testTimeout: 120_000 });
 afterAll(removeProjects);
 
 const ROWS = [
-  "ordered_at,channel,customer,amount",
+  "ordered_at,channel,customer,amount,sku",
   ...Array.from(
     { length: 60 },
     (_, i) =>
-      `2026-05-${String((i % 28) + 1).padStart(2, "0")}T12:00:00Z,${["Email", "Social", "Paid"][i % 3]},c${i % 20},${i + 1}`,
+      `2026-05-${String((i % 28) + 1).padStart(2, "0")}T12:00:00Z,${["Email", "Social", "Paid"][i % 3]},c${i % 20},${i + 1},s${i % 33}`,
   ),
 ].join("\n");
 
@@ -56,11 +56,27 @@ describe("select filter build", () => {
       diagnostics: { code: string; message: string; pointer?: string }[];
     };
     const hit = report.diagnostics.find((d) => d.code === "HM4025");
-    expect(hit?.message).toContain('"customer" 20 values (1048576 choices)');
+    expect(hit?.message).toContain('"customer" 20 values (1048575 choices)');
     expect(hit?.message).toContain(
       "filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters",
     );
     expect(hit?.pointer).toBe("/filters/0");
+  });
+
+  it("refuses a multiple select over 33 values with HM4025, pointing at that filter", async () => {
+    const { root } = await project([
+      { type: "select", id: "channel", column: "channel" },
+      { type: "select", id: "sku", column: "sku", multiple: true },
+    ]);
+    const built = await buildProject(root);
+    expect(built.code).not.toBe(0);
+    const report = built.report as {
+      diagnostics: { code: string; message: string; pointer?: string }[];
+    };
+    const hit = report.diagnostics.find((d) => d.code === "HM4025");
+    expect(report.diagnostics.some((d) => d.code === "HM9001")).toBe(false);
+    expect(hit?.message).toContain('"sku" 33 values (8589934591 choices)');
+    expect(hit?.pointer).toBe("/filters/1");
   });
 
   it("builds a single select over the same column, with All and each value, and warns of the 21 states", async () => {

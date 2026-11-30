@@ -225,8 +225,11 @@ choice under the region's name: `CA`, `ca` and `California` are listed once as "
 choosing it keeps all three, as the map does. A `default` of `CA` opens on "California". Values that
 name no region are listed as they are.
 
-With `multiple: true`, the list has a checkbox per value and the reader picks any set of them;
-"All" clears the set. `default` may then be a list.
+With `multiple: true`, the list has a checkbox per value and the reader picks any set of them.
+"All" and every value checked are the same choice: choosing "All" checks every value, checking the
+last unchecked value checks "All", and unchecking a value leaves the others checked. Either way the
+page shows every row, including rows with no value, and the URL is the same. The last checked value
+stays checked. `default` may then be a list; a list of every value opens on "All".
 
 The built page stays static and every number on it is exact: build runs the dashboard once for
 "All" and once for each value (for each set of values with `multiple: true`), for every combination
@@ -234,8 +237,8 @@ of segments and with each combination's period presets, the same way a build wit
 `default` would. Each combination is a full run of the dashboard, so past 16 combinations build
 warns with the count (`HM4026`, such as "builds 64 states"), and past 256 it stops with `HM4025`.
 Both count each filter's choices and name the fixes: a column with fewer values, a single select
-instead of `multiple: true`, or a split page. A multiple select of n values has 2^n sets, so keep it to a few
-values. The combinations count toward the page weight warning (`HM5002`).
+instead of `multiple: true`, or a split page. A multiple select of n values has 2^n - 1 choices, so
+it holds at most 8 values. The combinations count toward the page weight warning (`HM5002`).
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
 `?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a

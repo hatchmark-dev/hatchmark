@@ -655,7 +655,9 @@ function mountStates(params: URLSearchParams): void {
   };
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-select]")) {
     const select: SelectHandle | undefined = mountSelect(root, () => {
-      if (select) void show(`${select.label}: ${select.text()}`);
+      if (select === undefined || states[key()] === undefined) return false;
+      void show(`${select.label}: ${select.text()}`);
+      return true;
     });
     if (select) {
       selects.push(select);
