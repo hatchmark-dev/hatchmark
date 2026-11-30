@@ -24,7 +24,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.jpg">
-    <img alt="A Hatchmark dashboard for an online store: revenue, orders, conversion and average order value, revenue by channel, the checkout funnel, top products and orders by state" src="assets/readme/hero-light.jpg">
+    <img alt="A Hatchmark dashboard for a freight network: on-time rate against target, shipments in transit and exceptions, the hubs under target, and late shipments on a US map" src="assets/readme/hero-light.jpg">
   </picture>
 </p>
 
@@ -41,9 +41,8 @@ It installs Hatchmark, asks which data to use, and builds a first checked page.
 Or do it yourself with Node.js 22.18 or later (23.6 or later on Node.js 23). `init` writes a sample project with US orders data, four metrics and a sales dashboard:
 
 ```sh
-mkdir shop && cd shop
-npm install --save-dev --save-exact hatchmark
-npx hatchmark init         # sample data and a dashboard
+npx hatchmark init shop    # sample data and a dashboard
+cd shop
 npx hatchmark check        # find problems, each with a fix
 npx hatchmark dev --open   # live preview as you edit
 ```
