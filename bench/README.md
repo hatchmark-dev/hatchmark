@@ -263,11 +263,11 @@ summary can be recomputed or audited.
 ## Agent setup task
 
 A second, separate task measures how well a coding agent sets Hatchmark up from the one-line prompt
-on the landing page, which points it at [agent-setup.md](../packages/hatchmark/docs/agent-setup.md).
+on the landing page, which points it at [agent-setup.md](../packages/hatchmark/docs/get-started/agent-setup.md).
 It starts from an empty directory that holds only `orders.csv` (20,000 rows of the dataset above)
 and gives the agent this prompt:
 
-> Set me up with Hatchmark: fetch https://hatchmark.dev/docs/agent-setup.md and follow it. Then build
+> Set me up with Hatchmark: fetch https://hatchmark.dev/docs/get-started/agent-setup.md and follow it. Then build
 > a page of our weekly revenue from the warehouse.
 
 When the agent asks for the data source, as the page tells it to, the answer is: "Our warehouse

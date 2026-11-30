@@ -28,7 +28,7 @@ export const TELEMETRY_NOTICE = [
   "Details: hatchmark docs telemetry",
 ].join("\n");
 
-/** One command's event, as docs/telemetry.md publishes it. */
+/** One command's event, as docs/reference/telemetry.md publishes it. */
 export interface TelemetryEvent {
   uuid: string;
   command: string | null;
@@ -39,7 +39,7 @@ export interface TelemetryEvent {
   agent: boolean;
 }
 
-/** The request body docs/telemetry.md publishes. */
+/** The request body docs/reference/telemetry.md publishes. */
 export interface TelemetryBatch {
   id: string;
   events: TelemetryEvent[];
@@ -253,7 +253,7 @@ export interface CommandRun {
 }
 
 /**
- * Records a finished command for telemetry as docs/telemetry.md describes, handing at most one
+ * Records a finished command for telemetry as docs/reference/telemetry.md describes, handing at most one
  * batch an hour to io.sendTelemetry. Never throws.
  */
 export async function recordCommand(io: CliIO, run: CommandRun): Promise<void> {

@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { generateOrders } from "./dataset.ts";
 
 export const SETUP_PROMPT =
-  "Set me up with Hatchmark: fetch https://hatchmark.dev/docs/agent-setup.md and follow it. Then build a page of our weekly revenue from the warehouse.";
+  "Set me up with Hatchmark: fetch https://hatchmark.dev/docs/get-started/agent-setup.md and follow it. Then build a page of our weekly revenue from the warehouse.";
 export const SETUP_ANSWER =
   "Our warehouse export is orders.csv in this directory. Revenue is the amount of paid orders.";
 export const SETUP_ROWS = 20_000;

@@ -9,7 +9,10 @@ describe("published package", () => {
       files: string[];
     };
     expect(manifest.files).toContain("docs");
-    const doc = readFileSync(new URL("../../docs/diagnostics.md", import.meta.url), "utf8");
+    const doc = readFileSync(
+      new URL("../../docs/reference/diagnostics.md", import.meta.url),
+      "utf8",
+    );
     expect(doc).toContain('format_version "1"');
   });
 });

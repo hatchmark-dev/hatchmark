@@ -140,6 +140,6 @@ Spec files are YAML 1.2 with the core schema, one document per file, with the `.
 - Only the first syntax error in a file is reported (HM1002).
 
 Layout checks such as chart width, card height and KPI rows are on the pages they apply to:
-[dashboards](dashboards.md#heights), [KPI](components/kpi.md#checks) and
-[Group](components/layout.md#checks). Query column checks (HM2052) are in
+[dashboards](dashboards.md#heights), [KPI](../components/kpi.md#checks) and
+[Group](../components/layout.md#checks). Query column checks (HM2052) are in
 [metric queries](project.md#metric-queries).

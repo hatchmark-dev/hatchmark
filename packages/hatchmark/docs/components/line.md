@@ -25,7 +25,7 @@ span: 8
 | `groups`                        | list                   | none     | Series that belong together share a hue. See [Series groups](groups.md).        |
 | `facet`                         | column                 | none     | Repeat the chart per value. See [Small multiples](facet.md).                    |
 | `target`                        | target id              | none     | Draw one of the metric's [targets](#targets).                                   |
-| `span`, `height`, `title`, `id` |                        |          | As for [every block](../dashboards.md#blocks). `span` defaults to 12.           |
+| `span`, `height`, `title`, `id` |                        |          | As for [every block](../reference/dashboards.md#blocks). `span` defaults to 12.           |
 
 ## Examples
 
@@ -69,7 +69,7 @@ stack: true
 
 ## Targets
 
-`target: plan` names one of the metric's [targets](../metrics.md#targets) and draws it as a dashed
+`target: plan` names one of the metric's [targets](../reference/metrics.md#targets) and draws it as a dashed
 line, keyed "-- FY plan", so it reads as a target without relying on colour.
 
 ```yaml

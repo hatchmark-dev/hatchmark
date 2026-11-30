@@ -42,16 +42,22 @@
     }
   },
   "markdown": {
-    "instructions": "To set up Hatchmark for a user, follow https://hatchmark.dev/docs/agent-setup.md. Inside a Hatchmark project, prefer `hatchmark docs`: it prints the docs of the installed version."
+    "instructions": "To set up Hatchmark for a user, follow https://hatchmark.dev/docs/get-started/agent-setup.md. Inside a Hatchmark project, prefer `hatchmark docs`: it prints the docs of the installed version."
   },
   "contextual": {
     "options": ["copy", "view", "chatgpt", "claude"]
   },
+  "redirects": [
+    { "source": "/quickstart", "destination": "/get-started/quickstart" },
+    { "source": "/concepts", "destination": "/get-started/concepts" },
+    { "source": "/agent-setup", "destination": "/get-started/agent-setup" },
+    { "source": "/benchmark", "destination": "/performance/benchmark" }
+  ],
   "navigation": {
     "groups": [
       {
         "group": "Get started",
-        "pages": ["quickstart", "concepts", "agent-setup"]
+        "pages": ["get-started/quickstart", "get-started/concepts", "get-started/agent-setup"]
       },
       {
         "group": "Guides",
@@ -100,7 +106,7 @@
       },
       {
         "group": "Performance",
-        "pages": ["benchmark"]
+        "pages": ["performance/benchmark"]
       }
     ]
   }

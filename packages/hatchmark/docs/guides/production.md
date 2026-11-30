@@ -58,7 +58,7 @@ host, a deploy job, or a git-sync sidecar in Kubernetes. The next build picks it
 ## Secrets
 
 `hatchmark.yaml` names environment variables and never holds a connection string (see
-[project.md](project.md)). Give the container those variables, for example with an env file that
+[project.md](../reference/project.md)). Give the container those variables, for example with an env file that
 only the deploy user can read:
 
 ```sh
@@ -178,7 +178,7 @@ yourself, use the hosted version of Hatchmark.
 ## Agents over MCP
 
 serve can also answer AI agents, such as Claude Code or Codex, on the same port at `/mcp`: the same
-four read-only tools as `hatchmark mcp` (see [cli.md](cli.md#mcp)), over MCP's Streamable HTTP
+four read-only tools as `hatchmark mcp` (see [cli.md](../reference/cli.md#mcp)), over MCP's Streamable HTTP
 transport. It stays off until you give it tokens. Put one named token per person or agent in
 `HATCHMARK_MCP_TOKENS`, comma separated:
 

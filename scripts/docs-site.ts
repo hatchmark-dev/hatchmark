@@ -14,31 +14,31 @@ const ASSETS: Record<string, string> = {
 };
 
 const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
-  "agent-setup.md": {
+  "get-started/agent-setup.md": {
     sidebarTitle: "Set up with an agent",
     description:
       "The steps a coding agent follows to set up Hatchmark for a user: install the CLI, create or reuse a project, connect one data source and build a first checked page.",
   },
-  "concepts.md": {
+  "get-started/concepts.md": {
     sidebarTitle: "How Hatchmark works",
     description:
       "A Hatchmark project is a folder of YAML files. The CLI checks them, runs the queries and writes dashboards as static HTML pages.",
   },
-  "build-a-dashboard.md": {
+  "guides/build-a-dashboard.md": {
     sidebarTitle: "Build a dashboard",
     description: "Turn the sample project into a page of your own, step by step.",
   },
-  "benchmark.md": {
+  "performance/benchmark.md": {
     sidebarTitle: "Benchmark",
     description:
       "How long a reader waits for the same dashboard in Hatchmark, Evidence, Metabase and Apache Superset on a phone, a laptop and a desktop: the method, the timing medians and load bytes, and how to rerun it.",
   },
-  "build.md": {
+  "guides/build.md": {
     sidebarTitle: "Build",
     description:
       "Turn a Hatchmark project into static HTML with hatchmark build: what it checks and runs, the files it writes, its JSON result, the build cache and exit codes.",
   },
-  "cli.md": {
+  "reference/cli.md": {
     sidebarTitle: "CLI",
     description:
       "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain, mcp, skills, suggest and telemetry, plus output modes, global options and exit codes.",
@@ -103,63 +103,63 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Metrics by one to three columns, with a total row. Readers sort by any column and download the rows as CSV.",
   },
-  "dashboards.md": {
+  "reference/dashboards.md": {
     sidebarTitle: "Dashboards",
     description:
       "Every field of a dashboard file: the period, the blocks and the filters readers change.",
   },
-  "diagnostics.md": {
+  "reference/diagnostics.md": {
     description:
       "The diagnostic format every Hatchmark check uses: the human form for terminals, the versioned JSON form for agents and tools, fixes and YAML syntax rules.",
   },
-  "geo.md": {
+  "guides/geo.md": {
     description:
       "The built-in geographies behind Hatchmark maps (US states and counties, world countries, and the states, provinces and regions of nine countries): boundary sources, region ids, projections, disputed areas and row matching.",
   },
-  "metrics.md": {
+  "reference/metrics.md": {
     sidebarTitle: "Metrics",
     description:
       "Define each metric once in its own file and reuse it on every dashboard: aggregate, ratio and SQL metrics, metric filters, targets and number formats.",
   },
-  "numbers.md": {
+  "guides/numbers.md": {
     sidebarTitle: "Numbers",
     description:
       "How Hatchmark computes every number on a page: time windows, snapshots, filters, groups, totals and empty values, precision, query plans and file reading.",
   },
-  "production.md": {
+  "guides/production.md": {
     sidebarTitle: "Production",
     description:
       "Run hatchmark serve in Docker inside your network: it rebuilds the dashboards on a schedule, serves the last good build, flags stale data and reports failures.",
   },
-  "project.md": {
+  "reference/project.md": {
     sidebarTitle: "Project file",
     description:
       "Configure hatchmark.yaml at the project root: directories, the locale, currency and time zone for numbers and dates, data sources, and a minimal start.",
   },
-  "quickstart.md": {
+  "get-started/quickstart.md": {
     description: "Build a first dashboard from sample data in five commands.",
   },
-  "render.md": {
+  "guides/render.md": {
     sidebarTitle: "Render to PNG or PDF",
     description:
       "Turn a dashboard or one of its blocks into a PNG, or a whole dashboard into a PDF report, with hatchmark render: options, the JSON result, the browser and accuracy.",
   },
-  "reports.md": {
+  "guides/reports.md": {
     sidebarTitle: "Reports",
     description:
       "Write a report in Markdown: frontmatter with the period and paper, prose with metric references, dashboard blocks in fences, and page breaks, printed as a PDF.",
   },
-  "suggest.md": {
+  "reference/suggest.md": {
     sidebarTitle: "Suggestions",
     description:
       "What hatchmark suggest sends to the Hatchmark team with a feature suggestion, field by field, what it never sends, and how each response is handled.",
   },
-  "telemetry.md": {
+  "reference/telemetry.md": {
     sidebarTitle: "Telemetry",
     description:
       "The anonymous usage events the hatchmark CLI records and sends at most once an hour, field by field, and every way to turn them off.",
   },
-  "theme.md": {
+  "guides/theme.md": {
     description:
       "The West Coast theme every dashboard renders with: eight categorical series colors for light and dark, series groups that share a hue, curated palettes, the brand logo and block heights.",
   },
@@ -224,7 +224,7 @@ function catalogue(pages: string[]): Map<string, Doc> {
   const sources = listFiles(SOURCE, (f) => f.endsWith(".md") && f !== "README.md");
   const docs = new Map<string, Doc>();
   for (const page of pages) {
-    const source = page.startsWith("components/") ? `${page}.md` : `${posix.basename(page)}.md`;
+    const source = `${page}.md`;
     if (!sources.includes(source)) continue;
     if (docs.has(source)) throw new Error(`${source} appears twice in docs.json navigation`);
     docs.set(source, load(source, `/${page}`));

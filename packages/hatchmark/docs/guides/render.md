@@ -38,7 +38,7 @@ A whole page is as tall as its content; the window height does not matter.
 
 `--filter` takes the same id and value as the dashboard's query parameter in the page URL, so
 `--filter period=last_30_days` renders what `/explorer/?period=last_30_days` shows. The id is the
-filter's `id` in the dashboard file (see [dashboards.md](dashboards.md)).
+filter's `id` in the dashboard file (see [dashboards.md](../reference/dashboards.md)).
 
 | Filter  | Values                                                                                                                                                |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -111,7 +111,7 @@ differently, so pin `HATCHMARK_BROWSER` where the bytes must match across machin
 ## Output
 
 Human output names the file and its size in pixels. JSON output has the
-[diagnostic report](diagnostics.md) fields, with any warnings from the build, plus:
+[diagnostic report](../reference/diagnostics.md) fields, with any warnings from the build, plus:
 
 ```json
 {

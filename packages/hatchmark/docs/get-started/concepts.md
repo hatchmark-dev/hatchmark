@@ -7,11 +7,11 @@ dashboards as static HTML pages.
 
 | File                     | Holds                                                                      |
 | ------------------------ | -------------------------------------------------------------------------- |
-| `hatchmark.yaml`         | Settings and data sources ([project.md](project.md)).                      |
-| `metrics/<name>.yaml`    | One number, defined once ([metrics.md](metrics.md)).                       |
-| `dashboards/<name>.yaml` | One page: its period, blocks and filters ([dashboards.md](dashboards.md)). |
-| `segments/<name>.yaml`   | A named row filter ([dashboards.md](dashboards.md#segment-filter)).        |
-| `reports/<name>.md`      | A written report, printed as a PDF ([reports.md](reports.md)).             |
+| `hatchmark.yaml`         | Settings and data sources ([project.md](../reference/project.md)).                      |
+| `metrics/<name>.yaml`    | One number, defined once ([metrics.md](../reference/metrics.md)).                       |
+| `dashboards/<name>.yaml` | One page: its period, blocks and filters ([dashboards.md](../reference/dashboards.md)). |
+| `segments/<name>.yaml`   | A named row filter ([dashboards.md](../reference/dashboards.md#segment-filter)).        |
+| `reports/<name>.md`      | A written report, printed as a PDF ([reports.md](../guides/reports.md)).             |
 
 The flow is always the same: write the files, `hatchmark check` them, `hatchmark build` the pages.
 
@@ -24,7 +24,7 @@ PostgreSQL, MySQL, SQL Server or BigQuery. `hatchmark data describe <source>` sh
 
 A metric is defined once and used everywhere. A dashboard names `revenue`; it never repeats the SQL.
 So the same number shows the same value on every page, in every filter and in every total.
-Ratios and distinct counts are recomputed for each group, never added up. [Numbers](numbers.md)
+Ratios and distinct counts are recomputed for each group, never added up. [Numbers](../guides/numbers.md)
 has the exact rules.
 
 ## Dashboards and blocks
@@ -37,11 +37,11 @@ every choice needs.
 ## Check, build, serve
 
 - `hatchmark check` validates every file, its references and the data columns. Each problem has a
-  code and a fix ([Diagnostics](diagnostics.md)).
-- `hatchmark build` writes one folder of static HTML per dashboard ([Build](build.md)). The pages
+  code and a fix ([Diagnostics](../reference/diagnostics.md)).
+- `hatchmark build` writes one folder of static HTML per dashboard ([Build](../guides/build.md)). The pages
   hold the numbers they show, so publish them only where their readers may see that data.
 - `hatchmark dev` previews while you edit, and `hatchmark serve` rebuilds on a schedule in
-  production ([Production](production.md)).
+  production ([Production](../guides/production.md)).
 
 ## Built for agents
 

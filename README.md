@@ -10,7 +10,7 @@
 
 Hatchmark is an open-core, agent-first dashboard renderer. An agent writes a short YAML spec; Hatchmark owns the look, the metric definitions, and the checks.
 
-Status: early. Hatchmark is not on npm yet; [the quickstart](packages/hatchmark/docs/quickstart.md#install) builds it from this repository.
+Status: early. Hatchmark is not on npm yet; [the quickstart](packages/hatchmark/docs/get-started/quickstart.md#install) builds it from this repository.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and request features.
 
@@ -45,7 +45,7 @@ CI runs lint, typecheck with build, and tests on Node 22 and the current LTS for
 
 ### Docs site
 
-The docs site is a [Mintlify](https://mintlify.com) project built from the docs the package bundles, `packages/hatchmark/docs/*.md`, which `hatchmark docs` also prints. `pnpm docs:gen` runs `scripts/docs-site.ts`, which writes the site to `dist/docs-site/`: it lifts each page's heading into the title, adds the description from its page list, rewrites links to site routes and embeds the live component gallery on component pages. Navigation and theme live in `docs/docs.json`. Nothing generated is committed: on every push to main, `.github/workflows/docs-site.yml` rebuilds and validates the site and force-pushes it to the `docs-site` branch, which Mintlify deploys. CI builds the site on every pull request and runs `mint validate` and `mint broken-links --check-anchors` on it. To preview locally, run `pnpm docs:gen`, then `npx mint dev` in `dist/docs-site/`.
+The docs site is a [Mintlify](https://mintlify.com) project built from the docs the package bundles, `packages/hatchmark/docs/`, which `hatchmark docs` also prints. `pnpm docs:gen` runs `scripts/docs-site.ts`, which writes the site to `dist/docs-site/`: it lifts each page's heading into the title, adds the description from its page list, rewrites links to site routes and embeds the live component gallery on component pages. Navigation and theme live in `docs/docs.json`. Nothing generated is committed: on every push to main, `.github/workflows/docs-site.yml` rebuilds and validates the site and force-pushes it to the `docs-site` branch, which Mintlify deploys. CI builds the site on every pull request and runs `mint validate` and `mint broken-links --check-anchors` on it. To preview locally, run `pnpm docs:gen`, then `npx mint dev` in `dist/docs-site/`.
 
 ### Component previews
 

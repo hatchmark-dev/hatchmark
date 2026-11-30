@@ -57,7 +57,7 @@ const sort = z
 
 const target = identifier.optional().meta({
   description:
-    "A target id from the targets of the block's metric (with several metrics, the first that defines it). The block's data then carries the target's values; see Targets in docs/metrics.md.",
+    "A target id from the targets of the block's metric (with several metrics, the first that defines it). The block's data then carries the target's values; see Targets in docs/reference/metrics.md.",
 });
 
 const kpiBlock = z

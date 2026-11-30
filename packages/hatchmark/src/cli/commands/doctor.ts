@@ -141,7 +141,7 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
       : `Node.js ${process.versions.node} is not supported; install 22.18 or later on the 22 line, or 23.6 or later`,
   });
 
-  const docs = path.join(root, "docs", "diagnostics.md");
+  const docs = path.join(root, "docs", "reference", "diagnostics.md");
   checks.push({
     name: "docs",
     status: (await exists(docs)) ? "ok" : "fail",

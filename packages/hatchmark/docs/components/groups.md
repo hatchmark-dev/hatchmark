@@ -50,7 +50,7 @@ groups:
 - A group's series sit together in the key, the stack, the bars and the tooltip, in the order listed.
 - Grouping changes colours and order only. Values, totals and shares are the same.
 - Every step stays legible against the card in light and dark, and distinct under common colour
-  vision deficiencies ([theme.md](../theme.md)).
+  vision deficiencies ([theme.md](../guides/theme.md)).
 
 ## Checks
 

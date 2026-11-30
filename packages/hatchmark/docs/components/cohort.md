@@ -18,7 +18,7 @@ Read along a row for one cohort's life, and down a column to see whether newer c
 | `metric`              | metric name    | required           | An aggregate with a time column: `count_distinct` for retention, or `sum` or `count` for value kept (HM2070). |
 | `entity`              | column         | the counted column | Who is followed, such as `customer_id`. Required for `sum` and `count` (HM2071).                              |
 | `grain`               | `day` … `year` | `month`            | The period of each cohort and of each column.                                                                 |
-| `span`, `title`, `id` |                |                    | As for [every block](../dashboards.md#blocks). No `height`: the grid is as tall as its cohorts.               |
+| `span`, `title`, `id` |                |                    | As for [every block](../reference/dashboards.md#blocks). No `height`: the grid is as tall as its cohorts.               |
 
 ## Examples
 

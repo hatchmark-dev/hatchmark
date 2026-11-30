@@ -32,7 +32,7 @@ other: true
 | `bars`                | metric names                 | none                 | Draw a bar behind each value. Must also be in `metrics`.           |
 | `overflow`            | `page`, `scroll`             | from the layout      | How a table past 15 rows fits. See [Long tables](#long-tables).    |
 | `height`              | `compact`, `default`, `tall` | none                 | Rows shown before the table scrolls inside its card.               |
-| `span`, `title`, `id` |                              |                      | As for [every block](../dashboards.md#blocks).                     |
+| `span`, `title`, `id` |                              |                      | As for [every block](../reference/dashboards.md#blocks).                     |
 
 ## Examples
 
@@ -87,7 +87,7 @@ every row.
 - Every column header sorts: metrics descending first, groups ascending. Sorting never changes which
   rows `limit` kept.
 - "Download CSV" saves the table as shown, with full-precision numbers, comma-separated, whatever the
-  project's [locale](../project.md#locale).
+  project's [locale](../reference/project.md#locale).
 - A column whose metric's data ends earlier than the rest gets a marker in its header.
 - On phones the table scrolls sideways with its key column pinned, and bars are hidden.
 

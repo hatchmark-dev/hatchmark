@@ -3,7 +3,7 @@
 Build a first dashboard from sample data in five commands.
 
 > Using a coding agent? Give it this prompt: "Set me up with Hatchmark: fetch
-> https://hatchmark.dev/docs/agent-setup.md and follow it." The steps it follows are in
+> https://hatchmark.dev/docs/get-started/agent-setup.md and follow it." The steps it follows are in
 > [agent-setup.md](agent-setup.md).
 
 ## Install
@@ -25,7 +25,7 @@ hatchmark init shop && cd shop
 ```
 
 This writes a sample project: US orders data, four metrics and a `sales` dashboard. For an empty
-project, see [project.md](project.md#starting-from-init---template-minimal).
+project, see [project.md](../reference/project.md#starting-from-init---template-minimal).
 
 ## Check it
 
@@ -55,6 +55,6 @@ the people allowed to see the data can reach it.
 ## Next steps
 
 - [How Hatchmark works](concepts.md): the files and how they fit together.
-- [Build a dashboard](build-a-dashboard.md): turn the sample into your own page.
-- [Components](components/kpi.md): every block you can put on a page.
-- [Production](production.md): rebuild on a schedule with `hatchmark serve` in Docker.
+- [Build a dashboard](../guides/build-a-dashboard.md): turn the sample into your own page.
+- [Components](../components/kpi.md): every block you can put on a page.
+- [Production](../guides/production.md): rebuild on a schedule with `hatchmark serve` in Docker.

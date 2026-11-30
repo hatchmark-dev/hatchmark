@@ -33,13 +33,13 @@ sources:
 | `dataDir`       | Where data files live by convention (`data`). Source paths still name the full path. |
 | `metricsDir`    | Directory of `<name>.yaml` metric files. See [metrics.md](metrics.md).               |
 | `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).      |
-| `outDir`        | Where `hatchmark build` writes the site. See [build.md](build.md).                   |
+| `outDir`        | Where `hatchmark build` writes the site. See [build.md](../guides/build.md).                   |
 | `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale). |
 | `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.           |
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.      |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts. |
-| `theme`         | `west-coast` or `east-coast`. See [theme.md](theme.md).                              |
-| `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](theme.md#palettes).   |
+| `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                              |
+| `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](../guides/theme.md#palettes).   |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
 | `nav`           | Optional. Page order, groups and names. See [Navigation](#navigation).               |
 | `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |
@@ -162,9 +162,9 @@ usage:
       days: 1
 ```
 
-[numbers.md](numbers.md#time) says how horizons decide `latest_data`.
+[numbers.md](../guides/numbers.md#time) says how horizons decide `latest_data`.
 
-Column types are inferred from every row of the file (see [numbers.md](numbers.md#reading-files)).
+Column types are inferred from every row of the file (see [numbers.md](../guides/numbers.md#reading-files)).
 A metric or block that names a column the file does not have fails `hatchmark build` with `HM2015`,
 which names the source and the column; `hatchmark check` does not catch every such case.
 
@@ -196,7 +196,7 @@ reads, so editing them keeps the build cache.
 
 A `duckdb` source reads one table or view from a DuckDB database file in the project. The file is
 attached read-only, so DuckDB's own types arrive unchanged: `HUGEINT`, `DECIMAL` up to 38 digits,
-`TIMESTAMP_NS` and time zones follow the [numbers rules](numbers.md) exactly as for Parquet.
+`TIMESTAMP_NS` and time zones follow the [numbers rules](../guides/numbers.md) exactly as for Parquet.
 
 ```yaml
 sources:
@@ -222,7 +222,7 @@ that file as its own source instead.
 A `sqlite` source reads one table or view from a SQLite database file in the project through
 DuckDB's `sqlite` extension (downloaded once from extensions.duckdb.org and checked against its
 signature; `HM2044` when the download fails or the cached copy is damaged; see
-[Network access](build.md#network-access)).
+[Network access](../guides/build.md#network-access)).
 
 ```yaml
 sources:
@@ -519,7 +519,7 @@ in the same order. On a large table without a primary key that sort reads every 
 row, so the database sends every column even though the copy keeps fewer; a primary key keeps the
 sort to the key. Every
 query of the command then reads that copy as it reads a Parquet file: the same SQL, the same
-[numbers rules](numbers.md), and one set of rows in one order, so a build never mixes rows fetched
+[numbers rules](../guides/numbers.md), and one set of rows in one order, so a build never mixes rows fetched
 at different moments and float sums come out the same on every run over the same copy. The
 database reads each source once per command; filtering, grouping and totals happen in DuckDB.
 

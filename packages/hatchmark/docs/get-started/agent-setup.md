@@ -3,7 +3,7 @@
 These are the steps for a coding agent to set up Hatchmark for a user: install the CLI, create or
 reuse a project, connect one data source and build a first checked page.
 
-This page is published at https://hatchmark.dev/docs/agent-setup.md for the latest release. Inside a
+This page is published at https://hatchmark.dev/docs/get-started/agent-setup.md for the latest release. Inside a
 project, `hatchmark docs agent-setup` prints the copy that matches the installed version; when the
 two differ, follow the installed copy.
 

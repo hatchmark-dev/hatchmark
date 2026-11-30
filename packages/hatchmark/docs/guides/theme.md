@@ -2,8 +2,8 @@
 
 `theme` in hatchmark.yaml picks the theme every dashboard in the project renders with: `west-coast`
 (West Coast, the theme `hatchmark init` writes) or `east-coast` (East Coast). A theme sets type, colour, spacing and chart styling, each in light and dark. Their tokens live in
-[src/render/themes/west-coast.json](../src/render/themes/west-coast.json) and
-[src/render/themes/east-coast.json](../src/render/themes/east-coast.json), and the renderer reads them
+[src/render/themes/west-coast.json](../../src/render/themes/west-coast.json) and
+[src/render/themes/east-coast.json](../../src/render/themes/east-coast.json), and the renderer reads them
 through `src/render/theme.ts`. Light and dark follow the viewer's system setting; `?theme=light` or
 `?theme=dark` on a page forces one.
 
@@ -25,7 +25,7 @@ East Coast sets the dashboard title, card titles and KPI figures in IBM Plex Ser
 in the tokens); everything else stays in IBM Plex Sans. Plex Serif's figures are as wide as Plex
 Sans's, so KPI values fit the same way in both themes. Builds with East Coast also ship the Plex
 Serif files, covered by the same SIL Open Font License as Plex Sans
-([assets/fonts/OFL.txt](../assets/fonts/OFL.txt)). Tooltips, popovers and other floating layers keep
+([assets/fonts/OFL.txt](../../assets/fonts/OFL.txt)). Tooltips, popovers and other floating layers keep
 their card frame in both themes, and a palette applies over either.
 
 ## Type
@@ -48,7 +48,7 @@ Slot n is the same hue family in both sets, so a series keeps its colour when on
 
 ## Series groups
 
-A group of related series (see [components/groups.md](components/groups.md)) takes one of three hue
+A group of related series (see [components/groups.md](../components/groups.md)) takes one of three hue
 families, in this order: blue (slots 1 and 5), pink and red (slots 2, 6 and 8), and green (slot 4).
 Each family has three lightness steps as strokes and fills, in light and dark (`data.groups`), and
 step 1 stays close to the family's base slot colour, moving only so that steps 2 and 3 always recede
@@ -92,7 +92,7 @@ lead's hue; that family takes slot 1 when a dashboard uses groups. The map class
 lead's hue.
 
 Every palette passes the same checks as Default, recorded in `checks.<mode>` of
-[src/render/themes/palettes.json](../src/render/themes/palettes.json) and recomputed by
+[src/render/themes/palettes.json](../../src/render/themes/palettes.json) and recomputed by
 `test/render/tokens.test.ts`: series, group and map contrast and colour-vision separation, plus
 checks on the lead and the ramp. The lead is at least ΔE2000 15 from every other slot (20 when the
 two are within 30° of hue), and at least 8 from good, bad, context, no-data and text under every

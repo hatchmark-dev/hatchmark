@@ -65,7 +65,7 @@ split: decline_reason
   metrics, the total is their sum.
 - A share is the part divided by that total. It is empty when the total is 0.
 - A 100% stack needs a metric whose parts add up: a sum or a count (HM4001).
-- A bucket past any stacked metric's [horizon](../numbers.md) has no total and no shares, since a
+- A bucket past any stacked metric's [horizon](../guides/numbers.md) has no total and no shares, since a
   part is missing.
 - `limit` keeps the top categories; each one's total still covers every split value.
 

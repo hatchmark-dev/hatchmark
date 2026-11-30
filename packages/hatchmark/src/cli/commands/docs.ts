@@ -199,7 +199,10 @@ export async function docs(
   const page = findPage(pages, name.replace(/\.md$/, ""));
   if (page === undefined) {
     return usageError("HM0002", `unknown docs topic "${name}"`, {
-      expected: pages.map((p) => p.topic),
+      expected: pages.map((p) => {
+        const short = p.topic.split("/").at(-1) ?? p.topic;
+        return findPage(pages, short) === p ? short : p.topic;
+      }),
       input: name,
     });
   }
