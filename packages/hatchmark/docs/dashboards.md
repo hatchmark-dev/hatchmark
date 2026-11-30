@@ -230,10 +230,10 @@ choosing it keeps all three, as the map does. A `default` of `CA` opens on "Cali
 name no region are listed as they are.
 
 With `multiple: true`, the list has a checkbox per value and the reader picks any set of them.
-"All" and every value checked are the same choice: choosing "All" checks every value, checking the
-last unchecked value checks "All", and unchecking a value leaves the others checked. Either way the
-page shows every row, including rows with no value, and the URL is the same. The last checked value
-stays checked. `default` may then be a list; a list of every value opens on "All".
+Choosing "All" checks every value too, and unchecking a value from there leaves the others checked.
+"All" shows every row, including rows with no value; every value checked without "All" shows only
+the rows that hold one of them. The last checked value stays checked, and with a single value,
+choosing it from "All" picks that value. `default` may then be a list.
 
 The built page stays static: build runs the dashboard once for "All" and once for each value, for
 every combination of segments and with each combination's period presets, the same way a build
@@ -247,11 +247,11 @@ day-grain totals per value that the page carries, the same way a custom range ad
 counts, minimums, maximums, averages and ratios of those come out exactly as SQL over the chosen
 values gives them, in every preset and custom range, and charts and tables rank and fold their rows
 (`limit`, `other`) over the set. Distinct counts, medians and SQL metrics that are not `additive`
-cannot be added up across values, so they show "—" with "Pick one value to see this" for a set; All
-and each single value still show them. The day-grain totals grow with the values times the groups
+cannot be added up across values, so they show "—" with "Pick one value to see this" for a set; All,
+each single value and a `default` set, which build runs too, still show them. The day-grain totals grow with the values times the groups
 each chart shows, and they count toward the page weight warning (`HM5002`), which says when they
 are the largest part. A multiple select whose filter reaches a query with no time column cannot be
-added up; it builds every set of values instead (2^n - 1 choices, so at most 8 values).
+added up; it builds every set of values instead (2^n choices with "All", so at most 8 values).
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
 `?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a

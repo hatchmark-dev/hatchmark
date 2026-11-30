@@ -11,8 +11,8 @@ export interface SelectHandle {
 /**
  * Wires a select filter drawn by selectControl: the button opens the list, arrow keys, Home, End
  * and typing move through it, Enter or Space chooses, Escape closes. A single select closes on a
- * choice; a multiple one toggles values, where "All" and every value checked are one choice ([])
- * and the last checked value stays checked. change runs after every choice and returns false when
+ * choice; a multiple one toggles values, where "All" ([]) is its own choice, apart from every value
+ * checked, and the last checked value stays checked. change runs after every choice and returns false when
  * the page has no state for it, which puts the previous choice back. optionKeys are the options'
  * keys in list order, which an attribute cannot always carry (HTML turns NUL into U+FFFD).
  */
@@ -41,10 +41,7 @@ export function mountSelect(
 
   const checked = () =>
     options.filter((o) => o.getAttribute("aria-selected") === "true").map(keyOf);
-  const keys = () => {
-    const on = checked();
-    return multiple && on.length === options.length ? [] : on;
-  };
+  const keys = () => (all?.getAttribute("aria-selected") === "true" ? [] : checked());
   const text = () => {
     const chosen = keys();
     return chosen.length === 0 ? "All" : chosen.join(", ");
@@ -104,9 +101,13 @@ export function mountSelect(
       ? on.filter((k) => k !== key)
       : options.map(keyOf).filter((k) => k === key || on.includes(k));
     const next =
-      item === all ? [] : multiple ? (toggled.length === options.length ? [] : toggled) : [key];
+      item === all
+        ? []
+        : !multiple || (toggled.length === 0 && before.length === 0)
+          ? [key]
+          : toggled;
     if (!multiple) close(true);
-    if (multiple && item !== all && toggled.length === 0) return;
+    if (next.length === 0 && item !== all) return;
     if (next.length === before.length && next.every((k, i) => k === before[i])) return;
     paint(next);
     if (!change()) paint(before);
@@ -218,7 +219,7 @@ export function mountSelect(
       if (!wanted.every((k) => known.has(k))) return false;
       if (!multiple && wanted.length > 1) return false;
       const chosen = options.map(keyOf).filter((k) => wanted.includes(k));
-      paint(multiple && chosen.length === options.length ? [] : chosen);
+      paint(chosen);
       return true;
     },
   };

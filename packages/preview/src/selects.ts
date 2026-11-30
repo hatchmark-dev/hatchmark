@@ -71,8 +71,7 @@ const DASHBOARDS: Record<string, unknown> = {
   },
   channels: {
     title: "Several channels",
-    description:
-      "multiple: true: tick any set of channels. All and every channel ticked are the same choice.",
+    description: "multiple: true: tick any set of channels. All also keeps rows with no channel.",
     filters: [
       {
         type: "select",

@@ -622,7 +622,7 @@ export async function periodPage(
     return span && d.periodFilter ? { ...d, periodFilter: { ...d.periodFilter, custom: span } } : d;
   };
   const segments = await runSegmentData(project, name, executor, built, now);
-  const data = segments.page ?? built;
+  const data = built;
   const states = segments.data;
   const all =
     data.periodFilter === undefined || states === undefined
@@ -638,22 +638,10 @@ export async function periodPage(
       ? undefined
       : await runPeriodData(project, name, executor, all.data, now, stateBindings(states, all));
   const spanStart = widest?.data?.custom?.span.start;
-  const shown =
-    segments.page === undefined || states === undefined
-      ? undefined
-      : Object.values(states.states).find((state) => state.data === data);
   const periods =
     widest !== undefined && all?.data === data
       ? widest
-      : await runPeriodData(
-          project,
-          name,
-          executor,
-          data,
-          now,
-          states && shown ? stateBindings(states, shown) : {},
-          spanStart,
-        );
+      : await runPeriodData(project, name, executor, data, now, {}, spanStart);
   const diagnostics = [...periods.diagnostics, ...segments.diagnostics];
   if (states !== undefined && all !== undefined) {
     for (const state of Object.values(states.states)) {

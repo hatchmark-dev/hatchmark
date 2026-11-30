@@ -623,19 +623,19 @@ function mountStates(params: URLSearchParams): void {
     if (built !== undefined || combine === undefined || !src) return built;
     const geo = (script.dataset.hmGeo ?? "").split(" ").filter(Boolean);
     const options = (id: string) => parsed.selects?.find((s) => s.id === id)?.options ?? [];
-    const on = selects.filter(combined);
+    const base = baseKey();
+    const on = selects.filter(combined).map((s) => [s.id, s.keys()] as const);
+    const values = on.map(([id, keys]) => [
+      id,
+      options(id)
+        .filter((o) => keys.includes(o.key))
+        .map((o) => o.value),
+    ]);
     const state = (await loadEngine(src, geo)).combine(
       combine,
-      baseKey(),
-      Object.fromEntries(on.map((s) => [s.id, s.keys()])),
-      Object.fromEntries(
-        on.map((s) => [
-          s.id,
-          options(s.id)
-            .filter((o) => s.keys().includes(o.key))
-            .map((o) => o.value),
-        ]),
-      ),
+      base,
+      Object.fromEntries(on),
+      Object.fromEntries(values),
     );
     if (state !== undefined) states[chosen] = state;
     return state;

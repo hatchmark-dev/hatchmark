@@ -233,7 +233,6 @@ export function cubeResult(
 
 type Aggregates = Pick<DayCube, "values" | "empty" | "floats" | "decimals" | "scaled">;
 
-/** One component over some entries: sum and count add up, min and max take the extreme. */
 function reaggregate(source: Aggregates, c: MeasureComponent, rows: number[]): Value {
   const values = source.values[c.id] ?? [];
   if (c.reaggregate === "none") return null;
@@ -575,12 +574,6 @@ export function customRangeDashboard(
   return cubeDashboard(custom, { [filter]: range }, true);
 }
 
-/**
- * DashboardData from day cubes with these bindings over the cubes' own: every planned query
- * answered from its cube (or its stored result) and assembled by the same assemble() build uses.
- * Metrics the cubes cannot add up are marked presetOnly, and singleOnly too when they stand for a
- * set of several values of a multiple select. custom sets the period filter's custom span.
- */
 function cubeDashboard(
   data: CustomRangeData,
   bound: ParamBindings,

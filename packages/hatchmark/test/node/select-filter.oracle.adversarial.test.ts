@@ -327,19 +327,30 @@ describe("select filter states", () => {
     expect(shown?.select?.channel).toEqual(["Email", "Social"]);
   });
 
-  it("treats a multiple select at every value as All, with the null and empty rows", async () => {
+  it("keeps a multiple select at every value apart from All, which adds the null and empty rows", async () => {
     const data = states("multi_every");
     expect(Object.keys(data.states).sort()).toEqual(
-      [[], ...CHANNEL_OPTIONS.map((o) => [o])].map((set) => stateKey([set], "")).sort(),
+      [[], ...CHANNEL_OPTIONS.map((o) => [o]), CHANNEL_OPTIONS]
+        .map((set) => stateKey([set], ""))
+        .sort(),
+    );
+    const every = data.states[stateKey([CHANNEL_OPTIONS], "")];
+    expect(every?.select?.channel).toEqual(CHANNEL_OPTIONS);
+    const html = pages.get("multi_every") ?? "";
+    expect(html).not.toContain("data-hm-select-value>All</span>");
+    expect(html.match(/role="option"[^>]*aria-selected="true"/g)).toHaveLength(
+      CHANNEL_OPTIONS.length,
     );
     const all = data.states[stateKey([[]], "")];
     expect(all?.select?.channel).toEqual([]);
-    const html = pages.get("multi_every") ?? "";
-    expect(html).toContain("data-hm-select-value>All</span>");
-    expect(html.match(/role="option"[^>]*aria-selected="true"/g)).toHaveLength(
-      CHANNEL_OPTIONS.length + 1,
-    );
-    const problems = await checkKpis(all?.data as DashboardData, "TRUE", "every value");
+    const problems = [
+      ...(await checkKpis(all?.data as DashboardData, "TRUE", "All")),
+      ...(await checkKpis(
+        every?.data as DashboardData,
+        `channel IN (${CHANNEL_OPTIONS.map(quote).join(", ")})`,
+        "every value",
+      )),
+    ];
     const [nulls] = await oracle.rows(
       "SELECT count(*) AS n FROM orders WHERE channel IS NULL OR channel = ''",
     );

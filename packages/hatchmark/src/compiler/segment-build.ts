@@ -185,9 +185,8 @@ function subsets<T>(items: readonly T[]): T[][] {
  * Runs the dashboard for every combination of its segment filter's segments and its select
  * filters' choices: "All" and each value for a single select and for a multiple one whose sets of
  * values can be added up from day cubes (combined, see CombineData), else every set of values of a
- * multiple one; every value at once is "All" (one state, so both routes show the same numbers).
- * base is the page's own data, reused for the combination it shows; page is the data to show
- * instead when base lists every value of a multiple select. Undefined data when the dashboard has
+ * multiple one, every value at once included (it leaves out rows with no value, which "All"
+ * keeps). base is the page's own data, reused for the combination it shows. Undefined data when the dashboard has
  * neither filter. Errors of any combination are returned, and HM4025 when the
  * combinations are more than MAX_FILTER_STATES; warnings of other combinations are left out, since
  * the page shows base first.
@@ -200,7 +199,6 @@ export async function runSegmentData(
   now?: Date,
 ): Promise<{
   data?: SegmentData;
-  page?: DashboardData;
   combined?: string[];
   diagnostics: Diagnostic[];
 }> {
@@ -226,11 +224,9 @@ export async function runSegmentData(
     .map((s) => s.id);
   const choiceCounts = selects.map((s) =>
     combined.includes(s.id)
-      ? s.options.length < 2
-        ? 1
-        : s.options.length + 1
+      ? s.options.length + 1
       : s.multiple
-        ? Math.max(1, 2 ** s.options.length - 1)
+        ? 2 ** s.options.length
         : s.options.length + 1,
   );
   const fixes =
@@ -250,15 +246,14 @@ export async function runSegmentData(
       ? `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${counts}); ${fixes}`
       : `dashboard "${dashboard}" builds ${total} states, ${total} times the work and data of one page (${counts}); ${fixes}`,
     ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-    help: "a page computes every combination ahead so each choice is exact: a select of n values has n + 1 choices (All and each value; a multiple select adds up other sets of values in the browser), a multiple select whose sets cannot be added up 2^n - 1 (every value is All), and the filters multiply",
+    help: "a page computes every combination ahead so each choice is exact: a select of n values has n + 1 choices (All and each value; a multiple select adds up other sets of values in the browser), a multiple select whose sets cannot be added up 2^n (All and every set), and the filters multiply",
     docs: docsCommand(heavy ? "HM4025" : "HM4026"),
   });
   if (total > MAX_FILTER_STATES) return { diagnostics: [combinationsDiagnostic(true)] };
   const lists: SelectOption[][][] = selects.map((s) =>
-    (s.multiple && !combined.includes(s.id)
+    s.multiple && !combined.includes(s.id)
       ? subsets(s.options)
-      : [[], ...s.options.map((o) => [o])]
-    ).filter((set) => !s.multiple || set.length < s.options.length || set.length === 0),
+      : [[], ...s.options.map((o) => [o])],
   );
   type Combination = { select: SelectOption[][]; segments: string[] };
   let combinations: Combination[] = subsets(order).map((segments) => ({ select: [], segments }));
@@ -276,13 +271,9 @@ export async function runSegmentData(
     const on = base.selectFilters?.find((f) => f.id === s.id)?.selected ?? [];
     return s.options.filter((o) => on.includes(o.key));
   });
-  const shownSelect = chosenByBase.map((chosen, i) =>
-    selects[i]?.multiple && chosen.length === selects[i]?.options.length ? [] : chosen,
-  );
-  const reuse = shownSelect.every((chosen, i) => chosen.length === chosenByBase[i]?.length);
   const shownSegments = base.segmentFilter?.selected ?? [];
-  const shown = keyOf({ select: shownSelect, segments: shownSegments });
-  const pending = combinations.filter((c) => !reuse || keyOf(c) !== shown);
+  const shown = keyOf({ select: chosenByBase, segments: shownSegments });
+  const pending = combinations.filter((c) => keyOf(c) !== shown);
   const bindings = (c: Combination): ParamBindings => ({
     ...(segment ? { [segment.id]: c.segments } : {}),
     ...Object.fromEntries(selects.map((s, i) => [s.id, (c.select[i] ?? []).map((o) => o.value)])),
@@ -297,15 +288,13 @@ export async function runSegmentData(
         };
   const runs = await runDashboardBindings(project, dashboard, executor, pending.map(bindings), now);
   const diagnostics: Diagnostic[] = [];
-  const states: Record<string, SegmentState> = reuse
-    ? {
-        [shown]: {
-          selected: shownSegments,
-          ...selectOf({ select: shownSelect, segments: shownSegments }),
-          data: base,
-        },
-      }
-    : {};
+  const states: Record<string, SegmentState> = {
+    [shown]: {
+      selected: shownSegments,
+      ...selectOf({ select: chosenByBase, segments: shownSegments }),
+      data: base,
+    },
+  };
   pending.forEach((c, i) => {
     const run = runs[i];
     diagnostics.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
@@ -323,7 +312,6 @@ export async function runSegmentData(
       ...(selects.length > 0 ? { selects } : {}),
       states: sorted,
     },
-    ...(!reuse && states[shown] ? { page: states[shown].data } : {}),
     ...(combined.length > 0 ? { combined } : {}),
     diagnostics,
   };

@@ -2,7 +2,7 @@ import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project, RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { DashboardData } from "./dashboard-data.js";
-import { formatWall, parseInstant, toLocal } from "./instants.js";
+import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
 import { optionKey, type SelectValue } from "./params.js";
 import {
   type CustomRangeData,
@@ -38,7 +38,6 @@ import {
 } from "./run.js";
 import { nextDay, queryBounds } from "./windows.js";
 
-/** The select filters of keyed that filter query, with the column each one reads. */
 function keyedParams(query: PlannedQuery, keyed: readonly string[]) {
   return query.params.flatMap((p) => (p.kind === "select" && keyed.includes(p.id) ? [p] : []));
 }
@@ -209,11 +208,6 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
   return cube;
 }
 
-/**
- * Turns the columns of keyed select filters in a day cube into option keys (as the select lists
- * them, a map region under its name), null for rows the filter never keeps, and records where each
- * one is. A column the planned query also groups by keeps its raw values and gets a keyed copy.
- */
 function keyCube(
   cube: DayCube,
   query: PlannedQuery,
@@ -232,7 +226,7 @@ function keyCube(
       .slice(lead)
       .findIndex((d) => d.kind === "column" && d.column === param.column);
     const option = (raw: Key): Key =>
-      raw === null || raw === "" ? null : optionKey(raw as SelectValue, param.geo);
+      raw === null ? null : optionKey(raw as SelectValue, param.geo);
     const mapped = (keys[at] ?? []).map(option);
     if (at >= own) keys[at] = mapped;
     else {
@@ -244,10 +238,6 @@ function keyCube(
   return { ...cube, columns, keys, selects };
 }
 
-/**
- * Each grouping set of query with the dimensions at added, once each (two sets can become one),
- * and for each planned set the index of the set that holds it.
- */
 function keyedSets(query: PlannedQuery, at: readonly number[]) {
   const sets: number[][] = [];
   const of = query.groupingSets.map((set) => {
@@ -260,7 +250,15 @@ function keyedSets(query: PlannedQuery, at: readonly number[]) {
   return { sets, of };
 }
 
-/** query with its keyed select filters unbound and its rows also grouped by their columns. */
+// Zones that fall back at midnight (America/Havana) repeat it, and a date bound there stands for
+// the later midnight while a day cube's day starts at the first.
+function startsDay(bound: string, timezone: string): boolean {
+  const ns = parseInstant(bound);
+  if (!bound.endsWith("Z")) return ns % DAY_NS === 0n && !isRepeated(ns, timezone);
+  const wall = toLocal(ns, timezone);
+  return wall % DAY_NS === 0n && firstAtWall(wall, timezone) === ns;
+}
+
 function groupedByKeys(query: PlannedQuery, keyed: readonly string[]): PlannedQuery {
   const params = keyedParams(query, keyed);
   const dimensions = [...query.dimensions];
@@ -280,10 +278,6 @@ function groupedByKeys(query: PlannedQuery, keyed: readonly string[]): PlannedQu
   return { id: queryId(shape), ...shape };
 }
 
-/**
- * A keyed query's result as a KeyedResult of the planned query: each row keeps the planned
- * dimensions and the measures, with each keyed filter's option key appended.
- */
 function keyResult(
   query: PlannedQuery,
   keyedQuery: PlannedQuery,
@@ -305,7 +299,7 @@ function keyResult(
         (d) => d.kind === "column" && d.column === param.column,
       );
       const raw = toKey(row[at]);
-      return raw === null || raw === "" ? null : optionKey(raw as SelectValue, param.geo);
+      return raw === null ? null : optionKey(raw as SelectValue, param.geo);
     }),
   ]);
   const at = keyedQuery.dimensions.flatMap((d, i) =>
@@ -538,12 +532,10 @@ export async function runCubeData(
       const within = { ...context, bindings: { ...context.bindings, ...bound } };
       const own: Record<string, KeyedResult> = {};
       for (const query of plan.queries) {
-        if (query.evaluation !== undefined || keyedParams(query, keyed).length === 0) continue;
+        if (query.evaluation !== undefined) continue;
         const bounds = queryBounds(query, within);
         const aligned = (bound: string | undefined) =>
-          bound === undefined ||
-          !bound.endsWith("Z") ||
-          formatWall(toLocal(parseInstant(bound), context.timezone)).endsWith("T00:00:00.000000");
+          bound === undefined || startsDay(bound, context.timezone);
         if (
           bounds === undefined ||
           (aligned(bounds.kind === "bounded" ? bounds.start : undefined) && aligned(bounds.end))
