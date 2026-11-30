@@ -73,7 +73,9 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
   const logs: string[] = [];
   const edit = async (file: string, change: (text: string) => string) => {
     const at = path.join(dir, file);
-    await writeFile(at, change(await readFile(at, "utf8")));
+    const saved = `${dir}.edit`;
+    await writeFile(saved, change(await readFile(at, "utf8")));
+    await rename(saved, at);
   };
   const custom = () => hmr.messages.filter((m) => m.type === "custom").map((m) => m.event);
 

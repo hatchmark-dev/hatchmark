@@ -336,7 +336,14 @@ export async function measureOnce(
     const failures: Request[] = [];
     const transfers = new Map<
       string,
-      { id: string | null; responded: boolean; bytes: number; failed: boolean }
+      {
+        id: string | null;
+        responded: boolean;
+        identity: boolean;
+        bytes: number;
+        decoded: number;
+        failed: boolean;
+      }
     >();
     const responses: Response[] = [];
     let lastActivity = Date.now();
@@ -357,17 +364,25 @@ export async function measureOnce(
       transfers.set(event.requestId, {
         id: event.request.headers?.[REQUEST_HEADER] ?? null,
         responded: false,
+        identity: false,
         bytes: 0,
+        decoded: 0,
         failed: false,
       }),
     );
     cdp.on("Network.responseReceived", (event) => {
       const transfer = transfers.get(event.requestId);
-      if (transfer) transfer.responded = true;
+      if (!transfer) return;
+      transfer.responded = true;
+      transfer.identity = Object.entries(event.response.headers).every(
+        ([name, value]) => name.toLowerCase() !== "content-encoding" || value === "identity",
+      );
     });
     cdp.on("Network.dataReceived", (event) => {
       const transfer = transfers.get(event.requestId);
-      if (transfer) transfer.bytes += event.encodedDataLength;
+      if (!transfer) return;
+      transfer.bytes += event.encodedDataLength;
+      transfer.decoded += event.dataLength;
     });
     cdp.on("Network.loadingFailed", (event) => {
       const transfer = transfers.get(event.requestId);
@@ -391,7 +406,12 @@ export async function measureOnce(
         cancelledBytes: new Map(
           [...transfers.values()]
             .filter((t) => t.failed && t.responded && t.id !== null)
-            .map((t) => [t.id as string, t.bytes]),
+            .flatMap((t) => {
+              // Chromium holds an encoded length that arrives after a chunk until the next chunk or
+              // loadingFinished, and drops it when the request is cancelled first.
+              const bytes = t.identity ? Math.max(t.bytes, t.decoded) : t.bytes;
+              return bytes === 0 && t.decoded > 0 ? [] : [[t.id as string, bytes] as const];
+            }),
         ),
         pageCancels: await page.evaluate(readPageCancels),
       };
