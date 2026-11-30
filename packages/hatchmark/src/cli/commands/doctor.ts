@@ -14,6 +14,7 @@ import {
   type McpConfig,
   mcpSnippet,
   planMcpConfigs,
+  unwritable,
 } from "./mcp-config.js";
 import {
   homeDir,
@@ -205,10 +206,22 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
   if (config) {
     const runs = (version: string | undefined) =>
       version === undefined ? "the project's installed hatchmark" : `hatchmark ${version}`;
-    const installs = async (agents: SkillAgent[], force: boolean) =>
-      Array.isArray(
-        await planSkillInstall(skillLocations(ctx.root, undefined, agents, ["project"]), false),
-      ) && Array.isArray(await planMcpConfigs(ctx.root, agents, force));
+    const refusal = (result: CommandResult) =>
+      (result.json as { diagnostics?: { expected?: string[] }[] }).diagnostics?.[0]?.expected?.join(
+        "; ",
+      ) ?? "it is refused";
+    const blocker = async (agents: SkillAgent[], force: boolean): Promise<string | undefined> => {
+      const locations = skillLocations(ctx.root, undefined, agents, ["project"]);
+      const skills = await planSkillInstall(locations, false);
+      if (!Array.isArray(skills)) return refusal(skills);
+      for (const plan of skills) {
+        if (plan.status === "unchanged") continue;
+        const problem = await unwritable(path.dirname(plan.location.dir));
+        if (problem !== undefined) return problem;
+      }
+      const mcp = await planMcpConfigs(ctx.root, agents, force);
+      return Array.isArray(mcp) ? undefined : refusal(mcp);
+    };
     const configs: McpConfig[] = [];
     for (const agent of Object.keys(MCP_CONFIGS) as SkillAgent[])
       configs.push(await inspectMcpConfig(ctx.root, agent));
@@ -216,26 +229,31 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
     for (const c of configs) {
       const install = installCommand(ctx, c.agent, "project");
       if (c.status === "stale") {
+        const blocked = await blocker([c.agent], false);
         problems.push(
-          `${c.path} runs ${runs(c.version)}, not ${runs(c.expected.args[0] === "-y" ? VERSION : undefined)}; ${(await installs([c.agent], false)) ? `run ${install}` : `replace it by hand, ${mcpSnippet(c)}`}`,
+          `${c.path} runs ${runs(c.version)}, not ${runs(c.expected.args[0] === "-y" ? VERSION : undefined)}; ${blocked === undefined ? `run ${install}` : `${install} would fail (${blocked}), so replace it by hand, ${mcpSnippet(c)}`}`,
         );
       } else if (c.status === "foreign") {
         const entry =
           c.agent === "claude"
             ? 'the "hatchmark" entry under "mcpServers"'
             : "the [mcp_servers.hatchmark] table";
+        const blocked = await blocker([c.agent], true);
         problems.push(
-          `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; ${(await installs([c.agent], true)) ? `to let Hatchmark manage it, delete ${entry} and run ${install}` : `to use Hatchmark's entry, replace it by hand, ${mcpSnippet(c)}`}`,
+          `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; ${blocked === undefined ? `to let Hatchmark manage it, delete ${entry} and run ${install}` : `to use Hatchmark's entry, replace it by hand, ${mcpSnippet(c)}`}`,
         );
       } else if (c.problem !== undefined) {
         problems.push(c.problem);
       }
     }
     const current = configs.filter((c) => c.status === "current");
-    const missing = async () =>
-      (await installs(Object.keys(MCP_CONFIGS) as SkillAgent[], false))
-        ? `run hatchmark skills install${ctx.root === ctx.io.cwd ? "" : ` --cwd ${shellQuote(ctx.root)}`} to add it`
-        : `add it by hand: ${configs.map((c) => `${c.file}, ${mcpSnippet(c)}`).join("; ")}`;
+    const missing = async () => {
+      const command = `hatchmark skills install${ctx.root === ctx.io.cwd ? "" : ` --cwd ${shellQuote(ctx.root)}`}`;
+      const blocked = await blocker(Object.keys(MCP_CONFIGS) as SkillAgent[], false);
+      return blocked === undefined
+        ? `run ${command} to add it`
+        : `${command} would fail (${blocked}), so add it by hand: ${configs.map((c) => `${c.file}, ${mcpSnippet(c)}`).join("; ")}`;
+    };
     checks.push({
       name: "mcp",
       status: problems.length === 0 && current.length > 0 ? "ok" : "warn",

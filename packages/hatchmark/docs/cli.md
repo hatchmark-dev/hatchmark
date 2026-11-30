@@ -416,12 +416,17 @@ The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatc
   and checks that every byte outside that span is unchanged and that the file parses to the same
   settings plus its entry. When it cannot, for example for an inline `mcp_servers = { ... }` map, it
   writes nothing and gives `HM0010` with the entry to paste by hand.
-- An entry is Hatchmark's only when it is exactly `"command": "npx"` with `"args"` of
-  `["hatchmark", "mcp"]` or `["-y", "hatchmark@<semver>", "mcp"]` and no other keys. Such an entry is
-  `unchanged` when it matches and `updated` otherwise, such as one pinned to another version. Any
-  other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which replaces it.
-- A symlink on the way to the file, a file that does not parse, or a path that cannot be read or
-  written gives `HM0010`, even with `--force`.
+- An entry is Hatchmark's only when its bytes are exactly the ones Hatchmark writes:
+  `{ "command": "npx", "args": ["hatchmark", "mcp"] }` or the same with
+  `["-y", "hatchmark@<semver>", "mcp"]` in `.mcp.json`, and the three-line table (or, inside an
+  inline `mcp_servers = { ... }` table, the one `hatchmark = { ... }` pair) in `config.toml`. Such
+  an entry is `unchanged` when it matches and `updated` otherwise, such as one pinned to another
+  version. Any other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which
+  replaces it.
+- A symlink on the way to the file, a file that does not parse or is not valid UTF-8, or a path that
+  cannot be read or written gives `HM0010`, even with `--force`; when the file is the problem, the
+  message carries the entry to paste. For an inline `mcp_servers = { ... }` table that entry is
+  the `hatchmark = { ... }` pair to add inside it.
 - Install checks the configs with the skill directories, before it writes anything.
 
 `hatchmark skills status` lists each of the four directories (or those `--agent` and `--scope`
@@ -440,8 +445,9 @@ every `stale` copy, project or user, and prints the `hatchmark skills install --
 is `ok` when `.mcp.json` or `.codex/config.toml` has the entry install would write, and warns about
 an entry for another version (with the command that refreshes it), a `hatchmark` entry Hatchmark did
 not write (which it leaves), a config it cannot read or parse, or no entry at all. It names a
-`hatchmark skills install` command only after running that command's checks, so the command
-succeeds; otherwise it prints the entry to paste by hand.
+`hatchmark skills install` command only after running that command's checks, including whether
+it can write the skill directories, so the command succeeds; otherwise it says why the command
+would fail and prints the entry to paste by hand.
 
 ## test
 

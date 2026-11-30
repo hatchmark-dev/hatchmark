@@ -130,14 +130,26 @@ export async function inspectMcpConfig(root: string, agent: SkillAgent): Promise
         });
       }
     }
-    const text = await readFile(full, "utf8");
+    let text: string;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(full));
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return config("invalid", {
+        problem: `${full} is not valid UTF-8; add the hatchmark server by hand, ${mcpSnippet({ agent, expected })}`,
+      });
+    }
     const list = parseServers(agent, text);
     if (typeof list === "string") return config("invalid", { text, problem: `${full} ${list}` });
     const entry = list[SERVER];
     if (entry === undefined) return config("missing", { text });
     const version = writtenVersion(entry);
-    const ownTable = agent === "claude" || text.split("\n").some((line) => TOML_HEADER.test(line));
-    if (version === undefined || !ownTable) return config("foreign", { text });
+    if (version === undefined) return config("foreign", { text });
+    const written: Entry = {
+      command: "npx",
+      args: version === null ? [SERVER, "mcp"] : ["-y", `${SERVER}@${version}`, "mcp"],
+    };
+    if (!ownedBytes(agent, text, written)) return config("foreign", { text });
     return config(sameEntry(entry, expected) ? "current" : "stale", {
       text,
       ...(version === null ? {} : { version }),
@@ -159,9 +171,16 @@ const tomlTable = (entry: Entry, eol: string) =>
     `args = [${entry.args.map((a) => JSON.stringify(a)).join(", ")}]`,
   ].join(eol);
 
-export function mcpSnippet(config: Pick<McpConfig, "agent" | "expected">): string {
-  return config.agent === "claude"
-    ? `under "mcpServers": "${SERVER}": ${jsonEntry(config.expected)}`
+const tomlInline = (entry: Entry) =>
+  `${SERVER} = { command = ${JSON.stringify(entry.command)}, args = [${entry.args.map((a) => JSON.stringify(a)).join(", ")}] }`;
+
+const INLINE_SERVERS = /^[ \t]*mcp_servers[ \t]*=[ \t]*\{/m;
+
+export function mcpSnippet(config: Pick<McpConfig, "agent" | "expected" | "text">): string {
+  if (config.agent === "claude")
+    return `under "mcpServers": "${SERVER}": ${jsonEntry(config.expected)}`;
+  return INLINE_SERVERS.test(config.text ?? "")
+    ? `inside the braces of the mcp_servers = { ... } inline table, after a comma: ${tomlInline(config.expected)}`
     : `the table ${tomlTable(config.expected, "\n")}`;
 }
 
@@ -242,27 +261,20 @@ function insertMember(text: string, open: number, member: string): Span {
   return { start: last.valueEnd, end: last.valueEnd, insert: `${separator}${member}` };
 }
 
-function jsonSpan(text: string, entry: Entry): Span {
+function jsonMember(text: string): { open: number; list?: number; member?: Member } {
   const root = skipSpace(text, 0);
   if (text[root] !== "{") throw new Error("not an object");
-  const top = objectMembers(text, root).members;
-  const servers = top.filter((m) => m.key === "mcpServers");
-  const value = jsonEntry(entry);
-  if (servers.length === 0)
-    return insertMember(text, root, `"mcpServers": { "${SERVER}": ${value} }`);
+  const servers = objectMembers(text, root).members.filter((m) => m.key === "mcpServers");
+  if (servers.length === 0) return { open: root };
   const [list] = servers;
   if (servers.length > 1 || list === undefined || text[list.valueStart] !== "{")
     throw new Error("ambiguous mcpServers");
   const own = objectMembers(text, list.valueStart).members.filter((m) => m.key === SERVER);
   if (own.length > 1) throw new Error("duplicate hatchmark entries");
-  const [found] = own;
-  if (found !== undefined) return { start: found.valueStart, end: found.valueEnd, insert: value };
-  return insertMember(text, list.valueStart, `"${SERVER}": ${value}`);
+  return { open: root, list: list.valueStart, ...(own[0] ? { member: own[0] } : {}) };
 }
 
-function tomlSpan(text: string, entry: Entry): Span {
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const table = tomlTable(entry, eol);
+function tomlTableSpan(text: string): { start: number; end: number; content: string } | undefined {
   const lines = text.split("\n");
   const offsets: number[] = [];
   let offset = 0;
@@ -271,10 +283,7 @@ function tomlSpan(text: string, entry: Entry): Span {
     offset += line.length + 1;
   }
   const start = lines.findIndex((line) => TOML_HEADER.test(line));
-  if (start === -1) {
-    const lead = text === "" ? "" : text.endsWith("\n") ? eol : `${eol}${eol}`;
-    return { start: text.length, end: text.length, insert: `${lead}${table}${eol}` };
-  }
+  if (start === -1) return undefined;
   let end = start + 1;
   while (
     end < lines.length &&
@@ -283,8 +292,51 @@ function tomlSpan(text: string, entry: Entry): Span {
     end++;
   while (end > start + 1 && /^[ \t]*(?:#.*)?\r?$/.test(lines[end - 1] ?? "")) end--;
   const endOffset = Math.min(offsets[end] ?? text.length, text.length);
-  const closed = endOffset > 0 && text[endOffset - 1] === "\n";
-  return { start: offsets[start] ?? 0, end: endOffset, insert: `${table}${closed ? eol : ""}` };
+  const startOffset = offsets[start] ?? 0;
+  return {
+    start: startOffset,
+    end: endOffset,
+    content: text.slice(startOffset, endOffset).replace(/\r?\n$/, ""),
+  };
+}
+
+function ownedBytes(agent: SkillAgent, text: string, entry: Entry): boolean {
+  try {
+    if (agent === "claude") {
+      const { member } = jsonMember(text);
+      return (
+        member !== undefined && text.slice(member.valueStart, member.valueEnd) === jsonEntry(entry)
+      );
+    }
+    const table = tomlTableSpan(text);
+    if (table !== undefined)
+      return table.content === tomlTable(entry, text.includes("\r\n") ? "\r\n" : "\n");
+    return INLINE_SERVERS.test(text) && text.split(tomlInline(entry)).length === 2;
+  } catch {
+    return false;
+  }
+}
+
+function jsonSpan(text: string, entry: Entry): Span {
+  const { open, list, member } = jsonMember(text);
+  const value = jsonEntry(entry);
+  if (list === undefined)
+    return insertMember(text, open, `"mcpServers": { "${SERVER}": ${value} }`);
+  if (member !== undefined)
+    return { start: member.valueStart, end: member.valueEnd, insert: value };
+  return insertMember(text, list, `"${SERVER}": ${value}`);
+}
+
+function tomlSpan(text: string, entry: Entry): Span {
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const table = tomlTable(entry, eol);
+  const span = tomlTableSpan(text);
+  if (span === undefined) {
+    const lead = text === "" ? "" : text.endsWith("\n") ? eol : `${eol}${eol}`;
+    return { start: text.length, end: text.length, insert: `${lead}${table}${eol}` };
+  }
+  const closed = span.end > 0 && text[span.end - 1] === "\n";
+  return { start: span.start, end: span.end, insert: `${table}${closed ? eol : ""}` };
 }
 
 function edit(config: McpConfig): string | undefined {
@@ -316,7 +368,7 @@ function edit(config: McpConfig): string | undefined {
   }
 }
 
-async function unwritable(file: string): Promise<string | undefined> {
+export async function unwritable(file: string): Promise<string | undefined> {
   let target = file;
   for (;;) {
     try {
