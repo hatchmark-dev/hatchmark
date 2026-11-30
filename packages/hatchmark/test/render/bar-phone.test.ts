@@ -218,6 +218,19 @@ describe("round-three invariants", () => {
     }
   });
 
+  it("sizes each row's last label line by that row's own value", () => {
+    const width = 320;
+    const label = Array.from("Wholesale revenue through partner networks in the region")
+      .reduce((acc, ch) => (textWidth(acc + ch, style) <= width - 30 ? acc + ch : acc), "")
+      .trimEnd();
+    const block = withCategories(
+      [label, "Europe", "Asia-Pacific", "Latin America"],
+      [null, 866000, 535000, 1],
+    );
+    const shown = texts(phone(block, width));
+    expect(shown).toContain(label);
+  });
+
   it("reserves value room only on the label line that carries the value", () => {
     const width = 320;
     const labels = [

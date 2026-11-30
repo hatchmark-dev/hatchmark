@@ -289,12 +289,12 @@ function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   const values = only?.values.map((v) =>
     isNumber(v) ? formatValue(v, metric, locale, "headline") : "",
   );
-  const valueWidth = Math.max(0, ...(values ?? []).map((t) => textWidth(t, CATEGORY_STYLE)));
-  const nameWidth = width - (valueWidth > 0 ? valueWidth + 12 : 0);
-  const wrapped = names.map((t) => {
+  const wrapped = names.map((t, i) => {
+    const value = values?.[i] ?? "";
+    const room = width - (value ? textWidth(value, CATEGORY_STYLE) + 12 : 0);
     const lines = wrapWhole(t, width, CATEGORY_STYLE);
     const last = lines.at(-1) ?? "";
-    return [...lines.slice(0, -1), ...wrapWhole(last, nameWidth, CATEGORY_STYLE)];
+    return [...lines.slice(0, -1), ...wrapWhole(last, room, CATEGORY_STYLE)];
   });
   const nameLines = Math.max(1, ...wrapped.map((lines) => lines.length));
   const grouped = block.series.length > 1 && !block.stack && !block.percent;
