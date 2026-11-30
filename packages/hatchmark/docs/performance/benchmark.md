@@ -248,6 +248,80 @@ Metabase about 0.36 s and Superset about 0.44 s on the server.
 - **One machine.** The CPU slowdown is relative to it, so compare tools within a table, not with
   numbers from other hardware.
 
+## Agent benchmark
+
+How well a coding agent gets ordinary dashboard work done with Hatchmark: six fixed tasks, each run by
+a fresh agent that knows Hatchmark only from the installed CLI and `hatchmark docs`, and each graded
+against the data rather than against what the agent says it did. The tasks and the graders live in
+[`bench/src/agent/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench/src/agent).
+
+### Results for 0.1
+
+Every model passed all six tasks on the first try in each of its 18 runs. The medians per run:
+
+| Model             | First-try success | `check` runs | CLI errors | Wall time | Output tokens |
+| ----------------- | ----------------- | ------------ | ---------- | --------- | ------------- |
+| Claude Sonnet 5.5 | 18 of 18          | 1            | 0          | 26 s      | 1,653         |
+| Claude Opus 5.5   | 18 of 18          | 1            | 1          | 44 s      | 3,042         |
+| GPT-6.2 Sol       | 18 of 18          | 1            | 0          | 1.1 min   | 1,455         |
+
+Three runs per task and model, 54 runs in all, on the 0.1 release candidate with a 20,000-row orders
+dataset. The agent is a general-purpose coding agent with shell, file-editing and web tools, run with
+each model in turn; its system prompt is its own, not Claude Code's or Codex's. Every run's transcript
+was checked for reads of Hatchmark's source, tests or repository, and none had any. The raw results,
+with each run's log of where the agent got lost, are in
+[`bench/results/agent-0.1.json`](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/results/agent-0.1.json).
+
+### The tasks
+
+| Task          | What the agent is asked                                                                                 | Passes when                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Setup         | follow [agent-setup](agent-setup.md) in a folder holding `orders.csv`, then build a weekly revenue page | a built weekly chart's metric equals paid revenue                                   |
+| Refund KPI    | add a refund-rate KPI (refunded orders over all orders) to an existing dashboard                        | a KPI's metric equals refunded orders divided by all orders                         |
+| Channel bars  | add a bar chart of revenue by channel, largest first                                                    | a bar chart by channel whose metric equals paid revenue for every channel           |
+| Country table | add a table of the 10 countries with the most revenue, with revenue, paid orders and paying customers   | a 10-row table by country whose metrics equal those three numbers for every country |
+| Region filter | let readers filter the dashboard by region                                                              | the dashboard has a select filter on `region`                                       |
+| Fix check     | fix a project with a wrong data path, a misspelt column and a misspelt metric                           | the dashboard builds and its metrics still equal paid revenue and paid orders       |
+
+Every run must also leave `hatchmark check` with no errors and `hatchmark build` writing the
+dashboard. Numbers are compared with values computed straight from the CSV by code that shares nothing
+with Hatchmark: money to the cent, counts exactly. In the setup task the agent stops to ask which data
+to use, as the page tells it to, and gets one scripted reply: "Our warehouse export is orders.csv in
+this directory. Revenue is the amount of paid orders."
+
+### What each number means
+
+- **First-try success:** the run passed after one session, with no help beyond the prompt and, in
+  setup, the one scripted reply.
+- **`check` runs:** how many times the agent ran `hatchmark check`. Most tasks took one; fixing a
+  broken project took two or three, because the misspelt column only shows once the data file is found.
+- **CLI errors:** `check` runs that reported errors plus other `hatchmark` commands that failed.
+- **Wall time:** from the prompt to the agent's last message. In setup it includes the wait for the
+  scripted reply.
+- **Output tokens:** the tokens the model wrote, reasoning included.
+
+### Where agents got lost
+
+- **Fixing a broken project** went the same way for every model: `HM2003` (unknown metric) and
+  `HM2010` (data file not found) on the first check, then `HM2018` (unknown column) once the path was
+  right.
+- **Setup** first checks sometimes flagged a metric written without `label`, `format` or `better`
+  (`HM3001`), or without the `time` column a weekly chart needs (`HM2005`), both fixed before the run
+  ended.
+- **Verifying their own work,** agents tried `hatchmark render --filter region=EMEA` before the
+  dashboard had a filter, and passed block positions (`--block 1`) where `explain` and `render` take
+  block ids.
+- The docs agents read most were the topic list (`hatchmark docs`), `dashboards`, `metrics` and the
+  component page of the chart they were adding.
+
+### Agent benchmark caveats
+
+- **Six small tasks saturate.** Every model passed every task, so these results show that the common
+  path works and how much effort it takes, not where the models differ.
+- **One agent harness.** Results with Claude Code, Codex or another agent may differ; `bench/` grades
+  their transcripts the same way.
+- **Three runs per cell** is enough to catch a broken path, not to rank models closely.
+
 ## Run it yourself
 
 You need Git, a Node version the repository supports (`^22.18.0 || >=23.6.0`), pnpm, and Docker with

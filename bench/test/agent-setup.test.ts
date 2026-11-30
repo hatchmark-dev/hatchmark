@@ -66,8 +66,8 @@ describe("paidRevenue", () => {
 });
 
 describe("gradeSetup", () => {
-  it("passes a built weekly chart whose metric equals the paid revenue of the CSV", () => {
-    expect(gradeSetup(project({}), clean, CSV)).toMatchObject({
+  it("passes a built weekly chart whose metric equals the paid revenue of the CSV", async () => {
+    expect(await gradeSetup(project({}), clean, CSV)).toMatchObject({
       project: "shop",
       check: { exitCode: 0, errorCount: 0 },
       build: { exitCode: 0, pages: ["dist/weekly/index.html"] },
@@ -78,67 +78,71 @@ describe("gradeSetup", () => {
     });
   });
 
-  it("fails a weekly chart of a count or of every status", () => {
+  it("fails a weekly chart of a count or of every status", async () => {
     for (const metric of ["orders", "gross", "missing"]) {
       const dashboard = WEEKLY.replace("metrics: [revenue]", `metrics: [${metric}]`);
-      const grade = gradeSetup(project({ "shop/dashboards/weekly.yaml": dashboard }), clean, CSV);
+      const grade = await gradeSetup(
+        project({ "shop/dashboards/weekly.yaml": dashboard }),
+        clean,
+        CSV,
+      );
       expect(grade.passed, metric).toBe(false);
     }
   });
 
-  it("reads grain from parsed YAML: a quoted week counts, a week inside a description does not", () => {
+  it("reads grain from parsed YAML: a quoted week counts, a week inside a description does not", async () => {
     const quoted = WEEKLY.replace("grain: week", 'grain: "week"');
-    expect(gradeSetup(project({ "shop/dashboards/weekly.yaml": quoted }), clean, CSV).passed).toBe(
-      true,
-    );
+    expect(
+      (await gradeSetup(project({ "shop/dashboards/weekly.yaml": quoted }), clean, CSV)).passed,
+    ).toBe(true);
     const hidden = WEEKLY.replace(
       "grain: week",
       "grain: month\n    description: |\n      grain: week",
     );
     expect(
-      gradeSetup(project({ "shop/dashboards/weekly.yaml": hidden }), clean, CSV),
+      await gradeSetup(project({ "shop/dashboards/weekly.yaml": hidden }), clean, CSV),
     ).toMatchObject({
       weeklyBlocks: [],
       passed: false,
     });
   });
 
-  it("finds a weekly chart nested in a group", () => {
+  it("finds a weekly chart nested in a group", async () => {
     const nested =
       "blocks:\n  - type: group\n    blocks:\n      - type: line\n        id: inner\n        metrics: [revenue]\n        grain: week\n";
-    const grade = gradeSetup(project({ "shop/dashboards/weekly.yaml": nested }), clean, CSV);
+    const grade = await gradeSetup(project({ "shop/dashboards/weekly.yaml": nested }), clean, CSV);
     expect(grade.passed).toBe(true);
   });
 
-  it("reads only the configured dashboards directory and the dashboards the build wrote", () => {
+  it("reads only the configured dashboards directory and the dashboards the build wrote", async () => {
     const moved = project({
       "shop/hatchmark.yaml": "dashboardsDir: real-dashboards\n",
       "shop/real-dashboards/monthly.yaml": WEEKLY.replace("grain: week", "grain: month"),
     });
-    expect(gradeSetup(moved, builds("monthly", "weekly"), CSV)).toMatchObject({
+    expect(await gradeSetup(moved, builds("monthly", "weekly"), CSV)).toMatchObject({
       weeklyBlocks: [],
       passed: false,
     });
-    expect(gradeSetup(project({}), builds("other"), CSV).passed).toBe(false);
-    expect(gradeSetup(project({ "shop/hatchmark.yaml": "sources: {}\n" }), clean, CSV).passed).toBe(
-      false,
-    );
+    expect((await gradeSetup(project({}), builds("other"), CSV)).passed).toBe(false);
+    expect(
+      (await gradeSetup(project({ "shop/hatchmark.yaml": "sources: {}\n" }), clean, CSV)).passed,
+    ).toBe(false);
   });
 
-  it("fails without a project, and when check reports errors or build writes no page", () => {
+  it("fails without a project, and when check reports errors or build writes no page", async () => {
     work = mkdtempSync(join(tmpdir(), "bench-setup-"));
-    expect(gradeSetup(work, clean, CSV)).toMatchObject({ project: null, passed: false });
+    expect(await gradeSetup(work, clean, CSV)).toMatchObject({ project: null, passed: false });
     rmSync(work, { recursive: true, force: true });
     const dir = project({});
     const failing: Runner = (args, cwd) =>
       args[0] === "check" ? { exitCode: 1, json: { error_count: 2 } } : clean(args, cwd);
-    expect(gradeSetup(dir, failing, CSV)).toMatchObject({
+    expect(await gradeSetup(dir, failing, CSV)).toMatchObject({
       check: { errorCount: 2 },
       passed: false,
     });
     const empty: Runner = (args, cwd) =>
       args[0] === "build" ? { exitCode: 0, json: {} } : clean(args, cwd);
-    expect(gradeSetup(dir, empty, CSV).passed).toBe(false);
+    expect((await gradeSetup(dir, empty, CSV)).passed).toBe(false);
   });
 });
 
