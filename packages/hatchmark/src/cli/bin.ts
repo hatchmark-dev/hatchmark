@@ -1,10 +1,13 @@
 #!/usr/bin/env node
+import path from "node:path";
 import { createInterface, type Interface } from "node:readline/promises";
 import { text } from "node:stream/consumers";
+import { fileURLToPath } from "node:url";
 import { determineAgent } from "@vercel/detect-agent";
 import { run } from "./main.js";
 import { sendInBackground } from "./telemetry.js";
 
+const self = fileURLToPath(import.meta.url);
 let terminal: Interface | undefined;
 let ended = false;
 
@@ -42,5 +45,6 @@ process.exitCode = await run(process.argv.slice(2), {
   stdinIsTTY: process.stdin.isTTY === true,
   readStdin: () => text(process.stdin),
   readLine,
+  ...(self.split(path.sep).includes("node_modules") ? {} : { localCli: self }),
 });
 terminal?.close();

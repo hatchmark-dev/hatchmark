@@ -7,9 +7,11 @@ import {
   SETUP_ANSWER,
   SETUP_PROMPT,
   SETUP_ROWS,
+  setupCsv,
+  sha256,
+  spawnRunner,
   transcriptStats,
 } from "./agent-setup.ts";
-import { generateOrders } from "./dataset.ts";
 
 const USAGE = `Usage: node bench/src/agent-setup-cli.ts <command> <dir> [options]
 
@@ -18,7 +20,7 @@ Commands:
   grade <dir>     find the project under <dir>, run check and build, and print the grade as JSON
 
 Options:
-  --rows <n>             rows of orders.csv (default ${SETUP_ROWS})
+  --rows <n>             rows of orders.csv, the same for prepare and grade (default ${SETUP_ROWS})
   --transcript <file>    Claude Code stream-json transcript to count turns, check runs and the done block
   --hatchmark <bin.js>   CLI to grade with (default this checkout's packages/hatchmark/dist/cli/bin.js)`;
 
@@ -38,6 +40,7 @@ if (values.help || command === undefined || target === undefined) {
   process.exit(values.help ? 0 : 2);
 }
 const dir = resolve(target);
+const csv = setupCsv(Number(values.rows ?? SETUP_ROWS));
 
 if (command === "prepare") {
   if (existsSync(dir) && readdirSync(dir).length > 0) {
@@ -45,12 +48,12 @@ if (command === "prepare") {
     process.exit(2);
   }
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "orders.csv"), generateOrders(Number(values.rows ?? SETUP_ROWS)));
+  writeFileSync(join(dir, "orders.csv"), csv);
   console.log(JSON.stringify({ dir, prompt: SETUP_PROMPT, answer: SETUP_ANSWER }, null, 2));
 } else if (command === "grade") {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const bin = resolve(values.hatchmark ?? join(root, "packages/hatchmark/dist/cli/bin.js"));
-  const grade = gradeSetup(dir, [process.execPath, bin]);
+  const grade = gradeSetup(dir, spawnRunner([process.execPath, bin]), sha256(csv));
   if (values.transcript !== undefined) {
     grade.transcript = transcriptStats(readFileSync(values.transcript, "utf8"));
   }

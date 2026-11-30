@@ -44,12 +44,18 @@ your commands, so write the full path each time.
 Ask the user which data to use, and wait for the answer before creating anything. If their
 directory already holds a data file, name it in the question:
 
-- **A file** (CSV, Parquet, JSON, a DuckDB or SQLite file): get its path.
-- **A database** (PostgreSQL, MySQL, SQL Server, BigQuery): get which one and the table or query.
-  Ask the user to set an environment variable, such as `SHOP_DATABASE_URL`, to the connection
-  string in the environment that runs your commands, and to tell you its name. Never ask them to
-  paste the connection string to you.
+- **A CSV, Parquet or JSON file**: get its path.
+- **A DuckDB or SQLite file**: get its path and the table or view to read.
+- **PostgreSQL, MySQL or SQL Server**: get which one and the table or query. Ask the user to set an
+  environment variable, such as `SHOP_DATABASE_URL`, to the connection string in the environment
+  that runs your commands, and to tell you its name.
+- **BigQuery**: get the Google Cloud project that runs the queries, the `dataset.table` or query,
+  and the location when it is not `US`. Ask the user to set an environment variable to a
+  credential (the absolute path of a service account key or similar credential file, its JSON, or
+  an access token) and to tell you its name.
 - **No data yet**: offer the sample data, US orders that the sample project ships with.
+
+Never ask the user to paste a connection string or credential to you.
 
 ## 4. Create or reuse the project
 
@@ -69,20 +75,28 @@ For the sample data, drop `--template minimal`: the sample project has US orders
 `init` never prompts and never runs git. Its JSON result lists what it wrote: `hatchmark.yaml`, a
 Hatchmark block in `AGENTS.md` (and a `CLAUDE.md` that includes it), entries in `.gitignore`, the
 agent skill under `.claude/skills/` and `.agents/skills/`, and the `hatchmark` MCP server in
-`.mcp.json` and `.codex/config.toml`. Tell the user what it wrote. Your agent loads the skill and
+`.mcp.json` and `.codex/config.toml`, set to run the CLI that ran `init`. Tell the user what it wrote. Your agent loads the skill and
 the MCP server only after a restart, so keep using the CLI until then.
 
 Run every later command from the project directory, or add `--cwd <dir>`.
 
 ## 5. Connect the data source
 
-- **A file**: move or copy it under `data/`, also when it already sits in the project directory,
-  and list it under `sources` in `hatchmark.yaml`, replacing the empty `sources: {}` that
-  `init --template minimal` writes: `orders: { type: csv, path: data/orders.csv }`. `path` is
-  relative to `hatchmark.yaml`.
-- **A database**: add a source with `type`, `env` (the variable's name, never its value) and
-  `table` or `query`. `hatchmark docs project#database-sources` has every option and the
-  connection string formats.
+List the source under `sources` in `hatchmark.yaml`, replacing the empty `sources: {}` that
+`init --template minimal` writes. The section of `hatchmark docs` named for each type has every
+option:
+
+- **A CSV, Parquet or JSON file**: move or copy it under `data/`, also when it already sits in the
+  project directory, then `orders: { type: csv, path: data/orders.csv }` (`type: parquet` or
+  `json`). `path` is relative to `hatchmark.yaml`. See `hatchmark docs project#sources`.
+- **A DuckDB or SQLite file**: under `data/` too, with the table:
+  `orders: { type: duckdb, path: data/shop.duckdb, table: orders }`. See
+  `hatchmark docs project#duckdb-files` and `hatchmark docs project#sqlite-files`.
+- **PostgreSQL, MySQL or SQL Server**: `orders: { type: postgres, env: SHOP_DATABASE_URL, table: public.orders }`
+  (`type: mysql` or `sqlserver`; `query` instead of `table` for a SELECT). `env` is the
+  variable's name, never its value. See `hatchmark docs project#database-sources`.
+- **BigQuery**: `orders: { type: bigquery, env: BIGQUERY_CREDENTIALS, project: acme-analytics, table: sales.orders }`.
+  See `hatchmark docs project#bigquery`.
 - **The sample data**: nothing to do.
 
 Then look at the data. The source must be in `hatchmark.yaml` first:
@@ -131,8 +145,12 @@ Hatchmark setup complete
 ✓ Built <page path, such as dist/sales/index.html>
 
 Restart your agent to load the Hatchmark skill and MCP server.
-Preview the pages with: hatchmark dev --open
+Preview the pages with: <the hatchmark command you ran> dev --open
 ```
+
+In the preview line, write the command you actually ran, such as
+`node ~/.hatchmark-cli/packages/hatchmark/dist/cli/bin.js dev --open`. `init` points the MCP
+server at that same CLI.
 
 After the block, say in a sentence or two what you added: the metrics and dashboards you wrote.
 

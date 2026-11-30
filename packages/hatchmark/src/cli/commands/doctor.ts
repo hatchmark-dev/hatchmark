@@ -12,6 +12,7 @@ import {
   inspectMcpConfig,
   MCP_CONFIGS,
   type McpConfig,
+  mcpRuns,
   mcpSnippet,
   planMcpConfigs,
   unwritable,
@@ -204,8 +205,6 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
   });
 
   if (config) {
-    const runs = (version: string | undefined) =>
-      version === undefined ? "the project's installed hatchmark" : `hatchmark ${version}`;
     const refusal = (result: CommandResult) =>
       (result.json as { diagnostics?: { expected?: string[] }[] }).diagnostics?.[0]?.expected?.join(
         "; ",
@@ -219,19 +218,19 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
         const problem = await unwritable(path.dirname(plan.location.dir));
         if (problem !== undefined) return problem;
       }
-      const mcp = await planMcpConfigs(ctx.root, agents, force);
+      const mcp = await planMcpConfigs(ctx.root, agents, force, ctx.io.localCli);
       return Array.isArray(mcp) ? undefined : refusal(mcp);
     };
     const configs: McpConfig[] = [];
     for (const agent of Object.keys(MCP_CONFIGS) as SkillAgent[])
-      configs.push(await inspectMcpConfig(ctx.root, agent));
+      configs.push(await inspectMcpConfig(ctx.root, agent, ctx.io.localCli));
     const problems: string[] = [];
     for (const c of configs) {
       const install = installCommand(ctx, c.agent, "project");
       if (c.status === "stale") {
         const blocked = await blocker([c.agent], false);
         problems.push(
-          `${c.path} runs ${runs(c.version)}, not ${runs(c.expected.args[0] === "-y" ? VERSION : undefined)}; ${blocked === undefined ? `run ${install}` : `${install} would fail (${blocked}), so replace it by hand, ${mcpSnippet(c)}`}`,
+          `${c.path} runs ${c.written === undefined ? "another hatchmark" : mcpRuns(c.written)}, not ${mcpRuns(c.expected)}; ${blocked === undefined ? `run ${install}` : `${install} would fail (${blocked}), so replace it by hand, ${mcpSnippet(c)}`}`,
         );
       } else if (c.status === "foreign") {
         const entry =

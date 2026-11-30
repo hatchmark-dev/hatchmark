@@ -14,6 +14,8 @@ export interface CliIO {
   /** Prints the prompt and reads one line from the terminal; undefined once input has ended. */
   readLine?(prompt: string): Promise<string | undefined>;
   fetch?: typeof fetch;
+  /** Absolute path of this CLI's bin.js when it runs from a source checkout rather than an installed package. */
+  localCli?: string;
 }
 
 export const EXIT = {

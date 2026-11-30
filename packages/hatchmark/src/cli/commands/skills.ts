@@ -477,7 +477,9 @@ export async function skills(
   );
   if (!Array.isArray(plans)) return plans;
   const mcpPlans =
-    scope === "project" ? await planMcpConfigs(ctx.root, agents, flags.force === true) : [];
+    scope === "project"
+      ? await planMcpConfigs(ctx.root, agents, flags.force === true, ctx.io.localCli)
+      : [];
   if (!Array.isArray(mcpPlans)) return mcpPlans;
   const staged = await stageSkillInstall(plans);
   if (!("staged" in staged)) return staged;
