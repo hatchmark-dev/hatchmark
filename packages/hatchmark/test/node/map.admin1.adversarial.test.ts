@@ -82,22 +82,22 @@ const ISO: Record<Geo, Iso[]> = {
   "france-regions": [
     ["FR-ARA", ["Auvergne-Rhône-Alpes"], "84"],
     ["FR-BFC", ["Bourgogne-Franche-Comté"], "27"],
-    ["FR-BRE", ["Bretagne", "Brittany"], "53"],
-    ["FR-CVL", ["Centre-Val de Loire"], "24"],
-    ["FR-20R", ["Corse", "Corsica"], "94"],
+    ["FR-BRE", ["Bretagne", "Brittany", "FR-E"], "53"],
+    ["FR-CVL", ["Centre-Val de Loire", "FR-F"], "24"],
+    ["FR-20R", ["Corse", "Corsica", "FR-COR", "FR-H"], "94"],
     ["FR-GES", ["Grand Est"], "44"],
     ["FR-HDF", ["Hauts-de-France"], "32"],
-    ["FR-IDF", ["Île-de-France"], "11"],
+    ["FR-IDF", ["Île-de-France", "FR-J"], "11"],
     ["FR-NOR", ["Normandie", "Normandy"], "28"],
     ["FR-NAQ", ["Nouvelle-Aquitaine"], "75"],
     ["FR-OCC", ["Occitanie", "Occitania"], "76"],
-    ["FR-PDL", ["Pays-de-la-Loire", "Pays de la Loire"], "52"],
-    ["FR-PAC", ["Provence-Alpes-Côte-d’Azur"], "93"],
-    ["FR-971", ["Guadeloupe"], "01"],
-    ["FR-972", ["Martinique"], "02"],
-    ["FR-973", ["Guyane", "French Guiana"], "03"],
-    ["FR-974", ["La Réunion", "Réunion"], "04"],
-    ["FR-976", ["Mayotte"], "06"],
+    ["FR-PDL", ["Pays-de-la-Loire", "Pays de la Loire", "FR-R"], "52"],
+    ["FR-PAC", ["Provence-Alpes-Côte-d’Azur", "FR-U"], "93"],
+    ["FR-971", ["Guadeloupe", "FR-GP"], "01"],
+    ["FR-972", ["Martinique", "FR-MQ"], "02"],
+    ["FR-973", ["Guyane", "French Guiana", "FR-GF"], "03"],
+    ["FR-974", ["La Réunion", "Réunion", "FR-RE"], "04"],
+    ["FR-976", ["Mayotte", "FR-YT"], "06"],
   ],
   "australia-states": [
     ["AU-NSW", ["New South Wales"], "1"],
@@ -269,22 +269,22 @@ const RETIRED: Record<Geo, Iso[]> = {
   "uk-regions": [],
   "germany-states": [],
   "france-regions": [
-    ["21", ["Champagne-Ardenne"]],
-    ["22", ["Picardie"]],
-    ["23", ["Haute-Normandie"]],
-    ["25", ["Basse-Normandie"]],
-    ["26", ["Bourgogne"]],
-    ["31", ["Nord-Pas-de-Calais"]],
-    ["41", ["Lorraine"]],
-    ["42", ["Alsace"]],
-    ["43", ["Franche-Comté"]],
-    ["54", ["Poitou-Charentes"]],
-    ["72", ["Aquitaine"]],
-    ["73", ["Midi-Pyrénées"]],
-    ["74", ["Limousin"]],
-    ["82", ["Rhône-Alpes"]],
-    ["83", ["Auvergne"]],
-    ["91", ["Languedoc-Roussillon"]],
+    ["21", ["Champagne-Ardenne", "FR-G"]],
+    ["22", ["Picardie", "FR-S"]],
+    ["23", ["Haute-Normandie", "FR-Q"]],
+    ["25", ["Basse-Normandie", "FR-P"]],
+    ["26", ["Bourgogne", "FR-D"]],
+    ["31", ["Nord-Pas-de-Calais", "FR-O"]],
+    ["41", ["Lorraine", "FR-M"]],
+    ["42", ["Alsace", "FR-A"]],
+    ["43", ["Franche-Comté", "FR-I"]],
+    ["54", ["Poitou-Charentes", "FR-T"]],
+    ["72", ["Aquitaine", "FR-B"]],
+    ["73", ["Midi-Pyrénées", "FR-N"]],
+    ["74", ["Limousin", "FR-L"]],
+    ["82", ["Rhône-Alpes", "FR-V"]],
+    ["83", ["Auvergne", "FR-C"]],
+    ["91", ["Languedoc-Roussillon", "FR-K"]],
   ],
   "australia-states": [],
   "india-states": [
@@ -371,6 +371,8 @@ function spellings(raw: string, code: boolean): string[] {
     `  ${raw} `,
     raw.replaceAll(" and ", " & "),
     raw.replace(/['’]/g, " "),
+    `\u3000${raw}\u3000`,
+    `\u00a0${raw}\u00a0`,
   ];
 }
 
@@ -405,7 +407,18 @@ function truth(geo: Geo): Truth[] {
     if (COUNTRY[other] !== COUNTRY[geo])
       for (const [, names] of ISO[other].slice(0, 3))
         for (const name of names) if (!out.has(name)) add(name, "unmatched", null);
-  for (const typo of ["Atlantis", "Nowhere", "XX-YY", "999"]) add(typo, "unmatched", null);
+  for (const typo of [
+    "Atlantis",
+    "Nowhere",
+    "XX-YY",
+    "999",
+    "A",
+    "E",
+    "\u300013\u3000",
+    "\u00a001",
+    "\u3000 13",
+  ])
+    add(typo, "unmatched", null);
   return [...out.values()];
 }
 

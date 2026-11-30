@@ -99,7 +99,25 @@ const FOLD_PATTERN = new RegExp(`[${[...FOLD.keys()].join("")}]`, "gu");
 const SPACE = "[\\t\\n\\v\\f\\r ]*";
 const CODE_PATTERN = `^${SPACE}([0-9]+)(?:[.]0+)?${SPACE}$`;
 const CODE = new RegExp(CODE_PATTERN);
-const EDGE_SPACE_PATTERN = "^[\\t\\n\\v\\f\\r ]+|[\\t\\n\\v\\f\\r ]+$";
+const UNICODE_SPACE = String.fromCodePoint(
+  0x09,
+  0x0a,
+  0x0b,
+  0x0c,
+  0x0d,
+  0x20,
+  0x85,
+  0xa0,
+  0x1680,
+  ...Array.from({ length: 11 }, (_, i) => 0x2000 + i),
+  0x2028,
+  0x2029,
+  0x202f,
+  0x205f,
+  0x3000,
+  0xfeff,
+);
+const EDGE_SPACE_PATTERN = `^[${UNICODE_SPACE}]+|[${UNICODE_SPACE}]+$`;
 const EDGE_SPACE = new RegExp(EDGE_SPACE_PATTERN, "g");
 
 /**
@@ -109,8 +127,9 @@ const EDGE_SPACE = new RegExp(EDGE_SPACE_PATTERN, "g");
  * a name: a fixed fold table (ß → ss, ø → o, ligatures, full-width forms; combining marks newer
  * than DuckDB's Unicode tables become a space, as DuckDB's strip_accents keeps them), NFD with
  * combining marks removed, lowercase, "&" → " and ", every run of characters other than [a-z0-9]
- * → one space, trimmed. A name without letters ("-6", "(6)", "６", "北海道") is kept as it is with only its
- * edge ASCII whitespace removed, so it never matches a code. normalizeRegionKeySql computes the same key in DuckDB.
+ * → one space, trimmed. A name without Latin letters ("-6", "(6)", "６", "北海道") is kept as it is with only its
+ * edge whitespace removed (any Unicode space, such as U+3000), and never matches a code: a value
+ * that trims to digits keeps its spaces. normalizeRegionKeySql computes the same key in DuckDB.
  */
 export function normalizeRegionKey(raw: string | number | boolean): string {
   const text = String(raw);
@@ -124,7 +143,9 @@ export function normalizeRegionKey(raw: string | number | boolean): string {
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-  return /[a-z]/.test(key) ? key : text.replace(EDGE_SPACE, "");
+  if (/[a-z]/.test(key)) return key;
+  const trimmed = text.replace(EDGE_SPACE, "");
+  return CODE.test(trimmed) ? text : trimmed;
 }
 
 const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
@@ -137,7 +158,7 @@ export function normalizeRegionKeySql(expr: string): string {
   s = `translate(${s}, ${literal(SINGLE_FOLD.map(([f]) => f).join(""))}, ${literal(SINGLE_FOLD.map(([, t]) => t).join(""))})`;
   s = `trim(regexp_replace(replace(lower(strip_accents(${s})), '&', ' and '), '[^a-z0-9]+', ' ', 'g'))`;
   const code = `regexp_replace(regexp_extract(${text}, ${literal(CODE_PATTERN)}, 1), '^0+([0-9]+)$', '\\1')`;
-  const name = `list_transform([${s}], lambda k: CASE WHEN regexp_matches(k, '[a-z]') THEN k ELSE regexp_replace(${text}, ${literal(EDGE_SPACE_PATTERN)}, '', 'g') END)[1]`;
+  const name = `list_transform([${s}], lambda k: CASE WHEN regexp_matches(k, '[a-z]') THEN k ELSE list_transform([regexp_replace(${text}, ${literal(EDGE_SPACE_PATTERN)}, '', 'g')], lambda t: CASE WHEN regexp_full_match(t, ${literal(CODE_PATTERN)}) THEN ${text} ELSE t END)[1] END)[1]`;
   return `CASE WHEN regexp_full_match(${text}, ${literal(CODE_PATTERN)}) THEN ${code} ELSE ${name} END`;
 }
 
@@ -308,7 +329,7 @@ function worldTable(): AliasTable {
 }
 
 const isoSuffix = (code: string): [string, MatchBy][] => {
-  const suffix = /^[A-Z]{2}-(.+)$/.exec(code)?.[1];
+  const suffix = /^[A-Z]{2}-(.{2,})$/.exec(code)?.[1];
   return suffix === undefined ? [] : [[suffix, "code"]];
 };
 

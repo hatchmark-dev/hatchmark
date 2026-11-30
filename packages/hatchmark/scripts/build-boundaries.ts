@@ -1193,12 +1193,15 @@ const ADMIN1_SPECS: Admin1Spec[] = [
     country: "JPN",
     source: NE_ADMIN1,
     projection:
-      "Albers equal-area conic, standard parallels 33° and 43° N, centred on 137° E; Okinawa in a boxed inset",
+      "Albers equal-area conic, standard parallels 33° and 43° N, centred on 137° E; Okinawa Island and its neighbours in a boxed inset",
     project: conic([33, 43], 137),
     regionOf: isoOf,
     drop: [
       [135, 20, 155, 31],
       [130.5, 24, 132, 27],
+      [122, 23.5, 126.3, 26.2],
+      [128.38, 26.95, 130.1, 28.6],
+      [128, 27.6, 128.4, 28],
     ],
     insets: { layout: "corner", ids: ["JP-47"] },
   },

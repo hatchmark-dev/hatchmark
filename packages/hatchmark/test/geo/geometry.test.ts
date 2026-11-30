@@ -151,6 +151,22 @@ describe.each(ADMIN1_GEOS)("%s geography", (geo) => {
     );
   });
 
+  it("fills at least 5% of each inset frame with land, so an island region stays visible", () => {
+    for (const frame of geography.insets) {
+      const region = byId.get(frame.id) as GeoRegion;
+      const land = rings(region.d).reduce((sum, ring) => {
+        let twice = 0;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, yi] = ring[i] as Point;
+          const [xj, yj] = ring[j] as Point;
+          twice += xj * yi - xi * yj;
+        }
+        return sum + Math.abs(twice) / 2;
+      }, 0);
+      expect(land / (frame.width * frame.height), frame.id).toBeGreaterThan(0.05);
+    }
+  });
+
   it("fits the longer side to 975 units", () => {
     expect(Math.max(geography.width, geography.height)).toBeGreaterThanOrEqual(974);
     expect(Math.max(geography.width, geography.height)).toBeLessThanOrEqual(976);
