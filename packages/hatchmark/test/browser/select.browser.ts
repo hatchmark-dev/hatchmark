@@ -103,7 +103,11 @@ const shown = (data: DashboardData | undefined, metric: string) => {
 const settled = (page: Page) =>
   page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
 const kpi = (page: Page, label: string) =>
-  page.locator(".hm-kpi", { hasText: label }).locator(".hm-kpi-value").textContent();
+  page
+    .locator(".hm-kpi")
+    .filter({ has: page.locator(".hm-kpi-label", { hasText: new RegExp(`^${label}`) }) })
+    .locator(".hm-kpi-value")
+    .textContent();
 const button = (page: Page, id: string) =>
   page.locator(`[data-hm-select="${id}"] .hm-select-button`);
 const value = (page: Page, id: string) =>
