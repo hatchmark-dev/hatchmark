@@ -148,6 +148,14 @@ function metricsOf(block: Spec): string[] {
 
 const byList = (block: Spec): unknown[] => (Array.isArray(block.by) ? block.by : [block.by]);
 
+function showsPlainTotals(block: Spec): boolean {
+  return (
+    byList(block).length === 1 &&
+    ["grain", "grains", "split", "facet", "groups"].every((key) => block[key] === undefined) &&
+    block.stack !== "percent"
+  );
+}
+
 function shownRows(block: Spec): { sortBy: string | null; order: unknown; limit: number } {
   const first = metricsOf(block)[0] ?? null;
   const limit = typeof block.limit === "number" ? block.limit : Number.POSITIVE_INFINITY;
@@ -341,7 +349,7 @@ export const TASKS: AgentTask[] = [
         const channels = new Set(orders.map((o) => o.channel)).size;
         for (const block of blocks) {
           if (block.type !== "bar" && block.type !== "bar_list") continue;
-          if (byList(block)[0] !== "channel" || block.grain !== undefined) continue;
+          if (byList(block)[0] !== "channel" || !showsPlainTotals(block)) continue;
           const shown = shownRows(block);
           if (shown.order !== "desc" || shown.limit < channels || shown.sortBy === null) continue;
           const sortBy = [shown.sortBy];

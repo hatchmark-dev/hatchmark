@@ -120,6 +120,26 @@ describe("grading what the reader sees", () => {
     expect(grade.passed).toBe(false);
   }, 60_000);
 
+  it("fails a channel chart split by region as 100% stacks", async () => {
+    const grade = await gradeBroken(
+      "channel-bars",
+      "dashboards/overview.yaml",
+      "by: channel\n",
+      "by: channel\n    split: region\n    stack: percent\n",
+    );
+    expect(grade.passed).toBe(false);
+  }, 60_000);
+
+  it("fails a channel chart faceted by region", async () => {
+    const grade = await gradeBroken(
+      "channel-bars",
+      "dashboards/overview.yaml",
+      "by: channel\n",
+      "by: channel\n    facet: region\n",
+    );
+    expect(grade.passed).toBe(false);
+  }, 60_000);
+
   it("fails a channel chart sorted by channel name", async () => {
     const grade = await gradeBroken(
       "channel-bars",
