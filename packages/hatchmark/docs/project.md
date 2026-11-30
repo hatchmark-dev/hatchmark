@@ -784,9 +784,9 @@ every pull request.
 
 A metric query asks for metric values directly, by name, through the same plan, executor and
 formatting as a dashboard block. It can group and filter only by the columns the project already
-shows: every column a dashboard block groups, splits, maps or colours by, every column a dashboard
-select, a segment or a metric filters on. So a column such as an email address stays out of
-answers unless the project opens it. `query.columns` opens more, per source:
+shows: every column a dashboard block groups, splits, facets, maps or colours by, every column a
+dashboard select, a segment or a metric filters on. So a column such as an email address stays out
+of answers unless the project opens it. `query.columns` opens more, per source:
 
 ```yaml
 query:

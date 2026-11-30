@@ -35,7 +35,8 @@ split: decline_reason
 ```
 
 - It always stacks to 100%: `stack` may be left out or set to `percent`. `orientation`, `sort`,
-  `limit` and `target` shape an axis, which this bar does not have, so they are errors (HM3007).
+  `limit`, `target` and `facet` shape an axis, which this bar does not have, so they are errors
+  (HM3007).
 - Parts are ordered largest first. Like a pie, the bar shows the five largest, and the rest
   are folded into one "Other (n more)" part in the context colour, so a column with hundreds of
   values still draws a short card.

@@ -116,8 +116,8 @@ applies only safe fixes.
 ## Columns open to queries (HM2052)
 
 A metric query, from `hatchmark query` or an agent's query tool, may group, filter or sort only by
-columns the project already shows: the columns a dashboard block groups, splits, maps or colours
-by, the columns a dashboard select, a segment or a metric filters on, and the columns
+columns the project already shows: the columns a dashboard block groups, splits, facets, maps or
+colours by, the columns a dashboard select, a segment or a metric filters on, and the columns
 `query.columns` in `hatchmark.yaml` adds per source (see
 [metric queries](project.md#metric-queries)). The column must be exposed and known for every
 source the queried metrics read (or named explicitly in the project when a source's schema cannot

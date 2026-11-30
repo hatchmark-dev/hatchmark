@@ -23,6 +23,7 @@ span: 4
 | `edges`, `incomplete` | With `grain` only: the first bucket and partial buckets, as for [line](line.md) (HM3007 with `by`).                                    |
 | `split`               | A column that splits one metric into a bar segment per value.                                                                          |
 | `groups`              | Optional. Series that belong together, drawn in one hue ([series groups](groups.md)).                                                  |
+| `facet`               | Optional. Repeats the chart once per value of a column ([small multiples](facet.md)).                                                  |
 | `stack`               | `true` stacks the series, `"percent"` stacks them to 100%; otherwise they are grouped side by side. See [stacked](stacked.md).         |
 | `orientation`         | `vertical` (default) or `horizontal`. Horizontal suits long category names and rankings.                                               |
 | `sort`, `limit`       | Order and keep the top N categories. The subtitle then says "top 10 of 51".                                                            |
