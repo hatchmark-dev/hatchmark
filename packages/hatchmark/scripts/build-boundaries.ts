@@ -11,16 +11,24 @@ import { gzipSync, inflateRawSync } from "node:zlib";
 import {
   type ExtendedFeature,
   type GeoProjection,
+  geoAzimuthalEqualArea,
+  geoCentroid,
   geoConicEqualArea,
   geoEqualEarth,
   geoPath,
+  geoTransverseMercator,
 } from "d3-geo";
 import { feature } from "topojson-client";
+import type * as Admin1Aliases from "../src/geo/aliases-admin1.js";
+import type { Admin1GeoId } from "../src/geo/aliases-admin1.js";
 import type * as UsAliases from "../src/geo/aliases-us.js";
 import type { Geography, GeoInset, GeoRegion } from "../src/geo/types.js";
 
 const { countyShortName, US_NOT_DRAWN, US_RETIRED_COUNTIES, US_STATE_ENTRIES }: typeof UsAliases =
   await import(new URL("../src/geo/aliases-us.ts", import.meta.url).href);
+const { ADMIN1 }: typeof Admin1Aliases = await import(
+  new URL("../src/geo/aliases-admin1.ts", import.meta.url).href
+);
 
 const NE_COMMIT = "f1890d9f152c896d250a77557a5751a93d494776";
 const NE_BASE = `https://raw.githubusercontent.com/nvkelso/natural-earth-vector/${NE_COMMIT}/geojson`;
@@ -54,6 +62,11 @@ const SOURCES = {
     file: "natural-earth-5.1.2-ne_10m_admin_0_countries.geojson",
     url: `${NE_BASE}/ne_10m_admin_0_countries.geojson`,
     sha256: "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
+  },
+  ne10Admin1: {
+    file: "natural-earth-5.1.2-ne_10m_admin_1_states_provinces.geojson",
+    url: `${NE_BASE}/ne_10m_admin_1_states_provinces.geojson`,
+    sha256: "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5",
   },
 };
 
@@ -537,9 +550,11 @@ const INSET_GAP = 10;
 const LEADER_GAP = 21;
 const SMALL_STATES = ["VT", "NH", "MA", "RI", "CT", "NJ", "DE", "MD", "DC"];
 
+type UsInset = "AK" | "HI" | "PR";
+
 interface UsFrame {
   lower48: GeoProjection;
-  insetProjections: Record<GeoInset["id"], GeoProjection>;
+  insetProjections: Record<UsInset, GeoProjection>;
   insets: GeoInset[];
 }
 
@@ -557,7 +572,7 @@ function usFrame(mainland: Shape[], shape: (usps: string) => Shape): UsFrame {
       { type: "FeatureCollection", features: mainland },
     );
   const scale = lower48.scale();
-  const insetProjections: Record<GeoInset["id"], GeoProjection> = {
+  const insetProjections: Record<UsInset, GeoProjection> = {
     AK: geoConicEqualArea()
       .rotate([154, 0])
       .center([-2, 58.5])
@@ -641,7 +656,7 @@ function usGeography(topology: unknown): { geography: Geography; frame: UsFrame 
   const { lower48, insetProjections, insets } = frame;
 
   const inputs: Input[] = drawn.map((s) => {
-    const inset = insetIds.has(s.usps) ? (s.usps as GeoInset["id"]) : undefined;
+    const inset = insetIds.has(s.usps) ? (s.usps as UsInset) : undefined;
     const input: Input = {
       id: s.usps,
       name: s.name,
@@ -1000,6 +1015,391 @@ function worldGeography(
   };
 }
 
+type Box = [lon0: number, lat0: number, lon1: number, lat1: number];
+
+interface Admin1Spec {
+  geo: Admin1GeoId;
+  constant: string;
+  country: string;
+  source: string;
+  projection: string;
+  project: () => GeoProjection;
+  regionOf: (p: Props) => string | undefined;
+  skip?: string[];
+  drop?: Box[];
+  insets?: { layout: "column" | "corner"; ids: string[] };
+}
+
+const ISO_RENAMES: Record<string, string> = {
+  "IN-CT": "IN-CG",
+  "IN-OR": "IN-OD",
+  "IN-TG": "IN-TS",
+  "IN-UT": "IN-UK",
+  "MX-DIF": "MX-CMX",
+};
+
+const isoOf = (p: Props) => {
+  const code = String(p.iso_3166_2);
+  return ISO_RENAMES[code] ?? code;
+};
+
+const UK_NATION_IDS: Record<string, string> = {
+  England: "GB-ENG",
+  Scotland: "GB-SCT",
+  Wales: "GB-WLS",
+  "Northern Ireland": "GB-NIR",
+};
+
+const ITL1_IDS: Record<string, string> = {
+  "North East": "TLC",
+  "North West": "TLD",
+  "Yorkshire and the Humber": "TLE",
+  "East Midlands": "TLF",
+  "West Midlands": "TLG",
+  East: "TLH",
+  "Greater London": "TLI",
+  "South East": "TLJ",
+  "South West": "TLK",
+};
+
+const ITL1_NATIONS: Record<string, string> = {
+  Wales: "TLL",
+  Scotland: "TLM",
+  "Northern Ireland": "TLN",
+};
+
+const FRANCE_REGION_IDS: Record<string, string> = {
+  "Auvergne-Rhône-Alpes": "FR-ARA",
+  "Bourgogne-Franche-Comté": "FR-BFC",
+  Bretagne: "FR-BRE",
+  "Centre-Val de Loire": "FR-CVL",
+  Corse: "FR-20R",
+  "Grand Est": "FR-GES",
+  "Hauts-de-France": "FR-HDF",
+  "Île-de-France": "FR-IDF",
+  Normandie: "FR-NOR",
+  "Nouvelle-Aquitaine": "FR-NAQ",
+  Occitanie: "FR-OCC",
+  "Pays de la Loire": "FR-PDL",
+  "Provence-Alpes-Côte-d'Azur": "FR-PAC",
+  Guadeloupe: "FR-971",
+  Martinique: "FR-972",
+  "Guyane française": "FR-973",
+  Réunion: "FR-974",
+  Mayotte: "FR-976",
+};
+
+const conic = (parallels: [number, number], meridian: number) => () =>
+  geoConicEqualArea().parallels(parallels).rotate([-meridian, 0]);
+
+const NE_ADMIN1 = "Natural Earth 1:10m admin 1 states and provinces 5.1.2 (public domain)";
+
+const ADMIN1_SPECS: Admin1Spec[] = [
+  {
+    geo: "canada-provinces",
+    constant: "CANADA_PROVINCES",
+    country: "CAN",
+    source: NE_ADMIN1,
+    projection: "Albers equal-area conic, standard parallels 50° and 70° N, centred on 96° W",
+    project: conic([50, 70], -96),
+    regionOf: isoOf,
+  },
+  {
+    geo: "uk-nations",
+    constant: "UK_NATIONS",
+    country: "GBR",
+    source: `${NE_ADMIN1}, local authorities dissolved into the four nations`,
+    projection: "Transverse Mercator centred on 2° W, as the British National Grid",
+    project: () => geoTransverseMercator().rotate([2, 0]),
+    regionOf: (p) => UK_NATION_IDS[String(p.geonunit)],
+  },
+  {
+    geo: "uk-regions",
+    constant: "UK_REGIONS",
+    country: "GBR",
+    source: `${NE_ADMIN1}, local authorities dissolved into the 12 ITL1 regions`,
+    projection: "Transverse Mercator centred on 2° W, as the British National Grid",
+    project: () => geoTransverseMercator().rotate([2, 0]),
+    regionOf: (p) =>
+      p.geonunit === "England" ? ITL1_IDS[String(p.region)] : ITL1_NATIONS[String(p.geonunit)],
+  },
+  {
+    geo: "germany-states",
+    constant: "GERMANY_STATES",
+    country: "DEU",
+    source: NE_ADMIN1,
+    projection: "Albers equal-area conic, standard parallels 48.5° and 53.5° N, centred on 10.5° E",
+    project: conic([48.5, 53.5], 10.5),
+    regionOf: isoOf,
+  },
+  {
+    geo: "france-regions",
+    constant: "FRANCE_REGIONS",
+    country: "FRA",
+    source: `${NE_ADMIN1}, departments dissolved into the 18 regions`,
+    projection:
+      "Albers equal-area conic, standard parallels 44° and 49° N, centred on 3° E; overseas regions in boxed insets, each at its own scale",
+    project: conic([44, 49], 3),
+    regionOf: (p) => FRANCE_REGION_IDS[String(p.region)],
+    insets: { layout: "column", ids: ["FR-971", "FR-972", "FR-973", "FR-974", "FR-976"] },
+  },
+  {
+    geo: "australia-states",
+    constant: "AUSTRALIA_STATES",
+    country: "AUS",
+    source: NE_ADMIN1,
+    projection: "Albers equal-area conic, standard parallels 18° and 36° S, centred on 132° E",
+    project: conic([-18, -36], 132),
+    regionOf: isoOf,
+    skip: ["AU-X02~", "AU-X03~"],
+    drop: [[158, -32, 160, -31]],
+  },
+  {
+    geo: "india-states",
+    constant: "INDIA_STATES",
+    country: "IND",
+    source: NE_ADMIN1,
+    projection: "Albers equal-area conic, standard parallels 12° and 28° N, centred on 80° E",
+    project: conic([12, 28], 80),
+    regionOf: isoOf,
+  },
+  {
+    geo: "brazil-states",
+    constant: "BRAZIL_STATES",
+    country: "BRA",
+    source: NE_ADMIN1,
+    projection: "Lambert azimuthal equal-area centred on 54° W, 14° S",
+    project: () => geoAzimuthalEqualArea().rotate([54, 14]),
+    regionOf: isoOf,
+    drop: [[-34.7, -30, -25, 5]],
+  },
+  {
+    geo: "mexico-states",
+    constant: "MEXICO_STATES",
+    country: "MEX",
+    source: NE_ADMIN1,
+    projection: "Albers equal-area conic, standard parallels 17.5° and 29.5° N, centred on 102° W",
+    project: conic([17.5, 29.5], -102),
+    regionOf: isoOf,
+    skip: ["MX-X01~"],
+    drop: [
+      [-119, 28, -117.6, 30],
+      [-115.5, 18, -110, 19.5],
+    ],
+  },
+  {
+    geo: "japan-prefectures",
+    constant: "JAPAN_PREFECTURES",
+    country: "JPN",
+    source: NE_ADMIN1,
+    projection:
+      "Albers equal-area conic, standard parallels 33° and 43° N, centred on 137° E; Okinawa in a boxed inset",
+    project: conic([33, 43], 137),
+    regionOf: isoOf,
+    drop: [
+      [135, 20, 155, 31],
+      [130.5, 24, 132, 27],
+    ],
+    insets: { layout: "corner", ids: ["JP-47"] },
+  },
+];
+
+const positionKey = (p: Position) => `${p[0]},${p[1]}`;
+
+/** Polygons merged along their shared edges into shapefile-style rings: outer rings clockwise, holes counter-clockwise. A ring keeps its own order where it touches itself. */
+function dissolve(polygons: Position[][][]): Position[][] {
+  const edgeKey = (from: Position, to: Position) => `${positionKey(from)} ${positionKey(to)}`;
+  const edges = new Map<string, { from: Position; to: Position; next?: string }>();
+  for (const polygon of polygons) {
+    polygon.forEach((ring, i) => {
+      const closed = positionKey(ring[0] as Position) === positionKey(ring.at(-1) as Position);
+      const open = (closed ? ring.slice(0, -1) : ring).filter(
+        (p, j, all) => j === 0 || positionKey(p) !== positionKey(all[j - 1] as Position),
+      );
+      const oriented = planarArea(open) < 0 === (i === 0) ? open : [...open].reverse();
+      const keys = oriented.map((from, j) =>
+        edgeKey(from, oriented[(j + 1) % oriented.length] as Position),
+      );
+      oriented.forEach((from, j) => {
+        const to = oriented[(j + 1) % oriented.length] as Position;
+        const k = keys[j] as string;
+        const back = edgeKey(to, from);
+        if (edges.has(back)) {
+          edges.delete(back);
+          return;
+        }
+        if (edges.has(k)) throw new Error(`dissolve: edge ${k} is used twice`);
+        edges.set(k, { from, to, next: keys[(j + 1) % keys.length] as string });
+      });
+    });
+  }
+  const outgoing = new Map<string, string[]>();
+  for (const [k, { from }] of edges) {
+    const list = outgoing.get(positionKey(from)) ?? [];
+    list.push(k);
+    outgoing.set(positionKey(from), list);
+  }
+  const take = (k: string) => {
+    const edge = edges.get(k) as { from: Position; to: Position; next?: string };
+    const list = outgoing.get(positionKey(edge.from)) as string[];
+    list.splice(list.indexOf(k), 1);
+    edges.delete(k);
+    return edge;
+  };
+  const rings: Position[][] = [];
+  for (const start of [...edges.keys()]) {
+    if (!edges.has(start)) continue;
+    let edge = take(start);
+    const ring: Position[] = [edge.from];
+    while (positionKey(edge.to) !== positionKey(ring[0] as Position)) {
+      ring.push(edge.to);
+      const next =
+        edge.next !== undefined && edges.has(edge.next)
+          ? edge.next
+          : outgoing.get(positionKey(edge.to))?.[0];
+      if (next === undefined) throw new Error(`dissolve: open ring at ${positionKey(edge.to)}`);
+      edge = take(next);
+    }
+    if (ring.length >= 3) rings.push([...ring, ring[0] as Position]);
+  }
+  return rings;
+}
+const inBox = ([x, y]: Position, [x0, y0, x1, y1]: Box) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+function ringCentroid(ring: Position[]): Position {
+  const n = ring.length;
+  return [ring.reduce((s, p) => s + p[0], 0) / n, ring.reduce((s, p) => s + p[1], 0) / n];
+}
+
+interface NaturalEarthAdmin1 {
+  features: (Shape & { properties: Props; geometry: { type: string; coordinates: unknown } })[];
+}
+
+function admin1Shapes(spec: Admin1Spec, ne: NaturalEarthAdmin1): Map<string, Shape> {
+  const table = ADMIN1[spec.geo];
+  const known = new Set(table.regions.map((r) => r.id));
+  const parts = new Map<string, Position[][][]>();
+  for (const f of ne.features) {
+    if (f.properties.adm0_a3 !== spec.country) continue;
+    if (spec.skip?.includes(String(f.properties.iso_3166_2))) continue;
+    const id = spec.regionOf(f.properties);
+    if (id === undefined || !known.has(id))
+      throw new Error(`${spec.geo}: no region for ${f.properties.iso_3166_2} ${f.properties.name}`);
+    const g = f.geometry;
+    const polygons =
+      g.type === "Polygon"
+        ? [g.coordinates as Position[][]]
+        : g.type === "MultiPolygon"
+          ? (g.coordinates as Position[][][])
+          : [];
+    if (polygons.length === 0) throw new Error(`${spec.geo}: ${id} has a ${g.type}`);
+    parts.set(id, [...(parts.get(id) ?? []), ...polygons]);
+  }
+  const missing = [...known].filter((id) => !parts.has(id));
+  if (missing.length > 0) throw new Error(`${spec.geo}: no boundaries for ${missing.join(",")}`);
+  const shapes = new Map<string, Shape>();
+  for (const [id, polygons] of [...parts].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const shape = multiPolygon(dissolve(polygons));
+    const geometry = shape.geometry as unknown as { coordinates: Position[][][] };
+    geometry.coordinates = geometry.coordinates.filter(
+      (polygon) =>
+        !(spec.drop ?? []).some((box) => inBox(ringCentroid(polygon[0] as Position[]), box)),
+    );
+    shapes.set(id, shape);
+  }
+  return shapes;
+}
+
+const ADMIN1_INSET_COLUMN = 130;
+
+function fitInset(id: string, shape: Shape, x: number, y: number, width: number, height: number) {
+  const projection = geoAzimuthalEqualArea()
+    .rotate(geoCentroid(shape).map((v) => -v) as [number, number])
+    .precision(0)
+    .fitExtent(
+      [
+        [x + INSET_PAD, y + INSET_PAD],
+        [x + width - INSET_PAD, y + height - INSET_PAD],
+      ],
+      shape,
+    );
+  return { projection, inset: { id, x, y, width, height } as GeoInset };
+}
+
+function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
+  const shapes = admin1Shapes(spec, ne);
+  const insetIds = new Set(spec.insets?.ids ?? []);
+  const main = [...shapes].filter(([id]) => !insetIds.has(id)).map(([, s]) => s);
+  const collection = { type: "FeatureCollection" as const, features: main };
+  const left = spec.insets?.layout === "column" ? MARGIN + ADMIN1_INSET_COLUMN + INSET_GAP : MARGIN;
+  const projection = spec
+    .project()
+    .precision(0)
+    .fitExtent(
+      [
+        [left, MARGIN],
+        [W - MARGIN, W - MARGIN],
+      ],
+      collection,
+    );
+  const [[x0, y0], [x1, y1]] = geoPath(projection).bounds(collection);
+  const [tx, ty] = projection.translate();
+  projection.translate([tx + left - x0, ty + MARGIN - y0]);
+  const width = Math.ceil(x1 - x0 + left + MARGIN);
+  const height = Math.ceil(y1 - y0 + 2 * MARGIN);
+  const placed = new Map<string, { projection: GeoProjection; inset: GeoInset }>();
+  const ids = spec.insets?.ids ?? [];
+  if (spec.insets?.layout === "column") {
+    const box = (height - 2 * MARGIN - (ids.length - 1) * INSET_GAP) / ids.length;
+    ids.forEach((id, i) => {
+      const y = Math.round(MARGIN + i * (box + INSET_GAP));
+      placed.set(
+        id,
+        fitInset(id, shapes.get(id) as Shape, MARGIN, y, ADMIN1_INSET_COLUMN, Math.floor(box)),
+      );
+    });
+  } else if (spec.insets?.layout === "corner") {
+    for (const id of ids) {
+      const shape = shapes.get(id) as Shape;
+      const boxWidth = Math.round(width * 0.34);
+      const probe = geoAzimuthalEqualArea()
+        .rotate(geoCentroid(shape).map((v) => -v) as [number, number])
+        .fitWidth(boxWidth - 2 * INSET_PAD, shape);
+      const [[, py0], [, py1]] = geoPath(probe).bounds(shape);
+      placed.set(
+        id,
+        fitInset(id, shape, MARGIN, MARGIN, boxWidth, Math.ceil(py1 - py0 + 2 * INSET_PAD)),
+      );
+    }
+  }
+  const names = new Map(ADMIN1[spec.geo].regions.map((r) => [r.id, r.name]));
+  const inputs: Input[] = [...shapes].map(([id, shape]) => {
+    const inset = placed.get(id);
+    const input: Input = {
+      id,
+      name: names.get(id) ?? id,
+      shape,
+      projection: inset?.projection ?? projection,
+    };
+    if (inset) input.inset = inset.inset.id;
+    return input;
+  });
+  const built = build(inputs, 0.5, 1.5);
+  const insets = [...placed.values()].map((p) => p.inset);
+  checkInsets(built, insets, (b) => b.region.inset);
+  return {
+    id: spec.geo,
+    version: "natural-earth@5.1.2+hm1",
+    source: spec.source,
+    projection: spec.projection,
+    width,
+    height,
+    regions: built.map((b) => b.region).sort((a, b) => (a.id < b.id ? -1 : 1)),
+    insets,
+    notDrawn: ADMIN1[spec.geo].notDrawn.map((r) => ({ id: r.id, name: r.name })),
+  };
+}
+
 const HEADER = (from: string) => [
   `// Generated by scripts/build-boundaries.ts from ${from}.`,
   "// Do not edit; run pnpm gen:boundaries.",
@@ -1101,7 +1501,7 @@ function write(file: string, text: string): void {
     throw new Error(`${file} is over the ${budget / 1024} KB gzip budget`);
 }
 
-const [usTopology, countyZip, countyPopulation, municipioPopulation, ne110, ne10] =
+const [usTopology, countyZip, countyPopulation, municipioPopulation, ne110, ne10, neAdmin1] =
   await Promise.all([
     load(SOURCES.usAtlas),
     loadBytes(SOURCES.counties),
@@ -1109,6 +1509,7 @@ const [usTopology, countyZip, countyPopulation, municipioPopulation, ne110, ne10
     loadBytes(SOURCES.municipioPopulation),
     load(SOURCES.ne110) as Promise<NaturalEarth>,
     load(SOURCES.ne10) as Promise<NaturalEarth>,
+    load(SOURCES.ne10Admin1) as Promise<NaturalEarthAdmin1>,
   ]);
 const us = usGeography(usTopology);
 const counties = countiesGeography(
@@ -1142,3 +1543,8 @@ write(
   ),
 );
 write("world-codes.ts", codesModule(world.countries));
+for (const spec of ADMIN1_SPECS)
+  write(
+    `${spec.geo}.ts`,
+    geographyModule(spec.constant, spec.source, admin1Geography(spec, neAdmin1)),
+  );

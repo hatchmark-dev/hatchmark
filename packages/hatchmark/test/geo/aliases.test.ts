@@ -8,18 +8,12 @@ import {
   regionAliases,
   regionName,
 } from "../../src/geo/aliases.js";
+import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
 import { US_STATE_ENTRIES } from "../../src/geo/aliases-us.js";
 import { WORLD_ALIASES } from "../../src/geo/aliases-world.js";
+import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
 import { US_COUNTIES } from "../../src/geo/us-counties.js";
-import { US_STATES } from "../../src/geo/us-states.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
-import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
-
-const GEOGRAPHIES = {
-  "us-states": US_STATES,
-  "us-counties": US_COUNTIES,
-  "world-countries": WORLD_COUNTRIES,
-} as const;
 
 const idOf = (geo: GeoId, raw: string | number) => {
   const m = matchRegion(geo, raw);
@@ -97,46 +91,168 @@ describe("normalizeRegionKey", () => {
   });
 });
 
-describe.each(["us-states", "us-counties", "world-countries"] as const)("aliases of %s", (geo) => {
-  const geography = GEOGRAPHIES[geo];
+const ADMIN1_GEOS = Object.keys(ADMIN1) as Admin1GeoId[];
 
-  it("reach every drawn region by its id and its name", () => {
-    for (const region of geography.regions) {
-      expect(matchRegion(geo, region.id)).toMatchObject({ kind: "matched", id: region.id });
-      expect(idOf(geo, region.name)).toBe(region.id);
-      expect(idOf(geo, region.name.toUpperCase())).toBe(region.id);
-      expect(regionName(geo, region.id)).toBe(region.name);
-    }
+describe.each(["us-states", "us-counties", "world-countries", ...ADMIN1_GEOS] as const)(
+  "aliases of %s",
+  (geo) => {
+    const geography = GEOGRAPHY_DATA[geo];
+
+    it("reach every drawn region by its id and its name", () => {
+      for (const region of geography.regions) {
+        expect(matchRegion(geo, region.id)).toMatchObject({ kind: "matched", id: region.id });
+        expect(idOf(geo, region.name)).toBe(region.id);
+        expect(idOf(geo, region.name.toUpperCase())).toBe(region.id);
+        expect(regionName(geo, region.id)).toBe(region.name);
+      }
+    });
+
+    it("report every not-drawn region as not drawn, with its name", () => {
+      expect(notDrawnIds(geo)).toEqual(geography.notDrawn.map((n) => n.id));
+      for (const { id, name } of geography.notDrawn) {
+        expect(matchRegion(geo, id)).toEqual({ kind: "not_drawn", id, name });
+        expect(matchRegion(geo, name)).toEqual({ kind: "not_drawn", id, name });
+        expect(regionName(geo, id)).toBe(name);
+      }
+    });
+
+    it("map each normalized alias to one id, and keep ambiguous ones out", () => {
+      const aliases = regionAliases(geo);
+      expect(new Set(aliases.map(([key]) => key)).size).toBe(aliases.length);
+      const ids = new Set([...geography.regions.map((r) => r.id), ...notDrawnIds(geo)]);
+      for (const [key, id] of aliases) {
+        expect(ids.has(id), key).toBe(true);
+        expect(normalizeRegionKey(key)).toBe(key);
+      }
+      for (const [key, candidates] of ambiguousRegionAliases(geo)) {
+        expect(aliases.some(([k]) => k === key)).toBe(false);
+        expect(matchRegion(geo, key)).toEqual({ kind: "ambiguous", candidates: [...candidates] });
+        expect(candidates.length).toBeGreaterThan(1);
+      }
+    });
+
+    it("match null and empty input to nothing", () => {
+      expect(matchRegion(geo, null)).toEqual({ kind: "unmatched", suggestions: [] });
+      expect(matchRegion(geo, "")).toEqual({ kind: "unmatched", suggestions: [] });
+      expect(matchRegion(geo, " - ")).toEqual({ kind: "unmatched", suggestions: [] });
+    });
+  },
+);
+
+describe("country aliases", () => {
+  it.each([
+    ["canada-provinces", "Québec", "CA-QC"],
+    ["canada-provinces", "Quebec", "CA-QC"],
+    ["canada-provinces", "QC", "CA-QC"],
+    ["canada-provinces", "PQ", "CA-QC"],
+    ["canada-provinces", "CA-ON", "CA-ON"],
+    ["canada-provinces", "35", "CA-ON"],
+    ["canada-provinces", "P.E.I.", "CA-PE"],
+    ["canada-provinces", "Newfoundland", "CA-NL"],
+    ["canada-provinces", "Colombie-Britannique", "CA-BC"],
+    ["uk-nations", "England", "GB-ENG"],
+    ["uk-nations", "GB-SCT", "GB-SCT"],
+    ["uk-nations", "W92000004", "GB-WLS"],
+    ["uk-nations", "Cymru", "GB-WLS"],
+    ["uk-nations", "NIR", "GB-NIR"],
+    ["uk-regions", "London", "TLI"],
+    ["uk-regions", "UKI", "TLI"],
+    ["uk-regions", "E12000007", "TLI"],
+    ["uk-regions", "Yorkshire and The Humber", "TLE"],
+    ["uk-regions", "East of England", "TLH"],
+    ["uk-regions", "North East (England)", "TLC"],
+    ["uk-regions", "Scotland", "TLM"],
+    ["uk-regions", "GB-WLS", "TLL"],
+    ["germany-states", "Bayern", "DE-BY"],
+    ["germany-states", "Bavaria", "DE-BY"],
+    ["germany-states", "BY", "DE-BY"],
+    ["germany-states", "09", "DE-BY"],
+    ["germany-states", 9, "DE-BY"],
+    ["germany-states", "Nordrhein-Westfalen", "DE-NW"],
+    ["germany-states", "NRW", "DE-NW"],
+    ["germany-states", "Baden-Wuerttemberg", "DE-BW"],
+    ["germany-states", "Thüringen", "DE-TH"],
+    ["france-regions", "Île-de-France", "FR-IDF"],
+    ["france-regions", "ile de france", "FR-IDF"],
+    ["france-regions", "IDF", "FR-IDF"],
+    ["france-regions", "11", "FR-IDF"],
+    ["france-regions", "Bretagne", "FR-BRE"],
+    ["france-regions", "Corse", "FR-20R"],
+    ["france-regions", "FR-COR", "FR-20R"],
+    ["france-regions", "La Réunion", "FR-974"],
+    ["france-regions", "974", "FR-974"],
+    ["france-regions", "Guyane", "FR-973"],
+    ["france-regions", "PACA", "FR-PAC"],
+    ["australia-states", "NSW", "AU-NSW"],
+    ["australia-states", "Vic.", "AU-VIC"],
+    ["australia-states", "1", "AU-NSW"],
+    ["india-states", "NCT of Delhi", "IN-DL"],
+    ["india-states", "National Capital Territory of Delhi", "IN-DL"],
+    ["india-states", "Orissa", "IN-OD"],
+    ["india-states", "IN-OR", "IN-OD"],
+    ["india-states", "IN-TG", "IN-TS"],
+    ["india-states", "Telangana", "IN-TS"],
+    ["india-states", "Uttaranchal", "IN-UK"],
+    ["india-states", "Pondicherry", "IN-PY"],
+    ["india-states", "Jammu & Kashmir", "IN-JK"],
+    ["brazil-states", "Sao Paulo", "BR-SP"],
+    ["brazil-states", "SP", "BR-SP"],
+    ["brazil-states", "35", "BR-SP"],
+    ["brazil-states", "Distrito Federal", "BR-DF"],
+    ["mexico-states", "Ciudad de México", "MX-CMX"],
+    ["mexico-states", "CDMX", "MX-CMX"],
+    ["mexico-states", "Distrito Federal", "MX-CMX"],
+    ["mexico-states", "MX-DIF", "MX-CMX"],
+    ["mexico-states", "México", "MX-MEX"],
+    ["mexico-states", "Estado de México", "MX-MEX"],
+    ["mexico-states", "Veracruz de Ignacio de la Llave", "MX-VER"],
+    ["mexico-states", "Nuevo Leon", "MX-NLE"],
+    ["japan-prefectures", "Aichi", "JP-23"],
+    ["japan-prefectures", "Aichi-ken", "JP-23"],
+    ["japan-prefectures", "Aichi Prefecture", "JP-23"],
+    ["japan-prefectures", "愛知県", "JP-23"],
+    ["japan-prefectures", "愛知", "JP-23"],
+    ["japan-prefectures", "Tōkyō", "JP-13"],
+    ["japan-prefectures", "Tokyo-to", "JP-13"],
+    ["japan-prefectures", "東京都", "JP-13"],
+    ["japan-prefectures", "Ōsaka-fu", "JP-27"],
+    ["japan-prefectures", "Hokkaidō", "JP-01"],
+    ["japan-prefectures", "北海道", "JP-01"],
+    ["japan-prefectures", "13", "JP-13"],
+    ["japan-prefectures", 1, "JP-01"],
+  ] as const)("%s: %j → %s", (geo, raw, id) => {
+    expect(matchRegion(geo, raw)).toMatchObject({ kind: "matched", id });
   });
 
-  it("report every not-drawn region as not drawn, with its name", () => {
-    expect(notDrawnIds(geo)).toEqual(geography.notDrawn.map((n) => n.id));
-    for (const { id, name } of geography.notDrawn) {
-      expect(matchRegion(geo, id)).toEqual({ kind: "not_drawn", id, name });
-      expect(matchRegion(geo, name)).toEqual({ kind: "not_drawn", id, name });
-      expect(regionName(geo, id)).toBe(name);
-    }
+  it.each([
+    ["france-regions", "Alsace", "42"],
+    ["france-regions", "Rhône-Alpes", "82"],
+    ["france-regions", "Nord-Pas-de-Calais", "31"],
+    ["india-states", "Daman and Diu", "IN-DD"],
+    ["india-states", "IN-DN", "IN-DN"],
+  ] as const)("%s: %j is the former region %s, not drawn", (geo, raw, id) => {
+    expect(matchRegion(geo, raw)).toMatchObject({ kind: "not_drawn", id });
   });
 
-  it("map each normalized alias to one id, and keep ambiguous ones out", () => {
-    const aliases = regionAliases(geo);
-    expect(new Set(aliases.map(([key]) => key)).size).toBe(aliases.length);
-    const ids = new Set([...geography.regions.map((r) => r.id), ...notDrawnIds(geo)]);
-    for (const [key, id] of aliases) {
-      expect(ids.has(id), key).toBe(true);
-      expect(normalizeRegionKey(key)).toBe(key);
-    }
-    for (const [key, candidates] of ambiguousRegionAliases(geo)) {
-      expect(aliases.some(([k]) => k === key)).toBe(false);
-      expect(matchRegion(geo, key)).toEqual({ kind: "ambiguous", candidates: [...candidates] });
-      expect(candidates.length).toBeGreaterThan(1);
-    }
+  it.each([
+    ["germany-states", "Westfalen"],
+    ["canada-provinces", "Canada"],
+    ["uk-nations", "United Kingdom"],
+    ["uk-nations", "London"],
+    ["japan-prefectures", "Edo"],
+  ] as const)("%s: %j matches nothing", (geo, raw) => {
+    expect(matchRegion(geo, raw).kind).toBe("unmatched");
   });
 
-  it("match null and empty input to nothing", () => {
-    expect(matchRegion(geo, null)).toEqual({ kind: "unmatched", suggestions: [] });
-    expect(matchRegion(geo, "")).toEqual({ kind: "unmatched", suggestions: [] });
-    expect(matchRegion(geo, " - ")).toEqual({ kind: "unmatched", suggestions: [] });
+  it("suggests the closest region for a typo", () => {
+    expect(matchRegion("canada-provinces", "Saskatchewen")).toEqual({
+      kind: "unmatched",
+      suggestions: ["CA-SK"],
+    });
+    expect(matchRegion("brazil-states", "Pernambuko")).toEqual({
+      kind: "unmatched",
+      suggestions: ["BR-PE"],
+    });
   });
 });
 

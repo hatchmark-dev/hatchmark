@@ -1,7 +1,8 @@
 # Map
 
-A filled (choropleth) map, or a proportional symbol map: one metric per US state, US county or
-country, with a ranked bar list of the same values beside it.
+A filled (choropleth) map, or a proportional symbol map: one metric per US state, US county,
+country, or state, province or region of one of nine countries, with a ranked bar list of the same
+values beside it.
 
 ```yaml
 type: map
@@ -11,18 +12,18 @@ region: state
 value: revenue_per_customer
 ```
 
-| Field     | Meaning                                                                                                                                                                                                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `geo`     | `us-states` (50 states, DC and Puerto Rico), `us-counties` (every county of the 50 states, DC and Puerto Rico) or `world-countries`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn.                                                                       |
-| `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing. Counties match by 5-digit FIPS code or by name with their state, such as `Los Angeles County, CA`. |
-| `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040), so show it with `shape: symbols`.                                                                                                                       |
-| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                                                                                                                        |
-| `focus`   | Optional, world-countries only. A preset such as `europe` or `eu27`, or a list of countries, framed to fit them with the land around them drawn faint. See "Region maps" below.                                                                                                            |
-| `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below. `symbols` draws the boundaries with a circle on each region sized by the value. See "Symbols" below.                                |
-| `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                                                                                                                                |
-| `scale`   | Optional. How values become colour classes; see below. Not used with `shape: symbols` (HM2036).                                                                                                                                                                                            |
-| `pair`    | Optional. `bars` (default) adds a ranked bar list of the same values, beside the map on wide cards and under it on narrow ones. `none` draws the map alone.                                                                                                                                |
-| `missing` | Optional. `hatch` (default): regions without a value are drawn crosshatched on the land colour.                                                                                                                                                                                            |
+| Field     | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `geo`     | `us-states` (50 states, DC and Puerto Rico), `us-counties` (every county of the 50 states, DC and Puerto Rico), `world-countries`, or a country's first-level divisions: `canada-provinces`, `uk-nations`, `uk-regions`, `germany-states`, `france-regions`, `australia-states`, `india-states`, `brazil-states`, `mexico-states`, `japan-prefectures`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn. |
+| `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing. Counties match by 5-digit FIPS code or by name with their state, such as `Los Angeles County, CA`.                                                                                                                                              |
+| `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040), so show it with `shape: symbols`.                                                                                                                                                                                                                                                                    |
+| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                                                                                                                                                                                                                                                                     |
+| `focus`   | Optional, world-countries only. A preset such as `europe` or `eu27`, or a list of countries, framed to fit them with the land around them drawn faint. See "Region maps" below.                                                                                                                                                                                                                                                         |
+| `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below. `symbols` draws the boundaries with a circle on each region sized by the value. See "Symbols" below.                                                                                                                                                                             |
+| `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                                                                                                                                                                                                                                                                             |
+| `scale`   | Optional. How values become colour classes; see below. Not used with `shape: symbols` (HM2036).                                                                                                                                                                                                                                                                                                                                         |
+| `pair`    | Optional. `bars` (default) adds a ranked bar list of the same values, beside the map on wide cards and under it on narrow ones. `none` draws the map alone.                                                                                                                                                                                                                                                                             |
+| `missing` | Optional. `hatch` (default): regions without a value are drawn crosshatched on the land colour.                                                                                                                                                                                                                                                                                                                                         |
 
 Every region is computed once, from all rows whose value names it, as a table computes a row: a
 ratio such as revenue per customer divides the region's revenue by its distinct customers, so rows
@@ -248,6 +249,37 @@ county map (HM2037): 3,222 circles cover each other. The tooltip and the screen-
 county: those with a value in rank order, then those without one as "No data", and the arrow keys
 step through them in the same order. A county map adds about 210 KB (gzipped) to its page,
 and only pages that draw one carry the county boundaries.
+
+## Countries
+
+Nine countries have their first-level divisions built in, each as its own `geo`:
+
+| `geo`               | Regions                                                                        |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `canada-provinces`  | 10 provinces and 3 territories                                                 |
+| `uk-nations`        | England, Scotland, Wales and Northern Ireland                                  |
+| `uk-regions`        | The 12 ITL1 regions: England's 9 regions, Scotland, Wales and Northern Ireland |
+| `germany-states`    | 16 states (Länder)                                                             |
+| `france-regions`    | 13 metropolitan regions and 5 overseas regions, which are drawn in insets      |
+| `australia-states`  | 6 states and 2 territories                                                     |
+| `india-states`      | 28 states and 8 union territories                                              |
+| `brazil-states`     | 26 states and the Federal District                                             |
+| `mexico-states`     | 31 states and Mexico City                                                      |
+| `japan-prefectures` | 47 prefectures, with Okinawa in an inset                                       |
+
+```yaml
+type: map
+title: Revenue by province
+geo: canada-provinces
+region: province
+value: revenue
+```
+
+The region column can hold the ISO 3166-2 code (`CA-QC`, or `QC` alone), the statistics office's
+code, or a name in English or the local language, such as `Quebec` or `Québec`, `Bavaria` or
+`Bayern`, `Aichi`, `Aichi-ken` or `愛知県`. Regions that have been merged away and that older data
+still uses, such as France's regions before 2016, are reported as not drawn. [geo.md](../geo.md)
+lists every form each geography matches and how India's disputed borders are drawn.
 
 ## Scale
 
