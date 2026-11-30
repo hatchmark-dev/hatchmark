@@ -11,9 +11,9 @@ steps: [sessions, product_viewers, carts, checkouts, orders]
 
 ## Options
 
-| Field                   | Type             | Default  | Description                                                                         |
-| ----------------------- | ---------------- | -------- | ----------------------------------------------------------------------------------- |
-| `steps`                 | 2–8 metric names | required | Counts of what reaches each step, in the order people pass through them.            |
+| Field                 | Type             | Default  | Description                                                                          |
+| --------------------- | ---------------- | -------- | ------------------------------------------------------------------------------------ |
+| `steps`               | 2–8 metric names | required | Counts of what reaches each step, in the order people pass through them.             |
 | `span`, `title`, `id` |                  |          | As for [every block](../reference/dashboards.md#blocks). A funnel takes no `height`. |
 
 Each step is an aggregate or SQL metric with a time column that counts something: a sum, a count or
