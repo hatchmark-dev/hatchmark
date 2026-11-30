@@ -1,10 +1,10 @@
 import {
   type Diagnostic,
   docsCommand,
-  parseYamlFile,
   SpecDocument,
   type SpecMember,
   type SpecNode,
+  syntaxDiagnostics,
 } from "../diagnostics/index.js";
 
 export const REPORT_EXTENSION = ".md";
@@ -33,9 +33,18 @@ function lines(text: string): Line[] {
   return out;
 }
 
-function blankOutside(text: string, start: number, end: number): string {
-  const blank = (part: string) => part.replace(/[^\r\n]/g, " ");
-  return blank(text.slice(0, start)) + text.slice(start, end) + blank(text.slice(end));
+function shift(node: SpecNode, by: number): void {
+  node.start += by;
+  node.end += by;
+  if (node.kind === "object") {
+    for (const member of node.members) {
+      member.keyStart += by;
+      member.keyEnd += by;
+      shift(member.value, by);
+    }
+  } else if (node.kind === "array") {
+    for (const item of node.items) shift(item, by);
+  }
 }
 
 export interface ReportParts {
@@ -54,26 +63,37 @@ export interface ReportParts {
 export function readReport(file: string, text: string): ReportParts {
   const diagnostics: Diagnostic[] = [];
   const all = lines(text);
+  let whole: SpecDocument | undefined;
+  const at = () => {
+    whole ??= new SpecDocument(file, text, { root: undefined, value: undefined });
+    return whole;
+  };
   const structure = (start: number, end: number, message: string, help: string) => {
-    const at = new SpecDocument(file, text, { root: undefined, value: undefined });
     diagnostics.push({
       code: "HM1010",
       severity: "error",
       message,
       file,
-      ...at.location(start, end),
+      ...at().location(start, end),
       help,
       docs: docsCommand("HM1010"),
     });
   };
   const parse = (start: number, end: number) => {
-    const parsed = parseYamlFile(file, blankOutside(text, start, end));
-    diagnostics.push(...parsed.diagnostics);
-    return parsed.document;
+    const part = new SpecDocument(file, text.slice(start, end));
+    const errors = part.errors.map((error) => ({
+      ...error,
+      start: error.start + start,
+      end: error.end + start,
+      ...(error.related === undefined ? {} : { related: error.related + start }),
+    }));
+    diagnostics.push(...syntaxDiagnostics(at(), errors));
+    if (part.root !== undefined) shift(part.root, start);
+    return { root: part.root, value: part.value, errors };
   };
 
   let index = 0;
-  let front: SpecDocument | undefined;
+  let front: ReturnType<typeof parse> | undefined;
   if (all[0] !== undefined && FRONTMATTER.test(all[0].text)) {
     const close = all.findIndex((line, i) => i > 0 && FRONTMATTER.test(line.text));
     if (close === -1) {

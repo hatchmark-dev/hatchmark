@@ -76,8 +76,16 @@ export type MarkdownBlock =
 
 const BULLET = /^ {0,3}[-*+][ \t]+(.*)$/;
 const NUMBERED = /^ {0,3}(\d{1,9})[.)][ \t]+(.*)$/;
-const HEADING = /^ {0,3}(#{2,3})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const HEADING = /^ {0,3}(#{2,3})[ \t](.*)$/;
 const ESCAPABLE = /[\\`*_{}[\]()#+\-.!<>|~]/;
+
+function headingText(raw: string): string {
+  const text = raw.trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  const closed = end > 0 && end < text.length && /[ \t]/.test(text[end - 1] ?? "");
+  return (closed ? text.slice(0, end) : text).trim();
+}
 
 /** Paragraphs, lists, and the ## and ### headings a report draws, of the Markdown subset. */
 export function markdownBlocks(markdown: string): MarkdownBlock[] {
@@ -104,7 +112,7 @@ export function markdownBlocks(markdown: string): MarkdownBlock[] {
       blocks.push({
         kind: "h",
         level: heading[1] === "##" ? 2 : 3,
-        text: (heading[2] ?? "").trim(),
+        text: headingText(heading[2] ?? ""),
       });
       continue;
     }
