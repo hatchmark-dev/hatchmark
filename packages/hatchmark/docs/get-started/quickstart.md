@@ -59,4 +59,4 @@ the people allowed to see the data can reach it.
 - [Define metrics](../guides/define-metrics.md): the numbers your pages show.
 - [Build a dashboard](../guides/build-a-dashboard.md): turn the sample into your own page.
 - [Components](../components/kpi.md): every block you can put on a page.
-- [Production](../guides/production.md): rebuild on a schedule with `hatchmark serve` in Docker.
+- [Publish dashboards](../guides/publish.md): put the pages where your team can open them.

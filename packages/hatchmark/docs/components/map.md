@@ -13,19 +13,19 @@ value: revenue_per_customer
 
 ## Options
 
-| Field                           | Type                          | Default             | Description                                                                                   |
-| ------------------------------- | ----------------------------- | ------------------- | --------------------------------------------------------------------------------------------- |
-| `geo`                           | geography                     | required            | `us-states`, `us-counties`, `world-countries`, or a [country's divisions](#countries).        |
-| `region`                        | column                        | required            | Each row's region: a code or a name. See [geo.md](../guides/geo.md#matching-rows-to-regions). |
-| `value`                         | metric name                   | required            | The metric that colours the regions. Rates and averages read best.                            |
-| `values`                        | 2–4 metric names              | none                | Instead of `value`: metrics the card switches between.                                        |
-| `shape`                         | `regions`, `tiles`, `symbols` | `regions`           | Boundaries, an equal tile per state, or a circle sized by the value.                          |
-| `tile`                          | `square`, `hex`               | `square`            | The tile shape, with `shape: tiles`.                                                          |
-| `focus`                         | preset or country list        | none                | `world-countries` only: frame a region, such as `europe`.                                     |
-| `scale`                         | object                        | quantile, 5 classes | How values become colour classes. See [Scale](#scale).                                        |
-| `pair`                          | `bars`, `none`                | `bars`              | The ranked bar list beside the map, or the map alone.                                         |
-| `missing`                       | `hatch`                       | `hatch`             | Regions without a value are crosshatched.                                                     |
-| `span`, `height`, `title`, `id` |                               |                     | As for [every block](../reference/dashboards.md#blocks).                                      |
+| Field                           | Type                          | Default             | Description                                                                                      |
+| ------------------------------- | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
+| `geo`                           | geography                     | required            | `us-states`, `us-counties`, `world-countries`, or a [country's divisions](#countries).           |
+| `region`                        | column                        | required            | Each row's region: a code or a name. See [geo.md](../reference/geo.md#matching-rows-to-regions). |
+| `value`                         | metric name                   | required            | The metric that colours the regions. Rates and averages read best.                               |
+| `values`                        | 2–4 metric names              | none                | Instead of `value`: metrics the card switches between.                                           |
+| `shape`                         | `regions`, `tiles`, `symbols` | `regions`           | Boundaries, an equal tile per state, or a circle sized by the value.                             |
+| `tile`                          | `square`, `hex`               | `square`            | The tile shape, with `shape: tiles`.                                                             |
+| `focus`                         | preset or country list        | none                | `world-countries` only: frame a region, such as `europe`.                                        |
+| `scale`                         | object                        | quantile, 5 classes | How values become colour classes. See [Scale](#scale).                                           |
+| `pair`                          | `bars`, `none`                | `bars`              | The ranked bar list beside the map, or the map alone.                                            |
+| `missing`                       | `hatch`                       | `hatch`             | Regions without a value are crosshatched.                                                        |
+| `span`, `height`, `title`, `id` |                               |                     | As for [every block](../reference/dashboards.md#blocks).                                         |
 
 Each region is computed once from every row that names it, so `CA`, `California` and `06` count
 each customer once. Rows that name no region, an ambiguous one or one the map doesn't draw are left
@@ -62,7 +62,7 @@ focus are counted in their own note, with no warning. `focus` also takes a list 
 names, such as `[DEU, FRA, ITA]`.
 
 Presets are the UN M49 regions and sub-regions (`europe`, `south-eastern-asia`, …), `eu27` and
-`mena`; [geo.md](../guides/geo.md#focus-presets) lists them all.
+`mena`; [geo.md](../reference/geo.md#focus-presets) lists them all.
 
 ### Tile grid
 
@@ -121,7 +121,7 @@ people or more.
 | `japan-prefectures` | 47 prefectures                                |
 
 Regions match by ISO 3166-2 code, the statistics office's code, or a name in English or the local
-language (`Bavaria` or `Bayern`). [geo.md](../guides/geo.md) lists every form.
+language (`Bavaria` or `Bayern`). [geo.md](../reference/geo.md) lists every form.
 
 ## Scale
 

@@ -65,13 +65,11 @@
           "guides/connect-your-data",
           "guides/define-metrics",
           "guides/build-a-dashboard",
-          "guides/build",
+          "guides/publish",
           "guides/production",
-          "guides/render",
+          "guides/export",
           "guides/reports",
-          "guides/numbers",
-          "guides/theme",
-          "guides/geo"
+          "guides/theme"
         ]
       },
       {
@@ -101,7 +99,11 @@
           "reference/sources",
           "reference/metrics",
           "reference/dashboards",
+          "reference/numbers",
+          "reference/geo",
           "reference/cli",
+          "reference/build",
+          "reference/render",
           "reference/diagnostics",
           "reference/suggest",
           "reference/telemetry"

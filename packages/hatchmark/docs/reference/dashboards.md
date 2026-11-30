@@ -48,7 +48,7 @@ blocks:
 
 Every block reads the same window. Without `period`, a dashboard uses
 `{ asOf: latest_data, range: last_12_months, compare: previous_period }`. Windows are calendar dates
-in the project time zone; [numbers.md](../guides/numbers.md#time) has the exact rules.
+in the project time zone; [numbers.md](numbers.md#time) has the exact rules.
 
 ### asOf
 
@@ -203,7 +203,7 @@ Every filter takes:
 
 The reader's choice is kept in the URL under the filter's `id`, so a reload or a shared link opens
 the same view, and links between a project's pages carry it to pages with the same filter
-([build.md](../guides/build.md#output)). A filter at its default is left out of the URL.
+([build.md](build.md#output)). A filter at its default is left out of the URL.
 
 ### Select filter
 

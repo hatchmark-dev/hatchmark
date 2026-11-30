@@ -4,27 +4,27 @@
 person does; the one exception is [suggest](#suggest) run by a person in a terminal.
 `hatchmark <command> --help` shows a command's options and an example.
 
-| Command                                     | What it does                                                                                                                                        |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`init [dir]`](#init)                       | Creates a project with sample data, metrics and a dashboard.                                                                                        |
-| `check [paths...]`                          | Checks the specs, their references and the data columns. `--sql` prints each block's SQL, `--fix` applies safe fixes, `--strict` fails on warnings. |
-| [`data`](#data)                             | Describes a source, or runs one read-only SELECT over the sources.                                                                                  |
-| [`build`](../guides/build.md)               | Writes the dashboards as static HTML pages to `outDir`.                                                                                             |
-| [`dev`](#dev)                               | Serves the dashboards locally and updates them on every save.                                                                                       |
-| [`serve`](#serve)                           | Rebuilds on a schedule and serves the last good build.                                                                                              |
-| [`render <dashboard>`](../guides/render.md) | Renders a dashboard or one block to PNG, or a dashboard or report to PDF.                                                                           |
-| [`query <metric>...`](#query)               | Prints the numbers a dashboard would show for some metrics.                                                                                         |
-| `explain <code>`                            | Explains a diagnostic code and how to fix it.                                                                                                       |
-| [`explain <metric>`](#printing-the-sql)     | Prints the SQL build runs for a metric, or for a block with `--dashboard` and `--block`.                                                            |
-| [`test`](#test)                             | Runs the tests pinned in metric and source files.                                                                                                   |
-| [`docs`](#docs)                             | Prints or searches the docs of the installed version.                                                                                               |
-| `schema [kind]`                             | Prints the JSON Schema of a project, metric or dashboard file.                                                                                      |
-| [`mcp`](#mcp)                               | Serves the project's metrics to an AI agent over MCP.                                                                                               |
-| [`skills`](#skills)                         | Installs or shows the Hatchmark agent skill.                                                                                                        |
-| `doctor`                                    | Checks that this machine can run Hatchmark, and the project's agent setup.                                                                          |
-| [`suggest`](#suggest)                       | Sends a feature suggestion after showing what it sends.                                                                                             |
-| [`telemetry`](telemetry.md)                 | Shows or turns off anonymous usage data.                                                                                                            |
-| `version`                                   | Prints the Hatchmark and Node.js versions.                                                                                                          |
+| Command                                 | What it does                                                                                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`init [dir]`](#init)                   | Creates a project with sample data, metrics and a dashboard.                                                                                        |
+| `check [paths...]`                      | Checks the specs, their references and the data columns. `--sql` prints each block's SQL, `--fix` applies safe fixes, `--strict` fails on warnings. |
+| [`data`](#data)                         | Describes a source, or runs one read-only SELECT over the sources.                                                                                  |
+| [`build`](build.md)                     | Writes the dashboards as static HTML pages to `outDir`.                                                                                             |
+| [`dev`](#dev)                           | Serves the dashboards locally and updates them on every save.                                                                                       |
+| [`serve`](#serve)                       | Rebuilds on a schedule and serves the last good build.                                                                                              |
+| [`render <dashboard>`](render.md)       | Renders a dashboard or one block to PNG, or a dashboard or report to PDF.                                                                           |
+| [`query <metric>...`](#query)           | Prints the numbers a dashboard would show for some metrics.                                                                                         |
+| `explain <code>`                        | Explains a diagnostic code and how to fix it.                                                                                                       |
+| [`explain <metric>`](#printing-the-sql) | Prints the SQL build runs for a metric, or for a block with `--dashboard` and `--block`.                                                            |
+| [`test`](#test)                         | Runs the tests pinned in metric and source files.                                                                                                   |
+| [`docs`](#docs)                         | Prints or searches the docs of the installed version.                                                                                               |
+| `schema [kind]`                         | Prints the JSON Schema of a project, metric or dashboard file.                                                                                      |
+| [`mcp`](#mcp)                           | Serves the project's metrics to an AI agent over MCP.                                                                                               |
+| [`skills`](#skills)                     | Installs or shows the Hatchmark agent skill.                                                                                                        |
+| `doctor`                                | Checks that this machine can run Hatchmark, and the project's agent setup.                                                                          |
+| [`suggest`](#suggest)                   | Sends a feature suggestion after showing what it sends.                                                                                             |
+| [`telemetry`](telemetry.md)             | Shows or turns off anonymous usage data.                                                                                                            |
+| `version`                               | Prints the Hatchmark and Node.js versions.                                                                                                          |
 
 ## Output
 
@@ -69,7 +69,7 @@ explicitly and wins over both. Logs go to stderr, so stdout holds exactly one re
 - The SQL is the text the DuckDB executor runs. Human output inlines each value as a typed literal;
   JSON keeps the `$hm_pN` parameters and lists their values.
 - `explain` also says whether the next build would reuse each query from the
-  [build cache](../guides/build.md#build-cache): `hit`, `stale` and what changed, `miss`, or `off`.
+  [build cache](build.md#build-cache): `hit`, `stale` and what changed, `miss`, or `off`.
   It never writes the cache.
 - `check --json --sql` adds `sql: [{ dashboard, block, queries }]`. `check --json` and `build --json`
   add `distinct_sets`, which says for each multiple select whether a set of values shows an exact
@@ -368,7 +368,7 @@ nothing into the project.
   build.
 - `--port` fails with HM0006 when the port is taken.
 - `--host 0.0.0.0` serves your network, to preview on a phone. Dev has no sign-in, so don't use it
-  to share dashboards; [build and publish](../guides/build.md#who-can-see-the-pages) them instead.
+  to share dashboards; [build and publish](build.md#who-can-see-the-pages) them instead.
 - Dev runs until Ctrl-C or SIGTERM, then exits 0. Without a `hatchmark.yaml` it exits 2.
 
 In JSON mode it prints one line once the server is ready; diagnostics go to stderr:
@@ -444,17 +444,17 @@ never replaces the good one. [Production](../guides/production.md) covers runnin
 
 Usage diagnostics, for problems with a command rather than with project files:
 
-| Code   | When                                                                                                                                                                           |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HM0001 | Unknown command; the closest one is suggested.                                                                                                                                 |
-| HM0002 | Unknown option, a value that isn't allowed, or an unexpected argument.                                                                                                         |
-| HM0003 | Missing argument.                                                                                                                                                              |
-| HM0004 | `build` or `init` would overwrite a file it didn't write, or write through a symlink; nothing is written. A failed write during `build` exits 3 ([build](../guides/build.md)). |
-| HM0005 | `AGENTS.md` markers aren't exactly one start line before one end line.                                                                                                         |
-| HM0006 | `dev` or `serve` can't listen on `--port` or `--host`. Exits 3.                                                                                                                |
-| HM0007 | `dev` couldn't start watching the project within 15 seconds. Exits 3.                                                                                                          |
-| HM0008 | `data query` got something other than one SELECT, or reads a file that isn't a source.                                                                                         |
-| HM0009 | `data query` failed in DuckDB.                                                                                                                                                 |
-| HM0010 | `skills install` or `init` can't write a skill directory or MCP config safely.                                                                                                 |
-| HM0011 | `render` found no Chromium-based browser. Exits 3. Try `--install-browser`.                                                                                                    |
-| HM0012 | `suggest` wasn't accepted: no network, a rejection, or no answer. Exits 3.                                                                                                     |
+| Code   | When                                                                                                                                                                 |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HM0001 | Unknown command; the closest one is suggested.                                                                                                                       |
+| HM0002 | Unknown option, a value that isn't allowed, or an unexpected argument.                                                                                               |
+| HM0003 | Missing argument.                                                                                                                                                    |
+| HM0004 | `build` or `init` would overwrite a file it didn't write, or write through a symlink; nothing is written. A failed write during `build` exits 3 ([build](build.md)). |
+| HM0005 | `AGENTS.md` markers aren't exactly one start line before one end line.                                                                                               |
+| HM0006 | `dev` or `serve` can't listen on `--port` or `--host`. Exits 3.                                                                                                      |
+| HM0007 | `dev` couldn't start watching the project within 15 seconds. Exits 3.                                                                                                |
+| HM0008 | `data query` got something other than one SELECT, or reads a file that isn't a source.                                                                               |
+| HM0009 | `data query` failed in DuckDB.                                                                                                                                       |
+| HM0010 | `skills install` or `init` can't write a skill directory or MCP config safely.                                                                                       |
+| HM0011 | `render` found no Chromium-based browser. Exits 3. Try `--install-browser`.                                                                                          |
+| HM0012 | `suggest` wasn't accepted: no network, a rejection, or no answer. Exits 3.                                                                                           |

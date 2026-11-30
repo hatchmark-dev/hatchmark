@@ -92,7 +92,7 @@ the cache and is the slowest. A project whose data grows gets a longer timeout a
 down, without a setting.
 
 Frequent builds stay cheap. Each one reuses the results of queries whose inputs didn't change (the
-[build cache](build.md#build-cache)), and a database source reuses its local copy while it is younger
+[build cache](../reference/build.md#build-cache)), and a database source reuses its local copy while it is younger
 than its `max_age`. Match `max_age` to how often the table really changes: a table loaded once a
 night needs `max_age: { hours: 12 }` even when the dashboards build every hour. The cache lives in
 the state directory, so it survives restarts.

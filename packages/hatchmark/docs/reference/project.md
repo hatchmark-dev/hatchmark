@@ -33,7 +33,7 @@ sources:
 | `dataDir`       | Where data files live by convention (`data`). Source paths still name the full path.         |
 | `metricsDir`    | Directory of `<name>.yaml` metric files. See [metrics.md](metrics.md).                       |
 | `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).              |
-| `outDir`        | Where `hatchmark build` writes the site. See [build.md](../guides/build.md).                 |
+| `outDir`        | Where `hatchmark build` writes the site. See [build.md](build.md).                           |
 | `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale).         |
 | `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.                   |
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.              |

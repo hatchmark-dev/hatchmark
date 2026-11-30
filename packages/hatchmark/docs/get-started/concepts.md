@@ -24,7 +24,7 @@ PostgreSQL, MySQL, SQL Server or BigQuery. `hatchmark data describe <source>` sh
 
 A metric is defined once and used everywhere. A dashboard names `revenue`; it never repeats the SQL.
 So the same number shows the same value on every page, in every filter and in every total.
-Ratios and distinct counts are recomputed for each group, never added up. [Numbers](../guides/numbers.md)
+Ratios and distinct counts are recomputed for each group, never added up. [Numbers](../reference/numbers.md)
 has the exact rules.
 
 ## Dashboards and blocks
@@ -38,7 +38,7 @@ every choice needs.
 
 - `hatchmark check` validates every file, its references and the data columns. Each problem has a
   code and a fix ([Diagnostics](../reference/diagnostics.md)).
-- `hatchmark build` writes one folder of static HTML per dashboard ([Build](../guides/build.md)). The pages
+- `hatchmark build` writes one folder of static HTML per dashboard ([Build](../reference/build.md)). The pages
   hold the numbers they show, so publish them only where their readers may see that data.
 - `hatchmark dev` previews while you edit, and `hatchmark serve` rebuilds on a schedule in
   production ([Production](../guides/production.md)).

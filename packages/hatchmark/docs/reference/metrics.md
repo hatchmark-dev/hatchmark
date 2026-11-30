@@ -50,7 +50,7 @@ Aggregates one column of a source, after optional filters.
 | `filters`   | list                                                            | none     | Rows to keep. See [Filters](#filters).                                                                                                                    |
 | `segments`  | segment names                                                   | none     | Segments always applied.                                                                                                                                  |
 | `time`      | column                                                          | none     | The date or timestamp that places a row in time. Set it on almost every metric.                                                                           |
-| `over_time` | `sum`, `last`, `first`, `avg`, `min`, `max`                     | `sum`    | `sum` adds rows over each period; the others make the metric point-in-time and read a [snapshot table](../guides/numbers.md#snapshots).                   |
+| `over_time` | `sum`, `last`, `first`, `avg`, `min`, `max`                     | `sum`    | `sum` adds rows over each period; the others make the metric point-in-time and read a [snapshot table](numbers.md#snapshots).                             |
 | `entity`    | column                                                          | none     | With `last` or `first`: the key each row describes. Each entity's latest row carries forward.                                                             |
 | `active`    | `{ from, to, ends }`                                            | none     | Point-in-time: a row counts at every instant from `from` until `to` (null: never stops). Replaces `time`. `ends` is `inclusive` (default) or `exclusive`. |
 | `trailing`  | `{ days }` or `{ months }`                                      | none     | Point-in-time: at each instant, aggregate the rows of this length before it.                                                                              |
@@ -163,7 +163,7 @@ A filter keeps the rows whose column matches. All filters of a metric must match
 | `is_null`, `not_null`                 | none                         | `{ column: coupon, op: not_null }`                                      |
 
 `neq` and `not_in` keep rows whose column is empty; the others never match an empty value. Dates
-are `YYYY-MM-DD` and match the whole local day. [numbers.md](../guides/numbers.md#filters) has the exact rules.
+are `YYYY-MM-DD` and match the whole local day. [numbers.md](numbers.md#filters) has the exact rules.
 
 ## Format
 

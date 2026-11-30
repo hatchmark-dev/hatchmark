@@ -33,7 +33,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "How long a reader waits for the same dashboard in Hatchmark, Evidence, Metabase and Apache Superset on a phone, a laptop and a desktop: the method, the timing medians and load bytes, and how to rerun it.",
   },
-  "guides/build.md": {
+  "reference/build.md": {
     sidebarTitle: "Build",
     description:
       "Turn a Hatchmark project into static HTML with hatchmark build: what it checks and runs, the files it writes, its JSON result, the build cache and exit codes.",
@@ -112,7 +112,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "The diagnostic format every Hatchmark check uses: the human form for terminals, the versioned JSON form for agents and tools, fixes and YAML syntax rules.",
   },
-  "guides/geo.md": {
+  "reference/geo.md": {
     description:
       "The built-in geographies behind Hatchmark maps (US states and counties, world countries, and the states, provinces and regions of nine countries): boundary sources, region ids, projections, disputed areas and row matching.",
   },
@@ -121,7 +121,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Define each metric once in its own file and reuse it on every dashboard: aggregate, ratio and SQL metrics, metric filters, targets and number formats.",
   },
-  "guides/numbers.md": {
+  "reference/numbers.md": {
     sidebarTitle: "Numbers",
     description:
       "How Hatchmark computes every number on a page: time windows, snapshots, filters, groups, totals and empty values, precision, query plans and file reading.",
@@ -141,6 +141,14 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Every source type and option: CSV, Parquet and JSON files, DuckDB and SQLite files, cloud storage, PostgreSQL, MySQL, SQL Server and BigQuery.",
   },
+  "guides/publish.md": {
+    description:
+      "Build the dashboards into static pages, publish them behind your own access control, and rebuild when the data changes.",
+  },
+  "guides/export.md": {
+    description:
+      "Render one chart as a PNG for a chat or a slide, or a whole dashboard as a PDF for email or the record.",
+  },
   "guides/define-metrics.md": {
     description:
       "Define an amount, a count and a rate as metrics, check their values with hatchmark query, and pin them with a test.",
@@ -152,7 +160,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "get-started/quickstart.md": {
     description: "Build a first dashboard from sample data in five commands.",
   },
-  "guides/render.md": {
+  "reference/render.md": {
     sidebarTitle: "Render to PNG or PDF",
     description:
       "Turn a dashboard or one of its blocks into a PNG, or a whole dashboard into a PDF report, with hatchmark render: options, the JSON result, the browser and accuracy.",

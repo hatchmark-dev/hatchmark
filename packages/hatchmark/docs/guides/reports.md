@@ -89,7 +89,7 @@ words that stay true, or fix its `asOf`.
 
 These are the defaults when `hatchmark render` prints the report; `--paper` and `--landscape` on
 the command line win. Everything else about the printed pages, the footer, the fitting of tables and
-the page PNGs, is as for a dashboard ([render.md](render.md#pdf-reports)).
+the page PNGs, is as for a dashboard ([render.md](../reference/render.md#pdf-reports)).
 
 ## Names
 

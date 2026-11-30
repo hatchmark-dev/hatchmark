@@ -1,7 +1,7 @@
 # hatchmark build
 
 `hatchmark build` turns a project into static HTML: one page per dashboard and per
-[report](reports.md), ready for any static host. It never asks questions and prints one line of
+[report](../guides/reports.md), ready for any static host. It never asks questions and prints one line of
 JSON when an agent runs it.
 
 ```sh
@@ -12,17 +12,17 @@ hatchmark build --no-cache # run every query instead of reusing .hatchmark/cache
 ```
 
 To rebuild on a schedule and serve the pages from inside your network, see
-[production.md](production.md).
+[production.md](../guides/production.md).
 
 While you edit, `hatchmark dev` serves the same pages locally and updates them on every save; see
-[cli.md](../reference/cli.md#dev).
+[cli.md](cli.md#dev).
 
 ## What it does
 
 1. Loads the project and checks it, like `hatchmark check`. Any error stops the build before a
    query runs (exit 1, the same diagnostics as check).
 2. Plans every dashboard, runs its queries in DuckDB over the project's sources (data files, and
-   local copies of cloud storage and database sources; see [project.md](../reference/sources.md)), and resolves
+   local copies of cloud storage and database sources; see [project.md](sources.md)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
 3. Renders each dashboard with the West Coast theme, the project's `palette` and `brand.logo`, and
@@ -46,7 +46,7 @@ dist/
   (`https://example.com/reports/`), and opened straight from disk.
 - With more than one page, every page links to the others in a sidebar, or a Pages menu on narrow
   screens. `nav` in hatchmark.yaml sets their order, groups and names
-  ([project.md](../reference/project.md#navigation)).
+  ([project.md](project.md#navigation)).
 - Asset names carry a content hash, so they can be cached forever.
 - With more than one dashboard, a link from one page to another (the navigation, or a relative
   link in a `text` block such as `[Markets](../../markets/)`) keeps the reader's choice for each
@@ -86,14 +86,14 @@ dist/
 The pages hold the data they show. Besides the numbers on screen, a page embeds what its controls
 need: day-level totals for a `period` filter's custom ranges, the numbers for every combination of
 a `segment` filter's segments, and each table's full-precision rows for its CSV download (see
-[dashboards.md](../reference/dashboards.md#filters)). Anyone who can open a page, or a copy of `dist/`, can read
+[dashboards.md](dashboards.md#filters)). Anyone who can open a page, or a copy of `dist/`, can read
 all of it, and nothing in the page asks who they are.
 
 So publish `dist/` where your existing access control already decides who sees the data: an
 internal web server or intranet behind your company's sign-in, a private bucket served through
 your cloud's signed or authenticated access, or a static host with its own access policy. A public
 static host suits only data you would publish anyway. `hatchmark dev` is a preview for the author,
-not a way to share pages ([cli.md](../reference/cli.md#dev)).
+not a way to share pages ([cli.md](cli.md#dev)).
 
 ## Network access
 
@@ -114,12 +114,12 @@ Hatchmark):
 
 When the download fails, the command stops with `HM2044`. Behind a corporate proxy, set
 `http_proxy` and Hatchmark downloads them through it
-([Proxy and certificates](../reference/sources.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
+([Proxy and certificates](sources.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
 same Hatchmark version once on a connected machine with the same operating system and processor,
 read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
 directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB
 version, which needs its own copy. The Docker image has these extensions installed already
-([production.md](production.md)). The Docker image does not include the BigQuery extension; it
+([production.md](../guides/production.md)). The Docker image does not include the BigQuery extension; it
 downloads it on first use.
 
 Apart from reading its sources, `hatchmark build` downloads nothing else: fonts, the browser runtime
@@ -164,7 +164,7 @@ See [components/](../components/) for each block type.
 `index` is the page at the site root, which opens the first page of the navigation. `cache` counts the queries reused from the build
 cache (`hits`), the ones that ran (`misses`) and the entries written; it is absent with
 `--no-cache`. On errors the result is the diagnostic report
-described in [diagnostics.md](../reference/diagnostics.md) and nothing is written.
+described in [diagnostics.md](diagnostics.md) and nothing is written.
 
 ## Build cache
 

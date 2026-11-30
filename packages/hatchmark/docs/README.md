@@ -16,13 +16,11 @@ Task by task, in plain steps.
 - [connect-your-data.md](guides/connect-your-data.md): add a file or database table as a source.
 - [define-metrics.md](guides/define-metrics.md): an amount, a count and a rate, checked and tested.
 - [build-a-dashboard.md](guides/build-a-dashboard.md): from metrics to a page with filters.
-- [build.md](guides/build.md): `hatchmark build` and the pages it writes.
+- [publish.md](guides/publish.md): build the pages and publish them behind your access control.
 - [production.md](guides/production.md): `hatchmark serve` in Docker, with scheduled rebuilds.
-- [render.md](guides/render.md): a dashboard or a block as a PNG, or a PDF report.
+- [export.md](guides/export.md): a chart as a PNG, or a dashboard as a PDF.
 - [reports.md](guides/reports.md): a written report in Markdown.
-- [numbers.md](guides/numbers.md): exactly how every number is computed.
 - [theme.md](guides/theme.md): themes, series colours and the brand logo.
-- [geo.md](guides/geo.md): map boundaries and region matching.
 
 ## Components
 
@@ -43,7 +41,11 @@ Every field and option, complete.
 - [sources.md](reference/sources.md): every data source type and option.
 - [metrics.md](reference/metrics.md): `metrics/<name>.yaml`.
 - [dashboards.md](reference/dashboards.md): `dashboards/<name>.yaml`: period, blocks and filters.
+- [numbers.md](reference/numbers.md): exactly how every number is computed.
+- [geo.md](reference/geo.md): map boundaries and region matching.
 - [cli.md](reference/cli.md): every command and option.
+- [build.md](reference/build.md): `hatchmark build` and the pages it writes.
+- [render.md](reference/render.md): a dashboard or a block as a PNG, or a PDF report.
 - [diagnostics.md](reference/diagnostics.md): the diagnostic format. `hatchmark explain <code>` explains one code.
 - [suggest.md](reference/suggest.md): what `hatchmark suggest` sends.
 - [telemetry.md](reference/telemetry.md): the anonymous usage data the CLI sends, and how to turn it off.

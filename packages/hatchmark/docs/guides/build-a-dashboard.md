@@ -124,4 +124,4 @@ says more about one code. `build` writes `dist/regions/index.html`.
 
 - [Components](../components/kpi.md): every block type, with examples.
 - [Metrics](../reference/metrics.md): define your own numbers, targets and formats.
-- [Render to PNG or PDF](render.md): share a page or one chart outside the browser.
+- [Render to PNG or PDF](../reference/render.md): share a page or one chart outside the browser.

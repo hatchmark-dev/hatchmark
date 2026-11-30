@@ -3,7 +3,7 @@
 `hatchmark render` turns a dashboard, or one block of it, into a PNG: a chart to drop into a chat,
 a doc or a slide, or a whole page to attach to a report. With an `--out` ending in `.pdf` it prints
 the whole dashboard as a PDF report instead (see [PDF reports](#pdf-reports)), and it prints a
-Markdown report from `reports/` the same way ([reports.md](reports.md)). The picture is the built page drawn by a
+Markdown report from `reports/` the same way ([reports.md](../guides/reports.md)). The picture is the built page drawn by a
 real browser, so it has the same fonts, colours and layout a reader sees at that width and theme.
 Like every command it never asks questions and prints one line of JSON when an agent runs it.
 
@@ -38,7 +38,7 @@ A whole page is as tall as its content; the window height does not matter.
 
 `--filter` takes the same id and value as the dashboard's query parameter in the page URL, so
 `--filter period=last_30_days` renders what `/explorer/?period=last_30_days` shows. The id is the
-filter's `id` in the dashboard file (see [dashboards.md](../reference/dashboards.md)).
+filter's `id` in the dashboard file (see [dashboards.md](dashboards.md)).
 
 | Filter  | Values                                                                                                                                                |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -111,7 +111,7 @@ differently, so pin `HATCHMARK_BROWSER` where the bytes must match across machin
 ## Output
 
 Human output names the file and its size in pixels. JSON output has the
-[diagnostic report](../reference/diagnostics.md) fields, with any warnings from the build, plus:
+[diagnostic report](diagnostics.md) fields, with any warnings from the build, plus:
 
 ```json
 {
