@@ -210,7 +210,7 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
           ];
         case "foreign":
           return [
-            `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to let Hatchmark manage it, delete ${c.agent === "claude" ? 'the "hatchmark" entry under "mcpServers"' : "the [mcp_servers.hatchmark] table"} and run ${install}`,
+            `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to let Hatchmark manage it, delete ${c.agent === "claude" ? 'the "hatchmark" entry under "mcpServers"' : "the hatchmark server under mcp_servers"} and run ${install}`,
           ];
         case "blocked":
         case "invalid":

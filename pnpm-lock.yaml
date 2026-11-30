@@ -233,7 +233,7 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       smol-toml:
-        specifier: ^1.9.1
+        specifier: 1.9.1
         version: 1.9.1
       vite:
         specifier: ~8.3.8

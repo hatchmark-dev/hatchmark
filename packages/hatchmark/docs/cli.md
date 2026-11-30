@@ -416,10 +416,12 @@ The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatc
   table, or appends one, and leaves every other line as it was.
 - An entry that is exactly one Hatchmark writes is `unchanged` when it matches and `updated`
   otherwise, such as one pinned to another version. Any other `hatchmark` entry, such as one with
-  extra settings, is refused with `HM0010` unless you pass `--force`, which replaces it.
-- A symlink on the way to the file, a file that does not parse, an unreadable path, or a
-  `hatchmark` server defined other than as its own `[mcp_servers.hatchmark]` table gives
-  `HM0010`, even with `--force`.
+  extra settings, a tag such as `hatchmark@latest` instead of a version, or an inline Codex
+  definition, is refused with `HM0010` unless you pass `--force`, which replaces it.
+- A symlink on the way to the file, a file that does not parse, a path that cannot be read or
+  written, a `.mcp.json` number JSON cannot write back unchanged (such as `9007199254740993` or
+  `1.0`), or a `hatchmark` server defined other than as its own `[mcp_servers.hatchmark]` table
+  gives `HM0010`, even with `--force`.
 - Install checks the configs with the skill directories, before it writes anything.
 
 `hatchmark skills status` lists each of the four directories (or those `--agent` and `--scope`

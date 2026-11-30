@@ -1,4 +1,5 @@
-import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { VERSION } from "../../version.js";
@@ -12,6 +13,9 @@ export const MCP_CONFIGS = {
 } as const satisfies Record<SkillAgent, string>;
 
 const SERVER = "hatchmark";
+const TOML_HEADER = /^\s*\[\s*mcp_servers\s*\.\s*(?:hatchmark|"hatchmark")\s*\]\s*(?:#.*)?$/;
+const TOML_SUBTABLE = /^\s*\[\s*mcp_servers\s*\.\s*(?:hatchmark|"hatchmark")\s*\./;
+const VERSION_PIN = /^hatchmark@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/;
 const FS_ERRORS = new Set(["EACCES", "EPERM", "EROFS", "ENOSPC"]);
 
 export type McpConfigStatus =
@@ -71,18 +75,40 @@ function writtenVersion(entry: unknown): string | null | undefined {
   if (Object.keys(entry).some((key) => key !== "command" && key !== "args")) return undefined;
   const args = entry.args as unknown[];
   if (args.length === 2 && args[0] === SERVER && args[1] === "mcp") return null;
-  const pinned = /^hatchmark@(\S+)$/.exec(String(args[1]));
+  const pinned = VERSION_PIN.exec(String(args[1]));
   if (args.length === 3 && args[0] === "-y" && pinned !== null && args[2] === "mcp")
     return pinned[1];
   return undefined;
 }
 
 const sameEntry = (entry: unknown, expected: Entry) =>
-  JSON.stringify(entry) === JSON.stringify(expected);
+  isRecord(entry) &&
+  Object.keys(entry).length === 2 &&
+  entry.command === expected.command &&
+  JSON.stringify(entry.args) === JSON.stringify(expected.args);
+
+type Reviver = (key: string, value: unknown, context?: { source?: string }) => unknown;
+
+function parseJson(text: string): { data: unknown; reshaped: string[] } {
+  const reshaped: string[] = [];
+  const reviver: Reviver = (_key, value, context) => {
+    if (
+      typeof value === "number" &&
+      context?.source !== undefined &&
+      JSON.stringify(value) !== context.source
+    )
+      reshaped.push(context.source);
+    return value;
+  };
+  return {
+    data: (JSON.parse as (text: string, reviver: Reviver) => unknown)(text, reviver),
+    reshaped,
+  };
+}
 
 function servers(agent: SkillAgent, text: string): Record<string, unknown> | string {
   try {
-    const data: unknown = agent === "claude" ? JSON.parse(text) : parseToml(text);
+    const data: unknown = agent === "claude" ? parseJson(text).data : parseToml(text);
     if (!isRecord(data)) return "is not a JSON object";
     const key = agent === "claude" ? "mcpServers" : "mcp_servers";
     const list = data[key] ?? {};
@@ -129,7 +155,8 @@ export async function inspectMcpConfig(root: string, agent: SkillAgent): Promise
     const entry = list[SERVER];
     if (entry === undefined) return config("missing", { text, servers: list });
     const version = writtenVersion(entry);
-    if (version === undefined) return config("foreign", { text, servers: list });
+    const ownTable = agent === "claude" || text.split("\n").some((line) => TOML_HEADER.test(line));
+    if (version === undefined || !ownTable) return config("foreign", { text, servers: list });
     return config(sameEntry(entry, expected) ? "current" : "stale", {
       text,
       servers: list,
@@ -154,37 +181,69 @@ function withoutServer(list: Record<string, unknown>): string {
   return JSON.stringify(rest);
 }
 
-function nextToml(config: McpConfig): string | undefined {
+const notInPlace = (config: McpConfig) =>
+  `${config.path} defines the hatchmark server in a form Hatchmark cannot edit in place; write it as a [mcp_servers.hatchmark] table`;
+
+function nextToml(config: McpConfig): { text: string } | { problem: string } {
   const text = config.text ?? "";
   const lines = text.split("\n");
-  const header = /^\s*\[\s*mcp_servers\s*\.\s*(?:hatchmark|"hatchmark")\s*\]\s*(?:#.*)?$/;
-  const own = /^\s*\[\s*mcp_servers\s*\.\s*(?:hatchmark|"hatchmark")\s*\./;
-  const start = lines.findIndex((line) => header.test(line));
+  const start = lines.findIndex((line) => TOML_HEADER.test(line));
   let next: string;
   if (start === -1) {
-    if (config.servers?.[SERVER] !== undefined) return undefined;
+    if (config.servers?.[SERVER] !== undefined) return { problem: notInPlace(config) };
     next = `${text.replace(/\s*$/, "")}${text.trim() === "" ? "" : "\n\n"}${tomlEntry(config.expected)}\n`;
   } else {
     let end = start + 1;
-    while (end < lines.length && !(/^\s*\[/.test(lines[end] ?? "") && !own.test(lines[end] ?? "")))
+    while (
+      end < lines.length &&
+      !(/^\s*\[/.test(lines[end] ?? "") && !TOML_SUBTABLE.test(lines[end] ?? ""))
+    )
       end++;
-    while (end > start + 1 && (lines[end - 1] ?? "").trim() === "") end--;
+    while (end > start + 1 && /^\s*(?:#.*)?$/.test(lines[end - 1] ?? "")) end--;
     next = [...lines.slice(0, start), tomlEntry(config.expected), ...lines.slice(end)].join("\n");
   }
   const list = servers("codex", next);
-  if (typeof list === "string") return undefined;
-  if (!sameEntry(list[SERVER], config.expected)) return undefined;
-  if (withoutServer(list) !== withoutServer(config.servers ?? {})) return undefined;
+  if (typeof list === "string") return { problem: notInPlace(config) };
+  if (!sameEntry(list[SERVER], config.expected)) return { problem: notInPlace(config) };
+  if (withoutServer(list) !== withoutServer(config.servers ?? {}))
+    return { problem: notInPlace(config) };
   const { mcp_servers: _a, ...before } = parseToml(text);
   const { mcp_servers: _b, ...after } = parseToml(next);
-  return JSON.stringify(before) === JSON.stringify(after) ? next : undefined;
+  return JSON.stringify(before) === JSON.stringify(after)
+    ? { text: next }
+    : { problem: notInPlace(config) };
 }
 
-function nextJson(config: McpConfig): string {
-  const data =
-    config.text === undefined ? {} : (JSON.parse(config.text) as Record<string, unknown>);
-  const list = isRecord(data.mcpServers) ? data.mcpServers : {};
-  return `${JSON.stringify({ ...data, mcpServers: { ...list, [SERVER]: config.expected } }, null, 2)}\n`;
+function nextJson(config: McpConfig): { text: string } | { problem: string } {
+  const { data, reshaped } =
+    config.text === undefined ? { data: {}, reshaped: [] } : parseJson(config.text);
+  if (reshaped.length > 0) {
+    return {
+      problem: `${config.path} has numbers JSON cannot write back unchanged (${reshaped.slice(0, 3).join(", ")}); add the hatchmark server by hand`,
+    };
+  }
+  const object = data as Record<string, unknown>;
+  const list = isRecord(object.mcpServers) ? object.mcpServers : {};
+  return {
+    text: `${JSON.stringify({ ...object, mcpServers: { ...list, [SERVER]: config.expected } }, null, 2)}\n`,
+  };
+}
+
+async function unwritable(file: string): Promise<string | undefined> {
+  let target = file;
+  for (;;) {
+    try {
+      await access(target, constants.W_OK);
+      return undefined;
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (code === "ENOENT" && path.dirname(target) !== target) {
+        target = path.dirname(target);
+        continue;
+      }
+      return `${target} cannot be written (${String(code)})`;
+    }
+  }
 }
 
 function refuseMcp(problems: string[]): CommandResult {
@@ -220,13 +279,13 @@ export async function planMcpConfigs(
       problems.push(`${full} has a hatchmark server entry that Hatchmark did not write`);
       continue;
     }
-    const text = agent === "claude" ? nextJson(config) : nextToml(config);
-    if (text === undefined) {
-      problems.push(
-        `${full} defines the hatchmark server in a form Hatchmark cannot edit in place; write it as a [mcp_servers.hatchmark] table`,
-      );
+    const next = agent === "claude" ? nextJson(config) : nextToml(config);
+    const problem = "problem" in next ? next.problem : await unwritable(full);
+    if (problem !== undefined) {
+      problems.push(problem);
       continue;
     }
+    const { text } = next as { text: string };
     plans.push({
       agent,
       file,
