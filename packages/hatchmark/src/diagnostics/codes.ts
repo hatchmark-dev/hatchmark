@@ -680,6 +680,11 @@ export const CODES = {
     explanation:
       "Cards in a grid row share one height. A KPI strip, or a group that holds only KPIs, beside a taller line, area, scatter or vertical bar chart stretches to the chart's height, and its figures sit at the top of a mostly empty card. Hatchmark draws what the spec says, so it warns instead of changing the layout: at 1440 px, or beside the navigation sidebar at the width a 1440 px window leaves the page, it estimates the KPIs' height from the theme (label, figure, note, sparkline and target of each, stacked or side by side as drawn) and warns when they fill less than a third of the row's height. Cards whose height depends on the data, such as tables, maps and horizontal bars, are not counted in the row's height. The help lists the changes that would fill the row, each with its spec change: stack the KPIs (direction: column on their group, or a group with direction: column around them), turn on their sparklines (sparkline: true on each KPI), or give them a row of their own (span: 12 on the group, or a group with span: 12 around them). Stacking and sparklines are listed only when they would fill at least a third of the row, and sparklines only when every KPI without one has a metric with a time column.",
   },
+  HM5081: {
+    title: "KPI label wraps past two lines on phones",
+    explanation:
+      "On phones a KPI shows its label on up to two lines, in a tile of the two-column strip and in a row, and ends a longer label with an ellipsis; the full label stays available as the element's title. A label is the KPI's title, or its metric's label when the KPI has none. Shorten it so it fits in two lines.",
+  },
   HM5010: {
     title: "too many slices",
     explanation:

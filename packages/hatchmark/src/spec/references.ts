@@ -9,6 +9,7 @@ import {
 } from "../diagnostics/index.js";
 import { regionName } from "../geo/aliases.js";
 import { resolveFocus } from "../geo/focus-presets.js";
+import { kpiLabelOverflows } from "../render/kpi.js";
 import { type Theme, themeFor } from "../render/theme.js";
 import {
   foldColumn,
@@ -1950,6 +1951,24 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   }
   const blockIds = new Map<string, number>();
   leaves.forEach(({ block, index, pointer: base, grouped }) => {
+    if (block.type === "kpi") {
+      const label = block.title ?? metrics.get(block.metric)?.label ?? block.metric;
+      if (kpiLabelOverflows(label)) {
+        r.report(
+          "HM5081",
+          `${base}/${block.title === undefined ? "metric" : "title"}`,
+          "KPI label wraps past two lines on phones",
+          {
+            severity: "warning",
+            label: "cut after two lines on phones",
+            help:
+              block.title === undefined
+                ? "give the KPI a shorter title, or shorten the metric's label"
+                : "shorten the title",
+          },
+        );
+      }
+    }
     if (block.type === "table" && block.overflow === "page" && shared.has(index)) {
       r.report(
         "HM2026",

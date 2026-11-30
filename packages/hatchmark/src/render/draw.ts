@@ -16,7 +16,7 @@ import { barHeight, renderBar } from "./bar.js";
 import { type ChartSize, metricOf, type RenderContext } from "./chart.js";
 import { type ChartRuntimeData, chartRuntimeData } from "./describe.js";
 import { formatValue } from "./format.js";
-import { kpiDelta, renderKpi } from "./kpi.js";
+import { kpiDelta, renderKpi, stripPeriod } from "./kpi.js";
 import { renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
@@ -215,15 +215,20 @@ interface DrawBlockHeading {
   blockType: BlockData["type"];
   title: string;
   subtitle: string;
+  /**
+   * KPIs: the strip the KPI is drawn in. KPIs in one strip share the id; period is the line the
+   * strip shows above its KPIs on phones when they share a span and a comparison.
+   */
+  strip?: { id: string; period?: string };
 }
 
 /**
- * A dashboard block: drawn, or unsupported with only its headings. reason "type" means the block
- * type has no draw list; "target" means a KPI shows a target, which draw lists do not carry.
+ * A dashboard block: drawn, or unsupported with only its headings because the block type has no
+ * draw list.
  */
 export type DrawBlock =
   | (DrawBlockHeading & { status: "drawn"; list: BlockDrawList })
-  | (DrawBlockHeading & { status: "unsupported"; reason: "type" | "target" });
+  | (DrawBlockHeading & { status: "unsupported"; reason: "type" });
 
 export interface DrawPalette {
   colors: Record<string, string>;
@@ -794,9 +799,7 @@ function kpiStrips(data: DashboardData): KpiData[][] {
   return sections.flatMap((blocks) =>
     layoutLeaves(layoutItems(nestBlocks(blocks, data.layoutGroups)))
       .filter((item) => item.kind === "strip")
-      .map((item) =>
-        item.blocks.map((i) => blocks[i] as KpiData).filter((k) => k.target === undefined),
-      ),
+      .map((item) => item.blocks.map((i) => blocks[i] as KpiData)),
   );
 }
 
@@ -806,12 +809,13 @@ function kpiDrawList(
   width: number,
   device: Device,
   strip: readonly KpiData[] = [block],
+  inStrip = false,
 ): ChartDrawList {
   const { theme } = ctx;
   const sizes = theme.height[block.height ?? "default"][device];
   const pad = theme.density.kpiPadding;
   const inner = width - 2 * pad;
-  const root = parseMarkup(renderKpi(block, ctx));
+  const root = parseMarkup(renderKpi(block, ctx, inStrip));
   const tile = find(root, (n) => classes(n).includes("hm-kpi")) as Node;
   const part = (name: string) => find(tile, (n) => classes(n).includes(name));
   const visible = (n: Node) => textOf(n, (c) => classes(c).includes("hm-sr"));
@@ -840,8 +844,23 @@ function kpiDrawList(
     });
   };
   let y = pad;
-  text(pad, y + 8, visible(part("hm-kpi-label") as Node), 12, "textMuted");
-  y += 16 + 4;
+  const label = visible(part("hm-kpi-label") as Node);
+  const labelLines = wrapLines(label, inner, { size: 12 }, 2);
+  for (const line of labelLines.lines) {
+    items.push({
+      type: "text",
+      x: pad,
+      y: round(y + 8 + 12 * 0.375),
+      text: line,
+      size: 12,
+      weight: 400,
+      anchor: "start",
+      fill: "textMuted",
+      ...(labelLines.cut ? { title: label } : {}),
+    });
+    y += 16;
+  }
+  y += 4;
   const { change, deltaText, value, valueSize, tracking, valueWidth, gap } = kpiFigureFit(
     block,
     ctx,
@@ -880,8 +899,15 @@ function kpiDrawList(
     }
   } else y += valueLine;
   y += 4;
-  const note = wrapLines(visible(part("hm-kpi-note") as Node), inner, { size: 12 }, 2);
-  for (const line of note.lines) {
+  const segments =
+    device === "phone"
+      ? elements(part("hm-kpi-note-m") as Node).map((n) => textOf(n))
+      : [visible(part("hm-kpi-note") as Node)];
+  const lines =
+    device === "phone"
+      ? segments.flatMap((segment) => wrapLines(segment, inner, { size: 12 }, Infinity).lines)
+      : wrapLines(segments[0] ?? "", inner, { size: 12 }, 2).lines;
+  for (const line of lines) {
     text(pad, y + 8, line, 12, "textSubtle");
     y += 16;
   }
@@ -915,6 +941,117 @@ function kpiDrawList(
     drawData = dataOf(scaled, chart);
     y += h;
   }
+  const kt = part("hm-kt");
+  let spoken = "";
+  if (kt) {
+    const { meterHeight, tick } = theme.target;
+    const state = kt.attrs["data-hm-t"] ?? "none";
+    const tone: ColorKey =
+      state === "behind" ? "bad" : state === "ahead" || state === "even" ? "good" : "c1";
+    spoken = textOf(find(kt, (n) => classes(n).includes("hm-sr")) ?? "");
+    const wrapped = (content: string, color: ColorKey) => {
+      for (const line of wrapLines(content, inner, { size: 12 }, Infinity).lines) {
+        text(pad, y + 8, line, 12, color);
+        y += 16;
+      }
+    };
+    y += 8;
+    const lead = find(kt, (n) => classes(n).includes("hm-kt-lead")) as Node;
+    const att = find(lead, (n) => classes(n).includes("hm-kt-att"));
+    const muted = findAll(lead, (n) => classes(n).includes("hm-kt-muted"))
+      .map((n) => textOf(n))
+      .join(" ");
+    if (att) {
+      const attText = textOf(att);
+      const attColor: ColorKey = classes(att).includes("hm-bad")
+        ? "bad"
+        : classes(att).includes("hm-good")
+          ? "good"
+          : "text";
+      text(pad, y + 8, attText, 12, attColor, 500);
+      const x = pad + textWidth(attText, { size: 12, weight: 500 }) + textWidth(" ", { size: 12 });
+      if (x + textWidth(muted, { size: 12 }) <= pad + inner) {
+        text(x, y + 8, muted, 12, "textMuted");
+        y += 16;
+      } else {
+        y += 16;
+        wrapped(muted, "textMuted");
+      }
+    } else wrapped(muted, "textMuted");
+    const bar = find(kt, (n) => classes(n).includes("hm-kt-bar")) as Node;
+    const marks = elements(bar);
+    const percent = (n: Node | undefined, key: string) =>
+      Number(
+        new RegExp(String.raw`(?:^|;)${key}:([-\d.]+)%`).exec(n?.attrs.style ?? "")?.[1] ?? 0,
+      ) / 100;
+    y += 4;
+    if (marks.length > 0) {
+      const radius = meterHeight / 2;
+      items.push({
+        type: "rect",
+        x: pad,
+        y,
+        width: inner,
+        height: meterHeight,
+        rx: radius,
+        fill: "grid",
+      });
+      const fill = marks.find((n) => classes(n).includes("hm-kt-fill"));
+      const plus = marks.find((n) => classes(n).includes("hm-kt-plus"));
+      const mark = marks.find((n) => classes(n).includes("hm-kt-tick"));
+      if (fill) {
+        items.push({
+          type: "rect",
+          x: pad,
+          y,
+          width: round(percent(fill, "width") * inner),
+          height: meterHeight,
+          rx: radius,
+          fill: tone,
+        });
+      }
+      if (plus) {
+        items.push({
+          type: "rect",
+          x: round(pad + percent(plus, "left") * inner),
+          y,
+          width: round(percent(plus, "width") * inner),
+          height: meterHeight,
+          rx: radius,
+          fill: tone,
+          fillOpacity: 0.45,
+        });
+      }
+      if (mark) {
+        const x = pad + percent(mark, "left") * inner - tick.width / 2;
+        const top = y - tick.overhang;
+        const height = meterHeight + 2 * tick.overhang;
+        for (const side of [x - tick.haloWidth, x + tick.width]) {
+          items.push({
+            type: "rect",
+            x: round(side),
+            y: top,
+            width: tick.haloWidth,
+            height,
+            fill: tick.halo,
+          });
+        }
+        items.push({
+          type: "rect",
+          x: round(x),
+          y: top,
+          width: tick.width,
+          height,
+          fill: tick.color,
+        });
+      }
+      y += meterHeight + 4;
+    }
+    const note = find(kt, (n) => classes(n).includes("hm-kt-note")) as Node;
+    for (const goal of elements(note).filter((n) => !classes(n).includes("hm-kt-sep"))) {
+      wrapped(textOf(goal), "textSubtle");
+    }
+  }
   return {
     type: "kpi",
     width,
@@ -923,7 +1060,8 @@ function kpiDrawList(
       visible(part("hm-kpi-label") as Node),
       value,
       change?.text ?? "",
-      visible(part("hm-kpi-note") as Node),
+      segments.join(", "),
+      spoken,
     ]
       .filter(Boolean)
       .join(", "),
@@ -1075,8 +1213,8 @@ export interface DrawOptions {
 
 /**
  * The draw list of one block at a width: the primitives its renderer draws and the regions a
- * reader can select. KPI, line, area, bar, table and text blocks are supported; others, and KPIs with
- * a target, return undefined.
+ * reader can select. KPI, line, area, bar, table and text blocks are supported; others return
+ * undefined.
  */
 export function blockDrawList(
   shown: BlockData,
@@ -1088,7 +1226,7 @@ export function blockDrawList(
   const ctx: RenderContext = { data, theme, paint: keyPaint };
   const block = readTitle(shown, ctx);
   if (block.type === "kpi") {
-    return block.target === undefined ? kpiDrawList(block, ctx, options.width, device) : undefined;
+    return kpiDrawList(block, ctx, options.width, device);
   }
   if (block.type === "table") return tableDrawList(block, ctx);
   if (block.type === "text") return textDrawList(block, ctx);
@@ -1151,12 +1289,26 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
             : { title: block.title ?? block.id, subtitle: "" };
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
     const list =
-      block.type === "kpi" && block.target === undefined
-        ? kpiDrawList(block, ctx, width, device, strips.get(block.id))
+      block.type === "kpi"
+        ? kpiDrawList(
+            block,
+            ctx,
+            width,
+            device,
+            strips.get(block.id),
+            device === "phone" && stripPeriod(strips.get(block.id) ?? [block], data) !== undefined,
+          )
         : blockDrawList(shown.blocks[i] ?? block, shown, { ...options, width, device, theme });
-    const base = { id: block.id, blockType: block.type, ...heading };
+    const strip = block.type === "kpi" ? strips.get(block.id) : undefined;
+    const period = strip && device === "phone" ? stripPeriod(strip, data) : undefined;
+    const base = {
+      id: block.id,
+      blockType: block.type,
+      ...heading,
+      ...(strip?.[0] ? { strip: { id: strip[0].id, ...(period ? { period } : {}) } } : {}),
+    };
     if (list) return { ...base, status: "drawn", list };
-    return { ...base, status: "unsupported", reason: block.type === "kpi" ? "target" : "type" };
+    return { ...base, status: "unsupported", reason: "type" };
   });
   const used = colorKeys(blocks, new Set([...TABLE_COLORS, ...CARD_COLORS, "good", "bad"]));
   const palette = Object.fromEntries(
