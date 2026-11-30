@@ -1,5 +1,6 @@
 import type {
   BarData,
+  BlockData,
   DashboardData,
   KpiData,
   LineData,
@@ -8,6 +9,7 @@ import type {
   TableData,
   Value,
 } from "../src/compiler/dashboard-data.js";
+import { textReferences } from "../src/spec/text.js";
 
 function random(seed: number): () => number {
   let state = seed >>> 0;
@@ -286,7 +288,6 @@ function dashboard(
     },
     locale: "en-US",
     currency: "USD",
-    currencies: ["USD"],
     timezone: "America/New_York",
     anchors: { week: "monday", quarter: "01-01", year: "01-01" },
     metrics: METRICS,
@@ -294,11 +295,46 @@ function dashboard(
   };
 }
 
-export const SALES: DashboardData = dashboard("sales", "Sales overview", [
-  ...SALES_KPIS,
-  REVENUE_LINE,
-  COUNTRY_BAR,
-  COUNTRY_TABLE,
-]);
+function amountMetrics(block: BlockData): string[] {
+  switch (block.type) {
+    case "kpi":
+    case "cohort":
+    case "pie":
+    case "donut":
+    case "bar_list":
+      return [block.metric];
+    case "line":
+    case "area":
+    case "bar":
+      return block.series.map((s) => s.metric);
+    case "table":
+      return block.metrics;
+    case "scatter":
+      return [block.x, block.y, ...(block.size === undefined ? [] : [block.size])];
+    case "map":
+      return [block.metric, ...(block.values ?? []).map((v) => v.metric)];
+    case "waterfall":
+      return [block.metric, ...block.steps.map((s) => s.metric)];
+    case "text":
+      return textReferences(block.markdown).flatMap((r) =>
+        r.name === undefined || r.field === "change_pct" ? [] : [r.name],
+      );
+  }
+}
+
+export function withCurrencies(data: DashboardData): DashboardData {
+  const { currencies: _, ...rest } = data;
+  const currencies = new Set(
+    data.blocks.flatMap(amountMetrics).flatMap((name) => {
+      const format = data.metrics[name]?.format;
+      return format?.type === "currency" && format.currency !== undefined ? [format.currency] : [];
+    }),
+  );
+  return currencies.size === 0 ? rest : { ...rest, currencies: [...currencies] };
+}
+
+export const SALES: DashboardData = withCurrencies(
+  dashboard("sales", "Sales overview", [...SALES_KPIS, REVENUE_LINE, COUNTRY_BAR, COUNTRY_TABLE]),
+);
 
 export { dashboard, kpi, LAST_12, monthAxis, OCT, rand, round, SEP, series, span, WINDOW_24 };

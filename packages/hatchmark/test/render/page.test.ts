@@ -56,6 +56,19 @@ describe("dashboard page", () => {
     );
   });
 
+  it("names a gallery map page's currency from the metric its map shows", () => {
+    const caption = (variant: string) => {
+      const entry = GALLERY.find((g) => g.variant === variant);
+      if (entry === undefined) throw new Error(`no ${variant} variant`);
+      return renderDashboardPage(entry.data, { assets: ASSETS }).match(
+        /data-hm-caption>([^<]*)</,
+      )?.[1];
+    };
+    expect(caption("map-world-rate")).toBe("Oct 2026 compared with Sep 2026");
+    expect(caption("map-australia-states")).toBe("Oct 2026 compared with Sep 2026 \u00B7 AUD");
+    expect(caption("map-world-switch")).toBe("Oct 2026 compared with Sep 2026 \u00B7 USD");
+  });
+
   it("escapes text from the data", () => {
     const evil = structuredClone(SALES);
     evil.title = '<img src=x onerror="alert(1)">';
