@@ -2,14 +2,14 @@
   "$schema": "hatchmark-tokens/0.2",
   "id": "east-coast",
   "name": "East Coast",
-  "version": "0.1.0",
-  "status": "draft",
-  "finalized": "not yet: placeholder that mirrors West Coast until the East Coast tokens are designed",
+  "version": "1.0.0",
+  "status": "final",
+  "finalized": "2026-11-30: IBM Plex Serif for the page title, card titles and KPI figures; a rule over each block in place of the card",
   "changelog": {
-    "0.1.0": "Placeholder with Default values."
+    "1.0.0": "West Coast with IBM Plex Serif for the page title (28/36, 24/30 on phone), card titles (16/22, 600) and KPI figures; no card surface (the page takes the card colour); a 1px text-colour rule over each block; rows 28px apart (24px on phone) and columns 24px apart; KPI cells divided by hairlines on desktop."
   },
   "license": "Apache-2.0",
-  "origin": "Designed for Hatchmark. Categorical colours are adapted from the FT's g-chartcolour 0.8.26 (BSD-3-Clause).",
+  "origin": "Designed for Hatchmark. Extends West Coast; categorical colours are adapted from the FT's g-chartcolour 0.8.26 (BSD-3-Clause).",
   "layers": {
     "theme": "fixed by the theme (this file)",
     "brand": "overridable through brand-layer.schema.json; see brandable flags"
@@ -28,6 +28,20 @@
         "numbers": "tnum",
         "zero": false
       }
+    },
+    "display": {
+      "family": "IBM Plex Serif",
+      "fallback": "Georgia, \"Times New Roman\", serif",
+      "weights": [
+        400,
+        600
+      ],
+      "license": "SIL OFL 1.1",
+      "features": {
+        "numbers": "tnum"
+      },
+      "use": "page title, card titles and KPI figures; everything else stays on font.sans",
+      "metrics": "figures are 600 units wide at every weight, as in IBM Plex Sans, so the bundled text metrics fit KPI values"
     }
   },
   "type": {
@@ -50,24 +64,31 @@
       "use": "table cells, bar list, tooltip rows, card subtitles"
     },
     "title": {
-      "size": 14,
-      "lineHeight": 20,
-      "weight": 500,
-      "use": "card titles (state the finding)"
+      "size": 16,
+      "lineHeight": 22,
+      "weight": 600,
+      "use": "card titles (state the finding)",
+      "font": "display"
     },
     "page": {
-      "size": 20,
-      "lineHeight": 28,
+      "size": 28,
+      "lineHeight": 36,
       "weight": 600,
       "tracking": "-0.01em",
-      "use": "dashboard title"
+      "use": "dashboard title",
+      "font": "display",
+      "phone": {
+        "size": 24,
+        "lineHeight": 30
+      }
     },
     "kpi": {
       "size": 28,
       "lineHeight": 32,
       "weight": 400,
       "tracking": "-0.02em",
-      "use": "KPI values"
+      "use": "KPI values",
+      "font": "display"
     },
     "minimum": 12,
     "numbers": "tabular-nums everywhere",
@@ -76,7 +97,7 @@
   },
   "color": {
     "light": {
-      "page": "#f5f5f5",
+      "page": "#ffffff",
       "card": "#ffffff",
       "cardAlt": "#fafafa",
       "border": "#e5e5e5",
@@ -96,7 +117,7 @@
       "focus": "#171717"
     },
     "dark": {
-      "page": "#111111",
+      "page": "#191919",
       "card": "#191919",
       "cardAlt": "#1e1e1e",
       "border": "#2b2b2b",
@@ -583,6 +604,34 @@
     "group": {
       "use": "related cards share one container: 1px internal dividers in border colour, no gap, outer radius card",
       "mobile": "cells stack, divider on top"
+    },
+    "frame": {
+      "style": "rule",
+      "use": "no card surface, border or radius; a 1px rule in text colour across the top of each block replaces the card border",
+      "width": 1,
+      "color": "text",
+      "paddingTop": 12,
+      "paddingX": 0,
+      "paddingBottom": 0,
+      "gap": {
+        "desktop": 28,
+        "phone": 24
+      },
+      "columnGap": 24,
+      "kpi": {
+        "paddingTop": 0,
+        "paddingX": 0,
+        "desktop": {
+          "dividers": "border",
+          "dividerPadding": 16
+        },
+        "phone": {
+          "dividers": false,
+          "columnGap": 20,
+          "rowGap": 24
+        }
+      },
+      "group": "a group card takes one top rule; the blocks in it take none and sit the column gap apart, as in an ungrouped row"
     }
   },
   "border": {
@@ -1194,38 +1243,38 @@
         "page": {
           "blue": {
             "stroke": [
-              8.14,
-              5.05,
-              3.07
+              8.87,
+              5.5,
+              3.35
             ],
             "fill": [
-              8.51,
-              5.29,
-              3.07
+              9.28,
+              5.77,
+              3.35
             ]
           },
           "pink": {
             "stroke": [
-              9.9,
-              6.23,
-              4.17
+              10.79,
+              6.79,
+              4.55
             ],
             "fill": [
-              9.55,
-              6.91,
-              4.5
+              10.41,
+              7.53,
+              4.9
             ]
           },
           "green": {
             "stroke": [
-              7.54,
-              4.91,
-              3.03
+              8.22,
+              5.36,
+              3.3
             ],
             "fill": [
-              8.21,
-              5.15,
-              3.54
+              8.95,
+              5.61,
+              3.86
             ]
           }
         }

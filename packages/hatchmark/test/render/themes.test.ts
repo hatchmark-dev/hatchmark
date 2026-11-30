@@ -57,9 +57,27 @@ describe("theme", () => {
     expect(theme.name).toBe(eastCoast.name);
     expect(theme.type.title.size).toBe(eastCoast.type.title.size);
     expect(theme.color.dark.card).toBe(eastCoast.color.dark.card);
-    expect(theme.density).toEqual(eastCoast.density.compact);
+    expect(theme.density).toEqual({
+      ...eastCoast.density.compact,
+      gap: eastCoast.card.frame.columnGap,
+    });
     expect(theme.radius).toEqual(eastCoast.radius);
     expect(theme.target.line.width).toBe(eastCoast.chart.target.line.width);
+  });
+
+  it("draws East Coast blocks under a rule with serif titles and figures, and leaves West Coast unruled", () => {
+    const east = themeFor("east-coast");
+    expect(east.font.display?.family).toBe("IBM Plex Serif");
+    expect(east.frame?.paddingTop).toBe(eastCoast.card.frame.paddingTop);
+    const html = renderDashboardPage(SALES, { assets: ASSETS, theme: east });
+    expect(html).toContain('--hm-font-display:"IBM Plex Serif"');
+    expect(html).toContain(".hm-kpi-value{font-family:var(--hm-font-display)}");
+    const west = themeFor("west-coast");
+    expect(west.frame).toBeUndefined();
+    expect(west.font.display).toBeUndefined();
+    expect(renderDashboardPage(SALES, { assets: ASSETS, theme: west })).not.toContain(
+      "--hm-font-display",
+    );
   });
 
   it("names the theme in the footer and layers a palette over it", () => {

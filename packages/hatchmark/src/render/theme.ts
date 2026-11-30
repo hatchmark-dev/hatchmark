@@ -91,18 +91,40 @@ export interface TypeStyle {
   size: number;
   lineHeight: number;
   weight: number;
+  /** Set in the theme's display face instead of its text face. */
+  display: boolean;
+  /** Size and line height on phone layouts, when they differ. */
+  phone?: { size: number; lineHeight: number };
 }
 
-/** Type roles of the page chrome: captions, labels, body text, card titles and the page title. */
-export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle>;
+/**
+ * Type roles of the page chrome: captions, labels, body text, card titles and the page title, plus
+ * whether KPI figures use the display face (their sizes come from the block height presets).
+ */
+export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle> & {
+  kpi: { display: boolean };
+};
+
+/** A rule across the top of each block in place of the card's surface, border and radius. */
+export interface RuleFrame {
+  width: number;
+  color: ChromeColor;
+  paddingTop: number;
+  /** Space between rows of blocks, in px; columns are density.gap apart. */
+  rowGap: Record<Device, number>;
+  /** KPI cells: padding beside the divider between cells on desktop, and the grid gaps on phone. */
+  kpi: { dividerPadding: number; phoneColumnGap: number; phoneRowGap: number };
+}
 
 export interface Theme {
   id: ThemeName;
   name: string;
   version: string;
   palette: PaletteName;
-  font: { family: string; fallback: string };
+  font: { family: string; fallback: string; display?: { family: string; fallback: string } };
   type: TypeScale;
+  /** Blocks framed by a top rule; without it they sit on cards. */
+  frame?: RuleFrame;
   color: Record<Mode, Record<ChromeColor | "land", string>>;
   categorical: Record<Mode, string[]>;
   categoricalFill?: Record<Mode, string[]>;
@@ -191,10 +213,55 @@ function groupTheme(tokens: GroupTokens | undefined): GroupTheme | undefined {
   };
 }
 
-type ThemeTokens = Omit<typeof westCoastTokens, "changelog" | "finalized" | "checks">;
+interface TypeTokens {
+  size: number;
+  lineHeight: number;
+  weight: number;
+  font?: string;
+  phone?: { size: number; lineHeight: number };
+}
 
-function typeStyle({ size, lineHeight, weight }: TypeStyle): TypeStyle {
-  return { size, lineHeight, weight };
+interface FrameTokens {
+  style: string;
+  width: number;
+  color: string;
+  paddingTop: number;
+  gap: { desktop: number; phone: number };
+  columnGap: number;
+  kpi: {
+    desktop: { dividerPadding: number };
+    phone: { columnGap: number; rowGap: number };
+  };
+}
+
+type ThemeTokens = Omit<typeof westCoastTokens, "changelog" | "finalized" | "checks"> & {
+  font: { display?: { family: string; fallback: string } };
+  type: Record<
+    "page" | "title" | "kpi",
+    { font?: string; phone?: NonNullable<TypeTokens["phone"]> }
+  >;
+  card: { frame?: FrameTokens };
+};
+
+function typeStyle({ size, lineHeight, weight, font, phone }: TypeTokens): TypeStyle {
+  return { size, lineHeight, weight, display: font === "display", ...(phone ? { phone } : {}) };
+}
+
+function ruleFrame(frame: FrameTokens | undefined): { frame?: RuleFrame } {
+  if (frame?.style !== "rule") return {};
+  return {
+    frame: {
+      width: frame.width,
+      color: frame.color as ChromeColor,
+      paddingTop: frame.paddingTop,
+      rowGap: frame.gap,
+      kpi: {
+        dividerPadding: frame.kpi.desktop.dividerPadding,
+        phoneColumnGap: frame.kpi.phone.columnGap,
+        phoneRowGap: frame.kpi.phone.rowGap,
+      },
+    },
+  };
 }
 
 function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
@@ -203,13 +270,23 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
     name: tokens.name,
     version: tokens.version,
     palette: "default",
-    font: { family: tokens.font.sans.family, fallback: tokens.font.sans.fallback },
+    font: {
+      family: tokens.font.sans.family,
+      fallback: tokens.font.sans.fallback,
+      ...(tokens.font.display
+        ? {
+            display: { family: tokens.font.display.family, fallback: tokens.font.display.fallback },
+          }
+        : {}),
+    },
+    ...ruleFrame(tokens.card.frame),
     type: {
       caption: typeStyle(tokens.type.caption),
       label: typeStyle(tokens.type.label),
       body: typeStyle(tokens.type.body),
       title: typeStyle(tokens.type.title),
       page: typeStyle(tokens.type.page),
+      kpi: { display: tokens.type.kpi.font === "display" },
     },
     color: tokens.color,
     categorical: {
@@ -257,7 +334,10 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
         halo: tokens.map.symbols.halo.width,
       },
     },
-    density: tokens.density.compact,
+    density: {
+      ...tokens.density.compact,
+      gap: tokens.card.frame?.columnGap ?? tokens.density.compact.gap,
+    },
     height: {
       compact: tokens.blockHeight.compact,
       default: tokens.blockHeight.default,
@@ -338,7 +418,7 @@ export function sizeCss(style: TypeStyle): string {
 
 /** Font size, line height and weight of a type role, as CSS declarations. */
 export function typeCss(style: TypeStyle): string {
-  return `${sizeCss(style)};font-weight:${style.weight}`;
+  return `${sizeCss(style)};font-weight:${style.weight}${style.display ? ";font-family:var(--hm-font-display)" : ""}`;
 }
 
 function optionalGroups(groups: GroupTheme | undefined): { groups?: GroupTheme } {

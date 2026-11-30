@@ -11,7 +11,7 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [build.md](build.md): `hatchmark build` and the pages it writes.
 - [production.md](production.md): `hatchmark serve` in Docker next to your database: scheduled rebuilds, health checks, failure alerts.
 - [render.md](render.md): `hatchmark render`, a dashboard or one block as a PNG.
-- [theme.md](theme.md): the West Coast theme's series colours, light and dark.
+- [theme.md](theme.md): the West Coast and East Coast themes, their type and series colours, light and dark.
 - [numbers.md](numbers.md): exactly how every number is computed.
 - [diagnostics.md](diagnostics.md): the diagnostic format; `hatchmark explain <code>` explains one code.
 - [suggest.md](suggest.md): what `hatchmark suggest` sends with a feature suggestion, and what it never sends.

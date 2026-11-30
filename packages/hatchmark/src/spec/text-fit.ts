@@ -1,7 +1,7 @@
 import type { BlockData } from "../compiler/dashboard-data.js";
 import { cardWidth, LAYOUTS } from "../render/page.js";
-import { textCardHeight } from "../render/text.js";
-import { DEFAULT_THEME } from "../render/theme.js";
+import { textContentHeight } from "../render/text.js";
+import { DEFAULT_THEME, type Theme } from "../render/theme.js";
 import { type GroupLayout, type HeightPreset, layoutItems, nestBlocks } from "./layout.js";
 
 /** The desktop layout text heights are compared at: 1280 px wide, the common laptop width. */
@@ -10,9 +10,25 @@ export const FIT_LAYOUT = LAYOUTS[1];
 /** How much taller than the cards beside it a text card may be before HM5051 warns, in px. */
 export const TEXT_TOLERANCE = 8;
 
-export function chartCardHeight(preset: HeightPreset): number {
-  const { cardPadding } = DEFAULT_THEME.density;
-  return 2 + 2 * cardPadding + 38 + 14 + DEFAULT_THEME.height[preset].desktop.chart;
+/** A card's border and padding above and below its content, in px. */
+function cardFrame(theme: Theme): number {
+  return theme.frame
+    ? theme.frame.width + theme.frame.paddingTop
+    : 2 + 2 * theme.density.cardPadding;
+}
+
+/** A card's title, subtitle and the space below them, in px. */
+function cardHead(theme: Theme): number {
+  return theme.type.title.lineHeight + 18;
+}
+
+/** A card's border and padding beside its content, in px. */
+function cardSides(theme: Theme): number {
+  return theme.frame ? 0 : 2 + 2 * theme.density.cardPadding;
+}
+
+export function chartCardHeight(preset: HeightPreset, theme: Theme = DEFAULT_THEME): number {
+  return cardFrame(theme) + cardHead(theme) + 14 + theme.height[preset].desktop.chart;
 }
 
 /**
@@ -35,11 +51,12 @@ export function tableCardHeight(
   total: boolean,
   preset: HeightPreset,
   capped: boolean,
+  theme: Theme = DEFAULT_THEME,
 ): number {
-  const { cardPadding, tableRow } = DEFAULT_THEME.density;
-  const cap = Math.round(DEFAULT_THEME.height[preset].desktop.tableRows * tableRow);
+  const { tableRow } = theme.density;
+  const cap = Math.round(theme.height[preset].desktop.tableRows * tableRow);
   const body = capped ? Math.min(rows * tableRow, cap) : rows * tableRow;
-  return 2 + 2 * cardPadding + 38 + 11 + tableRow - 4 + body + (total ? tableRow : 0);
+  return cardFrame(theme) + cardHead(theme) + 11 + tableRow - 4 + body + (total ? tableRow : 0);
 }
 
 export function textFitHeight(
@@ -47,10 +64,10 @@ export function textFitHeight(
   style: "note" | "lede",
   span: number,
   title: string | undefined,
+  theme: Theme = DEFAULT_THEME,
 ): number {
-  const { cardPadding } = DEFAULT_THEME.density;
-  const width = cardWidth(FIT_LAYOUT, span) - 2 * cardPadding - 2;
-  return textCardHeight(markdown, style, width, title, cardPadding);
+  const width = cardWidth(FIT_LAYOUT, span, theme) - cardSides(theme);
+  return cardFrame(theme) + textContentHeight(markdown, style, width, title);
 }
 
 export interface TableFit {
@@ -69,6 +86,7 @@ export function tableFits(
   blocks: readonly BlockData[],
   split: ReadonlySet<string>,
   groups: readonly GroupLayout[] = [],
+  theme: Theme = DEFAULT_THEME,
 ): TableFit[] {
   const layout = layoutItems(nestBlocks(blocks, groups));
   const fixedChartAt = (b: BlockData | undefined) =>
@@ -86,6 +104,7 @@ export function tableFits(
           t.total !== undefined,
           t.height ?? "default",
           t.overflow !== "page",
+          theme,
         ),
       ];
     });
@@ -98,8 +117,8 @@ export function tableFits(
         (i.kind === "chart" && fixedChartAt(blocks[i.blocks[0] as number])),
     );
     if (!known) return [];
-    const others = charts.map((i) => chartCardHeight(i.height));
-    const height = textFitHeight(block.markdown, block.style, item.span, block.title);
+    const others = charts.map((i) => chartCardHeight(i.height, theme));
+    const height = textFitHeight(block.markdown, block.style, item.span, block.title, theme);
     const tallest = Math.max(...tables, ...others);
     if (height <= tallest + TEXT_TOLERANCE) return [];
     return [{ index: item.blocks[0] as number, height, tallest }];

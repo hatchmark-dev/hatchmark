@@ -193,7 +193,12 @@ export async function startDevServer(
   const first = await loadProject(host);
   if (first.project === undefined) return { report: createReport(first.diagnostics) };
 
-  const assets = await bundledAssets(true, Object.keys(GEOGRAPHY_DATA) as GeographyId[]);
+  const assets = await bundledAssets(
+    true,
+    Object.keys(GEOGRAPHY_DATA) as GeographyId[],
+    false,
+    true,
+  );
   let project: Project | undefined;
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;

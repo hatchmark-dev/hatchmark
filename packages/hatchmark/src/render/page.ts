@@ -74,6 +74,7 @@ import {
   MAP_COLORS,
   type Mode,
   onMapColor,
+  type RuleFrame,
   sizeCss,
   type Theme,
   typeCss,
@@ -101,6 +102,8 @@ export function heightStyle(
 
 export interface FontFile {
   file: string;
+  /** The theme's text face, or its display face for titles and KPI figures. */
+  face: "sans" | "display";
   weight: 400 | 500 | 600;
   unicodeRange: string;
 }
@@ -110,16 +113,21 @@ const LATIN1 =
 const LATIN2 =
   "U+0100-0101, U+0104-0130, U+0132-0151, U+0154-017F, U+018F, U+0192, U+01A0-01A1, U+01AF-01B0, U+01FA-01FF, U+0218-021B, U+0237, U+0259, U+1E80-1E85, U+1E9E, U+20A1, U+20A4, U+20A6, U+20A8-20AA, U+20AD-20AE, U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BD, U+20BF";
 
-/** The IBM Plex Sans subsets in assets/fonts that pages use (SIL OFL 1.1, see assets/fonts/OFL.txt). */
+/**
+ * The IBM Plex Sans and IBM Plex Serif subsets in assets/fonts that pages use (SIL OFL 1.1, see
+ * assets/fonts/OFL.txt).
+ */
 export const FONT_FILES: FontFile[] = (
   [
-    [400, "Regular"],
-    [500, "Medium"],
-    [600, "SemiBold"],
+    ["sans", "IBMPlexSans", 400, "Regular"],
+    ["sans", "IBMPlexSans", 500, "Medium"],
+    ["sans", "IBMPlexSans", 600, "SemiBold"],
+    ["display", "IBMPlexSerif", 400, "Regular"],
+    ["display", "IBMPlexSerif", 600, "SemiBold"],
   ] as const
-).flatMap(([weight, style]) => [
-  { file: `IBMPlexSans-${style}-Latin1.woff2`, weight, unicodeRange: LATIN1 },
-  { file: `IBMPlexSans-${style}-Latin2.woff2`, weight, unicodeRange: LATIN2 },
+).flatMap(([face, family, weight, style]) => [
+  { file: `${family}-${style}-Latin1.woff2`, face, weight, unicodeRange: LATIN1 },
+  { file: `${family}-${style}-Latin2.woff2`, face, weight, unicodeRange: LATIN2 },
 ]);
 
 export interface PageAssets {
@@ -320,7 +328,7 @@ function chartBody(
   const { theme } = ctx;
   const variants = new Map<string, { svg: string; layouts: number[] }>();
   LAYOUTS.forEach((layout, index) => {
-    const width = (slot.outerWidths[index] ?? 0) - 2 * theme.density.cardPadding - 2;
+    const width = (slot.outerWidths[index] ?? 0) - slot.inset;
     const preset = layout.grid ? rowHeight : (block.height ?? "default");
     const sizes = theme.height[preset][layout.mobile ? "phone" : "desktop"];
     const base = sizes.chart;
@@ -454,7 +462,7 @@ function cohortCard(block: CohortData, ctx: RenderContext): string {
 function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  const widths = slot.outerWidths.map((w) => w - 2 * ctx.theme.density.cardPadding - 2);
+  const widths = slot.outerWidths.map((w) => w - slot.inset);
   const geography =
     block.shape === "tiles" ? tileGeography(block.tile ?? "square") : ctx.geographies?.[block.geo];
   if (block.values === undefined) {
@@ -575,6 +583,7 @@ function deltaFit(
     };
   });
   const { kpiPadding } = ctx.theme.density;
+  const { frame } = ctx.theme;
   LAYOUTS.forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
@@ -588,11 +597,18 @@ function deltaFit(
     });
     const narrowest = layout.min === 0 ? (PHONE_MIN - 2 * layout.page) / layout.content : 1;
     const room = (scale: number) => {
-      const inner = ((outerWidths[i] ?? 0) - 2) * scale;
-      return sizes.map(
-        ({ kpi }) =>
-          (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding,
-      );
+      const inner = ((outerWidths[i] ?? 0) - (frame ? 0 : 2)) * scale;
+      return sizes.map(({ kpi }, j) => {
+        if (!frame) {
+          return (
+            (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding
+          );
+        }
+        if (full) return inner;
+        if (!layout.grid) return (inner - frame.kpi.phoneColumnGap) / 2;
+        const dividers = (j > 0 ? 1 : 0) + (j < sizes.length - 1 ? 1 : 0);
+        return (inner * kpi.span) / span - dividers * frame.kpi.dividerPadding - (j > 0 ? 1 : 0);
+      });
     };
     const fits = (scale: number) => {
       const r = room(scale);
@@ -641,6 +657,13 @@ export function renderBlocks(blocks: readonly BlockData[], ctx: RenderContext): 
 interface Slot {
   span: number;
   outerWidths: readonly number[];
+  /** Width a card's padding and border take from its content, in px. */
+  inset: number;
+}
+
+/** A card's padding and border on both sides; a rule-framed block has neither. */
+function cardInset(theme: Theme): number {
+  return theme.frame ? 0 : 2 * theme.density.cardPadding + 2;
 }
 
 export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): GridItem[] {
@@ -648,6 +671,7 @@ export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): Gri
     gridItem(item, blocks, ctx, {
       span: item.span,
       outerWidths: LAYOUTS.map((layout) => cardWidth(layout, item.span, ctx.theme)),
+      inset: cardInset(ctx.theme),
     }),
   );
 }
@@ -715,7 +739,7 @@ function groupItem(
       ? rowWidths(
           item,
           slot.outerWidths[i] ?? 0,
-          { ...ctx.theme.density, content: layout.content },
+          { ...ctx.theme.density, content: layout.content, ruled: ctx.theme.frame !== undefined },
           inCard,
         )
       : undefined,
@@ -732,8 +756,10 @@ function groupItem(
       {
         span: child.span,
         outerWidths: LAYOUTS.map(
-          (_, i) => widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card ? 2 : 0),
+          (_, i) =>
+            widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card && !ctx.theme.frame ? 2 : 0),
         ),
+        inset: cardInset(ctx.theme),
       },
       inCard || card,
       true,
@@ -826,6 +852,25 @@ export function usesTargets(data: DashboardData): boolean {
   );
 }
 
+function ruleStyles(theme: Theme, frame: RuleFrame): string {
+  const d = theme.density;
+  const rule = `${frame.width}px solid var(${cssVar(frame.color)})`;
+  const pad = frame.kpi.dividerPadding;
+  return [
+    ...(theme.type.kpi.display ? [".hm-kpi-value{font-family:var(--hm-font-display)}"] : []),
+    `.hm-page{gap:${frame.rowGap.desktop}px}.hm-grid{gap:${frame.rowGap.desktop}px ${d.gap}px}.hm-group-col{gap:${frame.rowGap.desktop}px}`,
+    `.hm-card,.hm-strip,.hm-group-card{background:none;border:0;border-top:${rule};border-radius:0}.hm-card{padding:${frame.paddingTop}px 0 0}.hm-strip{padding-top:${frame.paddingTop}px;overflow:visible}`,
+    `.hm-kpi{padding:0;box-shadow:none}.hm-kpi+.hm-kpi{border-left:1px solid var(--hm-border);padding-left:${pad}px}.hm-kpi:not(:last-child){padding-right:${pad}px}.hm-strip-col{row-gap:${frame.kpi.phoneRowGap}px}.hm-strip-col>.hm-kpi{border-left:0;padding:0}`,
+    `.hm-group-card{overflow:visible;padding-top:${frame.paddingTop}px}.hm-group-card .hm-group-body{gap:${d.gap}px}.hm-group-card .hm-group-col{gap:${frame.rowGap.desktop}px}.hm-group-card :is(.hm-card,.hm-strip){border:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-group-col)>*+*{border:0}.hm-group-head{padding:0 0 14px}`,
+  ].join("");
+}
+
+/** Phone and narrow layouts of a rule-framed theme: one column, closer rows, KPIs two up without dividers. */
+function ruleNarrowStyles(frame: RuleFrame): string {
+  const gap = frame.rowGap.phone;
+  return `.hm-page,.hm-grid,.hm-group-body,.hm-group-card .hm-group-body{gap:${gap}px}.hm-strip{column-gap:${frame.kpi.phoneColumnGap}px;row-gap:${frame.kpi.phoneRowGap}px}.hm-strip .hm-kpi{border-left:0;padding:0}`;
+}
+
 function targetStyles(theme: Theme): string {
   const meter = theme.target.meterHeight;
   const line = theme.target.line;
@@ -882,10 +927,13 @@ export function pageStyles(
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
-  const fonts = FONT_FILES.filter((f) => assets.fonts[f.file] !== undefined)
+  const display = theme.font.display;
+  const fonts = FONT_FILES.filter(
+    (f) => assets.fonts[f.file] !== undefined && (f.face === "sans" || display !== undefined),
+  )
     .map(
       (f) =>
-        `@font-face{font-family:"${theme.font.family}";font-style:normal;font-weight:${f.weight};font-display:swap;src:url("${assets.fonts[f.file]}") format("woff2");unicode-range:${f.unicodeRange}}`,
+        `@font-face{font-family:"${f.face === "sans" ? theme.font.family : display?.family}";font-style:normal;font-weight:${f.weight};font-display:swap;src:url("${assets.fonts[f.file]}") format("woff2");unicode-range:${f.unicodeRange}}`,
     )
     .join("");
   const paint = COLOR_KEYS.map(
@@ -911,6 +959,17 @@ export function pageStyles(
     const mobile = layout.mobile
       ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{flex-direction:column;align-items:flex-start}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:-webkit-box}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
       : "";
+    const ruled = !theme.frame
+      ? ""
+      : !layout.grid
+        ? ruleNarrowStyles(theme.frame)
+        : layoutGroups
+          ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}`
+          : "";
+    const title =
+      layout.mobile && theme.type.page.phone
+        ? `.hm-root h1{font-size:${theme.type.page.phone.size}px;line-height:${theme.type.page.phone.lineHeight}px}`
+        : "";
     const mapSide = !maps
       ? ""
       : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
@@ -918,11 +977,11 @@ export function pageStyles(
       layout.min === 0
         ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
         : "";
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${mapSide}}${phone}`;
+    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${ruled}${title}${mapSide}}${phone}`;
   }).join("");
   return [
     fonts,
-    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}}`,
+    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}${theme.font.display ? `;--hm-font-display:"${theme.font.display.family}",${theme.font.display.fallback}` : ""}}`,
     `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark};--hm-shadow:none}}`,
     `:root[data-theme=dark]{color-scheme:dark;${dark};--hm-shadow:none}`,
     `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);font:${theme.type.body.weight} ${theme.type.body.size}px/${theme.type.body.lineHeight}px var(--hm-font);font-variant-numeric:tabular-nums}`,
@@ -986,6 +1045,7 @@ export function pageStyles(
       )
       .join(""),
     ...(layoutGroups ? [layoutGroupStyles(theme)] : []),
+    ...(theme.frame ? [ruleStyles(theme, theme.frame)] : []),
     layouts,
     ...(groups ? [groupStyles(theme)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
@@ -1073,7 +1133,9 @@ export function pageHead(
   theme: Theme = DEFAULT_THEME,
   features: PageFeatures = {},
 ): string {
-  const preload = FONT_FILES.filter((f) => f.file.endsWith("-Latin1.woff2") && f.weight !== 600)
+  const preload = FONT_FILES.filter(
+    (f) => f.face === "sans" && f.file.endsWith("-Latin1.woff2") && f.weight !== 600,
+  )
     .map((f) => assets.fonts[f.file])
     .filter((url) => url !== undefined)
     .map((url) => `<link rel="preload" href="${esc(url)}" as="font" type="font/woff2" crossorigin>`)

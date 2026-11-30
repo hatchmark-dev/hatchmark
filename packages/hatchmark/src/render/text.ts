@@ -130,6 +130,16 @@ export function textCardHeight(
   title: string | undefined,
   padding: number,
 ): number {
+  return 2 + 2 * padding + textContentHeight(markdown, style, width, title);
+}
+
+/** The height of a text card's title and prose, without the card's border and padding. */
+export function textContentHeight(
+  markdown: string,
+  style: "note" | "lede",
+  width: number,
+  title: string | undefined,
+): number {
   const type = TEXT_TYPE[style];
   const measure = Math.min(width, MEASURE * textWidth("0", type));
   const lines = (text: string, at: number) => proseLines(text, at, type);
@@ -146,10 +156,7 @@ export function textCardHeight(
   const prose =
     blocks.reduce((sum, h) => sum + h, 0) + PARAGRAPH_GAP * Math.max(0, blocks.length - 1);
   return (
-    2 +
-    2 * padding +
-    (title === undefined ? 0 : proseLines(title, width, TITLE_TYPE) * TITLE + HEAD_GAP) +
-    prose
+    (title === undefined ? 0 : proseLines(title, width, TITLE_TYPE) * TITLE + HEAD_GAP) + prose
   );
 }
 
