@@ -8,7 +8,6 @@
   "bench/test/runs.test.ts": 6,
   "bench/test/stats.test.ts": 4,
   "bench/test/verify.test.ts": 108,
-  "edge/worker.test.ts": 67,
   "packages/hatchmark/test/cli/build.test.ts": 5920,
   "packages/hatchmark/test/cli/cli.test.ts": 1644,
   "packages/hatchmark/test/cli/config-errors.test.ts": 2144,
@@ -193,6 +192,5 @@
   "packages/hatchmark/test/spec/yaml-input.test.ts": 52,
   "packages/hatchmark/test/version.test.ts": 4,
   "packages/preview/test/page.test.ts": 35,
-  "scripts/check-comments.test.ts": 9,
-  "site/src/contact.test.ts": 10
+  "scripts/check-comments.test.ts": 9
 }

@@ -37,10 +37,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the preview site
         run: pnpm build && pnpm --filter @hatchmark/preview run site
-      - name: Build the website into the preview under /website/
-        env:
-          SITE_BASE: /website/
-        run: pnpm --filter @hatchmark/site run site && cp -R site/dist packages/preview/dist/site/website
       - name: Record what was built
         if: github.event_name != 'merge_group'
         run: >-

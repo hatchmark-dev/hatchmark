@@ -1,7 +1,0 @@
-export const TEAM_FEATURES = [
-  "Everything in Open source",
-  "Private links behind your team's sign-in",
-  "Scheduled refreshes and live queries",
-  "Caching we run for you",
-  "Hosted MCP, so agents read the same numbers",
-];
