@@ -50,6 +50,12 @@ export interface SegmentData {
 /** The most combinations a page embeds; more would make a page too slow to build and load. */
 export const MAX_FILTER_STATES = 256;
 
+/** Above this many combinations build warns (HM4026): each one is a full run of the dashboard. */
+export const QUIET_FILTER_STATES = 16;
+
+const COMBINATION_FIXES =
+  "filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters";
+
 /** A combination's key: the segments on, in the filter's order, joined by commas; "" for none. */
 export function segmentKey(selected: readonly string[], order: readonly string[]): string {
   return order.filter((name) => selected.includes(name)).join(",");
@@ -194,25 +200,23 @@ export async function runSegmentData(
     s.multiple ? subsets(s.options) : [[], ...s.options.map((o) => [o])],
   );
   const total = lists.reduce((n, list) => n * list.length, 2 ** order.length);
-  if (total > MAX_FILTER_STATES) {
-    const at = file?.spec?.filters?.findIndex((f) => f.type === "select") ?? -1;
-    const pointer = at >= 0 ? `/filters/${at}` : "";
-    const counts = selects.map(
-      (s, i) => `"${s.id}" ${s.options.length} values (${lists[i]?.length} choices)`,
-    );
-    return {
-      diagnostics: [
-        {
-          code: "HM4025",
-          severity: "error",
-          message: `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${[...counts, ...(order.length > 0 ? [`${2 ** order.length} segment combinations`] : [])].join(", ")}); filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters`,
-          ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-          help: "a page computes every combination ahead so each choice is exact: a single select of n values has n + 1 choices, a multiple one 2^n, and the filters multiply",
-          docs: docsCommand("HM4025"),
-        },
-      ],
-    };
-  }
+  const at = file?.spec?.filters?.findIndex((f) => f.type === "select") ?? -1;
+  const pointer = at >= 0 ? `/filters/${at}` : "";
+  const counts = [
+    ...selects.map((s, i) => `"${s.id}" ${s.options.length} values (${lists[i]?.length} choices)`),
+    ...(order.length > 0 ? [`${2 ** order.length} segment combinations`] : []),
+  ].join(", ");
+  const combinationsDiagnostic = (heavy: boolean): Diagnostic => ({
+    code: heavy ? "HM4025" : "HM4026",
+    severity: heavy ? "error" : "warning",
+    message: heavy
+      ? `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${counts}); ${COMBINATION_FIXES}`
+      : `dashboard "${dashboard}" builds ${total} states, ${total} times the work and data of one page (${counts}); ${COMBINATION_FIXES}`,
+    ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+    help: "a page computes every combination ahead so each choice is exact: a single select of n values has n + 1 choices, a multiple one 2^n, and the filters multiply",
+    docs: docsCommand(heavy ? "HM4025" : "HM4026"),
+  });
+  if (total > MAX_FILTER_STATES) return { diagnostics: [combinationsDiagnostic(true)] };
   type Combination = { select: SelectOption[][]; segments: string[] };
   let combinations: Combination[] = subsets(order).map((segments) => ({ select: [], segments }));
   for (const list of lists) {
@@ -259,6 +263,7 @@ export async function runSegmentData(
     if (run?.data) states[keyOf(c)] = { selected: c.segments, ...selectOf(c), data: run.data };
   });
   if (diagnostics.length > 0) return { diagnostics };
+  if (total > QUIET_FILTER_STATES) diagnostics.push(combinationsDiagnostic(false));
   const sorted = Object.fromEntries(
     Object.entries(states).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );

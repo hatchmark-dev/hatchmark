@@ -231,8 +231,10 @@ With `multiple: true`, the list has a checkbox per value and the reader picks an
 The built page stays static and every number on it is exact: build runs the dashboard once for
 "All" and once for each value (for each set of values with `multiple: true`), for every combination
 of segments and with each combination's period presets, the same way a build with that value as
-`default` would. A page builds at most 256 combinations; past that build stops with `HM4025`,
-which counts each filter's choices. A multiple select of n values has 2^n sets, so keep it to a few
+`default` would. Each combination is a full run of the dashboard, so past 16 combinations build
+warns with the count (`HM4026`, such as "builds 64 states"), and past 256 it stops with `HM4025`.
+Both count each filter's choices and name the fixes: a column with fewer values, a single select
+instead of `multiple: true`, or a split page. A multiple select of n values has 2^n sets, so keep it to a few
 values. The combinations count toward the page weight warning (`HM5002`).
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;

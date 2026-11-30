@@ -63,9 +63,17 @@ describe("select filter build", () => {
     expect(hit?.pointer).toBe("/filters/0");
   });
 
-  it("builds a single select over the same column, with All and each value", async () => {
+  it("builds a single select over the same column, with All and each value, and warns of the 21 states", async () => {
     const { root } = await project([{ type: "select", id: "customer", column: "customer" }]);
-    expect((await buildProject(root)).code).toBe(0);
+    const built = await buildProject(root);
+    expect(built.code).toBe(0);
+    const warnings = (
+      built.report as { diagnostics: { code: string; message: string; severity: string }[] }
+    ).diagnostics.filter((d) => d.code === "HM4026");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]?.severity).toBe("warning");
+    expect(warnings[0]?.message).toContain('dashboard "d" builds 21 states, 21 times the work');
+    expect(warnings[0]?.message).toContain("use a single select instead of multiple: true");
     const data = embedded(await readFile(path.join(root, "dist", "d", "index.html"), "utf8"));
     expect(Object.keys(data?.states ?? {})).toHaveLength(21);
     const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");
@@ -76,7 +84,9 @@ describe("select filter build", () => {
     const { root } = await project([
       { type: "select", id: "channel", column: "channel", default: "Print" },
     ]);
-    expect((await buildProject(root)).code).toBe(0);
+    const built = await buildProject(root);
+    expect(built.code).toBe(0);
+    expect(JSON.stringify(built.report)).not.toContain("HM4026");
     const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");
     const data = embedded(html);
     expect(data?.selects?.[0]?.options.map((o) => o.key)).toEqual([
