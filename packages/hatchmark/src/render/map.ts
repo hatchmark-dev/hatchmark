@@ -33,6 +33,28 @@ const NOUNS: Record<MapData["geo"], { one: string; many: string; column: string 
   "us-states": { one: "state", many: "US states", column: "State" },
   "us-counties": { one: "county", many: "US counties", column: "County" },
   "world-countries": { one: "country", many: "countries", column: "Country" },
+  "canada-provinces": {
+    one: "province",
+    many: "Canadian provinces and territories",
+    column: "Province or territory",
+  },
+  "uk-nations": { one: "nation", many: "UK nations", column: "Nation" },
+  "uk-regions": { one: "region", many: "UK regions", column: "Region" },
+  "germany-states": { one: "state", many: "German states", column: "State" },
+  "france-regions": { one: "region", many: "French regions", column: "Region" },
+  "australia-states": {
+    one: "state",
+    many: "Australian states and territories",
+    column: "State or territory",
+  },
+  "india-states": {
+    one: "state",
+    many: "Indian states and union territories",
+    column: "State or union territory",
+  },
+  "brazil-states": { one: "state", many: "Brazilian states", column: "State" },
+  "mexico-states": { one: "state", many: "Mexican states", column: "State" },
+  "japan-prefectures": { one: "prefecture", many: "Japanese prefectures", column: "Prefecture" },
 };
 
 /**

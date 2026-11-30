@@ -485,8 +485,8 @@ export interface RunOptions {
    * horizons are measured as usual and don't vote. Every voting horizon of the plan votes when absent.
    */
   voting?: readonly PlannedHorizon[];
-  /** The geography each select filter matches region aliases with, by filter id (PlanOptions). */
-  geographies?: Readonly<Record<string, GeographyId>>;
+  /** The geographies each select filter matches region aliases with, by filter id (PlanOptions). */
+  geographies?: Readonly<Record<string, readonly GeographyId[]>>;
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>

@@ -1,6 +1,8 @@
+import type { GeographyId } from "../spec/units.js";
+
 /** One drawable region of a geography, pre-projected into the geography's viewBox. */
 export interface GeoRegion {
-  /** us-states: USPS code ("CA"); us-counties: 5-digit FIPS code ("06037"); world-countries: ISO 3166-1 alpha-3 ("USA"), or the Natural Earth ADM0_A3 code for regions without one (KOS, CYN, SOL). */
+  /** us-states: USPS code ("CA"); us-counties: 5-digit FIPS code ("06037"); world-countries: ISO 3166-1 alpha-3 ("USA"), or the Natural Earth ADM0_A3 code for regions without one (KOS, CYN, SOL); uk-regions: ITL1 code ("TLI"); other country geographies: ISO 3166-2 code ("CA-ON", "JP-13"). */
   id: string;
   /** English display name. */
   name: string;
@@ -13,14 +15,14 @@ export interface GeoRegion {
   /** Projected area in viewBox units squared. */
   area: number;
   /** The inset frame the region is drawn in, when it is not drawn on the main map. */
-  inset?: "AK" | "HI" | "PR";
+  inset?: string;
   /** Where the label of a region too small to label in place sits, outside the map. */
   leader?: { x: number; y: number };
 }
 
 /** A boxed inset frame of a composite projection. */
 export interface GeoInset {
-  id: "AK" | "HI" | "PR";
+  id: string;
   x: number;
   y: number;
   width: number;
@@ -29,7 +31,7 @@ export interface GeoInset {
 
 /** A set of regions drawn together in one viewBox. */
 export interface Geography {
-  id: "us-states" | "us-counties" | "world-countries";
+  id: GeographyId;
   version: string;
   source: string;
   projection: string;

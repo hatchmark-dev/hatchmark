@@ -86,6 +86,48 @@ const MAP_METRICS: Record<string, MetricInfo> = {
     format: { type: "percent", decimals: 1 },
     better: "up",
   },
+  average_order_cad: {
+    name: "average_order_cad",
+    label: "Average order value",
+    format: { type: "currency", currency: "CAD", decimals: 2 },
+    better: "up",
+  },
+  revenue_gbp: {
+    name: "revenue_gbp",
+    label: "Revenue",
+    format: { type: "currency", currency: "GBP", compact: true },
+    better: "up",
+  },
+  average_order_eur: {
+    name: "average_order_eur",
+    label: "Average order value",
+    format: { type: "currency", currency: "EUR", decimals: 2 },
+    better: "up",
+  },
+  revenue_aud: {
+    name: "revenue_aud",
+    label: "Revenue",
+    format: { type: "currency", currency: "AUD", compact: true },
+    better: "up",
+  },
+  payment_volume_inr: {
+    name: "payment_volume_inr",
+    label: "Payment volume",
+    format: { type: "currency", currency: "INR", compact: true },
+    better: "up",
+  },
+  instant_payment_share: {
+    name: "instant_payment_share",
+    label: "Share of payments by Pix",
+    format: { type: "percent", decimals: 1 },
+    better: "up",
+  },
+  revenue_per_customer_jpy: {
+    name: "revenue_per_customer_jpy",
+    label: "Revenue per customer",
+    format: { type: "currency", currency: "JPY", decimals: 0 },
+    better: "up",
+  },
 };
 
 const noise = (id: string, salt: number) => {
@@ -105,6 +147,22 @@ const STATE_WEIGHT: Record<string, number> = {
   GA: 11,
   NC: 10.8,
   MI: 10,
+};
+
+const COLUMNS: Record<GeographyId, string> = {
+  "us-states": "state",
+  "us-counties": "county_fips",
+  "world-countries": "country",
+  "canada-provinces": "province",
+  "uk-nations": "nation",
+  "uk-regions": "region",
+  "germany-states": "state",
+  "france-regions": "region",
+  "australia-states": "state",
+  "india-states": "state",
+  "brazil-states": "state",
+  "mexico-states": "state",
+  "japan-prefectures": "prefecture",
 };
 
 interface Spec {
@@ -168,9 +226,7 @@ function block(s: Spec): MapData {
     ...(s.tile === undefined ? {} : { shape: "tiles" as const, tile: s.tile }),
     ...(s.symbols ? { shape: "symbols" as const } : {}),
     metric: s.metric,
-    column: { "us-states": "state", "us-counties": "county_fips", "world-countries": "country" }[
-      s.geo
-    ],
+    column: COLUMNS[s.geo],
     pair: s.pair ?? "bars",
     regions,
     total,
@@ -333,6 +389,67 @@ const RETIRED_ROWS: MapMatch[] = COUNTY_SAMPLE.flatMap(([fips, , rate]) =>
       ]
     : [],
 );
+
+const UK_PEOPLE: Record<string, number> = {
+  "GB-ENG": 57.1,
+  "GB-SCT": 5.5,
+  "GB-WLS": 3.1,
+  "GB-NIR": 1.9,
+};
+const AUSTRALIA_PEOPLE: Record<string, number> = {
+  "AU-NSW": 8.3,
+  "AU-VIC": 6.8,
+  "AU-QLD": 5.5,
+  "AU-WA": 2.9,
+  "AU-SA": 1.9,
+  "AU-TAS": 0.57,
+  "AU-ACT": 0.47,
+  "AU-NT": 0.25,
+};
+const INDIA_PEOPLE: Record<string, number> = {
+  "IN-UP": 240,
+  "IN-BR": 130,
+  "IN-MH": 126,
+  "IN-WB": 100,
+  "IN-MP": 87,
+  "IN-RJ": 81,
+  "IN-TN": 77,
+  "IN-GJ": 71,
+  "IN-KA": 68,
+  "IN-AP": 53,
+  "IN-OD": 46,
+  "IN-JH": 39,
+  "IN-TS": 38,
+  "IN-AS": 36,
+  "IN-KL": 35,
+  "IN-PB": 31,
+  "IN-CG": 30,
+  "IN-HR": 30,
+  "IN-DL": 21,
+  "IN-JK": 13.6,
+  "IN-UK": 11.6,
+  "IN-HP": 7.5,
+  "IN-TR": 4.1,
+  "IN-ML": 3.4,
+  "IN-MN": 3.2,
+  "IN-NL": 2.2,
+  "IN-GA": 1.6,
+  "IN-AR": 1.6,
+  "IN-PY": 1.6,
+  "IN-MZ": 1.2,
+  "IN-CH": 1.2,
+  "IN-SK": 0.69,
+  "IN-DH": 0.6,
+  "IN-AN": 0.4,
+  "IN-LA": 0.3,
+  "IN-LD": 0.07,
+};
+const spend = (people: Record<string, number>, perHead: number, salt: number) => (id: string) =>
+  Math.round((people[id] ?? 0) * perHead * (1 + noise(id, salt) * 0.25));
+const around = (base: number, spread: number, salt: number, decimals: number) => (id: string) =>
+  Math.round((base + noise(id, salt) * spread) * 10 ** decimals) / 10 ** decimals;
+const notOnMap = (rows: [key: string, rows: number, value: number][]): MapMatch[] =>
+  rows.map(([key, n, value]) => ({ key, region: null, rows: n, value }));
 
 export const MAPS: GalleryVariant[] = [
   map("map-us-rate", "US states: revenue per customer, quantile, 5 classes", {
@@ -625,6 +742,111 @@ export const MAPS: GalleryVariant[] = [
         ["Iran", 51],
       ]),
     ],
+  }),
+  map(
+    "map-canada-provinces",
+    "Canada: provinces and territories, quantile; Nunavut has no rows and is hatched",
+    {
+      id: "map_canada",
+      title: "Average order value by province",
+      geo: "canada-provinces",
+      metric: "average_order_cad",
+      value: around(86, 14, 21, 2),
+      skip: ["CA-NU"],
+    },
+  ),
+  map("map-uk-nations", "UK nations: a sum with shares of the total, 3 classes", {
+    id: "map_uk_nations",
+    title: "Revenue by nation",
+    geo: "uk-nations",
+    metric: "revenue_gbp",
+    value: spend(UK_PEOPLE, 41_000, 22),
+    additive: true,
+    scale: { classes: 3 },
+  }),
+  map("map-uk-regions", "UK ITL1 regions: conversion rate, quantile, 5 classes", {
+    id: "map_uk_regions",
+    title: "Conversion rate by region",
+    geo: "uk-regions",
+    metric: "conversion_rate",
+    value: conversion,
+  }),
+  map(
+    "map-germany-states",
+    "Germany: states, narrow card (span 6), with a value that is not a state",
+    {
+      id: "map_germany",
+      title: "Average order value by state",
+      geo: "germany-states",
+      metric: "average_order_eur",
+      value: around(74, 11, 23, 2),
+      span: 6,
+      extra: notOnMap([["Westfalen", 9, 71.4]]),
+    },
+  ),
+  map(
+    "map-france-regions",
+    "France: regions with the overseas regions in insets, diverging; rows still on the pre-2016 regions are listed as not on the map",
+    {
+      id: "map_france",
+      title: "Revenue growth vs last year by region",
+      geo: "france-regions",
+      metric: "revenue_growth",
+      value: growth,
+      scale: { type: "threshold", breaks: [-0.1, -0.03, 0, 0.03, 0.1], midpoint: 0 },
+      extra: notOnMap([
+        ["Alsace", 14, 0.021],
+        ["Rhône-Alpes", 11, 0.048],
+      ]),
+    },
+  ),
+  map("map-australia-states", "Australia: states and territories, a sum, 4 classes", {
+    id: "map_australia",
+    title: "Revenue by state",
+    geo: "australia-states",
+    metric: "revenue_aud",
+    value: spend(AUSTRALIA_PEOPLE, 52_000, 24),
+    additive: true,
+    scale: { classes: 4 },
+  }),
+  map(
+    "map-india-states",
+    "India: states and union territories, a sum; rows on the union territories merged in 2020 are listed as not on the map",
+    {
+      id: "map_india",
+      title: "Payment volume by state",
+      geo: "india-states",
+      metric: "payment_volume_inr",
+      value: spend(INDIA_PEOPLE, 3_400_000, 25),
+      additive: true,
+      extra: notOnMap([
+        ["Daman and Diu", 6, 410_000],
+        ["Dadra and Nagar Haveli", 4, 380_000],
+      ]),
+    },
+  ),
+  map("map-brazil-states", "Brazil: states, linear scale, 6 classes", {
+    id: "map_brazil",
+    title: "Share of payments by Pix, by state",
+    geo: "brazil-states",
+    metric: "instant_payment_share",
+    value: around(0.41, 0.09, 26, 3),
+    scale: { type: "linear", classes: 6 },
+  }),
+  map("map-mexico-states", "Mexico: states, map alone, quantile, 5 classes", {
+    id: "map_mexico",
+    title: "Conversion rate by state",
+    geo: "mexico-states",
+    metric: "conversion_rate",
+    value: conversion,
+    pair: "none",
+  }),
+  map("map-japan-prefectures", "Japan: prefectures with Okinawa in an inset, quantile", {
+    id: "map_japan",
+    title: "Revenue per customer by prefecture",
+    geo: "japan-prefectures",
+    metric: "revenue_per_customer_jpy",
+    value: around(14_200, 2_600, 27, 0),
   }),
   map("map-world-empty", "Empty period", {
     id: "map_world_empty",

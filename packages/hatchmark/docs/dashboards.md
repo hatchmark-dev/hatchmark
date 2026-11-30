@@ -228,7 +228,8 @@ which read it as a list box.
 When a `map` block reads its regions from the filter's column, every spelling of a region is one
 choice under the region's name: `CA`, `ca` and `California` are listed once as "California" and
 choosing it keeps all three, as the map does. A `default` of `CA` opens on "California". Values that
-name no region are listed as they are.
+name no region are listed as they are. When maps of several geographies read the column, such as
+`uk-nations` and `uk-regions`, a choice keeps every spelling of the region it names in each of them.
 
 With `multiple: true`, the list has a checkbox per value and the reader picks any set of them.
 Choosing "All" checks every value too, and unchecking a value from there leaves the others checked.
@@ -257,7 +258,7 @@ set, which build runs too, still show them. `build --json` and `check --json` li
 each multiple select and distinct count in `distinct_sets`. The day-grain totals grow with the values times the groups
 each chart shows, and they count toward the page weight warning (`HM5002`), which says when they
 are the largest part. A multiple select whose filter reaches a query with no time column, or that
-reads numbers in one source and text in another, cannot be added up; it builds every set of values instead (2^n choices with "All", so at most 8 values).
+reads numbers in one source and text in another, cannot be added up; it builds every set of values instead (2^n choices with "All", so at most 8 values). The same goes for a column that maps of several geographies read when two of its choices name one region in the same geography, such as `CA` and `California` beside a `world-countries` map, where `CA` is also Canada.
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
 `?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a

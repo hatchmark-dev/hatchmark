@@ -85,7 +85,7 @@ async function answerUnfiltered(
       ? {}
       : Object.fromEntries(
           page.params.flatMap((p) =>
-            p.kind === "select" && p.geo !== undefined ? [[p.id, p.geo] as const] : [],
+            p.kind === "select" && p.geos !== undefined ? [[p.id, p.geos] as const] : [],
           ),
         );
   const run = await runDashboard(

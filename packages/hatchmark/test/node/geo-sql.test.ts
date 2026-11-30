@@ -8,6 +8,7 @@ import {
   regionAliases,
   regionKeySql,
 } from "../../src/geo/aliases.js";
+import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
 import {
   countyShortName,
   US_AMBIGUOUS,
@@ -18,7 +19,12 @@ import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "../../src/geo/aliases-world.js";
 import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
 
-const GEOS: GeoId[] = ["us-states", "us-counties", "world-countries"];
+const GEOS: GeoId[] = [
+  "us-states",
+  "us-counties",
+  "world-countries",
+  ...(Object.keys(ADMIN1) as Admin1GeoId[]),
+];
 
 const ODDITIES = [
   "",
@@ -93,6 +99,16 @@ function rawAliases(geo: GeoId): string[] {
       ]),
       ...US_RETIRED_COUNTIES.flatMap((c) => [c.fips, c.name]),
     ];
+  }
+  if (geo in ADMIN1) {
+    const { regions, notDrawn } = ADMIN1[geo as Admin1GeoId];
+    return [...regions, ...notDrawn].flatMap((r) => [
+      r.id,
+      r.name,
+      ...r.codes,
+      ...r.names,
+      ...(r.iso ?? []),
+    ]);
   }
   if (geo === "us-states") {
     return [

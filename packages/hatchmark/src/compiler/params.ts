@@ -19,7 +19,7 @@ import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
 export function resolveParams(
   project: Project,
   dashboard: string,
-  geographies?: Readonly<Record<string, GeographyId>>,
+  geographies?: Readonly<Record<string, readonly GeographyId[]>>,
 ): PlanParam[] {
   const spec = project.dashboards.get(dashboard)?.spec;
   if (spec === undefined) return [];
@@ -68,17 +68,18 @@ export function resolveParams(
       ];
     }
     const fallback = filter.default;
-    const geos = new Set(
-      leafBlocks(spec.blocks).flatMap(({ block: b }) =>
-        b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase() ? [b.geo] : [],
-      ),
-    );
-    const geo =
+    const geos =
       geographies !== undefined
-        ? geographies[filter.id]
-        : geos.size === 1
-          ? [...geos][0]
-          : undefined;
+        ? [...(geographies[filter.id] ?? [])]
+        : [
+            ...new Set(
+              leafBlocks(spec.blocks).flatMap(({ block: b }) =>
+                b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase()
+                  ? [b.geo]
+                  : [],
+              ),
+            ),
+          ].sort();
     return [
       {
         id: filter.id,
@@ -88,7 +89,7 @@ export function resolveParams(
         multiple: filter.multiple === true,
         default: fallback === undefined ? [] : Array.isArray(fallback) ? fallback : [fallback],
         sources: sources.filter((s) => hasColumn(project.columns.get(s), filter.column) !== false),
-        ...(geo === undefined ? {} : { geo }),
+        ...(geos.length === 0 ? {} : { geos }),
       },
     ];
   });
@@ -106,7 +107,7 @@ export function paramsForQuery(
   return params.flatMap((param): PlannedParam[] => {
     if (param.kind === "select") {
       if (!param.sources.includes(source)) return [];
-      const { id, kind, column, operator, multiple, geo } = param;
+      const { id, kind, column, operator, multiple, geos } = param;
       return [
         {
           id,
@@ -116,7 +117,7 @@ export function paramsForQuery(
           operator,
           multiple,
           default: param.default,
-          ...(geo === undefined ? {} : { geo }),
+          ...(geos === undefined ? {} : { geos }),
         },
       ];
     }
@@ -185,15 +186,22 @@ export function segmentValues(
 export type SelectValue = string | number | boolean;
 
 /**
- * The option a select value falls under: the name of the map region it names when the filter
- * matches regions, so every spelling of a region is one option, else the value as text.
+ * The option a select value falls under. Values that name the same region in each of the filter's
+ * geographies are one option, under the region's name, or its id when the name names other regions
+ * too (`CA` names California and Canada, `California` only California), so every spelling of a
+ * region is one option and the option's text keeps all of them. Other values are their own text.
  */
-export function optionKey(value: SelectValue, geo: GeographyId | undefined): string {
-  if (geo !== undefined) {
-    const match = matchRegion(geo, value);
-    if (match.kind === "matched" || match.kind === "not_drawn") {
-      return regionName(geo, match.id) ?? match.id;
-    }
-  }
-  return String(value);
+export function optionKey(value: SelectValue, geos: readonly GeographyId[] | undefined): string {
+  const regions = (v: SelectValue) =>
+    (geos ?? []).map((geo) => {
+      const match = matchRegion(geo, v);
+      return match.kind === "matched" || match.kind === "not_drawn" ? match.id : null;
+    });
+  const own = regions(value);
+  const at = own.findIndex((id) => id !== null);
+  if (at === -1) return String(value);
+  const geo = (geos ?? [])[at] as GeographyId;
+  const id = own[at] as string;
+  const same = (v: string) => regions(v).every((other, i) => other === own[i]);
+  return [regionName(geo, id) ?? id, id].find(same) ?? String(value);
 }

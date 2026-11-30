@@ -68,7 +68,21 @@ export function rangeKey(range: RangeSpec): string {
   return `last_complete_${range.last_complete}`;
 }
 
-export const GEOGRAPHIES = ["us-states", "us-counties", "world-countries"] as const;
+export const GEOGRAPHIES = [
+  "us-states",
+  "us-counties",
+  "world-countries",
+  "canada-provinces",
+  "uk-nations",
+  "uk-regions",
+  "germany-states",
+  "france-regions",
+  "australia-states",
+  "india-states",
+  "brazil-states",
+  "mexico-states",
+  "japan-prefectures",
+] as const;
 export type GeographyId = (typeof GEOGRAPHIES)[number];
 export const MAP_SCALE_TYPES = ["quantile", "threshold", "linear"] as const;
 export const MAP_MIN_CLASSES = 3;

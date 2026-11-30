@@ -1,4 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { matchRegion } from "../geo/aliases.js";
 import type { Project } from "../spec/index.js";
 import type { DashboardData } from "./dashboard-data.js";
 import { optionKey, type SelectValue } from "./params.js";
@@ -144,7 +145,7 @@ async function selectChoices(
         return;
       }
       types.add(typeof value);
-      const key = optionKey(value as SelectValue, param.geo);
+      const key = optionKey(value as SelectValue, param.geos);
       if (options.has(key)) return;
       options.set(key, { key, value: key === String(value) ? (value as SelectValue) : key });
     };
@@ -177,7 +178,7 @@ async function selectChoices(
       }
     }
     for (const value of param.default) {
-      const key = optionKey(value, param.geo);
+      const key = optionKey(value, param.geos);
       if (!options.has(key)) options.set(key, { key, value });
     }
     if (types.size > 1) mixed.push(filter.id);
@@ -231,11 +232,26 @@ export async function runSegmentData(
   const { selects, mixed } = choices;
   const order = segment?.segments ?? [];
   const { plan } = planDashboard(project, dashboard);
+  const sharesRegion = (s: SelectChoices) => {
+    const param = plan?.params.find((p) => p.kind === "select" && p.id === s.id);
+    const owners = new Map<string, string>();
+    for (const geo of param?.kind === "select" ? (param.geos ?? []) : [])
+      for (const option of s.options) {
+        const match = matchRegion(geo, option.value);
+        if (match.kind !== "matched" && match.kind !== "not_drawn") continue;
+        const region = `${geo} ${match.id}`;
+        const owner = owners.get(region);
+        if (owner !== undefined && owner !== option.key) return true;
+        owners.set(region, option.key);
+      }
+    return false;
+  };
   const combined = selects
     .filter(
       (s) =>
         s.multiple &&
         !mixed.includes(s.id) &&
+        !sharesRegion(s) &&
         plan?.queries.every(
           (q) =>
             !q.params.some((p) => p.kind === "select" && p.id === s.id) ||

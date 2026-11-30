@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
+import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
 import type { Geography, GeoRegion } from "../../src/geo/types.js";
 import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { US_STATES } from "../../src/geo/us-states.js";
 import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 
 type Point = [number, number];
+
+const ADMIN1_GEOS = Object.keys(ADMIN1) as Admin1GeoId[];
 
 function rings(d: string): Point[][] {
   const tokens = d.match(/[MmLlZz]|-?(?:\d+\.?\d*|\.\d+)/g) ?? [];
@@ -63,6 +67,7 @@ describe.each([
   ["us-states.ts", US_STATES, 40],
   ["us-counties.ts", US_COUNTIES, 210],
   ["world-countries.ts", WORLD_COUNTRIES, 40],
+  ...ADMIN1_GEOS.map((geo) => [`${geo}.ts`, GEOGRAPHY_DATA[geo], 40]),
 ] as [string, Geography, number][])("%s", (file, geography, budget) => {
   const parsed = new Map(geography.regions.map((r) => [r.id, rings(r.d)]));
 
@@ -104,6 +109,67 @@ describe.each([
   it(`stays within ${budget} KB gzipped`, () => {
     const source = readFileSync(new URL(`../../src/geo/${file}`, import.meta.url));
     expect(gzipSync(source, { level: 9 }).length).toBeLessThanOrEqual(budget * 1024);
+  });
+});
+
+describe.each(ADMIN1_GEOS)("%s geography", (geo) => {
+  const geography = GEOGRAPHY_DATA[geo];
+  const byId = new Map(geography.regions.map((r) => [r.id, r]));
+
+  it("draws every region of its alias table and lists the rest as not drawn", () => {
+    expect(geography.regions.map((r) => [r.id, r.name])).toEqual(
+      ADMIN1[geo].regions.map((r) => [r.id, r.name]),
+    );
+    expect(geography.notDrawn).toEqual(ADMIN1[geo].notDrawn.map(({ id, name }) => ({ id, name })));
+  });
+
+  it("draws inset regions inside their frames and keeps every other region clear of them", () => {
+    for (const frame of geography.insets) {
+      const region = byId.get(frame.id) as GeoRegion;
+      expect(region.inset).toBe(frame.id);
+      const box = bbox(rings(region.d).flat());
+      expect(box.x0 >= frame.x && box.x1 <= frame.x + frame.width, frame.id).toBe(true);
+      expect(box.y0 >= frame.y && box.y1 <= frame.y + frame.height, frame.id).toBe(true);
+      expect(frame.x + frame.width).toBeLessThanOrEqual(geography.width);
+      expect(frame.y + frame.height).toBeLessThanOrEqual(geography.height);
+      for (const other of geography.regions) {
+        if (other.inset === frame.id) continue;
+        const clash = rings(other.d)
+          .flat()
+          .filter(
+            ([x, y]) =>
+              x >= frame.x &&
+              x <= frame.x + frame.width &&
+              y >= frame.y &&
+              y <= frame.y + frame.height,
+          );
+        expect(clash, `${other.id} in ${frame.id}`).toEqual([]);
+      }
+    }
+    expect(geography.regions.filter((r) => r.inset !== undefined).map((r) => r.id)).toEqual(
+      geography.insets.map((f) => f.id).sort(),
+    );
+  });
+
+  it("fills at least 5% of each inset frame with land, so an island region stays visible", () => {
+    for (const frame of geography.insets) {
+      const region = byId.get(frame.id) as GeoRegion;
+      const land = rings(region.d).reduce((sum, ring) => {
+        let twice = 0;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, yi] = ring[i] as Point;
+          const [xj, yj] = ring[j] as Point;
+          twice += xj * yi - xi * yj;
+        }
+        return sum + Math.abs(twice) / 2;
+      }, 0);
+      expect(land / (frame.width * frame.height), frame.id).toBeGreaterThan(0.05);
+    }
+  });
+
+  it("fits the longer side to 975 units", () => {
+    expect(Math.max(geography.width, geography.height)).toBeGreaterThanOrEqual(974);
+    expect(Math.max(geography.width, geography.height)).toBeLessThanOrEqual(976);
   });
 });
 

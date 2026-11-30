@@ -226,7 +226,7 @@ function keyCube(
       .slice(lead)
       .findIndex((d) => d.kind === "column" && d.column === param.column);
     const option = (raw: Key): Key =>
-      raw === null ? null : optionKey(raw as SelectValue, param.geo);
+      raw === null ? null : optionKey(raw as SelectValue, param.geos);
     const mapped = (keys[at] ?? []).map(option);
     if (at >= own) keys[at] = mapped;
     else {
@@ -300,7 +300,7 @@ function keyResult(
         (d) => d.kind === "column" && d.column === param.column,
       );
       const raw = toKey(row[at]);
-      return raw === null ? null : optionKey(raw as SelectValue, param.geo);
+      return raw === null ? null : optionKey(raw as SelectValue, param.geos);
     }),
   ]);
   const at = keyedQuery.dimensions.flatMap((d, i) =>

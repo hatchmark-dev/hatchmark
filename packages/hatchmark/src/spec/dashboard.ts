@@ -553,11 +553,11 @@ const mapBlock = z
     type: z.literal("map"),
     geo: z.enum(GEOGRAPHIES).meta({
       description:
-        'Boundaries to draw: "us-states" (50 states, DC and Puerto Rico), "us-counties" (counties and county equivalents of the 50 states, DC and Puerto Rico, with state lines) or "world-countries".',
+        'Boundaries to draw: "us-states" (50 states, DC and Puerto Rico), "us-counties" (counties and county equivalents of the 50 states, DC and Puerto Rico, with state lines), "world-countries", or the first-level divisions of a country: "canada-provinces", "uk-nations", "uk-regions" (ITL1), "germany-states", "france-regions", "australia-states", "india-states", "brazil-states", "mexico-states" or "japan-prefectures".',
     }),
     region: columnName.meta({
       description:
-        'Column naming the region of each row: a code (ISO 3166 alpha-2, alpha-3 or numeric, USPS, FIPS; 5-digit FIPS for counties) or a name (for counties with the state, as "Los Angeles County, CA"), matched case- and accent-insensitively.',
+        'Column naming the region of each row: a code (ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2, USPS, FIPS, a national statistics code; 5-digit FIPS for counties) or a name in English or the local language (for counties with the state, as "Los Angeles County, CA"), matched case- and accent-insensitively.',
     }),
     value: metricName.optional().meta({
       description:

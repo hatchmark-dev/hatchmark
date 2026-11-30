@@ -186,23 +186,27 @@ function anyEqual(
 function sameRegion(
   source: SqlSource,
   name: string,
-  geo: GeographyId,
+  geos: readonly GeographyId[],
   values: (string | number | boolean)[],
   context: ExecutionContext,
   sql: Sql,
 ): string {
-  const ids = new Set<string>();
-  const raw: (string | number | boolean)[] = [];
-  for (const value of values) {
-    const match = matchRegion(geo, value);
-    if (match.kind === "matched" || match.kind === "not_drawn") ids.add(match.id);
-    else raw.push(value);
-  }
-  const key = regionKeySql(geo, quote(column(source, name).name));
-  const parts = [
-    ...(ids.size > 0 ? [`${key} IN (${[...ids].map((id) => sql.bind(id)).join(", ")})`] : []),
-    ...(raw.length > 0 ? [anyEqual(source, name, raw, context, sql)] : []),
-  ];
+  const named = quote(column(source, name).name);
+  const matched = new Set<string | number | boolean>();
+  const parts = geos.flatMap((geo) => {
+    const ids = new Set<string>();
+    for (const value of values) {
+      const match = matchRegion(geo, value);
+      if (match.kind !== "matched" && match.kind !== "not_drawn") continue;
+      ids.add(match.id);
+      matched.add(value);
+    }
+    return ids.size === 0
+      ? []
+      : [`${regionKeySql(geo, named)} IN (${[...ids].map((id) => sql.bind(id)).join(", ")})`];
+  });
+  const raw = values.filter((v) => !matched.has(v));
+  if (raw.length > 0) parts.push(anyEqual(source, name, raw, context, sql));
   return `(${parts.join(" OR ")})`;
 }
 
@@ -426,9 +430,9 @@ function builtQuery(
     const values = selectValues(param, context.bindings);
     if (values.length === 0) continue;
     bound.push(
-      param.geo === undefined
+      param.geos === undefined
         ? anyEqual(source, param.column, values, context, sql)
-        : sameRegion(source, param.column, param.geo, values, context, sql),
+        : sameRegion(source, param.column, param.geos, values, context, sql),
     );
   }
   where.push(...bound);
