@@ -20,6 +20,7 @@ export const MAP_LIST_WIDTH = 260;
 export const MAP_LIST_GAP = 24;
 const MAX_HEIGHT = 520;
 const LEADER_SWATCH = 8;
+const LEADER_HIT = 24;
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
 const SYMBOL_NARROW = 400;
@@ -265,16 +266,29 @@ export function mapLayers(
     .flatMap((g) => (g.leader === undefined ? [] : [g.leader.y]))
     .sort((a, b) => a - b);
   const pitch = Math.min(...rows.slice(1).map((y, i) => y - (rows[i] as number))) * s;
+  const dropped = pitch < leader.size || s < (geography.leaderScale ?? 0);
   const labels = geography.regions.flatMap((g) => {
-    if (symbols || g.leader === undefined || pitch < leader.size) return [];
+    if (symbols || g.leader === undefined) return [];
+    if (dropped) {
+      const side = u(LEADER_HIT);
+      return [
+        `<g class="hm-leader" data-hm-r="${esc(g.id)}"><rect x="${r(g.label[0] - side / 2)}" y="${r(g.label[1] - side / 2)}" width="${side}" height="${side}" fill="transparent"/></g>`,
+      ];
+    }
     const fill = regionColor(byId.get(g.id), colors);
     const sw = u(LEADER_SWATCH);
     const { x, y } = g.leader;
+    const left = g.leader.side === "left";
+    const sx = left ? r(x - sw) : x;
     const swatch = fill
-      ? `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
-      : `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+      ? `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
+      : `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+    const end = left ? r(x + u(leader.gap)) : r(x - u(leader.gap));
+    const text = left
+      ? svgText(paint, r(x - sw - u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted", anchor: "end" })
+      : svgText(paint, r(x + sw + u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted" });
     return [
-      `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${r(x - u(leader.gap))},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${svgText(paint, r(x + sw + u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted" })}</g>`,
+      `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${end},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${text}</g>`,
     ];
   });
   const over =

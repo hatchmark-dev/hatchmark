@@ -12,6 +12,7 @@ export const BRAZIL_STATES: Geography = {
   height: 975,
   insets: [],
   notDrawn: [],
+  leaderScale: 0.42,
   regions: [
     {
       id: "BR-AC",
@@ -60,6 +61,7 @@ export const BRAZIL_STATES: Geography = {
       name: "Federal District",
       area: 284.5,
       label: [646.4, 526.7],
+      leader: { x: 810, y: 691 },
       d: "M635 519.5l9.8 .3 8.1 .4 .1 .8 2.6 1.5-.1 3-1.1 3-.3 3.8 1.1 1 .2 .3-7.2-.1-13.6-.5-1.7-.2 .5-1.6-.6-.8-.4-2.3 1.2-1.1 .7-1.5-.9-1 .7-1.5z",
     },
     {

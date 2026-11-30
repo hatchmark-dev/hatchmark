@@ -12,6 +12,7 @@ export const MEXICO_STATES: Geography = {
   height: 666,
   insets: [],
   notDrawn: [],
+  leaderScale: 0.42,
   regions: [
     {
       id: "MX-AGU",
@@ -60,6 +61,7 @@ export const MEXICO_STATES: Geography = {
       name: "Mexico City",
       area: 137.5,
       label: [559.6, 500.9],
+      leader: { x: 636, y: 425 },
       d: "M560.4 489.6l2.9 5.1-.6 .8 .4 1.4 1.9 .9 .8 1.2 0 3.6 1 2.2-.5 1.4-.3 .3-.4 .1-1.4 .1-.8 1-2.2-1.2-4-.5-1.1-.4-.8-.7-.1-.1-.6-.8-.2-2.1-.7-.4-.1-2.1 .8-2.3 1.6 0 .7-1.5 2-2.8 .8-.3-.1-1.7z",
     },
     {

@@ -15,6 +15,7 @@ export const INDIA_STATES: Geography = {
     { id: "IN-DD", name: "Daman and Diu" },
     { id: "IN-DN", name: "Dadra and Nagar Haveli" },
   ],
+  leaderScale: 0.42,
   regions: [
     {
       id: "IN-AN",
@@ -63,6 +64,7 @@ export const INDIA_STATES: Geography = {
       name: "Chandigarh",
       area: 10.4,
       label: [280.1, 167.3],
+      leader: { x: 202, y: 135, side: "left" },
       d: "M280.4 165.8l1.2 .4-.1 .4 .2 2.5 .2 .7-.4-.1-.8 .4-2.5-2.6-.1-1z",
     },
     {
@@ -70,6 +72,7 @@ export const INDIA_STATES: Geography = {
       name: "Dadra and Nagar Haveli and Daman and Diu",
       area: 51.6,
       label: [154.1, 522.4],
+      leader: { x: 154, y: 650, side: "left" },
       d: "M149.2 516.6l1-3 1 1 0 1.6zm7.8 3.2l1.5 .3-.2 1.1-2.5 1.4 .2 2.2 1.3 .4 1.1-1.5 1.6 .7-.2 1.7 0 1.3-.7 1.7-1.4-1.1-1.3 .5-.7-.7-1.4 .7-.8-1.7-.6-1.4-.1-.4 0-1.3-1.6-2 .2-.8 1.6 .1 .6-1.3 1.1 .1 1.9-1.4z",
     },
     {
@@ -77,6 +80,7 @@ export const INDIA_STATES: Geography = {
       name: "Delhi",
       area: 137.8,
       label: [289.4, 237.7],
+      leader: { x: 415, y: 186 },
       d: "M291.9 230.9l.4 1.1 .3 2 2.4 2.2 .8 3.4-1 1.9 .7 1.5-1.8 .3-1.4 1.1 .1 1.4-1 .1-2.7-1.5-.9-1.8-2-1.1-.5 .7-3.4 .6-1.1-1.8 1.2-1.9 1.3-.4 .9-1.8-.3-1 .1-3.1 2-1.3 1 .1 .9-1 2.6 .8z",
     },
     {
@@ -147,6 +151,7 @@ export const INDIA_STATES: Geography = {
       name: "Lakshadweep",
       area: 0.6,
       label: [114.4, 840.3],
+      leader: { x: 340, y: 934 },
       d: "M113.8 841.7l0-.7 1-1.6 0 .5z",
     },
     {

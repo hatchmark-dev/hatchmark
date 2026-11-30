@@ -12,12 +12,14 @@ export const AUSTRALIA_STATES: Geography = {
   height: 937,
   insets: [],
   notDrawn: [],
+  leaderScale: 0.42,
   regions: [
     {
       id: "AU-ACT",
       name: "Australian Capital Territory",
       area: 132.9,
       label: [824.1, 720.2],
+      leader: { x: 700, y: 845, side: "left" },
       d: "M830.2 712.5l0 1 1.1 1.6 3 2-1.1 .7-1.7-.5-.9 .7-1.2-.2-1.2 1.4 0 1.9-.8 1.9-.8 .3-.5 6.1-1.5 2.2-2.3-1.3-.5-1.2 0-2.8-.9 .3-1-1.1-.3-1.7 .5-1.8 0-2.4 1.8-4.6 6.6-3.6z",
     },
     {
