@@ -140,21 +140,14 @@ function checkedByHandler<T extends z.ZodType>(schema: T): T {
   });
 }
 
-const inline = (text: string) => text.replace(UNSAFE, " ");
+/** A field as the text block prints it: on one line, so it can't start a line of its own, and cut. */
+const safe = (text: string) =>
+  Array.from(text.replace(UNSAFE, " ")).slice(0, MCP_MAX_FIELD).join("");
 
-const safe = (text: string) => Array.from(inline(text)).slice(0, MCP_MAX_FIELD).join("");
-
-/**
- * A copy for building the text block with every string, keys included, on one line, so no field
- * can start a line of its own and names still find the values keyed by them.
- */
-function clean<T>(value: T): T {
-  if (typeof value === "string") return inline(value) as T;
-  if (Array.isArray(value)) return value.map(clean) as T;
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [inline(k), clean(v)])) as T;
-  }
-  return value;
+function printable(diagnostic: Diagnostic): Diagnostic {
+  return Object.fromEntries(
+    Object.entries(diagnostic).map(([k, v]) => [k, typeof v === "string" ? safe(v) : v]),
+  ) as unknown as Diagnostic;
 }
 
 function textBlock(text: string): string {
@@ -191,7 +184,17 @@ function finish(result: ToolResult): ToolResult {
 function failure(diagnostics: readonly Diagnostic[]): ToolResult {
   const report = createReport(diagnostics);
   return finish({
-    content: [{ type: "text", text: textBlock(renderHuman(clean(report), { color: false })) }],
+    content: [
+      {
+        type: "text",
+        text: textBlock(
+          renderHuman(
+            { ...report, diagnostics: report.diagnostics.map(printable) },
+            { color: false },
+          ),
+        ),
+      },
+    ],
     structuredContent: report as unknown as Record<string, unknown>,
     isError: true,
   });
@@ -199,7 +202,7 @@ function failure(diagnostics: readonly Diagnostic[]): ToolResult {
 
 function success<T extends object>(structured: T, text: (shown: T) => string): ToolResult {
   return finish({
-    content: [{ type: "text", text: textBlock(text(clean(structured))) }],
+    content: [{ type: "text", text: textBlock(text(structured)) }],
     structuredContent: structured as unknown as Record<string, unknown>,
   });
 }
@@ -273,10 +276,10 @@ export function createHatchmarkServer(host: McpHost): McpServer {
             [
               ...shown.metrics.map(
                 (m) =>
-                  `${m.name}: ${m.label} (${m.type}, ${m.format}${m.timed ? "" : ", not in time"})`,
+                  `${safe(m.name)}: ${safe(m.label)} (${safe(m.type)}, ${safe(m.format)}${m.timed ? "" : ", not in time"})`,
               ),
               ...(shown.segments.length > 0
-                ? [`Segments: ${shown.segments.map((s) => s.name).join(", ")}`]
+                ? [`Segments: ${shown.segments.map((s) => safe(s.name)).join(", ")}`]
                 : []),
             ].join("\n") || "No metrics match.",
         );
@@ -305,13 +308,15 @@ export function createHatchmarkServer(host: McpHost): McpServer {
         if (description === undefined) return failure(diagnostics);
         return success(description, (shown) =>
           [
-            `${shown.label} (${shown.metric}): ${shown.definition.summary}`,
-            `Definition: ${shown.definition.file}. ${shown.additive ? "Adds up across groups." : "Does not add up across groups."}`,
-            ...(shown.time !== undefined ? [`Grains: ${shown.time.grains.join(", ")}`] : []),
+            `${safe(shown.label)} (${safe(shown.metric)}): ${safe(shown.definition.summary)}`,
+            `Definition: ${safe(shown.definition.file)}. ${shown.additive ? "Adds up across groups." : "Does not add up across groups."}`,
+            ...(shown.time !== undefined
+              ? [`Grains: ${shown.time.grains.map(safe).join(", ")}`]
+              : []),
             ...shown.columns.map((c) =>
               c.values === undefined
-                ? `Column ${c.name}`
-                : `Column ${c.name}: ${c.values.map((v) => JSON.stringify(String(v))).join(", ")}${c.more_values ? ", ..." : ""}`,
+                ? `Column ${safe(c.name)}`
+                : `Column ${safe(c.name)}: ${c.values.map((v) => JSON.stringify(safe(String(v)))).join(", ")}${c.more_values ? ", ..." : ""}`,
             ),
           ].join("\n"),
         );
@@ -343,7 +348,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
         if (answer === undefined || diagnostics.some((d) => d.severity === "error")) {
           return failure(diagnostics);
         }
-        return success({ ...answer, diagnostics }, (shown) => answerText(shown));
+        return success({ ...answer, diagnostics }, answerText);
       });
     },
   );
@@ -367,7 +372,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
             shown.dashboards
               .map(
                 (d) =>
-                  `${d.name}: ${d.title} (${d.blocks.length} blocks: ${[...new Set(d.blocks.flatMap((b) => b.metrics))].join(", ")})`,
+                  `${safe(d.name)}: ${safe(d.title)} (${d.blocks.length} blocks: ${[...new Set(d.blocks.flatMap((b) => b.metrics))].map(safe).join(", ")})`,
               )
               .join("\n") || "No dashboards.",
         );

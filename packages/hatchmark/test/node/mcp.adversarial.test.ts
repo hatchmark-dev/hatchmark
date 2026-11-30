@@ -307,6 +307,56 @@ describe("query_metric checks a question as hatchmark query does", () => {
     expect(text(answer)).not.toContain("(empty)");
   });
 
+  it("prints the same text as hatchmark query, even for column names that print alike", async () => {
+    const root = (
+      await writeProject({
+        "hatchmark.yaml": config("Alike", {
+          query: { columns: { sales: ["area\tname", "area name"] } },
+        }),
+        "data/sales.csv":
+          "d,area\tname,area name,amount\n2026-03-01,West,Coast,7\n2026-03-01,East,Inland,3\n",
+        "metrics/amount.yaml": amount(),
+      })
+    ).root;
+    const c = await connect(root);
+    const query = { metrics: ["amount"], by: ["area\tname", "area name"], range, compare: "none" };
+    const viaMcp = text(await call(c, "query_metric", query));
+    let human = "";
+    await run(["query", "--query", JSON.stringify(query), "--cwd", root, "--format", "human"], {
+      stdout: (t) => {
+        human += t;
+      },
+      stderr: () => {},
+      cwd: root,
+      env: {},
+      stdoutIsTTY: false,
+      isAgent: async () => false,
+    });
+    expect(viaMcp).toBe(human.trimEnd());
+    expect(viaMcp).toMatch(/West \| Coast \| 7/);
+  });
+
+  it("keeps the other entries in the text when one label or title is oversized", async () => {
+    const c = await connect(
+      await project(["West"], {
+        "metrics/huge.yaml": amount(`Huge ${"label ".repeat(1000)}`),
+        "dashboards/a.yaml": {
+          title: "t".repeat(6000),
+          blocks: [{ type: "kpi", id: "k", metric: "huge" }],
+        },
+        "dashboards/b.yaml": {
+          title: "Second",
+          blocks: [{ type: "kpi", id: "k", metric: "amount" }],
+        },
+      }),
+    );
+    const metrics = text(await call(c, "list_metrics"));
+    expect(metrics).toMatch(/^amount: Amount/m);
+    expect(metrics).toMatch(/^huge: Huge/m);
+    expect(text(await call(c, "list_dashboards"))).toMatch(/^b: Second/m);
+    expect(text(await call(c, "describe_metric", { metric: "huge" }))).toMatch(/^Definition: /m);
+  });
+
   it("bounds the answer to a field it doesn't take, however long its name", async () => {
     const c = await connect(await project(["West"]));
     const r = await call(c, "query_metric", {
