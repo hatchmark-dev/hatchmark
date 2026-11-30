@@ -1946,7 +1946,7 @@ describe.skipIf(PG === undefined)("window copies", () => {
         title: "T",
         period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
         filters: [
-          { type: "select", id: "channel", label: "Channel", column: "channel", multiple: true },
+          { type: "select", id: "channel", label: "Channel", column: "channel" },
           {
             type: "period",
             id: "period",
