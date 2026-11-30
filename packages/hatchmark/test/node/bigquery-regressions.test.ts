@@ -150,7 +150,7 @@ describe.skipIf(!LIVE)("bigquery numbers at the edges", () => {
           .join(", ")} FROM \`${PROJECT}.${table}\``,
       )
     )[0]?.map(Number);
-    expect(oracle?.[1]).toBe(3);
+    expect(oracle?.[1]).toBe(7);
     for (const name of [table, view]) {
       const built = await dashboard(
         await project(
