@@ -3,14 +3,13 @@ import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
 import { themeFor } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
-import {
-  type Block,
-  type DashboardFilter,
-  type Metric,
-  PROJECT_DEFAULTS,
-  type Project,
-  type RangeSpec,
-  type ResolvedGrain,
+import type {
+  Block,
+  DashboardFilter,
+  Metric,
+  Project,
+  RangeSpec,
+  ResolvedGrain,
 } from "../spec/index.js";
 import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import { hasNav } from "../spec/nav.js";
@@ -2932,10 +2931,7 @@ export function assembleWith(
       ...(metric.description === undefined ? {} : { description: metric.description }),
       format:
         metric.format.type === "currency"
-          ? {
-              ...metric.format,
-              currency: metric.format.currency ?? config.currency ?? PROJECT_DEFAULTS.currency,
-            }
+          ? { ...metric.format, currency: metric.format.currency ?? config.currency }
           : metric.format,
       better: metric.better,
       ...(pointMetrics.has(name) ? { nature: "point" as const } : {}),
@@ -2970,7 +2966,7 @@ export function assembleWith(
       ...(previous ? { previous } : {}),
     },
     locale: config.locale,
-    currency: config.currency ?? PROJECT_DEFAULTS.currency,
+    currency: config.currency,
     timezone: plan.timezone,
     anchors: plan.anchors,
     ...grainFilter(spec.filters, plan),

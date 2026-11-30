@@ -1,5 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { PROJECT_DEFAULTS, type Project, type RangeSpec } from "../spec/index.js";
+import type { Project, RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { DashboardData } from "./dashboard-data.js";
 import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
@@ -654,11 +654,7 @@ export async function runCubeData(
     span: { start: dayText(first), end: nextDay(context.asOf) },
     dashboard: spec,
     metrics,
-    project: {
-      name: config.name,
-      locale: config.locale,
-      currency: config.currency ?? PROJECT_DEFAULTS.currency,
-    },
+    project: { name: config.name, locale: config.locale, currency: config.currency },
     plan: portablePlan(plan, (query) => cubeOf(query)?.empty),
     context,
     queries,

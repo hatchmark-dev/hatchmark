@@ -46,6 +46,7 @@
       "description": "Locale for number and date formatting."
     },
     "currency": {
+      "default": "USD",
       "description": "Default currency for currency-formatted metrics that set none. Default USD.",
       "type": "string"
     },

@@ -686,7 +686,7 @@ export const projectConfigSchema = z
         error: "must be a supported BCP 47 locale tag in canonical form, such as en-US",
       })
       .meta({ description: "Locale for number and date formatting." }),
-    currency: currencyCode.optional().meta({
+    currency: currencyCode.default(PROJECT_DEFAULTS.currency).meta({
       description: "Default currency for currency-formatted metrics that set none. Default USD.",
     }),
     timezone: timeZone.meta({ description: "Time zone that dates are bucketed in." }),
