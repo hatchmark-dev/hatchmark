@@ -17,7 +17,8 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
 
 1. Loads the project and checks it, like `hatchmark check`. Any error stops the build before a
    query runs (exit 1, the same diagnostics as check).
-2. Plans every dashboard, runs its queries in DuckDB against the files in `dataDir`, and resolves
+2. Plans every dashboard, runs its queries in DuckDB over the project's sources (data files, and
+   local copies of cloud storage and database sources; see [project.md](project.md#sources)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
 3. Renders each dashboard with the Default theme and writes the output directory.
@@ -49,6 +50,49 @@ dist/
   output directory that is a link (or sits under one inside the project), and any link where it
   would read, remove or write under the output directory. Each file is written fresh and renamed
   into place.
+
+## Who can see the pages
+
+The pages hold the data they show. Besides the numbers on screen, a page embeds what its controls
+need: day-level totals for a `period` filter's custom ranges, the numbers for every combination of
+a `segment` filter's segments, and each table's full-precision rows for its CSV download (see
+[dashboards.md](dashboards.md#filters)). Anyone who can open a page, or a copy of `dist/`, can read
+all of it, and nothing in the page asks who they are.
+
+So publish `dist/` where your existing access control already decides who sees the data: an
+internal web server or intranet behind your company's sign-in, a private bucket served through
+your cloud's signed or authenticated access, or a static host with its own access policy. A public
+static host suits only data you would publish anyway. `hatchmark dev` is a preview for the author,
+not a way to share pages ([cli.md](cli.md#dev)).
+
+## Network access
+
+Sources other than local CSV, Parquet, JSON and DuckDB files need DuckDB extensions, which DuckDB
+downloads the first time a command reads such a source and keeps in
+`~/.duckdb/extensions/<DuckDB version>/<platform>/` (under the home directory of the user that runs
+Hatchmark):
+
+| Source                       | Extension  | Downloaded from                   |
+| ---------------------------- | ---------- | --------------------------------- |
+| `sqlite`                     | `sqlite`   | `extensions.duckdb.org`           |
+| `postgres`                   | `postgres` | `extensions.duckdb.org`           |
+| `mysql`                      | `mysql`    | `extensions.duckdb.org`           |
+| `sqlserver`                  | `mssql`    | `community-extensions.duckdb.org` |
+| `s3://`, `gs://` or `gcs://` | `httpfs`   | `extensions.duckdb.org`           |
+| `az://` or `azure://`        | `azure`    | `extensions.duckdb.org`           |
+
+When the download fails, the command stops with `HM2044`. Hatchmark sets no proxy for these
+downloads. A host without internet access needs the files in place before the first build: run the
+same Hatchmark version once on a connected machine with the same operating system and processor,
+read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
+directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB
+version, which needs its own copy.
+
+Apart from reading its sources, `hatchmark build` downloads nothing else: fonts, the browser runtime
+and the map boundaries ship in the package. `hatchmark render` also needs a Chromium-based browser
+and uses an installed Chrome or Edge when there is one; it downloads the Chromium headless shell only with `--install-browser`. On
+an offline host, install Chrome or Chromium from your own package source and set
+`HATCHMARK_BROWSER`, or copy Playwright's browser cache ([render.md](render.md#the-browser)).
 
 ## The page
 
