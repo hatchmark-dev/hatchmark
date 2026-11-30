@@ -1,781 +1,781 @@
-as_of,arrival_week,hotel,brand,city,country,region,rooms_available,rooms_on_books,rooms_on_books_last_year,rooms_final_last_year
-2026-11-29,2026-11-30,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3628,3481,3772
-2026-11-29,2026-11-30,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2699,2608,2855
-2026-11-29,2026-11-30,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2948,2790,2946
-2026-11-29,2026-11-30,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2109,1995,2183
-2026-11-29,2026-11-30,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1523,1440,1515
-2026-11-29,2026-11-30,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1783,1703,1854
-2026-11-29,2026-11-30,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2056,1937,2072
-2026-11-29,2026-11-30,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1469,1416,1481
-2026-11-29,2026-11-30,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1511,1428,1432
-2026-11-29,2026-11-30,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1152,1095,1181
-2026-11-29,2026-11-30,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1410,1343,1532
-2026-11-29,2026-11-30,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,998,967,1019
-2026-11-29,2026-11-30,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,700,679,752
-2026-11-29,2026-11-30,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,689,644,694
-2026-11-29,2026-11-30,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1412,1318,1437
-2026-11-29,2026-11-30,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2378,2283,2467
-2026-11-29,2026-11-30,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1495,1414,1553
-2026-11-29,2026-11-30,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1210,1132,1275
-2026-11-29,2026-11-30,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1082,1019,1072
-2026-11-29,2026-11-30,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1396,1332,1371
-2026-11-29,2026-11-30,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,2124,1982,2180
-2026-11-29,2026-11-30,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1453,1391,1503
-2026-11-29,2026-11-30,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,925,878,990
-2026-11-29,2026-11-30,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1081,1029,1087
-2026-11-29,2026-11-30,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1536,1441,1622
-2026-11-29,2026-11-30,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1204,1134,1203
-2026-11-29,2026-11-30,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1468,1396,1552
-2026-11-29,2026-11-30,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1465,1430,1541
-2026-11-29,2026-11-30,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1174,1123,1221
-2026-11-29,2026-11-30,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1159,1105,1138
-2026-11-29,2026-11-30,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,983,928,1054
-2026-11-29,2026-11-30,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1571,1493,1594
-2026-11-29,2026-11-30,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1252,1170,1240
-2026-11-29,2026-11-30,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1253,1218,1284
-2026-11-29,2026-11-30,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,733,706,772
-2026-11-29,2026-11-30,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1562,1483,1589
-2026-11-29,2026-11-30,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1883,1780,1932
-2026-11-29,2026-11-30,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1561,1489,1704
-2026-11-29,2026-11-30,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1416,1340,1515
-2026-11-29,2026-11-30,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1250,1176,1273
-2026-11-29,2026-11-30,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,1050,988,1029
-2026-11-29,2026-11-30,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1356,1264,1413
-2026-11-29,2026-11-30,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,1061,1028,1079
-2026-11-29,2026-11-30,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1609,1530,1661
-2026-11-29,2026-11-30,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1326,1228,1313
-2026-11-29,2026-11-30,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1348,1304,1388
-2026-11-29,2026-11-30,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1214,1137,1223
-2026-11-29,2026-11-30,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,702,676,757
-2026-11-29,2026-11-30,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1134,1072,1197
-2026-11-29,2026-11-30,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,478,452,477
-2026-11-29,2026-11-30,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1721,1610,1778
-2026-11-29,2026-11-30,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1413,1320,1373
-2026-11-29,2026-11-30,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,740,716,786
-2026-11-29,2026-11-30,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1333,1292,1364
-2026-11-29,2026-11-30,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1681,1587,1747
-2026-11-29,2026-11-30,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1465,1374,1421
-2026-11-29,2026-11-30,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1842,1793,1883
-2026-11-29,2026-11-30,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1062,1004,1112
-2026-11-29,2026-11-30,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1500,1406,1479
-2026-11-29,2026-11-30,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1160,1115,1167
-2026-11-29,2026-12-07,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3481,3267,3724
-2026-11-29,2026-12-07,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2824,2687,2998
-2026-11-29,2026-12-07,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2820,2675,3069
-2026-11-29,2026-12-07,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2109,2029,2347
-2026-11-29,2026-12-07,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1543,1501,1654
-2026-11-29,2026-12-07,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1924,1848,2075
-2026-11-29,2026-12-07,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2176,2055,2322
-2026-11-29,2026-12-07,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1398,1323,1424
-2026-11-29,2026-12-07,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1431,1342,1543
-2026-11-29,2026-12-07,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1043,996,1110
-2026-11-29,2026-12-07,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1510,1414,1615
-2026-11-29,2026-12-07,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,997,941,1085
-2026-11-29,2026-12-07,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,689,657,750
-2026-11-29,2026-12-07,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,718,685,750
-2026-11-29,2026-12-07,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1313,1239,1404
-2026-11-29,2026-12-07,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2147,1986,2383
-2026-11-29,2026-12-07,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1447,1393,1593
-2026-11-29,2026-12-07,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1314,1275,1396
-2026-11-29,2026-12-07,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1117,1060,1194
-2026-11-29,2026-12-07,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1310,1247,1473
-2026-11-29,2026-12-07,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1865,1741,2105
-2026-11-29,2026-12-07,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1383,1313,1464
-2026-11-29,2026-12-07,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,1129,1052,1132
-2026-11-29,2026-12-07,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1020,972,1132
-2026-11-29,2026-12-07,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1598,1510,1718
-2026-11-29,2026-12-07,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1212,1150,1290
-2026-11-29,2026-12-07,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1282,1214,1482
-2026-11-29,2026-12-07,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1380,1328,1561
-2026-11-29,2026-12-07,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1206,1140,1272
-2026-11-29,2026-12-07,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1271,1208,1261
-2026-11-29,2026-12-07,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,924,882,1001
-2026-11-29,2026-12-07,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1445,1376,1620
-2026-11-29,2026-12-07,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1189,1142,1246
-2026-11-29,2026-12-07,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1100,1029,1189
-2026-11-29,2026-12-07,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,692,667,822
-2026-11-29,2026-12-07,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1646,1533,1761
-2026-11-29,2026-12-07,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1930,1786,1953
-2026-11-29,2026-12-07,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1471,1379,1564
-2026-11-29,2026-12-07,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1308,1277,1446
-2026-11-29,2026-12-07,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1393,1349,1440
-2026-11-29,2026-12-07,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,940,886,1002
-2026-11-29,2026-12-07,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1344,1288,1392
-2026-11-29,2026-12-07,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,963,907,1059
-2026-11-29,2026-12-07,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1556,1502,1755
-2026-11-29,2026-12-07,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1210,1157,1327
-2026-11-29,2026-12-07,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1298,1254,1430
-2026-11-29,2026-12-07,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1064,1024,1214
-2026-11-29,2026-12-07,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,670,647,767
-2026-11-29,2026-12-07,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1133,1072,1180
-2026-11-29,2026-12-07,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,410,394,433
-2026-11-29,2026-12-07,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1799,1714,1845
-2026-11-29,2026-12-07,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1453,1393,1550
-2026-11-29,2026-12-07,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,815,767,852
-2026-11-29,2026-12-07,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1457,1393,1528
-2026-11-29,2026-12-07,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1607,1516,1696
-2026-11-29,2026-12-07,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1454,1416,1594
-2026-11-29,2026-12-07,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1706,1633,1873
-2026-11-29,2026-12-07,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1163,1094,1254
-2026-11-29,2026-12-07,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1370,1321,1469
-2026-11-29,2026-12-07,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1168,1120,1237
-2026-11-29,2026-12-14,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3153,3050,3613
-2026-11-29,2026-12-14,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2756,2641,3271
-2026-11-29,2026-12-14,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2623,2543,3057
-2026-11-29,2026-12-14,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2123,1965,2226
-2026-11-29,2026-12-14,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1584,1502,1763
-2026-11-29,2026-12-14,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1832,1730,2041
-2026-11-29,2026-12-14,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1888,1800,2178
-2026-11-29,2026-12-14,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1210,1134,1381
-2026-11-29,2026-12-14,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1395,1339,1535
-2026-11-29,2026-12-14,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1093,1090,1277
-2026-11-29,2026-12-14,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1426,1345,1584
-2026-11-29,2026-12-14,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,990,948,1122
-2026-11-29,2026-12-14,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,719,687,826
-2026-11-29,2026-12-14,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,692,668,809
-2026-11-29,2026-12-14,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1213,1207,1415
-2026-11-29,2026-12-14,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2134,2007,2421
-2026-11-29,2026-12-14,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1543,1490,1712
-2026-11-29,2026-12-14,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1122,1081,1299
-2026-11-29,2026-12-14,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1087,1032,1204
-2026-11-29,2026-12-14,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1349,1246,1494
-2026-11-29,2026-12-14,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,2096,1997,2465
-2026-11-29,2026-12-14,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1503,1413,1643
-2026-11-29,2026-12-14,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,1007,962,1159
-2026-11-29,2026-12-14,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1088,1000,1201
-2026-11-29,2026-12-14,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1630,1542,1814
-2026-11-29,2026-12-14,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1236,1152,1297
-2026-11-29,2026-12-14,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1413,1378,1663
-2026-11-29,2026-12-14,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1572,1522,1747
-2026-11-29,2026-12-14,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1110,1056,1257
-2026-11-29,2026-12-14,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1137,1089,1242
-2026-11-29,2026-12-14,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,924,911,1099
-2026-11-29,2026-12-14,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1552,1463,1728
-2026-11-29,2026-12-14,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1106,1040,1296
-2026-11-29,2026-12-14,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1225,1132,1344
-2026-11-29,2026-12-14,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,675,661,801
-2026-11-29,2026-12-14,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1585,1495,1736
-2026-11-29,2026-12-14,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1982,1879,2201
-2026-11-29,2026-12-14,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1548,1467,1731
-2026-11-29,2026-12-14,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1325,1225,1536
-2026-11-29,2026-12-14,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1308,1258,1527
-2026-11-29,2026-12-14,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,925,859,1081
-2026-11-29,2026-12-14,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1207,1158,1404
-2026-11-29,2026-12-14,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,982,948,1128
-2026-11-29,2026-12-14,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1554,1478,1798
-2026-11-29,2026-12-14,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1259,1185,1383
-2026-11-29,2026-12-14,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1284,1225,1483
-2026-11-29,2026-12-14,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1122,1086,1269
-2026-11-29,2026-12-14,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,727,700,816
-2026-11-29,2026-12-14,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1020,987,1193
-2026-11-29,2026-12-14,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,409,386,473
-2026-11-29,2026-12-14,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1821,1722,1973
-2026-11-29,2026-12-14,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1290,1234,1495
-2026-11-29,2026-12-14,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,789,735,918
-2026-11-29,2026-12-14,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1335,1283,1484
-2026-11-29,2026-12-14,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1637,1551,1787
-2026-11-29,2026-12-14,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1398,1344,1544
-2026-11-29,2026-12-14,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1654,1568,1932
-2026-11-29,2026-12-14,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1175,1071,1285
-2026-11-29,2026-12-14,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1225,1138,1433
-2026-11-29,2026-12-14,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1128,1060,1299
-2026-11-29,2026-12-21,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3405,3239,3919
-2026-11-29,2026-12-21,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2594,2495,3349
-2026-11-29,2026-12-21,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2371,2324,2937
-2026-11-29,2026-12-21,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2016,1941,2356
-2026-11-29,2026-12-21,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1535,1444,1769
-2026-11-29,2026-12-21,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1820,1711,2152
-2026-11-29,2026-12-21,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2170,2086,2478
-2026-11-29,2026-12-21,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1437,1347,1619
-2026-11-29,2026-12-21,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1343,1278,1637
-2026-11-29,2026-12-21,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1147,1065,1319
-2026-11-29,2026-12-21,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1508,1462,1733
-2026-11-29,2026-12-21,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,940,873,1132
-2026-11-29,2026-12-21,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,768,738,897
-2026-11-29,2026-12-21,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,690,642,793
-2026-11-29,2026-12-21,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1248,1164,1478
-2026-11-29,2026-12-21,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2533,2350,2798
-2026-11-29,2026-12-21,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1411,1327,1757
-2026-11-29,2026-12-21,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1284,1225,1460
-2026-11-29,2026-12-21,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1031,982,1204
-2026-11-29,2026-12-21,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1287,1221,1494
-2026-11-29,2026-12-21,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,2090,1976,2404
-2026-11-29,2026-12-21,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1449,1394,1734
-2026-11-29,2026-12-21,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,1003,972,1137
-2026-11-29,2026-12-21,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1012,975,1278
-2026-11-29,2026-12-21,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1475,1405,1783
-2026-11-29,2026-12-21,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1231,1184,1361
-2026-11-29,2026-12-21,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1470,1403,1801
-2026-11-29,2026-12-21,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1480,1400,1759
-2026-11-29,2026-12-21,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1143,1102,1364
-2026-11-29,2026-12-21,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1121,1056,1327
-2026-11-29,2026-12-21,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,856,800,1047
-2026-11-29,2026-12-21,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1464,1391,1867
-2026-11-29,2026-12-21,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1121,1045,1333
-2026-11-29,2026-12-21,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1107,1083,1346
-2026-11-29,2026-12-21,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,774,729,885
-2026-11-29,2026-12-21,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1501,1449,1851
-2026-11-29,2026-12-21,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1932,1855,2339
-2026-11-29,2026-12-21,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1524,1467,1938
-2026-11-29,2026-12-21,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1253,1168,1488
-2026-11-29,2026-12-21,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1295,1259,1562
-2026-11-29,2026-12-21,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,835,773,1032
-2026-11-29,2026-12-21,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1338,1273,1650
-2026-11-29,2026-12-21,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,993,916,1129
-2026-11-29,2026-12-21,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1538,1477,1849
-2026-11-29,2026-12-21,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1263,1170,1449
-2026-11-29,2026-12-21,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1355,1273,1584
-2026-11-29,2026-12-21,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1166,1110,1398
-2026-11-29,2026-12-21,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,716,683,821
-2026-11-29,2026-12-21,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1129,1074,1277
-2026-11-29,2026-12-21,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,431,413,531
-2026-11-29,2026-12-21,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1605,1493,1954
-2026-11-29,2026-12-21,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1206,1147,1468
-2026-11-29,2026-12-21,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,718,694,900
-2026-11-29,2026-12-21,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1320,1252,1585
-2026-11-29,2026-12-21,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1708,1637,2036
-2026-11-29,2026-12-21,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1309,1230,1563
-2026-11-29,2026-12-21,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1618,1531,1938
-2026-11-29,2026-12-21,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1077,1026,1300
-2026-11-29,2026-12-21,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1313,1232,1545
-2026-11-29,2026-12-21,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1026,979,1285
-2026-11-29,2026-12-28,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,2973,2777,3746
-2026-11-29,2026-12-28,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2532,2423,3072
-2026-11-29,2026-12-28,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2324,2169,2955
-2026-11-29,2026-12-28,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1786,1687,2280
-2026-11-29,2026-12-28,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1428,1341,1768
-2026-11-29,2026-12-28,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1628,1527,2064
-2026-11-29,2026-12-28,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2052,1906,2505
-2026-11-29,2026-12-28,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1208,1149,1511
-2026-11-29,2026-12-28,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1333,1263,1649
-2026-11-29,2026-12-28,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1063,1006,1331
-2026-11-29,2026-12-28,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1368,1276,1685
-2026-11-29,2026-12-28,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,849,814,1117
-2026-11-29,2026-12-28,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,634,598,807
-2026-11-29,2026-12-28,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,656,610,770
-2026-11-29,2026-12-28,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1088,978,1347
-2026-11-29,2026-12-28,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1948,1804,2394
-2026-11-29,2026-12-28,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1305,1239,1676
-2026-11-29,2026-12-28,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1196,1117,1463
-2026-11-29,2026-12-28,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1008,937,1232
-2026-11-29,2026-12-28,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1150,1083,1494
-2026-11-29,2026-12-28,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1923,1838,2432
-2026-11-29,2026-12-28,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1195,1138,1511
-2026-11-29,2026-12-28,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,954,934,1180
-2026-11-29,2026-12-28,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,923,893,1200
-2026-11-29,2026-12-28,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1506,1439,1815
-2026-11-29,2026-12-28,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1160,1072,1365
-2026-11-29,2026-12-28,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1515,1399,1813
-2026-11-29,2026-12-28,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1240,1192,1579
-2026-11-29,2026-12-28,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1134,1067,1325
-2026-11-29,2026-12-28,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,990,937,1276
-2026-11-29,2026-12-28,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,889,859,1141
-2026-11-29,2026-12-28,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1295,1224,1700
-2026-11-29,2026-12-28,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1072,1026,1359
-2026-11-29,2026-12-28,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1095,1035,1338
-2026-11-29,2026-12-28,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,658,635,861
-2026-11-29,2026-12-28,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1362,1251,1702
-2026-11-29,2026-12-28,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1675,1620,2153
-2026-11-29,2026-12-28,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1352,1279,1695
-2026-11-29,2026-12-28,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1351,1263,1563
-2026-11-29,2026-12-28,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1260,1180,1522
-2026-11-29,2026-12-28,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,807,769,1078
-2026-11-29,2026-12-28,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1126,1040,1381
-2026-11-29,2026-12-28,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,880,853,1103
-2026-11-29,2026-12-28,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1385,1281,1691
-2026-11-29,2026-12-28,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1057,1018,1388
-2026-11-29,2026-12-28,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1185,1119,1533
-2026-11-29,2026-12-28,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1164,1098,1352
-2026-11-29,2026-12-28,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,632,586,807
-2026-11-29,2026-12-28,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1038,993,1316
-2026-11-29,2026-12-28,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,422,390,538
-2026-11-29,2026-12-28,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1473,1410,1865
-2026-11-29,2026-12-28,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1185,1139,1500
-2026-11-29,2026-12-28,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,735,712,902
-2026-11-29,2026-12-28,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1300,1208,1618
-2026-11-29,2026-12-28,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1393,1355,1836
-2026-11-29,2026-12-28,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1285,1225,1654
-2026-11-29,2026-12-28,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1487,1393,1894
-2026-11-29,2026-12-28,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1038,972,1266
-2026-11-29,2026-12-28,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1144,1047,1361
-2026-11-29,2026-12-28,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,967,906,1194
-2026-11-29,2027-01-04,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,2056,1979,2746
-2026-11-29,2027-01-04,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1751,1693,2287
-2026-11-29,2027-01-04,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1724,1680,2369
-2026-11-29,2027-01-04,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1354,1330,1898
-2026-11-29,2027-01-04,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1024,1003,1360
-2026-11-29,2027-01-04,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1236,1199,1648
-2026-11-29,2027-01-04,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1181,1155,1669
-2026-11-29,2027-01-04,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,843,825,1147
-2026-11-29,2027-01-04,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,875,873,1214
-2026-11-29,2027-01-04,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,727,708,1000
-2026-11-29,2027-01-04,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,963,923,1300
-2026-11-29,2027-01-04,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,670,655,885
-2026-11-29,2027-01-04,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,529,513,677
-2026-11-29,2027-01-04,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,422,409,582
-2026-11-29,2027-01-04,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,870,843,1173
-2026-11-29,2027-01-04,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1504,1459,2012
-2026-11-29,2027-01-04,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,900,884,1209
-2026-11-29,2027-01-04,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,801,785,1151
-2026-11-29,2027-01-04,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,688,667,947
-2026-11-29,2027-01-04,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,860,843,1178
-2026-11-29,2027-01-04,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1327,1290,1794
-2026-11-29,2027-01-04,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,973,939,1289
-2026-11-29,2027-01-04,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,619,597,795
-2026-11-29,2027-01-04,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,634,625,877
-2026-11-29,2027-01-04,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1052,1018,1453
-2026-11-29,2027-01-04,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,773,738,994
-2026-11-29,2027-01-04,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,979,959,1323
-2026-11-29,2027-01-04,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,911,895,1315
-2026-11-29,2027-01-04,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,797,769,1076
-2026-11-29,2027-01-04,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,728,707,982
-2026-11-29,2027-01-04,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,682,668,947
-2026-11-29,2027-01-04,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,949,923,1292
-2026-11-29,2027-01-04,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,778,756,1082
-2026-11-29,2027-01-04,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,627,604,861
-2026-11-29,2027-01-04,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,529,520,680
-2026-11-29,2027-01-04,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,935,903,1285
-2026-11-29,2027-01-04,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1242,1204,1726
-2026-11-29,2027-01-04,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,935,917,1330
-2026-11-29,2027-01-04,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,960,928,1249
-2026-11-29,2027-01-04,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,794,776,1149
-2026-11-29,2027-01-04,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,644,630,896
-2026-11-29,2027-01-04,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,799,769,1077
-2026-11-29,2027-01-04,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,638,621,880
-2026-11-29,2027-01-04,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1103,1068,1518
-2026-11-29,2027-01-04,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,745,732,1025
-2026-11-29,2027-01-04,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,858,826,1138
-2026-11-29,2027-01-04,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,707,682,967
-2026-11-29,2027-01-04,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,432,421,591
-2026-11-29,2027-01-04,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,778,745,983
-2026-11-29,2027-01-04,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,301,292,403
-2026-11-29,2027-01-04,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1114,1082,1486
-2026-11-29,2027-01-04,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,913,884,1237
-2026-11-29,2027-01-04,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,509,502,668
-2026-11-29,2027-01-04,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,954,935,1274
-2026-11-29,2027-01-04,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1091,1046,1442
-2026-11-29,2027-01-04,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,872,849,1229
-2026-11-29,2027-01-04,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1014,988,1420
-2026-11-29,2027-01-04,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,696,681,959
-2026-11-29,2027-01-04,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,851,818,1149
-2026-11-29,2027-01-04,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,706,688,944
-2026-11-29,2027-01-11,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1991,1947,2910
-2026-11-29,2027-01-11,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1977,1916,2760
-2026-11-29,2027-01-11,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1782,1732,2369
-2026-11-29,2027-01-11,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1338,1298,1890
-2026-11-29,2027-01-11,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,945,924,1387
-2026-11-29,2027-01-11,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1209,1166,1733
-2026-11-29,2027-01-11,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1290,1265,1823
-2026-11-29,2027-01-11,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,842,820,1190
-2026-11-29,2027-01-11,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,983,968,1427
-2026-11-29,2027-01-11,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,742,715,1008
-2026-11-29,2027-01-11,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,972,958,1360
-2026-11-29,2027-01-11,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,613,593,891
-2026-11-29,2027-01-11,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,479,465,676
-2026-11-29,2027-01-11,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,418,409,592
-2026-11-29,2027-01-11,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,816,791,1148
-2026-11-29,2027-01-11,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1350,1317,1900
-2026-11-29,2027-01-11,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,905,878,1303
-2026-11-29,2027-01-11,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,786,762,1076
-2026-11-29,2027-01-11,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,643,629,1020
-2026-11-29,2027-01-11,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,820,791,1243
-2026-11-29,2027-01-11,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1318,1285,1942
-2026-11-29,2027-01-11,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,934,906,1266
-2026-11-29,2027-01-11,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,624,609,877
-2026-11-29,2027-01-11,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,640,617,917
-2026-11-29,2027-01-11,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1017,995,1415
-2026-11-29,2027-01-11,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,789,770,1096
-2026-11-29,2027-01-11,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,983,964,1430
-2026-11-29,2027-01-11,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1021,1001,1415
-2026-11-29,2027-01-11,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,737,715,1109
-2026-11-29,2027-01-11,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,718,702,1057
-2026-11-29,2027-01-11,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,587,570,873
-2026-11-29,2027-01-11,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,928,909,1369
-2026-11-29,2027-01-11,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,738,709,1058
-2026-11-29,2027-01-11,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,718,694,1076
-2026-11-29,2027-01-11,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,484,470,672
-2026-11-29,2027-01-11,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1010,985,1452
-2026-11-29,2027-01-11,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1113,1082,1628
-2026-11-29,2027-01-11,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1072,1044,1500
-2026-11-29,2027-01-11,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,893,860,1228
-2026-11-29,2027-01-11,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,853,844,1229
-2026-11-29,2027-01-11,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,587,568,857
-2026-11-29,2027-01-11,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,852,832,1158
-2026-11-29,2027-01-11,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,637,623,910
-2026-11-29,2027-01-11,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1037,1015,1462
-2026-11-29,2027-01-11,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,810,792,1177
-2026-11-29,2027-01-11,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,849,833,1266
-2026-11-29,2027-01-11,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,677,650,954
-2026-11-29,2027-01-11,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,417,404,584
-2026-11-29,2027-01-11,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,730,708,1035
-2026-11-29,2027-01-11,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,258,248,383
-2026-11-29,2027-01-11,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1056,1043,1503
-2026-11-29,2027-01-11,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,903,875,1212
-2026-11-29,2027-01-11,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,501,492,703
-2026-11-29,2027-01-11,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,872,857,1281
-2026-11-29,2027-01-11,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,981,949,1417
-2026-11-29,2027-01-11,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,937,911,1323
-2026-11-29,2027-01-11,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1231,1211,1693
-2026-11-29,2027-01-11,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,802,780,1114
-2026-11-29,2027-01-11,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,807,791,1265
-2026-11-29,2027-01-11,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,705,687,1050
-2026-11-29,2027-01-18,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1980,1940,3079
-2026-11-29,2027-01-18,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1681,1642,2526
-2026-11-29,2027-01-18,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1673,1658,2608
-2026-11-29,2027-01-18,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1281,1238,1941
-2026-11-29,2027-01-18,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,879,856,1397
-2026-11-29,2027-01-18,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1048,1024,1662
-2026-11-29,2027-01-18,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1305,1281,2003
-2026-11-29,2027-01-18,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,797,786,1224
-2026-11-29,2027-01-18,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,842,826,1291
-2026-11-29,2027-01-18,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,678,654,1036
-2026-11-29,2027-01-18,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,886,860,1301
-2026-11-29,2027-01-18,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,599,582,906
-2026-11-29,2027-01-18,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,421,411,625
-2026-11-29,2027-01-18,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,393,382,600
-2026-11-29,2027-01-18,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,735,711,1081
-2026-11-29,2027-01-18,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1381,1346,2081
-2026-11-29,2027-01-18,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,863,832,1296
-2026-11-29,2027-01-18,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,765,750,1211
-2026-11-29,2027-01-18,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,670,646,1019
-2026-11-29,2027-01-18,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,788,758,1227
-2026-11-29,2027-01-18,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1317,1285,2083
-2026-11-29,2027-01-18,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,869,844,1287
-2026-11-29,2027-01-18,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,566,553,868
-2026-11-29,2027-01-18,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,665,648,998
-2026-11-29,2027-01-18,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,908,880,1480
-2026-11-29,2027-01-18,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,746,722,1095
-2026-11-29,2027-01-18,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,968,941,1367
-2026-11-29,2027-01-18,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,912,893,1445
-2026-11-29,2027-01-18,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,672,647,1017
-2026-11-29,2027-01-18,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,743,724,1065
-2026-11-29,2027-01-18,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,593,567,917
-2026-11-29,2027-01-18,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,935,904,1434
-2026-11-29,2027-01-18,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,754,733,1143
-2026-11-29,2027-01-18,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,693,673,1029
-2026-11-29,2027-01-18,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,480,464,686
-2026-11-29,2027-01-18,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,873,832,1377
-2026-11-29,2027-01-18,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1231,1206,1882
-2026-11-29,2027-01-18,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,870,847,1362
-2026-11-29,2027-01-18,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,879,862,1314
-2026-11-29,2027-01-18,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,788,770,1221
-2026-11-29,2027-01-18,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,556,542,838
-2026-11-29,2027-01-18,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,742,723,1113
-2026-11-29,2027-01-18,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,640,619,943
-2026-11-29,2027-01-18,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,986,955,1506
-2026-11-29,2027-01-18,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,702,682,1108
-2026-11-29,2027-01-18,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,815,791,1230
-2026-11-29,2027-01-18,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,789,769,1149
-2026-11-29,2027-01-18,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,453,443,684
-2026-11-29,2027-01-18,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,745,722,1112
-2026-11-29,2027-01-18,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,248,244,388
-2026-11-29,2027-01-18,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1030,989,1510
-2026-11-29,2027-01-18,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,794,761,1231
-2026-11-29,2027-01-18,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,505,491,737
-2026-11-29,2027-01-18,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,830,812,1271
-2026-11-29,2027-01-18,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,937,906,1438
-2026-11-29,2027-01-18,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,838,807,1276
-2026-11-29,2027-01-18,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,978,952,1505
-2026-11-29,2027-01-18,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,693,667,1055
-2026-11-29,2027-01-18,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,872,843,1289
-2026-11-29,2027-01-18,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,667,637,980
-2026-11-29,2027-01-25,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1906,1851,2983
-2026-11-29,2027-01-25,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1652,1617,2686
-2026-11-29,2027-01-25,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1600,1557,2611
-2026-11-29,2027-01-25,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1229,1210,1947
-2026-11-29,2027-01-25,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,819,797,1343
-2026-11-29,2027-01-25,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1062,1021,1692
-2026-11-29,2027-01-25,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1223,1202,2035
-2026-11-29,2027-01-25,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,709,684,1182
-2026-11-29,2027-01-25,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,844,820,1360
-2026-11-29,2027-01-25,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,663,634,1080
-2026-11-29,2027-01-25,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,783,772,1349
-2026-11-29,2027-01-25,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,560,538,892
-2026-11-29,2027-01-25,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,417,410,678
-2026-11-29,2027-01-25,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,427,417,683
-2026-11-29,2027-01-25,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,758,743,1177
-2026-11-29,2027-01-25,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1420,1386,2300
-2026-11-29,2027-01-25,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,855,841,1400
-2026-11-29,2027-01-25,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,752,726,1186
-2026-11-29,2027-01-25,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,655,636,1059
-2026-11-29,2027-01-25,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,774,752,1208
-2026-11-29,2027-01-25,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1169,1140,1901
-2026-11-29,2027-01-25,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,842,825,1361
-2026-11-29,2027-01-25,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,579,563,970
-2026-11-29,2027-01-25,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,603,580,938
-2026-11-29,2027-01-25,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,902,869,1446
-2026-11-29,2027-01-25,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,642,631,1041
-2026-11-29,2027-01-25,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,850,823,1384
-2026-11-29,2027-01-25,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,876,847,1388
-2026-11-29,2027-01-25,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,714,700,1136
-2026-11-29,2027-01-25,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,692,673,1114
-2026-11-29,2027-01-25,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,560,539,883
-2026-11-29,2027-01-25,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,893,864,1374
-2026-11-29,2027-01-25,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,706,682,1107
-2026-11-29,2027-01-25,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,674,653,1065
-2026-11-29,2027-01-25,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,432,408,689
-2026-11-29,2027-01-25,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,935,913,1525
-2026-11-29,2027-01-25,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1056,1011,1805
-2026-11-29,2027-01-25,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,910,869,1507
-2026-11-29,2027-01-25,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,773,757,1261
-2026-11-29,2027-01-25,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,819,792,1254
-2026-11-29,2027-01-25,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,528,521,854
-2026-11-29,2027-01-25,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,800,782,1229
-2026-11-29,2027-01-25,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,579,567,940
-2026-11-29,2027-01-25,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,985,957,1520
-2026-11-29,2027-01-25,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,748,720,1237
-2026-11-29,2027-01-25,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,765,738,1247
-2026-11-29,2027-01-25,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,665,649,1134
-2026-11-29,2027-01-25,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,448,437,718
-2026-11-29,2027-01-25,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,692,675,1053
-2026-11-29,2027-01-25,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,267,257,434
-2026-11-29,2027-01-25,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1028,996,1638
-2026-11-29,2027-01-25,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,743,729,1213
-2026-11-29,2027-01-25,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,463,449,725
-2026-11-29,2027-01-25,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,822,795,1295
-2026-11-29,2027-01-25,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,955,935,1526
-2026-11-29,2027-01-25,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,747,738,1295
-2026-11-29,2027-01-25,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,980,949,1540
-2026-11-29,2027-01-25,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,651,631,1030
-2026-11-29,2027-01-25,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,892,865,1369
-2026-11-29,2027-01-25,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,604,589,1054
-2026-11-29,2027-02-01,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1898,1870,3168
-2026-11-29,2027-02-01,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1523,1472,2657
-2026-11-29,2027-02-01,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1354,1318,2508
-2026-11-29,2027-02-01,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1159,1125,2045
-2026-11-29,2027-02-01,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,829,799,1374
-2026-11-29,2027-02-01,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,956,946,1733
-2026-11-29,2027-02-01,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1102,1064,1871
-2026-11-29,2027-02-01,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,738,719,1276
-2026-11-29,2027-02-01,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,803,783,1322
-2026-11-29,2027-02-01,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,577,570,1085
-2026-11-29,2027-02-01,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,784,760,1334
-2026-11-29,2027-02-01,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,544,522,941
-2026-11-29,2027-02-01,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,402,387,666
-2026-11-29,2027-02-01,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,382,374,671
-2026-11-29,2027-02-01,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,716,681,1205
-2026-11-29,2027-02-01,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1131,1113,1990
-2026-11-29,2027-02-01,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,731,719,1355
-2026-11-29,2027-02-01,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,721,688,1195
-2026-11-29,2027-02-01,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,599,570,980
-2026-11-29,2027-02-01,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,714,687,1178
-2026-11-29,2027-02-01,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1078,1050,1903
-2026-11-29,2027-02-01,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,755,742,1308
-2026-11-29,2027-02-01,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,525,510,918
-2026-11-29,2027-02-01,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,545,521,919
-2026-11-29,2027-02-01,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,801,775,1437
-2026-11-29,2027-02-01,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,642,622,1104
-2026-11-29,2027-02-01,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,814,803,1387
-2026-11-29,2027-02-01,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,792,770,1400
-2026-11-29,2027-02-01,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,646,618,1071
-2026-11-29,2027-02-01,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,610,601,1034
-2026-11-29,2027-02-01,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,553,534,975
-2026-11-29,2027-02-01,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,812,776,1402
-2026-11-29,2027-02-01,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,624,605,1109
-2026-11-29,2027-02-01,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,642,611,1109
-2026-11-29,2027-02-01,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,385,375,682
-2026-11-29,2027-02-01,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,815,794,1418
-2026-11-29,2027-02-01,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1042,1018,1811
-2026-11-29,2027-02-01,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,899,874,1542
-2026-11-29,2027-02-01,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,709,690,1241
-2026-11-29,2027-02-01,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,721,690,1220
-2026-11-29,2027-02-01,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,463,452,840
-2026-11-29,2027-02-01,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,680,650,1192
-2026-11-29,2027-02-01,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,488,475,870
-2026-11-29,2027-02-01,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,921,889,1497
-2026-11-29,2027-02-01,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,660,640,1195
-2026-11-29,2027-02-01,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,707,681,1279
-2026-11-29,2027-02-01,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,616,590,991
-2026-11-29,2027-02-01,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,374,354,630
-2026-11-29,2027-02-01,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,602,585,1069
-2026-11-29,2027-02-01,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,238,231,407
-2026-11-29,2027-02-01,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,896,875,1541
-2026-11-29,2027-02-01,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,741,718,1275
-2026-11-29,2027-02-01,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,408,396,706
-2026-11-29,2027-02-01,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,737,707,1261
-2026-11-29,2027-02-01,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,851,833,1584
-2026-11-29,2027-02-01,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,721,707,1277
-2026-11-29,2027-02-01,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,956,926,1602
-2026-11-29,2027-02-01,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,623,604,1012
-2026-11-29,2027-02-01,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,733,711,1261
-2026-11-29,2027-02-01,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,624,608,1031
-2026-11-29,2027-02-08,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1700,1633,3134
-2026-11-29,2027-02-08,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1385,1360,2683
-2026-11-29,2027-02-08,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1272,1245,2426
-2026-11-29,2027-02-08,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1004,979,1891
-2026-11-29,2027-02-08,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,769,742,1462
-2026-11-29,2027-02-08,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,925,899,1782
-2026-11-29,2027-02-08,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1046,1015,1982
-2026-11-29,2027-02-08,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,701,684,1364
-2026-11-29,2027-02-08,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,784,758,1392
-2026-11-29,2027-02-08,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,590,574,1099
-2026-11-29,2027-02-08,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,719,705,1415
-2026-11-29,2027-02-08,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,490,475,935
-2026-11-29,2027-02-08,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,380,365,709
-2026-11-29,2027-02-08,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,349,341,646
-2026-11-29,2027-02-08,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,685,677,1234
-2026-11-29,2027-02-08,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1294,1239,2320
-2026-11-29,2027-02-08,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,754,736,1491
-2026-11-29,2027-02-08,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,673,642,1207
-2026-11-29,2027-02-08,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,538,508,998
-2026-11-29,2027-02-08,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,740,707,1313
-2026-11-29,2027-02-08,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1020,992,1928
-2026-11-29,2027-02-08,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,763,735,1337
-2026-11-29,2027-02-08,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,508,494,938
-2026-11-29,2027-02-08,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,587,563,1049
-2026-11-29,2027-02-08,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,861,837,1537
-2026-11-29,2027-02-08,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,654,641,1187
-2026-11-29,2027-02-08,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,785,772,1550
-2026-11-29,2027-02-08,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,781,745,1437
-2026-11-29,2027-02-08,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,620,601,1153
-2026-11-29,2027-02-08,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,567,554,1064
-2026-11-29,2027-02-08,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,501,485,963
-2026-11-29,2027-02-08,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,791,767,1465
-2026-11-29,2027-02-08,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,648,618,1205
-2026-11-29,2027-02-08,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,643,610,1105
-2026-11-29,2027-02-08,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,373,361,725
-2026-11-29,2027-02-08,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,792,778,1454
-2026-11-29,2027-02-08,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1027,988,1805
-2026-11-29,2027-02-08,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,863,824,1600
-2026-11-29,2027-02-08,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,730,711,1359
-2026-11-29,2027-02-08,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,716,699,1334
-2026-11-29,2027-02-08,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,527,512,932
-2026-11-29,2027-02-08,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,714,696,1274
-2026-11-29,2027-02-08,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,603,589,1114
-2026-11-29,2027-02-08,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,826,800,1602
-2026-11-29,2027-02-08,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,611,598,1195
-2026-11-29,2027-02-08,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,667,643,1241
-2026-11-29,2027-02-08,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,598,574,1152
-2026-11-29,2027-02-08,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,367,356,712
-2026-11-29,2027-02-08,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,606,579,1085
-2026-11-29,2027-02-08,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,216,213,418
-2026-11-29,2027-02-08,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,931,896,1641
-2026-11-29,2027-02-08,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,751,729,1354
-2026-11-29,2027-02-08,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,405,395,784
-2026-11-29,2027-02-08,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,713,681,1353
-2026-11-29,2027-02-08,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,792,744,1385
-2026-11-29,2027-02-08,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,775,732,1414
-2026-11-29,2027-02-08,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,888,860,1720
-2026-11-29,2027-02-08,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,570,551,1113
-2026-11-29,2027-02-08,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,644,631,1237
-2026-11-29,2027-02-08,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,579,557,1125
-2026-11-29,2027-02-15,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1691,1629,3316
-2026-11-29,2027-02-15,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1434,1381,2860
-2026-11-29,2027-02-15,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1339,1280,2672
-2026-11-29,2027-02-15,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1079,1033,2170
-2026-11-29,2027-02-15,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,793,769,1515
-2026-11-29,2027-02-15,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,886,861,1769
-2026-11-29,2027-02-15,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1094,1037,2154
-2026-11-29,2027-02-15,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,654,638,1321
-2026-11-29,2027-02-15,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,725,713,1497
-2026-11-29,2027-02-15,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,556,541,1102
-2026-11-29,2027-02-15,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,743,706,1430
-2026-11-29,2027-02-15,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,506,486,977
-2026-11-29,2027-02-15,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,353,346,749
-2026-11-29,2027-02-15,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,322,317,649
-2026-11-29,2027-02-15,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,654,632,1281
-2026-11-29,2027-02-15,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1160,1106,2366
-2026-11-29,2027-02-15,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,710,702,1440
-2026-11-29,2027-02-15,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,594,570,1170
-2026-11-29,2027-02-15,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,538,521,1066
-2026-11-29,2027-02-15,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,621,596,1254
-2026-11-29,2027-02-15,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,962,945,2090
-2026-11-29,2027-02-15,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,676,653,1360
-2026-11-29,2027-02-15,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,478,467,945
-2026-11-29,2027-02-15,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,498,487,1012
-2026-11-29,2027-02-15,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,752,728,1535
-2026-11-29,2027-02-15,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,605,582,1160
-2026-11-29,2027-02-15,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,793,769,1512
-2026-11-29,2027-02-15,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,714,682,1487
-2026-11-29,2027-02-15,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,578,547,1149
-2026-11-29,2027-02-15,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,593,576,1173
-2026-11-29,2027-02-15,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,512,492,1024
-2026-11-29,2027-02-15,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,819,787,1555
-2026-11-29,2027-02-15,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,595,573,1205
-2026-11-29,2027-02-15,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,586,563,1191
-2026-11-29,2027-02-15,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,339,322,673
-2026-11-29,2027-02-15,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,829,803,1637
-2026-11-29,2027-02-15,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,836,817,1805
-2026-11-29,2027-02-15,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,698,663,1432
-2026-11-29,2027-02-15,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,632,615,1282
-2026-11-29,2027-02-15,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,595,577,1197
-2026-11-29,2027-02-15,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,475,468,973
-2026-11-29,2027-02-15,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,621,596,1275
-2026-11-29,2027-02-15,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,486,473,971
-2026-11-29,2027-02-15,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,830,811,1658
-2026-11-29,2027-02-15,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,643,620,1295
-2026-11-29,2027-02-15,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,645,618,1288
-2026-11-29,2027-02-15,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,633,610,1273
-2026-11-29,2027-02-15,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,362,346,710
-2026-11-29,2027-02-15,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,589,571,1194
-2026-11-29,2027-02-15,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,212,202,400
-2026-11-29,2027-02-15,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,877,863,1711
-2026-11-29,2027-02-15,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,654,635,1361
-2026-11-29,2027-02-15,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,403,387,827
-2026-11-29,2027-02-15,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,637,620,1345
-2026-11-29,2027-02-15,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,716,706,1521
-2026-11-29,2027-02-15,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,721,695,1472
-2026-11-29,2027-02-15,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,843,809,1705
-2026-11-29,2027-02-15,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,576,554,1130
-2026-11-29,2027-02-15,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,672,659,1384
-2026-11-29,2027-02-15,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,532,515,1050
-2026-11-29,2027-02-22,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1528,1490,3329
-2026-11-29,2027-02-22,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1160,1109,2590
-2026-11-29,2027-02-22,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1243,1161,2613
-2026-11-29,2027-02-22,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,841,806,1852
-2026-11-29,2027-02-22,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,621,615,1390
-2026-11-29,2027-02-22,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,769,741,1701
-2026-11-29,2027-02-22,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,911,867,2056
-2026-11-29,2027-02-22,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,568,544,1216
-2026-11-29,2027-02-22,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,632,593,1361
-2026-11-29,2027-02-22,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,489,469,1062
-2026-11-29,2027-02-22,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,637,600,1343
-2026-11-29,2027-02-22,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,423,411,915
-2026-11-29,2027-02-22,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,325,315,690
-2026-11-29,2027-02-22,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,328,318,697
-2026-11-29,2027-02-22,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,535,519,1147
-2026-11-29,2027-02-22,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1057,1034,2344
-2026-11-29,2027-02-22,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,640,622,1420
-2026-11-29,2027-02-22,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,584,555,1244
-2026-11-29,2027-02-22,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,449,433,1015
-2026-11-29,2027-02-22,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,625,602,1310
-2026-11-29,2027-02-22,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,899,860,1902
-2026-11-29,2027-02-22,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,655,626,1391
-2026-11-29,2027-02-22,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,429,406,946
-2026-11-29,2027-02-22,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,483,464,1095
-2026-11-29,2027-02-22,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,733,708,1582
-2026-11-29,2027-02-22,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,504,482,1098
-2026-11-29,2027-02-22,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,687,672,1473
-2026-11-29,2027-02-22,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,620,603,1372
-2026-11-29,2027-02-22,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,536,512,1110
-2026-11-29,2027-02-22,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,496,480,1083
-2026-11-29,2027-02-22,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,429,416,979
-2026-11-29,2027-02-22,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,669,641,1407
-2026-11-29,2027-02-22,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,586,566,1285
-2026-11-29,2027-02-22,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,509,493,1109
-2026-11-29,2027-02-22,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,322,308,691
-2026-11-29,2027-02-22,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,730,695,1492
-2026-11-29,2027-02-22,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,875,839,1957
-2026-11-29,2027-02-22,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,675,647,1467
-2026-11-29,2027-02-22,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,557,533,1215
-2026-11-29,2027-02-22,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,623,602,1293
-2026-11-29,2027-02-22,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,432,410,896
-2026-11-29,2027-02-22,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,510,502,1196
-2026-11-29,2027-02-22,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,446,433,958
-2026-11-29,2027-02-22,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,704,680,1559
-2026-11-29,2027-02-22,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,581,554,1289
-2026-11-29,2027-02-22,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,646,625,1351
-2026-11-29,2027-02-22,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,526,501,1131
-2026-11-29,2027-02-22,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,293,283,651
-2026-11-29,2027-02-22,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,517,484,1085
-2026-11-29,2027-02-22,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,184,180,415
-2026-11-29,2027-02-22,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,733,700,1601
-2026-11-29,2027-02-22,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,572,550,1271
-2026-11-29,2027-02-22,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,349,344,795
-2026-11-29,2027-02-22,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,595,566,1293
-2026-11-29,2027-02-22,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,715,677,1566
-2026-11-29,2027-02-22,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,606,587,1368
-2026-11-29,2027-02-22,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,758,738,1670
-2026-11-29,2027-02-22,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,504,482,1105
-2026-11-29,2027-02-22,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,584,554,1286
-2026-11-29,2027-02-22,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,486,469,1105
+as_of,week_start,arrival_week,hotel,brand,city,country,region,rooms_available,rooms_on_books,rooms_on_books_last_year,rooms_final_last_year
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3628,3481,3772
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2699,2608,2855
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2948,2790,2946
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2109,1995,2183
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1523,1440,1515
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1783,1703,1854
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2056,1937,2072
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1469,1416,1481
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1511,1428,1432
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1152,1095,1181
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1410,1343,1532
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,998,967,1019
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,700,679,752
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,689,644,694
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1412,1318,1437
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2378,2283,2467
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1495,1414,1553
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1210,1132,1275
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1082,1019,1072
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1396,1332,1371
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,2124,1982,2180
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1453,1391,1503
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,925,878,990
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1081,1029,1087
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1536,1441,1622
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1204,1134,1203
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1468,1396,1552
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1465,1430,1541
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1174,1123,1221
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1159,1105,1138
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,983,928,1054
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1571,1493,1594
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1252,1170,1240
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1253,1218,1284
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,733,706,772
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1562,1483,1589
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1883,1780,1932
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1561,1489,1704
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1416,1340,1515
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1250,1176,1273
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,1050,988,1029
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1356,1264,1413
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,1061,1028,1079
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1609,1530,1661
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1326,1228,1313
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1348,1304,1388
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1214,1137,1223
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,702,676,757
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1134,1072,1197
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,478,452,477
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1721,1610,1778
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1413,1320,1373
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,740,716,786
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1333,1292,1364
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1681,1587,1747
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1465,1374,1421
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1842,1793,1883
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1062,1004,1112
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1500,1406,1479
+2026-11-29,2026-11-30,Week 1 · Nov 30,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1160,1115,1167
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3481,3267,3724
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2824,2687,2998
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2820,2675,3069
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2109,2029,2347
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1543,1501,1654
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1924,1848,2075
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2176,2055,2322
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1398,1323,1424
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1431,1342,1543
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1043,996,1110
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1510,1414,1615
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,997,941,1085
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,689,657,750
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,718,685,750
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1313,1239,1404
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2147,1986,2383
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1447,1393,1593
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1314,1275,1396
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1117,1060,1194
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1310,1247,1473
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1865,1741,2105
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1383,1313,1464
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,1129,1052,1132
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1020,972,1132
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1598,1510,1718
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1212,1150,1290
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1282,1214,1482
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1380,1328,1561
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1206,1140,1272
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1271,1208,1261
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,924,882,1001
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1445,1376,1620
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1189,1142,1246
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1100,1029,1189
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,692,667,822
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1646,1533,1761
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1930,1786,1953
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1471,1379,1564
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1308,1277,1446
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1393,1349,1440
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,940,886,1002
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1344,1288,1392
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,963,907,1059
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1556,1502,1755
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1210,1157,1327
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1298,1254,1430
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1064,1024,1214
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,670,647,767
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1133,1072,1180
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,410,394,433
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1799,1714,1845
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1453,1393,1550
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,815,767,852
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1457,1393,1528
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1607,1516,1696
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1454,1416,1594
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1706,1633,1873
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1163,1094,1254
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1370,1321,1469
+2026-11-29,2026-12-07,Week 2 · Dec 7,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1168,1120,1237
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3153,3050,3613
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2756,2641,3271
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2623,2543,3057
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2123,1965,2226
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1584,1502,1763
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1832,1730,2041
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1888,1800,2178
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1210,1134,1381
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1395,1339,1535
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1093,1090,1277
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1426,1345,1584
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,990,948,1122
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,719,687,826
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,692,668,809
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1213,1207,1415
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2134,2007,2421
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1543,1490,1712
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1122,1081,1299
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1087,1032,1204
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1349,1246,1494
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,2096,1997,2465
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1503,1413,1643
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,1007,962,1159
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1088,1000,1201
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1630,1542,1814
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1236,1152,1297
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1413,1378,1663
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1572,1522,1747
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1110,1056,1257
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1137,1089,1242
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,924,911,1099
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1552,1463,1728
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1106,1040,1296
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1225,1132,1344
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,675,661,801
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1585,1495,1736
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1982,1879,2201
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1548,1467,1731
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1325,1225,1536
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1308,1258,1527
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,925,859,1081
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1207,1158,1404
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,982,948,1128
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1554,1478,1798
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1259,1185,1383
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1284,1225,1483
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1122,1086,1269
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,727,700,816
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1020,987,1193
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,409,386,473
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1821,1722,1973
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1290,1234,1495
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,789,735,918
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1335,1283,1484
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1637,1551,1787
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1398,1344,1544
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1654,1568,1932
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1175,1071,1285
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1225,1138,1433
+2026-11-29,2026-12-14,Week 3 · Dec 14,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1128,1060,1299
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,3405,3239,3919
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2594,2495,3349
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2371,2324,2937
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,2016,1941,2356
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1535,1444,1769
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1820,1711,2152
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2170,2086,2478
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1437,1347,1619
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1343,1278,1637
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1147,1065,1319
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1508,1462,1733
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,940,873,1132
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,768,738,897
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,690,642,793
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1248,1164,1478
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,2533,2350,2798
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1411,1327,1757
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1284,1225,1460
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1031,982,1204
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1287,1221,1494
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,2090,1976,2404
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1449,1394,1734
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,1003,972,1137
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,1012,975,1278
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1475,1405,1783
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1231,1184,1361
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1470,1403,1801
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1480,1400,1759
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1143,1102,1364
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,1121,1056,1327
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,856,800,1047
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1464,1391,1867
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1121,1045,1333
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1107,1083,1346
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,774,729,885
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1501,1449,1851
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1932,1855,2339
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1524,1467,1938
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1253,1168,1488
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1295,1259,1562
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,835,773,1032
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1338,1273,1650
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,993,916,1129
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1538,1477,1849
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1263,1170,1449
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1355,1273,1584
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1166,1110,1398
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,716,683,821
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1129,1074,1277
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,431,413,531
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1605,1493,1954
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1206,1147,1468
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,718,694,900
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1320,1252,1585
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1708,1637,2036
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1309,1230,1563
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1618,1531,1938
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1077,1026,1300
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1313,1232,1545
+2026-11-29,2026-12-21,Week 4 · Dec 21,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,1026,979,1285
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,2973,2777,3746
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,2532,2423,3072
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,2324,2169,2955
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1786,1687,2280
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1428,1341,1768
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1628,1527,2064
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,2052,1906,2505
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,1208,1149,1511
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,1333,1263,1649
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,1063,1006,1331
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,1368,1276,1685
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,849,814,1117
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,634,598,807
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,656,610,770
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,1088,978,1347
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1948,1804,2394
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,1305,1239,1676
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,1196,1117,1463
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,1008,937,1232
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,1150,1083,1494
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1923,1838,2432
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,1195,1138,1511
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,954,934,1180
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,923,893,1200
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1506,1439,1815
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,1160,1072,1365
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,1515,1399,1813
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1240,1192,1579
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,1134,1067,1325
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,990,937,1276
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,889,859,1141
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,1295,1224,1700
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,1072,1026,1359
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,1095,1035,1338
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,658,635,861
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1362,1251,1702
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1675,1620,2153
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1352,1279,1695
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,1351,1263,1563
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,1260,1180,1522
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,807,769,1078
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,1126,1040,1381
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,880,853,1103
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1385,1281,1691
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,1057,1018,1388
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,1185,1119,1533
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,1164,1098,1352
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,632,586,807
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,1038,993,1316
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,422,390,538
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1473,1410,1865
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,1185,1139,1500
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,735,712,902
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,1300,1208,1618
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1393,1355,1836
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,1285,1225,1654
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1487,1393,1894
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,1038,972,1266
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,1144,1047,1361
+2026-11-29,2026-12-28,Week 5 · Dec 28,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,967,906,1194
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,2056,1979,2746
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1751,1693,2287
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1724,1680,2369
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1354,1330,1898
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,1024,1003,1360
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1236,1199,1648
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1181,1155,1669
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,843,825,1147
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,875,873,1214
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,727,708,1000
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,963,923,1300
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,670,655,885
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,529,513,677
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,422,409,582
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,870,843,1173
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1504,1459,2012
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,900,884,1209
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,801,785,1151
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,688,667,947
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,860,843,1178
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1327,1290,1794
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,973,939,1289
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,619,597,795
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,634,625,877
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1052,1018,1453
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,773,738,994
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,979,959,1323
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,911,895,1315
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,797,769,1076
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,728,707,982
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,682,668,947
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,949,923,1292
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,778,756,1082
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,627,604,861
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,529,520,680
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,935,903,1285
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1242,1204,1726
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,935,917,1330
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,960,928,1249
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,794,776,1149
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,644,630,896
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,799,769,1077
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,638,621,880
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1103,1068,1518
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,745,732,1025
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,858,826,1138
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,707,682,967
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,432,421,591
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,778,745,983
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,301,292,403
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1114,1082,1486
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,913,884,1237
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,509,502,668
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,954,935,1274
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,1091,1046,1442
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,872,849,1229
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1014,988,1420
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,696,681,959
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,851,818,1149
+2026-11-29,2027-01-04,Week 6 · Jan 4,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,706,688,944
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1991,1947,2910
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1977,1916,2760
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1782,1732,2369
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1338,1298,1890
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,945,924,1387
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1209,1166,1733
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1290,1265,1823
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,842,820,1190
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,983,968,1427
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,742,715,1008
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,972,958,1360
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,613,593,891
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,479,465,676
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,418,409,592
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,816,791,1148
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1350,1317,1900
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,905,878,1303
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,786,762,1076
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,643,629,1020
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,820,791,1243
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1318,1285,1942
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,934,906,1266
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,624,609,877
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,640,617,917
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,1017,995,1415
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,789,770,1096
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,983,964,1430
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,1021,1001,1415
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,737,715,1109
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,718,702,1057
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,587,570,873
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,928,909,1369
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,738,709,1058
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,718,694,1076
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,484,470,672
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,1010,985,1452
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1113,1082,1628
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,1072,1044,1500
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,893,860,1228
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,853,844,1229
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,587,568,857
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,852,832,1158
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,637,623,910
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,1037,1015,1462
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,810,792,1177
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,849,833,1266
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,677,650,954
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,417,404,584
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,730,708,1035
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,258,248,383
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1056,1043,1503
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,903,875,1212
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,501,492,703
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,872,857,1281
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,981,949,1417
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,937,911,1323
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,1231,1211,1693
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,802,780,1114
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,807,791,1265
+2026-11-29,2027-01-11,Week 7 · Jan 11,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,705,687,1050
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1980,1940,3079
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1681,1642,2526
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1673,1658,2608
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1281,1238,1941
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,879,856,1397
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1048,1024,1662
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1305,1281,2003
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,797,786,1224
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,842,826,1291
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,678,654,1036
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,886,860,1301
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,599,582,906
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,421,411,625
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,393,382,600
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,735,711,1081
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1381,1346,2081
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,863,832,1296
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,765,750,1211
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,670,646,1019
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,788,758,1227
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1317,1285,2083
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,869,844,1287
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,566,553,868
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,665,648,998
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,908,880,1480
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,746,722,1095
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,968,941,1367
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,912,893,1445
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,672,647,1017
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,743,724,1065
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,593,567,917
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,935,904,1434
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,754,733,1143
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,693,673,1029
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,480,464,686
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,873,832,1377
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1231,1206,1882
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,870,847,1362
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,879,862,1314
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,788,770,1221
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,556,542,838
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,742,723,1113
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,640,619,943
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,986,955,1506
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,702,682,1108
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,815,791,1230
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,789,769,1149
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,453,443,684
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,745,722,1112
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,248,244,388
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1030,989,1510
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,794,761,1231
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,505,491,737
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,830,812,1271
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,937,906,1438
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,838,807,1276
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,978,952,1505
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,693,667,1055
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,872,843,1289
+2026-11-29,2027-01-18,Week 8 · Jan 18,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,667,637,980
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1906,1851,2983
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1652,1617,2686
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1600,1557,2611
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1229,1210,1947
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,819,797,1343
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,1062,1021,1692
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1223,1202,2035
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,709,684,1182
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,844,820,1360
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,663,634,1080
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,783,772,1349
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,560,538,892
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,417,410,678
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,427,417,683
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,758,743,1177
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1420,1386,2300
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,855,841,1400
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,752,726,1186
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,655,636,1059
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,774,752,1208
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1169,1140,1901
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,842,825,1361
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,579,563,970
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,603,580,938
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,902,869,1446
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,642,631,1041
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,850,823,1384
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,876,847,1388
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,714,700,1136
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,692,673,1114
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,560,539,883
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,893,864,1374
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,706,682,1107
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,674,653,1065
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,432,408,689
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,935,913,1525
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1056,1011,1805
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,910,869,1507
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,773,757,1261
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,819,792,1254
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,528,521,854
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,800,782,1229
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,579,567,940
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,985,957,1520
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,748,720,1237
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,765,738,1247
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,665,649,1134
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,448,437,718
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,692,675,1053
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,267,257,434
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,1028,996,1638
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,743,729,1213
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,463,449,725
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,822,795,1295
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,955,935,1526
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,747,738,1295
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,980,949,1540
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,651,631,1030
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,892,865,1369
+2026-11-29,2027-01-25,Week 9 · Jan 25,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,604,589,1054
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1898,1870,3168
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1523,1472,2657
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1354,1318,2508
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1159,1125,2045
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,829,799,1374
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,956,946,1733
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1102,1064,1871
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,738,719,1276
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,803,783,1322
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,577,570,1085
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,784,760,1334
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,544,522,941
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,402,387,666
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,382,374,671
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,716,681,1205
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1131,1113,1990
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,731,719,1355
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,721,688,1195
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,599,570,980
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,714,687,1178
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1078,1050,1903
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,755,742,1308
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,525,510,918
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,545,521,919
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,801,775,1437
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,642,622,1104
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,814,803,1387
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,792,770,1400
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,646,618,1071
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,610,601,1034
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,553,534,975
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,812,776,1402
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,624,605,1109
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,642,611,1109
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,385,375,682
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,815,794,1418
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1042,1018,1811
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,899,874,1542
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,709,690,1241
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,721,690,1220
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,463,452,840
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,680,650,1192
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,488,475,870
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,921,889,1497
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,660,640,1195
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,707,681,1279
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,616,590,991
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,374,354,630
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,602,585,1069
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,238,231,407
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,896,875,1541
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,741,718,1275
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,408,396,706
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,737,707,1261
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,851,833,1584
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,721,707,1277
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,956,926,1602
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,623,604,1012
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,733,711,1261
+2026-11-29,2027-02-01,Week 10 · Feb 1,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,624,608,1031
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1700,1633,3134
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1385,1360,2683
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1272,1245,2426
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1004,979,1891
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,769,742,1462
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,925,899,1782
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1046,1015,1982
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,701,684,1364
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,784,758,1392
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,590,574,1099
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,719,705,1415
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,490,475,935
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,380,365,709
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,349,341,646
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,685,677,1234
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1294,1239,2320
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,754,736,1491
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,673,642,1207
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,538,508,998
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,740,707,1313
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,1020,992,1928
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,763,735,1337
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,508,494,938
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,587,563,1049
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,861,837,1537
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,654,641,1187
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,785,772,1550
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,781,745,1437
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,620,601,1153
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,567,554,1064
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,501,485,963
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,791,767,1465
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,648,618,1205
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,643,610,1105
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,373,361,725
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,792,778,1454
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,1027,988,1805
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,863,824,1600
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,730,711,1359
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,716,699,1334
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,527,512,932
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,714,696,1274
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,603,589,1114
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,826,800,1602
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,611,598,1195
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,667,643,1241
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,598,574,1152
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,367,356,712
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,606,579,1085
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,216,213,418
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,931,896,1641
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,751,729,1354
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,405,395,784
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,713,681,1353
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,792,744,1385
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,775,732,1414
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,888,860,1720
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,570,551,1113
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,644,631,1237
+2026-11-29,2027-02-08,Week 11 · Feb 8,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,579,557,1125
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1691,1629,3316
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1434,1381,2860
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1339,1280,2672
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,1079,1033,2170
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,793,769,1515
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,886,861,1769
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,1094,1037,2154
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,654,638,1321
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,725,713,1497
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,556,541,1102
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,743,706,1430
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,506,486,977
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,353,346,749
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,322,317,649
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,654,632,1281
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1160,1106,2366
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,710,702,1440
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,594,570,1170
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,538,521,1066
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,621,596,1254
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,962,945,2090
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,676,653,1360
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,478,467,945
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,498,487,1012
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,752,728,1535
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,605,582,1160
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,793,769,1512
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,714,682,1487
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,578,547,1149
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,593,576,1173
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,512,492,1024
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,819,787,1555
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,595,573,1205
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,586,563,1191
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,339,322,673
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,829,803,1637
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,836,817,1805
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,698,663,1432
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,632,615,1282
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,595,577,1197
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,475,468,973
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,621,596,1275
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,486,473,971
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,830,811,1658
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,643,620,1295
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,645,618,1288
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,633,610,1273
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,362,346,710
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,589,571,1194
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,212,202,400
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,877,863,1711
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,654,635,1361
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,403,387,827
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,637,620,1345
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,716,706,1521
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,721,695,1472
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,843,809,1705
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,576,554,1130
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,672,659,1384
+2026-11-29,2027-02-15,Week 12 · Feb 15,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,532,515,1050
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve New York,Harbor Reserve,New York,United States,Americas,4284,1528,1490,3329
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels San Francisco,Harbor Hotels,San Francisco,United States,Americas,3780,1160,1109,2590
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Miami Beach,Harbor Hotels,Miami Beach,United States,Americas,3416,1243,1161,2613
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Chicago,Harbor Hotels,Chicago,United States,Americas,2940,841,806,1852
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Chicago,Harbor Stay,Chicago,United States,Americas,2100,621,615,1390
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Boston,Harbor Hotels,Boston,United States,Americas,2520,769,741,1701
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Los Angeles,Harbor Hotels,Los Angeles,United States,Americas,2660,911,867,2056
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Los Angeles,Harbor Stay,Los Angeles,United States,Americas,1820,568,544,1216
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Seattle,Harbor Hotels,Seattle,United States,Americas,1960,632,593,1361
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Austin,Harbor Stay,Austin,United States,Americas,1680,489,469,1062
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Washington,Harbor Hotels,Washington,United States,Americas,2100,637,600,1343
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Denver,Harbor Stay,Denver,United States,Americas,1400,423,411,915
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Nashville,Harbor Stay,Nashville,United States,Americas,980,325,315,690
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Napa,Harbor Reserve,Napa,United States,Americas,840,328,318,697
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve London,Harbor Reserve,London,United Kingdom,Europe,1540,535,519,1147
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels London,Harbor Hotels,London,United Kingdom,Europe,2940,1057,1034,2344
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay London,Harbor Stay,London,United Kingdom,Europe,2100,640,622,1420
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Edinburgh,Harbor Hotels,Edinburgh,United Kingdom,Europe,1540,584,555,1244
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Manchester,Harbor Stay,Manchester,United Kingdom,Europe,1540,449,433,1015
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Kyoto,Harbor Reserve,Kyoto,Japan,Asia Pacific,1540,625,602,1310
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Tokyo Ginza,Harbor Hotels,Tokyo Ginza,Japan,Asia Pacific,2660,899,860,1902
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Tokyo,Harbor Stay,Tokyo,Japan,Asia Pacific,1820,655,626,1391
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Osaka,Harbor Hotels,Osaka,Japan,Asia Pacific,1260,429,406,946
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Paris,Harbor Reserve,Paris,France,Europe,1400,483,464,1095
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Paris,Harbor Hotels,Paris,France,Europe,2240,733,708,1582
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Lyon,Harbor Stay,Lyon,France,Europe,1680,504,482,1098
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Nice,Harbor Hotels,Nice,France,Europe,2100,687,672,1473
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Lisbon,Harbor Reserve,Lisbon,Portugal,Europe,1820,620,603,1372
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Porto,Harbor Hotels,Porto,Portugal,Europe,1470,536,512,1110
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Lisbon,Harbor Hotels,Lisbon,Portugal,Europe,1400,496,480,1083
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Faro,Harbor Stay,Faro,Portugal,Europe,1330,429,416,979
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Toronto,Harbor Hotels,Toronto,Canada,Americas,2240,669,641,1407
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Toronto,Harbor Stay,Toronto,Canada,Americas,1820,586,566,1285
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Vancouver,Harbor Stay,Vancouver,Canada,Americas,1680,509,493,1109
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Tulum,Harbor Reserve,Tulum,Mexico,Americas,980,322,308,691
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Mexico City,Harbor Hotels,Mexico City,Mexico,Americas,2240,730,695,1492
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Cancun,Harbor Hotels,Cancun,Mexico,Americas,2940,875,839,1957
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Barcelona,Harbor Hotels,Barcelona,Spain,Europe,2100,675,647,1467
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Madrid,Harbor Stay,Madrid,Spain,Europe,1960,557,533,1215
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Madrid,Harbor Hotels,Madrid,Spain,Europe,1820,623,602,1293
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Rome,Harbor Reserve,Rome,Italy,Europe,1260,432,410,896
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Milan,Harbor Hotels,Milan,Italy,Europe,1820,510,502,1196
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Florence,Harbor Hotels,Florence,Italy,Europe,1400,446,433,958
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Berlin,Harbor Hotels,Berlin,Germany,Europe,2380,704,680,1559
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Munich,Harbor Stay,Munich,Germany,Europe,1960,581,554,1289
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Amsterdam,Harbor Hotels,Amsterdam,Netherlands,Europe,1960,646,625,1351
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Amsterdam,Harbor Stay,Amsterdam,Netherlands,Europe,1680,526,501,1131
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Zurich,Harbor Hotels,Zurich,Switzerland,Europe,1120,293,283,651
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Athens,Harbor Hotels,Athens,Greece,Europe,1820,517,484,1085
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Santorini,Harbor Reserve,Santorini,Greece,Europe,630,184,180,415
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Bangkok,Harbor Hotels,Bangkok,Thailand,Asia Pacific,2660,733,700,1601
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Phuket,Harbor Stay,Phuket,Thailand,Asia Pacific,2100,572,550,1271
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Reserve Bali,Harbor Reserve,Bali,Indonesia,Asia Pacific,1120,349,344,795
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Jakarta,Harbor Stay,Jakarta,Indonesia,Asia Pacific,2240,595,566,1293
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Sydney,Harbor Hotels,Sydney,Australia,Asia Pacific,2380,715,677,1566
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Melbourne,Harbor Hotels,Melbourne,Australia,Asia Pacific,1960,606,587,1368
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Seoul,Harbor Hotels,Seoul,South Korea,Asia Pacific,2520,758,738,1670
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Busan,Harbor Hotels,Busan,South Korea,Asia Pacific,1820,504,482,1105
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Hotels Ho Chi Minh City,Harbor Hotels,Ho Chi Minh City,Vietnam,Asia Pacific,2100,584,554,1286
+2026-11-29,2027-02-22,Week 13 · Feb 22,Harbor Stay Hanoi,Harbor Stay,Hanoi,Vietnam,Asia Pacific,1820,486,469,1105

@@ -24,14 +24,13 @@ filters:
     column: region
 blocks:
   - type: area
-    title: ARR is $1.6M short of the $50.0M year-end target
+    title: ARR is $1.4M short of the $50.0M year-end target
     metrics: [arr]
     grain: month
     edges: snap
     incomplete: mark
     split: plan
     stack: true
-    target: year_end
     span: 8
     height: tall
   - type: group
@@ -43,7 +42,7 @@ blocks:
       - { type: kpi, metric: gross_churn_rate }
       - { type: kpi, metric: new_arr }
   - type: waterfall
-    title: New logos added $10.1M; churn took back $3.2M
+    title: Expansion added $9.4M, more than the $6.9M from new logos
     metric: arr
     steps: [new_arr, expansion_arr, contraction_arr, churned_arr]
     span: 5
@@ -55,7 +54,7 @@ blocks:
     span: 7
   - type: table
     title: The five largest accounts hold 11% of ARR
-    by: [account, plan, region]
+    by: [account, plan]
     metrics: [account_arr, arr_change, seats]
     bars: [account_arr]
     sort:

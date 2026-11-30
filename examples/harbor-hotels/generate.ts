@@ -162,7 +162,7 @@ const FINAL_LAST_YEAR = [
   0.74, 0.76, 0.79, 0.83, 0.8, 0.62, 0.64, 0.645, 0.66, 0.65, 0.69, 0.7, 0.68,
 ];
 const pace = [
-  `as_of,arrival_week,${header},rooms_available,rooms_on_books,rooms_on_books_last_year,rooms_final_last_year`,
+  `as_of,week_start,arrival_week,${header},rooms_available,rooms_on_books,rooms_on_books_last_year,rooms_final_last_year`,
 ];
 FINAL_LAST_YEAR.forEach((final, i) => {
   const week = day(2026, 11, 30) + i * 7 * DAY;
@@ -178,6 +178,7 @@ FINAL_LAST_YEAR.forEach((final, i) => {
       [
         iso(AS_OF),
         iso(week),
+        `Week ${i + 1} · ${new Date(week).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`,
         h.name,
         h.brand,
         h.city,

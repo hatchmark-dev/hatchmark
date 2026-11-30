@@ -1,9 +1,0 @@
-label: Final, last year
-description: Occupancy the same week finally reached a year earlier.
-type: ratio
-numerator: rooms_final_last_year
-denominator: pace_rooms
-format:
-  type: percent
-  decimals: 1
-better: up

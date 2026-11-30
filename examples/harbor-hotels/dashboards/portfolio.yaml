@@ -26,13 +26,13 @@ blocks:
     region: country
     value: room_revenue
     pair: none
-    span: 7
+    span: 6
   - type: group
-    span: 5
+    span: 6
     direction: column
-    title: Harbor Reserve earns 2.9× the RevPAR of Harbor Stay
     blocks:
       - type: bar_list
+        title: Harbor Reserve earns 2.9× the RevPAR of Harbor Stay
         metric: revpar
         by: brand
       - type: text
@@ -40,7 +40,7 @@ blocks:
           Harbor Reserve has 10 hotels, Harbor Hotels 32 and Harbor Stay 18. Each brand's RevPAR divides its room revenue by its own available rooms.
   - type: bar
     title: December is pacing 3.5 points ahead of last year
-    metrics: [occupancy_on_books, occupancy_on_books_last_year, occupancy_final_last_year]
+    metrics: [occupancy_on_books, occupancy_on_books_last_year]
     by: arrival_week
     sort:
       by: arrival_week
@@ -56,4 +56,3 @@ blocks:
       order: desc
     limit: 2
     other: true
-    height: default

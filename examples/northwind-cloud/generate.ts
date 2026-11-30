@@ -41,12 +41,14 @@ interface Account {
   seats: number | undefined;
   scripted: boolean;
   random: Random;
+  renewal: number;
+  check: number;
 }
 
 const PLANS: Record<Plan, { acv: number; churn: number; seatPrice: number }> = {
-  Starter: { acv: 5800, churn: 0.22, seatPrice: 480 },
-  Growth: { acv: 29600, churn: 0.11, seatPrice: 620 },
-  Enterprise: { acv: 119000, churn: 0.05, seatPrice: 560 },
+  Starter: { acv: 5400, churn: 0.22, seatPrice: 480 },
+  Growth: { acv: 27560, churn: 0.11, seatPrice: 620 },
+  Enterprise: { acv: 110800, churn: 0.05, seatPrice: 560 },
 };
 const REGIONS: (readonly [Region, number])[] = [
   ["Americas", 56],
@@ -207,7 +209,11 @@ function open(plan: Plan, at: number): Account {
     seats: undefined,
     scripted: false,
     random,
+    renewal: at + 365 * DAY,
+    check: at + 30 * DAY,
   };
+  while (account.renewal < START) account.renewal += 365 * DAY;
+  while (account.check < START) account.check += 30 * DAY;
   accounts.push(account);
   return account;
 }
@@ -242,7 +248,7 @@ const SCRIPTED: {
     seats: 2400,
   },
   {
-    name: "Brightwater Logistics",
+    name: "Brightwater Group",
     plan: "Enterprise",
     region: "Americas",
     start: 1_060_000,
@@ -307,6 +313,8 @@ for (const s of SCRIPTED) {
     seats: s.seats,
     scripted: true,
     random: arrivals,
+    renewal: END + DAY,
+    check: END + DAY,
   };
   accounts.push(account);
   const list = scripted.get(s.on) ?? [];
@@ -314,10 +322,10 @@ for (const s of SCRIPTED) {
   scripted.set(s.on, list);
 }
 
-const CHURN = 1.15;
+const CHURN = 0.9;
 const CONTRACTION = 0.2;
-const EXPAND_YOUNG = 0.06;
-const EXPAND_OLD = 0.032;
+const EXPAND_YOUNG = 0.085;
+const EXPAND_OLD = 0.07;
 const LEGACY: Record<Plan, number> = { Starter: 470, Growth: 190, Enterprise: 72 };
 for (const plan of ["Starter", "Growth", "Enterprise"] as const) {
   for (let i = 0; i < LEGACY[plan]; i++) {
@@ -332,11 +340,12 @@ for (let t = START; t <= END; t += DAY) {
   const progress = (t - START) / (END - START);
   const late = t >= day(2026, 6, 1);
   const rates: Record<Plan, number> = {
-    Starter: (0.55 + 0.1 * progress) * (late ? 0.4 : 1),
-    Growth: (0.19 + 0.07 * progress) * (late ? 1.25 : 1),
-    Enterprise: 0.088 + 0.045 * progress,
+    Starter: 1.4 * (0.45 + 0.1 * progress) * (late ? 0.4 : 1),
+    Growth: 1.4 * (0.15 + 0.06 * progress) * (late ? 1.25 : 1),
+    Enterprise: 1.4 * (0.065 + 0.035 * progress),
   };
-  for (const plan of ["Starter", "Growth", "Enterprise"] as const) {
+  const weekend = [0, 6].includes(new Date(t).getUTCDay());
+  for (const plan of weekend ? [] : (["Starter", "Growth", "Enterprise"] as const)) {
     let n = 0;
     for (let p = arrivals(), limit = Math.exp(-rates[plan]); p > limit; p *= arrivals()) n++;
     for (let i = 0; i < n; i++) {
@@ -347,11 +356,12 @@ for (let t = START; t <= END; t += DAY) {
   for (const { account, change } of scripted.get(t) ?? []) {
     move(account, t, change > 0 ? "expansion" : "contraction", change);
   }
-  for (const account of accounts) {
-    if (account.arr <= 0 || account.scripted || account.signup === t) continue;
+  for (const account of weekend ? [] : accounts) {
+    if (account.arr <= 0 || account.scripted) continue;
     const age = Math.round((t - account.signup) / DAY);
     const random = account.random;
-    if (age % 365 === 0) {
+    if (t >= account.renewal) {
+      account.renewal += 365 * DAY;
       const r = random();
       if (r < PLANS[account.plan].churn * CHURN) {
         move(account, t, "churn", -account.arr);
@@ -363,7 +373,9 @@ for (let t = START; t <= END; t += DAY) {
           -Math.round((account.arr * (0.1 + 0.2 * random())) / 100) * 100,
         );
       }
-    } else if (age % 30 === 0 && random() < (age < 730 ? EXPAND_YOUNG : EXPAND_OLD)) {
+    } else if (t >= account.check) {
+      account.check += 30 * DAY;
+      if (random() >= (age < 730 ? EXPAND_YOUNG : EXPAND_OLD)) continue;
       move(
         account,
         t,

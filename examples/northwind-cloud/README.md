@@ -20,7 +20,7 @@ The period is fixed to data through November 28, 2026, so every build gives the 
 
 ## Data
 
-The data is synthetic: about 1,500 accounts from a seeded simulation of sign-ups, expansions, contractions and cancellations. Every file is derived from the same simulated accounts, so the ARR bridge, the KPIs, the chart and the cohort grid agree.
+The data is synthetic: about 1,400 accounts from a seeded simulation of sign-ups, expansions, contractions and cancellations. Every file is derived from the same simulated accounts, so the ARR bridge, the KPIs, the chart and the cohort grid agree.
 
 | File                         | Rows                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------ |
