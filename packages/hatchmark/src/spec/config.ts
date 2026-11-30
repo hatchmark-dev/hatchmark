@@ -50,8 +50,8 @@ function resolveZone(name: string): string | undefined {
 const isAreaLocation = (zone: string) => AREA_LOCATION.test(zone) && !zone.startsWith("Etc/");
 
 /**
- * The Area/Location zones IANA's backward file links its POSIX-style names to, and the zones ICU
- * maps common abbreviations to. Older ICU builds (Node 22) resolve these names to themselves.
+ * Area/Location replacements suggested for POSIX-style names and common abbreviations, which
+ * some ICU builds resolve to themselves rather than to an Area/Location zone.
  */
 const SUGGESTED_ZONES: Record<string, string> = {
   CST6CDT: "America/Chicago",
