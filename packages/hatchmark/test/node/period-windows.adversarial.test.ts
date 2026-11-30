@@ -2,6 +2,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { KpiData } from "../../src/compiler/index.js";
 import { renderDashboardPage } from "../../src/render/index.js";
+import { periodCaption } from "../../src/render/period.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -160,7 +161,7 @@ describe("a lagging source and a repeated midnight", () => {
     );
   });
 
-  it("the period text and the KPI agree on a month to date read inside a repeated midnight hour", async () => {
+  it("a month to date read inside a repeated midnight hour has no complete time yet, and the period text names the requested day", async () => {
     const { data, block } = await build(
       "America/Havana",
       { orders: rows("2026-08-01T00:00:00Z", "2026-11-01T04:30:00Z") },
@@ -168,7 +169,9 @@ describe("a lagging source and a repeated midnight", () => {
       [{ type: "kpi", id: "k", metric: "orders" }],
     );
     const k = block<KpiData>("k");
-    expect(k.current).toEqual(data?.period.current);
+    expect(k.value).toBeNull();
+    expect(k.current).toEqual({ start: "2026-11-01", end: "2026-11-01" });
+    expect(data?.period.current).toEqual({ start: "2026-11-01", end: "2026-11-02" });
   });
 
   it("a lagging source's KPI says how many days behind it is, not in progress", async () => {
@@ -195,4 +198,34 @@ describe("a lagging source and a repeated midnight", () => {
     expect(notes[1]).toMatch(/data through Sep 15, 2026, 12:00\sPM \u00B7 15 days behind$/);
     expect(notes[1]).not.toMatch(/in progress/);
   });
+});
+
+describe("period text when the data ends before the window starts", () => {
+  for (const range of [
+    "month_to_date",
+    "last_7_days",
+    { start: "2026-10-25", end: "2026-11-01" },
+  ] as const) {
+    it(`names a real range for ${JSON.stringify(range)} with a fixed as-of after the data`, async () => {
+      const { data } = await build(
+        "America/New_York",
+        { orders: rows("2026-08-01T00:00:00Z", "2026-10-20T22:54:00Z") },
+        {
+          asOf: range === "month_to_date" ? "2026-11-03" : "2026-10-31",
+          range,
+          compare: "previous_period",
+        },
+        [{ type: "kpi", id: "k", metric: "orders" }],
+      );
+      const caption = data ? periodCaption(data) : "";
+      const reversed = [...caption.matchAll(/([A-Z][a-z]{2}) (\d{1,2}) – (\d{1,2}),/g)].filter(
+        ([, , a, b]) => Number(b) < Number(a),
+      );
+      const crossMonth = /Nov 1 – Oct 31/.test(caption);
+      expect({ caption, reversed: reversed.length, crossMonth }).toMatchObject({
+        reversed: 0,
+        crossMonth: false,
+      });
+    });
+  }
 });

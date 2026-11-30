@@ -267,7 +267,7 @@ function wholeDays(
   return boundInstant(startedDay(horizon, tz), tz);
 }
 
-function queryRange(query: PlannedQuery, context: BoundsContext): RangeSpec {
+export function queryRange(query: PlannedQuery, context: BoundsContext): RangeSpec {
   const param = query.params.find(
     (p): p is PlannedParam & { kind: "period" } =>
       p.kind === "period" && p.column === query.window.column,

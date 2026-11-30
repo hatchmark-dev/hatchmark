@@ -454,7 +454,26 @@ export const formatDate = (date: string, locale: string): string =>
 export function formatThrough(
   data: Pick<DashboardData, "asOf" | "asOfTime" | "locale" | "timezone">,
 ): string {
-  if (data.asOfTime === undefined) return formatDate(data.asOf, data.locale);
+  const { day, at } = dataThrough(data);
+  if (at === undefined) return formatDate(day, data.locale);
+  const time = dateFormat(data.locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: data.timezone,
+    timeZoneName: "short",
+  }).format(at);
+  return `${formatDate(day, data.locale)}, ${time}`;
+}
+
+/**
+ * The local day a page's data runs through, and the instant it stops at when that is partway
+ * through the day.
+ */
+export function dataThrough(data: Pick<DashboardData, "asOf" | "asOfTime" | "timezone">): {
+  day: string;
+  at?: Date;
+} {
+  if (data.asOfTime === undefined) return { day: data.asOf };
   const at = new Date(`${data.asOfTime.slice(0, 19)}Z`);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     dateFormat("en-US", {
@@ -473,14 +492,8 @@ export function formatThrough(
   const midnight =
     `${part("hour")}${part("minute")}${part("second")}` === "000000" &&
     /\.0{6}Z$/.test(data.asOfTime);
-  if (midnight) return formatDay(addDays(parseDate(day), -1), data.locale);
-  const time = dateFormat(data.locale, {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: data.timezone,
-    timeZoneName: "short",
-  }).format(at);
-  return `${formatDate(day, data.locale)}, ${time}`;
+  if (midnight) return { day: addDays(parseDate(day), -1).toISOString().slice(0, 10) };
+  return { day, at };
 }
 
 export function formatKey(key: string | number | boolean | null, locale: string): string {

@@ -116,6 +116,7 @@ import {
   periodWindows,
   previousDay,
   queryBounds,
+  queryRange,
   readHorizon,
   resolveRange,
   timeBuckets,
@@ -526,9 +527,20 @@ class Assembler {
   }
 
   private seriesHorizon(expression: MeasureExpression | undefined): bigint | undefined {
-    const own = this.horizon(expression);
     const page = pageHorizon(this.context);
-    return own !== undefined && page !== undefined && page < own ? page : own;
+    const own = this.horizon(expression);
+    let at = own !== undefined && page !== undefined && page < own ? page : own;
+    for (const id of expression ? refs(expression) : []) {
+      const query = this.queries.get(id)?.query;
+      if (query?.window.shift !== "none") continue;
+      const range = queryRange(query, this.context);
+      if (typeof range !== "object" || !("start" in range)) continue;
+      const end = windowAt(query, this.context, page)?.end;
+      if (end === undefined || end === windowAt(query, this.context, undefined)?.end) continue;
+      const stop = boundInstant(end, this.context.timezone);
+      if (at !== undefined && stop < at) at = stop;
+    }
+    return at;
   }
 
   horizon(expression: MeasureExpression | undefined, read = readHorizon): bigint | undefined {
@@ -3128,7 +3140,11 @@ export function assembleWith(
     }),
   );
 
-  const named = periodWindows(period.range, period.compare, context, pageHorizon(context));
+  const ended = periodWindows(period.range, period.compare, context, pageHorizon(context));
+  const named =
+    ended.current?.kind === "bounded" && ended.current.start === ended.current.end
+      ? periodWindows(period.range, period.compare, context, undefined)
+      : ended;
   const current = span(named.current, context.timezone);
   const previous = span(named.previous, context.timezone);
   const through = asOfTime(context, plan);

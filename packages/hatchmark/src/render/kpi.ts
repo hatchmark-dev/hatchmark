@@ -1,6 +1,7 @@
 import type { DashboardData, KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
 import { fraction, isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
 import {
+  dataThrough,
   formatBucket,
   formatChange,
   formatDate,
@@ -195,15 +196,13 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
   const endAt = block.current?.endAt ?? block.throughAt;
   if (endAt !== undefined && block.value !== null) {
     const day = (date: string) => parseDate(date).getTime() / 86_400_000;
-    const pageDay =
+    const pageDay: number =
       shown === undefined
-        ? ctx.data.asOfTime === undefined
-          ? day(ctx.data.asOf)
-          : undefined
+        ? day(dataThrough(ctx.data).day)
         : shown.endAt === undefined
           ? day(shown.end) - 1
           : day(shown.endAt.slice(0, 10));
-    const behind = pageDay === undefined ? 0 : Math.round(pageDay - day(endAt.slice(0, 10)));
+    const behind = Math.round(pageDay - day(endAt.slice(0, 10)));
     note +=
       behind > 0
         ? ` \u00B7 data through ${formatDate(endAt.slice(0, 10), locale)}, ${timeOf(endAt, locale)} \u00B7 ${behind} ${behind === 1 ? "day" : "days"} behind`

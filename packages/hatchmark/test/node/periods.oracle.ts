@@ -438,8 +438,12 @@ export function checkDashboard(
     ...(ks < ke ? {} : { empty: h.us > naive(ks) ? "no_complete_day" : "no_data" }),
   };
   diff.same("asOf", data.asOf, ctx.horizon.asOf);
-  diff.same("period.current", data.period.current, span(ctx.kpi.current, ctx.horizon.timeZone));
-  diff.same("period.previous", data.period.previous, span(ctx.kpi.previous, ctx.horizon.timeZone));
+  const named =
+    ks < ke
+      ? ctx.kpi
+      : windows(context.range, context.horizon.asOf, context.anchors, context.compare);
+  diff.same("period.current", data.period.current, span(named.current, ctx.horizon.timeZone));
+  diff.same("period.previous", data.period.previous, span(named.previous, ctx.horizon.timeZone));
   const cur = inWindow(ctx.rows, ctx.kpi.current);
   for (const sb of blocks) {
     const b = data.blocks.find((x) => x.id === sb.id);
