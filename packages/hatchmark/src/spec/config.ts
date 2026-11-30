@@ -343,6 +343,50 @@ const sqlserverSource = z
   })
   .meta({ description: "A table or query in a Microsoft SQL Server or Azure SQL database." });
 
+const bigquerySource = z
+  .strictObject({
+    type: z.literal("bigquery"),
+    ...databaseOptions,
+    env: envName.meta({
+      description:
+        "The environment variable that holds the credential: a path to a service account key, external account or authorized user JSON file, that JSON itself, or an OAuth access token, such as BIGQUERY_CREDENTIALS.",
+    }),
+    project: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9.:-]*[a-z0-9]$/, {
+        error: 'must be a Google Cloud project ID, such as "acme-analytics"',
+      })
+      .meta({
+        description:
+          "The Google Cloud project that runs the queries and holds the table's dataset.",
+      }),
+    table: z
+      .string()
+      .regex(/^[A-Za-z0-9_]+\.[^.`"'\\\s]+$/, {
+        error: 'must be dataset.table, such as "sales.orders"',
+      })
+      .optional()
+      .meta({
+        description: "The table or view to read, as dataset.table in project. Set table or query.",
+      }),
+    query: z.string().min(1).optional().meta({
+      description:
+        "A GoogleSQL SELECT that BigQuery runs; name tables as dataset.table or project.dataset.table. Set table or query.",
+    }),
+    location: z
+      .string()
+      .regex(/^[A-Za-z0-9-]+$/, { error: 'must be a BigQuery location, such as "US" or "EU"' })
+      .optional()
+      .meta({ description: 'Where the queries run: the dataset\'s location. Default "US".' }),
+    read: z
+      .enum(["window", "copy"])
+      .optional()
+      .meta({
+        description: `How much of the source the local copy holds. "window": ${readCopy.window}. "copy": ${readCopy.copy}.`,
+      }),
+  })
+  .meta({ description: "A table, view or query in Google BigQuery." });
+
 const lookupSchema = z
   .strictObject({
     table: identifier.meta({ description: "A file source to join onto the base table." }),
@@ -394,6 +438,7 @@ export const sourceSchema = z
     postgresSource,
     mysqlSource,
     sqlserverSource,
+    bigquerySource,
     lookupSource,
   ])
   .meta({
@@ -408,7 +453,10 @@ export type FileSource = Extract<
   Source,
   { type: "csv" | "parquet" | "json" | "duckdb" | "sqlite" }
 >;
-export type DatabaseSource = Extract<Source, { type: "postgres" | "mysql" | "sqlserver" }>;
+export type DatabaseSource = Extract<
+  Source,
+  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" }
+>;
 /** A CSV, Parquet or JSON source whose path is in cloud storage. */
 export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
   storage: NonNullable<Extract<Source, { type: "csv" }>["storage"]>;
@@ -423,7 +471,12 @@ export function isRemoteSource(source: Source | undefined): source is RemoteSour
 }
 
 export function isDatabaseSource(source: Source | undefined): source is DatabaseSource {
-  return source?.type === "postgres" || source?.type === "mysql" || source?.type === "sqlserver";
+  return (
+    source?.type === "postgres" ||
+    source?.type === "mysql" ||
+    source?.type === "sqlserver" ||
+    source?.type === "bigquery"
+  );
 }
 
 export function isFileSource(source: Source | undefined): source is FileSource {
