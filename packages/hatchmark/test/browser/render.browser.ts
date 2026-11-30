@@ -84,6 +84,25 @@ const CASES: Case[] = [
     filters: { segments: "paid_marketing" },
     block: { id: "countries", find: (page) => page.locator("section.hm-map-card") },
   },
+  {
+    name: "text block without a title",
+    dashboard: "regions",
+    width: 1280,
+    scale: 2,
+    theme: "light",
+    block: {
+      id: "summary",
+      find: (page) => page.locator("section.hm-text", { hasText: /^Revenue was/ }),
+    },
+  },
+  {
+    name: "text block with a title, dark",
+    dashboard: "regions",
+    width: 1280,
+    scale: 1,
+    theme: "dark",
+    block: { id: "about", find: card("About these numbers") },
+  },
 ];
 
 beforeAll(async () => {
@@ -100,8 +119,15 @@ beforeAll(async () => {
         period,
         filters: [{ type: "segment", id: "segments", segments: ["paid_marketing", "americas"] }],
         blocks: [
+          { type: "text", id: "summary", style: "lede", markdown: "Revenue was {{revenue}}." },
           { type: "kpi", id: "revenue", metric: "revenue" },
           { type: "kpi", id: "orders", metric: "orders" },
+          {
+            type: "text",
+            id: "about",
+            title: "About these numbers",
+            markdown: "Revenue counts **paid orders** net of refunds.",
+          },
           {
             type: "map",
             id: "countries",

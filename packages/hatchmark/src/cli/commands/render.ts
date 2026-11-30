@@ -462,13 +462,16 @@ export async function render(
   }
 
   const kpis = page.data.blocks.filter((b) => b.type === "kpi").map((b) => b.id);
+  const texts = page.data.blocks.filter((b) => b.type === "text").map((b) => b.id);
   const block = flags.block;
   const selector =
     block === undefined
       ? undefined
       : kpis.includes(block)
         ? { css: ".hm-kpi", nth: kpis.indexOf(block) }
-        : { css: `section[aria-labelledby=${JSON.stringify(`hm-${block}-t`)}]`, nth: 0 };
+        : texts.includes(block)
+          ? { css: "section.hm-text", nth: texts.indexOf(block) }
+          : { css: `section[aria-labelledby=${JSON.stringify(`hm-${block}-t`)}]`, nth: 0 };
   const shot = await withPage(launched, files, url, (tab) => screenshot(tab, selector)).finally(
     () => rm(dir, { recursive: true, force: true }),
   );
