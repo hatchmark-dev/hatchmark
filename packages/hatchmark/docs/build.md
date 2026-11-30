@@ -1,7 +1,8 @@
 # hatchmark build
 
-`hatchmark build` turns a project into static HTML: one page per dashboard, ready for any static
-host. It never asks questions and prints one line of JSON when an agent runs it.
+`hatchmark build` turns a project into static HTML: one page per dashboard and per
+[report](reports.md), ready for any static host. It never asks questions and prints one line of
+JSON when an agent runs it.
 
 ```sh
 hatchmark build            # writes outDir from hatchmark.yaml (dist by default)
@@ -28,7 +29,8 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
 ```
 dist/
   sales/index.html          one page per dashboard, named after dashboards/<name>.yaml
-  index.html                a list of dashboards, only when there is more than one
+  2026-10/index.html        one page per report, named after reports/<name>.md
+  index.html                a list of dashboards and reports, only when there is more than one
   _hatchmark/
     hatchmark.<hash>.js     the browser runtime (tooltips, crosshair, keyboard)
     IBMPlexSans-*.<hash>.woff2
