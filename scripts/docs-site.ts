@@ -122,6 +122,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Write a report in Markdown: frontmatter with the period and paper, prose with metric references, dashboard blocks in fences, and page breaks, printed as a PDF.",
   },
+  "telemetry.md": {
+    sidebarTitle: "Telemetry",
+    description:
+      "The anonymous usage events the hatchmark CLI records and sends at most once an hour, field by field, and every way to turn them off.",
+  },
   "theme.md": {
     description:
       "The Default theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, and block heights.",

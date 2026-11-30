@@ -14,6 +14,7 @@ import { query, queryHelp } from "./commands/query.js";
 import { render, renderHelp } from "./commands/render.js";
 import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
+import { telemetry, telemetryHelp } from "./commands/telemetry.js";
 import { test, testFailed, testHelp } from "./commands/test.js";
 import { version, versionHelp } from "./commands/version.js";
 import { type CommandHelp, GLOBAL_OPTIONS, renderCommandHelp, renderTopHelp } from "./help.js";
@@ -25,6 +26,7 @@ import {
   type OutputMode,
   type PrintedResult,
 } from "./io.js";
+import { errorCodes, recordCommand } from "./telemetry.js";
 import { usageError } from "./usage.js";
 
 type Options = NonNullable<ParseArgsConfig["options"]>;
@@ -207,6 +209,11 @@ const COMMANDS: Record<string, Command> = {
         force: flags.force === true,
       }),
   },
+  telemetry: {
+    help: telemetryHelp,
+    options: {},
+    run: (ctx, positionals) => telemetry(ctx, positionals),
+  },
   test: {
     help: testHelp,
     options: {},
@@ -266,14 +273,34 @@ async function outputMode(io: CliIO, flags: Flags): Promise<OutputMode | Command
   return (await io.isAgent()) ? "json" : "human";
 }
 
-function print(io: CliIO, mode: OutputMode, result: CommandResult | PrintedResult): number {
+interface Outcome {
+  command: string | null;
+  root: string;
+  codes: string[];
+}
+
+function print(
+  io: CliIO,
+  mode: OutputMode,
+  result: CommandResult | PrintedResult,
+  outcome: Outcome,
+): number {
   if ("printed" in result) return result.exitCode;
+  outcome.codes = errorCodes(result.json);
   if (mode === "json") io.stdout(`${JSON.stringify(result.json)}\n`);
   else if (result.human !== "") io.stdout(`${result.human}\n`);
   return result.exitCode;
 }
 
 export async function run(argv: readonly string[], io: CliIO): Promise<number> {
+  const started = performance.now();
+  const outcome: Outcome = { command: null, root: io.cwd, codes: [] };
+  const exitCode = await dispatch(argv, io, outcome);
+  await recordCommand(io, { ...outcome, durationMs: performance.now() - started });
+  return exitCode;
+}
+
+async function dispatch(argv: readonly string[], io: CliIO, outcome: Outcome): Promise<number> {
   const everyOption: Options = Object.assign(
     {},
     GLOBAL,
@@ -287,6 +314,9 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
   });
   const name = loose.positionals[0];
   const command = lookup(name);
+  outcome.command =
+    name === undefined || name === "help" ? "help" : command === undefined ? null : name;
+  if (typeof loose.values.cwd === "string") outcome.root = path.resolve(io.cwd, loose.values.cwd);
   const looseMode = await outputMode(io, loose.values as Flags);
   const fallbackMode: OutputMode =
     typeof looseMode === "string"
@@ -310,14 +340,14 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
         help: `run hatchmark ${name ?? ""} --help`.replace("  ", " "),
       },
     );
-    return print(io, fallbackMode, command?.failed?.(result) ?? result);
+    return print(io, fallbackMode, command?.failed?.(result) ?? result, outcome);
   }
   const flags = parsed.values as Flags;
   const positionals = parsed.positionals.slice(1);
 
   const mode = await outputMode(io, flags);
   if (typeof mode !== "string") {
-    return print(io, fallbackMode, command?.failed?.(mode) ?? mode);
+    return print(io, fallbackMode, command?.failed?.(mode) ?? mode, outcome);
   }
 
   if (name === undefined || name === "help") {
@@ -331,18 +361,20 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
           expected: COMMAND_NAMES,
           input: topic,
         }),
+        outcome,
       );
     }
-    return print(io, mode, helpResult(target?.help));
+    return print(io, mode, helpResult(target?.help), outcome);
   }
   if (command === undefined) {
     return print(
       io,
       mode,
       usageError("HM0001", `unknown command "${name}"`, { expected: COMMAND_NAMES, input: name }),
+      outcome,
     );
   }
-  if (flags.help === true) return print(io, mode, helpResult(command.help));
+  if (flags.help === true) return print(io, mode, helpResult(command.help), outcome);
 
   const ctx: CommandContext = {
     io,
@@ -356,10 +388,11 @@ export async function run(argv: readonly string[], io: CliIO): Promise<number> {
     quiet: flags.quiet === true,
   };
   try {
-    return print(io, mode, await command.run(ctx, positionals, flags));
+    return print(io, mode, await command.run(ctx, positionals, flags), outcome);
   } catch (error) {
     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
     io.stderr(`hatchmark: internal error, please report it with this output\n${detail}\n`);
+    outcome.codes = ["HM9001"];
     if (mode === "json") {
       const internal: CommandResult = {
         exitCode: EXIT.internal,

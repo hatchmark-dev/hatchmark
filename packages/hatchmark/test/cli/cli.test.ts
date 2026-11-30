@@ -67,7 +67,7 @@ describe("hatchmark init and check", () => {
       locale: "en-US",
       currency: "USD",
       timezone: "UTC",
-      telemetry: false,
+      telemetry: true,
     });
     const check = await cli(["check", "--cwd", "shop"], { cwd });
     expect(check.code).toBe(0);
@@ -510,6 +510,7 @@ describe("help", () => {
       "explain",
       "query",
       "mcp",
+      "telemetry",
       "test",
       "version",
       "doctor",
@@ -525,7 +526,7 @@ describe("help", () => {
         usage: expect.stringContaining(`hatchmark ${command}`),
       });
     }
-    expect((await cli(["help"], { cwd })).json().commands).toHaveLength(15);
+    expect((await cli(["help"], { cwd })).json().commands).toHaveLength(16);
     const top = await cli([], { cwd, tty: true });
     expect(top.code).toBe(0);
     expect(top.stdout).toContain("Exit codes: 0 ok");

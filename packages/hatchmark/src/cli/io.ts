@@ -1,3 +1,5 @@
+import type { TelemetryBatch } from "./telemetry.js";
+
 export interface CliIO {
   stdout(text: string): void;
   stderr(text: string): void;
@@ -5,6 +7,7 @@ export interface CliIO {
   env: Readonly<Record<string, string | undefined>>;
   stdoutIsTTY: boolean;
   isAgent(): Promise<boolean>;
+  sendTelemetry?(batch: TelemetryBatch): void;
 }
 
 export const EXIT = {
