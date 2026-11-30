@@ -137,7 +137,11 @@ function drawReference(page: Page, density: Density, colors: number[], shift: nu
   );
 }
 
-async function differing(page: Page, a: Buffer, b: Buffer): Promise<number> {
+async function differing(
+  page: Page,
+  a: Buffer,
+  b: Buffer,
+): Promise<{ share: number; spread: number[]; size: number[] }> {
   return page.evaluate(
     async ({ a, b }) => {
       const pixels = async (base64: string) => {
@@ -150,7 +154,8 @@ async function differing(page: Page, a: Buffer, b: Buffer): Promise<number> {
         return g.getImageData(0, 0, canvas.width, canvas.height);
       };
       const [x, y] = await Promise.all([pixels(a), pixels(b)]);
-      if (x.width !== y.width || x.height !== y.height) return 1;
+      if (x.width !== y.width || x.height !== y.height)
+        return { share: 1, spread: [], size: [x.width, x.height, y.width, y.height] };
       const { width, height } = x;
       const near = (p: ImageData, q: ImageData, px: number, py: number) => {
         const i = (py * width + px) * 4;
@@ -169,12 +174,19 @@ async function differing(page: Page, a: Buffer, b: Buffer): Promise<number> {
         return false;
       };
       let off = 0;
+      const spread = [0, 0, 0];
       for (let py = 0; py < height; py++) {
         for (let px = 0; px < width; px++) {
-          if (!near(x, y, px, py) || !near(y, x, px, py)) off++;
+          if (near(x, y, px, py) && near(y, x, px, py)) continue;
+          off++;
+          const i = (py * width + px) * 4;
+          let d = 0;
+          for (let c = 0; c < 3; c++)
+            d = Math.max(d, Math.abs((x.data[i + c] ?? 0) - (y.data[i + c] ?? 0)));
+          spread[d > 96 ? 2 : d > 48 ? 1 : 0]++;
         }
       }
-      return off / (width * height);
+      return { share: off / (width * height), spread, size: [width, height] };
     },
     { a: a.toString("base64"), b: b.toString("base64") },
   );
@@ -213,8 +225,11 @@ describe(`canvas marks paint what SVG circles styled by the density rule paint (
           const shifted = await page.screenshot({ clip: chart.clip });
           const off = await differing(page, canvas, reference);
           const control = await differing(page, shifted, reference);
-          expect(off, `coverage ${density.coverage.toFixed(3)}`).toBeLessThanOrEqual(0.005);
-          expect(control, "a 1.5 px shift of the reference must show").toBeGreaterThan(0.015);
+          expect(
+            off.share,
+            `coverage ${density.coverage.toFixed(3)}, ${JSON.stringify({ off, control })}`,
+          ).toBeLessThanOrEqual(0.005);
+          expect(control.share, "a 1.5 px shift of the reference must show").toBeGreaterThan(0.015);
           await page.context().close();
         });
       }
