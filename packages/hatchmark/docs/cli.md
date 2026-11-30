@@ -285,6 +285,14 @@ To connect Claude Code:
 claude mcp add hatchmark -- npx hatchmark mcp --cwd /path/to/project
 ```
 
+Until Hatchmark is on npm, a project built from a clone ([quickstart.md](quickstart.md#install))
+runs the built CLI with `node` instead, as an absolute path. The agent host does not see the
+quickstart's shell alias.
+
+```sh
+claude mcp add hatchmark -- node /home/me/hatchmark/packages/hatchmark/dist/cli/bin.js mcp --cwd /path/to/project
+```
+
 ## init
 
 `hatchmark init` writes the same bytes every time for the same name and template. It never runs
