@@ -2,7 +2,6 @@ import { constants } from "node:fs";
 import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { VERSION } from "../../version.js";
 import type { CommandResult } from "../io.js";
 import { usageError } from "../usage.js";
 import type { InstallStatus, SkillAgent } from "./skills.js";
@@ -57,27 +56,9 @@ export interface McpPlan {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-async function expectedEntry(root: string, localCli: string | undefined): Promise<Entry> {
-  const manifest: unknown = await readFile(path.join(root, "package.json"), "utf8")
-    .then((text) => JSON.parse(text) as unknown)
-    .catch(() => undefined);
-  const depends =
-    isRecord(manifest) &&
-    [manifest.dependencies, manifest.devDependencies].some(
-      (deps) => isRecord(deps) && SERVER in deps,
-    );
-  if (depends) return LOCAL_ENTRY;
-  if (localCli !== undefined) return { command: "node", args: [localCli, "mcp"] };
-  return { command: "npx", args: ["-y", `${SERVER}@>=${VERSION}`, "mcp"] };
-}
-
-const LOCAL_ENTRY: Entry = { command: "npx", args: [SERVER, "mcp"] };
-
 const LOCAL_CLI = /[\\/]dist[\\/]cli[\\/]bin\.js$/;
 
-function writtenEntry(
-  entry: unknown,
-): { entry: Entry; version?: string; orLater?: boolean } | undefined {
+function writtenEntry(entry: unknown): { entry: Entry; version?: string } | undefined {
   if (!isRecord(entry) || Object.keys(entry).sort().join(",") !== "args,command") return undefined;
   const { command, args } = entry;
   if (!Array.isArray(args) || !args.every((a) => typeof a === "string")) return undefined;
@@ -93,12 +74,10 @@ function writtenEntry(
     return { entry: { command, args: list } };
   }
   const [flag, spec, sub] = list;
-  const range = spec?.startsWith(`${SERVER}@`) ? spec.slice(SERVER.length + 1) : "";
-  const orLater = range.startsWith(">=");
-  const version = orLater ? range.slice(2) : range;
-  if (list.length === 3 && flag === "-y" && sub === "mcp" && SEMVER.test(version)) {
-    return { entry: { command, args: list }, version, orLater };
-  }
+  if (list.length !== 3 || flag !== "-y" || sub !== "mcp") return undefined;
+  if (spec === SERVER) return { entry: { command, args: list } };
+  const version = spec?.startsWith(`${SERVER}@`) ? spec.slice(SERVER.length + 1) : "";
+  if (SEMVER.test(version)) return { entry: { command, args: list }, version };
   return undefined;
 }
 
@@ -108,11 +87,9 @@ const sameEntry = (a: Entry, b: Entry) =>
 export function mcpRuns(entry: Entry): string {
   if (entry.command === "node") return `the hatchmark CLI at ${entry.args[0]}`;
   const spec = entry.args[0] === "-y" ? entry.args[1] : undefined;
-  if (spec === undefined) return "the project's installed hatchmark";
-  const version = spec.slice(SERVER.length + 1);
-  return version.startsWith(">=")
-    ? `the project's installed hatchmark, else hatchmark ${version.slice(2)} or later`
-    : `hatchmark ${version}`;
+  if (spec === undefined) return "only an installed hatchmark";
+  if (spec === SERVER) return "the hatchmark npm finds installed in the project, else the latest";
+  return spec.replace("@", " ");
 }
 
 function parseServers(agent: SkillAgent, text: string): Record<string, unknown> | string {
@@ -134,7 +111,10 @@ export async function inspectMcpConfig(
 ): Promise<McpConfig> {
   const file = MCP_CONFIGS[agent];
   const full = path.join(root, file);
-  const expected = await expectedEntry(root, localCli);
+  const expected: Entry =
+    localCli === undefined
+      ? { command: "npx", args: ["-y", SERVER, "mcp"] }
+      : { command: "node", args: [localCli, "mcp"] };
   const config = (status: McpConfigStatus, extra: Partial<McpConfig> = {}): McpConfig => ({
     agent,
     file,
@@ -189,8 +169,7 @@ export async function inspectMcpConfig(
     if (written.entry.command === "node" && !sameEntry(written.entry, expected)) {
       return config("foreign", { text });
     }
-    const resolvesInstalled = written.orLater === true && sameEntry(expected, LOCAL_ENTRY);
-    return config(sameEntry(written.entry, expected) || resolvesInstalled ? "current" : "stale", {
+    return config(sameEntry(written.entry, expected) ? "current" : "stale", {
       text,
       written: written.entry,
       ...(written.version === undefined ? {} : { version: written.version }),
