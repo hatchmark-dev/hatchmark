@@ -96,6 +96,15 @@ const answerSchema = z.looseObject({
   format_version: z.literal("1"),
   kind: z.enum(["value", "series", "rows"]),
   metrics: z.record(z.string(), z.looseObject({ label: z.string() })),
+  values: z
+    .array(
+      z.looseObject({
+        metric: z.string(),
+        current_at: z.iso.date().optional(),
+        previous_at: z.iso.date().optional(),
+      }),
+    )
+    .optional(),
   provenance: z.looseObject({ as_of: z.string().optional() }),
   matches: z.array(z.looseObject({ dashboard: z.string(), block: z.string() })),
   diagnostics: diagnosticsField,

@@ -210,6 +210,14 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
 `kind: "series"` gives `series` (`buckets`, `labels` and one line per metric or split value) and
 `kind: "rows"` gives `rows` (`items`, `other`, `total` and `groups`) instead of `values`.
 
+A value read at one instant, such as a metric with `over_time: last`, can also have `current_at`
+and `previous_at`, each an optional `YYYY-MM-DD` date: the local day the current or previous
+value is read at, as the dashboard's KPI caption names it. Each is left out when that day is not
+known, so a comparison can come without `previous_at`. Its text line names that day at the
+window's unit instead of the window, as in
+`Unemployment rate: 4.1% in Oct 2026, −0.30 pp vs 4.4% in Sep 2025.` Values that add up or
+average over the window keep `for <window>`.
+
 ### The whole question as JSON
 
 `--query` takes the fields `metrics`, `range`, `as_of`, `compare`, `grain`, `by`, `filters`,

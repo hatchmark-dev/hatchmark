@@ -1,5 +1,11 @@
 import type { DateSpan } from "../compiler/index.js";
-import { formatDate, formatKey, formatPreviousSpan, formatSpan } from "../render/format.js";
+import {
+  formatDate,
+  formatKey,
+  formatPreviousSpan,
+  formatReadAt,
+  formatSpan,
+} from "../render/format.js";
 import type { QueryAnswer, RowValue, ValueAnswer } from "./answer.js";
 
 export const ANSWER_TEXT_MAX_LINES = 50;
@@ -39,13 +45,21 @@ function table(head: string[], body: string[][], omitted: number): string[] {
 function valueLine(v: ValueAnswer, answer: QueryAnswer, locale: string): string {
   const label = safe(answer.metrics[v.metric]?.label ?? v.metric);
   const span = v.current;
-  const during = span === undefined ? "" : ` for ${formatSpan(span, locale)}`;
+  const during =
+    v.current_at !== undefined
+      ? ` ${formatReadAt(span, v.current_at, locale).phrase}`
+      : span === undefined
+        ? ""
+        : ` for ${formatSpan(span, locale)}`;
   if (v.empty !== undefined) return `${label}: ${EMPTY[v.empty]}${during}.`;
   const before = v.previous_window;
-  const previous =
-    v.previous_formatted === undefined
-      ? ""
-      : `${v.previous_formatted}${before === undefined ? "" : ` for ${formatPreviousSpan(before, span, locale)}`}`;
+  const when =
+    v.previous_at !== undefined
+      ? ` ${formatReadAt(before, v.previous_at, locale, v.current_at).phrase}`
+      : before === undefined
+        ? ""
+        : ` for ${formatPreviousSpan(before, span, locale)}`;
+  const previous = v.previous_formatted === undefined ? "" : `${v.previous_formatted}${when}`;
   const compared =
     previous === ""
       ? ""
