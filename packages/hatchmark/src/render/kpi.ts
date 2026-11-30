@@ -119,7 +119,7 @@ export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boo
     const relation =
       read !== undefined
         ? { text: read.phrase, range: false }
-        : current === undefined
+        : current === undefined || currentAt !== undefined
           ? { text: formatPreviousSpan(previous, current, locale), range: true }
           : formatRelation(previous, current, locale);
     segments.push(

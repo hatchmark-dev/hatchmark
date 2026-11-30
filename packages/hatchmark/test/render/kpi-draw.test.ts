@@ -107,6 +107,20 @@ describe("phone KPI draw lists", () => {
     expect(note).not.toContain("a year earlier");
   });
 
+  it("names the previous span when only the current value is read at a day", () => {
+    const ratio = kpi("ratio", "revenue", 0.3, 0.25, {
+      current: { start: "2026-08-01", end: "2026-11-01" },
+      previous: { start: "2025-08-01", end: "2025-11-01" },
+      currentAt: "2026-10-31",
+    });
+    const data = dashboard("ratio", "Ratio", [ratio, kpi("other", "orders", 100, 90)]);
+    const note = tile(data, "ratio")
+      .list.items.flatMap((i) => (i.type === "text" && i.fill === "textSubtle" ? [i.text] : []))
+      .join(" ");
+    expect(note).toContain("2025");
+    expect(note).not.toContain("a year earlier");
+  });
+
   it("keeps desktop KPIs free of strip period lines", () => {
     const blocks = dashboardDrawList(GLOBAL_SALES as unknown as DashboardData, {
       width: 1392,
