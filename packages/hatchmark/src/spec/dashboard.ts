@@ -828,7 +828,7 @@ const funnelBlock = z
       .min(2)
       .max(FUNNEL_MAX_STEPS)
       .meta({
-        description: `Metrics counted at each step, in the order people pass through them, such as [sessions, product_viewers, carts, checkouts, orders]. Every step is read over the same window, filters and segments; each row shows its share of the step before it, and the last row its share of the first step. Label each metric with a plural noun ("Product viewers"), since the rows read "23.6% of product viewers". 2 to ${FUNNEL_MAX_STEPS}.`,
+        description: `Aggregate or SQL metrics with a time column that count what reaches each step (a sum, count or distinct count), in the order people pass through them, such as [sessions, product_viewers, carts, checkouts, orders]. Every step is counted on its own over the same window, filters and segments, and each share divides one step's total by the total before it; people are not followed from step to step. The card also shows the share of the first step that reaches the last. Label each metric with a plural noun ("Product viewers"), since the rows read "23.6% of product viewers". 2 to ${FUNNEL_MAX_STEPS}.`,
       }),
   })
   .superRefine((b, ctx) => {

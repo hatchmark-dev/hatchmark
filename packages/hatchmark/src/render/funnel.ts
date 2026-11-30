@@ -1,6 +1,7 @@
 import type { FunnelData } from "../compiler/dashboard-data.js";
 import { isNumber, lowerFirst, metricOf, type RenderContext, withheldText } from "./chart.js";
 import { formatSpan, formatValue } from "./format.js";
+import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";
 import { sizeCss, type Theme } from "./theme.js";
 
@@ -8,13 +9,20 @@ export function funnelHeading(
   block: FunnelData,
   ctx: RenderContext,
 ): { title: string; subtitle: string } {
+  const locale = ctx.data.locale;
   const first = metricOf(ctx, block.steps[0]?.metric ?? "").label;
   const last = lowerFirst(metricOf(ctx, block.steps.at(-1)?.metric ?? "").label);
   const what = `${first} to ${last}`;
-  const span = block.window && !block.empty ? formatSpan(block.window, ctx.data.locale) : undefined;
+  const window = block.empty ? undefined : block.window;
+  const span = window ? formatSpan(window, locale) : undefined;
+  const progress = window?.endAt
+    ? `in progress (through ${timeOf(window.endAt, locale)})`
+    : undefined;
   return {
     title: block.title ?? what,
-    subtitle: [block.title ? what : undefined, span].filter(Boolean).join(", "),
+    subtitle: [[block.title ? what : undefined, span].filter(Boolean).join(", "), progress]
+      .filter(Boolean)
+      .join(" \u00B7 "),
   };
 }
 
@@ -34,52 +42,56 @@ export function funnelWorstStep(block: FunnelData): number | undefined {
   return drops >= 2 ? worst : undefined;
 }
 
-/** The note under each row: its share of the step before, the largest drop, and on the last row the share of the first. */
+function share(value: number, ctx: RenderContext, decimals = Math.abs(value) < 0.1 ? 2 : 1) {
+  return formatValue(value, { format: { type: "percent", decimals } }, ctx.data.locale, "full");
+}
+
+/** The note under each row: its share of the step before, and the largest drop. */
 export function funnelNotes(
   block: FunnelData,
   ctx: RenderContext,
-): { step: string; worst: boolean; overall: string }[] {
-  const share = (v: number) =>
-    formatValue(
-      v,
-      { format: { type: "percent", decimals: Math.abs(v) < 0.1 ? 2 : 1 } },
-      ctx.data.locale,
-      "full",
-    );
-  const label = (i: number) => lowerFirst(metricOf(ctx, block.steps[i]?.metric ?? "").label);
+): { text: string; worst: boolean }[] {
   const worstStep = funnelWorstStep(block);
-  const last = block.steps.length - 1;
   return block.steps.map((s, i) => {
-    const worst = i === worstStep && isNumber(s.fromPrevious);
-    const step = isNumber(s.fromPrevious)
-      ? [
-          `${share(s.fromPrevious)} of ${label(i - 1)}`,
-          ...(worst ? [`${share(1 - s.fromPrevious)} drop off here`] : []),
-        ].join(" \u00B7 ")
-      : "";
-    const overall =
-      i === last && last >= 2 && isNumber(block.overall)
-        ? `${share(block.overall)} of ${label(0)} overall`
-        : "";
-    return { step, worst, overall };
+    if (!isNumber(s.fromPrevious)) return { text: "", worst: false };
+    const previous = lowerFirst(metricOf(ctx, block.steps[i - 1]?.metric ?? "").label);
+    const worst = i === worstStep;
+    const drop = worst ? ` \u00B7 ${share(1 - s.fromPrevious, ctx, 0)} drop off here` : "";
+    return { text: `${share(s.fromPrevious, ctx)} of ${previous}${drop}`, worst };
   });
 }
 
+/** The share of the first step that reaches the last, with three steps or more. */
+export function funnelOverall(block: FunnelData, ctx: RenderContext): string {
+  if (block.steps.length < 3 || !isNumber(block.overall)) return "";
+  const first = lowerFirst(metricOf(ctx, block.steps[0]?.metric ?? "").label);
+  return `${share(block.overall, ctx)} of ${first} overall`;
+}
+
+function emptyText(block: FunnelData, ctx: RenderContext): string | undefined {
+  const label = (metric: string | undefined) => lowerFirst(metricOf(ctx, metric ?? "").label);
+  if (block.empty === "no_complete_day") return "No complete day yet";
+  if (block.empty && block.lagging) return `No ${label(block.lagging)} data for this period yet`;
+  if (block.empty || block.steps.every((s) => s.value === 0)) {
+    return `No ${label(block.steps[0]?.metric)} in this period`;
+  }
+  return undefined;
+}
+
 export function renderFunnel(block: FunnelData, ctx: RenderContext): string {
-  const first = metricOf(ctx, block.steps[0]?.metric ?? "");
   const lang = langAttr(ctx.data.locale);
-  const why = block.withheld
-    ? withheldText(
-        block.withheld.singleOnly,
-        block.withheld.metrics.map((m) => metricOf(ctx, m).label),
-      )
-    : block.empty === "no_complete_day"
-      ? "No complete day yet"
-      : block.empty || block.steps.every((s) => !s.value)
-        ? `No ${lowerFirst(first.label)} in this period`
-        : undefined;
+  const why = emptyText(block, ctx);
   if (why !== undefined) {
     return `<div class="hm-funnel"><p class="hm-fn-empty">${esc(why)}</p></div>`;
+  }
+  const withheld = block.withheld
+    ? withheldText(
+        block.withheld.singleOnly,
+        block.withheld.metrics.map((m) => lowerFirst(metricOf(ctx, m).label)),
+      )
+    : "";
+  if (block.steps.every((s) => s.value === null)) {
+    return `<div class="hm-funnel"><p class="hm-fn-empty">${esc(withheld || "No data in this period")}</p></div>`;
   }
   const peak = Math.max(0, ...block.steps.map((s) => (isNumber(s.value) ? s.value : 0)));
   const notes = funnelNotes(block, ctx);
@@ -89,27 +101,25 @@ export function renderFunnel(block: FunnelData, ctx: RenderContext): string {
     const bar =
       width > 0 ? `<i class="hm-b-c1" style="width:${Math.round(width * 10) / 10}%"></i>` : "";
     const note = notes[i];
-    const parts = [
-      note?.step ? `<span${note.worst ? ' class="hm-fn-worst"' : ""}>${esc(note.step)}</span>` : "",
-      note?.overall ? `<span>${esc(note.overall)}</span>` : "",
-    ].filter(Boolean);
-    const text =
-      parts.length > 0 ? `<span class="hm-fn-note"${lang}>${parts.join(" \u00B7 ")}</span>` : "";
+    const text = note?.text
+      ? `<span class="hm-fn-note${note.worst ? " hm-fn-worst" : ""}"${lang}>${esc(note.text)}</span>`
+      : '<span class="hm-fn-note" aria-hidden="true"></span>';
     const value = formatValue(step.value, metric, ctx.data.locale, "compact");
     return `<li><span class="hm-fn-n">${esc(metric.label)}</span><span class="hm-fn-v${isNumber(step.value) ? "" : " hm-null"}"${lang}>${esc(value)}</span><span class="hm-fn-bar">${bar}</span>${text}</li>`;
   });
   const label = `${funnelHeading(block, ctx).title}, ${block.steps.length} steps`;
-  return `<div class="hm-funnel"><ol aria-label="${esc(label)}">${rows.join("")}</ol></div>`;
+  const overall = funnelOverall(block, ctx);
+  return `<div class="hm-funnel">${withheld ? `<p class="hm-fn-total">${esc(withheld)}</p>` : ""}<ol aria-label="${esc(label)}">${rows.join("")}</ol>${overall ? `<p class="hm-fn-total"${lang}>${esc(overall)}</p>` : ""}</div>`;
 }
 
 export function funnelStyles(theme: Theme): string {
   return [
-    ".hm-funnel ol{display:flex;flex-direction:column;gap:4px;list-style:none;margin:0;padding:0}",
-    `.hm-funnel li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px;padding:6px 4px;border-radius:${theme.radius.control}px;${sizeCss(theme.type.body)}}`,
-    ".hm-funnel li:first-child{margin-bottom:4px}.hm-funnel li:hover{background:var(--hm-card-alt)}.hm-funnel li:hover .hm-fn-bar{background:var(--hm-card)}",
+    ".hm-funnel{display:flex;flex-direction:column;gap:12px}.hm-funnel-card .hm-card-head :is(h2,p){overflow-wrap:anywhere}",
+    ".hm-funnel ol{display:flex;flex-direction:column;gap:12px;list-style:none;margin:0;padding:0}",
+    `.hm-funnel li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px;${sizeCss(theme.type.body)}}`,
     ".hm-fn-n{font-weight:500;color:var(--hm-text);overflow-wrap:anywhere}.hm-fn-v{font-weight:500;color:var(--hm-text);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.hm-fn-v.hm-null{color:var(--hm-text-subtle)}",
-    ".hm-fn-bar{grid-column:1/-1;height:10px;border-radius:2px;background:var(--hm-card-alt);overflow:hidden}.hm-fn-bar i{display:block;height:100%;min-width:1px}",
-    `.hm-fn-note{grid-column:1/-1;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:anywhere}.hm-fn-worst{color:var(--hm-bad)}`,
+    ".hm-fn-bar{grid-column:1/-1;height:13px;border-radius:2px;background:var(--hm-grid);overflow:hidden}.hm-fn-bar i{display:block;height:100%;min-width:1px}",
+    `.hm-fn-note,.hm-fn-total{grid-column:1/-1;margin:0;min-height:1lh;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:anywhere}.hm-fn-worst{color:var(--hm-bad)}`,
     ".hm-fn-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}",
   ].join("");
 }

@@ -206,7 +206,7 @@ const DASHBOARDS: Record<string, unknown> = {
   pipeline: {
     title: "Sales pipeline funnel",
     description:
-      "Distinct deals by the furthest stage they reached, by the day they were created. A region filter and a custom range recompute every stage.",
+      "Distinct deals that reached each stage, by the day they were created. A region filter recomputes every stage; distinct deals don't add up across days, so a custom range asks for a preset.",
     period: { asOf: "latest_data", range: "last_90_days", compare: "none" },
     filters: [PERIOD, { type: "select", id: "region", label: "Region", column: "region" }],
     blocks: [

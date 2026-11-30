@@ -525,6 +525,8 @@ export interface FunnelData extends BlockCommon {
   window?: DateSpan;
   /** Set when the window is empty: every value and share is then null. */
   empty?: EmptyWindow;
+  /** The step whose source ends first, when it ends before the window starts and so empties it. */
+  lagging?: string;
 }
 
 export interface TableRow {

@@ -2069,11 +2069,33 @@ class Assembler {
       ...(i === 0 ? {} : { fromPrevious: divide(values[i] ?? null, values[i - 1] ?? null) }),
     }));
     const window = span(this.bounds(first), this.context.timezone);
+    const horizons = block.steps.map((metric) => {
+      const expression = plan.measures[metric];
+      const sources = new Set(
+        (expression ? refs(expression) : []).map((id) => this.queries.get(id)?.query.source),
+      );
+      return (this.context.horizons ?? [])
+        .filter((h) => sources.has(h.source))
+        .map((h) => parseInstant(h.through))
+        .reduce<bigint | undefined>(
+          (low, h) => (low === undefined || h < low ? h : low),
+          undefined,
+        );
+    });
+    const earliest = horizons.reduce<bigint | undefined>(
+      (low, h) => (h !== undefined && (low === undefined || h < low) ? h : low),
+      undefined,
+    );
+    const lagging =
+      emptyWindow === "no_data" && horizons.some((h) => h !== earliest)
+        ? block.steps[horizons.indexOf(earliest)]
+        : undefined;
     return {
       ...common,
       type: "funnel",
       steps,
       overall: divide(values.at(-1) ?? null, values[0] ?? null),
+      ...(lagging === undefined ? {} : { lagging }),
       ...(window && !emptyWindow ? { window } : {}),
       ...(emptyWindow ? { empty: emptyWindow } : {}),
     };

@@ -738,12 +738,17 @@ export const CODES = {
   HM4093: {
     title: "funnel step is not a count",
     explanation:
-      "A funnel shows how many reach each step and what share of one step reaches the next, which needs every step to count something: a sum, a count or a distinct count, such as sessions, users or orders. An average, a median, a ratio, a percentage or a min or max over time is not a number of anything, so a share of it means nothing. Count each step, such as count_distinct of user_id over the step's events.",
+      "A funnel shows how many reach each step and what share of one step reaches the next, which needs every step to count something: an aggregate or SQL metric that is a sum, a count or a distinct count, such as sessions, users or orders. An average, a median, a ratio, a percentage, a formula, or a snapshot read with over_time avg, min or max is not a number of anything, so a share of it means nothing. A SQL metric is checked by its expression: one that starts with avg, median or a quantile is rejected, and any other is taken as a count. Count each step, such as count_distinct of user_id over the step's events.",
   },
   HM4094: {
     title: "funnel steps in different units",
     explanation:
       "A funnel divides each step by the step before it, which only means something when they count in one unit. A step in dollars next to a step in sessions gives a share that is neither. Count every step in one unit, such as sessions or users.",
+  },
+  HM4095: {
+    title: "funnel step without a time column",
+    explanation:
+      "A funnel reads every step over the dashboard's period, so each share compares counts from the same days. A step whose metric has no time column counts every row it has ever had, while the other steps count only the period, which makes its share meaningless. Give the step's metric a time column.",
   },
   HM4041: {
     title: "metric needs a preset",

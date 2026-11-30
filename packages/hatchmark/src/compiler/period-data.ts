@@ -701,6 +701,12 @@ function assembleCubes(
       );
       return metrics.length === 0 ? b : { ...b, withheld: { metrics, ...only } };
     }
+    if (b.type === "funnel") {
+      const metrics = b.steps
+        .filter((s) => s.value === null && dependsOn(custom, s.metric, presetOnly))
+        .map((s) => s.metric);
+      return metrics.length === 0 ? b : { ...b, withheld: { metrics, ...only } };
+    }
     return b.type === "text" ? { ...b, values: marked(b.values) } : b;
   });
   return {

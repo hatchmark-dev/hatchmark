@@ -1655,22 +1655,24 @@ function checkWaterfall(
   }
 }
 
-function funnelCountable(name: string, metrics: ReadonlyMap<string, Metric>): boolean {
+const SQL_AVERAGE = /^\s*(avg|mean|median|quantile\w*|percentile\w*|mode)\s*\(/i;
+
+function funnelNotCount(name: string, metrics: ReadonlyMap<string, Metric>): string | undefined {
   const metric = metrics.get(name);
-  if (metric === undefined || metric.format.type === "percent") return false;
+  if (metric === undefined) return undefined;
+  if (metric.format.type === "percent") return `"${name}" is a percentage`;
   switch (metric.type) {
     case "aggregate":
-      return (
-        ["sum", "count", "count_distinct"].includes(metric.aggregate) &&
-        metric.over_time !== "min" &&
-        metric.over_time !== "max"
-      );
-    case "ratio":
-      return false;
-    case "formula":
-      return groupAdditive(name, metrics);
+      if (!["sum", "count", "count_distinct"].includes(metric.aggregate)) {
+        return `"${name}" is ${metric.aggregate === "avg" ? "an average" : `a ${metric.aggregate}`}`;
+      }
+      return metric.over_time === "avg" || metric.over_time === "min" || metric.over_time === "max"
+        ? `"${name}" reads the ${metric.over_time === "avg" ? "average" : metric.over_time} snapshot of the period (over_time ${metric.over_time})`
+        : undefined;
+    case "sql":
+      return SQL_AVERAGE.test(metric.sql) ? `"${name}" is an average or a quantile` : undefined;
     default:
-      return true;
+      return `"${name}" is a ${metric.type} metric`;
   }
 }
 
@@ -1681,24 +1683,18 @@ function checkFunnel(
   metrics: ReadonlyMap<string, Metric>,
   projectCurrency: string,
 ): void {
+  const counts = block.steps.map((name) => funnelNotCount(name, metrics) === undefined);
   block.steps.forEach((name, i) => {
-    const step = metrics.get(name);
-    if (step === undefined || funnelCountable(name, metrics)) return;
+    const label = funnelNotCount(name, metrics);
+    if (label === undefined) return;
     r.report("HM4093", `${base}/steps/${i}`, `step "${name}" is not a count of what reaches it`, {
-      label:
-        step.format.type === "percent"
-          ? `"${name}" is a percentage`
-          : step.type === "aggregate"
-            ? `"${name}" is ${step.aggregate === "avg" ? "an average" : `a ${step.aggregate}`}${step.over_time === "min" || step.over_time === "max" ? ` over_time ${step.over_time}` : ""}`
-            : `"${name}" is a ${step.type === "formula" ? "non-linear formula" : step.type}`,
-      help: "a step counts what reaches it, such as a sum, count or distinct count of sessions, users or orders",
+      label,
+      help: "make each step an aggregate or SQL metric that counts what reaches it: a sum, count or distinct count of sessions, users or orders",
     });
   });
-  const units = block.steps.flatMap((name) => {
+  const units = block.steps.flatMap((name, i) => {
     const m = metrics.get(name);
-    return m && funnelCountable(name, metrics)
-      ? [currencyUnit(m, projectCurrency) ?? m.format.type]
-      : [];
+    return m && counts[i] ? [currencyUnit(m, projectCurrency) ?? m.format.type] : [];
   });
   const distinct = [...new Set(units)];
   if (distinct.length > 1) {
@@ -1711,6 +1707,24 @@ function checkFunnel(
         help: "count every step in one unit, such as sessions or users",
       },
     );
+  }
+  const timed = block.steps.map((name) => {
+    const nature = timeNature(name, metrics);
+    return nature === undefined ? undefined : nature !== "static";
+  });
+  if (timed.includes(true)) {
+    timed.forEach((t, i) => {
+      if (t !== false) return;
+      r.report(
+        "HM4095",
+        `${base}/steps/${i}`,
+        `step "${block.steps[i]}" has no time column, so it would count every row while the other steps count the period`,
+        {
+          label: "not placed in time",
+          help: "give the step's metric a time column, so every step reads the same period",
+        },
+      );
+    });
   }
 }
 

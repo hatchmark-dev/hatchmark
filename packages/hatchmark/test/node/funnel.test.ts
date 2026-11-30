@@ -92,6 +92,39 @@ const METRICS = {
     { label: "Conversion", type: "ratio", numerator: "orders", denominator: "sessions" },
     { type: "percent" },
   ),
+  snapshot_avg: metric({
+    label: "Daily sessions",
+    type: "aggregate",
+    table: "events",
+    time: "event_at",
+    aggregate: "count",
+    over_time: "avg",
+    filters: [{ column: "event", op: "eq", value: "session" }],
+  }),
+  sql_avg: metric({
+    label: "SQL average",
+    type: "sql",
+    table: "events",
+    time: "event_at",
+    sql: "avg(revenue)",
+    additive: false,
+  }),
+  sql_distinct: metric({
+    label: "SQL buyers",
+    type: "sql",
+    table: "events",
+    time: "event_at",
+    sql: "count(DISTINCT user_id) FILTER (WHERE event = 'order')",
+    additive: false,
+  }),
+  double_sessions: metric({ label: "Double sessions", type: "formula", expr: "sessions * 2" }),
+  all_sessions: metric({
+    label: "All sessions",
+    type: "aggregate",
+    table: "events",
+    aggregate: "count",
+    filters: [{ column: "event", op: "eq", value: "session" }],
+  }),
   share_sql: metric(
     {
       label: "Share",
@@ -146,6 +179,11 @@ const DASHBOARDS = {
       { type: "funnel", id: "ratio", steps: ["sessions", "conversion"] },
       { type: "funnel", id: "percent", steps: ["sessions", "share_sql"] },
       { type: "funnel", id: "units", steps: ["sessions", "orders", "revenue"] },
+      { type: "funnel", id: "snapshot", steps: ["sessions", "snapshot_avg"] },
+      { type: "funnel", id: "sql_avg", steps: ["sessions", "sql_avg"] },
+      { type: "funnel", id: "formula", steps: ["sessions", "double_sessions"] },
+      { type: "funnel", id: "undated", steps: ["sessions", "all_sessions"] },
+      { type: "funnel", id: "sql_distinct", steps: ["users", "sql_distinct"] },
     ],
   },
 };
@@ -253,6 +291,10 @@ describe("funnel blocks against a SQL oracle", () => {
       ["HM4093", "dashboards/wrong.yaml", "/blocks/1/steps/1"],
       ["HM4093", "dashboards/wrong.yaml", "/blocks/2/steps/1"],
       ["HM4094", "dashboards/wrong.yaml", "/blocks/3/steps"],
+      ["HM4093", "dashboards/wrong.yaml", "/blocks/4/steps/1"],
+      ["HM4093", "dashboards/wrong.yaml", "/blocks/5/steps/1"],
+      ["HM4093", "dashboards/wrong.yaml", "/blocks/6/steps/1"],
+      ["HM4095", "dashboards/wrong.yaml", "/blocks/7/steps/1"],
     ]);
   });
 

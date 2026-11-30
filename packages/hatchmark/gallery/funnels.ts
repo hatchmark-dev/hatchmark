@@ -23,12 +23,15 @@ const STEPS: Record<string, MetricInfo> = Object.fromEntries(
     ["paid", "Paid subscriptions"],
     ["applicants", "Applicants who finished the eligibility questionnaire"],
     ["verified", "Applicants with a verified identity and proof of address"],
-    ["approved", "Approved for a credit line"],
-    ["first_purchase", "Made a first purchase within 30 days"],
+    ["approved", "Applicants approved for a credit line"],
+    ["first_purchase", "Cardholders with a first purchase within 30 days"],
     ["app_users", "App users"],
-    ["buy_now", "Tapped Buy now"],
-    ["shipping", "Entered a shipping address"],
+    ["buy_now", "Buy now taps"],
+    ["shipping", "Shoppers with a shipping address"],
     ["users", "Users"],
+    ["referrers", "Referring customers"],
+    ["invites", "Invitations sent"],
+    ["accepted", "Accepted invitations"],
   ].map(([name, label]) => [name, count(name as string, label as string)]),
 );
 
@@ -129,6 +132,20 @@ export const FUNNELS: GalleryVariant[] = [
       ["shipping", 47_012],
       ["orders", 40_655],
     ]),
+  ),
+  variant(
+    "funnel-above-first",
+    "Funnel: a later step larger than the first; bars scale to the largest step",
+    funnel(
+      "referrals",
+      "Each referrer sends almost three invitations",
+      [
+        ["referrers", 1_204],
+        ["invites", 3_412],
+        ["accepted", 905],
+      ],
+      { span: 4 },
+    ),
   ),
   variant(
     "funnel-missing",

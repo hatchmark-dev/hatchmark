@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { FunnelData } from "../../src/compiler/dashboard-data.js";
-import { funnelNotes, funnelWorstStep, renderFunnel } from "../../src/render/funnel.js";
+import {
+  funnelHeading,
+  funnelNotes,
+  funnelOverall,
+  funnelWorstStep,
+  renderFunnel,
+} from "../../src/render/funnel.js";
 import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
 
 function variant(name: string): { block: FunnelData; ctx: RenderContext } {
@@ -14,45 +20,51 @@ function variant(name: string): { block: FunnelData; ctx: RenderContext } {
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+const none = { text: "", worst: false };
 
 describe("funnel rendering", () => {
   it("writes each step's share of the one before and calls out the largest drop", () => {
     const { block, ctx } = variant("funnel-checkout");
     expect(funnelWorstStep(block)).toBe(2);
     expect(funnelNotes(block, ctx)).toEqual([
-      { step: "", worst: false, overall: "" },
-      { step: "53.7% of sessions", worst: false, overall: "" },
-      { step: "23.6% of product viewers \u00B7 76.4% drop off here", worst: true, overall: "" },
-      { step: "40.7% of carts", worst: false, overall: "" },
-      { step: "56.3% of checkouts", worst: false, overall: "2.90% of sessions overall" },
+      none,
+      { text: "53.7% of sessions", worst: false },
+      { text: "23.6% of product viewers \u00B7 76% drop off here", worst: true },
+      { text: "40.7% of carts", worst: false },
+      { text: "56.3% of checkouts", worst: false },
     ]);
+    expect(funnelOverall(block, ctx)).toBe("2.90% of sessions overall");
     const html = renderFunnel(block, ctx);
     expect(html.match(/hm-fn-worst/g)).toHaveLength(1);
-    expect(text(html)).toContain("|Orders|71.4K|");
+    expect(text(html)).toContain("|Orders|71.4K|56.3% of checkouts|2.90% of sessions overall|");
     expect(html).toContain('style="width:100%"');
   });
 
   it("has nothing to compare with two steps, and no overall share that repeats the step's", () => {
     const { block, ctx } = variant("funnel-two-steps");
     expect(funnelWorstStep(block)).toBeUndefined();
-    expect(funnelNotes(block, ctx)[1]).toEqual({
-      step: "40.5% of trials",
-      worst: false,
-      overall: "",
-    });
+    expect(funnelNotes(block, ctx)[1]).toEqual({ text: "40.5% of trials", worst: false });
+    expect(funnelOverall(block, ctx)).toBe("");
   });
 
   it("shows a share above 100% and scales bars to the largest step", () => {
-    const { block, ctx } = variant("funnel-rise");
-    expect(funnelNotes(block, ctx)[2]?.step).toBe("137.5% of carts");
-    expect(renderFunnel(block, ctx)).toContain('style="width:100%"');
+    const rise = variant("funnel-rise");
+    expect(funnelNotes(rise.block, rise.ctx)[2]?.text).toBe("137.5% of carts");
+    const above = variant("funnel-above-first");
+    const html = renderFunnel(above.block, above.ctx);
+    expect(html.match(/style="width:([\d.]+)%"/g)).toEqual([
+      'style="width:35.3%"',
+      'style="width:100%"',
+      'style="width:26.5%"',
+    ]);
   });
 
   it("leaves out the shares next to a step without a value", () => {
     const { block, ctx } = variant("funnel-missing");
     const notes = funnelNotes(block, ctx);
-    expect(notes[3]).toEqual({ step: "", worst: false, overall: "" });
-    expect(notes[4]).toEqual({ step: "", worst: false, overall: "2.90% of sessions overall" });
+    expect(notes[3]).toEqual(none);
+    expect(notes[4]).toEqual(none);
+    expect(funnelOverall(block, ctx)).toBe("2.90% of sessions overall");
     expect(text(renderFunnel(block, ctx))).toContain("|Checkouts|\u2014|");
   });
 
@@ -62,9 +74,32 @@ describe("funnel rendering", () => {
     const { empty: _, ...rest } = empty.block;
     const zero: FunnelData = { ...rest, steps: rest.steps.map((s) => ({ ...s, value: 0 })) };
     expect(text(renderFunnel(zero, empty.ctx))).toContain("|No sessions in this period|");
+    const late: FunnelData = { ...empty.block, lagging: "orders" };
+    expect(text(renderFunnel(late, empty.ctx))).toContain("|No orders data for this period yet|");
     const withheld = variant("funnel-withheld");
     expect(text(renderFunnel(withheld.block, withheld.ctx))).toContain(
-      "|Pick a preset to see Users|",
+      "|Pick a preset to see users|",
+    );
+  });
+
+  it("never reads a withheld step as zero", () => {
+    const { block, ctx } = variant("funnel-checkout");
+    const partly: FunnelData = {
+      ...block,
+      steps: block.steps.map((s, i) => (i < 2 ? { ...s, value: null } : s)),
+      withheld: { metrics: ["sessions", "product_viewers"] },
+    };
+    const html = text(renderFunnel(partly, ctx));
+    expect(html).not.toContain("in this period");
+    expect(html).toContain("|Pick a preset to see sessions, product viewers|");
+    expect(html).toContain("|Carts|312K|");
+  });
+
+  it("says when the last day is in progress", () => {
+    const { block, ctx } = variant("funnel-checkout");
+    const window = { start: "2026-10-01", end: "2026-11-01", endAt: "2026-10-31T14:30:00" };
+    expect(funnelHeading({ ...block, window }, ctx).subtitle).toMatch(
+      / \u00B7 in progress \(through /,
     );
   });
 });
