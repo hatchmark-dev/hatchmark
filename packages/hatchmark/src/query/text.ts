@@ -20,7 +20,7 @@ function safe(text: string): string {
     : points.join("");
 }
 
-const cell = (text: string) => safe(text).replaceAll("|", "\\|");
+const cell = (text: string) => text.replaceAll("|", "\\|");
 
 function key(value: string | number | boolean | null, locale: string): string {
   return typeof value === "number" ? String(value) : formatKey(value, locale);
@@ -83,7 +83,9 @@ export function answerText(answer: QueryAnswer): string {
     const partial = new Set(series.lines.flatMap((l) => (l.partial ?? []).map((p) => p.index)));
     const head = [
       "",
-      ...series.lines.map((l) => (l.split === undefined ? label(l.metric) : key(l.split, locale))),
+      ...series.lines.map((l) =>
+        safe(l.split === undefined ? label(l.metric) : key(l.split, locale)),
+      ),
     ];
     const body = series.labels.map((bucket, i) => [
       partial.has(i) ? `${bucket} (partial)` : bucket,
@@ -118,7 +120,7 @@ export function answerText(answer: QueryAnswer): string {
       lines.push(`${EMPTY[rows.empty]}.`);
     } else {
       const body = rows.items.map((item) => [
-        ...rows.columns.map((c) => key(item.key[c] ?? null, locale)),
+        ...rows.columns.map((c) => safe(key(item.key[c] ?? null, locale))),
         ...rowCells(metrics, item.values),
       ]);
       const pad = rows.columns.slice(1).map(() => "");
@@ -139,7 +141,7 @@ export function answerText(answer: QueryAnswer): string {
       const kept = body.slice(0, ANSWER_TEXT_MAX_LINES - summary.length);
       lines.push(
         ...table(
-          [...rows.columns, ...metrics.map(label)],
+          [...rows.columns, ...metrics.map(label)].map(safe),
           [...kept, ...summary],
           body.length - kept.length,
         ),

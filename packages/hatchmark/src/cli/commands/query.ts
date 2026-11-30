@@ -114,7 +114,8 @@ function calendarDay(day: string): Date | undefined {
 
 type Input = { input: unknown } | { error: CommandResult };
 
-const scalar = (text: string): string | number => (NUMBER.test(text) ? Number(text) : text);
+const scalar = (text: string): string | number =>
+  NUMBER.test(text) && String(Number(text)) === text ? Number(text) : text;
 
 const fail = (...args: Parameters<typeof usageError>) => ({ error: usageError(...args) });
 

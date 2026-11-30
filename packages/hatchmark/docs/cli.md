@@ -186,7 +186,7 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   the groups past the limit fold into one Other row. Totals and Other rows are recomputed from the
   rows, never added up, so counts of distinct values and averages stay right.
 - `--where` keeps rows by one column: `region=West`, `channel=Direct,Partner` (any of),
-  `region!=West`, `amount>=100`. Values that look like numbers are numbers. `!=` keeps rows where
+  `region!=West`, `amount>=100`. Values that look like numbers compare as numbers, exactly, however many digits they have. `!=` keeps rows where
   the column is empty, as the `neq` filter does. The filters apply to every metric, so a column one
   of the metrics' sources lacks gives `HM2018`.
 - `--segment <name>` turns a segment on; `--dashboard <name>` starts from that dashboard's period,

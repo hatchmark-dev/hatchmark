@@ -133,6 +133,64 @@ describe("hatchmark query", () => {
     );
   });
 
+  it("filters by a number exactly, past 2^53, as the JSON filter does", async () => {
+    const big = await copyProject(EXAMPLE, "hatchmark-query-big-");
+    try {
+      await writeFile(
+        path.join(big, "data/orders.csv"),
+        [
+          "order_id,ordered_at,customer_id,country,region,channel,category,status,amount",
+          "1,2025-12-02T12:00:00Z,C1,United States,West,Direct,Apparel,paid,9007199254740992",
+          "2,2025-12-02T12:00:00Z,C2,Germany,East,Direct,Apparel,paid,9007199254740993",
+          "3,2026-01-02T12:00:00Z,C3,Japan,APAC,Direct,Apparel,paid,1",
+        ].join("\n"),
+      );
+      await appendFile(
+        path.join(big, "hatchmark.yaml"),
+        "query:\n  columns:\n    orders: [amount]\n",
+      );
+      const regions = async (argv: string[]) => {
+        let stdout = "";
+        await run([...argv, "--cwd", big, "--json"], {
+          stdout: (t) => {
+            stdout += t;
+          },
+          stderr: () => {},
+          cwd: big,
+          env: {},
+          stdoutIsTTY: false,
+          isAgent: async () => false,
+        });
+        const answer = JSON.parse(stdout);
+        return (answer.rows?.items ?? []).map((i: { key: { region: string } }) => i.key.region);
+      };
+      const flags = await regions([
+        "query",
+        "orders",
+        "--range",
+        "all_time",
+        "--by",
+        "region",
+        "--where",
+        "amount=9007199254740993",
+      ]);
+      const json = await regions([
+        "query",
+        "--query",
+        JSON.stringify({
+          metrics: ["orders"],
+          range: "all_time",
+          by: ["region"],
+          filters: [{ column: "amount", op: "eq", value: "9007199254740993" }],
+        }),
+      ]);
+      expect(flags).toEqual(["East"]);
+      expect(json).toEqual(flags);
+    } finally {
+      await rm(big, { recursive: true, force: true });
+    }
+  });
+
   it("reads --query from standard input", async () => {
     const result = await query(
       {

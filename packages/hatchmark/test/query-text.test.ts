@@ -132,6 +132,21 @@ describe("answerText", () => {
     expect(lines).toContain("2 more rows in the structured answer.");
   });
 
+  it("prints every formatted number whole, however long", () => {
+    const long = "$" + "9".repeat(160) + ".00";
+    const value: QueryAnswer = {
+      ...base,
+      kind: "value",
+      window: { range: "last_30_days", compare: "none" },
+      values: [{ metric: "revenue", value: 1, formatted: long }],
+    };
+    expect(answerText(value).split("\n")[0]).toBe("Revenue: " + long + ".");
+    const rows = rowsAnswer(["West"]);
+    const item = rows.rows?.items[0];
+    if (item) item.values.revenue = { value: 1, formatted: long };
+    expect(answerText(rows).split("\n")).toContain("| West | " + long + " |");
+  });
+
   it("cleans and cuts project labels and provenance names in prose", () => {
     const label = `Cafe\u0301\u202e\nLabel ${"x".repeat(135)}`;
     const answer: QueryAnswer = {
