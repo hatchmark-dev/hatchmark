@@ -32,7 +32,7 @@ import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, metricOf, type RenderContext } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { formatDate, formatSpan, recordRanges } from "./format.js";
-import { renderKpi } from "./kpi.js";
+import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
   legendFrame,
@@ -42,6 +42,7 @@ import {
   mapStyles,
   sharedLegendFrame,
 } from "./map.js";
+import { textWidth } from "./measure.js";
 import { timeOf } from "./partial.js";
 import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText } from "./period.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
@@ -442,9 +443,11 @@ function strip(
   span: number,
   direction: GroupDirection,
   grouped: boolean,
+  outerWidths: readonly number[],
   stacks: readonly number[] = [],
 ): GridItem {
   const parts = kpis.map((k) => renderKpi(k, ctx));
+  const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -461,9 +464,95 @@ function strip(
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
     kpis: parts,
   };
+}
+
+const PHONE_MIN = 320;
+// The change's arrow and thin space are outside the bundled font's subsets, so browsers draw them
+// from a system font; 0.95 em covers the widest of those seen (about 0.9 em).
+const ARROW_EM = 0.95;
+const MIN_ZOOM = 0.5;
+
+interface DeltaFit {
+  classes: string[];
+  vars: string[];
+}
+
+function deltaFit(
+  kpis: readonly KpiData[],
+  ctx: RenderContext,
+  height: HeightPreset,
+  span: number,
+  direction: GroupDirection,
+  grouped: boolean,
+  outerWidths: readonly number[],
+  stacks: readonly number[],
+): DeltaFit {
+  const fit: DeltaFit = { classes: [], vars: [] };
+  const figures = kpis.map((kpi) => {
+    const figure = kpiFigure(kpi, ctx);
+    const marker = figure.arrow ? ARROW_EM * 13 : 0;
+    return {
+      kpi,
+      value: figure.value,
+      delta:
+        figure.change === undefined
+          ? undefined
+          : marker + textWidth(figure.change, { size: 13, weight: 500 }),
+    };
+  });
+  const { kpiPadding } = ctx.theme.density;
+  LAYOUTS.forEach((layout, i) => {
+    const full = layout.grid
+      ? direction === "column" || stacks.includes(i)
+      : grouped && kpis.length === 1;
+    const sizes = figures.map(({ kpi, value, delta }) => {
+      const preset = layout.grid ? height : (kpi.height ?? "default");
+      const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
+      const figure =
+        textWidth(value, { size }) + (layout.mobile ? -0.01 : -0.02) * size * [...value].length;
+      return { kpi, figure, delta, gap: layout.mobile ? 6 : 10 };
+    });
+    const narrowest = layout.min === 0 ? (PHONE_MIN - 2 * layout.page) / layout.content : 1;
+    const room = (scale: number) => {
+      const inner = ((outerWidths[i] ?? 0) - 2) * scale;
+      return sizes.map(
+        ({ kpi }) =>
+          (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding,
+      );
+    };
+    const fits = (scale: number) => {
+      const r = room(scale);
+      return sizes.every(
+        (s, j) => s.delta === undefined || s.figure + s.gap + s.delta <= (r[j] ?? 0),
+      );
+    };
+    const place = (suffix: string, scale: number, below: boolean) => {
+      if (below) fit.classes.push(`hm-db${suffix}`);
+      const r = room(scale);
+      const zoom = Math.min(
+        1,
+        ...sizes.map(({ figure, gap, delta }, j) => {
+          const width =
+            delta === undefined ? figure : below ? Math.max(figure, delta) : figure + gap + delta;
+          return (r[j] ?? 0) / width;
+        }),
+      );
+      if (zoom >= 1) return;
+      fit.classes.push(`hm-kz${suffix}`);
+      fit.vars.push(`--hm-kz${suffix}:${Math.max(MIN_ZOOM, Math.floor(zoom * 100) / 100)}`);
+      if (zoom < MIN_ZOOM) fit.classes.push(`hm-kw${suffix}`);
+    };
+    if (!fits(1)) {
+      place(String(i), narrowest, true);
+      return;
+    }
+    place(String(i), 1, false);
+    if (narrowest < 1) place("n", narrowest, !fits(narrowest));
+  });
+  return fit;
 }
 
 export interface GridItem {
@@ -521,6 +610,7 @@ function gridItem(
       item.span,
       item.direction ?? "row",
       grouped,
+      slot.outerWidths,
       stacks,
     );
   }
@@ -739,7 +829,11 @@ export function pageStyles(
     const mapSide = !maps
       ? ""
       : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}${column}${mobile}${mapSide}}`;
+    const phone =
+      layout.min === 0
+        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
+        : "";
+    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${mapSide}}${phone}`;
   }).join("");
   return [
     fonts,
