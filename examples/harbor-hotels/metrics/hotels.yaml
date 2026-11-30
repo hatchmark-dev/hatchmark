@@ -1,0 +1,10 @@
+label: Hotels
+description: Hotels open at the end of the period.
+type: aggregate
+table: hotels
+aggregate: count
+time: as_of
+over_time: last
+format:
+  type: number
+better: neutral

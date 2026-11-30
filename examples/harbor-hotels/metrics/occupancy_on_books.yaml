@@ -1,0 +1,9 @@
+label: On the books now
+description: Occupancy already booked for each arrival week ahead.
+type: ratio
+numerator: rooms_on_books
+denominator: pace_rooms
+format:
+  type: percent
+  decimals: 1
+better: up

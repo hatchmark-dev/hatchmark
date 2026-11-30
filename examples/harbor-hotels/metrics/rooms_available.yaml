@@ -1,0 +1,11 @@
+label: Rooms available
+description: Room nights each hotel could sell, its rooms times the nights in the period.
+type: aggregate
+table: hotel_weeks
+aggregate: sum
+column: rooms_available
+time: week
+format:
+  type: number
+  compact: true
+better: neutral

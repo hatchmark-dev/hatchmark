@@ -1,0 +1,11 @@
+label: Room revenue
+description: Revenue from room nights sold, before taxes and fees, in USD.
+type: aggregate
+table: hotel_weeks
+aggregate: sum
+column: room_revenue
+time: week
+format:
+  type: currency
+  compact: true
+better: up

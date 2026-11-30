@@ -1,0 +1,11 @@
+label: Seats
+description: Paid seats at the end of the period.
+type: aggregate
+table: account_snapshots
+aggregate: sum
+column: seats
+time: snapshot_date
+over_time: last
+format:
+  type: number
+better: up

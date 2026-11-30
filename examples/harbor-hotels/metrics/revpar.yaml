@@ -1,0 +1,9 @@
+label: RevPAR
+description: Revenue per available room, room revenue divided by available room nights.
+type: ratio
+numerator: room_revenue
+denominator: rooms_available
+format:
+  type: currency
+  decimals: 0
+better: up

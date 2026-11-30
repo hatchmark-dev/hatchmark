@@ -1,0 +1,9 @@
+label: Occupancy
+description: Room nights sold as a share of room nights available.
+type: ratio
+numerator: rooms_sold
+denominator: rooms_available
+format:
+  type: percent
+  decimals: 1
+better: up

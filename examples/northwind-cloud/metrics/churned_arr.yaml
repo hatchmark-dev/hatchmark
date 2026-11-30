@@ -1,0 +1,15 @@
+label: Churn
+description: ARR of accounts that cancelled, as a negative amount.
+type: aggregate
+table: arr_movements
+aggregate: sum
+column: amount
+filters:
+  - column: kind
+    op: eq
+    value: churn
+time: day
+format:
+  type: currency
+  compact: true
+better: up

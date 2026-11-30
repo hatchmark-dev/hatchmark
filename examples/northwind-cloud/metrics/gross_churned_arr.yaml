@@ -1,0 +1,15 @@
+label: Gross churned ARR
+description: ARR lost to contraction and cancellations, as a positive amount.
+type: sql
+table: arr_movements
+sql: -sum(amount)
+additive: true
+filters:
+  - column: kind
+    op: in
+    values: [contraction, churn]
+time: day
+format:
+  type: currency
+  compact: true
+better: down

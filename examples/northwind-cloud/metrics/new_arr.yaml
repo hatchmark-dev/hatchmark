@@ -1,0 +1,15 @@
+label: New ARR
+description: ARR from accounts that signed their first contract in the period.
+type: aggregate
+table: arr_movements
+aggregate: sum
+column: amount
+filters:
+  - column: kind
+    op: eq
+    value: new
+time: day
+format:
+  type: currency
+  compact: true
+better: up

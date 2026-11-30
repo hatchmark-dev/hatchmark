@@ -1,0 +1,11 @@
+label: Rooms sold
+description: Room nights sold to guests.
+type: aggregate
+table: hotel_weeks
+aggregate: sum
+column: rooms_sold
+time: week
+format:
+  type: number
+  compact: true
+better: up

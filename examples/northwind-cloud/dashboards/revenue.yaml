@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Revenue and retention
+description: ARR is the annualised value of active subscriptions. Net revenue retention compares the ARR of accounts active 12 months ago with their ARR then.
+period:
+  asOf: 2026-11-28
+  range:
+    start: 2024-10-01
+    end: 2026-11-29
+  compare: previous_year
+filters:
+  - type: period
+    id: period
+    label: Period
+    options: [last_12_months, year_to_date]
+    default: last_12_months
+    custom: false
+  - type: select
+    id: plan
+    label: Plan
+    column: plan
+  - type: select
+    id: region
+    label: Region
+    column: region
+blocks:
+  - type: area
+    title: ARR is $1.6M short of the $50.0M year-end target
+    metrics: [arr]
+    grain: month
+    edges: snap
+    incomplete: mark
+    split: plan
+    stack: true
+    target: year_end
+    span: 8
+    height: tall
+  - type: group
+    span: 4
+    direction: column
+    blocks:
+      - { type: kpi, metric: arr, sparkline: true, target: year_end }
+      - { type: kpi, metric: net_revenue_retention }
+      - { type: kpi, metric: gross_churn_rate }
+      - { type: kpi, metric: new_arr }
+  - type: waterfall
+    title: New logos added $10.1M; churn took back $3.2M
+    metric: arr
+    steps: [new_arr, expansion_arr, contraction_arr, churned_arr]
+    span: 5
+  - type: cohort
+    title: Every cohort since Q4 2024 grew past the ARR it signed
+    metric: cohort_arr
+    entity: account
+    grain: quarter
+    span: 7
+  - type: table
+    title: The five largest accounts hold 11% of ARR
+    by: [account, plan, region]
+    metrics: [account_arr, arr_change, seats]
+    bars: [account_arr]
+    sort:
+      by: account_arr
+      order: desc
+    limit: 7
+    totals: false
+    span: 8
+  - type: text
+    title: What moved this year
+    span: 4
+    markdown: |
+      - **New ARR** was {{new_arr}}, {{new_arr.change_pct}} on {{new_arr.previous}} a year earlier.
+      - Expansion added {{expansion_arr}}, while contraction took {{contraction_arr}} and churn {{churned_arr}}.
+      - Net revenue retention moved {{net_revenue_retention.change}} to {{net_revenue_retention}}.
+      - Gross churn ran at {{gross_churn_rate}} a month, against {{gross_churn_rate.previous}} a year earlier.

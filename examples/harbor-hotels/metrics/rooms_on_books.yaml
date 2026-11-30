@@ -1,0 +1,12 @@
+label: Rooms on the books
+description: Room nights already booked for each arrival week ahead.
+type: aggregate
+table: booking_pace
+aggregate: sum
+column: rooms_on_books
+time: as_of
+over_time: last
+format:
+  type: number
+  compact: true
+better: up

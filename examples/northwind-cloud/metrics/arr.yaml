@@ -1,0 +1,20 @@
+label: Annual recurring revenue
+description: Annualised subscription value of every active account at the end of the day, from the daily ARR snapshot.
+type: aggregate
+table: arr_daily
+aggregate: sum
+column: arr
+time: day
+over_time: last
+format:
+  type: currency
+  compact: true
+better: up
+targets:
+  - id: year_end
+    label: Year-end target
+    grain: year
+    table: arr_targets
+    date: year
+    value: target
+    path: linear

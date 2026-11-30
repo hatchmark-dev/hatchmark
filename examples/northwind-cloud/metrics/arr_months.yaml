@@ -1,0 +1,11 @@
+label: ARR months
+description: ARR summed over every day of the period and divided by the days in an average month, the base for monthly rates.
+type: sql
+table: arr_daily
+sql: sum(arr) / 30.4375
+additive: true
+time: day
+format:
+  type: currency
+  compact: true
+better: neutral

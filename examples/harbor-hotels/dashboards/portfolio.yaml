@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
+title: Hotel portfolio
+description: RevPAR is room revenue divided by available rooms; ADR is room revenue divided by rooms sold. Subtotals divide summed revenue by summed rooms, never averaging hotels.
+period:
+  asOf: 2026-11-29
+  range: last_12_months
+  compare: previous_year
+filters:
+  - type: select
+    id: brand
+    label: Brand
+    column: brand
+  - type: select
+    id: region
+    label: Region
+    column: region
+blocks:
+  - { type: kpi, metric: revpar, sparkline: true }
+  - { type: kpi, metric: adr, sparkline: true }
+  - { type: kpi, metric: occupancy, sparkline: true }
+  - { type: kpi, metric: room_revenue, sparkline: true }
+  - type: map
+    title: The United States earns a third of room revenue
+    geo: world-countries
+    shape: symbols
+    region: country
+    value: room_revenue
+    pair: none
+    span: 7
+  - type: group
+    span: 5
+    direction: column
+    title: Harbor Reserve earns 2.9× the RevPAR of Harbor Stay
+    blocks:
+      - type: bar_list
+        metric: revpar
+        by: brand
+      - type: text
+        markdown: |
+          Harbor Reserve has 10 hotels, Harbor Hotels 32 and Harbor Stay 18. Each brand's RevPAR divides its room revenue by its own available rooms.
+  - type: bar
+    title: December is pacing 3.5 points ahead of last year
+    metrics: [occupancy_on_books, occupancy_on_books_last_year, occupancy_final_last_year]
+    by: arrival_week
+    sort:
+      by: arrival_week
+      order: asc
+  - type: table
+    title: Japan and Portugal lead the portfolio on RevPAR
+    by: [country, hotel]
+    metrics: [hotels, rooms, occupancy, adr, revpar, room_revenue]
+    bars: [revpar]
+    subtotals: true
+    sort:
+      by: room_revenue
+      order: desc
+    limit: 2
+    other: true
+    height: default

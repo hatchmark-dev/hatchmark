@@ -1,0 +1,16 @@
+label: Retained ARR
+description: Today's ARR of the accounts that were active 12 months earlier.
+type: aggregate
+table: account_snapshots
+aggregate: sum
+column: arr
+filters:
+  - column: arr_year_ago
+    op: gt
+    value: 0
+time: snapshot_date
+over_time: last
+format:
+  type: currency
+  compact: true
+better: up

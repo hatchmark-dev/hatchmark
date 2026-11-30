@@ -1,0 +1,9 @@
+label: Net revenue retention
+description: ARR today from the accounts active 12 months ago, as a share of their ARR then; new accounts are left out.
+type: ratio
+numerator: retained_arr
+denominator: year_ago_arr
+format:
+  type: percent
+  decimals: 0
+better: up
