@@ -83,6 +83,29 @@ async function pdf(file: string) {
   }
   return { pages, size };
 }
+type Tag = { role?: string; type?: string; id?: string; children?: Tag[] };
+async function tagsOf(file: string, text: RegExp) {
+  const doc = await getDocument({ data: new Uint8Array(await readFile(file)) }).promise;
+  const found: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const content = await page.getTextContent({ includeMarkedContent: true });
+    const texts = new Map<string, string>();
+    let id = "";
+    for (const item of content.items as { type?: string; id?: string; str?: string }[]) {
+      if (item.type === "beginMarkedContentProps") id = item.id ?? "";
+      else if (item.str !== undefined) texts.set(id, (texts.get(id) ?? "") + item.str);
+    }
+    const walk = (tag: Tag, roles: string[]) => {
+      if (tag.type === "content" && text.test(texts.get(tag.id ?? "") ?? "")) {
+        found.push(roles.join("/"));
+      }
+      for (const child of tag.children ?? []) walk(child, tag.role ? [...roles, tag.role] : roles);
+    };
+    walk((await page.getStructTree()) as Tag, []);
+  }
+  return found;
+}
 beforeAll(async () => {
   root = await copyProject(EXAMPLE, "hm-adv-m5-");
   await mkdir(path.join(root, "reports"));
@@ -145,6 +168,9 @@ describe("report page breaks", () => {
       const end = noted.search(totals ? /\bTotal\b/ : /Showing \d+ of/);
       const tail = noted.slice(noted.lastIndexOf("Channel", end), end);
       expect(tail, at).toMatch(/\$\d/);
+      const tags = await tagsOf(out, /Showing \d+ of/);
+      expect(tags, at).toHaveLength(1);
+      expect(tags[0], at).toMatch(/\/Table\/(?:TBody\/)?TR\/TD\/P(?:\/NonStruct)*$/);
     }
   }, 600000);
 });

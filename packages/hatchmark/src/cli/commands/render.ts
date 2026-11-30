@@ -703,8 +703,6 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
       cell.colSpan = columns;
       cell.style.cssText = "border:0;box-shadow:none;background:none;text-align:left;white-space:normal;padding:" + (gap + parseFloat(style.marginTop)) / zoom + "px 0 0;zoom:" + 1 / zoom;
       note.style.cssText = "margin:0;font:" + style.font + ";color:" + style.color;
-      row.setAttribute("role", "none");
-      cell.setAttribute("role", "none");
       row.style.breakBefore = "avoid";
       cell.append(note);
       row.append(cell);
