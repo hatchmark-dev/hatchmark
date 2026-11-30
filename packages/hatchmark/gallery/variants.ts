@@ -35,6 +35,7 @@ import {
   SALES,
   series,
   span,
+  withCurrencies,
 } from "./fixtures.js";
 import {
   FISCAL_BARS,
@@ -1899,7 +1900,7 @@ export const GALLERY: GalleryVariant[] = [
   ...TARGETS,
   ...TEXTS,
   ...WATERFALLS,
-];
+].map((v) => ({ ...v, data: withCurrencies(v.data) }));
 
 export type { KpiData };
 export { SALES };

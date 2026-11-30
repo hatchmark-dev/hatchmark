@@ -619,9 +619,9 @@ function isLocale(tag: string): boolean {
 }
 
 /**
- * The defaults `hatchmark init` writes. Every field is required in hatchmark.yaml so a reader
- * sees what will happen without knowing the defaults; a missing field gets a safe fix that adds
- * the value below.
+ * The defaults `hatchmark init` writes. Every field but currency is required in hatchmark.yaml so
+ * a reader sees what will happen without knowing the defaults; a missing field gets a safe fix that
+ * adds the value below.
  */
 export const PROJECT_DEFAULTS = {
   version: 1,
@@ -686,8 +686,8 @@ export const projectConfigSchema = z
         error: "must be a supported BCP 47 locale tag in canonical form, such as en-US",
       })
       .meta({ description: "Locale for number and date formatting." }),
-    currency: currencyCode.meta({
-      description: "Default currency for currency-formatted metrics.",
+    currency: currencyCode.default(PROJECT_DEFAULTS.currency).meta({
+      description: "Default currency for currency-formatted metrics that set none. Default USD.",
     }),
     timezone: timeZone.meta({ description: "Time zone that dates are bucketed in." }),
     anchors: z

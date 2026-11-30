@@ -46,8 +46,9 @@
       "description": "Locale for number and date formatting."
     },
     "currency": {
-      "type": "string",
-      "description": "Default currency for currency-formatted metrics."
+      "default": "USD",
+      "description": "Default currency for currency-formatted metrics that set none. Default USD.",
+      "type": "string"
     },
     "timezone": {
       "type": "string",
@@ -246,7 +247,6 @@
     "dashboardsDir",
     "outDir",
     "locale",
-    "currency",
     "timezone",
     "theme",
     "telemetry",

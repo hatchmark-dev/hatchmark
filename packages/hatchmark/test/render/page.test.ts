@@ -45,6 +45,30 @@ describe("dashboard page", () => {
     expect(page.match(/role="img" aria-label=/g)?.length).toBeGreaterThan(2);
   });
 
+  it("names the currency in the caption only when the page shows money", () => {
+    const caption = (data: typeof SALES) =>
+      renderDashboardPage(data, { assets: ASSETS }).match(/data-hm-caption>([^<]*)</)?.[1];
+    expect(caption(SALES)).toBe("Oct 2026 compared with Sep 2026 \u00B7 USD");
+    const { currencies: _, ...plain } = SALES;
+    expect(caption(plain)).toBe("Oct 2026 compared with Sep 2026");
+    expect(caption({ ...SALES, currencies: ["GBP", "EUR"] })).toBe(
+      "Oct 2026 compared with Sep 2026 \u00B7 GBP, EUR",
+    );
+  });
+
+  it("names a gallery map page's currency from the metric its map shows", () => {
+    const caption = (variant: string) => {
+      const entry = GALLERY.find((g) => g.variant === variant);
+      if (entry === undefined) throw new Error(`no ${variant} variant`);
+      return renderDashboardPage(entry.data, { assets: ASSETS }).match(
+        /data-hm-caption>([^<]*)</,
+      )?.[1];
+    };
+    expect(caption("map-world-rate")).toBe("Oct 2026 compared with Sep 2026");
+    expect(caption("map-australia-states")).toBe("Oct 2026 compared with Sep 2026 \u00B7 AUD");
+    expect(caption("map-world-switch")).toBe("Oct 2026 compared with Sep 2026 \u00B7 USD");
+  });
+
   it("escapes text from the data", () => {
     const evil = structuredClone(SALES);
     evil.title = '<img src=x onerror="alert(1)">';

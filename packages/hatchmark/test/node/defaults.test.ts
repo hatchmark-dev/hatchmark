@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { explainDefaults, type LineData } from "../../src/compiler/index.js";
+import { periodCaption } from "../../src/render/period.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -94,4 +95,102 @@ describe("the edges note names the window the engine compiles (HM4040)", () => {
       });
     },
   );
+});
+
+describe("a project without a currency", () => {
+  it("shows currency metrics in USD unless the metric sets its own", async () => {
+    const { currency: _, ...defaults } = PROJECT_DEFAULTS;
+    const amount = {
+      type: "aggregate",
+      table: "orders",
+      aggregate: "sum",
+      column: "v",
+      time: "at",
+    };
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...defaults,
+        name: "Defaults",
+        sources: { orders: { type: "csv", path: "orders.csv" } },
+      },
+      "orders.csv": `at,v\n${DAYS.map((d) => `${d},1`).join("\n")}\n`,
+      "metrics/revenue.yaml": metric(amount, { type: "currency" }),
+      "metrics/euros.yaml": metric(amount, { type: "currency", currency: "EUR" }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-11-27", range: "last_30_days", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "r", metric: "revenue" },
+          { type: "kpi", id: "e", metric: "euros" },
+        ],
+      },
+    });
+    expect(fixture.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const { data } = await run(fixture.root, fixture.project, "d");
+    expect(data?.currency).toBe("USD");
+    expect(data?.metrics.revenue?.format).toEqual({ type: "currency", currency: "USD" });
+    expect(data?.metrics.euros?.format).toEqual({ type: "currency", currency: "EUR" });
+    expect(data?.currencies).toEqual(["USD", "EUR"]);
+  });
+});
+
+describe("the currencies a page shows", () => {
+  it("count amounts, not percentage changes of an amount", async () => {
+    const amount = {
+      type: "aggregate",
+      table: "orders",
+      aggregate: "sum",
+      column: "v",
+      time: "at",
+    };
+    const page = (blocks: unknown[]) => ({
+      title: "D",
+      period: { asOf: "2026-11-27", range: "last_complete_month", compare: "previous_period" },
+      blocks,
+    });
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        currency: "GBP",
+        name: "Currencies",
+        sources: { orders: { type: "csv", path: "orders.csv" } },
+      },
+      "orders.csv": `at,v\n${DAYS.map((d) => `${d},1`).join("\n")}\n`,
+      "metrics/revenue.yaml": metric(amount, { type: "currency" }),
+      "metrics/fees.yaml": metric(amount, { type: "currency", currency: "GBP" }),
+      "metrics/euros.yaml": metric(amount, { type: "currency", currency: "EUR" }),
+      "metrics/orders.yaml": metric({ ...amount, aggregate: "count", column: undefined }),
+      "dashboards/percent.yaml": page([
+        { type: "text", markdown: "Revenue changed {{revenue.change_pct}}." },
+      ]),
+      "dashboards/text_mix.yaml": page([
+        { type: "text", markdown: "Revenue changed {{revenue.change_pct}}; costs were {{euros}}." },
+      ]),
+      "dashboards/mixed.yaml": page([
+        { type: "kpi", id: "r", metric: "revenue" },
+        { type: "kpi", id: "e", metric: "euros" },
+        { type: "kpi", id: "f", metric: "fees" },
+        { type: "text", markdown: "Revenue was {{revenue}}, {{revenue.change}} on the month." },
+      ]),
+      "dashboards/counts.yaml": page([
+        { type: "kpi", id: "o", metric: "orders" },
+        { type: "text", markdown: "{{orders}} orders, {{orders.change_pct}} on the month." },
+      ]),
+    });
+    expect(fixture.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const shown = async (name: string) => {
+      const { data } = await run(fixture.root, fixture.project, name);
+      if (data === undefined) throw new Error(`${name} did not build`);
+      return data;
+    };
+    const percent = await shown("percent");
+    expect(percent.currencies).toBeUndefined();
+    expect(percent.metrics.revenue?.format).toEqual({ type: "currency", currency: "GBP" });
+    expect(periodCaption(percent)).toBe("Oct 2026 compared with Sep 2026");
+    expect((await shown("text_mix")).currencies).toEqual(["EUR"]);
+    const mixed = await shown("mixed");
+    expect(mixed.currencies).toEqual(["GBP", "EUR"]);
+    expect(periodCaption(mixed)).toBe("Oct 2026 compared with Sep 2026 \u00B7 GBP, EUR");
+    expect((await shown("counts")).currencies).toBeUndefined();
+  });
 });
