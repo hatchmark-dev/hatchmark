@@ -29,7 +29,9 @@ describe("scatter marks on a canvas", () => {
     expect(below.match(/<circle /g)).toHaveLength(CANVAS_FROM - 1);
     const at = renderScatter(withPoints(CANVAS_FROM), ctx, size);
     expect(at).toMatch(/^<div class="hm-layers" style="[^"]*"><svg style="[^"]*" /);
-    expect(at).toMatch(/<canvas class="hm-marks" aria-hidden="true" style="[^"]*"><\/canvas><\/div>$/);
+    expect(at).toMatch(
+      /<canvas class="hm-marks" aria-hidden="true" style="[^"]*"><\/canvas><\/div>$/,
+    );
     expect(at).not.toContain("<circle ");
   });
 
