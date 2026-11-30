@@ -12,39 +12,46 @@ const EMPTY = {
 
 const UNSAFE = /[\p{Cc}\p{Cf}]/gu;
 
-function cell(text: string): string {
-  const clean = text.replace(UNSAFE, " ");
-  const cut =
-    clean.length > ANSWER_TEXT_MAX_CELL
-      ? `${clean.slice(0, ANSWER_TEXT_MAX_CELL - 1)}\u2026`
-      : clean;
-  return cut.replaceAll("|", "\\|");
+/** Project and data text made safe to interpolate: no control or format characters, at most {@link ANSWER_TEXT_MAX_CELL} code points. */
+function safe(text: string): string {
+  const points = Array.from(text.replace(UNSAFE, " "));
+  return points.length > ANSWER_TEXT_MAX_CELL
+    ? `${points.slice(0, ANSWER_TEXT_MAX_CELL - 1).join("")}\u2026`
+    : points.join("");
 }
 
-function table(head: string[], body: string[][], total: number): string[] {
-  const shown = body.slice(0, ANSWER_TEXT_MAX_LINES);
+const cell = (text: string) => safe(text).replaceAll("|", "\\|");
+
+function key(value: string | number | boolean | null, locale: string): string {
+  return typeof value === "number" ? String(value) : formatKey(value, locale);
+}
+
+function table(head: string[], body: string[][], omitted: number): string[] {
   const lines = [
     `| ${head.map(cell).join(" | ")} |`,
     `| ${head.map(() => "---").join(" | ")} |`,
-    ...shown.map((row) => `| ${row.map(cell).join(" | ")} |`),
+    ...body.map((row) => `| ${row.map(cell).join(" | ")} |`),
   ];
-  if (total > shown.length)
-    lines.push(`${total - shown.length} more rows in the structured answer.`);
+  if (omitted > 0) lines.push(`${omitted} more rows in the structured answer.`);
   return lines;
 }
 
 function valueLine(v: ValueAnswer, answer: QueryAnswer, locale: string): string {
-  const label = answer.metrics[v.metric]?.label ?? v.metric;
+  const label = safe(answer.metrics[v.metric]?.label ?? v.metric);
   const span = v.current ?? answer.window.current;
   const during = span === undefined ? "" : ` for ${formatSpan(span, locale)}`;
   if (v.empty !== undefined) return `${label}: ${EMPTY[v.empty]}${during}.`;
   const before = v.previous_window ?? answer.window.previous;
-  const compared =
+  const previous =
     v.previous_formatted === undefined
       ? ""
-      : `, ${v.change_formatted ?? "no change"} vs ${v.previous_formatted}${
-          before === undefined ? "" : ` for ${formatPreviousSpan(before, span, locale)}`
-        }`;
+      : `${v.previous_formatted}${before === undefined ? "" : ` for ${formatPreviousSpan(before, span, locale)}`}`;
+  const compared =
+    previous === ""
+      ? ""
+      : v.change_formatted === undefined
+        ? `, against ${previous}`
+        : `, ${v.change_formatted} vs ${previous}`;
   return `${label}: ${v.formatted}${during}${compared}.`;
 }
 
@@ -59,8 +66,9 @@ function rowCells(metrics: string[], values: Record<string, RowValue>): string[]
 /**
  * A short plain-text reading of an answer, built only from its formatted strings so a reader or a
  * model quotes exactly what the page shows: one line per value, or a Markdown table of at most
- * {@link ANSWER_TEXT_MAX_LINES} rows, then the definitions, the as-of date, and the dashboard
- * blocks that show the same numbers.
+ * {@link ANSWER_TEXT_MAX_LINES} rows (the Other and Total rows always among them), then the
+ * definitions, the as-of date, and the dashboard blocks that show the same numbers. Every label and
+ * data value loses control and format characters and is cut to {@link ANSWER_TEXT_MAX_CELL} code points.
  */
 export function answerText(answer: QueryAnswer): string {
   const { locale } = answer.provenance;
@@ -75,15 +83,14 @@ export function answerText(answer: QueryAnswer): string {
     const partial = new Set(series.lines.flatMap((l) => (l.partial ?? []).map((p) => p.index)));
     const head = [
       "",
-      ...series.lines.map((l) =>
-        l.split === undefined ? label(l.metric) : formatKey(l.split, locale),
-      ),
+      ...series.lines.map((l) => (l.split === undefined ? label(l.metric) : key(l.split, locale))),
     ];
     const body = series.labels.map((bucket, i) => [
       partial.has(i) ? `${bucket} (partial)` : bucket,
       ...series.lines.map((l) => l.formatted[i] ?? ""),
     ]);
-    lines.push(...table(head, body, body.length));
+    const kept = body.slice(0, ANSWER_TEXT_MAX_LINES);
+    lines.push(...table(head, kept, body.length - kept.length));
   }
   if (answer.rows !== undefined) {
     const { rows } = answer;
@@ -93,11 +100,11 @@ export function answerText(answer: QueryAnswer): string {
       lines.push(`${EMPTY[rows.empty]}.`);
     } else {
       const body = rows.items.map((item) => [
-        ...rows.columns.map((c) => formatKey(item.key[c] ?? null, locale)),
+        ...rows.columns.map((c) => key(item.key[c] ?? null, locale)),
         ...rowCells(metrics, item.values),
       ]);
       const pad = rows.columns.slice(1).map(() => "");
-      const tail = [
+      const summary = [
         ...(rows.other === undefined
           ? []
           : [
@@ -111,29 +118,27 @@ export function answerText(answer: QueryAnswer): string {
           ? []
           : [["Total", ...pad, ...rowCells(metrics, rows.total.values)]]),
       ];
-      const kept = body.slice(0, ANSWER_TEXT_MAX_LINES);
-      const more = body.length - kept.length;
+      const kept = body.slice(0, ANSWER_TEXT_MAX_LINES - summary.length);
       lines.push(
         ...table(
           [...rows.columns, ...metrics.map(label)],
-          [...kept, ...tail],
-          kept.length + tail.length,
+          [...kept, ...summary],
+          body.length - kept.length,
         ),
       );
-      if (more > 0) lines.push(`${more} more rows in the structured answer.`);
     }
   }
   const asked = Object.keys(answer.metrics);
   const definitions = Object.entries(answer.provenance.definitions)
     .sort(([a], [b]) => (asked.indexOf(a) + 1 || Infinity) - (asked.indexOf(b) + 1 || Infinity))
-    .map(([m, d]) => `${label(m)} (${d.file})`);
+    .map(([m, d]) => `${safe(label(m))} (${safe(d.file)})`);
   lines.push(`Definitions: ${definitions.join(", ")}.`);
-  const sources = answer.provenance.sources.map((s) => s.name).join(", ");
+  const sources = answer.provenance.sources.map((s) => safe(s.name)).join(", ");
   lines.push(
     `As of ${formatDate(answer.provenance.as_of, locale)}${sources === "" ? "" : ` (${sources})`}.`,
   );
   for (const match of answer.matches) {
-    lines.push(`Same numbers as block ${match.block} on dashboard ${match.dashboard}.`);
+    lines.push(`Same numbers as block ${safe(match.block)} on dashboard ${safe(match.dashboard)}.`);
   }
   return lines.join("\n");
 }
