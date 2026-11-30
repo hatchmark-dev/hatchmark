@@ -47,10 +47,33 @@ const FILES = {
     sources: {
       orders: { type: "csv", path: "data/orders.csv" },
       signups: { type: "csv", path: "data/signups.csv" },
+      signed: { type: "csv", path: "data/signed.csv" },
     },
   },
   "data/orders.csv": ORDERS.join("\n"),
   "data/signups.csv": ["d,state", "2026-03-02,CA", "2026-03-04,NV", "2026-03-05,CA"].join("\n"),
+  "data/signed.csv": [
+    "d,state,channel,amount,net",
+    "2026-03-02,CA,Direct,10,A",
+    "2026-03-03,CA,Direct,-9,M",
+    "2026-03-04,CA,Direct,100,Z",
+  ].join("\n"),
+  "metrics/net.yaml": metric("signed", "d", { aggregate: "sum", column: "amount" }),
+  "metrics/net_normal.yaml": metric("signed", "d", { aggregate: "sum", column: "amount" }),
+  "dashboards/ratio_map.yaml": page(
+    [
+      kpi("revenue"),
+      kpi("signups"),
+      { type: "map", id: "map", geo: "us-states", region: "state", value: "per_signup" },
+    ],
+    { filters: [{ type: "select", id: "state", column: "state", default: "California" }] },
+  ),
+  "dashboards/signed.yaml": page(
+    [{ type: "table", id: "signed", by: ["net"], metrics: ["net", "net_normal"] }],
+    {
+      period: { asOf: "2026-03-05", range, compare: "none" },
+    },
+  ),
   "metrics/revenue.yaml": metric("orders", "d", { aggregate: "sum", column: "amount" }),
   "metrics/signups.yaml": metric("signups", "d", { aggregate: "count" }),
   "metrics/per_signup.yaml": {
@@ -156,5 +179,43 @@ describe("a filtered question on a page applies its filter only to its own block
       ),
     );
     expect(answer?.values?.[0]?.value).toBe(30);
+  });
+
+  it("keeps the page's region aliases without running its ratio map under the question's filter", async () => {
+    const expected = await sum(
+      "state IN ('CA', 'California', '06') AND channel = 'Direct' AND d <= DATE '2026-03-05'",
+    );
+    expect(expected).toBe(30);
+    const inline = await ask({
+      dashboard: "ratio_map",
+      filters: [{ column: "channel", op: "eq", value: "Direct" }],
+    });
+    expect(inline?.values?.[0]?.value).toBe(expected);
+    expect(inline?.provenance.as_of).toBe("2026-03-05");
+    const segment = await ask({ dashboard: "ratio_map", segments: ["direct"] });
+    expect(segment?.values?.[0]?.value).toBe(expected);
+  });
+});
+
+describe("shares when a by column has a metric's name", () => {
+  it("withholds the shares it cannot check against the groups folded into Other", async () => {
+    const groups = "(VALUES ('A', 10), ('M', -9), ('Z', 100)) AS t(net, v)";
+    const [sql] = await oracle.rows(
+      `SELECT min(v)::DOUBLE AS minimum, sum(v)::DOUBLE AS total, (sum(v) FILTER (WHERE net <> 'Z'))::DOUBLE AS other FROM ${groups}`,
+    );
+    expect(sql).toEqual({ minimum: -9, total: 101, other: 1 });
+    const answer = await ask({
+      metrics: ["net", "net_normal"],
+      dashboard: "signed",
+      by: ["net"],
+      sort: { by: "net", order: "desc" },
+      limit: 1,
+    });
+    const rows = answer?.rows;
+    expect(rows?.total?.values.net?.value).toBe(101);
+    expect(rows?.other?.values.net?.value).toBe(1);
+    expect(rows?.other?.values.net?.share).toBeUndefined();
+    expect(rows?.other?.values.net_normal?.share).toBeUndefined();
+    expect(Object.keys(rows?.shares_omitted ?? {}).sort()).toEqual(["net", "net_normal"]);
   });
 });

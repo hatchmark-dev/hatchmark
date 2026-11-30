@@ -183,13 +183,31 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
   const all = leafBlocks(spec?.blocks ?? []).map(
     (p) => [p.block, blockId(p.block, p.index)] as const,
   );
-  const kept = all.filter(([b]) => citable || b.type === "map");
-  const pageBlocks = kept.map(([b, id]) => ({ ...b, id }));
-  const page = kept.map(([, id]) => id);
+  const pageBlocks = citable ? all.map(([b, id]) => ({ ...b, id })) : [];
+  const page = citable ? all.map(([, id]) => id) : [];
   const id = (name: string) => freeName(name, (n) => all.some(([, b]) => b === n));
   let blocks: Record<string, unknown>[];
   let lowest: Record<string, string> | undefined;
   const extra: Record<string, unknown>[] = [];
+  if (!citable) {
+    const geographies = new Map<string, { region: string; geo: string }>();
+    for (const [b] of all) {
+      if (b.type !== "map") continue;
+      geographies.set(JSON.stringify([b.region.toLowerCase(), b.geo]), {
+        region: b.region,
+        geo: b.geo,
+      });
+    }
+    [...geographies.values()].forEach(({ region, geo }, i) => {
+      const value = query.metrics.find((m) =>
+        [...metricSources(project, m)].every(
+          (s) => hasColumn(project.columns.get(s), region) !== false,
+        ),
+      );
+      if (value === undefined) return;
+      extra.push({ type: "map", id: id(`geography_${i}`), geo, region, value });
+    });
+  }
   if (shape === "value") {
     blocks = query.metrics.map((metric, i) => ({
       type: "kpi",
@@ -226,7 +244,9 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
         other: true,
       },
     ];
-    lowest = Object.fromEntries(additive.map((m) => [m, id(`lowest_${m}`)]));
+    lowest = Object.fromEntries(
+      additive.filter((m) => !query.by?.includes(m)).map((m) => [m, id(`lowest_${m}`)]),
+    );
     for (const [metric, lowestId] of Object.entries(lowest)) {
       extra.push({
         type: "table",

@@ -204,6 +204,8 @@ function rowValues(
 
 const SIGNED =
   "some groups or the total are negative or zero, so a share of the total would not be a part of a whole";
+const UNCHECKED =
+  "the groups folded into Other could not be checked for negative values, because a by column has the metric's name";
 
 function rowsAnswer(
   block: TableData,
@@ -214,15 +216,23 @@ function rowsAnswer(
   const items: RowsAnswer["items"] = [];
   let other: RowsAnswer["other"];
   const nonNegative = (v: Value | undefined) => v === undefined || v === null || v >= 0;
-  const signed = block.metrics.filter((m) => {
+  const folded = block.rows.some((r) => r.kind === "other");
+  const reasons = new Map<string, string>();
+  for (const m of block.metrics) {
     const total = block.total?.values[m];
-    return !(
-      typeof total === "number" &&
-      total > 0 &&
-      block.rows.every((r) => nonNegative(r.values[m])) &&
-      (lowest.get(m)?.rows ?? []).every((r) => r.kind !== undefined || nonNegative(r.values[m]))
-    );
-  });
+    const smallest = lowest.get(m);
+    if (folded && smallest === undefined) reasons.set(m, UNCHECKED);
+    else if (
+      !(
+        typeof total === "number" &&
+        total > 0 &&
+        block.rows.every((r) => nonNegative(r.values[m])) &&
+        (smallest?.rows ?? []).every((r) => r.kind !== undefined || nonNegative(r.values[m]))
+      )
+    )
+      reasons.set(m, SIGNED);
+  }
+  const signed = [...reasons.keys()];
   const sharesOmitted = signed.filter((m) => block.rows.some((r) => r.share?.[m] !== undefined));
   const shares = (share: Record<string, Value> | undefined) =>
     share === undefined
@@ -255,7 +265,11 @@ function rowsAnswer(
     ...(block.empty !== undefined ? { empty: block.empty } : {}),
     ...(block.emptyMetrics !== undefined ? { empty_metrics: block.emptyMetrics } : {}),
     ...(sharesOmitted.length > 0
-      ? { shares_omitted: Object.fromEntries(sharesOmitted.map((m) => [m, SIGNED])) }
+      ? {
+          shares_omitted: Object.fromEntries(
+            sharesOmitted.map((m) => [m, reasons.get(m) ?? SIGNED]),
+          ),
+        }
       : {}),
   };
 }
