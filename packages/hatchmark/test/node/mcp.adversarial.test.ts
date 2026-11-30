@@ -64,7 +64,7 @@ const config = (name: string, extra: Record<string, unknown> = {}) => ({
   metricsDir: "metrics",
   dashboardsDir: "dashboards",
   outDir: "dist",
-  theme: "default",
+  theme: "west-coast",
   locale: "en-US",
   currency: "USD",
   timezone: "UTC",
