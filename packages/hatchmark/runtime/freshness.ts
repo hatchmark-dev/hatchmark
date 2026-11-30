@@ -73,6 +73,11 @@ export function mountFreshness(): void {
       .then((r) => (r.ok ? (r.json() as Promise<BuildStatus>) : undefined))
       .catch(() => undefined);
     if (status === undefined) return;
+    if (!isSameBuild(status, page)) {
+      for (const rules of document.querySelectorAll('script[type="speculationrules"]')) {
+        rules.remove();
+      }
+    }
     if (updated && status.updated_at !== null && isSameBuild(status, page)) {
       updated.textContent = ` \u00B7 Updated ${when(status.updated_at, updated.dataset.hmLocale)}`;
       updated.title = status.updated_at;
@@ -92,6 +97,13 @@ export function mountFreshness(): void {
     }
     box.replaceChildren(...parts);
   };
-  void check();
-  setInterval(() => void check(), RECHECK);
+  const begin = () => {
+    void check();
+    setInterval(() => void check(), RECHECK);
+  };
+  if ((document as Document & { prerendering?: boolean }).prerendering) {
+    document.addEventListener("prerenderingchange", begin, { once: true });
+  } else {
+    begin();
+  }
 }

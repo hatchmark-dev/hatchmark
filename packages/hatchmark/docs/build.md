@@ -53,10 +53,15 @@ dist/
   filter the target page also has, with the same `type` and `id` (and, for `select`, the same
   `column`). A period and region picked on one page open the next page on the same view; filters
   the target lacks are left behind, and a value written into the link itself
-  (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and in
-  browsers with cross-document View Transitions the change fades instead of flashing, unless the
-  reader's system asks for reduced motion. Both need the pages to be served over HTTP(S); opened
-  from disk, the links still work as plain links.
+  (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and
+  Chromium browsers render it ahead. Once a page is idle, Chromium browsers also fetch up to ten
+  navigation links in view (on a phone, once the Pages menu opens), unless the reader saves data or
+  is on a 2G connection. A tab left open across a rebuild or redeploy can show a page it fetched
+  ahead from the previous build until the reader reloads, or, on pages that `hatchmark serve`
+  rebuilds, until the page's next build check (every five minutes) drops what it fetched ahead. In browsers with cross-document View
+  Transitions the change fades instead of flashing, unless the reader's system asks for reduced
+  motion. Both need the pages to be served over HTTP(S); opened from disk, the links still work as
+  plain links.
 - The output is byte-identical for identical input: the page shows what the data runs through
   ("Data through Oct 31, 2026", with the time when the data ends partway through that day, such as
   "6:54 PM EDT"), never the build time. Pin `period.asOf` to a date if the

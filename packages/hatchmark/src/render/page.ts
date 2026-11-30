@@ -1150,6 +1150,12 @@ const SPECULATION_RULES = JSON.stringify({
       eagerness: "moderate",
     },
   ],
+  prerender: [
+    {
+      where: { selector_matches: "a[data-hm-page]" },
+      eagerness: "moderate",
+    },
+  ],
 });
 
 const PAGE_STYLES = [

@@ -17,7 +17,8 @@ function readSite(): Site | undefined {
 function shared(url: URL, site: Site): string[] | undefined {
   const { root, keep } = site;
   if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return undefined;
-  if (url.pathname === location.pathname) return undefined;
+  const bare = (pathname: string) => pathname.replace(/index\.html$/, "");
+  if (bare(url.pathname) === bare(location.pathname)) return undefined;
   const rest = url.pathname.slice(root.pathname.length);
   if (rest === "" || rest === "index.html") return [];
   const page = /^([^/]+)\/(?:index\.html)?$/.exec(rest)?.[1];
@@ -108,4 +109,47 @@ export function linkPages(): void {
     attributeFilter: ["href", "download"],
   });
   sync();
+  if (ruled && document.querySelector(PAGE_RULES)) warmNav();
+}
+
+const WARM_LIMIT = 10;
+const PAGE_RULES = 'script[type="speculationrules"]:not([data-hm-warm])';
+
+function warmNav(): void {
+  const connection = (
+    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection;
+  if (connection?.saveData || /2g$/.test(connection?.effectiveType ?? "")) return;
+  if (typeof requestIdleCallback !== "function") return;
+  const warmed = new Set<string>();
+  const warm = (urls: string[]) => {
+    const batch = [...new Set(urls)]
+      .filter((url) => !warmed.has(url))
+      .slice(0, WARM_LIMIT - warmed.size);
+    if (batch.length === 0 || !document.querySelector(PAGE_RULES)) return;
+    for (const url of batch) warmed.add(url);
+    const rules = document.createElement("script");
+    rules.type = "speculationrules";
+    rules.dataset.hmWarm = "";
+    rules.textContent = JSON.stringify({ prefetch: [{ urls: batch, eagerness: "immediate" }] });
+    document.head.append(rules);
+  };
+  const seen = new IntersectionObserver((entries) => {
+    const links = entries
+      .filter((entry) => entry.isIntersecting)
+      .map((entry) => entry.target as HTMLAnchorElement)
+      .filter((link) => link.dataset.hmPage !== undefined);
+    for (const link of links) seen.unobserve(link);
+    if (links.length > 0) requestIdleCallback(() => warm(links.map((link) => link.href)));
+  });
+  const observe = () => {
+    for (const link of document.querySelectorAll(".hm-nav-list a, .hm-sheet a")) seen.observe(link);
+  };
+  const begin = () =>
+    document.readyState === "complete"
+      ? requestIdleCallback(observe)
+      : addEventListener("load", () => requestIdleCallback(observe), { once: true });
+  if ((document as Document & { prerendering?: boolean }).prerendering)
+    document.addEventListener("prerenderingchange", begin, { once: true });
+  else begin();
 }
