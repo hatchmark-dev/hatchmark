@@ -7,12 +7,12 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [project.md](project.md): `hatchmark.yaml` and data sources, and what to do after `init --template minimal`.
 - [metrics.md](metrics.md): `metrics/<name>.yaml`: aggregate, ratio and SQL metrics, filters, formats.
 - [dashboards.md](dashboards.md): `dashboards/<name>.yaml`: period, blocks, span, filters.
-- [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [cohort](components/cohort.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)), [text](components/text.md) and [waterfall](components/waterfall.md).
+- [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [cohort](components/cohort.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)), [text](components/text.md), [waterfall](components/waterfall.md) and [group](components/layout.md), which lays blocks out in a row or a column.
 - [reports.md](reports.md): `reports/<name>.md`: a written report in Markdown, with blocks and numbers from the same metrics.
 - [build.md](build.md): `hatchmark build` and the pages it writes.
 - [production.md](production.md): `hatchmark serve` in Docker next to your database: scheduled rebuilds, health checks, failure alerts.
-- [render.md](render.md): `hatchmark render`, a dashboard or one block as a PNG.
-- [theme.md](theme.md): the West Coast and East Coast themes, their type and series colours, light and dark.
+- [render.md](render.md): `hatchmark render`, a dashboard or one block as a PNG, or a dashboard as a PDF report.
+- [theme.md](theme.md): the West Coast and East Coast themes, their type and series colors, light and dark, the curated palettes and the brand logo.
 - [numbers.md](numbers.md): exactly how every number is computed.
 - [diagnostics.md](diagnostics.md): the diagnostic format; `hatchmark explain <code>` explains one code.
 - [suggest.md](suggest.md): what `hatchmark suggest` sends with a feature suggestion, and what it never sends.

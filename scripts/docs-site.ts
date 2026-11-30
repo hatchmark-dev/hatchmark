@@ -132,9 +132,9 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
       "Hatchmark turns short YAML files into checked dashboard pages, and every command runs without prompts so an agent can follow along.",
   },
   "render.md": {
-    sidebarTitle: "Render to PNG",
+    sidebarTitle: "Render to PNG or PDF",
     description:
-      "Turn a dashboard or one of its blocks into a PNG with hatchmark render: width, scale, theme and filters, the JSON result, which browser it uses and how exact it is.",
+      "Turn a dashboard or one of its blocks into a PNG, or a whole dashboard into a PDF report, with hatchmark render: options, the JSON result, the browser and accuracy.",
   },
   "reports.md": {
     sidebarTitle: "Reports",
@@ -153,7 +153,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "theme.md": {
     description:
-      "The West Coast theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, and block heights.",
+      "The West Coast theme every dashboard renders with: eight categorical series colors for light and dark, series groups that share a hue, curated palettes, the brand logo and block heights.",
   },
 };
 

@@ -18,7 +18,7 @@ span: 4
 | Field                 | Meaning                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `metrics`             | One to eight metrics. Several metrics are drawn side by side (grouped) unless `stack` is true.                                 |
-| `by` or `grain`       | A category column, or time buckets. Use one of the two.                                                                        |
+| `by` or `grain`       | A category column, or time buckets. Use one of the two, or neither with `split` for [one bar of shares](stacked.md#one-bar-of-shares). |
 | `grains`              | With `grain` only: grains the card switches between, as for [line](line.md).                                                   |
 | `edges`, `incomplete` | With `grain` only: the first bucket and partial buckets, as for [line](line.md) (HM3007 with `by`).                            |
 | `split`               | A column that splits one metric into a bar segment per value.                                                                  |
