@@ -1,5 +1,7 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion, regionName } from "../geo/aliases.js";
+import { formatSpan } from "../render/format.js";
+import { selectText } from "../render/select.js";
 import { leafBlocks, type Project } from "../spec/index.js";
 import { blockId } from "../spec/units.js";
 import type { DashboardData, MapData } from "./dashboard-data.js";
@@ -323,22 +325,38 @@ export function thresholdScaleDiagnostics(
         missed.set(key, found);
       });
     }
+  const [landingView] = [...new Set(views)];
   const choice = (d: DashboardData) => {
     const segments = d.segmentFilter;
     const period = d.periodFilter;
+    const preset = period?.options.find((o) => o.key === period.selected);
+    const landingSelect = (id: string) =>
+      landingView?.selectFilters?.find((f) => f.id === id)?.selected ?? [];
     return [
       ...(d.selectFilters ?? []).flatMap((f) =>
-        f.selected.length === 0 ? [] : [`${f.label}: ${f.selected.join(", ")}`],
+        f.selected.length === 0 && landingSelect(f.id).length === 0
+          ? []
+          : [`${f.label}: ${selectText(f.selected)}`],
       ),
-      ...(segments === undefined || segments.selected.length === 0
+      ...(segments === undefined ||
+      (segments.selected.length === 0 && (landingView?.segmentFilter?.selected ?? []).length === 0)
         ? []
         : [
-            `${segments.label}: ${segments.selected.map((n) => segments.options.find((o) => o.name === n)?.label ?? n).join(" and ")}`,
+            `${segments.label}: ${
+              segments.selected.length === 0
+                ? "none"
+                : segments.selected
+                    .map((n) => segments.options.find((o) => o.name === n)?.label ?? n)
+                    .join(", ")
+            }`,
           ]),
       ...(period === undefined
         ? []
-        : [period.options.find((o) => o.key === period.selected)?.label ?? period.selected]),
-    ].join(", ");
+        : [
+            preset?.label ??
+              (preset?.current ? formatSpan(preset.current, d.locale) : period.selected),
+          ]),
+    ].join("; ");
   };
   const shown = (v: number, digits: number) => {
     const rounded = Number(v.toPrecision(digits));

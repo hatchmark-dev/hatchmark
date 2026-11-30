@@ -410,6 +410,15 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
             " GROUP BY t.id) WHERE v IS NOT NULL",
         );
         const rank = new Map(ranked.map((r) => [r.id as string, r.r as number]));
+        const quantiles = [0.2, 0.4, 0.6, 0.8];
+        const cuts = (
+          await db.rows(
+            `SELECT unnest(quantile_cont(v, [${quantiles.join(",")}])) AS q FROM (SELECT t.id, ${agg} AS v FROM orders o JOIN truth t ON t.raw IS NOT DISTINCT FROM nullif(o.country, '') WHERE t.kind = 'matched'${mem}${where} GROUP BY t.id) WHERE v IS NOT NULL`,
+          )
+        ).flatMap((r) => (r.q === null ? [] : [Number(r.q)]));
+        const sqlBreaks = cuts.filter((b, i) => i === 0 || b > (cuts[i - 1] as number));
+        const sqlClass = (value: number) => sqlBreaks.filter((b) => value >= b).length;
+        const colourOf = new Map<number, string | null>();
         const sqlIds = new Set(per.map((r) => r.id as string));
         const engIds = new Set(v.regions.map((g) => g.id));
         for (const id of sqlIds)
@@ -434,6 +443,7 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
             " GROUP BY ALL",
         );
         let outsideRows = 0;
+        let offMap = 0;
         for (const r of rawRows) {
           const key = r.raw === "" || r.raw === null ? null : r.raw;
           const mm = v.match.find(
@@ -447,6 +457,7 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
           const member = !s.members || s.members.includes(r.id as string);
           const expectOutside = s.members !== undefined && r.id !== null && !member;
           if (expectOutside) outsideRows += r.n as number;
+          else if (r.kind !== "matched") offMap += Number(r.n);
           if (Boolean(mm.outside) !== expectOutside)
             bad(`outside flag for ${key} is ${mm.outside}`);
           const expectRegion =
@@ -458,6 +469,12 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
           (x) => x[1] as string,
         );
         const outNote = notes.find((n) => n.startsWith("Outside "));
+        const offNote = notes.find((n) => n.startsWith("Not on the map"));
+        const offRows = Number(
+          /: ([\d,]+) rows?/.exec(offNote ?? "")?.[1]?.replaceAll(",", "") ?? 0,
+        );
+        if (offRows !== offMap)
+          bad(`Not on the map note rows ${offRows} vs SQL ${offMap} :: ${offNote}`);
         if (outsideRows > 0) {
           const nrows = Number(
             /: ([\d,]+) rows?/.exec(outNote ?? "")?.[1]?.replaceAll(",", "") ?? -1,
@@ -491,9 +508,13 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
           hollow: /hm-dot-v hm-nodata/.test(x[2] as string),
           at: /d="M([-\d.]+) ([-\d.]+)h0"/.exec(x[2] as string),
         }));
-        const shapes = [...html.matchAll(/<path id="[^"]*" d="([^"]*)" data-hm-r="([^"]+)"/g)].map(
-          (x) => ({ id: x[2] as string, d: x[1] as string }),
-        );
+        const shapes = [
+          ...html.matchAll(/<path id="[^"]*" d="([^"]*)" data-hm-r="([^"]+)"([^>]*)>/g),
+        ].map((x) => ({
+          id: x[2] as string,
+          d: x[1] as string,
+          color: /hm-f-([a-z0-9-]+)/.exec(x[3] as string)?.[1] ?? null,
+        }));
         const vb = /class="hm-map-layer hm-map-dots" viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(html);
         const syms = [...html.matchAll(/<circle [^>]*data-hm-r="([^"]+)"/g)].map(
           (x) => x[1] as string,
@@ -554,7 +575,18 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
           )
             bad(`${g.id} remote but counted outside`);
           if (!isDot && nd.length > 0) bad(`${g.id} shape country has a dot`);
-          if (!isDot && ns.length !== 1) bad(`${g.id} shapes ${ns.length}`);
+          if (!isDot && ns.length !== (remote ? 0 : 1)) bad(`${g.id} shapes ${ns.length}`);
+          if (s.shape !== "symbols" && typeof g.value === "number") {
+            const want = sqlClass(g.value);
+            if (g.class !== want) bad(`${g.id} class ${g.class} vs SQL ${want}`);
+            const colour = li?.color ?? null;
+            const seen = colourOf.get(want);
+            if (seen === undefined) colourOf.set(want, colour);
+            else if (seen !== colour)
+              bad(`${g.id} SQL class ${want} drawn as ${colour} and ${seen}`);
+            for (const x of ns)
+              if (x.color !== colour) bad(`${g.id} shape fill ${x.color} vs bar row ${colour}`);
+          }
           for (const x of nd) {
             if (x.hollow !== (g.class === undefined))
               bad(`${g.id} hollow ${x.hollow} class ${g.class}`);
@@ -569,6 +601,8 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
           if (li && g.class === undefined && li.color !== null)
             bad(`${g.id} no-class row has bar colour ${li.color}`);
         }
+        if (new Set(colourOf.values()).size !== colourOf.size)
+          bad(`distinct SQL classes share a colour: ${JSON.stringify([...colourOf])}`);
         for (const x of dots) if (!engIds.has(x.id)) bad(`dot for ${x.id} which has no region row`);
         (info as Record<string, unknown>)[tag] = {
           window: v.window,

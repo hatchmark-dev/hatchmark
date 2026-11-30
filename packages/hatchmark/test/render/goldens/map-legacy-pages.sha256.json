@@ -3,7 +3,7 @@
   "map-australia-states": "91c9bf5d78aeb0f7b0d270027f7c93b7de5fa6cc474399195dc31bc072de3c99",
   "map-brazil-states": "b558fd7d9346697edeeac7a8bab9d8943fe8da933bb58aef5218341c8053d2a5",
   "map-canada-provinces": "8245bc8cc981a7b3255451e9cfd7dfc01445c3bc62f417c9ee87a158da8b4eeb",
-  "map-europe": "9ac3864aa29170694f849468dfcdec53154e2f7b99bcee1e9b432ac71dfcd42e",
+  "map-europe": "8aed5723ee057eb036e5ac83b974802f287c280268f84708ec310a131942e7c7",
   "map-europe-narrow": "53a7afae339fc0c0c0585de844e7c37c1e6add16b1a2b286929bda3a6a11ca24",
   "map-france-regions": "f801cecae86f68366db8629ce3c8655cbc722379bf0b0032be8499f1ecd2c76c",
   "map-germany-states": "ad646432fb0c73f5a298e5106ffcb3b2e0422646f460656481b6f4e46ee90c94",
@@ -27,9 +27,9 @@
   "map-us-tiles-hex": "5e044572e1a8148c7b0f3a4db083499150d835308497250aaefd0ddf178a5ac0",
   "map-us-tiles-narrow": "28876cdccd6a02bc76607fd4c619694796c916d83debddaa5b88dd712a645a18",
   "map-us-tiles-square": "ef46e8fe398db30ea15daa5bef34627aca1a2fe84a1cda72b563eb753e0cc758",
-  "map-world-diverging": "47e1d85a9dee6a086a065156828347387d43b52e8ced23c27ccdedb2e199f88f",
-  "map-world-empty": "2da755102160fa0d43ca3a32b1130e8c453e32982d0bf539fd70f30d846dfba9",
-  "map-world-rate": "73a7430754dad38697e6e38a6331cdf873cd1379bb04a5192d358f63b475509c",
+  "map-world-diverging": "4a872163a5ff5af42347db2224cc52e20365e58255921d4b818173b4019bd6b2",
+  "map-world-empty": "faae8eff6de6777ef3f1d84cdd6e3cbb76ea99d1ba88cd62c287c3dec03074d4",
+  "map-world-rate": "f79c567554b27fa1e1d68857ef55c1a2b10cb6039864dd46c4bc52409c720d29",
   "map-world-switch": "dd375c591cd1a6e0e0db4e1f4a75293e3654ee6725f65110cf96026c58c46823",
   "map-world-switch-narrow": "071641b78c49b2189d1deab1ae14398f43fea016922549311a46a48acedf039d"
 }

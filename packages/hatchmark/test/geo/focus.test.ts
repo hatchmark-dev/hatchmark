@@ -232,17 +232,74 @@ describe("focus framing", () => {
     expect(x + w).toBeLessThan(region("BVT").label[0]);
   });
 
-  it("draws French Guiana and Svalbard as shapes of their own, apart from France and Norway", () => {
-    for (const [id, parent] of [
-      ["GUF", "FRA"],
-      ["SJM", "NOR"],
+  it("draws French Guiana and Svalbard as shapes of their own, with no ring left in France or Norway", () => {
+    const vertices = (d: string) => {
+      const out: [number, number][] = [];
+      let at: [number, number] = [0, 0];
+      let start = at;
+      for (const [, cmd, args] of d.matchAll(/([MmLlZz])([^MmLlZz]*)/g)) {
+        if (cmd === "z" || cmd === "Z") {
+          at = start;
+          continue;
+        }
+        const n = (args?.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+        for (let i = 0; i + 1 < n.length; i += 2) {
+          const relative = cmd === "m" || cmd === "l";
+          at = [(n[i] ?? 0) + (relative ? at[0] : 0), (n[i + 1] ?? 0) + (relative ? at[1] : 0)];
+          if (i === 0 && (cmd === "M" || cmd === "m")) start = at;
+          out.push(at);
+        }
+      }
+      return out;
+    };
+    for (const [id, parent, [west, south, east, north]] of [
+      ["GUF", "FRA", [-55, 1, -51, 6.5]],
+      ["SJM", "NOR", [5, 76, 35, 82]],
     ] as const) {
       const g = region(id);
-      expect([id, g.dot, g.area > 10, g.d.length > 0]).toEqual([id, undefined, true, true]);
-      const [x0, y0, x1, y1] = mainBodyBox(region(parent));
-      const [x, y] = g.label;
-      expect([id, x >= x0 && x <= x1 && y >= y0 && y <= y1]).toEqual([id, false]);
+      expect([id, g.dot, g.area > 10]).toEqual([id, undefined, true]);
+      const corners = [
+        projectWorld(west, south),
+        projectWorld(west, north),
+        projectWorld(east, south),
+        projectWorld(east, north),
+        projectWorld((west + east) / 2, north),
+        projectWorld((west + east) / 2, south),
+      ];
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const inBox = ([x, y]: [number, number]) =>
+        x >= Math.min(...xs) &&
+        x <= Math.max(...xs) &&
+        y >= Math.min(...ys) &&
+        y <= Math.max(...ys);
+      expect([id, vertices(g.d).every(inBox)]).toEqual([id, true]);
+      expect([parent, vertices(region(parent).d).filter(inBox)]).toEqual([parent, []]);
     }
+  });
+
+  it("frames France and French Guiana together when a list names both", () => {
+    const [x, y, w, h] = focusFrame(WORLD_COUNTRIES, { ids: ["FRA", "GUF"] });
+    for (const id of ["FRA", "GUF"]) {
+      const [bx0, by0, bx1, by1] = mainBodyBox(region(id));
+      expect([id, bx0 >= x && by0 >= y && bx1 <= x + w && by1 <= y + h]).toEqual([id, true]);
+    }
+  });
+
+  it("leaves out a shape with no ring inside a preset's frame, though its box spans it", () => {
+    const europe = focusPresets().get("europe");
+    if (europe?.frame === undefined) throw new Error("europe");
+    const spread = {
+      id: "ZZZ",
+      name: "Spread",
+      d: "M0 0l5 0 0 5z M900 400l5 0 0 5z",
+      label: [1, 1] as [number, number],
+      area: 25,
+    };
+    const world = { ...WORLD_COUNTRIES, regions: [...WORLD_COUNTRIES.regions, spread] };
+    expect([...remoteRegions(world, { ids: ["ZZZ", "FRA"], frame: europe.frame })]).toEqual([
+      "ZZZ",
+    ]);
   });
 
   it("names Svalbard in europe as wholly outside the preset's frame, though it is a shape", () => {

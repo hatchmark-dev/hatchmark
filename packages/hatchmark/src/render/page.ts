@@ -18,8 +18,8 @@ import type {
 } from "../compiler/dashboard-data.js";
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
-import { focusGeography } from "../geo/focus.js";
-import { SPLIT_FROM } from "../geo/focus-presets.js";
+import { focusGeography, foldParts } from "../geo/focus.js";
+import { OVERSEAS_OF, SPLIT_FROM } from "../geo/focus-presets.js";
 import { tileGeography } from "../geo/us-tiles.js";
 import type { DashboardFilter } from "../spec/dashboard.js";
 import {
@@ -519,7 +519,9 @@ function cohortCard(block: CohortData, ctx: RenderContext): string {
 
 function partsWithoutRows(view: MapData): Record<string, string> {
   const own = new Set(view.regions.map((g) => g.id));
-  return Object.fromEntries(Object.entries(SPLIT_FROM).filter(([part]) => !own.has(part)));
+  return Object.fromEntries(
+    Object.entries({ ...SPLIT_FROM, ...OVERSEAS_OF }).filter(([part]) => !own.has(part)),
+  );
 }
 
 function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
@@ -532,7 +534,9 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
       ? tileGeography(view.tile ?? "square")
       : world && view.focus
         ? focusGeography(world, view.focus, partsWithoutRows(view))
-        : world;
+        : world && view.geo === "world-countries"
+          ? foldParts(world, partsWithoutRows(view))
+          : world;
   if (block.values === undefined) {
     const body = mapBody(block, ctx, title, widths, geography(block));
     return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;

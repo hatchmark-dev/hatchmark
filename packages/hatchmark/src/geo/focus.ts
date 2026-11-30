@@ -159,13 +159,13 @@ export function remoteRegions(world: Geography, focus: Focus): ReadonlySet<strin
   const members = world.regions.filter((g) => focus.ids.includes(g.id));
   const dots = members.filter((g) => g.dot);
   if (focus.frame) {
-    const [x0, y0, x1, y1] = boundsBox(focus.frame);
-    const outside = ([bx0, by0, bx1, by1]: Box) => bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1;
-    return new Set(
-      members
-        .filter((g) => outside(g.dot ? mainBodyBox(g) : boxOf(parsed(g).rings.flat())))
-        .map((g) => g.id),
-    );
+    const frame = boundsBox(focus.frame);
+    const [x0, y0, x1, y1] = frame;
+    const outside = (g: GeoRegion) =>
+      g.dot
+        ? g.label[0] < x0 || g.label[0] > x1 || g.label[1] < y0 || g.label[1] > y1
+        : parsed(g).rings.every((ring) => clipRing(ring, frame).length < 3);
+    return new Set(members.filter(outside).map((g) => g.id));
   }
   const bodies = members.filter((g) => !g.dot).map(mainBodyBox);
   if (bodies.length === 0) return new Set();
@@ -443,6 +443,37 @@ export function focusGeography(
     if (kept.length > 0) context.push(pathOf(kept, x, y));
   }
   const out: Geography = { ...world, width, height, regions, insets: [], context };
+  focusCache.set(key, out);
+  return out;
+}
+
+/**
+ * world-countries with each region named in `joined`, keyed by its id with its whole's id as the
+ * value, drawn as part of that whole.
+ */
+export function foldParts(world: Geography, joined: Readonly<Record<string, string>>): Geography {
+  const ids = new Set(world.regions.map((g) => g.id));
+  const folded = Object.entries(joined)
+    .filter(([part, whole]) => ids.has(part) && ids.has(whole))
+    .sort(([a], [b]) => (a < b ? -1 : 1));
+  if (folded.length === 0) return world;
+  const key = `${world.id}@${world.version}:fold:${folded.map(([part]) => part).join(",")}`;
+  const cached = focusCache.get(key);
+  if (cached) return cached;
+  const parts = new Map<string, GeoRegion[]>();
+  for (const [part, whole] of folded) {
+    const region = world.regions.find((g) => g.id === part) as GeoRegion;
+    parts.set(whole, [...(parts.get(whole) ?? []), region]);
+  }
+  const gone = new Set(folded.map(([part]) => part));
+  const regions = world.regions.flatMap((g): GeoRegion[] => {
+    if (gone.has(g.id)) return [];
+    const more = parts.get(g.id);
+    if (more === undefined) return [g];
+    const rings = dissolve([...parsed(g).rings, ...more.flatMap((p) => parsed(p).rings)]);
+    return [{ ...g, d: pathOf(rings, 0, 0), area: more.reduce((sum, p) => sum + p.area, g.area) }];
+  });
+  const out: Geography = { ...world, regions };
   focusCache.set(key, out);
   return out;
 }

@@ -1179,7 +1179,14 @@ describe("HM5046 view counting and precision", () => {
         name: "Near",
         sources: { s: { type: "csv", path: "s.csv" } },
       },
-      "s.csv": ["d,state,channel,v", ...rows.map((r) => `2026-06-25,${r}`)].join("\n"),
+      "s.csv": [
+        "d,state,channel,v",
+        ...rows.map((r) => (/^\d{4}-/.test(r) ? r : `2026-06-25,${r}`)),
+      ].join("\n"),
+      "segments/online.yaml": {
+        label: "Online only",
+        filters: [{ column: "channel", op: "eq", value: "web" }],
+      },
       "metrics/amount.yaml": metric({
         type: "aggregate",
         table: "s",
@@ -1222,7 +1229,7 @@ describe("HM5046 view counting and precision", () => {
     const found = await build([3, 10], [period(custom), channel]);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(
-      / in 1 period or filter choice \(for example Channel: web, Last 30 days\): /,
+      / in 1 period or filter choice \(for example Channel: web; Last 30 days\): /,
     );
   });
 
@@ -1235,6 +1242,68 @@ describe("HM5046 view counting and precision", () => {
     expect(found[0]).toMatch(
       / in the landing view and 2 more period or filter choices \(for example Channel: store\): /,
     );
+  });
+
+  it("names a select cleared to all when the landing view has a value chosen", async () => {
+    const found = await build(
+      [3, 10],
+      [{ ...channel, default: "web" }],
+      ["CA,web,4", "NY,web,12", "CA,store,12", "NY,store,4"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/ in 1 period or filter choice \(for example Channel: All\): /);
+  });
+
+  it("names a fixed-date preset by the dates its control shows", async () => {
+    const found = await build(
+      [3, 10],
+      [
+        {
+          type: "period",
+          id: "period",
+          options: ["last_30_days", { start: "2026-06-25", end: "2026-06-26" }],
+          default: "last_30_days",
+        },
+      ],
+      ["2026-06-24,CA,web,4", "2026-06-24,NY,web,12", "2026-06-25,CA,web,1", "2026-06-25,NY,web,1"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\(for example Jun 25, 2026\): /);
+  });
+
+  it("names a segment by its label", async () => {
+    const found = await build(
+      [3, 10],
+      [{ type: "segment", id: "segments", segments: ["online"] }],
+      ["CA,web,1", "NY,web,2", "CA,store,12", "NY,store,4"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\(for example [^)]*: Online only\): /);
+  });
+
+  it("keeps a multiple select's values apart from the period in the example", async () => {
+    const found = await build(
+      [3, 10, 30],
+      [
+        {
+          type: "period",
+          id: "period",
+          options: ["last_30_days", "last_7_days"],
+          default: "last_30_days",
+        },
+        { ...channel, multiple: true, default: ["web", "app"] },
+      ],
+      [
+        "2026-06-10,CA,web,10",
+        "2026-06-10,NY,app,20",
+        "2026-06-25,CA,web,1",
+        "2026-06-25,NY,app,1",
+        "2026-06-25,CA,store,12",
+        "2026-06-25,NY,store,4",
+      ],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\(for example Channel: (web, app|app, web); Last 7 days\): /);
   });
 
   it("prints values next to the largest finite number as they are, not as Infinity", async () => {

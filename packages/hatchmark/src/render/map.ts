@@ -205,7 +205,7 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
   const filled: string[] = [];
   const open: string[] = [];
   for (const g of geography.regions) {
-    if (g.dot) continue;
+    if (g.dot || g.remote) continue;
     const fill = regionFill(block, byId.get(g.id), colors);
     const id = `hm-${esc(block.id)}-${esc(g.id)}`;
     if (fill)
@@ -899,7 +899,9 @@ export function mapBody(
   const names = new Map(geography.regions.map((g) => [g.id, g.name]));
   const dense = geography.regions.length > DENSE_REGIONS;
   const withRows = new Set(block.regions.map((g) => g.id));
-  const noData = dense ? geography.regions.flatMap((g) => (withRows.has(g.id) ? [] : [g.id])) : [];
+  const noData = dense
+    ? geography.regions.flatMap((g) => (withRows.has(g.id) || g.remote ? [] : [g.id]))
+    : [];
   const variants = new Map<
     number,
     { under: string; over: string; key: string; layouts: number[] }

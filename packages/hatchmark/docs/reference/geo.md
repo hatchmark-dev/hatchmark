@@ -50,7 +50,7 @@ us-counties draws every county the 2024 file has. Counties retired since 2010 ar
 
 The country geographies leave out a few remote islands so the main map isn't shrunk to fit them: Lord Howe and Macquarie Islands (Australia), the Ogasawara and other Pacific islands of Tokyo, the Daitō, Miyako and Yaeyama Islands of Okinawa, Fernando de Noronha and Trindade (Brazil), and Guadalupe and the Revillagigedo Islands (Mexico). Their rows still match their state or prefecture. Natural Earth files the Amami Islands under Okinawa although they belong to Kagoshima, so they are drawn as part of Kagoshima. Australia's Jervis Bay Territory is not drawn, and its rows are unmatched. `france-regions` lists the 16 regions France had before 2016, such as Alsace and Rhône-Alpes, as not drawn, and `india-states` lists Dadra and Nagar Haveli and Daman and Diu, merged in 2020; data from earlier years still uses them, and their rows can't be given to a current region without double counting or splitting.
 
-The world map draws the shapes Natural Earth's 1:110m file contains. Countries and territories too small for it (Singapore, Malta, Andorra, Bahrain, Hong Kong and others) are regions marked `dot`, with an empty path and a label point at their 1:10m label point, so a map draws them as dots. French Guiana and Svalbard, which the 1:110m file draws as part of France and Norway, are split out and drawn as shapes of their own. The other ISO territories Natural Earth includes in another country (Réunion, Bouvet Island and seven others) are dots, at a location Hatchmark sets by hand. Every ISO 3166-1 country and territory is drawn, as a shape or a dot, except Antarctica: its label point falls below the map's frame, so it is listed in `notDrawn` and matched the same way.
+The world map draws the shapes Natural Earth's 1:110m file contains. Countries and territories too small for it (Singapore, Malta, Andorra, Bahrain, Hong Kong and others) are regions marked `dot`, with an empty path and a label point at their 1:10m label point, so a map draws them as dots. French Guiana and Svalbard, which the 1:110m file draws as part of France and Norway, are split out and drawn as shapes of their own; a map whose data has no rows for them draws them as part of France and Norway again. The other ISO territories Natural Earth includes in another country (Réunion, Bouvet Island and seven others) are dots, at a location Hatchmark sets by hand. Every ISO 3166-1 country and territory is drawn, as a shape or a dot, except Antarctica: its label point falls below the map's frame, so it is listed in `notDrawn` and matched the same way.
 
 ## Disputed areas
 
@@ -79,7 +79,10 @@ and `&` reads as `and`, so `Latin America & the Caribbean` works too.
 UN M49 does not list Taiwan, Kosovo, Northern Cyprus or Somaliland, which the world map draws; the
 presets place each with its neighbour (Eastern Asia, Southern Europe, Western Asia and Eastern
 Africa). Northern Cyprus and Somaliland are drawn inside the borders of Cyprus and Somalia, so any
-focus with Cyprus or Somalia takes them too.
+focus with Cyprus or Somalia takes them too. When the data has no rows for Northern Cyprus,
+Somaliland, French Guiana or Svalbard, a map that also shows Cyprus, Somalia, France or Norway draws
+the territory as part of that country, so it takes the country's colour instead of reading as
+missing data.
 
 The frame fits each country's main body and each dot it draws, so overseas parts such as Alaska or
 Hawaii don't stretch it. `europe` and `eastern-europe` colour all of Russia but frame the
