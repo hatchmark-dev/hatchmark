@@ -156,6 +156,28 @@ const KPIS: GalleryVariant[] = [
     }),
   ),
   one("kpi", "kpi-strip", "Strip of four (example dashboard)", ...SALES.blocks.slice(0, 4)),
+  (() => {
+    const strip = one(
+      "kpi",
+      "kpi-description",
+      "Strip whose metrics have descriptions",
+      ...SALES.blocks.slice(0, 4),
+    );
+    const described: Record<string, string> = {
+      revenue: "Paid order amounts in USD, before refunds.",
+      orders: "Paid orders.",
+      avg_order_value: "Revenue divided by paid orders, recomputed for every group and total.",
+      refund_rate: "Refunded orders as a share of placed orders.",
+      customers: "Distinct customers with a paid order.",
+    };
+    const metrics = Object.fromEntries(
+      Object.entries(strip.data.metrics).map(([name, info]) => [
+        name,
+        described[name] === undefined ? info : { ...info, description: described[name] },
+      ]),
+    );
+    return { ...strip, data: { ...strip.data, metrics } };
+  })(),
 ];
 
 const weeks = Array.from({ length: 52 }, (_, i) => {

@@ -59,7 +59,11 @@ const settled = (page: Page) =>
   page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
 const caption = (page: Page) => page.locator("[data-hm-caption]").textContent();
 const kpi = (page: Page, label: string) =>
-  page.locator(".hm-kpi", { hasText: label }).locator(".hm-kpi-value").textContent();
+  page
+    .locator(".hm-kpi")
+    .filter({ has: page.locator(".hm-kpi-label", { hasText: new RegExp(`^${label}`) }) })
+    .locator(".hm-kpi-value")
+    .textContent();
 
 async function sql(range: unknown): Promise<DashboardData> {
   const { project } = await loadAt(root);
@@ -284,7 +288,10 @@ for (const timezoneId of ZONES) {
           const result = {
             caption: await caption(page),
             revenue: await kpi(page, "Revenue"),
-            note: await page.locator(".hm-kpi", { hasText: "Revenue" }).innerText(),
+            note: await page
+              .locator(".hm-kpi")
+              .filter({ has: page.locator(".hm-kpi-label", { hasText: /^Revenue/ }) })
+              .innerText(),
             errors,
           };
           await page.close();

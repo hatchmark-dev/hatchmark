@@ -37,6 +37,7 @@
     "avg_order_value": {
       "name": "avg_order_value",
       "label": "Average order value",
+      "description": "Revenue divided by paid orders, recomputed for every group and total.",
       "format": {
         "type": "currency",
         "decimals": 2,

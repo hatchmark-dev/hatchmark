@@ -8,14 +8,14 @@ metrics by name, so a metric means the same thing on every dashboard. Print the 
 
 Every metric has these fields:
 
-| Field         | Meaning                                                                               |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `type`        | `aggregate`, `ratio` or `sql`.                                                        |
-| `label`       | Human name shown on the page, such as `Net revenue`.                                  |
-| `description` | Optional. What is counted, for readers and agents.                                    |
-| `format`      | How values are shown; see [Format](#format).                                          |
-| `better`      | `up`, `down` or `neutral`: which direction of change is good. It colours KPI changes. |
-| `targets`     | Optional. Goals for the metric that blocks can show; see [Targets](#targets).         |
+| Field         | Meaning                                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`        | `aggregate`, `ratio` or `sql`.                                                                                                                                      |
+| `label`       | Human name shown on the page, such as `Net revenue`.                                                                                                                |
+| `description` | Optional. One plain-text sentence on what is counted and what is left out. It is the KPI card's tooltip, and `hatchmark mcp` returns it and matches it in `search`. |
+| `format`      | How values are shown; see [Format](#format).                                                                                                                        |
+| `better`      | `up`, `down` or `neutral`: which direction of change is good. It colours KPI changes.                                                                               |
+| `targets`     | Optional. Goals for the metric that blocks can show; see [Targets](#targets).                                                                                       |
 
 ## aggregate
 

@@ -268,12 +268,12 @@ the limit) in place of `values`. Every number comes with the text the page shows
 project at `--cwd` (default: the current folder), speaking JSON-RPC on stdin and stdout. It is
 read-only and has four tools, listed in this order:
 
-| Tool              | What it returns                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_metrics`    | Every metric with its label, type, format and the dashboards that show it, plus the segments. `search` matches words in names and labels. Reads files only.         |
-| `describe_metric` | One metric's definition summary, format, whether it adds up across groups, its grains, and the columns a question may use, each with up to 20 values from the data. |
-| `query_metric`    | The answer `hatchmark query --query` gives for the same JSON: values, a series or rows with their formatted text, as-of date and definitions.                       |
-| `list_dashboards` | Every dashboard with its period, filters and blocks, and the metrics each block shows. Reads files only.                                                            |
+| Tool              | What it returns                                                                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_metrics`    | Every metric with its label, description, type, format and the dashboards that show it, plus the segments. `search` matches words in names, labels and descriptions. Reads files only. |
+| `describe_metric` | One metric's description, definition summary, format, whether it adds up across groups, its grains, and the columns a question may use, each with up to 20 values from the data.       |
+| `query_metric`    | The answer `hatchmark query --query` gives for the same JSON: values, a series or rows with their formatted text, as-of date and definitions.                                          |
+| `list_dashboards` | Every dashboard with its period, filters and blocks, and the metrics each block shows. Reads files only.                                                                               |
 
 - Hatchmark MCP only reads: no tool changes data, sources or project files. Each tool tells the
   client so with the hints `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`

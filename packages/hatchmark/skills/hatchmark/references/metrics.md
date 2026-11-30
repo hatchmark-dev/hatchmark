@@ -6,6 +6,9 @@ Full reference: `hatchmark docs metrics`. Schema: `hatchmark schema metric`.
   to metrics by that name.
 - Every metric has `type`, `label` and `format`; `description`, `better` (`up`, `down` or
   `neutral`) and `targets` are optional.
+- Write a `description` for every metric: one plain-text sentence on what is counted and what is
+  left out, such as `Paid order amounts in USD, before refunds.` Readers see it as the KPI card's
+  tooltip, and agents read it over MCP to pick the right metric.
 - `type: aggregate` aggregates one `column` of a source (`table`) with `sum`, `count`,
   `count_distinct`, `avg`, `min`, `max` or `median`, after optional `filters`.
 - `type: ratio` divides two other metrics: `numerator` and `denominator` are metric names. Totals

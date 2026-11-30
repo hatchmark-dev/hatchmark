@@ -154,7 +154,8 @@ async function shown(page: Page): Promise<Record<Name, string>> {
   for (const m of NAMES)
     out[m] =
       (await page
-        .locator(".hm-kpi", { hasText: LABELS[m] })
+        .locator(".hm-kpi")
+        .filter({ has: page.locator(".hm-kpi-label", { hasText: new RegExp(`^${LABELS[m]}`) }) })
         .locator(".hm-kpi-value")
         .first()
         .textContent()) ?? "";

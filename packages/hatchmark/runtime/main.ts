@@ -3,6 +3,7 @@
 // makes .hm-root its containing block.
 
 import { attachCohort } from "./cohort.js";
+import { wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
 import { mountNav } from "./nav.js";
@@ -585,6 +586,7 @@ function start(): void {
       else writeParam(id, undefined);
     }
   }
+  wireKpiAbout();
   mount(document);
   mountNav(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {

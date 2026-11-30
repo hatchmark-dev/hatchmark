@@ -103,7 +103,10 @@ const card = (page: Page, id: string) =>
   page.locator(`section[aria-labelledby^="hm-${id}"]`).first();
 
 async function state(page: Page) {
-  const kpi = page.locator(".hm-kpi", { hasText: "Revenue" }).first();
+  const kpi = page
+    .locator(".hm-kpi")
+    .filter({ has: page.locator(".hm-kpi-label", { hasText: /^Revenue/ }) })
+    .first();
   const trend = card(page, "trend");
   const panel = trend.locator(".hm-grain-panel:not([hidden])");
   const svg = panel.locator("svg[data-hm-kind]").filter({ visible: true });

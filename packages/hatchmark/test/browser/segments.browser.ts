@@ -117,7 +117,11 @@ const shown = (data: DashboardData, metric: string) => {
 const settled = (page: Page) =>
   page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
 const kpi = (page: Page, label: string) =>
-  page.locator(".hm-kpi", { hasText: label }).locator(".hm-kpi-value").textContent();
+  page
+    .locator(".hm-kpi")
+    .filter({ has: page.locator(".hm-kpi-label", { hasText: new RegExp(`^${label}`) }) })
+    .locator(".hm-kpi-value")
+    .textContent();
 const chip = (page: Page, name: string) => page.locator(`[data-hm-segment="${name}"]`);
 
 describe("segment toggle", () => {

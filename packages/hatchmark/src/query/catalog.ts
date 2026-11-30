@@ -27,6 +27,7 @@ type Nature = "flow" | "point" | "static" | "mixed";
 export interface MetricEntry {
   name: string;
   label: string;
+  description?: string;
   type: Metric["type"];
   format: Format["type"];
   better: Metric["better"];
@@ -54,6 +55,7 @@ export interface MetricDescription {
   format_version: string;
   metric: string;
   label: string;
+  description?: string;
   definition: { file: string; summary: string };
   format: Format;
   better: Metric["better"];
@@ -137,11 +139,12 @@ export function listMetrics(project: Project, options: { search?: string } = {})
       );
       continue;
     }
-    if (!matchesSearch(options.search, [name, spec.label])) continue;
+    if (!matchesSearch(options.search, [name, spec.label, spec.description])) continue;
     const nature = natureOf(name, metrics);
     entries.push({
       name,
       label: spec.label,
+      ...(spec.description ? { description: spec.description } : {}),
       type: spec.type,
       format: spec.format.type,
       better: spec.better,
@@ -328,6 +331,7 @@ export async function describeMetric(
       format_version: CATALOG_FORMAT_VERSION,
       metric: name,
       label: spec.label,
+      ...(spec.description ? { description: spec.description } : {}),
       definition: {
         file: project.metrics.get(name)?.file ?? `metrics/${name}.yaml`,
         summary: metricSummary(spec, new Set(metrics.keys())),

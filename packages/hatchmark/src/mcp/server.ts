@@ -62,6 +62,7 @@ const metricListSchema = z.object({
     z.looseObject({
       name: z.string(),
       label: z.string(),
+      description: z.string().optional(),
       type: z.string(),
       format: z.string(),
       better: z.string(),
@@ -77,6 +78,7 @@ const metricDescriptionSchema = z.looseObject({
   format_version: z.literal("1"),
   metric: z.string(),
   label: z.string(),
+  description: z.string().optional(),
   definition: z.looseObject({ file: z.string(), summary: z.string() }),
   additive: z.boolean(),
   sources: z.array(z.object({ name: z.string(), type: z.string() })),
@@ -259,10 +261,11 @@ export function createHatchmarkServer(host: McpHost): McpServer {
     {
       title: "List metrics",
       description:
-        "The project's metrics and segments, with each metric's label, type, format, time nature and the dashboards that show it. Reads the project's files only, never data.",
+        "The project's metrics and segments, with each metric's label, description, type, format, time nature and the dashboards that show it. Reads the project's files only, never data.",
       inputSchema: z.object({
         search: z.string().max(200).optional().meta({
-          description: "Words to match against metric names and labels; every word must match.",
+          description:
+            "Words to match against metric names, labels and descriptions; every word must match.",
         }),
         project,
       }),
@@ -278,7 +281,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
             [
               ...shown.metrics.map(
                 (m) =>
-                  `${safe(m.name)}: ${safe(m.label)} (${safe(m.type)}, ${safe(m.format)}${m.timed ? "" : ", not in time"})`,
+                  `${safe(m.name)}: ${safe(m.label)} (${safe(m.type)}, ${safe(m.format)}${m.timed ? "" : ", not in time"})${m.description ? ` - ${safe(m.description)}` : ""}`,
               ),
               ...(shown.segments.length > 0
                 ? [`Segments: ${shown.segments.map((s) => safe(s.name)).join(", ")}`]
@@ -311,6 +314,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
         return success(description, (shown) =>
           [
             `${safe(shown.label)} (${safe(shown.metric)}): ${safe(shown.definition.summary)}`,
+            ...(shown.description ? [`Description: ${safe(shown.description)}`] : []),
             `Definition: ${safe(shown.definition.file)}. ${shown.additive ? "Adds up across groups." : "Does not add up across groups."}`,
             ...(shown.time !== undefined
               ? [`Grains: ${shown.time.grains.map(safe).join(", ")}`]
