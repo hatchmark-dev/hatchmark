@@ -552,6 +552,22 @@ function remoteVariables(
   name: string,
   source: RemoteSource,
 ): Diagnostic[] {
+  if (source.storage.credentials === "ambient") {
+    if (host.variableSet?.("HATCHMARK_NO_AMBIENT_CREDENTIALS") !== true) return [];
+    const pointer = `/sources/${name}/storage/credentials`;
+    return [
+      {
+        code: "HM2054",
+        severity: "warning",
+        message: `source "${name}" asks for ambient credentials, and HATCHMARK_NO_AMBIENT_CREDENTIALS forbids them on this machine; build cannot read it`,
+        file: CONFIG_FILE,
+        pointer,
+        ...document.locationOf(pointer),
+        help: "name the credential variables in storage instead, or unset HATCHMARK_NO_AMBIENT_CREDENTIALS where the project is trusted",
+        docs: docsCommand("HM2054"),
+      },
+    ];
+  }
   const fields: ("key_id_env" | "secret_env" | "connection_string_env")[] = /^(azure|az):/.test(
     source.path,
   )

@@ -1,7 +1,9 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIG_FILE, SCHEMA_FILES } from "../../spec/index.js";
+import { sourceCredentials } from "../../node/credentials.js";
+import { caBundle, networkSettings } from "../../node/network.js";
+import { CONFIG_FILE, isRemoteSource, parseSpecFile, SCHEMA_FILES } from "../../spec/index.js";
 import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
@@ -11,7 +13,7 @@ import { homeDir, inspectSkill, installCommand, skillLocations } from "./skills.
 export const doctorHelp: CommandHelp = {
   name: "doctor",
   summary:
-    "Check that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, agent skill version.",
+    "Check that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, agent skill version, and the proxy and ambient credentials the project uses.",
   usage: "hatchmark doctor",
   options: [],
   example: {
@@ -32,6 +34,81 @@ async function exists(file: string): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+async function networkChecks(
+  ctx: CommandContext,
+  configText: string | undefined,
+): Promise<Check[]> {
+  const env = ctx.io.env;
+  let network: ReturnType<typeof networkSettings>;
+  try {
+    network = networkSettings(env);
+    await caBundle(network);
+  } catch (error) {
+    return [{ name: "network", status: "fail", detail: message(error) }];
+  }
+  const checks: Check[] = [];
+  const { https, http } = network.proxies;
+  for (const proxy of [https, http]) {
+    if (proxy === undefined || !("problem" in proxy)) continue;
+    checks.push({
+      name: "network",
+      status: "warn",
+      detail: `${proxy.problem}, so requests that need it stop with HM2056; ${proxy.help}`,
+    });
+  }
+  const noProxy = [env.no_proxy, env.NO_PROXY].map((value) => value?.trim()).find(Boolean);
+  const routes = [
+    https !== undefined && "label" in https
+      ? `https:// requests go through ${https.label} (${https.variable})`
+      : "",
+    http !== undefined && "label" in http
+      ? `http:// requests and extension downloads go through ${http.label} (${http.variable})`
+      : "",
+  ]
+    .filter((route) => route !== "")
+    .join(" and ");
+  if (routes !== "" || network.caFile !== undefined) {
+    checks.push({
+      name: "network",
+      status: "ok",
+      detail: [
+        routes !== ""
+          ? `${routes}${noProxy !== undefined ? `, except NO_PROXY (${noProxy})` : ""}`
+          : undefined,
+        network.caFile !== undefined
+          ? `certificates are checked against ${network.caFile}`
+          : undefined,
+      ]
+        .filter((part) => part !== undefined)
+        .join("; "),
+    });
+  }
+  const sources =
+    configText === undefined
+      ? {}
+      : (parseSpecFile("project", CONFIG_FILE, configText).spec?.sources ?? {});
+  for (const [name, source] of Object.entries(sources)) {
+    if (!isRemoteSource(source) || source.storage.credentials !== "ambient") continue;
+    try {
+      const found = await sourceCredentials(name, source, env, network);
+      checks.push({
+        name: "credentials",
+        status: "ok",
+        detail: `source "${name}" uses ${found.description}${found.expires !== undefined ? `, valid until ${found.expires.toISOString()}` : ""}`,
+      });
+    } catch (error) {
+      checks.push({
+        name: "credentials",
+        status: network.ambientForbidden ? "warn" : "fail",
+        detail: message(error),
+      });
+    }
+  }
+  return checks;
 }
 
 export async function doctor(ctx: CommandContext): Promise<CommandResult> {
@@ -69,10 +146,10 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
         : `missing ${missing.join(", ")}; reinstall hatchmark`,
   });
 
-  const config = await readFile(path.join(ctx.root, CONFIG_FILE), "utf8").then(
-    () => true,
-    () => false,
+  const configText = await readFile(path.join(ctx.root, CONFIG_FILE), "utf8").catch(
+    () => undefined,
   );
+  const config = configText !== undefined;
   checks.push({
     name: "project",
     status: config ? "ok" : "warn",
@@ -80,6 +157,8 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
       ? `${CONFIG_FILE} found in ${ctx.root}`
       : `no ${CONFIG_FILE} in ${ctx.root}; run hatchmark init to create a project`,
   });
+
+  checks.push(...(await networkChecks(ctx, configText)));
 
   const copies = [];
   for (const location of skillLocations(ctx.root, homeDir(ctx.io.env))) {

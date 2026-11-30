@@ -81,8 +81,9 @@ Hatchmark):
 | `s3://`, `gs://` or `gcs://` | `httpfs`   | `extensions.duckdb.org`           |
 | `az://` or `azure://`        | `azure`    | `extensions.duckdb.org`           |
 
-When the download fails, the command stops with `HM2044`. Hatchmark sets no proxy for these
-downloads. A host without internet access needs the files in place before the first build: run the
+When the download fails, the command stops with `HM2044`. Behind a corporate proxy, set
+`http_proxy` and Hatchmark downloads them through it
+([Proxy and certificates](project.md#proxy-and-certificates)). A host without internet access needs the files in place before the first build: run the
 same Hatchmark version once on a connected machine with the same operating system and processor,
 read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
 directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB

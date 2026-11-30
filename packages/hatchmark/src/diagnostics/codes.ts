@@ -293,7 +293,7 @@ export const CODES = {
   HM2044: {
     title: "database extension cannot be loaded",
     explanation:
-      "Hatchmark reads postgres, mysql and sqlite sources with DuckDB's postgres, mysql and sqlite extensions, and sqlserver and bigquery sources with the community mssql and bigquery extensions, which DuckDB downloads from extensions.duckdb.org or community-extensions.duckdb.org the first time and keeps in ~/.duckdb/extensions. The download or the load failed, usually because the machine is offline or a proxy blocks the host. Let the machine reach extensions.duckdb.org once, or copy the extension files for this DuckDB version and platform into ~/.duckdb/extensions.",
+      "Hatchmark reads postgres, mysql and sqlite sources with DuckDB's postgres, mysql and sqlite extensions, and sqlserver and bigquery sources with the community mssql and bigquery extensions, which DuckDB downloads from extensions.duckdb.org or community-extensions.duckdb.org the first time and keeps in ~/.duckdb/extensions. Cloud storage sources use the httpfs and azure extensions the same way. The download or the load failed, usually because the machine is offline or a proxy blocks the host. Let the machine reach extensions.duckdb.org once, set http_proxy to the proxy that reaches it, or copy the extension files for this DuckDB version and platform into ~/.duckdb/extensions.",
   },
   HM2045: {
     title: "date-time in a database query is ambiguous",
@@ -308,7 +308,7 @@ export const CODES = {
   HM2047: {
     title: "cloud storage credential variable not set",
     explanation:
-      "A csv, parquet or json source with a cloud storage path names the environment variables that hold its credentials in storage: key_id_env and secret_env for S3 and GCS, connection_string_env for Azure. One of them is not set or is empty. Hatchmark reads credentials only from the variables a source names, never from AWS, Google or Azure variables or files it finds on the machine. Set the variable, for example in .env.",
+      "A csv, parquet or json source with a cloud storage path names the environment variables that hold its credentials in storage: key_id_env and secret_env for S3 and GCS, connection_string_env for Azure. One of them is not set or is empty. Hatchmark reads credentials only from the variables a source names, and from the machine's own identity only when storage sets credentials: ambient. Set the variable, for example in .env.",
   },
   HM2048: {
     title: "cloud storage refused access or found nothing",
@@ -334,6 +334,26 @@ export const CODES = {
     title: "column not open to queries",
     explanation:
       "A metric query (hatchmark query, or an agent's query tool) groups, filters or sorts by a column the project doesn't show. Queries reach only the columns a dashboard block groups, splits, maps or colours by, the columns a dashboard select, a segment or a metric filters on, and the columns query.columns in hatchmark.yaml adds per source (or \"all\" for every column of a source). This keeps columns such as emails out of answers unless the project opens them. The expected list names the columns the query can use.",
+  },
+  HM2053: {
+    title: "no ambient cloud credentials",
+    explanation:
+      "A source with storage.credentials: ambient reads the credentials this machine provides, trying the sources of storage.chain in order: for S3 env (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), web_identity (AWS_WEB_IDENTITY_TOKEN_FILE and AWS_ROLE_ARN, as on EKS with IAM roles for service accounts), container (an ECS task role or EKS Pod Identity) and instance (the EC2 instance role through IMDSv2); for Azure env (a service principal in AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET), workload_identity (AKS workload identity) and managed_identity. None of them offered credentials, or one whose settings are present failed: the message names each source and why. A source that fails stops the chain, so a broken identity never falls back to another one. Run where the identity exists, fix it, or list another source in storage.chain.",
+  },
+  HM2054: {
+    title: "ambient credentials forbidden on this machine",
+    explanation:
+      "HATCHMARK_NO_AMBIENT_CREDENTIALS is set, so no source may read the credentials of the machine it runs on, and a source with storage.credentials: ambient cannot be read. It lets whoever builds another person's project keep that project from using the machine's roles. check warns and build stops. Name the credential variables in storage, or unset HATCHMARK_NO_AMBIENT_CREDENTIALS where the project is trusted.",
+  },
+  HM2055: {
+    title: "cloud credentials expired during the download",
+    explanation:
+      "The temporary credentials of a source with storage.credentials: ambient expired before its objects were downloaded. Hatchmark gets them once per source and run, and does not renew them midway. Run the command again for fresh credentials. When a download takes longer than the credentials last, raise the role's maximum session duration, or set max_age so fewer runs download.",
+  },
+  HM2056: {
+    title: "proxy or certificate settings do not work",
+    explanation:
+      "HTTPS_PROXY sends cloud storage and ambient credential requests to https:// hosts through an HTTP proxy, http_proxy does the same for http:// hosts and DuckDB extension downloads, NO_PROXY lists hosts reached directly (comma-separated host names, .domain suffixes, host:port, or *), and HATCHMARK_CA_FILE names a PEM bundle that replaces the system's trusted roots. They are read as curl reads them: https_proxy before HTTPS_PROXY, no_proxy before NO_PROXY, and http_proxy only in lower case. One of them failed: a proxy variable that a request needed is not an http:// URL, the proxy could not be reached, asked for authentication (407) or refused to CONNECT to the store, the bundle cannot be read, or a certificate did not verify against it. A proxy that inspects TLS needs its root certificate in the bundle.",
   },
   HM2060: {
     title: "brand logo not found",

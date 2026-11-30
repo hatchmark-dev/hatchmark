@@ -11,6 +11,7 @@ import {
   isRemoteSource,
   type RemoteSource,
 } from "../spec/index.js";
+import { installExtension, networkSettings } from "./network.js";
 import { createRemoteStore } from "./remote.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
@@ -33,7 +34,11 @@ export type DatabaseCode =
   | "HM2047"
   | "HM2048"
   | "HM2049"
-  | "HM2051";
+  | "HM2051"
+  | "HM2053"
+  | "HM2054"
+  | "HM2055"
+  | "HM2056";
 
 /** A failure to reach or read a database, with its diagnostic code and a redacted message. */
 export class DatabaseError extends Error {
@@ -866,6 +871,7 @@ async function withDatabase<T>(
     throw new DatabaseError(code, clean(text).trim(), help);
   };
   clearAmbientVariables();
+  const network = networkSettings(env);
   const extension = source.type === "sqlserver" ? "mssql" : source.type;
   const community = source.type === "sqlserver" || source.type === "bigquery";
   const instance = await DuckDBInstance.create(
@@ -876,8 +882,7 @@ async function withDatabase<T>(
   try {
     await connection.run("SET TimeZone = 'UTC'");
     try {
-      await connection.run(`INSTALL ${extension}${community ? " FROM community" : ""}`);
-      await connection.run(`LOAD ${extension}`);
+      await installExtension(connection, extension, network, community);
     } catch (error) {
       fail(
         "HM2044",

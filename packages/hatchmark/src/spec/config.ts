@@ -123,8 +123,32 @@ const sourcePath = z.union([
   }),
 ]);
 
+/** Where an S3 source with credentials: ambient may find credentials on the machine. */
+export const AWS_CREDENTIAL_SOURCES = ["env", "web_identity", "container", "instance"] as const;
+/** Where an Azure source with credentials: ambient may find credentials on the machine. */
+export const AZURE_CREDENTIAL_SOURCES = ["env", "workload_identity", "managed_identity"] as const;
+
 const storageSchema = z
   .strictObject({
+    credentials: z.literal("ambient").optional().meta({
+      description:
+        'S3 or Azure: "ambient" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.',
+    }),
+    chain: z
+      .array(z.enum([...AWS_CREDENTIAL_SOURCES, ...AZURE_CREDENTIAL_SOURCES]))
+      .min(1)
+      .optional()
+      .meta({
+        description:
+          "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+      }),
+    account: z
+      .string()
+      .regex(/^[a-z0-9]{3,24}$/, {
+        error: "must be an Azure storage account name, such as shopdata",
+      })
+      .optional()
+      .meta({ description: "Azure with credentials: ambient: the storage account name." }),
     key_id_env: envName.optional().meta({
       description:
         "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
@@ -155,7 +179,7 @@ const storageSchema = z
   })
   .meta({
     description:
-      "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves.",
+      "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient.",
   });
 
 const remoteOptions = {
@@ -180,14 +204,30 @@ const remoteRules = (
   }
   const azure = /^(azure|az):/.test(source.path);
   const s = source.storage;
+  if (s?.credentials === "ambient") {
+    ambientRules(source.path, s, ctx);
+    return;
+  }
+  if (s?.chain !== undefined)
+    ctx.addIssue(
+      customIssue("HM3001", ["storage", "chain"], "chain applies only with credentials: ambient"),
+    );
+  if (s?.account !== undefined)
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "account"],
+        "account applies only with credentials: ambient; a connection string names its account",
+      ),
+    );
   if (s === undefined) {
     ctx.addIssue(
       customIssue(
         "HM3001",
         ["storage"],
         azure
-          ? "a cloud storage path needs storage.connection_string_env"
-          : "a cloud storage path needs storage.key_id_env and storage.secret_env",
+          ? "a cloud storage path needs storage.connection_string_env, or credentials: ambient with storage.account"
+          : "a cloud storage path needs storage.key_id_env and storage.secret_env, or credentials: ambient on an s3 path",
       ),
     );
     return;
@@ -208,6 +248,63 @@ const remoteRules = (
     );
   }
 };
+function ambientRules(path: string, s: z.infer<typeof storageSchema>, ctx: z.RefinementCtx) {
+  const azure = /^(azure|az):/.test(path);
+  if (/^(gcs|gs):/.test(path)) {
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "credentials"],
+        "a gcs path reads only an HMAC key: DuckDB cannot use Google's application default credentials, so name the key in storage.key_id_env and storage.secret_env",
+      ),
+    );
+    return;
+  }
+  for (const field of ["key_id_env", "secret_env", "connection_string_env"] as const) {
+    if (s[field] !== undefined)
+      ctx.addIssue(
+        customIssue(
+          "HM3001",
+          ["storage", field],
+          `${field} names a credential variable, which credentials: ambient replaces; keep one of them`,
+        ),
+      );
+  }
+  if (azure && s.account === undefined)
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage"],
+        "an azure path with credentials: ambient needs storage.account, the storage account name",
+      ),
+    );
+  if (!azure && s.url_style === "path" && s.use_ssl !== false)
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "url_style"],
+        "an s3 path with credentials: ambient over HTTPS needs url_style: vhost: with path-style URLs the bucket sits inside the encrypted request, so Hatchmark could not keep the machine's identity to this source's bucket",
+      ),
+    );
+  if (!azure && s.account !== undefined)
+    ctx.addIssue(
+      customIssue("HM3001", ["storage", "account"], "account applies only to an azure path"),
+    );
+  const allowed: readonly string[] = azure ? AZURE_CREDENTIAL_SOURCES : AWS_CREDENTIAL_SOURCES;
+  for (const [i, item] of (s.chain ?? []).entries()) {
+    if (!allowed.includes(item))
+      ctx.addIssue(
+        customIssue(
+          "HM3001",
+          ["storage", "chain", i],
+          `${item} is not a credential source for ${azure ? "an azure" : "an s3"} path; use ${allowed.join(", ")}`,
+        ),
+      );
+    else if (s.chain?.indexOf(item) !== i)
+      ctx.addIssue(customIssue("HM3001", ["storage", "chain", i], `${item} is listed twice`));
+  }
+}
+
 const fileSourceOptions = {
   tests: sourceTests,
   snapshot: columnName.optional().meta({
