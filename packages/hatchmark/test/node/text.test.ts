@@ -131,6 +131,25 @@ const DASHBOARDS = {
       { type: "text", id: "short", span: 4, markdown: "Online leads." },
     ],
   },
+  bar_list_row: {
+    title: "Table, note and bar list",
+    period: PERIOD,
+    blocks: [
+      { type: "table", id: "by_channel", metrics: ["revenue"], by: ["channel"], span: 4 },
+      {
+        type: "text",
+        id: "long",
+        title: "Notes",
+        span: 4,
+        markdown: Array.from(
+          { length: 5 },
+          (_, i) =>
+            `- Point ${i + 1}: revenue moved as the spring catalog reached more stores in the West and the Midwest, while orders held steady.`,
+        ).join("\n"),
+      },
+      { type: "bar_list", id: "top_channels", metric: "revenue", by: "channel", span: 4 },
+    ],
+  },
   kpi_table: {
     title: "KPI, note and table",
     period: PERIOD,
@@ -360,6 +379,11 @@ describe("text block values against a SQL oracle", () => {
     const built = await run(project.root, project.project, "empty_split");
     const keys = find<LineData>(built.data, "split_line").series.map((s) => s.key);
     expect(keys.some((k) => k.includes(":"))).toBe(false);
+    expect(built.diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
+  });
+
+  it("HM5051 stays silent beside a bar list, whose height build does not know", async () => {
+    const built = await run(project.root, project.project, "bar_list_row");
     expect(built.diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
   });
 

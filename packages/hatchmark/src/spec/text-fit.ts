@@ -90,7 +90,7 @@ export function tableFits(blocks: readonly BlockData[], split: ReadonlySet<strin
     const known = mates.every(
       (i) =>
         i.kind === "text" ||
-        i.kind === "table" ||
+        blocks[i.blocks[0] as number]?.type === "table" ||
         (i.kind === "chart" && fixedChartAt(blocks[i.blocks[0] as number])),
     );
     if (!known) return [];

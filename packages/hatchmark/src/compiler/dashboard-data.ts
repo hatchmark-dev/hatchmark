@@ -341,6 +341,34 @@ export interface PieData extends BlockCommon {
   empty?: EmptyWindow;
 }
 
+/** One category of a bar list. */
+export interface BarListRow {
+  /** The category value. null is a real group, shown as "(empty)". */
+  key: string | number | boolean | null;
+  label: string;
+  value: Value;
+  /** 1 for the first row in the list's order; ties share a rank (1, 2, 2, 4). Absent when value is null. */
+  rank?: number;
+}
+
+/**
+ * A ranked list of one metric by category: the first limit categories in the block's order (highest
+ * first unless order is asc), undefined values last, ties by key. Bars are drawn to the largest
+ * absolute value shown.
+ */
+export interface BarListData extends BlockCommon {
+  type: "bar_list";
+  metric: string;
+  column: string;
+  order: "asc" | "desc";
+  rows: BarListRow[];
+  /** Categories in the window past the limit. */
+  more: number;
+  window?: DateSpan;
+  /** Set when the window is empty: no rows. */
+  empty?: EmptyWindow;
+}
+
 export interface TableRow {
   /**
    * One value per by column, in order. null is a real group (shown as "(empty)"). A subtotal row
@@ -578,6 +606,7 @@ export type BlockData =
   | LineData
   | BarData
   | PieData
+  | BarListData
   | TableData
   | ScatterData
   | MapData

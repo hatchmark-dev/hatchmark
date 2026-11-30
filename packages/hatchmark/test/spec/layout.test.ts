@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkReferences } from "../../src/spec/index.js";
+import { layoutItems } from "../../src/spec/layout.js";
 import { fromYaml } from "../yaml.js";
 import { applyFix, DASHBOARD, projectFrom } from "./helpers.js";
 
@@ -31,6 +32,37 @@ describe("HM2024", () => {
     });
     const fixed = applyFix(project.dashboards.get("sales")?.document.text ?? "", found[0]?.fix);
     expect(fromYaml(fixed).blocks[0].span).toBe(3);
+  });
+
+  it("warns on a bar list narrower than 3 columns, naming it, and draws it 3 wide", () => {
+    const project = projectFrom({
+      dashboards: {
+        sales: {
+          ...DASHBOARD,
+          blocks: [
+            { type: "bar_list", id: "top_plans", metric: "revenue", by: "plan", span: 1 },
+            { type: "bar_list", metric: "orders", by: "plan", span: 3 },
+          ],
+        },
+      },
+    });
+    const found = checkReferences(project).filter((d) => d.code === "HM2024");
+    expect(found.map((d) => [d.pointer, d.message, d.fix?.text])).toEqual([
+      [
+        "/blocks/0/span",
+        'bar_list "top_plans" needs at least 3 of the 12 columns, but this one has span 1',
+        "3",
+      ],
+    ]);
+    expect(
+      layoutItems([
+        { type: "bar_list", span: 1 },
+        { type: "bar_list", span: 2 },
+      ]).map((i) => [i.span, i.row]),
+    ).toEqual([
+      [3, 0],
+      [3, 0],
+    ]);
   });
 
   it("is quiet from span 3, and for tables and KPIs at any span", () => {

@@ -1595,14 +1595,15 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "pie" ||
         block.type === "donut" ||
         block.type === "scatter" ||
-        block.type === "map") &&
+        block.type === "map" ||
+        block.type === "bar_list") &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
     ) {
       r.report(
         "HM2024",
         `${base}/span`,
-        `a ${block.type} chart needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
+        `${block.type === "bar_list" ? `bar_list "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
         {
           severity: "warning",
           label: `drawn ${MIN_CHART_SPAN} columns wide`,

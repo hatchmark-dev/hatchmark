@@ -15,6 +15,7 @@ import {
   INTEGER,
   VARCHAR,
 } from "@duckdb/node-api";
+import { decimalNumber } from "../compiler/decimal.js";
 import {
   type BuiltQuery,
   type BuiltSql,
@@ -992,7 +993,7 @@ function measureValue(value: DuckDBValue, type: string): number | null {
     return type === "DOUBLE" || type === "FLOAT" ? canonicalFloat(value) : value;
   }
   if (typeof value === "bigint") return Number(value);
-  if (value instanceof DuckDBDecimalValue) return value.toDouble();
+  if (value instanceof DuckDBDecimalValue) return decimalNumber(value.value, value.scale);
   return null;
 }
 
@@ -1108,6 +1109,30 @@ function resultOf(
     const maxAbs = typeof value === "number" ? canonicalFloat(value) : null;
     return maxAbs !== null && maxAbs >= FLOAT_CENTS_LIMIT ? [{ metric, maxAbs }] : [];
   });
+  const floats = components
+    .filter((_, j) => ["DOUBLE", "FLOAT"].includes(types[dimCount + j] ?? ""))
+    .map((c) => c.id);
+  const decimals = Object.fromEntries(
+    components.flatMap((c, j) => {
+      const scale = /^DECIMAL\(\d+,(\d+)\)$/.exec(types[dimCount + j] ?? "")?.[1];
+      return scale === undefined ? [] : [[c.id, Number(scale)]];
+    }),
+  );
+  const scaled = Object.fromEntries(
+    components.flatMap((c, j) =>
+      decimals[c.id] === undefined
+        ? []
+        : [
+            [
+              c.id,
+              all.map((row) => {
+                const value = row[dimCount + j];
+                return value instanceof DuckDBDecimalValue ? value.value.toString() : null;
+              }),
+            ],
+          ],
+    ),
+  );
   return {
     columns: [
       ...query.dimensions.map((d, i) => ({
@@ -1121,6 +1146,8 @@ function resultOf(
     ...(imprecise.length > 0 ? { imprecise } : {}),
     ...(large.length > 0 ? { large } : {}),
     ...(nonFinite.length > 0 ? { nonFinite } : {}),
+    ...(floats.length > 0 ? { floats } : {}),
+    ...(Object.keys(decimals).length > 0 ? { decimals, scaled } : {}),
   };
 }
 

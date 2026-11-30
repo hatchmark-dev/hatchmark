@@ -11,9 +11,17 @@ import type {
 import type { HeightPreset } from "../spec/layout.js";
 import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
 import { FIT_LAYOUT, tableFits } from "../spec/text-fit.js";
-import { blockId, grainKey, PIE_DEFAULT_LIMIT, resolveGrain } from "../spec/units.js";
+import {
+  BAR_LIST_DEFAULT_LIMIT,
+  blockId,
+  grainKey,
+  PIE_DEFAULT_LIMIT,
+  resolveGrain,
+} from "../spec/units.js";
 import {
   type BarData,
+  type BarListData,
+  type BarListRow,
   type BlockData,
   type BlockTarget,
   type CategoryAxis,
@@ -1592,6 +1600,46 @@ class Assembler {
     };
   }
 
+  barList(block: Block & { type: "bar_list" }, plan: BlockPlan, common: Common): BarListData {
+    const expression = plan.measures[block.metric];
+    const order = block.order ?? "desc";
+    const limit = block.limit ?? BAR_LIST_DEFAULT_LIMIT;
+    const emptyWindow = this.empty(expression);
+    const found = (emptyWindow ? [] : this.keys([expression], 0)).map((keys) => {
+      const key = keys[0] ?? null;
+      return {
+        key,
+        label: key === null ? "(empty)" : String(key),
+        value: this.evaluate(expression, 0, [key]),
+      };
+    });
+    const sign = order === "desc" ? -1 : 1;
+    found.sort(
+      (a, b) =>
+        (a.value === null ? 1 : 0) - (b.value === null ? 1 : 0) ||
+        sign * ((a.value ?? 0) - (b.value ?? 0)) ||
+        compareKey(a.key, b.key, this.compareText),
+    );
+    let rank = 0;
+    const rows: BarListRow[] = found.slice(0, limit).map((r, i) => {
+      if (r.value === null) return r;
+      if (i === 0 || found[i - 1]?.value !== r.value) rank = i + 1;
+      return { ...r, rank };
+    });
+    const window = span(this.bounds(expression), this.context.timezone);
+    return {
+      ...common,
+      type: "bar_list",
+      metric: block.metric,
+      column: block.by,
+      order,
+      rows,
+      more: found.length - rows.length,
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
+  }
+
   private additive(expression: MeasureExpression | undefined): boolean {
     if (expression?.op !== "ref") return false;
     const measure = this.queries
@@ -2232,6 +2280,9 @@ export function assembleWith(
     } else if (block.type === "pie" || block.type === "donut") {
       shown.add(block.metric);
       blocks.push(assembler.pie(block, blockPlan, common));
+    } else if (block.type === "bar_list") {
+      shown.add(block.metric);
+      blocks.push(assembler.barList(block, blockPlan, common));
     } else if (block.type === "table") {
       for (const m of block.metrics) shown.add(m);
       blocks.push(assembler.table(block, blockPlan, common));

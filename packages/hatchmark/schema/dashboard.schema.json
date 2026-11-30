@@ -1083,12 +1083,13 @@
           "description": "A column name in the source data."
         },
         "limit": {
-          "description": "Rows shown. Default 10.",
+          "description": "Categories shown, in order; the card says how many more there are. Default 10.",
           "type": "integer",
           "minimum": 1,
           "maximum": 50
         },
         "order": {
+          "description": "desc (default) lists the highest value first, asc the lowest.",
           "type": "string",
           "enum": [
             "asc",
@@ -1101,7 +1102,8 @@
         "metric",
         "by"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "One metric by category as a ranked list with a bar on each row."
     },
     "TableBlock": {
       "type": "object",
