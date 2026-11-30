@@ -38,14 +38,14 @@ Set me up with Hatchmark: fetch https://hatchmark.dev/docs/get-started/agent-set
 
 It installs Hatchmark, asks which data to use, and builds a first checked page.
 
-Or do it yourself, in five commands:
+Or do it yourself, in five commands. The sample project has US orders data, four metrics and a sales dashboard:
 
 ```sh
-npx hatchmark init shop     # a sample project: US orders, four metrics, a sales dashboard
+npx hatchmark init shop    # sample data and a dashboard
 cd shop
-npx hatchmark check         # every problem comes with a code and a fix
-npx hatchmark dev --open    # a live preview that updates as you save
-npx hatchmark build         # static pages in dist/, ready for any host
+npx hatchmark check        # find problems, each with a fix
+npx hatchmark dev --open   # live preview as you edit
+npx hatchmark build        # static pages in dist/
 ```
 
 `hatchmark init` also sets up your agent: a Hatchmark block in `AGENTS.md`, the Hatchmark skill and the Hatchmark MCP server, for Claude Code, Codex and other agents. See the [quickstart](https://hatchmark.dev/docs/get-started/quickstart) and [agent setup](https://hatchmark.dev/docs/get-started/agent-setup).
@@ -62,7 +62,7 @@ npx hatchmark build         # static pages in dist/, ready for any host
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.png">
-    <img alt="Bar chart of dashboard-ready time: Hatchmark 236 ms, Metabase 4.96 s, Evidence 5.48 s, Apache Superset 7.78 s" src="assets/readme/benchmark-light.png">
+    <img alt="Bar chart of dashboard-ready time: Hatchmark 236 ms, Metabase 4.96 s, Evidence 5.48 s, Apache Superset 7.78 s" src="assets/readme/benchmark-light.png" width="640">
   </picture>
 </p>
 
