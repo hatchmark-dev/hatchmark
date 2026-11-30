@@ -4,7 +4,9 @@ import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
+import { focusGeography } from "../../src/geo/focus.js";
 import { usedGeographies } from "../../src/geo/index.js";
+import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 import { DEFAULT_THEME, pageStyles, renderFragment } from "../../src/render/index.js";
 
 const RUNTIME = fileURLToPath(new URL("../../assets/runtime/hatchmark.js", import.meta.url));
@@ -43,6 +45,7 @@ async function open(
     maps: true,
     tiles: true,
     symbols: true,
+    focus: true,
   });
   await page.setContent(
     `<!doctype html><html><head><style>${styles}</style></head><body>${renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks))}</body></html>`,
@@ -92,6 +95,64 @@ describe("map in a browser", () => {
     expect(await page.locator(".hm-map .hm-sr[aria-live]").textContent()).toContain("#1 of");
     await page.close();
   });
+
+  it("frames a focus map: context land takes no pointer and the frame clips what runs past it", async () => {
+    const page = await open("map-europe", 1440);
+    const frame = await box(page, ".hm-map-frame");
+    expect(await page.locator(".hm-map-frame").evaluate((e) => getComputedStyle(e).overflow)).toBe(
+      "hidden",
+    );
+    const russia = await box(page, 'svg[data-hm-kind=map] [data-hm-r="RUS"]');
+    expect(russia.x + russia.width).toBeGreaterThan(frame.x + frame.width);
+    const de = await box(page, 'svg[data-hm-kind=map] [data-hm-r="DEU"]');
+    await page.mouse.move(de.x + de.width / 2, de.y + de.height / 2);
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("Germany");
+    expect(await page.locator(".hm-map-context").getAttribute("pointer-events")).toBe("none");
+    expect(await page.locator('[data-hm-r="TUR"]').count()).toBe(0);
+    expect(await page.locator(".hm-map-context path").count()).toBeGreaterThan(5);
+    await page.close();
+  });
+
+  it.each([
+    ["europe", "map-europe"],
+    ["eastern-europe", "map-europe"],
+  ] as const)(
+    "keeps the Russia symbol reachable inside the cropped %s frame",
+    async (focus, name) => {
+      const page = await open(name, 1440, false, (b) => {
+        const { focus: _, ...rest } = b;
+        const ids =
+          focus === "europe"
+            ? (b.focus?.ids ?? [])
+            : ["BLR", "BGR", "CZE", "HUN", "MDA", "POL", "ROU", "RUS", "SVK", "UKR"];
+        return {
+          ...rest,
+          focus: {
+            ids,
+            frame: focus === "europe" ? [-25, 34, 44, 72] : [12, 41, 60, 66],
+          },
+          shape: "symbols",
+          regions: [{ ...(b.regions[0] as MapData["regions"][number]), id: "RUS", value: 100 }],
+        };
+      });
+      try {
+        const circle = page.locator('.hm-map-symbols .hm-sym[data-hm-r="RUS"]:visible').first();
+        const f = await box(page, ".hm-map-frame");
+        const c = await circle.boundingBox();
+        if (c === null) throw new Error("Russia circle omitted");
+        expect(c.x + c.width / 2).toBeLessThanOrEqual(f.x + f.width);
+        expect(c.y + c.height / 2).toBeGreaterThanOrEqual(f.y);
+        expect(
+          await circle.evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+          }),
+        ).toBe(true);
+      } finally {
+        await page.close();
+      }
+    },
+  );
 
   it("opens the tooltip on a tap at 390 px", async () => {
     const page = await open("map-us-rate", 390, true);
@@ -439,6 +500,68 @@ describe("map that switches values in a browser", () => {
     expect(await page.locator(".hm-card-head h2 span:not([hidden])").textContent()).toBe(
       "Chargeback rate by country",
     );
+    await page.close();
+  });
+
+  it("shows a painted keyboard focus indicator inside the cropped frame", async () => {
+    const page = await open("map-europe", 1440);
+    const frame = page.locator(".hm-map-frame");
+    const svg = page.locator("svg[data-hm-kind=map]");
+    const f = await box(page, ".hm-map-frame");
+    const clip = {
+      x: Math.floor(f.x) - 5,
+      y: Math.floor(f.y) - 5,
+      width: Math.ceil(f.width) + 10,
+      height: Math.ceil(f.height) + 10,
+    };
+    const paints = async () => {
+      const before = await page.screenshot({ clip });
+      await svg.focus();
+      expect(await svg.evaluate((e) => e.matches(":focus-visible"))).toBe(true);
+      const after = await page.screenshot({ clip });
+      await svg.evaluate((e) => (e as SVGSVGElement).blur());
+      return !before.equals(after);
+    };
+    expect(await frame.evaluate((e) => getComputedStyle(e).overflow)).toBe("hidden");
+    expect(await paints()).toBe(true);
+    await page.close();
+  });
+
+  it("folds a split region that has no rows for the selected metric", async () => {
+    const eu27 = (variant("map-europe-narrow").blocks[0] as MapData).focus;
+    if (eu27 === undefined) throw new Error("map-europe-narrow has no focus");
+    const northern = focusGeography(WORLD_COUNTRIES, eu27).regions.find((g) => g.id === "CYN");
+    if (northern === undefined) throw new Error("CYN missing");
+    const shown = ".hm-grain-panel:not([hidden])";
+    const hover = async (page: Page) => {
+      const [x, y] = await page
+        .locator(`${shown} svg[data-hm-kind=map]`)
+        .evaluate((e, [px, py]) => {
+          const p = new DOMPoint(px, py).matrixTransform(
+            (e as SVGSVGElement).getScreenCTM() ?? undefined,
+          );
+          return [p.x, p.y];
+        }, northern.label);
+      await page.mouse.move(x ?? 0, y ?? 0);
+      return page.locator(".hm-tip-h:visible").textContent();
+    };
+    const page = await open("map-world-switch", 1440, false, (b) => {
+      const [first, second] = b.values ?? [];
+      if (first === undefined || second === undefined) throw new Error("two metrics");
+      const row = { ...(first.regions[0] as MapData["regions"][number]), id: "CYP" };
+      const values = [
+        { ...first, regions: [row, { ...row, id: "CYN" }] },
+        {
+          ...second,
+          regions: [{ ...(second.regions[0] as MapData["regions"][number]), id: "CYP" }],
+        },
+      ];
+      return { ...b, ...values[0], focus: eu27, values };
+    });
+    expect(await hover(page)).toBe("Northern Cyprus");
+    await page.locator(".hm-seg button").nth(1).click();
+    expect(await page.locator(`${shown} path[data-hm-r="CYN"]`).count()).toBe(0);
+    expect(await hover(page)).toBe("Cyprus");
     await page.close();
   });
 });

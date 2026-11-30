@@ -40,6 +40,8 @@ export interface Geography {
   insets: GeoInset[];
   /** Regions that rows can name but this geography does not draw, sorted by id. */
   notDrawn: { id: string; name: string }[];
+  /** Land drawn around the regions for context, as SVG path data: no data, no interaction. */
+  context?: string[];
   /** "inside": every region is large enough to carry its id as a label at its label point. */
   labels?: "inside";
   /** SVG path data, open lines in viewBox units: the borders between groups of regions, such as the state lines of us-counties. */

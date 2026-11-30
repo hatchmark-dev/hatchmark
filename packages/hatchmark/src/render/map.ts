@@ -1,4 +1,4 @@
-import type { MapData, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
+import type { MapData, MapMatch, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
 import type { Geography } from "../geo/types.js";
 import type { Format } from "../spec/index.js";
 import { rankedListStyles, rankedRow } from "./bar-list.js";
@@ -201,8 +201,12 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
     geography.outlines === undefined
       ? ""
       : `<path d="${geography.outlines}"${paint.attrs("none", "card", "hm-parent")} stroke-width="${ctx.theme.map.parentStroke.desktop}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+  const context =
+    geography.context === undefined
+      ? ""
+      : `<g pointer-events="none"${contextPaint(ctx)} stroke-width="${ctx.theme.map.regionStroke}" vector-effect="non-scaling-stroke">${geography.context.map((d) => `<path d="${d}"/>`).join("")}</g>`;
   const label = block.title ?? `${metricOf(ctx, block.metric).label} by ${NOUNS[block.geo].one}`;
-  return `<svg class="hm-map-svg${dense ? " hm-dense" : ""}" viewBox="0 0 ${geography.width} ${geography.height}" role="img" aria-label="${esc(label)}" aria-describedby="hm-${esc(block.id)}-d" data-hm-kind="map"><g class="hm-regions" stroke-linejoin="round" stroke-width="${width}">${filled.join("")}<g fill="none" pointer-events="all"><g id="hm-${esc(block.id)}-nd" stroke-width="${noDataWidth}">${open.join("")}</g></g></g>${outlines}${frames.join("")}<g class="hm-hover"/></svg>`;
+  return `<svg class="hm-map-svg${dense ? " hm-dense" : ""}" viewBox="0 0 ${geography.width} ${geography.height}" role="img" aria-label="${esc(label)}" aria-describedby="hm-${esc(block.id)}-d" data-hm-kind="map">${context}<g class="hm-regions" stroke-linejoin="round" stroke-width="${width}">${filled.join("")}<g fill="none" pointer-events="all"><g id="hm-${esc(block.id)}-nd" stroke-width="${noDataWidth}">${open.join("")}</g></g></g>${outlines}${frames.join("")}<g class="hm-hover"/></svg>`;
 }
 
 /**
@@ -461,6 +465,24 @@ export function mapStyles(theme: Theme): string {
   ].join("");
 }
 
+function contextPaint({ paint, theme }: RenderContext): string {
+  if (paint.mode === undefined) return ` class="hm-map-context"`;
+  const color = theme.map.contextLand[paint.mode];
+  return ` fill="${color}" stroke="${color}"`;
+}
+
+/** The context land of focused maps, in each mode, and a focus ring drawn inside their crop. */
+export function focusStyles(theme: Theme): string {
+  const { light, dark } = theme.map.contextLand;
+  return [
+    `:root{--hm-context-land:${light}}`,
+    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--hm-context-land:${dark}}}`,
+    `:root[data-theme=dark]{--hm-context-land:${dark}}`,
+    ".hm-map-context{fill:var(--hm-context-land);stroke:var(--hm-context-land)}",
+    ".hm-map-crop .hm-map-svg:focus-visible{outline-offset:-2px}",
+  ].join("\n");
+}
+
 /**
  * Symbol map styles, only on pages with a symbol map: circles take the pointer over the regions, a
  * selected circle thickens, and the plot is a size container so the key scales with the map.
@@ -625,14 +647,26 @@ export function symbolKeyLabel(value: number, format: Format, locale: string): s
 
 function matchNote(block: MapData, ctx: RenderContext): string {
   const left = block.match.filter((m) => m.region === null && m.rows > 0);
-  if (left.length === 0) return "";
-  const rows = left.reduce((n, m) => n + m.rows, 0);
-  const names = [...left]
-    .sort((a, b) => b.rows - a.rows)
-    .slice(0, 3)
-    .map((m) => formatKey(m.key, ctx.data.locale));
-  const more = left.length - names.length;
-  return `<p class="hm-map-note">Not on the map: ${rows === 1 ? "1 row" : `${rows.toLocaleString("en-US")} rows`} with ${esc(names.join(", "))}${more > 0 ? ` and ${more} more` : ""}.</p>`;
+  const note = (lead: string, matches: MapMatch[]) => {
+    if (matches.length === 0) return "";
+    const rows = matches.reduce((n, m) => n + m.rows, 0);
+    const names = [...matches]
+      .sort((a, b) => b.rows - a.rows)
+      .slice(0, 3)
+      .map((m) => formatKey(m.key, ctx.data.locale));
+    const more = matches.length - names.length;
+    return `<p class="hm-map-note">${esc(lead)}: ${rows === 1 ? "1 row" : `${rows.toLocaleString("en-US")} rows`} with ${esc(names.join(", "))}${more > 0 ? ` and ${more} more` : ""}.</p>`;
+  };
+  return (
+    note(
+      `Outside ${block.focus?.name ?? "the region"}`,
+      left.filter((m) => m.outside),
+    ) +
+    note(
+      "Not on the map",
+      left.filter((m) => !m.outside),
+    )
+  );
 }
 
 function barList(
@@ -817,7 +851,9 @@ export function mapBody(
           `<div class="hm-v hm-map-layers ${v.layouts.map((l) => `hm-l${l}`).join(" ")}">${v[part]}</div>`,
       )
       .join("");
-  const plot = `<div class="hm-map-frame" style="max-width:${Math.floor((geography.width * MAX_HEIGHT) / geography.height)}px">${layer("under")}${renderMapSvg(block, ctx, geography)}${layer("over")}</div>`;
+  const cropped = geography.context !== undefined;
+  const crop = cropped ? ";overflow:hidden" : "";
+  const plot = `<div class="hm-map-frame${cropped ? " hm-map-crop" : ""}" style="max-width:${Math.floor((geography.width * MAX_HEIGHT) / geography.height)}px${crop}">${layer("under")}${renderMapSvg(block, ctx, geography)}${layer("over")}</div>`;
   const tiles = block.shape === "tiles";
   const empty =
     block.regions.length === 0

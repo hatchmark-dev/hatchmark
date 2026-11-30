@@ -16,6 +16,8 @@ import type {
 } from "../compiler/dashboard-data.js";
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
+import { focusGeography } from "../geo/focus.js";
+import { SPLIT_FROM } from "../geo/focus-presets.js";
 import { tileGeography } from "../geo/us-tiles.js";
 import type { DashboardFilter } from "../spec/dashboard.js";
 import {
@@ -45,6 +47,7 @@ import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
   denseMapPhoneStyles,
+  focusStyles,
   legendFrame,
   MAP_LIST_WIDTH,
   mapBody,
@@ -480,14 +483,24 @@ function cohortCard(block: CohortData, ctx: RenderContext): string {
   return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderCohort(block, ctx)}</section>`;
 }
 
+function partsWithoutRows(view: MapData): Record<string, string> {
+  const own = new Set(view.regions.map((g) => g.id));
+  return Object.fromEntries(Object.entries(SPLIT_FROM).filter(([part]) => !own.has(part)));
+}
+
 function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
   const widths = slot.outerWidths.map((w) => w - slot.inset);
-  const geography =
-    block.shape === "tiles" ? tileGeography(block.tile ?? "square") : ctx.geographies?.[block.geo];
+  const world = ctx.geographies?.[block.geo];
+  const geography = (view: MapData) =>
+    view.shape === "tiles"
+      ? tileGeography(view.tile ?? "square")
+      : world && view.focus
+        ? focusGeography(world, view.focus, partsWithoutRows(view))
+        : world;
   if (block.values === undefined) {
-    const body = mapBody(block, ctx, title, widths, geography);
+    const body = mapBody(block, ctx, title, widths, geography(block));
     return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
   }
   const { values, window: _, empty: __, ...one } = block;
@@ -505,7 +518,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
     return {
       title: `<span ${at}>${esc(heading.title)}</span>`,
       subtitle: heading.subtitle ? `<span ${at}>${esc(heading.subtitle)}</span>` : "",
-      body: `<div class="hm-grain-panel" ${at}>${mapBody(o.view, ctx, heading.title, widths, geography, frame)}</div>`,
+      body: `<div class="hm-grain-panel" ${at}>${mapBody(o.view, ctx, heading.title, widths, geography(o.view), frame)}</div>`,
     };
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
@@ -918,6 +931,7 @@ export interface PageFeatures {
   maps?: boolean;
   tiles?: boolean;
   symbols?: boolean;
+  focus?: boolean;
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
@@ -940,6 +954,7 @@ export function pageStyles(
     maps = false,
     tiles = false,
     symbols = false,
+    focus = false,
     targets = false,
     text = false,
     barLists = false,
@@ -1085,6 +1100,7 @@ export function pageStyles(
     ...(selects ? [selectStyles(theme)] : []),
     ...(tiles ? [tileStyles(theme)] : []),
     ...(symbols ? [symbolStyles()] : []),
+    ...(focus ? [focusStyles(theme)] : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
@@ -1325,6 +1341,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       maps: data.blocks.some((b) => b.type === "map"),
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
       symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),
+      focus: data.blocks.some((b) => b.type === "map" && b.focus !== undefined),
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),

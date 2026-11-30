@@ -1,5 +1,6 @@
 import type { MapData, MapMatch, MetricInfo } from "../src/compiler/dashboard-data.js";
 import { classOf, type MapScaleSpec, mapScale } from "../src/compiler/map-scale.js";
+import { mapFocus, SPLIT_FROM } from "../src/geo/focus-presets.js";
 import { GEOGRAPHY_DATA, regionName } from "../src/geo/index.js";
 import type { GeographyId } from "../src/spec/index.js";
 import { COUNTY_SAMPLE } from "./county-sample.js";
@@ -122,12 +123,15 @@ interface Spec {
   empty?: boolean;
   tile?: "square" | "hex";
   symbols?: boolean;
+  focus?: string | string[];
 }
 
 function block(s: Spec): MapData {
   const geography = GEOGRAPHY_DATA[s.geo];
+  const focus = mapFocus(s);
   const ids = geography.regions
     .map((r) => r.id)
+    .filter((id) => focus === undefined || (focus.ids.includes(id) && !(id in SPLIT_FROM)))
     .filter((id, i) => !(s.skip ?? []).includes(id) && (s.only === undefined || i % s.only === 0));
   const raw = s.empty ? [] : ids.map((id) => ({ id, value: s.value(id) }));
   const values = raw.flatMap((r) => (r.value === null ? [] : [r.value]));
@@ -160,6 +164,7 @@ function block(s: Spec): MapData {
     title: s.title,
     span: s.span ?? 12,
     geo: s.geo,
+    ...(focus === undefined ? {} : { focus }),
     ...(s.tile === undefined ? {} : { shape: "tiles" as const, tile: s.tile }),
     ...(s.symbols ? { shape: "symbols" as const } : {}),
     metric: s.metric,
@@ -262,6 +267,33 @@ const PAYMENTS_MAP: Spec = {
   span: 12,
   extra: [{ key: "Hong Kong SAR", region: null, rows: 118, value: 2_140_000 }],
 };
+
+const ARAB_LEAGUE = [
+  "DZA",
+  "BHR",
+  "COM",
+  "DJI",
+  "EGY",
+  "IRQ",
+  "JOR",
+  "KWT",
+  "LBN",
+  "LBY",
+  "MRT",
+  "MAR",
+  "OMN",
+  "PSE",
+  "QAT",
+  "SAU",
+  "SOM",
+  "SDN",
+  "SYR",
+  "TUN",
+  "ARE",
+  "YEM",
+];
+const outside = (rows: [string, number][]): MapMatch[] =>
+  rows.map(([key, n]) => ({ key, region: null, outside: true, rows: n, value: null }));
 
 const stateRevenue = (id: string) =>
   Math.round((STATE_WEIGHT[id] ?? 1.5 + Math.abs(noise(id, 4)) * 7) * 41_000);
@@ -516,6 +548,84 @@ export const MAPS: GalleryVariant[] = [
       span: 6,
     },
   ),
+  map(
+    "map-europe",
+    "Region: the europe preset (UN M49), framed to the continent with Russia cut at the frame",
+    {
+      id: "map_europe",
+      title: "Conversion rate across Europe",
+      geo: "world-countries",
+      metric: "conversion_rate",
+      value: conversion,
+      focus: "europe",
+      extra: outside([
+        ["United States", 1_840],
+        ["Canada", 312],
+        ["Japan", 204],
+      ]),
+    },
+  ),
+  map("map-europe-narrow", "Region on a narrow card (span 6): EU27", {
+    id: "map_eu27",
+    title: "Revenue growth vs last year, EU27",
+    geo: "world-countries",
+    metric: "revenue_growth",
+    value: growth,
+    scale: { type: "threshold", breaks: [-0.1, -0.03, 0, 0.03, 0.1], midpoint: 0 },
+    focus: "eu27",
+    skip: ["AUT"],
+    span: 6,
+  }),
+  map("map-europe-symbols", "Region with symbols: payment volume across the EU27", {
+    id: "map_eu27_symbols",
+    title: "Where card payments come from in the EU",
+    geo: "world-countries",
+    metric: "payment_volume",
+    value: paymentVolume,
+    additive: true,
+    symbols: true,
+    focus: "eu27",
+  }),
+  map("map-southeast-asia", "Region: south-eastern-asia, with Singapore too small to draw", {
+    id: "map_sea",
+    title: "Where card payments come from in Southeast Asia",
+    geo: "world-countries",
+    metric: "payment_volume",
+    value: paymentVolume,
+    additive: true,
+    focus: "south-eastern-asia",
+    extra: [
+      { key: "Singapore", region: null, rows: 640, value: 18_400_000 },
+      ...outside([["Australia", 410]]),
+    ],
+  }),
+  map("map-latin-america", "Region: latin-america-and-the-caribbean, a tall frame", {
+    id: "map_latam",
+    title: "Authorization rate in Latin America",
+    geo: "world-countries",
+    metric: "auth_rate",
+    value: authRate,
+    focus: "latin-america-and-the-caribbean",
+    extra: outside([
+      ["United States", 2_310],
+      ["Spain", 188],
+    ]),
+  }),
+  map("map-arab-league", "Region from a list of countries: the 22 Arab League members", {
+    id: "map_arab_league",
+    title: "Chargeback rate across the Arab League",
+    geo: "world-countries",
+    metric: "chargeback_rate",
+    value: chargebackRate,
+    focus: ARAB_LEAGUE,
+    extra: [
+      { key: "Bahrain", region: null, rows: 96, value: 0.0061 },
+      ...outside([
+        ["Türkiye", 274],
+        ["Iran", 51],
+      ]),
+    ],
+  }),
   map("map-world-empty", "Empty period", {
     id: "map_world_empty",
     title: "Conversion rate by country",

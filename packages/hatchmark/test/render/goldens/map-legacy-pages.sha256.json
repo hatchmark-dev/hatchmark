@@ -1,4 +1,9 @@
 {
+  "map-arab-league": "be7c540fa89f5486093cf190f8a8ff29b4b717c719f48bd2de83d2f3af1e83e4",
+  "map-europe": "89339e43c491e03c264f5d837c1f91e0682ad96dee47449d81b09aa8b5e20c28",
+  "map-europe-narrow": "f82e518dc520bd742eb4ed88a6c81619e470a424d694ee5bbdc6f2629a2a54ae",
+  "map-latin-america": "bf46cdf07b9b4dce85168ba9b8624bd9d61e1739794a343f3f527c5cb28a2c1c",
+  "map-southeast-asia": "1f2d47b5885a1aa06fbde0a181c0d216ccaadb3b5308e732f3267148b6c1ef2b",
   "map-us-counties-diverging": "ef1cabaf7a7e405f14e881a7113f9951568b9621db0c9ee3e150411945765cb1",
   "map-us-counties-rate": "9ffb273b3c50508743f5981c56a018175d040b3d4f5250d9af2e8f0d9e1bdfbc",
   "map-us-counties-region": "be2d7039ee6d4632ebe73876d73b74ff96508456f0e33a48232da5effc8e376a",

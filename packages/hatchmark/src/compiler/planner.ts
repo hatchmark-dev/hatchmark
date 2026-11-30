@@ -1,4 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { mapFocus } from "../geo/focus-presets.js";
 import {
   type Anchors,
   aggregateFoldable,
@@ -717,6 +718,7 @@ function planBlockAt(
       }
       case "map": {
         const region = { kind: "region", column: block.region, geo: block.geo } as const;
+        const focus = mapFocus(block);
         const names = mapValues(block);
         const reports = names.map((name) =>
           planReading(
@@ -735,7 +737,13 @@ function planBlockAt(
           ),
         );
         return {
-          measures: planReading(ctx, names, [region], [[0], []], "none"),
+          measures: planReading(
+            ctx,
+            names,
+            [focus === undefined ? region : { ...region, within: focus.ids }],
+            [[0], []],
+            "none",
+          ),
           report: mergeReadings(reports),
           ...(block.values === undefined
             ? {}

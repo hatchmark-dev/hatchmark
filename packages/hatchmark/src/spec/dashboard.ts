@@ -528,6 +528,13 @@ const mapBlock = z
       .meta({
         description: `Metrics the card switches between, such as [payment_volume, auth_rate, chargeback_rate], at most ${MAP_MAX_VALUES}. Each one is drawn with its own scale, key and ranked list; the first is shown first. Use either value or values.`,
       }),
+    focus: z
+      .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
+      .optional()
+      .meta({
+        description:
+          'Countries the map shows, framed to fit them, with the land around them drawn faint for context; world-countries only. A preset ("europe", "south-eastern-asia", "latin-america-and-the-caribbean", "eu27", "mena", and every other UN M49 region and sub-region) or a list of countries as ISO codes or names, such as [SAU, EGY, Morocco]. Rows for countries outside it are left off the map and counted in the match report.',
+      }),
     shape: z.enum(["regions", "tiles", "symbols"]).optional().meta({
       description:
         '"regions" (default): the real boundaries. "tiles": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only. "symbols": the boundaries with a circle on each region whose area is the value, which suits totals such as revenue or orders.',

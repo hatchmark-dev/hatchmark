@@ -378,6 +378,16 @@ export const CODES = {
     explanation:
       "HTTPS_PROXY sends cloud storage and ambient credential requests to https:// hosts through an HTTP proxy, http_proxy does the same for http:// hosts and DuckDB extension downloads, NO_PROXY lists hosts reached directly (comma-separated host names, .domain suffixes, host:port, or *), and HATCHMARK_CA_FILE names a PEM bundle that replaces the system's trusted roots. They are read as curl reads them: https_proxy before HTTPS_PROXY, no_proxy before NO_PROXY, and http_proxy only in lower case. One of them failed: a proxy variable that a request needed is not an http:// URL, the proxy could not be reached, asked for authentication (407) or refused to CONNECT to the store, the bundle cannot be read, or a certificate did not verify against it. A proxy that inspects TLS needs its root certificate in the bundle.",
   },
+  HM2057: {
+    title: "unknown focus preset or country",
+    explanation:
+      'A world-countries map block\'s focus names a preset that does not exist, or lists a country that matches no country, could be several (such as "Congo" or "Korea"), or is listed twice. Presets are the UN M49 regions and sub-regions in lower case with hyphens (such as "europe", "western-asia", "south-eastern-asia", "latin-america-and-the-caribbean"), plus "eu27" and "mena"; docs/components/map.md lists them with their sources. List countries by ISO 3166 code (FRA, FR or 250) or English name, each once.',
+  },
+  HM2058: {
+    title: "focus on a map that cannot frame countries",
+    explanation:
+      "focus frames a set of countries on a world-countries map, with the land around them drawn faint. us-states maps and tile maps always show every region, so focus has no effect there. Remove focus, or on a us-states boundary map set geo: world-countries.",
+  },
   HM2060: {
     title: "brand logo not found",
     explanation:

@@ -10,10 +10,11 @@ export interface MatchReportEntry {
   rows: number;
   value: number | null;
   /**
-   * matched: on the map, in the bar list and the totals. not_drawn: a real region the map does
-   * not draw. ambiguous: could name several regions. unmatched: names no region.
+   * matched: on the map, in the bar list and the totals. outside: a region outside the map's
+   * focus. not_drawn: a real region the map does not draw. ambiguous: could name several regions.
+   * unmatched: names no region.
    */
-  status: "matched" | "not_drawn" | "ambiguous" | "unmatched";
+  status: "matched" | "outside" | "not_drawn" | "ambiguous" | "unmatched";
   region?: string;
   name?: string;
   /** How a matched value was recognised: a code system or a name. */
@@ -30,7 +31,14 @@ export interface MapMatchReport {
   metric?: string;
   geo: MapData["geo"];
   column: string;
-  rows: { total: number; matched: number; notDrawn: number; ambiguous: number; unmatched: number };
+  rows: {
+    total: number;
+    matched: number;
+    outside: number;
+    notDrawn: number;
+    ambiguous: number;
+    unmatched: number;
+  };
   /** Drawn regions with rows. */
   regions: number;
   entries: MatchReportEntry[];
@@ -52,6 +60,13 @@ export function matchReport(dashboard: string, data: MapData): MapMatchReport {
         ...(found.kind === "matched" ? { by: found.by } : {}),
       };
     }
+    if (
+      data.focus !== undefined &&
+      (found.kind === "matched" || found.kind === "not_drawn") &&
+      !data.focus.ids.includes(found.id)
+    ) {
+      return { ...base, status: "outside", ...named(data.geo, found.id), region: found.id };
+    }
     if (found.kind === "not_drawn") {
       return { ...base, status: "not_drawn", region: found.id, name: found.name };
     }
@@ -72,6 +87,7 @@ export function matchReport(dashboard: string, data: MapData): MapMatchReport {
   const sum = (status: MatchReportEntry["status"]) =>
     entries.filter((e) => e.status === status).reduce((n, e) => n + e.rows, 0);
   const matched = sum("matched");
+  const outside = sum("outside");
   const notDrawn = sum("not_drawn");
   const ambiguous = sum("ambiguous");
   const unmatched = sum("unmatched");
@@ -81,8 +97,9 @@ export function matchReport(dashboard: string, data: MapData): MapMatchReport {
     geo: data.geo,
     column: data.column,
     rows: {
-      total: matched + notDrawn + ambiguous + unmatched,
+      total: matched + outside + notDrawn + ambiguous + unmatched,
       matched,
+      outside,
       notDrawn,
       ambiguous,
       unmatched,

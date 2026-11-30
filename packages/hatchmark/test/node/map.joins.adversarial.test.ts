@@ -11,7 +11,7 @@ const SWEEP = process.env.HM_SWEEP === "full";
 const TZ = "America/New_York";
 const DAY = 86_400_000;
 
-type Status = "matched" | "not_drawn" | "ambiguous" | "unmatched";
+type Status = "matched" | "outside" | "not_drawn" | "ambiguous" | "unmatched";
 type Truth = [raw: string | null, status: Status, id: string | null, weight: number][];
 
 const US: Truth = [
@@ -328,7 +328,92 @@ interface MapSpec {
   column: string;
   value: string;
   shape?: "symbols";
+  focus?: string | string[];
+  members?: string[];
 }
+const UN_M49_EUROPE = [
+  "ALA",
+  "ALB",
+  "AND",
+  "AUT",
+  "BEL",
+  "BGR",
+  "BIH",
+  "BLR",
+  "CHE",
+  "CZE",
+  "DEU",
+  "DNK",
+  "ESP",
+  "EST",
+  "FIN",
+  "FRA",
+  "FRO",
+  "GBR",
+  "GGY",
+  "GIB",
+  "GRC",
+  "HRV",
+  "HUN",
+  "IMN",
+  "IRL",
+  "ISL",
+  "ITA",
+  "JEY",
+  "KOS",
+  "LIE",
+  "LTU",
+  "LUX",
+  "LVA",
+  "MCO",
+  "MDA",
+  "MKD",
+  "MLT",
+  "MNE",
+  "NLD",
+  "NOR",
+  "POL",
+  "PRT",
+  "ROU",
+  "RUS",
+  "SJM",
+  "SMR",
+  "SRB",
+  "SVK",
+  "SVN",
+  "SWE",
+  "UKR",
+  "VAT",
+];
+const EU_MEMBERS = [
+  "AUT",
+  "BEL",
+  "BGR",
+  "CYP",
+  "CZE",
+  "DEU",
+  "DNK",
+  "ESP",
+  "EST",
+  "FIN",
+  "FRA",
+  "GRC",
+  "HRV",
+  "HUN",
+  "IRL",
+  "ITA",
+  "LTU",
+  "LUX",
+  "LVA",
+  "MLT",
+  "NLD",
+  "POL",
+  "PRT",
+  "ROU",
+  "SVK",
+  "SVN",
+  "SWE",
+];
 const US_MAPS: MapSpec[] = [
   "revenue",
   "orders",
@@ -359,6 +444,30 @@ const MAPS: MapSpec[] = [
     value: "orders",
     shape: "symbols",
   },
+  {
+    id: "w_europe",
+    geo: "world-countries",
+    column: "country",
+    value: "revenue",
+    focus: "europe",
+    members: UN_M49_EUROPE,
+  },
+  {
+    id: "w_eu27_rpc",
+    geo: "world-countries",
+    column: "country",
+    value: "rpc",
+    focus: "eu27",
+    members: EU_MEMBERS,
+  },
+  {
+    id: "w_list_orders",
+    geo: "world-countries",
+    column: "country",
+    value: "orders",
+    focus: ["United Kingdom", "TR", "076", "Singapore", "kor"],
+    members: ["GBR", "TUR", "BRA", "SGP", "KOR"],
+  },
 ];
 const block = (s: MapSpec) => ({
   type: "map",
@@ -367,6 +476,7 @@ const block = (s: MapSpec) => ({
   region: s.column,
   value: s.value,
   ...(s.shape === undefined ? {} : { shape: s.shape }),
+  ...(s.focus === undefined ? {} : { focus: s.focus }),
 });
 const PERIOD = {
   type: "period",
@@ -563,6 +673,15 @@ function where(s: MapSpec, leaf: string, w: Win, d: Dash): string {
   return parts.join(" AND ");
 }
 
+const inFocus = (s: MapSpec) =>
+  s.members === undefined ? "" : ` AND t.id IN (${s.members.map((id) => `'${id}'`).join(", ")})`;
+const focused = (s: MapSpec, status: Status, id: string | null): Status =>
+  s.members !== undefined &&
+  (status === "matched" || status === "not_drawn") &&
+  !s.members.includes(id ?? "")
+    ? "outside"
+    : status;
+
 async function leafBy(s: MapSpec, leaf: string, w: Win, d: Dash) {
   const { table, agg } = LEAF[leaf] as { table: string; agg: string };
   const col = `x.${s.column}`;
@@ -575,7 +694,9 @@ async function leafBy(s: MapSpec, leaf: string, w: Win, d: Dash) {
       truthGeo(s) +
       "' AND t.raw IS NOT DISTINCT FROM " +
       col +
-      " WHERE t.status = 'matched' AND " +
+      " WHERE t.status = 'matched'" +
+      inFocus(s) +
+      " AND " +
       where(s, leaf, w, d) +
       " GROUP BY ROLLUP (t.id)",
   );
@@ -636,11 +757,8 @@ async function expected(s: MapSpec, w: Win, d: Dash): Promise<Expected> {
     for (const r of rows) {
       const k = (r.k as string | null) ?? null;
       if (r.status === null) throw new Error(`no truth for ${String(k)}`);
-      const entry = {
-        rows: Number(r.n),
-        status: r.status as Status,
-        id: (r.id as string | null) ?? null,
-      };
+      const id = (r.id as string | null) ?? null;
+      const entry = { rows: Number(r.n), status: focused(s, r.status as Status, id), id };
       const seen = match.get(k);
       match.set(k, { ...entry, rows: (seen?.rows ?? 0) + entry.rows });
       const prev = allKeys.get(k);
@@ -941,7 +1059,12 @@ describe("map numbers against an independent DuckDB oracle", () => {
       const page = html[name] as string;
       for (const s of d.maps) {
         const fig = new RegExp(`data-hm-map="${s.id}">(.*?)</figure>`, "s").exec(page)?.[1] ?? "";
-        const note = /Not on the map: ([\d,]+) rows?/.exec(fig)?.[1];
+        const note = String(
+          [...fig.matchAll(/(?:Not on the map|Outside [^:<]+): ([\d,]+) rows?/g)].reduce(
+            (n, m) => n + Number((m[1] as string).replaceAll(",", "")),
+            0,
+          ),
+        );
         const range =
           (d.spec.period as { range: string }).range === "month_to_date"
             ? { to_date: "month" }
@@ -952,6 +1075,14 @@ describe("map numbers against an independent DuckDB oracle", () => {
           .reduce((n, x) => n + x.rows, 0);
         if (Number((note ?? "0").replaceAll(",", "")) !== left)
           problems.push(`${name}/${s.id}: note ${note} oracle ${left}`);
+        const outsideNote = Number(
+          (/Outside [^:<]+: ([\d,]+) rows?/.exec(fig)?.[1] ?? "0").replaceAll(",", ""),
+        );
+        const outsideRows = [...e.match.values()]
+          .filter((x) => x.status === "outside")
+          .reduce((n, x) => n + x.rows, 0);
+        if (outsideNote !== outsideRows)
+          problems.push(`${name}/${s.id}: outside note ${outsideNote} oracle ${outsideRows}`);
         const diag = report.diagnostics.filter(
           (x) =>
             x.message.includes(`map "${s.id}"`) &&
@@ -1138,6 +1269,35 @@ describe("map numbers against an independent DuckDB oracle", () => {
     expect([...new Set(sizes)]).toEqual(["aov"]);
   });
 
+  it("the match report marks countries outside a focus as outside and counts their rows", async () => {
+    const problems: string[] = [];
+    const d = DASHBOARDS.all as Dash;
+    const reports = (report.maps ?? []) as {
+      dashboard: string;
+      block: string;
+      rows: Record<string, number>;
+      entries: { key: string | null; rows: number; status: Status }[];
+    }[];
+    for (const s of d.maps.filter((m) => m.members !== undefined)) {
+      const got = reports.find((x) => x.dashboard === "all" && x.block === s.id);
+      if (got === undefined) {
+        problems.push(`${s.id}: no match report`);
+        continue;
+      }
+      const e = await expected(s, expectedWindow(s.value, { last: 30 }), d);
+      let outside = 0;
+      for (const [k, x] of e.match) {
+        const entry = got.entries.find((g) => (g.key === null ? null : String(g.key)) === k);
+        if (entry?.status !== x.status)
+          problems.push(`${s.id}/${JSON.stringify(k)}: status ${entry?.status} oracle ${x.status}`);
+        if (x.status === "outside") outside += x.rows;
+      }
+      if (got.rows.outside !== outside)
+        problems.push(`${s.id}: rows.outside ${got.rows.outside} oracle ${outside}`);
+      if (outside === 0) problems.push(`${s.id}: the fixture leaves no row outside the focus`);
+    }
+    expect(problems).toEqual([]);
+  });
   it("build --json and check --json carry the same match reports", () => {
     expect(report.maps?.length).toBeGreaterThan(0);
     expect(checkJson.maps).toEqual(report.maps);

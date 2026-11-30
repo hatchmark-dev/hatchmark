@@ -17,6 +17,7 @@ value: revenue_per_customer
 | `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing. Counties match by 5-digit FIPS code or by name with their state, such as `Los Angeles County, CA`. |
 | `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040), so show it with `shape: symbols`.                                                                                                                       |
 | `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                                                                                                                        |
+| `focus`   | Optional, world-countries only. A preset such as `europe` or `eu27`, or a list of countries, framed to fit them with the land around them drawn faint. See "Region maps" below.                                                                                                            |
 | `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below. `symbols` draws the boundaries with a circle on each region sized by the value. See "Symbols" below.                                |
 | `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                                                                                                                                |
 | `scale`   | Optional. How values become colour classes; see below. Not used with `shape: symbols` (HM2036).                                                                                                                                                                                            |
@@ -61,6 +62,86 @@ changes. HM5040 checks each metric in `values` on its own. Each metric also gets
 report in `hatchmark build --json`, marked with `metric`, and its own HM5041 to HM5043 warnings,
 naming the metric (`map "volume" (auth_rate) leaves out 2 rows`). Each report and the note under
 each panel count exactly the rows that metric's one-metric map would.
+
+## Region maps
+
+`focus` turns a world map into a map of one region: a continent, a trading bloc or any list of
+countries. The map is framed to fit them, and the countries around them stay as faint context land,
+lighter than the land under the region and without borders between them, so the region keeps its
+place on the globe and reads as one shape. Context land has no data, no hover and no hatch, so a
+country in the focus without data (crosshatched) never looks like one outside it. Small slivers of
+context land at the frame's edge are left out.
+
+```yaml
+type: map
+title: Conversion rate across Europe
+geo: world-countries
+region: country
+value: conversion_rate
+focus: europe
+```
+
+A list works for any grouping a preset does not cover. Countries are written as the region column
+can write them: an ISO 3166 code (alpha-3, alpha-2 or numeric) or an English name, each once. The
+22 members of the Arab League, for example:
+
+```yaml
+focus:
+  [
+    DZA,
+    BHR,
+    COM,
+    DJI,
+    EGY,
+    IRQ,
+    JOR,
+    KWT,
+    LBN,
+    LBY,
+    MRT,
+    MAR,
+    OMN,
+    PSE,
+    QAT,
+    SAU,
+    SOM,
+    SDN,
+    SYR,
+    TUN,
+    ARE,
+    YEM,
+  ]
+```
+
+Only rows for countries in the focus are on the map, in the bar list, the total, the shares and the
+colour classes. Rows for other countries are counted in their own note under the map ("Outside
+Europe: 2,356 rows with United States, Canada, Japan."), apart from the "Not on the map" note, and
+in the match report with the status `outside`; they get no warning, since leaving them out is what `focus`
+asks for. A country in the focus that the map does not draw, such as Singapore in South-eastern Asia
+or Malta in the EU, still gets HM5043.
+
+The frame fits each country's main body, so overseas parts such as French Guiana, Alaska or
+Svalbard do not stretch it. Presets that hold a very large country have a frame of their own:
+`europe` and `eastern-europe` colour all of Russia, which is in Europe in UN M49, but frame the
+continent, so Russia is cut at the frame's eastern edge. A preset's frame always holds the main
+body of every other country in it. A focus country whose usual label point falls outside the frame,
+such as Russia on `europe`, is anchored on its visible land, so its symbol and tooltip stay on the
+map. The frame keeps an aspect between 3:4 and
+12:5, adding context land on the short side.
+
+| Preset                                                                                                                                                                                                                                                                                                                                                                                                                             | Countries                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `africa`, `americas`, `asia`, `europe`, `oceania`                                                                                                                                                                                                                                                                                                                                                                                  | UN M49 regions, from the [UN Statistics Division](https://unstats.un.org/unsd/methodology/m49/overview/).                                                                                 |
+| `northern-africa`, `sub-saharan-africa`, `eastern-africa`, `middle-africa`, `southern-africa`, `western-africa`, `latin-america-and-the-caribbean`, `caribbean`, `central-america`, `south-america`, `northern-america`, `central-asia`, `eastern-asia`, `south-eastern-asia`, `southern-asia`, `western-asia`, `eastern-europe`, `northern-europe`, `southern-europe`, `western-europe`, `australia-and-new-zealand`, `melanesia` | UN M49 sub-regions and intermediate regions, from the same table. Micronesia and Polynesia are left out: none of their countries is large enough to draw at the map's scale.              |
+| `eu27`                                                                                                                                                                                                                                                                                                                                                                                                                             | The 27 member states of the European Union ([european-union.europa.eu](https://european-union.europa.eu/principles-countries-history/eu-countries_en)).                                   |
+| `mena`                                                                                                                                                                                                                                                                                                                                                                                                                             | Middle East and North Africa as the IMF groups it in its Regional Economic Outlook: Middle East and Central Asia (October 2025): 22 countries and territories, without Israel or Türkiye. |
+
+UN M49 does not list Taiwan, Kosovo, Northern Cyprus or Somaliland, which the world map draws; the
+presets place each with its neighbour (Eastern Asia, Southern Europe, Western Asia and Eastern
+Africa). Northern Cyprus and Somaliland are drawn inside the borders of Cyprus and Somalia, so any
+focus with Cyprus or Somalia, whether a preset such as `eu27` or `mena` or a list, takes them too.
+Preset names are matched ignoring case, spaces and punctuation, and `&` reads as `and`, so
+`South-eastern Asia` and `Latin America & the Caribbean` work too.
 
 ## Tile grid
 
@@ -198,7 +279,8 @@ boundaries coincide, the classes merge rather than leave an empty colour in the 
   on the map: 15 rows with Guam, Narnia.").
 
 `hatchmark build --json` and `hatchmark check --json` carry the full match report under `maps`:
-every distinct value of the region column, its rows, and the region it joined or why it joined none.
+every distinct value of the region column, its rows, and the region it joined or why it joined none
+(`outside` for a country outside `focus`).
 A row counts once, when it passes the filters of one of the metrics `value` reads and falls inside
 that metric's window on its own time column. So orders per session counts the rows of both sources,
 and shipped per paid order counts a row shipped in the window even if it was ordered before it.
@@ -214,6 +296,8 @@ and shipped per paid order counts a row shipped in the window even if it was ord
 | `HM5041` | Build warning. Values match no region; the warning lists them with row counts and the closest regions.                                                    | Fix the values in the data or the source's SQL, or filter those rows out on purpose. |
 | `HM5042` | Build warning. A value could name more than one region, such as "Congo" or "Korea".                                                                       | Use a code or the full name.                                                         |
 | `HM5043` | Build warning. Values name regions the map does not draw, such as Guam or Singapore.                                                                      | Show them in a table or bar chart beside the map, or filter them out.                |
+| `HM2057` | Error. `focus` names an unknown preset, or a country that matches none, could be several, or is listed twice.                                             | Use a listed preset, or an ISO code for the country.                                 |
+| `HM2058` | Error. `focus` on a us-states map or a tile map.                                                                                                          | Remove `focus`, or on a us-states boundary map set `geo: world-countries`.           |
 | `HM2033` | Error. `shape: tiles` on a geography without a tile layout (only us-states has one).                                                                      | Remove `shape`, or set `geo: us-states`.                                             |
 | `HM2037` | Error. `shape: symbols` on `geo: us-counties`.                                                                                                            | Remove `shape` to colour the counties, or set `geo: us-states`.                      |
 | `HM2034` | Warning. `tile` on a map that draws boundaries.                                                                                                           | Add `shape: tiles`, or remove `tile`.                                                |
