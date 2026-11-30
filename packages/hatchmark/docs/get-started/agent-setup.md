@@ -23,7 +23,7 @@ older, tell the user which version is installed and stop.
 ## 2. Install the CLI
 
 Hatchmark is the `hatchmark` package on npm. When the user's directory has a `package.json`, add it
-there before `init`, so the project pins the exact version and `init` points the MCP server at it:
+there, so the project and its MCP server run one pinned version:
 
 ```sh
 npm install --save-dev --save-exact hatchmark
@@ -74,7 +74,8 @@ For the sample data, drop `--template minimal`: the sample project has US orders
 `init` never prompts and never runs git. Its JSON result lists what it wrote: `hatchmark.yaml`, a
 Hatchmark block in `AGENTS.md` (and a `CLAUDE.md` that includes it), entries in `.gitignore`, the
 agent skill under `.claude/skills/` and `.agents/skills/`, and the `hatchmark` MCP server in
-`.mcp.json` and `.codex/config.toml`, set to run the CLI that ran `init`. Tell the user what it wrote. Your agent loads the skill and
+`.mcp.json` and `.codex/config.toml`, set to run `npx -y hatchmark mcp`, which uses the project's
+installed `hatchmark` when there is one. Tell the user what it wrote. Your agent loads the skill and
 the MCP server only after a restart, so keep using the CLI until then.
 
 Run every later command from the project directory, or add `--cwd <dir>`.
