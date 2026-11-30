@@ -4,7 +4,13 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { launchBrowser } from "../../src/cli/browser.js";
 import { defaultDeps } from "../../src/cli/commands/build.js";
-import { render, within } from "../../src/cli/commands/render.js";
+import {
+  pdfPageCount,
+  pinDates,
+  printGeometry,
+  render,
+  within,
+} from "../../src/cli/commands/render.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
 import { EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
@@ -153,6 +159,89 @@ describe("hatchmark render arguments", { timeout: 30_000 }, () => {
       "revenue_by_channel",
       "by_country",
     ]);
+  });
+});
+
+describe("hatchmark render to a PDF, arguments", { timeout: 30_000 }, () => {
+  it.each([
+    [["--out", "x.pdf", "--block", "revenue"], "--block applies to PNG output, and x.pdf is a PDF"],
+    [["--out", "x.pdf", "--width", "800"], "--width applies to PNG output, and x.pdf is a PDF"],
+    [
+      ["--out", "x.PDF", "--theme", "dark"],
+      "--theme dark applies to PNG output, and x.PDF is a PDF",
+    ],
+    [["--out", "x.pdf", "--paper", "legal"], 'unknown --paper "legal"'],
+    [["--out", "x.pdf", "--scale", "3"], "--scale with a PDF sets the density of --page-pngs"],
+    [["--paper", "a4"], "--paper applies to PDF output only"],
+    [["--out", "x.png", "--landscape"], "--landscape applies to PDF output only"],
+    [["--page-pngs"], "--page-pngs applies to PDF output only"],
+  ])("rejects %j before running queries", async (args, message) => {
+    const { code, out } = await cli(["sales", ...args]);
+    expect(code).toBe(2);
+    expect(out.diagnostics[0]).toMatchObject({ code: "HM0002", message });
+  });
+
+  it("accepts the light theme and a4 with a PDF, then needs a browser", async () => {
+    const { deps: d } = deps();
+    const result = await render(
+      ctx(),
+      ["sales"],
+      {
+        out: "x.pdf",
+        theme: "light",
+        paper: "a4",
+        landscape: true,
+        filters: [],
+        installBrowser: false,
+      },
+      d,
+    );
+    expect(result.exitCode).toBe(3);
+  });
+});
+
+describe("print geometry", () => {
+  it("prints the 720 px layout on Letter at full size inside half-inch margins", () => {
+    const g = printGeometry({ width: 816, height: 1056 }, false);
+    expect(g).toMatchObject({ scale: 1, viewport: 768, edge: 48 });
+    expect(g.margin).toMatchObject({ left: "24px", right: "24px", top: "48px", bottom: "72px" });
+    expect(g.pageHeight).toBe(936);
+  });
+
+  it("shrinks a layout wider than the paper and never enlarges one", () => {
+    const a4 = printGeometry({ width: 793.701, height: 1122.52 }, false);
+    expect(a4.scale).toBeCloseTo((793.701 - 96) / 720, 6);
+    expect(a4.edge).toBeCloseTo(48, 6);
+    const letter = printGeometry({ width: 816, height: 1056 }, true);
+    expect(letter).toMatchObject({ viewport: 1024 });
+    expect(letter.scale).toBeCloseTo(960 / 976, 6);
+    const wide = printGeometry({ width: 793.701, height: 1122.52 }, true);
+    expect(wide.scale).toBe(1);
+    expect(wide.edge).toBeGreaterThan(48);
+  });
+});
+
+describe("PDF bytes", () => {
+  const pdf = (body: string) => new Uint8Array(Buffer.from(body, "latin1"));
+  const sample =
+    "1 0 obj\n<</Type /Pages\n/Count 2\n/Kids [2 0 R 3 0 R]>>\nendobj\n2 0 obj\n<</Type /Page>>\nendobj\n3 0 obj\n<</Type /Page>>\nendobj\n4 0 obj\n<</Creator (Chromium)\n/CreationDate (D:20261130041848+00'00')\n/ModDate (D:20261130041848+00'00')>>\nendobj\n";
+
+  it("pins the print time to the data's as-of date without moving a byte", () => {
+    const pinned = Buffer.from(pinDates(pdf(sample), "2026-10-31")).toString("latin1");
+    expect(pinned).toHaveLength(sample.length);
+    expect(pinned).toContain("/CreationDate (D:20261031000000+00'00')");
+    expect(pinned).toContain("/ModDate (D:20261031000000+00'00')");
+    expect(pinned).not.toContain("20261130");
+  });
+
+  it("leaves a date of another length alone rather than shift offsets", () => {
+    const odd = sample.replace("D:20261130041848+00'00')\n/Mod", "D:20261130041848Z)\n/Mod");
+    const pinned = Buffer.from(pinDates(pdf(odd), "2026-10-31")).toString("latin1");
+    expect(pinned).toContain("/CreationDate (D:20261130041848Z)");
+  });
+
+  it("counts pages, not the page tree", () => {
+    expect(pdfPageCount(pdf(sample))).toBe(2);
   });
 });
 

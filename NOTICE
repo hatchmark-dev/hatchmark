@@ -8,6 +8,12 @@ us-atlas 3.0.1 (https://github.com/topojson/us-atlas, ISC licence).
 
 Country boundaries: Natural Earth 5.1.2 (https://www.naturalearthdata.com/), public domain.
 
+PDF.js
+
+hatchmark render draws the pages of a PDF with PDF.js (https://mozilla.github.io/pdf.js/),
+Copyright Mozilla Foundation, Apache-2.0. Its build ships in the package under
+assets/runtime/pdfjs/ with its LICENSE.
+
 Data source marks
 
 The PostgreSQL, MySQL, MariaDB, SQLite, DuckDB, Google BigQuery and Apache Parquet marks in

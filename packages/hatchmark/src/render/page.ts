@@ -901,7 +901,24 @@ export function pageStyles(
     ...(tiles ? [tileStyles(theme)] : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles()] : []),
+    printStyles(light),
   ].join("\n");
+}
+
+function printStyles(light: string): string {
+  const plain =
+    "padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted);font-weight:400";
+  return [
+    `:root[data-theme],:root:not([data-theme]){color-scheme:light;${light};--hm-shadow:none}`,
+    `*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:none}.hm-page{padding:0}`,
+    `.hm-header,.hm-card,.hm-strip,.hm-group-card,.hm-kpi,.hm-table tr{break-inside:avoid}.hm-root h2{break-after:avoid}`,
+    `.hm-header{flex-direction:column;align-items:stretch;gap:8px}.hm-header-side{flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:0;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-header-side>*+*::before{content:"\\00B7";margin:0 6px;color:var(--hm-text-subtle)}`,
+    `.hm-period-panel,.hm-period-icon,.hm-chip-box,.hm-caret,.hm-seg button:not([aria-checked=true]),.hm-chip:not([aria-pressed=true]){display:none!important}`,
+    `.hm-period-button,.hm-seg,.hm-seg button[aria-checked=true],.hm-chips,.hm-chip[aria-pressed=true]{${plain};font-size:12px;line-height:16px;gap:0}.hm-period-button{gap:4px}.hm-period-button .hm-period-dates::before{content:"("}.hm-period-button .hm-period-dates::after{content:")"}`,
+    `.hm-chip[aria-pressed=true]~.hm-chip[aria-pressed=true]::before{content:",\\00A0"}.hm-chips:not(:has([aria-pressed=true]))::before{content:"All " attr(aria-label)}`,
+  ]
+    .map((rule) => `@media print{${rule}}`)
+    .join("");
 }
 
 const THEME_SCRIPT =

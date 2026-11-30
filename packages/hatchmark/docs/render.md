@@ -1,7 +1,8 @@
 # hatchmark render
 
 `hatchmark render` turns a dashboard, or one block of it, into a PNG: a chart to drop into a chat,
-a doc or a slide, or a whole page to attach to a report. The picture is the built page drawn by a
+a doc or a slide, or a whole page to attach to a report. With an `--out` ending in `.pdf` it prints
+the whole dashboard as a PDF report instead (see [PDF reports](#pdf-reports)). The picture is the built page drawn by a
 real browser, so it has the same fonts, colours and layout a reader sees at that width and theme.
 Like every command it never asks questions and prints one line of JSON when an agent runs it.
 
@@ -10,6 +11,8 @@ hatchmark render sales                                # the whole page, into sal
 hatchmark render sales --block revenue_by_region      # one card, into sales.revenue_by_region.png
 hatchmark render sales --theme dark --width 390       # the phone layout in dark mode
 hatchmark render explorer --filter period=last_30_days --filter grain=day --out chart.png
+hatchmark render sales --out sales.pdf                # a PDF report on Letter paper
+hatchmark render sales --out sales.pdf --paper a4 --landscape --page-pngs
 ```
 
 ## Options
@@ -23,6 +26,9 @@ hatchmark render explorer --filter period=last_30_days --filter grain=day --out 
 | `--scale <n>`           | Device pixels per CSS pixel, 1 to 4, default 2. A page 1280 wide at scale 2 is a PNG 2560 pixels wide, sharp on high-density screens.                             |
 | `--theme <light\|dark>` | The colour theme, default `light`.                                                                                                                                |
 | `--filter <id>=<value>` | Set a dashboard filter to the value the page URL would carry. Repeat it for several filters. See [Filters](#filters).                                             |
+| `--paper <letter\|a4>`  | PDF only: the paper size, default `letter`.                                                                                                                       |
+| `--landscape`           | PDF only: print the pages in landscape.                                                                                                                           |
+| `--page-pngs`           | PDF only: also save each printed page as `<out>.page-<n>.png`, at `--scale`. See [Looking at the pages](#looking-at-the-pages).                                   |
 | `--install-browser`     | When no browser is found, download the Chromium headless shell once. See [The browser](#the-browser).                                                             |
 
 A whole page is as tall as its content; the window height does not matter.
@@ -43,6 +49,59 @@ A browser silently falls back to the default for a value it does not know. Rende
 instead, with `HM0002` and the values the filter accepts, so an agent can correct the call.
 Filters that are not set keep their defaults. The theme is always `--theme`: `theme` is the page's own
 URL parameter, and no filter may use it as its id (`HM2050`).
+
+## PDF reports
+
+`--out <file>.pdf` prints the whole dashboard as a report for people who read it away from the
+dashboard: attached to an email, printed, or filed as the record of a month. It is the page a
+reader sees, so the numbers are the same strings, and charts and text stay vector and selectable.
+
+```sh
+hatchmark render sales --out reports/sales-2026-10.pdf
+hatchmark render explorer --filter period=last_30_days --filter grain=week --out last-30-days.pdf
+```
+
+Printing changes how the page is laid out, not what it says:
+
+- **Paper.** Letter by default, or `--paper a4`, portrait or `--landscape`, with half-inch margins.
+  Portrait pages use the 720 px layout, where every block takes the full width; landscape pages use
+  the 976 px layout with the dashboard's columns. A layout wider than the paper is shrunk to fit,
+  never enlarged.
+- **Cards stay whole.** A card or a KPI strip never splits across pages; it moves to the next page
+  instead. A table taller than a page splits between rows and repeats its header row.
+- **Tables fit or say so.** A table wider than the page is shrunk, down to 80% of its size. If it is
+  still too wide, the columns past the edge are cut off, a line under the table says so, and render
+  warns with `HM5060`.
+- **Controls become a line of text.** The period picker, grain switches and segment chips print as
+  one line under the title stating what is selected, such as
+  `Last 30 days (Oct 2 – 31, 2026) · Week · Data through Oct 31, 2026`. Filters apply as with PNGs.
+- **Light theme, white paper.** A PDF is always light; `--theme dark` is refused. The page's grey
+  background is not printed; cards keep their borders.
+- **Footer.** Every page ends with the dashboard title, the date the data runs through, and the page
+  number, such as `Global sales · Data through Oct 31, 2026` and `2 / 3`.
+
+Problems render cannot fix on its own are warnings in the output, and the PDF is still written:
+
+| Code     | Problem                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| `HM5060` | A table is wider than the page even at 80%. Print `--landscape`, or show fewer metrics or columns.      |
+| `HM5061` | A card is taller than a page, so it splits across pages. Give it a smaller `height` or split the group. |
+
+### Looking at the pages
+
+`--page-pngs` also saves each page of the PDF as a PNG next to it: `sales.pdf` gives
+`sales.page-1.png`, `sales.page-2.png` and so on, at `--scale` (default 2). The pictures are drawn
+from the PDF itself, so they show exactly where pages break. An agent can look at them to check a
+report before handing it over, without a PDF viewer. Drawing them uses PDF.js (Apache-2.0), which
+ships inside Hatchmark.
+
+### Same input, same bytes
+
+Rendering the same dashboard with the same data, options and browser writes the same file, byte for
+byte. Chromium stamps the time of printing into the PDF; render replaces it with midnight UTC on the
+date the data runs through, so a new file means the report changed. The document title is the page
+title, such as `Global sales · Global Sales`. A different browser version may lay text out slightly
+differently, so pin `HATCHMARK_BROWSER` where the bytes must match across machines.
 
 ## Output
 
@@ -70,6 +129,29 @@ Human output names the file and its size in pixels. JSON output has the
 ```
 
 `path` is relative to `--cwd` when the file is inside it. `block` is present only with `--block`.
+
+For a PDF the output names the paper and the pages instead of the pixels:
+
+```json
+{
+  "format_version": "1",
+  "ok": true,
+  "error_count": 0,
+  "warning_count": 0,
+  "diagnostics": [],
+  "path": "sales.pdf",
+  "dashboard": "sales",
+  "paper": "letter",
+  "landscape": false,
+  "filters": {},
+  "page_count": 3,
+  "page_pngs": ["sales.page-1.png", "sales.page-2.png", "sales.page-3.png"],
+  "scale": 2,
+  "browser": { "source": "chromium-headless-shell", "version": "159.0.8154.6" }
+}
+```
+
+`page_pngs` and `scale` are present only with `--page-pngs`.
 
 ## What it does
 
@@ -109,16 +191,21 @@ done twice, with the Chromium headless shell and with a full Chrome build throug
 `HATCHMARK_BROWSER`. The PNG must have exactly the browser's size, and at most 0.1% of its pixels may
 differ by more than 24 of 255 on any colour channel. In practice none do.
 
+PDFs are checked by their text: the tests print dashboards on Letter and A4, portrait and
+landscape, with filters, extract the PDF's text, and require exactly the numbers the page shows in
+the browser's print layout, each as often. They also check the paper size, the footer on every
+page, the page pictures, and that two renders write the same bytes.
+
 Different browser builds draw text slightly differently, and on Linux the headless shell and full
 Chrome place glyphs a fraction of a pixel apart. To match a particular browser exactly, point
 `HATCHMARK_BROWSER` at it.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                               |
-| ---- | --------------------------------------------------------------------------------------------------------------------- |
-| 0    | The PNG was written. Warnings are allowed.                                                                            |
-| 1    | Errors in your files, as in `build`.                                                                                  |
-| 2    | Usage error: no or unknown dashboard, block or filter, a value out of range, or errors in `hatchmark.yaml`.           |
-| 3    | Environment problem: no browser to render with (`HM0011`), or a data file that does not exist.                        |
-| 4    | Internal bug in Hatchmark, such as a page error or a page that does not finish drawing within 30 s. Please report it. |
+| Code | Meaning                                                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The PNG or PDF was written. Warnings are allowed.                                                                                           |
+| 1    | Errors in your files, as in `build`.                                                                                                        |
+| 2    | Usage error: no or unknown dashboard, block or filter, a value out of range, an option for the other format, or errors in `hatchmark.yaml`. |
+| 3    | Environment problem: no browser to render with (`HM0011`), or a data file that does not exist.                                              |
+| 4    | Internal bug in Hatchmark, such as a page error or a page that does not finish drawing within 30 s. Please report it.                       |

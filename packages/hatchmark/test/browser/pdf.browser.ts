@@ -1,0 +1,295 @@
+/// <reference lib="dom" />
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { type Browser, chromium } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { printGeometry } from "../../src/cli/commands/render.js";
+import { run } from "../../src/cli/main.js";
+import { buildProject, EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
+import { fromYaml } from "../yaml.js";
+
+let browser: Browser;
+let root: string;
+
+const PAPER_PX = { letter: { width: 816, height: 1056 }, a4: { width: 793.701, height: 1122.52 } };
+
+beforeAll(async () => {
+  const dashboard = async (name: string) =>
+    fromYaml(await readFile(path.join(EXAMPLE, "dashboards", `${name}.yaml`), "utf8"));
+  const period = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
+  root = await writeExample(
+    {},
+    {
+      sales: await dashboard("sales"),
+      explorer: await dashboard("explorer"),
+      trends: await dashboard("trends"),
+      wide: {
+        title: "Wide table",
+        period,
+        blocks: [
+          {
+            type: "table",
+            id: "wide_table",
+            title: "Every metric by country and channel",
+            by: ["country", "channel"],
+            metrics: [
+              "revenue",
+              "orders",
+              "avg_order_value",
+              "refund_rate",
+              "customers",
+              "placed_orders",
+              "refunded_orders",
+            ],
+            percentOfTotal: ["revenue", "orders"],
+            limit: 5,
+          },
+        ],
+      },
+      long: {
+        title: "Long chart",
+        period,
+        blocks: [
+          {
+            type: "group",
+            direction: "column",
+            blocks: ["revenue", "orders", "customers"].map((metric) => ({
+              type: "line",
+              id: `${metric}_trend`,
+              title: `${metric} by month`,
+              metrics: [metric],
+              grain: "month",
+              height: "tall",
+            })),
+          },
+        ],
+      },
+    },
+  );
+  expect((await buildProject(root)).code).toBe(0);
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+  await removeProjects();
+});
+
+async function cli(args: string[]): Promise<{ code: number; json: Record<string, unknown> }> {
+  let stdout = "";
+  const code = await run(["render", ...args, "--json", "--cwd", root], {
+    stdout: (t) => {
+      stdout += t;
+    },
+    stderr: () => {},
+    cwd: root,
+    env: {},
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  });
+  return { code, json: JSON.parse(stdout) };
+}
+
+interface PdfText {
+  pages: number;
+  size: [number, number];
+  body: string;
+  footers: string[];
+}
+
+const FOOTER_POINTS = 54;
+
+async function pdfText(file: string): Promise<PdfText> {
+  const task = getDocument({ data: new Uint8Array(await readFile(file)) });
+  const doc = await task.promise;
+  let body = "";
+  const footers: string[] = [];
+  let size: [number, number] = [0, 0];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const [, , width, height] = page.view;
+    size = [width ?? 0, height ?? 0];
+    const content = await page.getTextContent();
+    let footer = "";
+    for (const item of content.items) {
+      if (!("str" in item)) continue;
+      const y = item.transform[5] ?? 0;
+      if (y < FOOTER_POINTS) footer += `${item.str}${item.hasEOL ? "\n" : " "}`;
+      else body += `${item.str}${item.hasEOL ? "\n" : " "}`;
+    }
+    footers.push(footer.replaceAll(/\s+/g, " ").trim());
+  }
+  const pages = doc.numPages;
+  await task.destroy();
+  return { pages, size, body, footers };
+}
+
+const NUMBER = /[$\u2212+-]?\d[\d,]*(?:\.\d+)?(?:[KMB%](?![A-Za-z])| pp\b)?/g;
+
+function numbers(text: string): string[] {
+  return (text.match(NUMBER) ?? []).map((n) => n.replaceAll(/\s/g, "").replace(/,$/, "")).sort();
+}
+
+async function pageText(
+  dashboard: string,
+  filters: Record<string, string>,
+  viewport: number,
+): Promise<string> {
+  const context = await browser.newContext({ viewport: { width: viewport, height: 800 } });
+  try {
+    const page = await context.newPage();
+    const query = new URLSearchParams(filters).toString();
+    await page.goto(`file://${path.join(root, "dist", dashboard, "index.html")}?${query}`);
+    await page.waitForFunction(
+      () => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"),
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.emulateMedia({ media: "print" });
+    return await page.evaluate(() => {
+      const shown: string[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const element = node.parentElement;
+        if (!element || element.closest("script, style, title, desc, .hm-sr")) continue;
+        const box = element.getBoundingClientRect();
+        if (box.width <= 1 || box.height <= 1) continue;
+        if (getComputedStyle(element).visibility === "hidden") continue;
+        shown.push(node.textContent ?? "");
+      }
+      return shown.join(" ");
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+const CASES = [
+  { dashboard: "sales", paper: "letter" as const, landscape: false, filters: {} },
+  {
+    dashboard: "explorer",
+    paper: "a4" as const,
+    landscape: true,
+    filters: { period: "2026-08-01..2026-09-30", grain: "day" },
+  },
+  {
+    dashboard: "trends",
+    paper: "letter" as const,
+    landscape: true,
+    filters: { grain: "quarter:01-01" },
+  },
+];
+
+describe("hatchmark render to PDF", () => {
+  it.each(CASES)(
+    "prints $dashboard on $paper with the numbers the page shows",
+    async ({ dashboard, paper, landscape, filters }) => {
+      const out = path.join(root, "pdf", `${dashboard}.pdf`);
+      const { code, json } = await cli([
+        dashboard,
+        "--out",
+        out,
+        "--paper",
+        paper,
+        ...(landscape ? ["--landscape"] : []),
+        "--page-pngs",
+        "--scale",
+        "1",
+        ...Object.entries(filters).flatMap(([id, value]) => ["--filter", `${id}=${value}`]),
+      ]);
+      expect(code, JSON.stringify(json)).toBe(0);
+      const text = await pdfText(out);
+      const sheet = landscape
+        ? [PAPER_PX[paper].height, PAPER_PX[paper].width]
+        : [PAPER_PX[paper].width, PAPER_PX[paper].height];
+      text.size.forEach((points, i) => {
+        expect(Math.abs(points - (sheet[i] ?? 0) * 0.75)).toBeLessThanOrEqual(1);
+      });
+      expect(json.page_count).toBe(text.pages);
+      const pngs = json.page_pngs as string[];
+      expect(pngs).toHaveLength(text.pages);
+      for (const png of pngs) {
+        const bytes = await readFile(path.resolve(root, png));
+        const pixels = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+        pixels.forEach((px, i) => {
+          expect(Math.abs(px - (sheet[i] ?? 0))).toBeLessThanOrEqual(2);
+        });
+      }
+      const geometry = printGeometry(PAPER_PX[paper], landscape);
+      const printed = numbers(text.body);
+      const shown = numbers(await pageText(dashboard, filters, geometry.viewport));
+      expect(printed).toEqual(shown);
+      text.footers.forEach((footer, i) => {
+        expect(footer).toMatch(/ · Data through Oct 31, 2026/);
+        expect(footer.endsWith(`${i + 1} / ${text.pages}`)).toBe(true);
+      });
+    },
+  );
+
+  it("writes the same bytes for the same page", async () => {
+    const first = path.join(root, "pdf", "first.pdf");
+    const second = path.join(root, "pdf", "second.pdf");
+    expect((await cli(["sales", "--out", first])).code).toBe(0);
+    expect((await cli(["sales", "--out", second])).code).toBe(0);
+    const bytes = await readFile(first);
+    expect(bytes.equals(await readFile(second))).toBe(true);
+    expect(bytes.toString("latin1")).toContain("/CreationDate (D:20261031000000+00'00')");
+  });
+
+  it("prints the selected filter state in place of the controls", async () => {
+    const out = path.join(root, "pdf", "state.pdf");
+    const { code } = await cli([
+      "explorer",
+      "--out",
+      out,
+      "--filter",
+      "period=last_30_days",
+      "--filter",
+      "grain=month",
+    ]);
+    expect(code).toBe(0);
+    const { body } = await pdfText(out);
+    expect(body).toContain("Last 30 days");
+    expect(body).toContain("Month");
+    expect(body).not.toContain("Week");
+    expect(body).not.toContain("Custom range");
+  });
+
+  it("shrinks a wide table to fit, and says so when it still does not", async () => {
+    const portrait = await cli([
+      "wide",
+      "--out",
+      path.join(root, "pdf", "wide.pdf"),
+      "--paper",
+      "a4",
+    ]);
+    expect(portrait.code).toBe(0);
+    const diagnostics = portrait.json.diagnostics as { code: string; message: string }[];
+    expect(diagnostics.map((d) => d.code)).toEqual(["HM5060"]);
+    expect(diagnostics[0]?.message).toContain("wide_table");
+    expect((await pdfText(path.join(root, "pdf", "wide.pdf"))).body).toContain(
+      "Columns past the right edge of the page are cut off",
+    );
+    const landscape = await cli([
+      "wide",
+      "--out",
+      path.join(root, "pdf", "wide-landscape.pdf"),
+      "--landscape",
+    ]);
+    expect(landscape.code).toBe(0);
+    expect(landscape.json.diagnostics).toEqual([]);
+  });
+
+  it("warns when a block is taller than a page", async () => {
+    const { code, json } = await cli([
+      "long",
+      "--out",
+      path.join(root, "pdf", "long.pdf"),
+      "--landscape",
+    ]);
+    expect(code).toBe(0);
+    const diagnostics = json.diagnostics as { code: string; message: string }[];
+    expect(diagnostics.map((d) => d.code)).toEqual(["HM5061"]);
+    expect(diagnostics[0]?.message).toContain("revenue_trend");
+  });
+});

@@ -565,6 +565,16 @@ export const CODES = {
     explanation:
       "A text reference such as {{revenue.change_pct}} compares with the dashboard's period.compare. A kpi block of the same metric that sets its own compare shows a different previous value and change, so the page states two changes for one metric. Drop compare from the KPI so both use the page's comparison, or say in the text which comparison it uses.",
   },
+  HM5060: {
+    title: "table wider than the printed page",
+    explanation:
+      "hatchmark render prints a PDF at the paper's width. A table that does not fit is shrunk to as little as 80% of its size; this table is wider even then, so the columns past the right edge of the page are cut off, and the PDF says so under the table. Print with --landscape, show fewer metrics or columns in the table, or shorten its labels.",
+  },
+  HM5061: {
+    title: "block taller than a printed page",
+    explanation:
+      "hatchmark render keeps every card on one page of the PDF. This block is taller than a page, so the browser splits it across two pages. Give the block a smaller height, such as height: compact, or split it into two blocks. Tables are exempt: they split between rows and repeat their header.",
+  },
   HM5010: {
     title: "too many slices",
     explanation:
