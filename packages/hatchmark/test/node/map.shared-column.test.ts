@@ -74,6 +74,27 @@ describe("a select filter on a column that maps of several geographies read", ()
     expect(regions(data, "Wales")).toEqual({ nations: [["GB-WLS", 4]], regions: [["TLL", 4]] });
   });
 
+  it("adds up sets of choices in the browser when no two choices name one region, so many choices still build", async () => {
+    const places = [
+      "California",
+      "Texas",
+      "Florida",
+      "New York",
+      "Ohio",
+      "Oregon",
+      "Washington",
+      "Illinois",
+      "United States",
+    ];
+    const data = await built(
+      places,
+      [map("us", "us-states"), map("world", "world-countries")],
+      true,
+    );
+    expect(data.selects?.[0]?.options).toHaveLength(places.length);
+    expect(Object.keys(data.states).length).toBeLessThan(2 ** places.length);
+  });
+
   it("names the choice by its region only when the name means the same regions", () => {
     const geos = ["us-states", "world-countries"] as const;
     expect(optionKey("ca", geos)).toBe("CA");
