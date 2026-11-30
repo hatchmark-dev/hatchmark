@@ -59,9 +59,7 @@ describe("point-in-time query answers", { timeout: 60_000 }, () => {
     expect(value?.current_at).toBe(await lastMonthBefore(value?.current?.end ?? ""));
     expect(value?.previous_at).toBe(await lastMonthBefore(value?.previous_window?.end ?? ""));
     const [line] = answerText(answer).split("\n");
-    expect(line).toMatch(/^Unemployment rate: \d+\.\d% (in|on) .+ vs \d+\.\d% (in|on) .+\.$/);
-    expect(line).not.toContain(" for ");
-    expect(line).not.toContain("\u2013");
+    expect(line).toBe("Unemployment rate: 4.1% in Oct 2026, \u22120.30 pp vs 4.4% in Sep 2025.");
   });
 
   it("keep the window for a metric that averages the window", async () => {
