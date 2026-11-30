@@ -281,6 +281,23 @@ const ROW_BAR_GAP = 2;
 const ROW_GAP = 10;
 const EMPTY_BAND = 24;
 
+function valueLines(label: string, width: number, room: number): string[] {
+  const whole = wrapWhole(label, width, CATEGORY_STYLE);
+  if (textWidth(whole.at(-1) ?? "", CATEGORY_STYLE) <= room) return whole;
+  const pieces = label.split(/(?<=[ -])/);
+  let best: string[] | undefined;
+  for (let i = 1; i < pieces.length; i++) {
+    const tail = pieces.slice(i).join("").trimEnd();
+    if (textWidth(tail, CATEGORY_STYLE) > room) continue;
+    const lines = [
+      ...wrapWhole(pieces.slice(0, i).join("").trimEnd(), width, CATEGORY_STYLE),
+      tail,
+    ];
+    if (best === undefined || lines.length <= best.length) best = lines;
+  }
+  return best ?? [...whole.slice(0, -1), ...wrapWhole(whole.at(-1) ?? "", room, CATEGORY_STYLE)];
+}
+
 function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   const locale = ctx.data.locale;
   const names = barCategories(block, locale);
@@ -292,9 +309,7 @@ function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   const wrapped = names.map((t, i) => {
     const value = values?.[i] ?? "";
     const room = width - (value ? textWidth(value, CATEGORY_STYLE) + 12 : 0);
-    const lines = wrapWhole(t, width, CATEGORY_STYLE);
-    const last = lines.at(-1) ?? "";
-    return [...lines.slice(0, -1), ...wrapWhole(last, room, CATEGORY_STYLE)];
+    return valueLines(t, width, room);
   });
   const nameLines = Math.max(1, ...wrapped.map((lines) => lines.length));
   const grouped = block.series.length > 1 && !block.stack && !block.percent;

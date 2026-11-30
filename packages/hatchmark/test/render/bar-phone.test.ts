@@ -218,6 +218,26 @@ describe("round-three invariants", () => {
     }
   });
 
+  it("keeps a full-width first line and moves only a suffix beside the value", () => {
+    const width = 320;
+    const words =
+      "Wholesale revenue through partner networks in the northern region of the country".split(" ");
+    let prefix = "";
+    for (const word of words) {
+      const next = prefix ? prefix + " " + word : word;
+      if (textWidth(next, style) > 290) break;
+      prefix = next;
+    }
+    const label = prefix + " US";
+    expect(textWidth(label, style)).toBeGreaterThan(width - textWidth("$866K", style) - 12);
+    const block = withCategories([label, "Europe", "Asia", "Latin"], [866000, 535000, 313000, 1]);
+    const shown = texts(phone(block, width));
+    expect(shown).toContain(prefix);
+    expect(shown).toContain("US");
+    expect(shown).toContain("$866K");
+    expect(shown.indexOf("US")).toBe(shown.indexOf(prefix) + 1);
+  });
+
   it("sizes each row's last label line by that row's own value", () => {
     const width = 320;
     const label = Array.from("Wholesale revenue through partner networks in the region")
