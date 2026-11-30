@@ -19,6 +19,15 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "The steps a coding agent follows to set up Hatchmark for a user: install the CLI, create or reuse a project, connect one data source and build a first checked page.",
   },
+  "concepts.md": {
+    sidebarTitle: "How Hatchmark works",
+    description:
+      "A Hatchmark project is a folder of YAML files. The CLI checks them, runs the queries and writes dashboards as static HTML pages.",
+  },
+  "build-a-dashboard.md": {
+    sidebarTitle: "Build a dashboard",
+    description: "Turn the sample project into a page of your own, step by step.",
+  },
   "benchmark.md": {
     sidebarTitle: "Benchmark",
     description:
@@ -35,8 +44,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
       "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain, mcp, skills, suggest and telemetry, plus output modes, global options and exit codes.",
   },
   "components/bar.md": {
-    description:
-      "The bar block shows a metric by category or by time bucket as vertical or horizontal bars, grouped or stacked, sorted and limited to the top categories.",
+    description: "A metric by category or by time bucket, as vertical or horizontal bars.",
   },
   "components/facet.md": {
     sidebarTitle: "Small multiples",
@@ -57,8 +65,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
       "The cohort block groups customers or accounts by the first period they appear in and shows the share each cohort keeps in every later period, with partial periods marked.",
   },
   "components/kpi.md": {
-    description:
-      "The kpi block shows a headline number with its change against the previous period or year, coloured by whether the change is good, and an optional sparkline.",
+    description: "A headline number with its change against the previous period.",
   },
   "components/line.md": {
     description:
@@ -102,7 +109,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "dashboards.md": {
     sidebarTitle: "Dashboards",
     description:
-      "Write a dashboard file: the page title, the period it covers, blocks in reading order with their span and height, and the filters readers can change.",
+      "Every field of a dashboard file: the period, the blocks and the filters readers change.",
   },
   "diagnostics.md": {
     description:
@@ -133,8 +140,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
       "Configure hatchmark.yaml at the project root: directories, the locale, currency and time zone for numbers and dates, data sources, and a minimal start.",
   },
   "quickstart.md": {
-    description:
-      "Hatchmark turns short YAML files into checked dashboard pages, and every command runs without prompts so an agent can follow along.",
+    description: "Build a first dashboard from sample data in five commands.",
   },
   "render.md": {
     sidebarTitle: "Render to PNG or PDF",
