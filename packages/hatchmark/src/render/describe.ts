@@ -128,6 +128,7 @@ export function describeChart(
   if (input.type === "scatter") return describeScatter(input, ctx);
   const block = input;
   const axis = block.axis;
+  if (axis.kind === "whole") return describeWhole(block, axis.column, ctx);
   const names =
     axis.kind === "time"
       ? axis.buckets.map((b) => formatBucket(b, axis.grain, ctx.data.locale))
@@ -170,6 +171,37 @@ export function describeChart(
   return parts.join(" ");
 }
 
+function describeWhole(block: ChartBlock, column: string, ctx: RenderContext): string {
+  const metric = block.series[0]?.metric ?? "";
+  const total = block.totals?.[0];
+  const parts = block.series.map(
+    (s) =>
+      `${s.label} ${full(ctx, s.metric, s.values[0])}${s.share ? ` (${share(ctx, s.share[0])})` : ""}`,
+  );
+  return `Bar stacked to 100% of ${metricOf(ctx, metric).label} by ${column.replaceAll("_", " ")}${isNumber(total ?? null) ? `, total ${full(ctx, metric, total)}` : ""}. ${parts.length === 0 ? "No data." : `${parts.join("; ")}.`}`;
+}
+
+function wholeTable(
+  block: ChartBlock,
+  column: string,
+  ctx: RenderContext,
+  caption: string,
+): string {
+  const lang = langAttr(ctx.data.locale);
+  const metric = block.series[0]?.metric ?? "";
+  const shared = block.series.some((s) => s.share);
+  const rows = block.series
+    .map(
+      (s) =>
+        `<tr><th scope="row">${esc(s.label)}</th><td${lang}>${esc(full(ctx, s.metric, s.values[0]))}</td>${shared ? `<td${lang}>${esc(share(ctx, s.share?.[0]))}</td>` : ""}</tr>`,
+    )
+    .join("");
+  const total = block.totals
+    ? `<tr><th scope="row">Total</th><td${lang}>${esc(full(ctx, metric, block.totals[0]))}</td>${shared ? "<td></td>" : ""}</tr>`
+    : "";
+  return `<div class="hm-sr"><table><caption>${esc(caption)}</caption><thead><tr><th scope="col">${esc(column.replaceAll("_", " "))}</th><th scope="col">${esc(metricOf(ctx, metric).label)}</th>${shared ? '<th scope="col">Share</th>' : ""}</tr></thead><tbody>${rows}${total}</tbody></table></div>`;
+}
+
 function seriesNames(block: ChartBlock): string {
   const names: string[] = [];
   block.series.forEach((s, k) => {
@@ -196,6 +228,7 @@ export function chartTable(
   if (isPie(input)) return pieTable(input, ctx, caption);
   if (input.type === "scatter") return scatterTable(input, ctx, caption);
   const block = input;
+  if (block.axis.kind === "whole") return wholeTable(block, block.axis.column, ctx, caption);
   const names = positions(block, ctx);
   const totals = block.totals;
   const metric = block.series[0]?.metric ?? "";
@@ -366,6 +399,9 @@ export function chartRuntimeData(
       : undefined;
   const paints = seriesPaints(ctx.theme, block.series, block.groups?.length);
   const color = (k: number) => {
+    if (block.type === "bar" && block.otherParts !== undefined && k === block.series.length - 1) {
+      return 0;
+    }
     const slot = (paints[k] as SeriesPaint).stroke.slice(1);
     return /^\d+$/.test(slot) ? Number(slot) : slot;
   };
@@ -422,7 +458,7 @@ export function chartRuntimeData(
 }
 
 function goalRows(block: ChartBlock, ctx: RenderContext): { targets?: TargetRuntime[] } {
-  const n = block.axis.kind === "time" ? block.axis.buckets.length : block.axis.categories.length;
+  const n = positions(block, ctx).length;
   const targets = targetRuntime(chartTargets(block, ctx), n, ctx);
   return targets === undefined ? {} : { targets };
 }

@@ -469,6 +469,20 @@ function seriesReading(
   block: Block & { type: "line" | "area" | "bar" },
   grain: ResolvedGrain | undefined,
 ): Reading {
+  if (
+    block.type === "bar" &&
+    block.split !== undefined &&
+    grain === undefined &&
+    block.by === undefined
+  ) {
+    return planReading(
+      ctx,
+      block.metrics,
+      [{ kind: "column", column: block.split }],
+      [[0], []],
+      "none",
+    );
+  }
   const axes: AxisDimension[] =
     grain !== undefined
       ? [{ kind: "time", grain }]

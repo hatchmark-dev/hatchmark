@@ -893,6 +893,90 @@ const paymentSeries = ["Card", "PayPal", "Apple Pay", "Local methods"].map((name
   ),
 );
 
+const share = (id: string, title: string, column: string, parts: [string, number][], span = 12) => {
+  const rest = parts.slice(5);
+  const other = rest.reduce((sum, [, value]) => sum + value, 0);
+  return stacked(
+    bar(id, title, {
+      orientation: "horizontal",
+      span,
+      axis: { kind: "whole", column },
+      series: [
+        ...parts.slice(0, 5).map(([name, value]) => series("orders", name, [value], name)),
+        ...(rest.length > 0
+          ? [{ ...series("orders", `Other (${rest.length} more)`, [other]), key: "orders~other" }]
+          : []),
+      ],
+      ...(rest.length > 0 ? { otherParts: rest.length } : {}),
+    }),
+    true,
+  );
+};
+
+const PAYMENT_TOTALS = paymentSeries
+  .map((s): [string, number] => [s.label, s.values.reduce<number>((a, v) => a + (v ?? 0), 0)])
+  .sort((a, b) => b[1] - a[1]);
+
+const SHARE_BARS: GalleryVariant[] = [
+  one(
+    "stacked",
+    "bar-share",
+    "One bar of shares: split with no by or grain",
+    share(
+      "payment_mix",
+      "Cards carry more than half of all orders",
+      "payment_method",
+      PAYMENT_TOTALS,
+    ),
+  ),
+  one(
+    "stacked",
+    "bar-share-declines",
+    "One bar of shares with many parts and long names",
+    share("declines", "Why payments were declined in October", "decline_reason", [
+      ["Insufficient funds", 4_812],
+      ["Suspected fraud", 2_377],
+      ["Card expired", 1_204],
+      ["Incorrect security code or postal code", 903],
+      ["Issuer unavailable", 418],
+      ["Do not honor", 366],
+      ["Other", 121],
+    ]),
+  ),
+  one("stacked", "bar-share-empty", "One bar of shares with no data in the period", {
+    ...share("refund_mix", "Refunds by reason", "refund_reason", []),
+    totals: [0],
+  }),
+  one(
+    "stacked",
+    "bar-share-row",
+    "Three share bars side by side",
+    share(
+      "device_share",
+      "Mobile leads October orders",
+      "device",
+      [
+        ["Mobile", 13_342],
+        ["Desktop", 7_219],
+        ["Tablet", 1_313],
+      ],
+      4,
+    ),
+    share("payment_share", "Payment methods", "payment_method", PAYMENT_TOTALS, 4),
+    share(
+      "channel_share",
+      "Orders by channel",
+      "channel",
+      [
+        ["Online store", 12_687],
+        ["Marketplace", 5_906],
+        ["Retail partners", 3_281],
+      ],
+      4,
+    ),
+  ),
+];
+
 const STACKED: GalleryVariant[] = [
   one(
     "stacked",
@@ -1770,6 +1854,7 @@ export const GALLERY: GalleryVariant[] = [
   ...BARS,
   ...GRAIN_BARS,
   ...STACKED,
+  ...SHARE_BARS,
   ...INCOMPLETE_BARS,
   ...PIES,
   ...BAR_LISTS,

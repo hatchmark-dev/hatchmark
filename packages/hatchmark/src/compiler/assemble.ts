@@ -699,31 +699,40 @@ class Assembler {
     series: Series[],
     total: ((i: number) => Value) | undefined,
     plan: BlockPlan,
+    signed: Series[] = series,
   ): { series: Series[]; extra: StackTotals } {
     if (!stack) return { series, extra: {} };
     const n = series[0]?.values.length ?? 0;
     const totals = Array.from({ length: n }, (_, i): Value => {
-      if (total) return total(i);
       const values = series.map((s) => s.values[i] ?? null).filter((v) => v !== null);
-      return values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
+      return total ? total(i) : values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
     });
+    const noise = totals.map((sum, i) =>
+      floatSumNoise(
+        sum,
+        series.map((s) => s.values[i] ?? null),
+      ),
+    );
     if (stack === "percent") {
-      const negative = series.find((s) => s.values.some((v) => v !== null && v < 0));
+      const negative = signed.find((s) => s.values.some((v) => v !== null && v < 0));
       if (negative) this.negativeShare(plan, `${plan.pointer}/stack`, negative.label);
     }
-    const unshared = this.fallbackShares(plan, series);
+    const unshared = this.fallbackShares(
+      plan,
+      series.map((s) => s.metric),
+    );
     if (unshared && stack !== "percent") return { series, extra: { totals } };
     return {
       series: series.map((s) => ({
         ...s,
-        share: s.values.map((v, i) => (unshared ? null : divide(v, totals[i] ?? null))),
+        share: s.values.map((v, i) => (unshared || noise[i] ? null : divide(v, totals[i] ?? null))),
       })),
       extra: { totals, ...(stack === "percent" ? { percent: true as const } : {}) },
     };
   }
 
-  private fallbackShares(plan: BlockPlan, series: Series[]): boolean {
-    const metric = [...new Set(series.map((s) => s.metric))].find((m) => {
+  fallbackShares(plan: BlockPlan, metrics: string[]): boolean {
+    const metric = [...new Set(metrics)].find((m) => {
       const empty = this.noRowsValue(plan.measures[m]);
       return empty !== undefined && empty !== 0;
     });
@@ -1418,7 +1427,48 @@ class Assembler {
         ...(targeted.target ? { target: targeted.target } : {}),
       };
     }
-    const column = block.by ?? "";
+    if (block.by === undefined) {
+      const parts = this.splitSeries(first, plan.measures[first], [null], 0, 1, true);
+      const rest = parts.slice(PIE_DEFAULT_LIMIT);
+      const shown = groupOrder(this.tagGroups(block, plan, parts.slice(0, PIE_DEFAULT_LIMIT)));
+      if (rest.length > 0) {
+        shown.push({
+          key: `${first}~other`,
+          metric: first,
+          label: `Other (${rest.length} more)`,
+          values: [
+            this.other(
+              plan,
+              first,
+              rest.map((s) => [s.splitValue ?? null]),
+              "split",
+            ),
+          ],
+        });
+      }
+      const whole = this.stacked(
+        "percent",
+        shown,
+        () => this.evaluate(plan.measures[first], 1, [null]),
+        plan,
+        parts,
+      );
+      if (whole.series.length === 0) this.fallbackShares(plan, [first]);
+      return {
+        ...base,
+        orientation: "horizontal",
+        stack: true,
+        axis: { kind: "whole", column: block.split ?? "" },
+        series: whole.series,
+        ...whole.extra,
+        totals: whole.extra.totals?.length
+          ? whole.extra.totals
+          : [this.evaluate(plan.measures[first], 1, [null])],
+        percent: true,
+        ...(rest.length > 0 ? { otherParts: rest.length } : {}),
+      };
+    }
+    const column = block.by;
     const all = this.keys(expressions, 0).map((keys) => keys[0] ?? null);
     const categories = [...new Map(all.map((v) => [JSON.stringify(v), v])).values()];
     const sort = block.sort ?? { by: first, order: "desc" as const };
@@ -2159,6 +2209,13 @@ class Assembler {
 type Common = { id: string; title?: string; span: number; height?: HeightPreset };
 
 const MAX_POINTS = 1000;
+
+function floatSumNoise(sum: Value, parts: Value[]): boolean {
+  if (sum === null) return false;
+  const values = parts.filter((v) => v !== null);
+  const magnitude = values.reduce((a, b) => a + Math.abs(b), 0);
+  return Math.abs(sum) <= values.length * Number.EPSILON * magnitude;
+}
 const GRAIN_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4 } as const;
 const MAX_SCATTER_POINTS = 500;
 const SCATTER_COLORS = 8;

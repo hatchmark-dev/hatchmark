@@ -22,13 +22,44 @@ stack: percent
 Every other field is the [bar](bar.md) or [area](line.md) block's: `by` or `grain`, `grains`,
 `orientation`, `sort` and `limit`.
 
+## One bar of shares
+
+A `bar` with `split` and neither `by` nor `grain` is one bar for the whole period, stacked to
+100%, with a key below it that lists each part's value and share and the total.
+
+```yaml
+type: bar
+title: Why payments were declined
+metrics: [declines]
+split: decline_reason
+```
+
+- It always stacks to 100%: `stack` may be left out or set to `percent`. `orientation`, `sort`,
+  `limit` and `target` shape an axis, which this bar does not have, so they are errors (HM3007).
+- Parts are ordered largest first. Like a pie, the bar shows the five largest, and the rest
+  are folded into one "Other (n more)" part in the context colour, so a column with hundreds of
+  values still draws a short card.
+- The total is the metric over every row in the period, recomputed from rows like any other
+  stack's total, and each share is the part divided by it. Other is the metric over the rows of
+  the parts it holds, computed the same way as a pie's Other.
+- It needs a metric whose parts add up to the total, like any 100% stack: a distinct count, an
+  average or a ratio is error HM4001, and the dashboard does not build until it is fixed. A part
+  below zero gets warning HM4061, also when it is folded into Other.
+- When the period or a filter leaves no rows, the bar says so and the block keeps the total its
+  SQL gives over no rows.
+- Filters recompute the parts, the total and the shares together.
+- Hover or tap the bar for a tooltip with every part; screen readers get a table of the parts with
+  their values and shares.
+
 ## What the numbers are
 
 - **The total is recomputed from rows.** For a split, each bar's or bucket's total is the metric over
   every split value at that position, from the query's grouping set without the split column
   (SQL `ROLLUP`), never the sum of the segments. For several metrics, the total is their sum.
 - **A share is the segment divided by that total**, as a fraction (0.42 is 42%); it is empty when the
-  total is 0 or undefined. A 100% stack draws the shares and still prints and lists the values.
+  total is 0 or undefined, and also when the total is no larger than the rounding error of adding
+  its segments as floating-point numbers, so it may be 0. The total itself is always printed as
+  computed. A 100% stack draws the shares and still prints and lists the values.
 - A stack, plain or 100%, of a SQL metric that gives a number other than 0 over no rows, such as
   `coalesce(sum(amount), 99)`, or whose value over no rows could not be computed, shows no shares:
   a segment whose rows have only NULL inputs shows that number, which no share can tell from data.

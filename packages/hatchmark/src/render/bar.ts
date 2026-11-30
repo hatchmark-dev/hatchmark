@@ -14,6 +14,7 @@ import {
   LABEL_LINE,
   metricOf,
   type RenderContext,
+  SHARE,
   shareAxis,
   svgRoot,
   yAxis,
@@ -39,16 +40,15 @@ const VALUE_GAP = 6;
 const KEY_GAP = 16;
 
 export function barCategories(block: BarData, locale: string): string[] {
-  return block.axis.kind === "category"
-    ? block.axis.categories.map((c) => formatKey(c, locale))
-    : block.axis.buckets.map((b) =>
-        formatBucket(b, (block.axis as { grain: "day" }).grain, locale),
-      );
+  const axis = block.axis;
+  if (axis.kind === "whole") return ["Total"];
+  return axis.kind === "category"
+    ? axis.categories.map((c) => formatKey(c, locale))
+    : axis.buckets.map((b) => formatBucket(b, axis.grain, locale));
 }
 
 function extents(block: BarData, stacked: boolean): [number, number][][] {
-  const n =
-    block.axis.kind === "category" ? block.axis.categories.length : block.axis.buckets.length;
+  const n = barCategories(block, "en-US").length;
   const positive = new Array<number>(n).fill(0);
   const negative = new Array<number>(n).fill(0);
   return block.series.map((s) =>
@@ -198,6 +198,7 @@ export function barHeight(
   chartHeight: number,
   rows: BarRows,
 ): number {
+  if (block.axis.kind === "whole") return wholeLayout(block, ctx, width).height;
   const key =
     drawKey(cssLessPaint, keyItems(block, ctx.theme), width).height +
     goalKey(block, ctx, width, !hasValues(block)).key.height;
@@ -220,6 +221,7 @@ export function renderBar(
   size: ChartSize,
   standalone?: { font: string; background: string },
 ): string {
+  if (block.axis.kind === "whole") return renderWhole(block, ctx, size, standalone);
   const { paint, data } = ctx;
   const locale = data.locale;
   const names = barCategories(block, locale);
@@ -572,6 +574,150 @@ export function renderBar(
       o: "v",
       band: `${r((band(0) ?? plotLeft) - (step - bw) / 2)},${r((band(0) ?? plotLeft) - (step - bw) / 2 + n * step)},${n}`,
       plot: `${r(plotLeft)},${r(top)},${r(plotRight)},${r(plotBottom)}`,
+    },
+    parts.join(""),
+    standalone,
+  );
+}
+
+const WHOLE_THICKNESS = 20;
+const WHOLE_GAP = 2;
+const WHOLE_KEY_TOP = 16;
+const WHOLE_ROW = 24;
+const WHOLE_SHARE_WIDTH = 48;
+const WHOLE_NAME_LINES = 4;
+const WHOLE_VALUE_STYLE = { size: BODY, weight: 500 } as const;
+
+function wholeLayout(block: BarData, ctx: RenderContext, width: number) {
+  const metric = metricOf(ctx, block.series[0]?.metric ?? "");
+  const locale = ctx.data.locale;
+  const values = block.series.map((s) =>
+    formatValue(s.values[0] ?? null, metric, locale, "compact"),
+  );
+  const total = block.totals?.[0];
+  const totalText = isNumber(total ?? null)
+    ? formatValue(total ?? null, metric, locale, "compact")
+    : undefined;
+  const valueWidth = Math.max(
+    0,
+    ...[...values, totalText ?? ""].map((t) => textWidth(t, WHOLE_VALUE_STYLE)),
+  );
+  const nameWidth = Math.max(40, width - 14 - VALUE_GAP * 2 - valueWidth - WHOLE_SHARE_WIDTH);
+  let y = WHOLE_THICKNESS + WHOLE_KEY_TOP;
+  const rows = block.series.map((s) => {
+    const { lines, cut } = wrapLines(s.label, nameWidth, NAME_STYLE, WHOLE_NAME_LINES);
+    const height = Math.max(WHOLE_ROW, lines.length * NAME_LINE + 7);
+    const row = { lines, cut, y, height };
+    y += height;
+    return row;
+  });
+  const totalRow =
+    totalText === undefined || rows.length === 0 ? undefined : { y, height: WHOLE_ROW };
+  if (totalRow || rows.length === 0) y += WHOLE_ROW;
+  return { metric, values, totalText, rows, totalRow, height: y };
+}
+
+function renderWhole(
+  block: BarData,
+  ctx: RenderContext,
+  size: ChartSize,
+  standalone?: { font: string; background: string },
+): string {
+  const { paint } = ctx;
+  const locale = ctx.data.locale;
+  const series = block.series;
+  const layout = wholeLayout(block, ctx, size.width);
+  const paints = seriesPaints(ctx.theme, series, block.groups?.length);
+  const fillOf = (k: number): ColorKey =>
+    block.otherParts !== undefined && k === series.length - 1
+      ? "context"
+      : (paints[k] as SeriesPaint).fill;
+  const parts: string[] = [];
+  const empty = !hasValues(block);
+  const ext = extents(block, true).map((e) => e[0] as [number, number]);
+  const lo = Math.min(0, ...ext.flat());
+  const hi = Math.max(0, ...ext.flat());
+  const scale = (v: number) => (hi === lo ? 0 : fraction(v, lo, hi) * size.width);
+  if (empty) {
+    parts.push(
+      `<rect x="0" y="0" width="${r(size.width)}" height="${WHOLE_THICKNESS}" rx="${ctx.theme.radius.bar}"${paint.attrs("grid")}/>`,
+      emptyNote(
+        paint,
+        series,
+        ctx,
+        size.width / 2,
+        WHOLE_THICKNESS + WHOLE_KEY_TOP + WHOLE_ROW / 2,
+      ),
+    );
+  }
+  ext.forEach(([a, b], k) => {
+    if (a === b) return;
+    const x0 = Math.min(scale(a), scale(b)) + (k > 0 ? WHOLE_GAP / 2 : 0);
+    const x1 = Math.max(scale(a), scale(b)) - (k < series.length - 1 ? WHOLE_GAP / 2 : 0);
+    parts.push(
+      `<rect x="${r(x0)}" y="0" width="${r(Math.max(1, x1 - x0))}" height="${WHOLE_THICKNESS}" rx="${ctx.theme.radius.bar}"${paint.attrs(fillOf(k))}/>`,
+    );
+  });
+  const shareRight = size.width;
+  const valueRight = size.width - WHOLE_SHARE_WIDTH - VALUE_GAP;
+  series.forEach((s, k) => {
+    const row = layout.rows[k];
+    if (!row) return;
+    const cy = row.y + row.height / 2;
+    parts.push(
+      `<rect x="0" y="${r(cy - 4)}" width="8" height="8" rx="1"${paint.attrs(fillOf(k))}/>`,
+    );
+    row.lines.forEach((line, j) => {
+      parts.push(
+        svgText(paint, 14, cy + (j - (row.lines.length - 1) / 2) * NAME_LINE, line, {
+          ...NAME_STYLE,
+          color: "textMuted",
+          ...(row.cut ? { title: s.label } : {}),
+        }),
+      );
+    });
+    parts.push(
+      svgText(paint, valueRight, cy, layout.values[k] as string, {
+        ...WHOLE_VALUE_STYLE,
+        anchor: "end",
+        color: "text",
+        lang: locale,
+      }),
+    );
+    const share = s.share?.[0];
+    if (isNumber(share ?? null)) {
+      parts.push(
+        svgText(paint, shareRight, cy, formatValue(share ?? null, SHARE, locale, "full"), {
+          size: CAPTION,
+          anchor: "end",
+          color: "textMuted",
+          lang: locale,
+        }),
+      );
+    }
+  });
+  const total = layout.totalRow;
+  if (total && layout.totalText !== undefined) {
+    const cy = total.y + total.height / 2;
+    parts.push(
+      svgText(paint, 14, cy, "Total", { ...NAME_STYLE, color: "text" }),
+      svgText(paint, valueRight, cy, layout.totalText, {
+        ...WHOLE_VALUE_STYLE,
+        anchor: "end",
+        color: "text",
+        lang: locale,
+      }),
+    );
+  }
+  return svgRoot(
+    { width: size.width, height: layout.height },
+    block.title ??
+      `${layout.metric.label} by ${(block.axis as { column: string }).column.replaceAll("_", " ")}`,
+    {
+      kind: "bar",
+      o: "h",
+      band: `0,${WHOLE_THICKNESS},1`,
+      plot: `0,0,${r(size.width)},${WHOLE_THICKNESS}`,
     },
     parts.join(""),
     standalone,
