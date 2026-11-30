@@ -199,6 +199,9 @@ describe("preview shell links", () => {
         "KPI rail",
         "Headline card",
         "Group variants",
+        "Stale data banner",
+        "Failed refresh banner",
+        "Newer data banner",
       ]);
     await page.close();
   });

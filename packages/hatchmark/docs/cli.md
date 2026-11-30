@@ -14,6 +14,7 @@ example. `hatchmark docs` lists every docs page; the files a project holds are d
 | `data describe <source>`                  | Prints a source's columns with their type, null and distinct counts, the min and max of time and number columns, the row count and the first rows. See [data](#data).                                                                                                                                                                                                                                                          |
 | `data query "<sql>"`                      | Runs one read-only SELECT over the project's sources and prints at most `--limit` rows (default 100). See [data](#data).                                                                                                                                                                                                                                                                                                       |
 | `build [--out <dir>] [--no-cache]`        | Checks the project, runs every dashboard's queries (reusing unchanged results from `.hatchmark/cache/`) and writes static HTML pages to `outDir`. See [build.md](build.md).                                                                                                                                                                                                                                                    |
+| `serve [--every <d> \| --at <HH:MM>]`     | Rebuilds every dashboard on a schedule and serves the last good build over HTTP, with health checks, run history and a late-data webhook. See [serve](#serve) and [production.md](production.md).                                                                                                                                                                                                                              |
 | `render <dashboard>`                      | Renders a dashboard, or one block with `--block <id>`, to a PNG exactly as a browser shows the built page, at `--width`, `--scale` and `--theme`, with `--filter <id>=<value>`. With `--out <file>.pdf` it prints the whole dashboard as a PDF report on `--paper letter\|a4`, optionally `--landscape`, and `--page-pngs` saves each page as a PNG; a report from `reports/` prints the same way. See [render.md](render.md). |
 | `dev [--port <n>] [--host <h>] [--open]`  | Serves every dashboard locally at the URLs `build` writes and updates the page on every save: changed cards swap in place, structural changes reload, errors show over the page. See [dev](#dev).                                                                                                                                                                                                                              |
 | `docs [topic[#section]]`                  | Prints the docs bundled with the installed version: the topic list, one page, or one section. `--search "<words>"` finds sections. See [docs](#docs).                                                                                                                                                                                                                                                                          |
@@ -550,3 +551,33 @@ again. No answer says "delivery unconfirmed", and the help line warns that sendi
 deliver it twice. Nothing is queued or sent later. When a person typed
 the suggestion at the prompts, it is saved as JSON in the system temporary directory, and the output
 ends with the `hatchmark suggest --from <path>` command that sends it.
+
+## serve
+
+`hatchmark serve` is the production server: it builds the project at once, then on a schedule,
+and serves the last good build at `http://localhost:8080/` with the same URLs as `build`. A failed
+build never replaces the good one. [production.md](production.md) covers running it in Docker next
+to your database.
+
+| Option                 | Meaning                                                                                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--every <duration>`   | Rebuild this often, counted from the start of each build: `30m`, `1h`, `1d`. Default `1h`.                                                                     |
+| `--at <HH:MM,...>`     | Rebuild every day at these times instead.                                                                                                                      |
+| `--tz <zone>`          | The IANA time zone of `--at`. Default `UTC`.                                                                                                                   |
+| `--timeout <duration>` | Stop a longer build and record it as failed. Default: twice the slowest of the last 20 good builds, at least the interval up to `1h`; `1h` until one succeeds. |
+| `--port <n>`           | Default 8080. `HM0006` when it is taken.                                                                                                                       |
+| `--host <host>`        | Default `localhost`; `0.0.0.0` serves the network.                                                                                                             |
+| `--state-dir <dir>`    | The build cache, builds and run history. Default `HATCHMARK_STATE_DIR`, else `.hatchmark/serve`. It must be outside the project or inside its `.hatchmark/`.   |
+| `--out <dir>`          | Also write each good build to this directory.                                                                                                                  |
+
+Each build runs as a separate process on a copy of the project in the state directory, with the
+same environment variables. It writes the same pages as `hatchmark build`, plus a hidden footer
+update time and banner that read serve's `/_hatchmark/status.json`. Besides the pages, serve answers `/healthz`,
+`/readyz`, `/status` and `/_hatchmark/status.json`; see
+[production.md](production.md#health-checks). `HATCHMARK_WEBHOOK_URL` turns on the
+[webhook](production.md#webhook).
+
+Output: one JSON line per event in JSON mode (`listening`, then `build` after each build, `late`
+and `recovered` when the data turns late and up to date again, `webhook` after each delivery, and
+`out` when `--out` can't be written), or one readable line each in human mode. serve runs until it is
+stopped with Ctrl-C (SIGINT) or SIGTERM, stops a build in progress, and exits 0.

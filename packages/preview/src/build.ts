@@ -63,6 +63,7 @@ copyFileSync(
   join(HATCHMARK, "assets", "runtime", "hatchmark.js"),
   join(site, "_hatchmark", "hatchmark.js"),
 );
+const BUILT_AT = Date.parse("2026-11-01T06:00:00Z");
 function buildDashboards(cwd: string, out: string): void {
   const report = JSON.parse(
     execFileSync(
@@ -84,6 +85,42 @@ function buildDashboards(cwd: string, out: string): void {
 }
 const example = join(HATCHMARK, "examples", "global-sales");
 buildDashboards(example, join(site, "dashboard"));
+function buildServed(out: string): string {
+  const copy = mkdtempSync(join(tmpdir(), "hatchmark-preview-served-"));
+  try {
+    cpSync(example, copy, {
+      recursive: true,
+      filter: (path) => !path.includes(join(example, "dist")),
+    });
+    const report = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [join(HATCHMARK, "dist", "cli", "serve-build.js"), copy, out],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "inherit"],
+        },
+      ),
+    );
+    if (!report.ok)
+      throw new Error(`hatchmark build failed: ${JSON.stringify(report.diagnostics)}`);
+    return report.build;
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+const hours = (n: number) => new Date(BUILT_AT + n * 3_600_000).toISOString();
+for (const [name, staleAt, lastRun, newer] of [
+  ["freshness-stale", hours(26), { at: hours(0), ok: true }, false],
+  ["freshness-failed", hours(26), { at: hours(24), ok: false }, false],
+  ["freshness-newer", hours(26 + 24 * 365 * 10), { at: hours(1), ok: true }, true],
+] as const) {
+  const build = buildServed(join(site, name));
+  writeFileSync(
+    join(site, name, "_hatchmark", "status.json"),
+    `${JSON.stringify({ format_version: "1", updated_at: hours(newer ? 1 : 0), stale_at: staleAt, last_run: lastRun, build: newer ? "000000000000" : build }, null, 2)}\n`,
+  );
+}
 for (const [locale, week] of [
   ["de-DE", "monday"],
   ["ja-JP", "sunday"],

@@ -18,23 +18,28 @@ function copyPdfjs(): Plugin {
   };
 }
 
+const ENTRIES = {
+  main: { entry: "runtime/main.ts", name: "hatchmark", file: "hatchmark.js" },
+  periods: { entry: "runtime/periods.ts", name: "hatchmarkPeriods", file: "hatchmark-periods.js" },
+  freshness: {
+    entry: "runtime/fresh.ts",
+    name: "hatchmarkFreshness",
+    file: "hatchmark-freshness.js",
+  },
+} as const;
+
 // Browsers do not load module scripts from file: URLs, so the runtime builds as classic scripts.
 export default defineConfig(({ mode }) => {
-  const periods = mode === "periods";
+  const { entry, name, file } = ENTRIES[mode as keyof typeof ENTRIES] ?? ENTRIES.main;
   return {
     logLevel: "warn",
-    plugins: periods ? [] : [copyPdfjs()],
+    plugins: entry === ENTRIES.main.entry ? [copyPdfjs()] : [],
     build: {
       outDir: "assets/runtime",
-      emptyOutDir: !periods,
+      emptyOutDir: entry === ENTRIES.main.entry,
       target: "es2020",
       rollupOptions: { treeshake: { moduleSideEffects: false } },
-      lib: {
-        entry: periods ? "runtime/periods.ts" : "runtime/main.ts",
-        formats: ["iife"],
-        name: periods ? "hatchmarkPeriods" : "hatchmark",
-        fileName: () => (periods ? "hatchmark-periods.js" : "hatchmark.js"),
-      },
+      lib: { entry, formats: ["iife"], name, fileName: () => file },
     },
   };
 });

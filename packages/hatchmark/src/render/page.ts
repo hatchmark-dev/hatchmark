@@ -117,6 +117,8 @@ export const FONT_FILES: FontFile[] = (
 export interface PageAssets {
   runtime: string;
   periods?: string;
+  /** The script that fills serve's update time and banner; required with PageOptions.status. */
+  freshness?: string;
   fonts: Record<string, string>;
   /**
    * Scripts holding a geography's boundaries, by id, for the period engine to redraw maps; listed
@@ -136,6 +138,8 @@ export interface PageOptions {
   segments?: SegmentData;
   /** Boundaries for the page's map blocks. */
   geographies?: Geographies;
+  /** URL of serve's status file, relative to the page: the footer shows its update time, and a banner says when the data is late or a newer build replaced this page. */
+  status?: string;
 }
 
 function context(data: DashboardData, theme: Theme, geographies?: Geographies): RenderContext {
@@ -783,6 +787,7 @@ export interface PageFeatures {
   text?: boolean;
   barLists?: boolean;
   report?: boolean;
+  freshness?: boolean;
 }
 
 export function pageStyles(
@@ -799,6 +804,7 @@ export function pageStyles(
     text = false,
     barLists = false,
     report = false,
+    freshness = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -879,6 +885,11 @@ export function pageStyles(
     `.hm-csv{flex:none;font:inherit;font-size:12px;line-height:16px;font-weight:500;padding:3px 10px;border:1px solid var(--hm-border);border-radius:${theme.radius.control}px;background:var(--hm-card-alt);color:var(--hm-text-muted);cursor:pointer}.hm-csv:hover{color:var(--hm-text)}.hm-csv:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}.hm-csv[hidden]{display:none}`,
     `@media print{.hm-tall{max-height:none;overflow:visible}.hm-grow th,.hm-grow td{transform:none!important}.hm-csv{display:none}}`,
     `.hm-footer{display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;padding-top:4px}`,
+    ...(freshness
+      ? [
+          `.hm-fresh{padding:8px 12px;border:1px solid color-mix(in srgb,var(--hm-bad) 35%,var(--hm-border));border-radius:${theme.radius.card}px;background:color-mix(in srgb,var(--hm-bad) 7%,var(--hm-card));font-size:13px;line-height:18px}.hm-fresh[hidden]{display:none}.hm-fresh strong{font-weight:600;color:var(--hm-bad)}.hm-fresh a{color:inherit;font-weight:600}`,
+        ]
+      : []),
     `.hm-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`,
     `.hm-winw{position:relative;display:inline-block;margin-left:1px}.hm-win{display:inline-block;font:inherit;line-height:inherit;padding:0 4px;margin:0;border:0;background:none;color:var(--hm-text-subtle);cursor:help}.hm-win>span{display:inline-block;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;vertical-align:middle}.hm-win:hover,.hm-winw.hm-open .hm-win{color:var(--hm-text-muted)}.hm-win:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0;border-radius:50%}.hm-win-tip{display:none;position:absolute;top:calc(100% + 4px);right:0;z-index:10;width:max-content;max-width:260px;white-space:normal;text-align:left;padding:6px 8px;font-size:12px;line-height:16px;font-weight:400;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-win-tip::before{content:"";position:absolute;left:0;right:0;top:-6px;height:6px}.hm-win-print{display:none}.hm-winw:hover .hm-win-tip,.hm-win:focus-visible+.hm-win-tip,.hm-winw.hm-open .hm-win-tip{display:block}.hm-winw.hm-shut .hm-win-tip{display:none}@media print{.hm-winw{display:none}.hm-win-print{display:block;font-size:10px;line-height:14px;font-weight:400;white-space:normal;color:var(--hm-text-muted)}}`,
     `.hm-tip{position:absolute;z-index:10;pointer-events:none;min-width:168px;max-width:260px;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}`,
@@ -975,7 +986,7 @@ export function pageHead(
     .filter((url) => url !== undefined)
     .map((url) => `<link rel="preload" href="${esc(url)}" as="font" type="font/woff2" crossorigin>`)
     .join("");
-  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script><script defer src="${esc(assets.runtime)}"></script>`;
+  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script><script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
 }
 
 function document(title: string, head: string, body: string): string {
@@ -1034,6 +1045,12 @@ export function renderDashboardPage(data: DashboardData, options: PageOptions): 
   );
 }
 
+function freshBanner(options: PageOptions, locale: string): string {
+  return options.status === undefined
+    ? ""
+    : `<div class="hm-fresh" role="status" data-hm-fresh="${esc(options.status)}" data-hm-build="" data-hm-locale="${esc(locale)}" hidden></div>`;
+}
+
 const RANGES_SLOT = "<!--hm-ranges-->";
 
 function dashboardPage(data: DashboardData, options: PageOptions): string {
@@ -1085,11 +1102,15 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   const sources = options.sources?.length
     ? `Source: ${options.sources.join(", ")}`
     : `Source: ${data.project}`;
-  const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
+  const updated =
+    options.status === undefined
+      ? ""
+      : `<span data-hm-updated data-hm-locale="${esc(locale)}" hidden></span>`;
+  const footer = `<footer class="hm-footer"><span>${esc(sources)}${updated}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
   const main = data.report
     ? `<main class="hm-sections">${reportSections(data, ctx)}</main>`
     : `<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>`;
-  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${header}${main}${footer}</div>${embedded}`;
+  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
     pageHead(options.assets, theme, {
@@ -1103,6 +1124,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
       report: data.report !== undefined,
+      freshness: options.status !== undefined,
     }),
     body,
   );
@@ -1131,8 +1153,8 @@ export function renderIndexPage(
         `<li class="hm-card"><h2><a href="./${esc(encodeURIComponent(d.name))}/">${esc(d.title)}</a></h2>${d.description ? `<p class="hm-caption">${esc(d.description)}</p>` : ""}</li>`,
     )
     .join("");
-  const body = `<div class="hm-page"><header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>`;
-  const head = `${pageHead(options.assets, theme)}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
+  const body = `<div class="hm-page">${freshBanner(options, "en-US")}<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>`;
+  const head = `${pageHead(options.assets, theme, { freshness: options.status !== undefined })}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
   return document(`Dashboards \u00B7 ${project}`, head, body);
 }
 
