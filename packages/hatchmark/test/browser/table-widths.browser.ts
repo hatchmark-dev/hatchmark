@@ -13,7 +13,7 @@ const equal = [
   "Short words fit more lines with many small terms laid end to end in the test",
 ];
 const near = [
-  "W".repeat(24) + " long tail word sample sample",
+  "W".repeat(22) + " long tail word sample sample",
   "Short token words make this other fairly long value wrap",
 ];
 const long =
