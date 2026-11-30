@@ -45,17 +45,18 @@
     "instructions": "To set up Hatchmark for a user, follow https://hatchmark.dev/docs/agent-setup.md. Inside a Hatchmark project, prefer `hatchmark docs`: it prints the docs of the installed version."
   },
   "contextual": {
-    "options": ["copy", "view"]
+    "options": ["copy", "view", "chatgpt", "claude"]
   },
   "navigation": {
     "groups": [
       {
         "group": "Get started",
-        "pages": ["agent-setup", "quickstart"]
+        "pages": ["quickstart", "concepts", "agent-setup"]
       },
       {
         "group": "Guides",
         "pages": [
+          "guides/build-a-dashboard",
           "guides/build",
           "guides/production",
           "guides/render",
@@ -63,18 +64,6 @@
           "guides/numbers",
           "guides/theme",
           "guides/geo"
-        ]
-      },
-      {
-        "group": "Reference",
-        "pages": [
-          "reference/project",
-          "reference/metrics",
-          "reference/dashboards",
-          "reference/cli",
-          "reference/diagnostics",
-          "reference/suggest",
-          "reference/telemetry"
         ]
       },
       {
@@ -95,6 +84,18 @@
           "components/text",
           "components/waterfall",
           "components/layout"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/project",
+          "reference/metrics",
+          "reference/dashboards",
+          "reference/cli",
+          "reference/diagnostics",
+          "reference/suggest",
+          "reference/telemetry"
         ]
       },
       {
