@@ -23,4 +23,4 @@ Usage rules:
 - Minimum sizes: stacked lockup 72 px wide; mark 16 px (below 24 px use the favicon files).
 - The logo never appears in dashboards Hatchmark renders or in `hatchmark build` output.
 
-The repository README uses the stacked lockup. The website (`site/`) shows the wordmark in its header and the stacked lockup in its footer. The pull request preview site (`packages/preview`) copies the favicons and the mark into its build and shows the mark alone in its header.
+The repository README uses the stacked lockup. The website at https://hatchmark.dev shows the wordmark in its header and the stacked lockup in its footer. The pull request preview site (`packages/preview`) copies the favicons and the mark into its build and shows the mark alone in its header.
