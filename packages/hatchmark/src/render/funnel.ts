@@ -1,5 +1,5 @@
 import type { FunnelData } from "../compiler/dashboard-data.js";
-import { isNumber, lowerFirst, metricOf, type RenderContext, withheldText } from "./chart.js";
+import { isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
 import { formatSpan, formatValue } from "./format.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";
@@ -11,7 +11,7 @@ export function funnelHeading(
 ): { title: string; subtitle: string } {
   const locale = ctx.data.locale;
   const first = metricOf(ctx, block.steps[0]?.metric ?? "").label;
-  const last = lowerFirst(metricOf(ctx, block.steps.at(-1)?.metric ?? "").label);
+  const last = metricOf(ctx, block.steps.at(-1)?.metric ?? "").label;
   const what = `${first} to ${last}`;
   const window = block.empty ? undefined : block.window;
   const span = window ? formatSpan(window, locale) : undefined;
@@ -71,7 +71,7 @@ export function funnelOverall(block: FunnelData, ctx: RenderContext): string {
 }
 
 function emptyText(block: FunnelData, ctx: RenderContext): string | undefined {
-  const label = (metric: string | undefined) => lowerFirst(metricOf(ctx, metric ?? "").label);
+  const label = (metric: string | undefined) => metricOf(ctx, metric ?? "").label;
   if (block.empty === "no_complete_day") return "No complete day yet";
   if (block.empty && block.lagging) return `No ${label(block.lagging)} data for this period yet`;
   if (block.empty || block.steps.every((s) => s.value === 0)) {

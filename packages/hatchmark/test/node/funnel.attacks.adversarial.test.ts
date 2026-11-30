@@ -307,7 +307,7 @@ describe("funnel attacks against a SQL oracle", () => {
       const b = funnelOf(data);
       expect(b.empty).toBe("no_data");
       expect(b.lagging).toBe("late_orders");
-      expect(card(data)).toContain("|No late orders data for this period yet|");
+      expect(card(data)).toContain("|No Late orders data for this period yet|");
     } finally {
       await executor.close();
     }

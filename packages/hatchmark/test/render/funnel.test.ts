@@ -83,12 +83,12 @@ describe("funnel rendering", () => {
 
   it("says why there is nothing to draw", () => {
     const empty = variant("funnel-empty");
-    expect(text(renderFunnel(empty.block, empty.ctx))).toContain("|No sessions in this period|");
+    expect(text(renderFunnel(empty.block, empty.ctx))).toContain("|No Sessions in this period|");
     const { empty: _, ...rest } = empty.block;
     const zero: FunnelData = { ...rest, steps: rest.steps.map((s) => ({ ...s, value: 0 })) };
-    expect(text(renderFunnel(zero, empty.ctx))).toContain("|No sessions in this period|");
+    expect(text(renderFunnel(zero, empty.ctx))).toContain("|No Sessions in this period|");
     const late: FunnelData = { ...empty.block, lagging: "orders" };
-    expect(text(renderFunnel(late, empty.ctx))).toContain("|No orders data for this period yet|");
+    expect(text(renderFunnel(late, empty.ctx))).toContain("|No Orders data for this period yet|");
     const withheld = variant("funnel-withheld");
     expect(text(renderFunnel(withheld.block, withheld.ctx))).toContain(
       "|Pick a preset to see Users|",

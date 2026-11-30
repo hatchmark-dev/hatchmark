@@ -51,9 +51,13 @@ viewers".
   after the largest drop also says how many drop off there, as a whole percent, in the bad colour.
 - Shares under 10% have two decimals, others one.
 - The rows keep their layout on phones, and long labels and titles wrap instead of being cut.
-- With no data in the period the card says "No sessions in this period" or "No complete day yet".
-  When one step's source ends before the period starts, it names that step: "No orders data for
+- Step labels appear in the notes and messages exactly as written, so "Sessions" reads "53.7% of
+  Sessions".
+- With no data in the period the card says "No Sessions in this period" or "No complete day yet".
+  When one step's source ends before the period starts, it names that step: "No Orders data for
   this period yet". A period that ends inside the last day says it is in progress.
+- With some steps withheld, "Pick a preset to see …" or "Can't add up … across …" names them as
+  written.
 
 ## Checks
 

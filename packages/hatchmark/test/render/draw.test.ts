@@ -677,7 +677,7 @@ describe("draw lists", () => {
     const cases: [TextData["values"], string | undefined][] = [
       [
         { customers: { value: null, presetOnly: true, singleOnly: "countries" } },
-        "Can't add up customers across countries. Pick one.",
+        "Can't add up Customers across countries. Pick one.",
       ],
       [{ customers: { value: null, presetOnly: true } }, "Pick a preset to see Customers"],
       [{}, undefined],
