@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import {
   copyFile,
   mkdir,
@@ -14,9 +15,11 @@ import path from "node:path";
 import { DuckDBBlobValue, type DuckDBConnection, DuckDBInstance } from "@duckdb/node-api";
 import { canonicalJson, ORDINAL, quote } from "../compiler/index.js";
 import type { RemoteSource } from "../spec/index.js";
+import { type AmbientCredentials, assertAmbientAllowed, sourceCredentials } from "./credentials.js";
 import { DATABASE_DIR, type DatabaseCopy, DatabaseError } from "./database.js";
 import { loadSource } from "./duckdb.js";
 import { type EgressGuard, startEgressGuard } from "./egress.js";
+import { installExtension, isLinkLocal, type NetworkSettings, networkSettings } from "./network.js";
 
 const FORMAT = 1;
 
@@ -89,11 +92,21 @@ function secretOf(
   source: RemoteSource,
   env: Readonly<Record<string, string | undefined>>,
   proxy: string,
+  ambient: AmbientCredentials | undefined,
 ): { statement: string; extension: string; secrets: string[]; egress: string[] } {
   const match = /^([a-z0-9]+):\/\/([^/]+)\//.exec(source.path);
   const scheme = match?.[1] ?? "";
   const scope = sqlText(`${scheme}://${match?.[2] ?? ""}`);
   const storage = source.storage;
+  if (ambient?.cloud === "azure") {
+    const account = storage.account ?? "";
+    return {
+      statement: `CREATE SECRET hm_source (TYPE azure, PROVIDER access_token, ACCESS_TOKEN ${sqlText(ambient.token)}, ACCOUNT_NAME ${sqlText(account)}, HTTP_PROXY ${sqlText(`http://${proxy}`)}, SCOPE ${scope})`,
+      extension: "azure",
+      secrets: ambient.secrets,
+      egress: [`${account}.blob.core.windows.net:443`],
+    };
+  }
   if (scheme === "azure" || scheme === "az") {
     const connection = variable(
       name,
@@ -108,15 +121,22 @@ function secretOf(
       egress: azureEgress(name, storage.connection_string_env, connection),
     };
   }
-  const keyId = variable(name, env, storage.key_id_env, "storage.key_id_env");
-  const secret = variable(name, env, storage.secret_env, "storage.secret_env");
+  const keyId =
+    ambient?.cloud === "aws"
+      ? ambient.keyId
+      : variable(name, env, storage.key_id_env, "storage.key_id_env");
+  const secret =
+    ambient?.cloud === "aws"
+      ? ambient.secret
+      : variable(name, env, storage.secret_env, "storage.secret_env");
+  const token = ambient?.cloud === "aws" ? ambient.token : "";
   const gcs = scheme === "gcs" || scheme === "gs";
   const fields = [
     `TYPE ${gcs ? "gcs" : "s3"}`,
     "PROVIDER config",
     `KEY_ID ${sqlText(keyId)}`,
     `SECRET ${sqlText(secret)}`,
-    "SESSION_TOKEN ''",
+    `SESSION_TOKEN ${sqlText(token)}`,
     `REGION ${sqlText(storage.region ?? (gcs ? "auto" : "us-east-1"))}`,
     `ENDPOINT ${sqlText(storage.endpoint ?? (gcs ? "storage.googleapis.com" : "s3.amazonaws.com"))}`,
     `URL_STYLE ${sqlText(storage.url_style ?? (gcs ? "path" : "vhost"))}`,
@@ -131,7 +151,7 @@ function secretOf(
   return {
     statement: `CREATE SECRET hm_source (${fields.join(", ")})`,
     extension: "httpfs",
-    secrets: [keyId, secret],
+    secrets: ambient?.secrets ?? [keyId, secret],
     egress: [
       storage.url_style === "vhost" || (storage.url_style === undefined && !gcs)
         ? `${bucket}.${endpoint}${port}`
@@ -168,16 +188,41 @@ function azureEgress(name: string, variableName: string | undefined, connection:
 }
 
 const redact = (text: string, secrets: string[]) =>
-  secrets.reduce((out, secret) => out.split(secret).join("***"), text);
+  secrets.filter((s) => s !== "").reduce((out, secret) => out.split(secret).join("***"), text);
+
+interface Session {
+  secrets: string[];
+  refused: readonly string[];
+  upstreamFailures: readonly string[];
+  ambient?: AmbientCredentials;
+  network?: NetworkSettings;
+}
+
+const EXPIRED =
+  /ExpiredToken|TokenExpired|RequestExpired|token (has |is )?expired|Lifetime validation failed/i;
 
 function storageError(
   name: string,
   source: RemoteSource,
   error: unknown,
-  secrets: string[],
-  refused: readonly string[] = [],
+  session: Session,
+  now: () => Date,
 ) {
-  if (error instanceof DatabaseError) return error;
+  if (error instanceof DatabaseError) {
+    return new DatabaseError(error.code, redact(error.message, session.secrets), error.help);
+  }
+  const { refused, secrets, ambient } = session;
+  const failed = session.upstreamFailures[0];
+  if (failed !== undefined) {
+    return new DatabaseError(
+      "HM2056",
+      redact(
+        `cannot read ${source.path} for source "${name}" through the proxy: ${failed}`,
+        secrets,
+      ),
+      "check the proxy's address, user and password in HTTPS_PROXY (or http_proxy for an http:// store), that it lets this machine CONNECT to the store, or list the store's host in NO_PROXY",
+    );
+  }
   const outside = refused[0];
   if (outside?.includes("/")) {
     return new DatabaseError(
@@ -195,14 +240,38 @@ function storageError(
   const text =
     redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
   if (
+    ambient !== undefined &&
+    (EXPIRED.test(text) || (ambient.expires !== undefined && now() >= ambient.expires))
+  ) {
+    return new DatabaseError(
+      "HM2055",
+      `the credentials from ${ambient.description} expired${ambient.expires !== undefined ? ` at ${ambient.expires.toISOString()}` : ""} while source "${name}" was read from ${source.path}: ${text}`,
+      "run the command again for fresh credentials; for downloads that take longer than the credentials last, raise the role's session duration or set max_age so fewer runs download",
+    );
+  }
+  if (/\bSSL\b|\bTLS\b|certificate/i.test(text.replace(/'[^']*'/g, ""))) {
+    const caFile = session.network?.caFile;
+    return new DatabaseError(
+      "HM2056",
+      `cannot read ${source.path} for source "${name}": the store's certificate does not verify: ${text}`,
+      caFile !== undefined
+        ? `the certificate bundle in HATCHMARK_CA_FILE (${caFile}) replaces the system's trusted roots; it must hold the authority that signed the store's certificate, or your proxy's when it inspects TLS`
+        : "when the store or a TLS-inspecting proxy uses a private certificate authority, set HATCHMARK_CA_FILE to a PEM file with that authority (and the public roots, if other hosts need them)",
+    );
+  }
+  if (
     /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed/i.test(
       text,
     )
   ) {
     return new DatabaseError(
       "HM2048",
-      `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
-      "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
+      ambient !== undefined
+        ? `cloud storage refused to list or read ${source.path} for source "${name}" with the credentials from ${ambient.description}: ${text}`
+        : `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
+      ambient !== undefined
+        ? "check that this identity may list and read this path, and the region and endpoint"
+        : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
     );
   }
   if (/No files found|\b404\b|NoSuchKey|NoSuchBucket|Not Found/i.test(text)) {
@@ -215,29 +284,95 @@ function storageError(
   return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
 }
 
+const azureBundle = {
+  holders: 0,
+  caFile: undefined as string | undefined,
+  previous: undefined as string | undefined,
+  waiting: [] as (() => void)[],
+};
+
+/**
+ * Holds the certificate bundle for one Azure read: reads with the same bundle (or none) run
+ * together, a read with another one waits until they have all released, and the last release
+ * restores CURL_CA_INFO.
+ */
+export async function holdAzureBundle(caFile: string | undefined): Promise<() => void> {
+  while (azureBundle.holders > 0 && azureBundle.caFile !== caFile) {
+    await new Promise<void>((resolve) => azureBundle.waiting.push(resolve));
+  }
+  if (azureBundle.holders === 0) {
+    azureBundle.previous = process.env.CURL_CA_INFO;
+    azureBundle.caFile = caFile;
+    // DuckDB's azure extension takes a certificate bundle only from libcurl's CURL_CA_INFO.
+    if (caFile !== undefined) process.env.CURL_CA_INFO = caFile;
+  }
+  azureBundle.holders += 1;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    azureBundle.holders -= 1;
+    if (azureBundle.holders > 0) return;
+    if (azureBundle.previous === undefined) delete process.env.CURL_CA_INFO;
+    else process.env.CURL_CA_INFO = azureBundle.previous;
+    for (const wake of azureBundle.waiting.splice(0)) wake();
+  };
+}
+
+async function linkLocalDestination(egress: string[]): Promise<string | undefined> {
+  for (const destination of egress) {
+    const host = destination
+      .replace(/\/.*$/, "")
+      .replace(/:\d+$/, "")
+      .replace(/^\[|\]$/g, "");
+    if (isLinkLocal(host)) return destination;
+    const addresses = await lookup(host, { all: true }).catch(() => []);
+    if (addresses.some((a) => isLinkLocal(a.address))) return destination;
+  }
+  return undefined;
+}
+
 async function openStorage(
   name: string,
   source: RemoteSource,
   env: Readonly<Record<string, string | undefined>>,
-): Promise<{
-  connection: DuckDBConnection;
-  secrets: string[];
-  refused: readonly string[];
-  close(): Promise<void>;
-}> {
-  const { extension, secrets, egress } = secretOf(name, source, env, "");
+  now: () => Date,
+): Promise<{ connection: DuckDBConnection; session: Session; close(): Promise<void> }> {
+  const network = networkSettings(env);
+  const ambient =
+    source.storage.credentials === "ambient"
+      ? await sourceCredentials(name, source, env, network)
+      : undefined;
+  const { extension, secrets: own, egress } = secretOf(name, source, env, "", ambient);
+  const secrets = [...own, ...network.secrets];
+  const metadata = await linkLocalDestination(egress);
+  if (metadata !== undefined) {
+    throw new DatabaseError(
+      "HM2015",
+      `cannot read ${source.path} for source "${name}": its store would be reached at ${metadata}, a link-local address where cloud metadata services answer, and Hatchmark never reads a store there`,
+      "set storage.endpoint, or the connection string's BlobEndpoint, to the host that serves the bucket",
+    );
+  }
   const instance = await DuckDBInstance.create(":memory:", isolated);
   const connection = await instance.connect();
   let guard: EgressGuard | undefined;
+  let releaseBundle = () => {};
   const close = async () => {
     connection.closeSync();
     instance.closeSync();
     await guard?.close();
+    releaseBundle();
+  };
+  const session: Session = {
+    secrets,
+    refused: [],
+    upstreamFailures: [],
+    network,
+    ...(ambient !== undefined ? { ambient } : {}),
   };
   try {
     try {
-      await connection.run(`INSTALL ${extension}`);
-      await connection.run(`LOAD ${extension}`);
+      await installExtension(connection, extension, network);
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       throw new DatabaseError(
@@ -248,18 +383,27 @@ async function openStorage(
           : `DuckDB downloads the ${extension} extension once from extensions.duckdb.org; let this machine reach it`,
       );
     }
-    guard = await startEgressGuard(egress);
+    guard = await startEgressGuard(egress, network.proxies, { blockLinkLocal: true });
+    session.refused = guard.refused;
+    session.upstreamFailures = guard.upstreamFailures;
     await connection.run(`SET http_proxy = ${sqlText(guard.proxy)}`);
     await connection.run("SET http_proxy_username = ''");
     await connection.run("SET http_proxy_password = ''");
-    if (extension === "httpfs")
+    if (extension === "httpfs") {
       await connection.run("SET httpfs_client_implementation = 'httplib'");
-    await connection.run(secretOf(name, source, env, guard.proxy).statement);
+      await connection.run("SET enable_server_cert_verification = true");
+      if (network.caFile !== undefined) {
+        await connection.run(`SET ca_cert_file = ${sqlText(network.caFile)}`);
+      }
+    } else {
+      releaseBundle = await holdAzureBundle(network.caFile);
+    }
+    await connection.run(secretOf(name, source, env, guard.proxy, ambient).statement);
     await connection.run("SET lock_configuration = true");
-    return { connection, secrets, refused: guard.refused, close };
+    return { connection, session, close };
   } catch (error) {
     await close();
-    throw storageError(name, source, error, secrets);
+    throw storageError(name, source, error, session, now);
   }
 }
 
@@ -420,11 +564,12 @@ export function createRemoteStore(options: {
       .catch(() => undefined);
     const known = meta?.format === FORMAT && meta.key === key ? meta : undefined;
     const limit = maxAgeMs(source);
+    if (source.storage.credentials === "ambient") assertAmbientAllowed(name, networkSettings(env));
     if (known?.settled && limit !== undefined) {
       const age = now().getTime() - Date.parse(known.stored_at);
       if (age >= 0 && age < limit) return toCopy(relative, known, "cached");
     }
-    const storage = await openStorage(name, source, env);
+    const storage = await openStorage(name, source, env, now);
     const scratch = absolute(`.hatchmark/tmp/remote-${randomUUID()}`);
     try {
       const listedAt = now().getTime();
@@ -494,7 +639,7 @@ export function createRemoteStore(options: {
       }
       return toCopy(relative, stored, "database");
     } catch (error) {
-      throw storageError(name, source, error, storage.secrets, storage.refused);
+      throw storageError(name, source, error, storage.session, now);
     } finally {
       await storage.close();
       await rm(scratch, { recursive: true, force: true });

@@ -217,6 +217,25 @@ describe("sqlite file sources", () => {
     expect(diagnostic?.message).toContain('column "qty"');
   });
 
+  it("builds while the proxy variables hold values Hatchmark cannot use", async () => {
+    const root = await project({ table: "sales" });
+    expect((await cliJson(root, ["build"])).code).toBe(0);
+    const unusable = {
+      HTTPS_PROXY: "socks5://127.0.0.1:1080",
+      http_proxy: "https://proxy.example.com",
+    };
+    const saved = Object.fromEntries(Object.keys(unusable).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, unusable);
+    try {
+      expect((await cliJson(root, ["build", "--no-cache"])).code).toBe(0);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   it("reuses the cache until the file changes, and matches --no-cache", async () => {
     const root = await project({ table: "sales" });
     expect((await cliJson(root, ["build"])).code).toBe(0);

@@ -62,6 +62,7 @@ import {
   type DatabaseStore,
   type TextUse,
 } from "./database.js";
+import { installExtension, networkSettings } from "./network.js";
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -805,9 +806,9 @@ const missingTable = (name: string, source: FileSource & { table: string }) =>
   );
 
 async function loadSqlite(connection: DuckDBConnection, source: FileSource): Promise<void> {
+  const network = networkSettings(process.env);
   try {
-    await connection.run("INSTALL sqlite");
-    await connection.run("LOAD sqlite");
+    await installExtension(connection, "sqlite", network);
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     throw Object.assign(

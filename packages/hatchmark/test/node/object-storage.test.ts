@@ -391,7 +391,7 @@ describe.skipIf(S3 === undefined)("S3 sources", () => {
     expect(front.log.some((l) => l.includes(`/${elsewhere}/`))).toBe(false);
   });
 
-  it("ignores the proxy variables of the process, NO_PROXY included", async () => {
+  it("keeps DuckDB from reading the process's proxy variables itself, NO_PROXY included", async () => {
     await s3Put(bucket, "", "").catch(() => undefined);
     await s3Put(bucket, "proxied/a.csv", csv([[10, "2025-01-05"]]));
     const sink = await spy(undefined);

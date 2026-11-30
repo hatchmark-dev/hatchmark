@@ -312,6 +312,32 @@
             "storage": {
               "type": "object",
               "properties": {
+                "credentials": {
+                  "description": "S3 or Azure: \"ambient\" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.",
+                  "type": "string",
+                  "const": "ambient"
+                },
+                "chain": {
+                  "description": "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "web_identity",
+                      "container",
+                      "instance",
+                      "workload_identity",
+                      "managed_identity"
+                    ]
+                  }
+                },
+                "account": {
+                  "description": "Azure with credentials: ambient: the storage account name.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{3,24}$"
+                },
                 "key_id_env": {
                   "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
                   "type": "string",
@@ -351,7 +377,7 @@
                 }
               },
               "additionalProperties": false,
-              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient."
             },
             "max_age": {
               "anyOf": [
@@ -538,6 +564,32 @@
             "storage": {
               "type": "object",
               "properties": {
+                "credentials": {
+                  "description": "S3 or Azure: \"ambient\" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.",
+                  "type": "string",
+                  "const": "ambient"
+                },
+                "chain": {
+                  "description": "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "web_identity",
+                      "container",
+                      "instance",
+                      "workload_identity",
+                      "managed_identity"
+                    ]
+                  }
+                },
+                "account": {
+                  "description": "Azure with credentials: ambient: the storage account name.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{3,24}$"
+                },
                 "key_id_env": {
                   "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
                   "type": "string",
@@ -577,7 +629,7 @@
                 }
               },
               "additionalProperties": false,
-              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient."
             },
             "max_age": {
               "anyOf": [
@@ -754,6 +806,32 @@
             "storage": {
               "type": "object",
               "properties": {
+                "credentials": {
+                  "description": "S3 or Azure: \"ambient\" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.",
+                  "type": "string",
+                  "const": "ambient"
+                },
+                "chain": {
+                  "description": "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "web_identity",
+                      "container",
+                      "instance",
+                      "workload_identity",
+                      "managed_identity"
+                    ]
+                  }
+                },
+                "account": {
+                  "description": "Azure with credentials: ambient: the storage account name.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{3,24}$"
+                },
                 "key_id_env": {
                   "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
                   "type": "string",
@@ -793,7 +871,7 @@
                 }
               },
               "additionalProperties": false,
-              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient."
             },
             "max_age": {
               "anyOf": [

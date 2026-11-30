@@ -1,0 +1,586 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { request } from "node:http";
+import { createServer as createHttps } from "node:https";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { run as cli } from "../../src/cli/main.js";
+import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { toYaml } from "../yaml.js";
+import { certificates, closeFakes, fake, imds, testProxy } from "./ambient.fakes.js";
+
+vi.setConfig({ testTimeout: 120_000 });
+
+const S3 = process.env.HM_TEST_S3_ENDPOINT;
+const S3_KEY = process.env.HM_TEST_S3_KEY_ID ?? "";
+const S3_SECRET = process.env.HM_TEST_S3_SECRET ?? "";
+const AZURE = process.env.HM_TEST_AZURE_CONNECTION;
+
+const roots: string[] = [];
+afterAll(async () => {
+  await closeFakes();
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+
+async function scratch(): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), "hm-ambient-"));
+  roots.push(dir);
+  return dir;
+}
+
+async function s3Put(bucket: string, key: string, body: string): Promise<void> {
+  const file = path.join(await scratch(), "object");
+  await writeFile(file, body);
+  execFileSync("curl", [
+    "-sf",
+    "--aws-sigv4",
+    "aws:amz:us-east-1:s3",
+    "--user",
+    `${S3_KEY}:${S3_SECRET}`,
+    ...(key === "" ? ["-X", "PUT"] : ["-T", file]),
+    `http://${S3}/${bucket}/${key}`,
+  ]);
+}
+
+async function project(source: Record<string, unknown>): Promise<string> {
+  const root = await scratch();
+  const files: Record<string, unknown> = {
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Shop",
+      sources: { s: { type: "csv", freshness: { through: "as_of" }, ...source } },
+    },
+    "metrics/revenue.yaml": {
+      label: "Revenue",
+      format: { type: "number" },
+      better: "up",
+      type: "aggregate",
+      table: "s",
+      aggregate: "sum",
+      column: "amount",
+      time: "ts",
+    },
+    "dashboards/t.yaml": {
+      title: "T",
+      period: { asOf: "2025-03-01", range: "all_time", compare: "none" },
+      blocks: [{ type: "kpi", id: "k", metric: "revenue" }],
+    },
+  };
+  for (const [file, value] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await writeFile(path.join(root, file), toYaml(value));
+  }
+  return root;
+}
+
+async function command(root: string, args: string[], env: Record<string, string>) {
+  let out = "";
+  const code = await cli([...args, "--json", "--cwd", root], {
+    stdout: (t) => {
+      out += t;
+    },
+    stderr: (t) => {
+      out += t;
+    },
+    cwd: root,
+    env,
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  });
+  const report = JSON.parse(out.slice(out.indexOf("{"))) as {
+    diagnostics: { code: string; severity: string; message: string; pointer?: string }[];
+  };
+  const html = await readFile(path.join(root, "dist", "t", "index.html"), "utf8").catch(() => "");
+  return {
+    code,
+    out,
+    errors: report.diagnostics.filter((d) => d.severity === "error"),
+    warnings: report.diagnostics.filter((d) => d.severity === "warning"),
+    kpi: /class="hm-kpi-value[^"]*">([^<]+)/.exec(html)?.[1]?.replaceAll(",", ""),
+  };
+}
+
+const said = (r: { errors: { code: string; message: string }[] }) =>
+  r.errors.map((e) => `${e.code} ${e.message}`).join(" | ");
+
+const ambientStorage = (endpoint: string | undefined, extra: Record<string, unknown> = {}) => ({
+  credentials: "ambient",
+  chain: ["instance"],
+  endpoint,
+  url_style: "path",
+  use_ssl: false,
+  ...extra,
+});
+
+const misleading = {
+  AWS_ACCESS_KEY_ID: "AKIAMISLEADING",
+  AWS_SECRET_ACCESS_KEY: "misleading-secret",
+  AWS_SESSION_TOKEN: "misleading-token",
+};
+
+describe("credentials: ambient in the project schema", () => {
+  const codes = async (storage: Record<string, unknown>, at = "s3://shop/orders/*.csv") => {
+    const checked = await command(await project({ path: at, storage }), ["check"], {});
+    return checked.errors.map((e) => `${e.code} ${e.pointer} ${e.message}`);
+  };
+
+  it("accepts an s3 source with credentials: ambient and no variables", async () => {
+    expect(await codes({ credentials: "ambient" })).toEqual([]);
+    expect(
+      await codes({ credentials: "ambient", chain: ["env", "instance"], region: "us-east-2" }),
+    ).toEqual([]);
+    expect(
+      await codes({ credentials: "ambient", account: "shopdata" }, "az://orders/*.csv"),
+    ).toEqual([]);
+  });
+
+  it("refuses ambient credentials for gcs, mixed with variables, or with a chain of the wrong cloud", async () => {
+    expect((await codes({ credentials: "ambient" }, "gs://shop/orders/*.csv"))[0]).toContain(
+      "a gcs path reads only an HMAC key",
+    );
+    expect(await codes({ credentials: "ambient", key_id_env: "K", secret_env: "S" })).toHaveLength(
+      2,
+    );
+    expect((await codes({ credentials: "ambient", chain: ["managed_identity"] }))[0]).toContain(
+      "managed_identity is not a credential source for an s3 path",
+    );
+    expect((await codes({ credentials: "ambient", chain: ["instance", "instance"] }))[0]).toContain(
+      "instance is listed twice",
+    );
+    expect((await codes({ credentials: "ambient" }, "az://orders/*.csv"))[0]).toContain(
+      "needs storage.account",
+    );
+    expect((await codes({ key_id_env: "K", secret_env: "S", chain: ["instance"] }))[0]).toContain(
+      "chain applies only with credentials: ambient",
+    );
+  });
+
+  it("refuses ambient credentials over path-style HTTPS, where the bucket cannot be pinned", async () => {
+    expect((await codes({ credentials: "ambient", url_style: "path" }))[0]).toContain(
+      "needs url_style: vhost",
+    );
+    expect(await codes({ credentials: "ambient", url_style: "path", use_ssl: false })).toEqual([]);
+  });
+
+  it("never reads a store on a link-local address, where metadata services answer", async () => {
+    const s3 = await project({
+      path: "s3://latest/meta-data/iam/security-credentials/*",
+      storage: {
+        key_id_env: "K",
+        secret_env: "S",
+        endpoint: "169.254.169.254",
+        url_style: "path",
+        use_ssl: false,
+      },
+    });
+    const built = await command(s3, ["build"], { K: "AKIAEXAMPLE", S: "example-secret" });
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2015"]);
+    expect(said(built)).toContain("169.254.169.254:80/latest, a link-local address");
+    const azure = await project({
+      path: "az://orders/*.csv",
+      storage: { connection_string_env: "C" },
+    });
+    const blob = await command(azure, ["build"], {
+      C: "AccountName=shop;AccountKey=YQ==;BlobEndpoint=http://169.254.169.254/shop",
+    });
+    expect(blob.errors.map((e) => e.code)).toEqual(["HM2015"]);
+    expect(said(blob)).toContain("a link-local address");
+  });
+
+  it("refuses a store host name that resolves to a link-local address", async () => {
+    const name = "169.254.169.254.nip.io";
+    const resolves = await lookup(name).then(
+      (a) => a.address === "169.254.169.254",
+      () => false,
+    );
+    if (!resolves) return;
+    const root = await project({
+      path: "s3://latest/meta-data/*",
+      storage: {
+        key_id_env: "K",
+        secret_env: "S",
+        endpoint: name,
+        url_style: "path",
+        use_ssl: false,
+      },
+    });
+    const built = await command(root, ["build"], { K: "AKIAEXAMPLE", S: "example-secret" });
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2015"]);
+    expect(said(built)).toContain("a link-local address");
+  });
+
+  it("warns in check when HATCHMARK_NO_AMBIENT_CREDENTIALS forbids the source", async () => {
+    const root = await project({
+      path: "s3://shop/orders/*.csv",
+      storage: { credentials: "ambient" },
+    });
+    const checked = await command(root, ["check"], { HATCHMARK_NO_AMBIENT_CREDENTIALS: "1" });
+    expect(checked.warnings.map((w) => `${w.code} ${w.pointer}`)).toEqual([
+      "HM2054 /sources/s/storage/credentials",
+    ]);
+    expect((await command(root, ["check"], {})).warnings).toEqual([]);
+  });
+});
+
+describe("doctor with ambient credentials and a proxy", () => {
+  async function doctor(root: string, env: Record<string, string>) {
+    let out = "";
+    const code = await cli(["doctor", "--json", "--cwd", root], {
+      stdout: (t) => {
+        out += t;
+      },
+      stderr: (t) => {
+        out += t;
+      },
+      cwd: root,
+      env,
+      stdoutIsTTY: false,
+      isAgent: async () => false,
+    });
+    const report = JSON.parse(out) as {
+      checks: { name: string; status: string; detail: string }[];
+    };
+    return {
+      code,
+      out,
+      checks: report.checks.filter((c) => ["network", "credentials"].includes(c.name)),
+    };
+  }
+
+  it("names where each ambient source's credentials come from, and the proxy, never a secret", async () => {
+    const service = await imds("shop-reader", {
+      AccessKeyId: "AKIADOCTOR",
+      SecretAccessKey: "doctor-secret",
+      Token: "doctor-token",
+    });
+    const root = await project({
+      path: "s3://shop/orders/*.csv",
+      storage: { credentials: "ambient", chain: ["instance"] },
+    });
+    const found = await doctor(root, {
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+      HTTPS_PROXY: "http://corp:hunter22@proxy.example.com:3128",
+      http_proxy: "http://plain.example.com:8080",
+      NO_PROXY: "127.0.0.1",
+    });
+    expect(found.checks).toEqual([
+      {
+        name: "network",
+        status: "ok",
+        detail:
+          "https:// requests go through http://proxy.example.com:3128 (HTTPS_PROXY) and http:// requests and extension downloads go through http://plain.example.com:8080 (http_proxy), except NO_PROXY (127.0.0.1)",
+      },
+      {
+        name: "credentials",
+        status: "ok",
+        detail: `source "s" uses the instance role shop-reader from the instance metadata service at ${service.host}, valid until 2099-01-01T00:00:00.000Z`,
+      },
+    ]);
+    expect(found.out).not.toMatch(/AKIADOCTOR|doctor-secret|doctor-token|hunter22/);
+  });
+
+  it("fails on a proxy URL it cannot use, and warns for a source the machine forbids", async () => {
+    const root = await project({
+      path: "s3://shop/orders/*.csv",
+      storage: { credentials: "ambient" },
+    });
+    const broken = await doctor(root, { HTTPS_PROXY: "https://proxy.example.com" });
+    expect(broken.checks[0]).toMatchObject({ name: "network", status: "warn" });
+    expect(broken.checks[0]?.detail).toContain("HTTPS_PROXY is not an http:// proxy URL");
+    const forbidden = await doctor(root, { HATCHMARK_NO_AMBIENT_CREDENTIALS: "1" });
+    expect(forbidden.checks.map((c) => `${c.name} ${c.status}`)).toEqual(["credentials warn"]);
+    expect(forbidden.checks[0]?.detail).toContain("HATCHMARK_NO_AMBIENT_CREDENTIALS forbids them");
+  });
+});
+
+describe.skipIf(S3 === undefined)("S3 sources with credentials: ambient", () => {
+  const bucket = `hm-${randomUUID().slice(0, 8)}`;
+  const instanceKeys = { AccessKeyId: S3_KEY, SecretAccessKey: S3_SECRET, Token: "" };
+  beforeAll(async () => {
+    await s3Put(bucket, "", "");
+    await s3Put(bucket, "sales/a.csv", "amount,ts\n10,2025-01-05\n5,2025-02-05\n");
+  });
+
+  it("reads with the instance role, ignoring AWS_* keys in the environment", async () => {
+    const service = await imds("shop-reader", instanceKeys);
+    const root = await project({ path: `s3://${bucket}/sales/*.csv`, storage: ambientStorage(S3) });
+    const built = await command(root, ["build"], {
+      ...misleading,
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+    });
+    expect(built.code, built.out).toBe(0);
+    expect(built.kpi).toBe("15");
+    expect(service.log.map((r) => r.method)).toEqual(["PUT", "GET", "GET"]);
+    expect(built.out).not.toContain(S3_SECRET);
+  });
+
+  it("reads a refusal as a refusal when the path says certificates or tls", async () => {
+    await s3Put(bucket, "certificates/a.csv", "amount,ts\n1,2025-01-05\n");
+    await s3Put(bucket, "tls-logs/a.csv", "amount,ts\n1,2025-01-05\n");
+    for (const prefix of ["certificates", "tls-logs"]) {
+      const root = await project({
+        path: `s3://${bucket}/${prefix}/*.csv`,
+        storage: {
+          key_id_env: "K",
+          secret_env: "S",
+          endpoint: S3,
+          url_style: "path",
+          use_ssl: false,
+        },
+      });
+      const built = await command(root, ["build"], { K: S3_KEY, S: `wrong-${randomUUID()}` });
+      expect(
+        built.errors.map((e) => e.code),
+        said(built),
+      ).toEqual(["HM2048"]);
+    }
+  });
+
+  it("names the identity, never its keys, when the store refuses it", async () => {
+    const secret = `wrong-${randomUUID()}`;
+    const service = await imds("shop-reader", { ...instanceKeys, SecretAccessKey: secret });
+    const root = await project({ path: `s3://${bucket}/sales/*.csv`, storage: ambientStorage(S3) });
+    const built = await command(root, ["build"], {
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+    });
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2048"]);
+    expect(said(built)).toContain(
+      `with the credentials from the instance role shop-reader from the instance metadata service at ${service.host}`,
+    );
+    expect(built.out).not.toContain(secret);
+  });
+
+  it("stops with HM2053 naming each source when the machine offers none", async () => {
+    const root = await project({
+      path: `s3://${bucket}/sales/*.csv`,
+      storage: ambientStorage(S3, { chain: ["web_identity", "instance"] }),
+    });
+    const built = await command(root, ["build"], {
+      ...misleading,
+      AWS_EC2_METADATA_DISABLED: "true",
+    });
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2053"]);
+    expect(said(built)).toContain(
+      "web_identity: AWS_WEB_IDENTITY_TOKEN_FILE and AWS_ROLE_ARN are not both set",
+    );
+    expect(built.out).not.toContain("misleading-secret");
+  });
+
+  it("asks the machine for nothing when HATCHMARK_NO_AMBIENT_CREDENTIALS is set", async () => {
+    const service = await imds("shop-reader", instanceKeys);
+    const root = await project({ path: `s3://${bucket}/sales/*.csv`, storage: ambientStorage(S3) });
+    const built = await command(root, ["build"], {
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+      HATCHMARK_NO_AMBIENT_CREDENTIALS: "1",
+    });
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2054"]);
+    expect(service.log).toEqual([]);
+  });
+
+  it("stops a source whose copy is still within max_age when ambient credentials are forbidden", async () => {
+    const service = await imds("shop-reader", instanceKeys);
+    const root = await project({
+      path: `s3://${bucket}/sales/*.csv`,
+      max_age: { days: 1 },
+      storage: ambientStorage(S3),
+    });
+    const warm = await command(root, ["build"], { AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url });
+    expect(warm.kpi).toBe("15");
+    const asked = service.log.length;
+    const forbidden = await command(root, ["build"], {
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+      HATCHMARK_NO_AMBIENT_CREDENTIALS: "1",
+    });
+    expect(forbidden.errors.map((e) => e.code)).toEqual(["HM2054"]);
+    expect(service.log).toHaveLength(asked);
+    const allowed = await command(root, ["build"], {});
+    expect(allowed.kpi).toBe("15");
+  });
+
+  it("stops with HM2055 when the temporary credentials expire during the download", async () => {
+    const expiration = new Date(Date.now() + 2_000);
+    const service = await imds("shop-reader", {
+      ...instanceKeys,
+      Expiration: expiration.toISOString(),
+    });
+    const expiring = await proxyTo(S3 ?? "", (url) =>
+      url.includes("/sales/a.csv") && !url.includes("list-type")
+        ? {
+            status: 400,
+            body: "<Error><Code>ExpiredToken</Code><Message>The provided token has expired.</Message></Error>",
+            delayMs: expiration.getTime() - Date.now() + 500,
+          }
+        : undefined,
+    );
+    const root = await project({
+      path: `s3://${bucket}/sales/*.csv`,
+      storage: ambientStorage(expiring),
+    });
+    const built = await command(root, ["build"], {
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+    });
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2055"]);
+    expect(said(built)).toContain("the credentials from the instance role shop-reader");
+  });
+
+  it("never lets the store send DuckDB on to the metadata service", async () => {
+    const service = await imds("shop-reader", instanceKeys);
+    const redirecting = await proxyTo(S3 ?? "", (url) =>
+      url.includes("/sales/a.csv") && !url.includes("list-type")
+        ? {
+            status: 307,
+            location: `${service.url}/latest/meta-data/iam/security-credentials/shop-reader`,
+          }
+        : undefined,
+    );
+    const root = await project({
+      path: `s3://${bucket}/sales/*.csv`,
+      storage: ambientStorage(redirecting),
+    });
+    const built = await command(root, ["build"], {
+      AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+    });
+    expect(built.code).not.toBe(0);
+    expect(said(built)).toContain(`the store sent the request on to ${service.host}`);
+    expect(service.log.map((r) => r.method)).toEqual(["PUT", "GET", "GET"]);
+  });
+
+  it("sends an http:// store's requests through http_proxy, and names it when it refuses", async () => {
+    const service = await imds("shop-reader", instanceKeys);
+    const corporate = await testProxy();
+    const root = await project({ path: `s3://${bucket}/sales/*.csv`, storage: ambientStorage(S3) });
+    const env = { AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url, http_proxy: corporate.url };
+    const built = await command(root, ["build"], { ...env, NO_PROXY: service.host });
+    expect(built.code, built.out).toBe(0);
+    expect(built.kpi).toBe("15");
+    expect(corporate.log.length).toBeGreaterThan(0);
+    expect(corporate.log.every((l) => l.line.includes(`http://${S3}/${bucket}`))).toBe(true);
+    const refusing = await testProxy(() => 407);
+    const denied = await command(root, ["build", "--no-cache"], {
+      ...env,
+      http_proxy: refusing.url.replace("http://", "http://corp:hunter22@"),
+      NO_PROXY: service.host,
+    });
+    expect(denied.errors.map((e) => e.code)).toEqual(["HM2056"]);
+    expect(said(denied)).toContain(`${refusing.url} asked for proxy authentication (407)`);
+    expect(denied.out).not.toContain("hunter22");
+    const unusable = await command(root, ["build", "--no-cache"], {
+      ...env,
+      http_proxy: "socks5://127.0.0.1:1080",
+      NO_PROXY: service.host,
+    });
+    expect(unusable.errors.map((e) => e.code)).toEqual(["HM2056"]);
+    expect(said(unusable)).toContain("http_proxy is not an http:// proxy URL");
+  });
+
+  it("verifies the store's certificate, against HATCHMARK_CA_FILE when it is set", async () => {
+    const tls = await certificates();
+    const secure = await tlsFront(tls, S3 ?? "");
+    const storage = { key_id_env: "K", secret_env: "S", endpoint: secure, url_style: "path" };
+    const root = await project({ path: `s3://${bucket}/sales/*.csv`, storage });
+    const env = { K: S3_KEY, S: S3_SECRET };
+    const untrusted = await command(root, ["build"], env);
+    expect(untrusted.errors.map((e) => e.code)).toEqual(["HM2056"]);
+    expect(said(untrusted)).toContain("the store's certificate does not verify");
+    expect(untrusted.out).toContain("set HATCHMARK_CA_FILE to a PEM file with that authority");
+    const trusted = await command(root, ["build"], { ...env, HATCHMARK_CA_FILE: tls.ca });
+    expect(trusted.code, trusted.out).toBe(0);
+    expect(trusted.kpi).toBe("15");
+  });
+});
+
+describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", () => {
+  it("sends the managed identity's token to the account's blob host through HTTPS_PROXY", async () => {
+    const service = await fake((req) =>
+      req.headers.metadata === "true"
+        ? { body: JSON.stringify({ access_token: "mi-token-value", expires_in: 3600 }) }
+        : { status: 400 },
+    );
+    const corporate = await testProxy(() => 403);
+    const before = process.env.CURL_CA_INFO;
+    const root = await project({
+      path: "az://orders/*.csv",
+      storage: { credentials: "ambient", account: "shopdata" },
+    });
+    const built = await command(root, ["build"], {
+      AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url,
+      HTTPS_PROXY: corporate.url,
+      HATCHMARK_CA_FILE: (await certificates()).ca,
+    });
+    expect(process.env.CURL_CA_INFO).toBe(before);
+    expect(built.code).not.toBe(0);
+    expect(service.log, said(built)).toHaveLength(1);
+    expect(corporate.log.map((l) => l.line)).toContain(
+      "CONNECT shopdata.blob.core.windows.net:443",
+    );
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
+    expect(built.out).not.toContain("mi-token-value");
+  });
+});
+
+/** An HTTP store that forwards to target, except the requests answer handles itself. */
+async function proxyTo(
+  target: string,
+  answer: (
+    url: string,
+  ) => { status: number; body?: string; location?: string; delayMs?: number } | undefined,
+): Promise<string> {
+  const { createServer } = await import("node:http");
+  const server = createServer((req, res) => {
+    const own = answer(String(req.url));
+    if (own !== undefined) {
+      setTimeout(
+        () => {
+          res.writeHead(own.status, own.location !== undefined ? { location: own.location } : {});
+          res.end(own.body ?? "");
+        },
+        Math.max(0, own.delayMs ?? 0),
+      );
+      return;
+    }
+    const [host, port] = target.split(":");
+    const upstream = request(
+      { host, port: Number(port), method: req.method, path: req.url, headers: req.headers },
+      (reply) => {
+        res.writeHead(reply.statusCode ?? 502, reply.headers);
+        reply.pipe(res);
+      },
+    );
+    req.pipe(upstream);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  return `127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+}
+
+/** An HTTPS front for an HTTP store, with a certificate the test authority signed. */
+async function tlsFront(tls: { key: string; cert: string }, target: string): Promise<string> {
+  const server = createHttps({ key: tls.key, cert: tls.cert }, (req, res) => {
+    const [host, port] = target.split(":");
+    const upstream = request(
+      {
+        host,
+        port: Number(port),
+        method: req.method,
+        path: req.url,
+        headers: req.headers,
+      },
+      (reply) => {
+        res.writeHead(reply.statusCode ?? 502, reply.headers);
+        reply.pipe(res);
+      },
+    );
+    req.pipe(upstream);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address();
+  return `127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+}

@@ -2,10 +2,13 @@ import { createServer, request } from "node:http";
 import { connect, createServer as createNet } from "node:net";
 import { afterAll, describe, expect, it } from "vitest";
 import { type EgressGuard, startEgressGuard } from "../../src/node/egress.js";
+import { networkSettings } from "../../src/node/network.js";
+import { closeFakes, testProxy } from "./ambient.fakes.js";
 
 const closers: (() => Promise<void>)[] = [];
 afterAll(async () => {
   for (const close of closers.splice(0)) await close();
+  await closeFakes();
 });
 
 async function upstream(): Promise<string> {
@@ -132,5 +135,99 @@ describe("egress guard", () => {
     const guard = await guarded([allowed.replace("127.0.0.1", "LOCALHOST")]);
     const local = allowed.replace("127.0.0.1", "localhost");
     expect((await viaProxy(guard, "http://" + local + "/x")).status).toBe(200);
+  });
+});
+
+describe("egress guard for a store", () => {
+  it("never connects to a link-local address, even one it was told to allow", async () => {
+    const guard = await startEgressGuard(["169.254.169.254:80", "169.254.169.254:443"], undefined, {
+      blockLinkLocal: true,
+    });
+    closers.push(() => guard.close());
+    expect((await viaProxy(guard, "http://169.254.169.254/latest/meta-data/")).status).toBe(403);
+    expect(await tunnel(guard, "169.254.169.254:443")).toBe("HTTP/1.1 403 Forbidden");
+    expect(guard.refused).toEqual([
+      "169.254.169.254:80 (a link-local address)",
+      "169.254.169.254:443 (a link-local address)",
+    ]);
+  });
+});
+
+describe("egress guard with an upstream proxy", () => {
+  const upstreamOf = (proxyUrl: string, noProxy = "", user = "") =>
+    networkSettings({
+      HTTPS_PROXY: proxyUrl.replace("http://", `http://${user}`),
+      http_proxy: proxyUrl.replace("http://", `http://${user}`),
+      NO_PROXY: noProxy,
+    }).proxies;
+
+  it("sends allowed plain HTTP to the upstream proxy as an absolute URL with its authorization", async () => {
+    const allowed = await upstream();
+    const corporate = await testProxy();
+    const guard = await startEgressGuard([allowed], upstreamOf(corporate.url, "", "u:p@"));
+    closers.push(() => guard.close());
+    expect(await viaProxy(guard, `http://${allowed}/a?b=1`)).toEqual({
+      status: 200,
+      body: "ok /a?b=1",
+    });
+    expect(corporate.log).toEqual([
+      {
+        line: `GET http://${allowed}/a?b=1`,
+        authorization: `Basic ${Buffer.from("u:p").toString("base64")}`,
+      },
+    ]);
+  });
+
+  it("tunnels an allowed CONNECT through the upstream proxy and never forwards a refused one", async () => {
+    const allowed = await echo();
+    const corporate = await testProxy();
+    const guard = await startEgressGuard([allowed], upstreamOf(corporate.url));
+    closers.push(() => guard.close());
+    expect(await tunnel(guard, allowed)).toBe("HTTP/1.1 200 Connection Established ping");
+    expect(await tunnel(guard, "example.com:443")).toBe("HTTP/1.1 403 Forbidden");
+    expect(corporate.log.map((l) => l.line)).toEqual([`CONNECT ${allowed}`]);
+  });
+
+  it("sends plain HTTP through http_proxy and tunnels through HTTPS_PROXY, each only when set", async () => {
+    const plain = await upstream();
+    const tls = await echo();
+    const forHttp = await testProxy();
+    const forHttps = await testProxy();
+    const both = await startEgressGuard(
+      [plain, tls],
+      networkSettings({ http_proxy: forHttp.url, HTTPS_PROXY: forHttps.url }).proxies,
+    );
+    closers.push(() => both.close());
+    expect((await viaProxy(both, `http://${plain}/x`)).status).toBe(200);
+    expect(await tunnel(both, tls)).toBe("HTTP/1.1 200 Connection Established ping");
+    expect(forHttp.log.map((l) => l.line)).toEqual([`GET http://${plain}/x`]);
+    expect(forHttps.log.map((l) => l.line)).toEqual([`CONNECT ${tls}`]);
+    const httpOnly = await startEgressGuard(
+      [plain, tls],
+      networkSettings({ http_proxy: forHttp.url }).proxies,
+    );
+    closers.push(() => httpOnly.close());
+    expect(await tunnel(httpOnly, tls)).toBe("HTTP/1.1 200 Connection Established ping");
+    expect(forHttp.log).toHaveLength(1);
+  });
+
+  it("goes direct for a NO_PROXY destination", async () => {
+    const allowed = await upstream();
+    const corporate = await testProxy();
+    const guard = await startEgressGuard([allowed], upstreamOf(corporate.url, "127.0.0.1"));
+    closers.push(() => guard.close());
+    expect((await viaProxy(guard, `http://${allowed}/x`)).status).toBe(200);
+    expect(corporate.log).toEqual([]);
+  });
+
+  it("records why the upstream proxy refused a tunnel", async () => {
+    const allowed = await echo();
+    const corporate = await testProxy(() => 407);
+    const guard = await startEgressGuard([allowed], upstreamOf(corporate.url));
+    closers.push(() => guard.close());
+    expect(await tunnel(guard, allowed)).toBe("HTTP/1.1 502 Bad Gateway");
+    expect(guard.upstreamFailures).toEqual([
+      `${corporate.url} answered CONNECT ${allowed} with 407`,
+    ]);
   });
 });
