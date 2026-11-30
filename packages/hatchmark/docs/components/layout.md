@@ -36,8 +36,8 @@ What it draws:
   group of span 8, a chart of span 6 beside one of span 2 takes three quarters. A KPI counts as
   span 3 unless it sets one, and a strip counts as the sum of its KPIs, so five KPIs stay on one
   row. Nothing in a row is drawn below its minimum width: a chart keeps the inside of a 3-column
-  card, and a KPI keeps a tile wide enough for its value. A strip divides its width by its KPIs'
-  spans, so each KPI is measured at its weighted width, and a strip whose narrowest KPI would fall
+  card, a text block keeps 4 columns, and a KPI keeps a tile wide enough for its value. A strip
+  divides its width by its KPIs' spans, so each KPI is measured at its weighted width, and a strip whose narrowest KPI would fall
   below its tile draws its KPIs one above the other at that width. When a share falls below that at a page
   width, the row is drawn as a column at that width, one block above the other, and side by side
   again where it fits. A group's own minimum is that of its widest block, so a group too narrow

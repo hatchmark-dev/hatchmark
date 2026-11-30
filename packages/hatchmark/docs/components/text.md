@@ -23,6 +23,12 @@ markdown: |
 Blocks also take the usual `id`, `title` and `span`. A text block has no `height`: it is as tall
 as its words, and check warns when that would stretch its row (HM5051).
 
+A text block can also sit in a [group](layout.md). In a row its `span` is its share of the group's
+width, and it is never drawn narrower than 4 columns there: a row whose share falls below that is
+drawn as a column at that page width, and at 1440 px that is a warning (HM2035). In a column it
+takes the group's full width. The height (HM5051) and width (HM5052) checks below apply to text
+blocks outside groups.
+
 You choose the words; Hatchmark chooses the form. There are no font, colour, size or alignment
 options: a note uses the theme's body text (13/18 px) and a lede its page-title size (20/28 px), so
 every text card on every page looks the same.

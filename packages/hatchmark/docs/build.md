@@ -25,7 +25,8 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
    local copies of cloud storage and database sources; see [project.md](project.md#sources)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
-3. Renders each dashboard with the West Coast theme and writes the output directory.
+3. Renders each dashboard with the West Coast theme, the project's `palette` and `brand.logo`, and
+   writes the output directory.
 
 ## Output
 
@@ -99,6 +100,7 @@ Hatchmark):
 | `postgres`                   | `postgres` | `extensions.duckdb.org`           |
 | `mysql`                      | `mysql`    | `extensions.duckdb.org`           |
 | `sqlserver`                  | `mssql`    | `community-extensions.duckdb.org` |
+| `bigquery`                   | `bigquery` | `community-extensions.duckdb.org` |
 | `s3://`, `gs://` or `gcs://` | `httpfs`   | `extensions.duckdb.org`           |
 | `az://` or `azure://`        | `azure`    | `extensions.duckdb.org`           |
 
@@ -109,7 +111,8 @@ same Hatchmark version once on a connected machine with the same operating syste
 read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
 directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB
 version, which needs its own copy. The Docker image has these extensions installed already
-([production.md](production.md)).
+([production.md](production.md)). The Docker image does not include the BigQuery extension; it
+downloads it on first use.
 
 Apart from reading its sources, `hatchmark build` downloads nothing else: fonts, the browser runtime
 and the map boundaries ship in the package. `hatchmark render` also needs a Chromium-based browser
