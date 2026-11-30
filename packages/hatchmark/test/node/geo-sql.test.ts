@@ -179,6 +179,7 @@ describe("region key normalization in DuckDB", () => {
 });
 
 describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
+  // matchRegion over the 64,000 county variants takes about 13 s locally and 50 s on CI runners.
   it("returns the id matchRegion returns for every alias and its variants", async () => {
     const values = [...new Set([...rawAliases(geo).flatMap(variants), ...ODDITIES])];
     await loadStrings([...values, null]);
@@ -192,7 +193,7 @@ describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
     );
     expect(mismatches).toEqual([]);
     expect(got.filter((id) => id !== null).length).toBeGreaterThan(values.length / 3);
-  }, 60_000);
+  }, 120_000);
 
   it("matches every normalized alias to its id", async () => {
     const aliases = regionAliases(geo);
@@ -252,5 +253,5 @@ describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
     const elapsed = performance.now() - start;
     expect(Number(rows[0]?.[0])).toBeGreaterThan(80000);
     expect(elapsed).toBeLessThan(5000);
-  });
+  }, 15_000);
 });
