@@ -31,6 +31,7 @@ import {
   stateBindings,
   stateKey,
   symbolSizeDiagnostics,
+  thresholdScaleDiagnostics,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -715,14 +716,14 @@ export async function periodPage(
   }
   const views = [
     data,
-    built,
-    ...Object.values(periods.data?.presets ?? {}),
-    ...Object.values(states?.states ?? {}).flatMap((state) => [
-      state.data,
-      ...Object.values(state.periods?.presets ?? {}),
-    ]),
+    ...(states === undefined
+      ? Object.values(periods.data?.presets ?? {})
+      : Object.values(states.states).flatMap((state) =>
+          state.periods === undefined ? [state.data] : Object.values(state.periods.presets),
+        )),
   ];
   diagnostics.push(...symbolSizeDiagnostics(project, name, views));
+  diagnostics.push(...thresholdScaleDiagnostics(project, name, views));
   if (states !== undefined && segments.combined !== undefined) {
     const combined = segments.combined;
     const bases = Object.entries(states.states).filter(([, state]) =>

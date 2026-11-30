@@ -3,6 +3,7 @@ import { matchRegion, regionName } from "../geo/aliases.js";
 import { leafBlocks, type Project } from "../spec/index.js";
 import { blockId } from "../spec/units.js";
 import type { DashboardData, MapData } from "./dashboard-data.js";
+import { classOf } from "./map-scale.js";
 
 /** One distinct value of a map's region column and what became of its rows. */
 export interface MatchReportEntry {
@@ -259,6 +260,106 @@ export function symbolSizeDiagnostics(
         ...file.document.locationOf(pointer),
         help: "size by a metric that is zero or more, or remove shape: symbols to colour the regions by the signed value",
         docs: docsCommand("HM5045"),
+      } satisfies Diagnostic,
+    ];
+  });
+}
+
+/**
+ * HM5046 for each map reading on a threshold scale whose breaks miss its values: in some view the
+ * page carries (the landing view first, then every period preset and every select or segment
+ * state), every region with a value falls below the lowest break or at or above the highest, so
+ * the map shows one colour. A view with fewer than two regions with a value never counts, and
+ * neither does one whose values all sit between two breaks, which the breaks were written to mark.
+ */
+export function thresholdScaleDiagnostics(
+  project: Project,
+  name: string,
+  views: readonly DashboardData[],
+): Diagnostic[] {
+  const file = project.dashboards.get(name);
+  const spec = file?.spec;
+  if (file === undefined || spec === undefined) return [];
+  const missed = new Map<
+    string,
+    {
+      metric: string;
+      breaks: readonly number[];
+      landing: boolean;
+      views: number;
+      sides: Set<"below" | "above">;
+      lo: number;
+      hi: number;
+    }
+  >();
+  for (const [at, data] of [...new Set(views)].entries())
+    for (const block of data.blocks) {
+      if (block.type !== "map" || block.shape === "symbols") continue;
+      (block.values ?? [block]).forEach((reading, i) => {
+        const { breaks, type } = reading.scale;
+        if (type !== "threshold" || breaks.length === 0) return;
+        const values = reading.regions.flatMap((g) => (g.value === null ? [] : [g.value]));
+        if (values.length < 2) return;
+        const classes = new Set(values.map((v) => classOf(v, breaks)));
+        const [only] = classes;
+        if (classes.size !== 1 || (only !== 0 && only !== breaks.length)) return;
+        const key = JSON.stringify([block.id, block.values === undefined ? null : i]);
+        const found = missed.get(key) ?? {
+          metric: reading.metric,
+          breaks,
+          landing: false,
+          views: 0,
+          sides: new Set(),
+          lo: Number.POSITIVE_INFINITY,
+          hi: Number.NEGATIVE_INFINITY,
+        };
+        found.landing ||= at === 0;
+        found.views += 1;
+        found.sides.add(only === 0 ? "below" : "above");
+        found.lo = Math.min(found.lo, ...values);
+        found.hi = Math.max(found.hi, ...values);
+        missed.set(key, found);
+      });
+    }
+  return [...missed].flatMap(([key, { metric, breaks, landing, views: count, sides, lo, hi }]) => {
+    const [id] = JSON.parse(key) as [string, number | null];
+    const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === id);
+    if (placed === undefined) return [];
+    const pointer = `${placed.pointer}/scale`;
+    const lowest = breaks[0] as number;
+    const highest = breaks.at(-1) as number;
+    const kept = (digits: number) => {
+      const from = Number(lo.toPrecision(digits));
+      const to = Number(hi.toPrecision(digits));
+      return (
+        (sides.has("below") ? from < lowest : from >= highest) &&
+        (sides.has("above") ? to >= highest : to < lowest) &&
+        (lo === hi || from < to)
+      );
+    };
+    const digits = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].find(kept) ?? 17;
+    const range = `values from ${Number(lo.toPrecision(digits))} to ${Number(hi.toPrecision(digits))}`;
+    const where = landing
+      ? count > 1
+        ? `in the landing view and ${plural(count - 1, "more period or filter choice", "more period or filter choices")}`
+        : "in the landing view"
+      : `in ${plural(count, "period or filter choice", "period or filter choices")}`;
+    const side =
+      sides.size === 2
+        ? `falls below ${lowest} or at or above ${highest}, outside every break`
+        : sides.has("below")
+          ? `falls below the lowest break, ${lowest}`
+          : `is at or above the highest break, ${highest}`;
+    return [
+      {
+        code: "HM5046",
+        severity: "warning",
+        message: `map "${id}" colours "${metric}" on fixed breaks that miss its values ${where}: every region with a value ${side} (${range}), so the map shows one colour there`,
+        file: file.file,
+        pointer,
+        ...file.document.locationOf(pointer),
+        help: "use a quantile or linear scale, which follows each period and filter, or set breaks that cover the filtered values",
+        docs: docsCommand("HM5046"),
       } satisfies Diagnostic,
     ];
   });
