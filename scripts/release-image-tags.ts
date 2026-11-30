@@ -14,6 +14,12 @@ export interface Release {
   prerelease: boolean;
 }
 
+export interface PublishedRelease {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+}
+
 type Core = [number, number, number];
 
 function stableCore(version: string): Core | undefined {
@@ -28,7 +34,7 @@ function compare(a: Core, b: Core): number {
 export function releaseImageTags(
   release: Release,
   packageVersion: string,
-  publishedTags: readonly string[],
+  published: readonly PublishedRelease[],
 ): string[] {
   if (!SEMVER.test(packageVersion) || packageVersion.length > MAX_TAG_LENGTH) {
     throw new Error(
@@ -42,8 +48,9 @@ export function releaseImageTags(
   }
   const core = release.prerelease ? undefined : stableCore(packageVersion);
   if (!core) return [packageVersion];
-  const stable = publishedTags.flatMap((tag) => {
-    const other = tag.startsWith("v") ? stableCore(tag.slice(1)) : undefined;
+  const stable = published.flatMap(({ tag_name, draft, prerelease }) => {
+    if (draft || prerelease || !tag_name.startsWith("v")) return [];
+    const other = stableCore(tag_name.slice(1));
     return other ? [other] : [];
   });
   const tags = [packageVersion];
@@ -62,7 +69,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       prerelease: process.env.RELEASE_PRERELEASE === "true",
     },
     version,
-    (process.env.PUBLISHED_TAGS ?? "").split("\n").filter(Boolean),
+    (process.env.PUBLISHED_RELEASES ?? "")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as PublishedRelease),
   );
   console.log(tags.join("\n"));
 }

@@ -36,6 +36,7 @@ jobs:
           package-manager-cache: false
       - name: Check the version and the tags it would publish
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
@@ -44,8 +45,8 @@ jobs:
             RELEASE_TAG="v$(node -p "require('./packages/hatchmark/package.json').version")"
             echo "Dry run as release $RELEASE_TAG: nothing is pushed."
           fi
-          PUBLISHED_TAGS=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##')
-          RELEASE_TAG="$RELEASE_TAG" PUBLISHED_TAGS="$PUBLISHED_TAGS" node scripts/release-image-tags.ts
+          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
+          RELEASE_TAG="$RELEASE_TAG" PUBLISHED_RELEASES="$PUBLISHED_RELEASES" node scripts/release-image-tags.ts
 
   dry-run:
     name: dry run (${{ matrix.arch }})
@@ -106,6 +107,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # GHCR needs write access to push each architecture by digest before publish joins them.
     permissions:
       contents: read
       packages: write
@@ -186,12 +188,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push the multi-arch image
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -o pipefail
-          PUBLISHED_TAGS=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##')
-          mapfile -t names < <(RELEASE_TAG="$RELEASE_TAG" RELEASE_PRERELEASE="$RELEASE_PRERELEASE" PUBLISHED_TAGS="$PUBLISHED_TAGS" node scripts/release-image-tags.ts)
+          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
+          mapfile -t names < <(RELEASE_TAG="$RELEASE_TAG" RELEASE_PRERELEASE="$RELEASE_PRERELEASE" PUBLISHED_RELEASES="$PUBLISHED_RELEASES" node scripts/release-image-tags.ts)
           version=${names[0]}
           [ "v$version" = "$RELEASE_TAG" ]
           tags=()
