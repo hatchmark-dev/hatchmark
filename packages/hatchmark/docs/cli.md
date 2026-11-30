@@ -285,7 +285,9 @@ read-only and has four tools, listed in this order:
   follow the same rules.
 - With no project at `--cwd`, the server still starts and every tool returns the fix.
 
-To connect Claude Code:
+`hatchmark init` and `hatchmark skills install` add the server to the project's `.mcp.json`
+(Claude Code) and `.codex/config.toml` (Codex); see [MCP client config](#mcp-client-config). To
+connect another project or agent by hand:
 
 ```sh
 claude mcp add hatchmark -- npx hatchmark mcp --cwd /path/to/project
@@ -305,7 +307,9 @@ other combination, including marker text that shares a line with anything else, 
 It also installs the agent skill into `.claude/skills/hatchmark/` and `.agents/skills/hatchmark/` inside the project, as
 `hatchmark skills install` does (see [skills](#skills)), and lists them in `skills`; `--force` then also replaces a skill directory
 Hatchmark did not write. A skill directory it cannot write safely, such as a symlinked `.claude`, gives `HM0010` before init
-writes anything.
+writes anything. It adds the `hatchmark` MCP server to `.mcp.json` and `.codex/config.toml` the same way
+(see [MCP client config](#mcp-client-config)) and lists them in `mcp`; a config it cannot write safely also gives
+`HM0010` before init writes anything.
 
 ## docs
 
@@ -388,9 +392,48 @@ is named in `warnings` (human output: a `warning:` line), so you can remove the 
       "path": "/work/shop/.agents/skills/hatchmark",
       "status": "unchanged"
     }
-  ]
+  ],
+  "mcp": [
+    { "agent": "claude", "path": "/work/shop/.mcp.json", "status": "created" },
+    { "agent": "codex", "path": "/work/shop/.codex/config.toml", "status": "unchanged" }
+  ],
+  "warnings": []
 }
 ```
+
+### MCP client config
+
+At `--scope project`, install also adds the `hatchmark` server (see [mcp](#mcp)) to each agent's
+project MCP config and lists the files in `mcp`. At `--scope user` it writes none, because the server
+serves the project it starts in.
+
+| `--agent` | File                 | Entry                     |
+| --------- | -------------------- | ------------------------- |
+| `claude`  | `.mcp.json`          | `mcpServers.hatchmark`    |
+| `codex`   | `.codex/config.toml` | `[mcp_servers.hatchmark]` |
+
+The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatchmark` in
+`dependencies` or `devDependencies`, so the server matches the version the project pins, and
+`npx -y hatchmark@<version> mcp` with the CLI's own version otherwise. Codex reads a project's
+`.codex/config.toml` once you trust the project.
+
+- Install changes only its own entry: it replaces the `hatchmark` value in `mcpServers`, or inserts
+  one member, or replaces the `[mcp_servers.hatchmark]` table (with its subtables), or appends one,
+  and checks that every byte outside that span is unchanged and that the file parses to the same
+  settings plus its entry. When it cannot, for example for an inline `mcp_servers = { ... }` map, it
+  writes nothing and gives `HM0010` with the entry to paste by hand.
+- An entry is Hatchmark's only when its bytes are exactly the ones Hatchmark writes:
+  `{ "command": "npx", "args": ["hatchmark", "mcp"] }` or the same with
+  `["-y", "hatchmark@<semver>", "mcp"]` in `.mcp.json`, and the three-line table (or, inside an
+  inline `mcp_servers = { ... }` table, the one `hatchmark = { ... }` pair) in `config.toml`. Such
+  an entry is `unchanged` when it matches and `updated` otherwise, such as one pinned to another
+  version. Any other `hatchmark` entry is refused with `HM0010` unless you pass `--force`, which
+  replaces it.
+- A symlink on the way to the file, a file that does not parse, is not valid UTF-8 or starts with a byte order mark, or a path that
+  cannot be read or written gives `HM0010`, even with `--force`; when the file is the problem, the
+  message carries the entry to paste. For an inline `mcp_servers = { ... }` table that entry is
+  the `hatchmark = { ... }` pair to add inside it.
+- Install checks the configs with the skill directories, before it writes anything.
 
 `hatchmark skills status` lists each of the four directories (or those `--agent` and `--scope`
 pick) with the `version` from its manifest and a `status`: `missing`, `current`, `stale` (a clean
@@ -404,7 +447,13 @@ list the project files it `created`, `updated` or left `unchanged`, with an empt
 every `stale` copy, project or user, and prints the `hatchmark skills install --agent <agent>
 --scope <scope>` command that refreshes it, shell-quoted so it can be pasted as is; for a
 `modified` copy it prints the same command with `--force`. It never suggests an install for a
-`blocked` or `unreadable` path, and no copy is not a warning.
+`blocked` or `unreadable` path, and no copy is not a warning. In a project, doctor's `mcp` check
+is `ok` when `.mcp.json` or `.codex/config.toml` has the entry install would write, and warns about
+an entry for another version (with the command that refreshes it), a `hatchmark` entry Hatchmark did
+not write (which it leaves), a config it cannot read or parse, or no entry at all. It names a
+`hatchmark skills install` command only after running that command's checks, including whether
+it can write the skill directories, so the command succeeds; otherwise it says why the command
+would fail and prints the entry to paste by hand.
 
 ## test
 

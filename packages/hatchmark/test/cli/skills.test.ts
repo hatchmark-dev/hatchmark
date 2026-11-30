@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { parse as parseToml } from "smol-toml";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { exitCodeFor } from "../../src/cli/commands/check.js";
@@ -267,6 +268,10 @@ describe("hatchmark skills install", () => {
           status: "created",
         },
       ],
+      mcp: [
+        { agent: "claude", path: path.join(root, ".mcp.json"), status: "created" },
+        { agent: "codex", path: path.join(root, ".codex/config.toml"), status: "created" },
+      ],
       warnings: [],
     });
     await expectBundle(path.join(root, ".claude/skills/hatchmark"));
@@ -408,6 +413,7 @@ describe("hatchmark skills install", () => {
     expect(await readdir(codex)).toEqual([]);
 
     await rm(path.join(root, ".claude"), { recursive: true });
+    await rm(path.join(root, ".mcp.json"));
     const fresh = await cli(["skills", "install"], { cwd: root });
     expect(fresh.code).toBe(2);
     expect(await readdir(root)).toEqual([".agents"]);
@@ -740,6 +746,498 @@ describe("hatchmark doctor and the agent skill", () => {
       expect(fixed.code).toBe(0);
       expect(fixed.json().skills[0]).toMatchObject({ path: dir, status: "updated" });
       expect((await manifest(dir)).version).toBe(PACKAGE_VERSION);
+    },
+  );
+});
+
+describe("the project MCP client config", () => {
+  const pinned = { command: "npx", args: ["-y", `hatchmark@${PACKAGE_VERSION}`, "mcp"] };
+  const readJson = async (file: string) => JSON.parse(await readFile(file, "utf8"));
+
+  it("is written by init for Claude Code and Codex, listed apart from the project files", async () => {
+    const cwd = await tempDir();
+    const out = await cli(["init", "shop"], { cwd });
+    expect(out.code).toBe(0);
+    const { root, mcp, created } = out.json();
+    expect(mcp).toEqual([
+      { agent: "claude", path: path.join(root, ".mcp.json"), status: "created" },
+      { agent: "codex", path: path.join(root, ".codex/config.toml"), status: "created" },
+    ]);
+    expect(created).not.toContain(".mcp.json");
+    expect(await readJson(path.join(root, ".mcp.json"))).toEqual({
+      mcpServers: { hatchmark: pinned },
+    });
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n`,
+    );
+    const again = await cli(["init", "shop", "--force"], { cwd });
+    expect(again.json().mcp.map((m: { status: string }) => m.status)).toEqual([
+      "unchanged",
+      "unchanged",
+    ]);
+  });
+
+  it("merges into existing configs and keeps every other server and setting", async () => {
+    const { root } = await project();
+    const other = { command: "node", args: ["server.js"], env: { TOKEN: "x" } };
+    await writeFile(
+      path.join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { other }, extra: [1, 2] }),
+    );
+    await mkdir(path.join(root, ".codex"));
+    const toml = [
+      "# my settings",
+      'model = "o5"',
+      "",
+      "[mcp_servers.other]",
+      'command = "node" # inline',
+      'args = ["server.js"]',
+      "",
+      "[mcp_servers.other.env]",
+      'TOKEN = "x"',
+      "",
+      "[profiles.fast]",
+      'model = "mini"',
+      "",
+    ].join("\n");
+    await writeFile(path.join(root, ".codex/config.toml"), toml);
+    const out = await cli(["init", "--template", "minimal"], { cwd: root });
+    expect(out.code).toBe(0);
+    expect(out.json().mcp.map((m: { status: string }) => m.status)).toEqual(["updated", "updated"]);
+    expect(await readJson(path.join(root, ".mcp.json"))).toEqual({
+      mcpServers: { other, hatchmark: pinned },
+      extra: [1, 2],
+    });
+    const written = await readFile(path.join(root, ".codex/config.toml"), "utf8");
+    expect(written.startsWith(toml.trimEnd())).toBe(true);
+    expect(written.slice(toml.trimEnd().length)).toBe(
+      `\n\n[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n`,
+    );
+  });
+
+  it("is added to an existing project by skills install at project scope only", async () => {
+    const { root, home } = await project();
+    const user = await cli(["skills", "install", "--scope", "user"], { cwd: root, home });
+    expect(user.json().mcp).toEqual([]);
+    expect(await readdir(root)).toEqual([]);
+    const claude = await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
+    expect(claude.json().mcp).toEqual([
+      { agent: "claude", path: path.join(root, ".mcp.json"), status: "created" },
+    ]);
+    expect(await readdir(root)).not.toContain(".codex");
+    const both = await cli(["skills", "install"], { cwd: root, home });
+    expect(both.json().mcp.map((m: { status: string }) => m.status)).toEqual([
+      "unchanged",
+      "created",
+    ]);
+  });
+
+  it("runs the project's own hatchmark when the project depends on it, and refreshes a pinned entry", async () => {
+    const { root, home } = await project();
+    await cli(["skills", "install"], { cwd: root, home });
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ devDependencies: { hatchmark: "^1.0.0" } }),
+    );
+    const local = { command: "npx", args: ["hatchmark", "mcp"] };
+    const out = await cli(["skills", "install"], { cwd: root, home });
+    expect(out.json().mcp.map((m: { status: string }) => m.status)).toEqual(["updated", "updated"]);
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual(local);
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
+      '[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["hatchmark", "mcp"]\n',
+    );
+  });
+
+  it("keeps a hatchmark entry Hatchmark did not write unless --force, and writes nothing meanwhile", async () => {
+    const { root, home } = await project();
+    const theirs = { command: "hatchmark", args: ["mcp"], env: { HATCHMARK_ENV: "x" } };
+    const other = { command: "node", args: ["server.js"] };
+    await writeFile(
+      path.join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { hatchmark: theirs, other } }),
+    );
+    await mkdir(path.join(root, ".codex"));
+    const toml = [
+      "[mcp_servers.hatchmark]",
+      'command = "hatchmark"',
+      'args = ["mcp"]',
+      "",
+      "[mcp_servers.hatchmark.env]",
+      'HATCHMARK_ENV = "x"',
+      "",
+      "[mcp_servers.other]",
+      'command = "node"',
+      "",
+    ].join("\n");
+    await writeFile(path.join(root, ".codex/config.toml"), toml);
+    const refused = await cli(["skills", "install"], { cwd: root, home });
+    expect(refused.code).toBe(2);
+    const diagnostic = refused.json().diagnostics[0];
+    expect(diagnostic.code).toBe("HM0010");
+    expect(diagnostic.expected).toEqual([
+      `${path.join(root, ".mcp.json")} has a hatchmark server entry that Hatchmark did not write`,
+      `${path.join(root, ".codex/config.toml")} has a hatchmark server entry that Hatchmark did not write`,
+    ]);
+    expect((await readdir(root)).sort()).toEqual([".codex", ".mcp.json"]);
+    expect((await cli(["init", "--template", "minimal"], { cwd: root, home })).code).toBe(2);
+
+    const forced = await cli(["skills", "install", "--force"], { cwd: root, home });
+    expect(forced.code).toBe(0);
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers).toEqual({
+      hatchmark: pinned,
+      other,
+    });
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n\n[mcp_servers.other]\ncommand = "node"\n`,
+    );
+  });
+
+  it("never writes a config that is a symlink, does not parse, or defines the server some other way", async () => {
+    const { base, root, home } = await project();
+    const target = path.join(base, "elsewhere.json");
+    await writeFile(target, "{}");
+    await symlink(target, path.join(root, ".mcp.json"));
+    await mkdir(path.join(root, ".codex"));
+    await writeFile(
+      path.join(root, ".codex/config.toml"),
+      'mcp_servers.hatchmark = { command = "npx", args = ["hatchmark", "mcp"], env = {} }\n',
+    );
+    const out = await cli(["skills", "install", "--force"], { cwd: root, home });
+    expect(out.code).toBe(2);
+    const [symlinked, inline] = out.json().diagnostics[0].expected;
+    expect(symlinked).toBe(`${path.join(root, ".mcp.json")} is a symlink`);
+    expect(inline).toContain(
+      "cannot take the hatchmark server without changing other bytes; add it by hand, the table [mcp_servers.hatchmark]",
+    );
+    expect(await readFile(target, "utf8")).toBe("{}");
+    expect(await readdir(root)).not.toContain(".claude");
+
+    await rm(path.join(root, ".mcp.json"));
+    await writeFile(path.join(root, ".mcp.json"), "{ not json");
+    const broken = await cli(["skills", "install", "--agent", "claude", "--force"], {
+      cwd: root,
+      home,
+    });
+    expect(broken.code).toBe(2);
+    expect(broken.json().diagnostics[0].expected[0]).toContain(".mcp.json cannot be parsed");
+    expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe("{ not json");
+  });
+});
+
+describe("hatchmark doctor and the MCP client config", () => {
+  const mcpCheck = async (root: string, home: string) => {
+    const out = await cli(["doctor", "--cwd", root], { cwd: root, home });
+    expect(out.code).toBe(0);
+    return out.json().checks.find((c: { name: string }) => c.name === "mcp");
+  };
+
+  it("is skipped outside a project and warns when a project has no entry", async () => {
+    const { root, home } = await project();
+    expect(await mcpCheck(root, home)).toBeUndefined();
+    await writeFile(path.join(root, "hatchmark.yaml"), "name: shop\n");
+    const check = await mcpCheck(root, home);
+    expect(check.status).toBe("warn");
+    expect(check.detail).toBe(
+      "no hatchmark MCP server in .mcp.json or .codex/config.toml; run hatchmark skills install to add it",
+    );
+  });
+
+  it("is ok after init and warns about an entry from another version or one Hatchmark did not write", async () => {
+    const cwd = await tempDir();
+    const home = path.join(cwd, "home");
+    const root = (await cli(["init", "shop", "--template", "minimal"], { cwd, home })).json().root;
+    const ok = await mcpCheck(root, home);
+    expect(ok.status).toBe("ok");
+    expect(ok.detail).toContain(path.join(root, ".mcp.json"));
+
+    const file = path.join(root, ".mcp.json");
+    await writeFile(
+      file,
+      '{"mcpServers": {"hatchmark": { "command": "npx", "args": ["-y", "hatchmark@0.0.0-old", "mcp"] }}}',
+    );
+    const stale = await mcpCheck(root, home);
+    expect(stale.status).toBe("warn");
+    expect(stale.detail).toBe(
+      `${file} runs hatchmark 0.0.0-old, not hatchmark ${PACKAGE_VERSION}; run hatchmark skills install --agent claude --scope project`,
+    );
+
+    await writeFile(
+      file,
+      JSON.stringify({ mcpServers: { hatchmark: { command: "hatchmark", args: ["mcp"] } } }),
+    );
+    const foreign = await mcpCheck(root, home);
+    expect(foreign.status).toBe("warn");
+    expect(foreign.detail).toBe(
+      `${file} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to let Hatchmark manage it, delete the "hatchmark" entry under "mcpServers" and run hatchmark skills install --agent claude --scope project`,
+    );
+  });
+});
+
+describe("the project MCP client config, edge cases", () => {
+  const readJson = async (file: string) => JSON.parse(await readFile(file, "utf8"));
+  const mcpCheck = async (root: string, home: string) =>
+    (await cli(["doctor", "--cwd", root], { cwd: root, home }))
+      .json()
+      .checks.find((c: { name: string }) => c.name === "mcp");
+
+  it.skipIf(!POSIX_USER)("writes nothing anywhere when a config file is read-only", async () => {
+    const { root, home } = await project();
+    await mkdir(path.join(root, ".codex"));
+    const toml = path.join(root, ".codex/config.toml");
+    await writeFile(toml, 'model = "o5"\n');
+    await chmod(toml, 0o444);
+    for (const argv of [
+      ["skills", "install"],
+      ["init", "--template", "minimal"],
+    ]) {
+      const out = await cli(argv, { cwd: root, home });
+      expect(out.code, argv.join(" ")).toBe(2);
+      const [problem, ...others] = out.json().diagnostics[0].expected;
+      expect(problem).toMatch(/\/project\/\.codex\/config\.toml cannot be written \(EACCES\)$/);
+      expect(others).toEqual([]);
+      expect(await readdir(root)).toEqual([".codex"]);
+    }
+    await chmod(toml, 0o644);
+  });
+
+  it("leaves every byte outside its own entry as it was", async () => {
+    const { root, home } = await project();
+    const entry = `{ "command": "npx", "args": ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"] }`;
+    const json =
+      '{"setting":9007199254740993,"mcpServers":{"other":{"command":"node","env":{"LABEL":"\\u0041"}}}}\r\n';
+    await writeFile(path.join(root, ".mcp.json"), json);
+    await mkdir(path.join(root, ".codex"));
+    const toml = 'model = "keep" # note  \r\n\r\n';
+    await writeFile(path.join(root, ".codex/config.toml"), toml);
+    expect((await cli(["skills", "install"], { cwd: root, home })).code).toBe(0);
+    const cut = json.indexOf("}}}}") + 2;
+    expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(
+      `${json.slice(0, cut)}, "hatchmark": ${entry}${json.slice(cut)}`,
+    );
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
+      `${toml}\r\n[mcp_servers.hatchmark]\r\ncommand = "npx"\r\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\r\n`,
+    );
+
+    await writeFile(
+      path.join(root, ".mcp.json"),
+      '{\n    "mcpServers": {\n        "other": {"command": "node"},\n        "hatchmark": { "command": "npx", "args": ["-y", "hatchmark@0.0.1", "mcp"] }\n    }\n}\n',
+    );
+    expect((await cli(["skills", "install", "--agent", "claude"], { cwd: root, home })).code).toBe(
+      0,
+    );
+    expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(
+      `{\n    "mcpServers": {\n        "other": {"command": "node"},\n        "hatchmark": ${entry}\n    }\n}\n`,
+    );
+  });
+
+  it("refuses with the entry to paste when it cannot add its entry byte for byte", async () => {
+    const { root, home } = await project();
+    await mkdir(path.join(root, ".codex"));
+    const toml = 'mcp_servers = { other = { command = "node" } }\n';
+    await writeFile(path.join(root, ".codex/config.toml"), toml);
+    const out = await cli(["skills", "install", "--agent", "codex"], { cwd: root, home });
+    expect(out.code).toBe(2);
+    const line = `hatchmark = { command = "npx", args = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"] }`;
+    expect(out.json().diagnostics[0].expected).toEqual([
+      `${path.join(root, ".codex/config.toml")} cannot take the hatchmark server without changing other bytes; add it by hand, inside the braces of the mcp_servers = { ... } inline table, after a comma: ${line}`,
+    ]);
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(toml);
+
+    const pasted = toml.replace(/ }\n$/, `, ${line} }\n`);
+    expect(parseToml(pasted)).toEqual({
+      mcp_servers: {
+        other: { command: "node" },
+        hatchmark: { command: "npx", args: ["-y", `hatchmark@${PACKAGE_VERSION}`, "mcp"] },
+      },
+    });
+    await writeFile(path.join(root, ".codex/config.toml"), pasted);
+    await writeFile(path.join(root, "hatchmark.yaml"), "name: shop\n");
+    await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
+    const doctor = await cli(["doctor"], { cwd: root, home });
+    expect(doctor.json().checks.find((c: { name: string }) => c.name === "mcp")).toMatchObject({
+      status: "ok",
+    });
+  });
+
+  it("refuses a file that is not valid UTF-8 and never re-encodes it", async () => {
+    const { root, home } = await project();
+    const bytes = Buffer.from('{"label":"\xe9","mcpServers":{}}\n', "latin1");
+    await writeFile(path.join(root, ".mcp.json"), bytes);
+    const out = await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
+    expect(out.code).toBe(2);
+    expect(out.json().diagnostics[0].expected[0]).toContain(
+      '.mcp.json is not valid UTF-8; add the hatchmark server by hand, under "mcpServers"',
+    );
+    expect(await readFile(path.join(root, ".mcp.json"))).toEqual(bytes);
+  });
+
+  it("refuses a file that starts with a byte order mark and keeps it", async () => {
+    const { root, home } = await project();
+    await mkdir(path.join(root, ".codex"));
+    const files = {
+      ".mcp.json": Buffer.from('\uFEFF{"mcpServers":{}}\n'),
+      ".codex/config.toml": Buffer.from('\uFEFFmodel = "keep"\n'),
+    };
+    for (const [file, bytes] of Object.entries(files))
+      await writeFile(path.join(root, file), bytes);
+    const out = await cli(["skills", "install"], { cwd: root, home });
+    expect(out.code).toBe(2);
+    const problems: string[] = out.json().diagnostics[0].expected;
+    expect(problems).toHaveLength(2);
+    for (const problem of problems)
+      expect(problem).toContain(
+        "starts with a byte order mark; add the hatchmark server by hand, ",
+      );
+    for (const [file, bytes] of Object.entries(files))
+      expect(await readFile(path.join(root, file))).toEqual(bytes);
+  });
+
+  it("owns only the exact entry shape it writes", async () => {
+    const { root, home } = await project();
+    for (const args of [
+      ["-y", ["hatchmark@1.2.3"], "mcp"],
+      ["-y", "hatchmark@01.2.3", "mcp"],
+      ["-y", "hatchmark@1.2", "mcp"],
+      ["hatchmark", "mcp", "--cwd", "."],
+    ]) {
+      const text = JSON.stringify({ mcpServers: { hatchmark: { command: "npx", args } } });
+      await writeFile(path.join(root, ".mcp.json"), text);
+      const out = await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
+      expect(out.code, JSON.stringify(args)).toBe(2);
+      expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(text);
+    }
+    for (const value of [
+      '{"command": "manual", "command": "npx", "args": ["-y", "hatchmark@1.2.3", "mcp"]}',
+      '{ "args": ["-y", "hatchmark@1.2.3", "mcp"], "command": "npx" }',
+      '{"command":"npx","args":["-y","hatchmark@1.2.3","mcp"]}',
+    ]) {
+      const text = `{"mcpServers": {"hatchmark": ${value}}}`;
+      await writeFile(path.join(root, ".mcp.json"), text);
+      const out = await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
+      expect(out.code, value).toBe(2);
+      expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(text);
+    }
+  });
+
+  it("keeps the comment above the table that follows the hatchmark table", async () => {
+    const { root, home } = await project();
+    await mkdir(path.join(root, ".codex"));
+    const rest = ["# the other server", "[mcp_servers.other]", 'command = "node"', ""].join("\n");
+    await writeFile(
+      path.join(root, ".codex/config.toml"),
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@0.0.1", "mcp"]\n\n${rest}`,
+    );
+    const out = await cli(["skills", "install", "--agent", "codex"], { cwd: root, home });
+    expect(out.json().mcp[0].status).toBe("updated");
+    expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n\n${rest}`,
+    );
+  });
+
+  it("treats an entry pinned to a tag rather than a version as one Hatchmark did not write", async () => {
+    const { root, home } = await project();
+    const theirs = { command: "npx", args: ["-y", "hatchmark@latest", "mcp"] };
+    await writeFile(
+      path.join(root, ".mcp.json"),
+      JSON.stringify({ mcpServers: { hatchmark: theirs } }),
+    );
+    const out = await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
+    expect(out.code).toBe(2);
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual(theirs);
+  });
+
+  it("doctor offers a replacement by hand for a dotted Codex entry", async () => {
+    const { root, home } = await project();
+    await writeFile(path.join(root, "hatchmark.yaml"), "name: shop\n");
+    await mkdir(path.join(root, ".codex"));
+    const toml = path.join(root, ".codex/config.toml");
+    await writeFile(
+      toml,
+      'mcp_servers.hatchmark = { command = "npx", args = ["-y", "hatchmark@0.0.1", "mcp"] }\n',
+    );
+    await writeFile(
+      path.join(root, ".mcp.json"),
+      `{"mcpServers": {"hatchmark": { "command": "npx", "args": ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"] }}}`,
+    );
+    const check = await mcpCheck(root, home);
+    expect(check.status).toBe("warn");
+    expect(check.detail).toBe(
+      `${toml} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to use Hatchmark's entry, replace it by hand, the table [mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]`,
+    );
+    await writeFile(toml, "");
+    expect((await cli(["skills", "install", "--agent", "codex"], { cwd: root, home })).code).toBe(
+      0,
+    );
+    const ok = await mcpCheck(root, home);
+    expect(ok.status).toBe("ok");
+    expect(ok.detail).toContain(path.join(root, ".mcp.json"));
+  });
+});
+
+describe("doctor's MCP repair commands", () => {
+  it("recommends a command only when that command succeeds", async () => {
+    const pinned = (version: string) => ({
+      command: "npx",
+      args: ["-y", `hatchmark@${version}`, "mcp"],
+    });
+    const fixtures: Record<string, string>[] = [
+      {},
+      { ".mcp.json": JSON.stringify({ mcpServers: { hatchmark: pinned("0.0.1") } }) },
+      { ".mcp.json": JSON.stringify({ mcpServers: { hatchmark: { command: "hatchmark" } } }) },
+      { ".codex/config.toml": 'mcp_servers = { other = { command = "node" } }\n' },
+      { ".codex/config.toml": '[mcp_servers]\nhatchmark = { command = "npx" }\n' },
+      {
+        ".codex/config.toml":
+          '[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@0.0.1", "mcp"]\n',
+      },
+      { ".mcp.json": '{"mcpServers": {"hatchmark": {"command": "npx"}, "hatchmark": {}}}' },
+      { ".claude/skills/hatchmark/SKILL.md": "mine\n" },
+    ];
+    let recommended = 0;
+    for (const files of fixtures) {
+      const { root, home } = await project();
+      await writeFile(path.join(root, "hatchmark.yaml"), "name: shop\n");
+      for (const [file, text] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+        await writeFile(path.join(root, file), text);
+      }
+      const doctor = await cli(["doctor"], { cwd: root, home });
+      const detail: string = doctor
+        .json()
+        .checks.find((c: { name: string }) => c.name === "mcp").detail;
+      if (detail.includes('delete the "hatchmark" entry under "mcpServers"')) {
+        const file = path.join(root, ".mcp.json");
+        const config = JSON.parse(await readFile(file, "utf8"));
+        delete config.mcpServers.hatchmark;
+        await writeFile(file, JSON.stringify(config));
+      }
+      for (const [, command] of detail.matchAll(
+        /run (hatchmark skills install[^;]*?)(?: to add it)?(?:;|$)/g,
+      )) {
+        recommended++;
+        const out = await cli((command ?? "").split(" ").slice(1), { cwd: root, home });
+        expect(out.code, `${JSON.stringify(files)}: ${command}`).toBe(0);
+      }
+    }
+    expect(recommended).toBeGreaterThan(1);
+  });
+  it.skipIf(!POSIX_USER)(
+    "says why instead of recommending an install the skill directory would refuse",
+    async () => {
+      const { root, home } = await project();
+      await writeFile(path.join(root, "hatchmark.yaml"), "name: shop\n");
+      const skills = path.join(root, ".claude/skills");
+      await mkdir(skills, { recursive: true });
+      await lock(skills, 0o555);
+      const detail: string = (await cli(["doctor"], { cwd: root, home }))
+        .json()
+        .checks.find((c: { name: string }) => c.name === "mcp").detail;
+      expect(detail).not.toMatch(/run hatchmark skills install/);
+      expect(detail).toContain(
+        `hatchmark skills install would fail (${skills} cannot be written (EACCES))`,
+      );
+      expect(detail).toContain('.mcp.json, under "mcpServers": "hatchmark": ');
+      expect((await cli(["skills", "install"], { cwd: root, home })).code).toBe(2);
     },
   );
 });
