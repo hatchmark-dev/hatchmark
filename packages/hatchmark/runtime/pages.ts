@@ -145,6 +145,7 @@ function warmNav(): void {
     document.readyState === "complete"
       ? requestIdleCallback(observe)
       : addEventListener("load", () => requestIdleCallback(observe), { once: true });
-  if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
+  if ((document as Document & { prerendering?: boolean }).prerendering)
+    document.addEventListener("prerenderingchange", begin, { once: true });
   else begin();
 }

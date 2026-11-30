@@ -302,21 +302,12 @@ describe("links between pages", () => {
 
   it("prerenders the sidebar page a reader points at", async () => {
     const { page } = await open("orders/");
-    const sidebar = page.locator('.hm-nav-list a[href^="../countries/"]');
-    await sidebar.hover();
-    await page.waitForTimeout(1000);
-    await sidebar.click();
-    await page.waitForURL(/\/countries\//);
-    await page.waitForFunction(() => "hatchmark" in window);
-    const activated = await page.evaluate(
-      () =>
-        (
-          performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming & {
-            activationStart: number;
-          }
-        ).activationStart,
-    );
-    expect(activated).toBeGreaterThan(0);
+    const cdp = await page.context().newCDPSession(page);
+    const prerenders: string[] = [];
+    cdp.on("Preload.prerenderStatusUpdated", (event) => prerenders.push(event.key.url));
+    await cdp.send("Preload.enable");
+    await page.locator('.hm-nav-list a[href^="../countries/"]').hover();
+    await expect.poll(() => prerenders).toContain(`${origin}${BASE}countries/`);
   });
 
   it("warms the sidebar's visible pages once the page is idle", async () => {
