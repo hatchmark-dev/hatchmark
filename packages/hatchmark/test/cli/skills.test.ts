@@ -752,7 +752,7 @@ describe("hatchmark doctor and the agent skill", () => {
 });
 
 describe("the project MCP client config", () => {
-  const pinned = { command: "npx", args: ["-y", `hatchmark@${PACKAGE_VERSION}`, "mcp"] };
+  const pinned = { command: "npx", args: ["-y", `hatchmark@>=${PACKAGE_VERSION}`, "mcp"] };
   const readJson = async (file: string) => JSON.parse(await readFile(file, "utf8"));
 
   it("is written by init for Claude Code and Codex, listed apart from the project files", async () => {
@@ -769,7 +769,7 @@ describe("the project MCP client config", () => {
       mcpServers: { hatchmark: pinned },
     });
     expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
-      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n`,
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"]\n`,
     );
     const again = await cli(["init", "shop", "--force"], { cwd });
     expect(again.json().mcp.map((m: { status: string }) => m.status)).toEqual([
@@ -812,7 +812,7 @@ describe("the project MCP client config", () => {
     const written = await readFile(path.join(root, ".codex/config.toml"), "utf8");
     expect(written.startsWith(toml.trimEnd())).toBe(true);
     expect(written.slice(toml.trimEnd().length)).toBe(
-      `\n\n[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n`,
+      `\n\n[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"]\n`,
     );
   });
 
@@ -886,9 +886,37 @@ describe("the project MCP client config", () => {
     }
   });
 
+  it("keeps the entry init wrote before hatchmark was installed, since npx then runs the installed one", async () => {
+    const cwd = await tempDir();
+    const home = path.join(cwd, "home");
+    const root = (await cli(["init", "shop", "--template", "minimal"], { cwd, home })).json().root;
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual(pinned);
+    const written = await readFile(path.join(root, ".mcp.json"), "utf8");
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ devDependencies: { hatchmark: "^1.0.0" } }),
+    );
+    const doctor = await cli(["doctor", "--cwd", root], { cwd: root, home });
+    expect(doctor.json().checks.find((c: { name: string }) => c.name === "mcp")?.status).toBe("ok");
+    const out = await cli(["skills", "install"], { cwd: root, home });
+    expect(out.json().mcp.map((m: { status: string }) => m.status)).toEqual([
+      "unchanged",
+      "unchanged",
+    ]);
+    expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(written);
+  });
+
   it("runs the project's own hatchmark when the project depends on it, and refreshes a pinned entry", async () => {
     const { root, home } = await project();
-    await cli(["skills", "install"], { cwd: root, home });
+    await writeFile(
+      path.join(root, ".mcp.json"),
+      '{"mcpServers": {"hatchmark": { "command": "npx", "args": ["-y", "hatchmark@0.0.1", "mcp"] }}}\n',
+    );
+    await mkdir(path.join(root, ".codex"), { recursive: true });
+    await writeFile(
+      path.join(root, ".codex/config.toml"),
+      '[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@0.0.1", "mcp"]\n',
+    );
     await writeFile(
       path.join(root, "package.json"),
       JSON.stringify({ devDependencies: { hatchmark: "^1.0.0" } }),
@@ -942,7 +970,7 @@ describe("the project MCP client config", () => {
       other,
     });
     expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
-      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n\n[mcp_servers.other]\ncommand = "node"\n`,
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"]\n\n[mcp_servers.other]\ncommand = "node"\n`,
     );
   });
 
@@ -1012,7 +1040,7 @@ describe("hatchmark doctor and the MCP client config", () => {
     const stale = await mcpCheck(root, home);
     expect(stale.status).toBe("warn");
     expect(stale.detail).toBe(
-      `${file} runs hatchmark 0.0.0-old, not hatchmark ${PACKAGE_VERSION}; run hatchmark skills install --agent claude --scope project`,
+      `${file} runs hatchmark 0.0.0-old, not the project's installed hatchmark, else hatchmark ${PACKAGE_VERSION} or later; run hatchmark skills install --agent claude --scope project`,
     );
 
     await writeFile(
@@ -1056,7 +1084,7 @@ describe("the project MCP client config, edge cases", () => {
 
   it("leaves every byte outside its own entry as it was", async () => {
     const { root, home } = await project();
-    const entry = `{ "command": "npx", "args": ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"] }`;
+    const entry = `{ "command": "npx", "args": ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"] }`;
     const json =
       '{"setting":9007199254740993,"mcpServers":{"other":{"command":"node","env":{"LABEL":"\\u0041"}}}}\r\n';
     await writeFile(path.join(root, ".mcp.json"), json);
@@ -1069,7 +1097,7 @@ describe("the project MCP client config, edge cases", () => {
       `${json.slice(0, cut)}, "hatchmark": ${entry}${json.slice(cut)}`,
     );
     expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
-      `${toml}\r\n[mcp_servers.hatchmark]\r\ncommand = "npx"\r\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\r\n`,
+      `${toml}\r\n[mcp_servers.hatchmark]\r\ncommand = "npx"\r\nargs = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"]\r\n`,
     );
 
     await writeFile(
@@ -1091,7 +1119,7 @@ describe("the project MCP client config, edge cases", () => {
     await writeFile(path.join(root, ".codex/config.toml"), toml);
     const out = await cli(["skills", "install", "--agent", "codex"], { cwd: root, home });
     expect(out.code).toBe(2);
-    const line = `hatchmark = { command = "npx", args = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"] }`;
+    const line = `hatchmark = { command = "npx", args = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"] }`;
     expect(out.json().diagnostics[0].expected).toEqual([
       `${path.join(root, ".codex/config.toml")} cannot take the hatchmark server without changing other bytes; add it by hand, inside the braces of the mcp_servers = { ... } inline table, after a comma: ${line}`,
     ]);
@@ -1101,7 +1129,7 @@ describe("the project MCP client config, edge cases", () => {
     expect(parseToml(pasted)).toEqual({
       mcp_servers: {
         other: { command: "node" },
-        hatchmark: { command: "npx", args: ["-y", `hatchmark@${PACKAGE_VERSION}`, "mcp"] },
+        hatchmark: { command: "npx", args: ["-y", `hatchmark@>=${PACKAGE_VERSION}`, "mcp"] },
       },
     });
     await writeFile(path.join(root, ".codex/config.toml"), pasted);
@@ -1184,7 +1212,7 @@ describe("the project MCP client config, edge cases", () => {
     const out = await cli(["skills", "install", "--agent", "codex"], { cwd: root, home });
     expect(out.json().mcp[0].status).toBe("updated");
     expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(
-      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]\n\n${rest}`,
+      `[mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"]\n\n${rest}`,
     );
   });
 
@@ -1211,12 +1239,12 @@ describe("the project MCP client config, edge cases", () => {
     );
     await writeFile(
       path.join(root, ".mcp.json"),
-      `{"mcpServers": {"hatchmark": { "command": "npx", "args": ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"] }}}`,
+      `{"mcpServers": {"hatchmark": { "command": "npx", "args": ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"] }}}`,
     );
     const check = await mcpCheck(root, home);
     expect(check.status).toBe("warn");
     expect(check.detail).toBe(
-      `${toml} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to use Hatchmark's entry, replace it by hand, the table [mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@${PACKAGE_VERSION}", "mcp"]`,
+      `${toml} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to use Hatchmark's entry, replace it by hand, the table [mcp_servers.hatchmark]\ncommand = "npx"\nargs = ["-y", "hatchmark@>=${PACKAGE_VERSION}", "mcp"]`,
     );
     await writeFile(toml, "");
     expect((await cli(["skills", "install", "--agent", "codex"], { cwd: root, home })).code).toBe(

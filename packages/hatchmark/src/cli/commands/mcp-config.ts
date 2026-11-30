@@ -66,14 +66,18 @@ async function expectedEntry(root: string, localCli: string | undefined): Promis
     [manifest.dependencies, manifest.devDependencies].some(
       (deps) => isRecord(deps) && SERVER in deps,
     );
-  if (depends) return { command: "npx", args: [SERVER, "mcp"] };
+  if (depends) return LOCAL_ENTRY;
   if (localCli !== undefined) return { command: "node", args: [localCli, "mcp"] };
-  return { command: "npx", args: ["-y", `${SERVER}@${VERSION}`, "mcp"] };
+  return { command: "npx", args: ["-y", `${SERVER}@>=${VERSION}`, "mcp"] };
 }
+
+const LOCAL_ENTRY: Entry = { command: "npx", args: [SERVER, "mcp"] };
 
 const LOCAL_CLI = /[\\/]dist[\\/]cli[\\/]bin\.js$/;
 
-function writtenEntry(entry: unknown): { entry: Entry; version?: string } | undefined {
+function writtenEntry(
+  entry: unknown,
+): { entry: Entry; version?: string; orLater?: boolean } | undefined {
   if (!isRecord(entry) || Object.keys(entry).sort().join(",") !== "args,command") return undefined;
   const { command, args } = entry;
   if (!Array.isArray(args) || !args.every((a) => typeof a === "string")) return undefined;
@@ -89,9 +93,11 @@ function writtenEntry(entry: unknown): { entry: Entry; version?: string } | unde
     return { entry: { command, args: list } };
   }
   const [flag, spec, sub] = list;
-  const version = spec?.startsWith(`${SERVER}@`) ? spec.slice(SERVER.length + 1) : "";
+  const range = spec?.startsWith(`${SERVER}@`) ? spec.slice(SERVER.length + 1) : "";
+  const orLater = range.startsWith(">=");
+  const version = orLater ? range.slice(2) : range;
   if (list.length === 3 && flag === "-y" && sub === "mcp" && SEMVER.test(version)) {
-    return { entry: { command, args: list }, version };
+    return { entry: { command, args: list }, version, orLater };
   }
   return undefined;
 }
@@ -102,7 +108,11 @@ const sameEntry = (a: Entry, b: Entry) =>
 export function mcpRuns(entry: Entry): string {
   if (entry.command === "node") return `the hatchmark CLI at ${entry.args[0]}`;
   const spec = entry.args[0] === "-y" ? entry.args[1] : undefined;
-  return spec === undefined ? "the project's installed hatchmark" : spec.replace("@", " ");
+  if (spec === undefined) return "the project's installed hatchmark";
+  const version = spec.slice(SERVER.length + 1);
+  return version.startsWith(">=")
+    ? `the project's installed hatchmark, else hatchmark ${version.slice(2)} or later`
+    : `hatchmark ${version}`;
 }
 
 function parseServers(agent: SkillAgent, text: string): Record<string, unknown> | string {
@@ -179,7 +189,8 @@ export async function inspectMcpConfig(
     if (written.entry.command === "node" && !sameEntry(written.entry, expected)) {
       return config("foreign", { text });
     }
-    return config(sameEntry(written.entry, expected) ? "current" : "stale", {
+    const resolvesInstalled = written.orLater === true && sameEntry(expected, LOCAL_ENTRY);
+    return config(sameEntry(written.entry, expected) || resolvesInstalled ? "current" : "stale", {
       text,
       written: written.entry,
       ...(written.version === undefined ? {} : { version: written.version }),
