@@ -20,15 +20,15 @@ hatchmark render sales --out sales.pdf --paper a4 --landscape --page-pngs
 
 | Option                  | Meaning                                                                                                                                                           |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<dashboard>`           | The dashboard name, its file name under `dashboards/`.                                                                                                            |
+| `<dashboard>`           | The dashboard name, its file name under `dashboards/`, or a report name, its file name under `reports/` without `.md`.                                            |
 | `--block <id>`          | Render only this block's card instead of the whole page. KPIs, charts, tables and maps all work. The card is cut out of the page at the size it has there.        |
 | `--out <file>`          | Where to write the PNG, relative to `--cwd`. Defaults to `<dashboard>.png`, or `<dashboard>.<block>.png` with `--block`. Missing directories are created.         |
 | `--width <px>`          | The browser window width in CSS pixels, 320 to 3840, default 1280. The page picks the same layout it picks in a browser that wide, so 390 gives the phone layout. |
 | `--scale <n>`           | PNG only: device pixels per CSS pixel, 1 to 4, default 2. A page 1280 wide at scale 2 is a PNG 2560 pixels wide, sharp on high-density screens.                   |
 | `--theme <light\|dark>` | The colour theme, default `light`.                                                                                                                                |
 | `--filter <id>=<value>` | Set a dashboard filter to the value the page URL would carry. Repeat it for several filters. See [Filters](#filters).                                             |
-| `--paper <letter\|a4>`  | PDF only: the paper size, default `letter`.                                                                                                                       |
-| `--landscape`           | PDF only: print the pages in landscape.                                                                                                                           |
+| `--paper <letter\|a4>`  | PDF only: the paper size, default `letter`. A report's `pdf.paper` sets its default.                                                                              |
+| `--landscape`           | PDF only: print the pages in landscape. A report with `pdf.landscape: true` prints in landscape without it.                                                       |
 | `--page-pngs`           | PDF only: also save each printed page as `<out>.page-<n>.png`. See [Looking at the pages](#looking-at-the-pages).                                                 |
 | `--install-browser`     | When no browser is found, download the Chromium headless shell once. See [The browser](#the-browser).                                                             |
 
