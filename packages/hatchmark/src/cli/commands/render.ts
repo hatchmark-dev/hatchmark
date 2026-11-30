@@ -701,14 +701,29 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
       cell.colSpan = columns;
-      cell.className = note.className;
-      cell.textContent = note.textContent;
-      cell.style.cssText = "border:0;box-shadow:none;background:none;text-align:left;white-space:normal;padding:" + (gap + parseFloat(style.marginTop)) / zoom + "px 0 0;font:" + style.font + ";color:" + style.color + ";zoom:" + 1 / zoom;
+      cell.style.cssText = "border:0;box-shadow:none;background:none;text-align:left;white-space:normal;padding:" + (gap + parseFloat(style.marginTop)) / zoom + "px 0 0;zoom:" + 1 / zoom;
+      note.style.cssText = "margin:0;font:" + style.font + ";color:" + style.color;
+      row.setAttribute("role", "none");
+      cell.setAttribute("role", "none");
       row.style.breakBefore = "avoid";
+      cell.append(note);
       row.append(cell);
       body.append(row);
-      note.remove();
     }
+    const card = wrap.closest(".hm-card");
+    const last = body.rows[body.rows.length - 1];
+    if (card?.style.breakInside !== "auto" || !last) continue;
+    const frame = getComputedStyle(card);
+    const tail = parseFloat(frame.paddingBottom);
+    const edge = parseFloat(frame.borderBottomWidth);
+    if (tail + edge <= 0) continue;
+    for (const cell of last.cells) {
+      const scale = zoom * Number(cell.style.zoom || 1);
+      cell.style.paddingBottom = parseFloat(getComputedStyle(cell).paddingBottom) + tail / scale + "px";
+    }
+    card.style.paddingBottom = "0";
+    card.style.borderBottomWidth = "0";
+    card.style.boxShadow = ["0 " + edge + "px 0 " + frame.borderBottomColor, frame.boxShadow].filter((s) => s !== "none").join(",");
   }
   return { tables, tall };
 })`;

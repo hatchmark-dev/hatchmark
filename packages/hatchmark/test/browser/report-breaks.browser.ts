@@ -114,7 +114,9 @@ describe("report page breaks", () => {
     const full = process.env.HM_SWEEP === "full";
     const cases = [
       ...Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: true })),
-      ...(full ? Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: false })) : []),
+      ...Array.from({ length: 23 }, (_, i) => ({ limit: 40 + i, totals: false })).filter(
+        ({ limit }) => full || limit === 61,
+      ),
     ];
     const out = path.join(root, "fill.pdf");
     for (const { limit, totals } of cases) {
@@ -126,9 +128,23 @@ describe("report page breaks", () => {
       expect((await buildProject(root)).code).toBe(0);
       expect((await cli(["fill", "--out", out])).code).toBe(0);
       const { pages } = await pdf(out);
-      const noted = pages.filter((p) => /Showing \d+ of \d+ rows/.test(p));
-      expect(noted, `limit ${limit}, totals ${totals}`).toHaveLength(1);
-      expect(noted[0], `limit ${limit}, totals ${totals}`).toMatch(/\$\d/);
+      const at = `limit ${limit}, totals ${totals}`;
+      expect(
+        pages.filter((p) => !/SECTION[ABC]|Country/.test(p)),
+        at,
+      ).toEqual([]);
+      const table = pages.filter((p) => !/SECTION[AC]/.test(p) && /Country/.test(p));
+      expect(
+        table.filter((p) => !/Country\s+Channel\b/.test(p)),
+        at,
+      ).toEqual([]);
+      const count = (re: RegExp) => pages.join(" ").match(re)?.length ?? 0;
+      expect(count(/Showing \d+ of \d+ rows/g), at).toBe(1);
+      expect(count(/\bTotal\b/g), at).toBe(totals ? 1 : 0);
+      const noted = pages.find((p) => /Showing \d+ of \d+ rows/.test(p)) ?? "";
+      const end = noted.search(totals ? /\bTotal\b/ : /Showing \d+ of/);
+      const tail = noted.slice(noted.lastIndexOf("Channel", end), end);
+      expect(tail, at).toMatch(/\$\d/);
     }
   }, 600000);
 });
