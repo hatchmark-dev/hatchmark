@@ -103,6 +103,8 @@ it("keeps a value distinct from All when other rows have no value", async () => 
   const data = await state("d");
   const single = await state("single");
   expect(kpi(single.states[stateKey([["A"]], "")]?.data)).toBe(10);
+  expect(single.selects?.[0]?.blanks).toBeUndefined();
+  expect(data.selects?.[0]?.blanks).toBe(true);
   expect(kpi(data.states[stateKey([["A"]], "")]?.data)).toBe(10);
   expect(kpi(data.states[stateKey([[]], "")]?.data)).toBe(30);
 });

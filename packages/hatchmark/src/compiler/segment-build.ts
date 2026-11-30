@@ -185,7 +185,9 @@ async function selectChoices(
       id: filter.id,
       multiple: param.multiple,
       options: [...options.values()].sort(compare),
-      ...(blank || (empty && !options.has("")) ? { blanks: true as const } : {}),
+      ...(param.multiple && (blank || (empty && !options.has("")))
+        ? { blanks: true as const }
+        : {}),
     });
   }
   return { selects, mixed, diagnostics: [] };
