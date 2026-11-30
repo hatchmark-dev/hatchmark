@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { readFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, type BrowserType, chromium, type Page, webkit } from "playwright";
@@ -7,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import { run } from "../../src/cli/main.js";
 import type { DashboardData, ScatterData } from "../../src/compiler/dashboard-data.js";
-import { renderDashboardPage } from "../../src/render/index.js";
+import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
 import { CANVAS_FROM } from "../../src/render/scatter.js";
 import { colorValue, DEFAULT_THEME } from "../../src/render/theme.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
@@ -147,6 +148,60 @@ describe("scatter marks on a canvas", () => {
       }
     });
   }
+
+  it("a long unbroken metric label wraps in the tooltip instead of covering the value", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-scatter-tip-"));
+    try {
+      const assets = new URL("../../assets/", import.meta.url);
+      await cp(RUNTIME, path.join(dir, "hatchmark.js"));
+      const fonts: Record<string, string> = {};
+      for (const font of FONT_FILES) {
+        await cp(new URL(`fonts/${font.file}`, assets), path.join(dir, font.file));
+        fonts[font.file] = font.file;
+      }
+      const data = counties.data as DashboardData;
+      const x = (data.blocks[0] as ScatterData).x;
+      const pages = {
+        "en-US": data,
+        "de-DE": {
+          ...data,
+          locale: "de-DE",
+          metrics: {
+            ...data.metrics,
+            [x]: { ...data.metrics[x], label: "Gesamtbevölkerungsveränderungsrate" },
+          },
+        } as DashboardData,
+      };
+      const browser = await chromium.launch();
+      browsers.push(browser);
+      for (const [locale, page] of Object.entries(pages)) {
+        const file = path.join(dir, `${locale}.html`);
+        await writeFile(
+          file,
+          renderDashboardPage(page, { assets: { runtime: "hatchmark.js", fonts } }),
+        );
+        const tab = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        await tab.goto(`file://${file}`);
+        await tab.evaluate(() => document.fonts.ready);
+        await tab.locator(".hm-layers svg[data-hm-kind]").filter({ visible: true }).first().focus();
+        await tab.keyboard.press("Home");
+        const overlaps = await tab.evaluate(() =>
+          [...document.querySelectorAll(".hm-tip-r")]
+            .filter((row) => (row as HTMLElement).offsetWidth > 0)
+            .map((row) => {
+              const text = document.createRange();
+              text.selectNodeContents(row.querySelector(".hm-tip-n") as Element);
+              const value = row.querySelector(".hm-tip-v") as Element;
+              return text.getBoundingClientRect().right - value.getBoundingClientRect().left;
+            }),
+        );
+        expect(overlaps.length, locale).toBeGreaterThanOrEqual(2);
+        for (const overlap of overlaps) expect(overlap, locale).toBeLessThanOrEqual(0);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 
   it("redraws when the screen's pixel density changes", async () => {
     const browser = await chromium.launch();

@@ -294,7 +294,6 @@ const DENSE_COVERAGE = 0.2;
 const MARK_FILL = 0.7;
 const MIN_DENSE_FILL = 0.35;
 
-/** Past 0.2 plot coverage dense marks lose their edge and fade, except marks that touch no other. */
 function markDensity(
   placed: Placed[],
   order: number[],
