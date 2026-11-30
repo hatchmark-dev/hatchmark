@@ -693,6 +693,25 @@ describe("draw lists", () => {
     }
   });
 
+  it("places every delta in a KPI strip the same way, as the web strip does", () => {
+    const data = GLOBAL_SALES as unknown as DashboardData;
+    const placements = (width: number) =>
+      dashboardDrawList(data, { width }).blocks.flatMap((b) => {
+        if (b.blockType !== "kpi" || b.status !== "drawn") return [];
+        const texts = (b.list as ChartDrawList).items.filter((i) => i.type === "text");
+        const value = texts[1];
+        const delta = texts.find((i) => /^[\u25B2\u25BC]/.test(i.text));
+        return delta && value ? [delta.y > value.y + 5 ? "below" : "inline"] : [];
+      });
+    for (const width of [311, 329, 338, 366, 376]) {
+      const shown = placements(width);
+      expect(shown.length, `${width}`).toBe(4);
+      expect(new Set(shown).size, `${width}`).toBe(1);
+    }
+    expect(placements(311)[0]).toBe("below");
+    expect(placements(376)[0]).toBe("inline");
+  });
+
   it("sizes report prose as the report page body", () => {
     const data = { ...(GLOBAL_SALES as unknown as DashboardData), report: { breaks: [] } };
     const block = {

@@ -9,6 +9,7 @@ import type {
   Value,
 } from "../compiler/dashboard-data.js";
 import type { NavConfig } from "../spec/config.js";
+import { layoutItems, layoutLeaves, nestBlocks } from "../spec/layout.js";
 import { type NavPage, projectNav } from "../spec/nav.js";
 import { type InlineToken, inlineTokens, markdownBlocks } from "../spec/text.js";
 import { barHeight, renderBar } from "./bar.js";
@@ -747,15 +748,40 @@ function scalePath(d: string, sx: number, sy: number, dx: number, dy: number): s
 
 const round = (v: number) => Math.round(v * 10) / 10;
 
+function kpiFigureFit(block: KpiData, ctx: RenderContext, device: Device) {
+  const metric = metricOf(ctx, block.metric);
+  const sizes = ctx.theme.height[block.height ?? "default"][device];
+  const value = formatValue(block.value, metric, ctx.data.locale, "headline");
+  const valueSize = device === "phone" ? Math.min(sizes.kpiSize, 20) : sizes.kpiSize;
+  const tracking = device === "phone" ? -0.01 : -0.02;
+  const change = kpiDelta(block, metric, ctx.data.locale);
+  const arrow =
+    change?.direction === "up"
+      ? "\u25B2\u2009"
+      : change?.direction === "down"
+        ? "\u25BC\u2009"
+        : "";
+  const deltaText = change === undefined ? undefined : arrow + change.text;
+  const valueWidth = textWidth(value, { size: valueSize }) * (1 + tracking);
+  const gap = device === "phone" ? 6 : 10;
+  const inlineWidth =
+    deltaText === undefined
+      ? valueWidth
+      : valueWidth + gap + textWidth(deltaText, { size: 14, weight: 500 });
+  return { change, deltaText, value, valueSize, tracking, valueWidth, gap, inlineWidth };
+}
+
+const deltaFits = (block: KpiData, ctx: RenderContext, width: number, device: Device) =>
+  kpiFigureFit(block, ctx, device).inlineWidth <= width - 2 * ctx.theme.density.kpiPadding;
+
 function kpiDrawList(
   block: KpiData,
   ctx: RenderContext,
   width: number,
   device: Device,
+  strip: readonly KpiData[] = [block],
 ): ChartDrawList {
-  const { theme, data } = ctx;
-  const locale = data.locale;
-  const metric = metricOf(ctx, block.metric);
+  const { theme } = ctx;
   const sizes = theme.height[block.height ?? "default"][device];
   const pad = theme.density.kpiPadding;
   const inner = width - 2 * pad;
@@ -790,10 +816,12 @@ function kpiDrawList(
   let y = pad;
   text(pad, y + 8, visible(part("hm-kpi-label") as Node), 12, "textMuted");
   y += 16 + 4;
-  const value = formatValue(block.value, metric, locale, "headline");
-  const valueSize = device === "phone" ? Math.min(sizes.kpiSize, 20) : sizes.kpiSize;
+  const { change, deltaText, value, valueSize, tracking, valueWidth, gap } = kpiFigureFit(
+    block,
+    ctx,
+    device,
+  );
   const valueLine = device === "phone" ? Math.min(sizes.kpiLineHeight, 28) : sizes.kpiLineHeight;
-  const tracking = device === "phone" ? -0.01 : -0.02;
   text(
     pad,
     y + valueLine / 2,
@@ -803,21 +831,10 @@ function kpiDrawList(
     400,
     tracking,
   );
-  const change = kpiDelta(block, metric, locale);
-  if (change !== undefined) {
-    const arrow =
-      change.direction === "up"
-        ? "\u25B2\u2009"
-        : change.direction === "down"
-          ? "\u25BC\u2009"
-          : "";
-    const deltaText = arrow + change.text;
+  if (change !== undefined && deltaText !== undefined) {
     const color: ColorKey =
       change.judged === "good" ? "good" : change.judged === "bad" ? "bad" : "textMuted";
-    const valueWidth = textWidth(value, { size: valueSize }) * (1 + tracking);
-    const gap = device === "phone" ? 6 : 10;
-    const deltaWidth = textWidth(deltaText, { size: 14, weight: 500 });
-    if (pad + valueWidth + gap + deltaWidth <= width - pad) {
+    if (strip.every((k) => deltaFits(k, ctx, width, device))) {
       const baseline = y + valueLine / 2 + valueSize * 0.375;
       items.push({
         type: "text",
@@ -1091,7 +1108,13 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
   const device = options.device ?? "phone";
   const ctx: RenderContext = { data, theme, paint: keyPaint };
   const half = Math.floor((options.width - theme.density.gap) / 2);
-  const blocks = data.blocks.map((block): DrawBlock => {
+  const strips = new Map<number, KpiData[]>();
+  for (const item of layoutLeaves(layoutItems(nestBlocks(data.blocks, data.layoutGroups)))) {
+    if (item.kind !== "strip") continue;
+    const kpis = item.blocks.map((i) => data.blocks[i] as KpiData);
+    for (const i of item.blocks) strips.set(i, kpis);
+  }
+  const blocks = data.blocks.map((block, index): DrawBlock => {
     const heading =
       block.type === "kpi"
         ? { title: block.title ?? metricOf(ctx, block.metric).label, subtitle: "" }
@@ -1104,7 +1127,10 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
             ? { title: block.title ?? "", subtitle: "" }
             : { title: block.title ?? block.id, subtitle: "" };
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
-    const list = blockDrawList(block, data, { ...options, width, device, theme });
+    const list =
+      block.type === "kpi" && block.target === undefined
+        ? kpiDrawList(block, ctx, width, device, strips.get(index) ?? [block])
+        : blockDrawList(block, data, { ...options, width, device, theme });
     const base = { id: block.id, blockType: block.type, ...heading };
     if (list) return { ...base, status: "drawn", list };
     return { ...base, status: "unsupported", reason: block.type === "kpi" ? "target" : "type" };
