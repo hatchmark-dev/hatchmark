@@ -346,6 +346,9 @@ describe("store endpoints on link-local addresses", () => {
       const root = await project({ path: "s3://latest/meta-data/*", storage: keyed(endpoint) });
       const built = await command(root, ["build"], { K: "AKIAX", S: "secretvalue" });
       expect(codes(built), endpoint).toEqual(["HM2015"]);
+      expect(said(built), endpoint).toContain(
+        "a link-local address where cloud metadata services answer, and Hatchmark never reads a store there",
+      );
       expect(built.out, endpoint).not.toContain("secretvalue");
     }
   });
