@@ -39,6 +39,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
+          set -o pipefail
           if [ -z "$RELEASE_TAG" ]; then
             RELEASE_TAG="v$(node -p "require('./packages/hatchmark/package.json').version")"
             echo "Dry run as release $RELEASE_TAG: nothing is pushed."
@@ -188,6 +189,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
+          set -o pipefail
           PUBLISHED_TAGS=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##')
           mapfile -t names < <(RELEASE_TAG="$RELEASE_TAG" RELEASE_PRERELEASE="$RELEASE_PRERELEASE" PUBLISHED_TAGS="$PUBLISHED_TAGS" node scripts/release-image-tags.ts)
           version=${names[0]}
