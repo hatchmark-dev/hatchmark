@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
 title: Global payments
+description: Authorization rate is approved payments divided by attempts. Region rates are recomputed from their rows, never averaged.
 period:
   asOf: 2026-11-30
   range: last_30_days
@@ -19,14 +20,23 @@ filters:
     label: Channel
     column: channel
 blocks:
-  - type: map
-    id: volume_by_country
-    title: Volume grew in every region; Latin America led at +31%
-    geo: world-countries
-    region: country
-    value: payment_volume
-    shape: symbols
+  - type: group
     span: 9
+    direction: column
+    blocks:
+      - type: map
+        id: volume_by_country
+        title: Volume grew in every region; Latin America led at +31%
+        geo: world-countries
+        region: country
+        value: payment_volume
+        shape: symbols
+        pair: none
+      - type: bar_list
+        id: top_countries
+        metric: payment_volume
+        by: country
+        limit: 8
   - type: group
     span: 3
     direction: column
@@ -57,13 +67,15 @@ blocks:
     metric: declines
     by: reason
     span: 4
-  - type: scatter
-    id: auth_vs_volume
-    title: Larger markets authorize more payments
-    x: payment_volume
-    y: auth_rate
-    by: country
-    size: payments
+  - type: bar
+    id: auth_by_region
+    title: North America authorizes the most, Latin America the least
+    metrics: [auth_rate]
+    by: region
+    orientation: horizontal
+    sort:
+      by: auth_rate
+      order: desc
     span: 4
   - type: table
     id: by_region
@@ -76,7 +88,3 @@ blocks:
       by: payment_volume
       order: desc
     limit: 3
-  - type: text
-    id: notes
-    markdown: |
-      Authorization rate is approved payments divided by attempts. Region rates are recomputed from their rows, never averaged.

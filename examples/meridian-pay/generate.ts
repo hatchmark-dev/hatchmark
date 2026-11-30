@@ -41,7 +41,7 @@ const REGIONS = {
   Europe: { growth: 0.12, holiday: 0.75, networks: [0.55, 0.4, 0.05] },
   "Asia Pacific": { growth: 0.14, holiday: 0.45, networks: [0.5, 0.4, 0.1] },
   "Latin America": { growth: 0.31, holiday: 0.65, networks: [0.55, 0.42, 0.03] },
-  "Middle East and Africa": { growth: 0.12, holiday: 0.5, networks: [0.58, 0.38, 0.04] },
+  "Middle East & Africa": { growth: 0.12, holiday: 0.5, networks: [0.58, 0.38, 0.04] },
 } as const;
 type Region = keyof typeof REGIONS;
 
@@ -83,19 +83,19 @@ const COUNTRIES: readonly (readonly [string, Region, number, number, number, num
   ["Peru", "Latin America", 80, 88, 0.76, 0],
   ["Costa Rica", "Latin America", 30, 89.5, 0.7, 0],
   ["Uruguay", "Latin America", 20, 89.9, 0.68, 0],
-  ["United Arab Emirates", "Middle East and Africa", 120, 93.4, 0.42, 0],
-  ["Saudi Arabia", "Middle East and Africa", 80, 92.6, 0.45, 0],
-  ["Israel", "Middle East and Africa", 50, 92.9, 0.44, 0],
-  ["South Africa", "Middle East and Africa", 50, 89.4, 0.58, 0],
-  ["Egypt", "Middle East and Africa", 15, 86.1, 0.66, 0],
-  ["Nigeria", "Middle East and Africa", 15, 84.2, 0.74, 0],
+  ["United Arab Emirates", "Middle East & Africa", 120, 93.4, 0.42, 0],
+  ["Saudi Arabia", "Middle East & Africa", 80, 92.6, 0.45, 0],
+  ["Israel", "Middle East & Africa", 50, 92.9, 0.44, 0],
+  ["South Africa", "Middle East & Africa", 50, 89.4, 0.58, 0],
+  ["Egypt", "Middle East & Africa", 15, 86.1, 0.66, 0],
+  ["Nigeria", "Middle East & Africa", 15, 84.2, 0.74, 0],
 ];
 const REGION_PAYMENTS: Record<Region, number> = {
   "North America": 119.2,
   Europe: 119.3,
   "Asia Pacific": 60.2,
   "Latin America": 50.4,
-  "Middle East and Africa": 6.3,
+  "Middle East & Africa": 6.3,
 };
 
 const NETWORKS = ["Visa", "Mastercard", "Amex"] as const;

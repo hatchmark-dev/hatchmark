@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../../packages/hatchmark/schema/dashboard.schema.json
 title: Online store
+description: Conversion rate is orders divided by sessions. Revenue is net of discounts and before returns.
 period:
   asOf: 2026-11-29
   range: last_90_days
@@ -14,10 +15,6 @@ filters:
     id: channel
     label: Channel
     column: channel
-  - type: grain
-    id: grain
-    options: [day, week, month]
-    default: week
 blocks:
   - type: kpi
     metric: revenue
@@ -40,6 +37,7 @@ blocks:
     grains: [day, week, month]
     edges: snap
     incomplete: mark
+    height: compact
     span: 8
   - type: bar
     id: checkout_funnel
@@ -50,10 +48,11 @@ blocks:
     sort:
       by: funnel_sessions
       order: desc
+    height: compact
     span: 4
   - type: table
     id: top_products
-    title: Linen bedding is the fastest riser this quarter
+    title: A linen duvet cover leads at $419K; bedding takes three of the top 12
     by: [product, category]
     metrics: [product_revenue, units]
     bars: [product_revenue]
@@ -81,7 +80,3 @@ blocks:
         metric: orders_per_10k_residents
         by: state
         limit: 5
-  - type: text
-    id: notes
-    markdown: |
-      Conversion rate is orders divided by sessions. Revenue is net of discounts and before returns.
