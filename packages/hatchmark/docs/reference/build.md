@@ -155,13 +155,24 @@ See [components/](../components/) for each block type.
   "warning_count": 0,
   "diagnostics": [],
   "out_dir": "dist",
-  "pages": [{ "dashboard": "sales", "path": "dist/sales/index.html" }],
+  "pages": [
+    {
+      "dashboard": "sales",
+      "path": "dist/sales/index.html",
+      "blocks": [{ "id": "revenue", "type": "kpi", "digest": "76a8e355f22f951d" }]
+    }
+  ],
   "files": 10,
   "cache": { "enabled": true, "dir": ".hatchmark/cache", "hits": 24, "misses": 0, "written": 0 }
 }
 ```
 
-`index` is the page at the site root, which opens the first page of the navigation. `cache` counts the queries reused from the build
+`index` is the page at the site root, which opens the first page of the navigation. Each page
+lists its `blocks` in page order with a `digest` of the block's card as `hatchmark render --block`
+draws it in the page's default state: its markup laid out with its row, and the theme. The page
+title, filter labels and navigation don't enter it. Two builds draw a card the same when its
+digest matches; a KPI's digest also covers the strip it sits in, which is how the
+[GitHub Action](../guides/github-action.md) finds the charts a pull request changed. `cache` counts the queries reused from the build
 cache (`hits`), the ones that ran (`misses`) and the entries written; it is absent with
 `--no-cache`. On errors the result is the diagnostic report
 described in [diagnostics.md](diagnostics.md) and nothing is written.

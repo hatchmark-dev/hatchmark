@@ -784,6 +784,7 @@ export interface GridItem {
   blocks: string[];
   html: string;
   kpis?: string[];
+  children?: GridItem[];
 }
 
 export function renderBlocks(blocks: readonly BlockData[], ctx: RenderContext): string {
@@ -915,6 +916,7 @@ function groupItem(
     return {
       blocks: ids,
       html: `<div class="hm-group ${body}" style="--span:${slot.span}${tracks}">${inner}</div>`,
+      children: parts,
     };
   }
   const head = `hm-${ids[0] ?? "group"}-g`;
@@ -925,6 +927,7 @@ function groupItem(
   return {
     blocks: ids,
     html: `<section class="hm-group hm-group-card" style="--span:${slot.span}"${title ? ` aria-labelledby="${esc(head)}"` : ""}>${title}<div class="${body}"${tracks ? ` style="${tracks.slice(1)}"` : ""}>${inner}</div></section>`,
+    children: parts,
   };
 }
 
@@ -1353,6 +1356,14 @@ export function renderDashboardBlocks(
   layouts?: readonly LayoutTier[],
 ): string {
   return renderBlocks(data.blocks, context(data, theme, geographies, layouts));
+}
+
+export function dashboardCards(
+  data: DashboardData,
+  theme: Theme = DEFAULT_THEME,
+  geographies?: Geographies,
+): GridItem[] {
+  return gridItems(data.blocks, context(data, theme, geographies));
 }
 
 export function renderFragment(

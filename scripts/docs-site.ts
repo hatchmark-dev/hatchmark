@@ -127,6 +127,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "How Hatchmark computes every number on a page: time windows, snapshots, filters, groups, totals and empty values, precision, query plans and file reading.",
   },
+  "guides/github-action.md": {
+    sidebarTitle: "GitHub Action",
+    description:
+      "Check and build Hatchmark dashboards on every pull request, with annotations on the lines at fault and a comment showing each changed chart before and after.",
+  },
   "guides/production.md": {
     sidebarTitle: "Production",
     description:

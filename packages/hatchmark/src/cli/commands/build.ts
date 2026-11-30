@@ -44,7 +44,9 @@ import {
   nodeProjectHost,
 } from "../../node/index.js";
 import {
+  dashboardCards,
   FONT_FILES,
+  type GridItem,
   type PageAssets,
   pageLinks,
   renderDashboardPage,
@@ -334,6 +336,7 @@ export async function build(
   const written = pages.map(({ data: p }) => ({
     dashboard: p.name,
     path: `${outLabel}/${p.name}/index.html`,
+    blocks: blockDigests(p, look.theme),
   }));
   const json = {
     ...report,
@@ -352,6 +355,50 @@ export async function build(
       ? ""
       : `${warnings}Built ${pages.length} dashboard${pages.length === 1 ? "" : "s"} into ${outLabel}/\n${written.map((p) => `  ${p.path}`).join("\n")}${cache === undefined ? "" : `\n${cacheLine(cache)}`}`;
   return { exitCode: EXIT.ok, json, human };
+}
+
+/**
+ * One entry per block with a digest of its card's markup as `hatchmark render --block` draws it
+ * in the page's default state, laid out with its row and without the data its scripts carry, and
+ * of the theme. Two builds whose digests
+ * for a block match draw that card the same.
+ */
+export function blockDigests(
+  data: DashboardData,
+  theme: Theme,
+): { id: string; type: string; digest: string }[] {
+  const themed = JSON.stringify(theme);
+  const digest = (html: string) =>
+    createHash("sha256")
+      .update(themed)
+      .update(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ""))
+      .digest("hex")
+      .slice(0, 16);
+  const digests = new Map<string, string>();
+  const visit = (item: GridItem, frames: string) => {
+    const without = (parts: readonly string[]) =>
+      parts.reduce((html, part) => html.replace(part, ""), item.html);
+    if (item.children !== undefined) {
+      const frame = frames + without(item.children.map((c) => c.html));
+      for (const child of item.children) visit(child, frame);
+      return;
+    }
+    const parts = item.kpis;
+    if (parts !== undefined && parts.length === item.blocks.length) {
+      const frame = frames + without(parts);
+      item.blocks.forEach((id, i) => {
+        digests.set(id, digest(frame + (parts[i] ?? "")));
+      });
+      return;
+    }
+    for (const id of item.blocks) digests.set(id, digest(frames + item.html));
+  };
+  for (const item of dashboardCards(data, theme, usedGeographies(data.blocks))) visit(item, "");
+  return data.blocks.map((block) => ({
+    id: block.id,
+    type: block.type,
+    digest: digests.get(block.id) ?? "",
+  }));
 }
 
 export interface BuildStatus {

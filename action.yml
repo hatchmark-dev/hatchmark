@@ -1,0 +1,51 @@
+name: Hatchmark
+description: Check and build Hatchmark dashboards on every pull request, and comment with before and after images of the charts it changes.
+author: Hatchmark
+branding:
+  icon: bar-chart-2
+  color: gray-dark
+
+inputs:
+  project:
+    description: The directory that holds hatchmark.yaml, relative to the repository root.
+    default: "."
+  github-token:
+    description: The token that comments on the pull request and stores the images on the hatchmark-renders branch.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - id: node
+      shell: bash
+      run: |
+        if node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 23 || (a === 23 && b >= 6) || (a === 22 && b >= 18) ? 0 : 1)' 2>/dev/null; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.node.outputs.ready != 'true'
+      uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      with:
+        node-version: "24"
+        package-manager-cache: false
+    - id: cli
+      name: Install Hatchmark
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        if [ "$(realpath .)" = "$(realpath "$GITHUB_WORKSPACE")" ]; then
+          spec=$(node -p 'require("./package.json").packageManager')
+          npx --yes "$spec" install --frozen-lockfile --filter hatchmark --filter hatchmark-monorepo --reporter=append-only
+          npx --yes "$spec" --filter hatchmark build
+          echo "bin=$PWD/packages/hatchmark/dist/cli/bin.js" >> "$GITHUB_OUTPUT"
+        else
+          version=$(node -p 'require("./packages/hatchmark/package.json").version')
+          npm install --prefix "$RUNNER_TEMP/hatchmark-cli" --no-audit --no-fund "hatchmark@$version"
+          echo "bin=$RUNNER_TEMP/hatchmark-cli/node_modules/hatchmark/dist/cli/bin.js" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Check, build and compare charts
+      shell: bash
+      env:
+        HATCHMARK_CLI: ${{ steps.cli.outputs.bin }}
+        HATCHMARK_PROJECT: ${{ inputs.project }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/action/run.ts"
