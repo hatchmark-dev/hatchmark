@@ -178,8 +178,10 @@ and only pages that draw one carry the county boundaries.
 | `midpoint` | Makes the scale diverging, for change, margin or a gap to a target: one hue below the midpoint, another above, and with an odd number of classes a neutral middle class. Needs 4 or more classes; a quantile scale needs an even number. |
 
 Sequential classes run from a pale to a dark step of one hue, and diverging ones from one hue
-through grey to another; neither uses red and green. When regions share values so that two class
-boundaries coincide, the classes merge rather than leave an empty colour in the legend.
+through grey to another; neither uses red and green. On a metric with `better: down` the diverging
+ramp is mirrored: values below the midpoint take the hue that values above it take when higher is
+better. When regions share values so that two class boundaries coincide, the classes merge rather
+than leave an empty colour in the legend.
 
 ## What it draws
 
