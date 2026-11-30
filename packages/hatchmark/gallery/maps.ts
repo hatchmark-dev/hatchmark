@@ -666,13 +666,13 @@ export const MAPS: GalleryVariant[] = [
   ),
   map(
     "map-europe",
-    "Region: the europe preset (UN M49), framed to the continent with Russia cut at the frame",
+    "Region: the europe preset (UN M49), framed to the continent with Russia cut at the frame; Monaco has rows but no value, so its dot is hollow",
     {
       id: "map_europe",
       title: "Conversion rate across Europe",
       geo: "world-countries",
       metric: "conversion_rate",
-      value: conversion,
+      value: (id) => (id === "MCO" ? null : conversion(id)),
       focus: "europe",
       extra: outside([
         ["United States", 1_840],
