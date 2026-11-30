@@ -44,6 +44,16 @@ function drop(chart: unknown): unknown {
   );
 }
 
+function sliceNotes(notes: { at: [number, number] }[], first: number, count: number) {
+  const last = first + count - 1;
+  return notes
+    .filter(({ at }) => at[1] >= first && at[0] <= last)
+    .map((note) => ({
+      ...note,
+      at: [Math.max(note.at[0], first) - first, Math.min(note.at[1], last) - first],
+    }));
+}
+
 function sliceChart(chart: unknown, first: number, count: number): unknown {
   if (Array.isArray(chart)) {
     return chart.every((v) => typeof v !== "object" || v === null)
@@ -55,9 +65,11 @@ function sliceChart(chart: unknown, first: number, count: number): unknown {
     Object.entries(chart).map(([k, v]) =>
       k === "partial"
         ? [k, (v as number[]).filter((i) => i >= first && i < first + count).map((i) => i - first)]
-        : k === "colors" || k === "groups"
-          ? [k, v]
-          : [k, sliceChart(v, first, count)],
+        : k === "notes"
+          ? [k, sliceNotes(v as { at: [number, number] }[], first, count)]
+          : k === "colors" || k === "groups"
+            ? [k, v]
+            : [k, sliceChart(v, first, count)],
     ),
   );
 }

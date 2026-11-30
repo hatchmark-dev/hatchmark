@@ -19,6 +19,7 @@ import { chartRuntimeData, describeChart } from "../../src/render/describe.js";
 import { renderLine } from "../../src/render/line.js";
 import { textWidth } from "../../src/render/measure.js";
 import { cssPaint, DEFAULT_THEME } from "../../src/render/theme.js";
+import { zoomBlock } from "../../src/render/zoom.js";
 
 function variant<T extends LineData | BarData>(name: string): { block: T; data: DashboardData } {
   const data = GALLERY.find((v) => v.variant === name)?.data;
@@ -100,6 +101,25 @@ describe("placing annotations on a time axis", () => {
       ["2026-04-14", 1, 1],
       ["2026-01-01", 0, 2],
     ]);
+  });
+
+  it("keeps the marks on a zoomed chart and its grains, and draws only those inside the zoom", () => {
+    const { block, data } = variant<LineData>("annotation-grains");
+    const zoomed = zoomBlock(block, { from: "2026-03-01", to: "2026-06-30" });
+    if (zoomed === undefined) throw new Error("no zoom");
+    expect(zoomed.annotations).toEqual(block.annotations);
+    const launch = placeNotes(zoomed.axis, zoomed.annotations);
+    expect(launch.map((p) => [p.note.label, zoomed.axis.buckets[p.first]])).toEqual([
+      ["Spring launch", "2026-04-01"],
+    ]);
+    for (const option of zoomed.grains?.options ?? []) {
+      expect(placeNotes(option.axis, zoomed.annotations).map((p) => p.note.label)).toEqual([
+        "Spring launch",
+      ]);
+    }
+    const svg = renderLine(zoomed, ctx(data), { width: 800, height: 300 });
+    expect(svg).toContain(">Spring launch</text>");
+    expect(svg).not.toContain(">Holiday season</text>");
   });
 
   it("puts a day in the week that holds it", () => {

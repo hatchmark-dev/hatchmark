@@ -124,8 +124,8 @@ At most 20 per chart. They work on line and area charts and on vertical bars wit
   and the description to the tooltip and to what a screen reader announces; a chart with the
   readout above it instead of a tooltip adds the label after the date. The chart's description
   lists every mark in the window.
-- The marks follow the chart: a grain switch, a period preset or a custom range places them on the
-  buckets shown, and marks outside the window are left out. Small multiples draw them
+- The marks follow the chart: a grain switch, a period preset, a custom range or a zoom places them
+  on the buckets shown, and marks outside the window are left out. Small multiples draw them
   in every panel and label them in the first row.
 
 ## Behavior
