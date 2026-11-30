@@ -126,7 +126,7 @@ export interface Theme {
   type: TypeScale;
   /** Blocks framed by a top rule; without it they sit on cards. */
   frame?: RuleFrame;
-  color: Record<Mode, Record<ChromeColor | "land", string>>;
+  color: Record<Mode, Record<ChromeColor | "land" | "scrim", string>>;
   categorical: Record<Mode, string[]>;
   categoricalFill?: Record<Mode, string[]>;
   groups?: GroupTheme;

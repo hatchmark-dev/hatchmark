@@ -118,7 +118,8 @@ async function open(
   return { page, errors };
 }
 
-const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+const link = (page: Page, name: string) =>
+  page.locator(".hm-root").getByRole("link", { name, exact: true });
 const href = (page: Page, name: string) => link(page, name).getAttribute("href");
 
 declare global {
@@ -202,7 +203,7 @@ describe("links between pages", () => {
     expect(await link(page, "Regions").getAttribute("data-hm-page")).toBe("");
     const state = await page.evaluate(async () => {
       const find = (text: string) =>
-        [...document.querySelectorAll("a")].find(
+        [...document.querySelectorAll(".hm-root a")].find(
           (a) => a.textContent === text,
         ) as HTMLAnchorElement;
       const regions = find("Regions");
@@ -268,14 +269,23 @@ describe("links between pages", () => {
     expect(hints[0]).toMatch(/\/regions\/\?n=19$/);
   });
 
-  it("prefetches and transitions from the index cards too", async () => {
-    const { page } = await open("");
+  it("keeps the theme a link carries through the project root's redirect", async () => {
+    const { page } = await open("orders/", "?theme=dark");
+    await link(page, "all dashboards").click();
+    await page.waitForURL(`${origin}${BASE}countries/?theme=dark`);
+    await page.waitForFunction(() => "hatchmark" in window);
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+  });
+
+  it("prefetches and transitions from the sidebar too", async () => {
+    const { page } = await open("orders/");
     requests = [];
-    await link(page, "Regions").hover();
+    const sidebar = page.locator('nav.hm-nav a[href^="../regions/"]');
+    await sidebar.hover();
     await expect
       .poll(() => requests.find((r) => r.url === `${BASE}regions/`)?.headers["sec-purpose"])
       .toMatch(/prefetch/);
-    await link(page, "Regions").click();
+    await sidebar.click();
     await page.waitForURL(/\/regions\//);
     await page.waitForFunction(() => window.hmTransition !== undefined);
     expect(await page.evaluate(() => window.hmTransition)).toBe(true);

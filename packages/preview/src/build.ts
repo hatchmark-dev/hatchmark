@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { entries, head, themes } from "./entries.js";
 import { layoutProject } from "./layouts.js";
+import { navProject } from "./nav.js";
 import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
 import { pagesProject } from "./pages.js";
 import { periodProject } from "./periods.js";
@@ -45,6 +46,15 @@ function write(dir: string, files: Map<string, string>): void {
 
 const site = join(DIST, "site");
 write(site, renderSite({ entries, head, themes, build: buildInfo(process.env) }));
+writeFileSync(
+  join(site, "_headers"),
+  ["woff2", "js"]
+    .map(
+      (ext) =>
+        `/:site/_hatchmark/*.${ext}\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n`,
+    )
+    .join("\n"),
+);
 cpSync(join(HATCHMARK, "assets", "fonts"), join(site, "_hatchmark"), { recursive: true });
 for (const icon of [
   "favicon.svg",
@@ -202,6 +212,12 @@ try {
   buildDashboards(segments, join(site, "segments"));
 } finally {
   rmSync(segments, { recursive: true, force: true });
+}
+const nav = navProject(example);
+try {
+  buildDashboards(nav, join(site, "nav"));
+} finally {
+  rmSync(nav, { recursive: true, force: true });
 }
 const selects = selectProject(example);
 try {

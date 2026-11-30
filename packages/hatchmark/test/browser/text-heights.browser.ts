@@ -1,10 +1,12 @@
 /// <reference lib="dom" />
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { TEXT_TOLERANCE, tableCardHeight, textFitHeight } from "../../src/spec/text-fit.js";
 import { buildProject, metric, removeProjects, writeProject } from "../node/fixture.js";
+import { toYaml } from "../yaml.js";
 
 let browser: Browser;
 beforeAll(async () => {
@@ -102,16 +104,16 @@ describe("text card heights against Chromium at 1280 px", () => {
         usd,
       ),
       "metrics/orders.yaml": metric({ ...base, label: "Orders", aggregate: "count" }),
-      ...Object.fromEntries(
-        Object.entries(TEXTS).map(([n, blocks]) => [
-          `dashboards/${n}.yaml`,
-          { title: n, period: PERIOD, blocks },
-        ]),
-      ),
     });
-    expect((await buildProject(root)).code).toBe(0);
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     for (const [name, blocks] of Object.entries(TEXTS)) {
+      await rm(path.join(root, "dashboards"), { recursive: true, force: true });
+      await mkdir(path.join(root, "dashboards"));
+      await writeFile(
+        path.join(root, "dashboards", `${name}.yaml`),
+        toYaml({ title: name, period: PERIOD, blocks }),
+      );
+      expect((await buildProject(root)).code).toBe(0);
       await page.goto(`file://${path.join(root, "dist", name, "index.html")}`);
       await page.evaluate(() => document.fonts.ready);
       const measured: Measured = await page.evaluate(() => {

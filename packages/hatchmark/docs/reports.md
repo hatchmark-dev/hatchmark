@@ -99,6 +99,6 @@ arguments to `render`.
 
 ## On screen
 
-`hatchmark build` writes each report as a page in a single reading column, linked from the
-project's index page with the dashboards. It has no period picker or filter controls; the period
+`hatchmark build` writes each report as a page in a single reading column, listed in the
+project's navigation with the dashboards. It has no period picker or filter controls; the period
 in the header is the report's own.

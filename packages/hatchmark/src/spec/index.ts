@@ -5,6 +5,7 @@ export * from "./expr.js";
 export * from "./graph.js";
 export * from "./json-schema.js";
 export * from "./metric.js";
+export * from "./nav.js";
 export * from "./project.js";
 export * from "./references.js";
 export * from "./segment.js";

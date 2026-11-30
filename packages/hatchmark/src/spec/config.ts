@@ -637,6 +637,34 @@ export const PROJECT_DEFAULTS = {
   sources: {},
 } as const;
 
+const navPage = z.union([
+  z.string().min(1).meta({ description: "Name of a dashboard or report, such as sales." }),
+  z.strictObject({
+    page: z.string().min(1).meta({ description: "Name of a dashboard or report." }),
+    label: z
+      .string()
+      .min(1)
+      .optional()
+      .meta({ description: "Name shown in the navigation. Default: the page's title." }),
+  }),
+]);
+
+export const navSchema = z
+  .array(
+    z.union([
+      navPage,
+      z.strictObject({
+        group: z.string().min(1).meta({ description: "Heading shown above the group's pages." }),
+        pages: z.array(navPage).min(1),
+      }),
+    ]),
+  )
+  .meta({
+    description:
+      "Order, groups and names of the pages in the navigation. Pages left out follow at the end, in their usual order. Default: every dashboard, then every report.",
+  });
+export type NavConfig = z.infer<typeof navSchema>;
+
 export const projectConfigSchema = z
   .strictObject({
     $schema: schemaRef.optional(),
@@ -700,6 +728,7 @@ export const projectConfigSchema = z
       })
       .optional()
       .meta({ description: "Brand assets shown in the page header." }),
+    nav: navSchema.optional(),
     telemetry: z.boolean().meta({
       description:
         "Allow anonymous usage data from this project. false turns it off for everyone who runs Hatchmark here; true leaves it to each person's own setting.",

@@ -43,7 +43,7 @@ import {
   type PageAssets,
   pageLinks,
   renderDashboardPage,
-  renderIndexPage,
+  renderRootPage,
   type Theme,
   themeFor,
 } from "../../render/index.js";
@@ -52,9 +52,11 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  type NavGroup,
   type Project,
   type ProjectConfig,
   parseDiagnostics,
+  projectNav,
 } from "../../spec/index.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
@@ -292,11 +294,15 @@ export async function build(
   const links = pageLinks(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
   );
+  const nav = siteNav(project);
   for (const { data, periods, segments } of pages) {
     const html = renderDashboardPage(data, {
       assets: assetsFrom("../"),
       ...look,
       ...(links ? { pages: links } : {}),
+      ...(pages.length > 1
+        ? { nav: { groups: nav.groups, grouped: nav.grouped, current: data.name } }
+        : {}),
       sources,
       ...(flags.freshness ? { status: `../${STATUS}` } : {}),
       geographies: usedGeographies(data.blocks),
@@ -307,25 +313,7 @@ export async function build(
     const heavy = pageWeight(project, data.name, html, periods, segments);
     if (heavy) diagnostics.push(heavy);
   }
-  if (pages.length > 1) {
-    files.set(
-      "index.html",
-      renderIndexPage(
-        config.name,
-        pages.map(({ data: p }) => ({
-          name: p.name,
-          title: p.title,
-          ...(p.description === undefined ? {} : { description: p.description }),
-        })),
-        {
-          assets: assetsFrom(""),
-          ...look,
-          ...(flags.freshness ? { status: STATUS } : {}),
-          ...(links ? { pages: links } : {}),
-        },
-      ),
-    );
-  }
+  if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
 
   const generation = flags.freshness ? stampGeneration(files) : undefined;
   const refused = await writeOutput(ctx.root, outDir, files);
@@ -343,7 +331,7 @@ export async function build(
     ...report,
     out_dir: outLabel,
     pages: written,
-    ...(pages.length > 1 ? { index: `${outLabel}/index.html` } : {}),
+    ...(nav.first === undefined ? {} : { index: `${outLabel}/index.html` }),
     files: files.size,
     ...(generation !== undefined ? { build: generation } : {}),
     ...(cache !== undefined ? { cache } : {}),
@@ -589,6 +577,30 @@ export async function bundledAssets(
       ),
     }),
   };
+}
+
+/** The project's navigation, and the page the site root opens. */
+export function siteNav(project: Project): {
+  groups: NavGroup[];
+  grouped: boolean;
+  first?: { name: string; title: string };
+} {
+  const config = project.config.spec?.nav;
+  const groups = projectNav(
+    config,
+    [...project.dashboards.values()]
+      .flatMap((f) =>
+        f.spec === undefined
+          ? []
+          : [{ name: f.name, title: f.spec.title, report: f.report !== undefined }],
+      )
+      .sort((a, b) => (a.name < b.name ? -1 : 1)),
+  );
+  const grouped = config !== undefined && groups.some((g) => g.label !== undefined);
+  const first = groups[0]?.links[0];
+  return first === undefined
+    ? { groups, grouped }
+    : { groups, grouped, first: { name: first.name, title: first.label } };
 }
 
 /** The theme, palette and logo a project's pages are drawn with. */

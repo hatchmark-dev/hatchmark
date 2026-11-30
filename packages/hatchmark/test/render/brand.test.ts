@@ -9,7 +9,6 @@ import {
   colorValue,
   DEFAULT_THEME,
   renderDashboardPage,
-  renderIndexPage,
   themeFor,
 } from "../../src/render/index.js";
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
@@ -89,15 +88,12 @@ describe("palette", () => {
 });
 
 describe("brand logo", () => {
-  it("replaces the header square on dashboards and the index as an image", () => {
-    const page = renderDashboardPage(SALES, { assets: ASSETS, logo: LOGO });
-    const index = renderIndexPage("Global Sales", [], { assets: ASSETS, logo: LOGO });
-    for (const html of [page, index]) {
-      expect(html).toContain(
-        `<img class="hm-logo" src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt="">`,
-      );
-      expect(html).not.toContain('<span class="hm-logo"');
-    }
+  it("replaces the header square on dashboards as an image", () => {
+    const html = renderDashboardPage(SALES, { assets: ASSETS, logo: LOGO });
+    expect(html).toContain(
+      `<img class="hm-logo" src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt="">`,
+    );
+    expect(html).not.toContain('<span class="hm-logo"');
     expect(renderDashboardPage(SALES, { assets: ASSETS })).toContain(
       '<span class="hm-logo" aria-hidden="true"></span>',
     );

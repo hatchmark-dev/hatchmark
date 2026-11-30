@@ -33,7 +33,7 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
 dist/
   sales/index.html          one page per dashboard, named after dashboards/<name>.yaml
   2026-10/index.html        one page per report, named after reports/<name>.md
-  index.html                a list of dashboards and reports, only when there is more than one
+  index.html                opens the first page of the navigation
   _hatchmark/
     hatchmark.<hash>.js     the browser runtime (tooltips, crosshair, keyboard)
     IBMPlexSans-*.<hash>.woff2
@@ -43,8 +43,11 @@ dist/
 
 - Every URL in the output is relative, so `dist/` works on any static host, under any sub-path
   (`https://example.com/reports/`), and opened straight from disk.
+- With more than one page, every page links to the others in a sidebar, or a Pages menu on narrow
+  screens. `nav` in hatchmark.yaml sets their order, groups and names
+  ([project.md](project.md#navigation)).
 - Asset names carry a content hash, so they can be cached forever.
-- With more than one dashboard, a link from one page to another (the index's cards, or a relative
+- With more than one dashboard, a link from one page to another (the navigation, or a relative
   link in a `text` block such as `[Markets](../markets/)`) keeps the reader's choice for each
   filter the target page also has, with the same `type` and `id` (and, for `select`, the same
   `column`). A period and region picked on one page open the next page on the same view; filters
@@ -145,12 +148,12 @@ See [components/](components/) for each block type.
   "diagnostics": [],
   "out_dir": "dist",
   "pages": [{ "dashboard": "sales", "path": "dist/sales/index.html" }],
-  "files": 9,
+  "files": 10,
   "cache": { "enabled": true, "dir": ".hatchmark/cache", "hits": 24, "misses": 0, "written": 0 }
 }
 ```
 
-`index` is added when an index page was written. `cache` counts the queries reused from the build
+`index` is the page at the site root, which opens the first page of the navigation. `cache` counts the queries reused from the build
 cache (`hits`), the ones that ran (`misses`) and the entries written; it is absent with
 `--no-cache`. On errors the result is the diagnostic report
 described in [diagnostics.md](diagnostics.md) and nothing is written.

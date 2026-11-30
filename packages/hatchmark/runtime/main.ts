@@ -5,6 +5,7 @@
 import { attachCohort } from "./cohort.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
+import { mountNav } from "./nav.js";
 import { linkPages } from "./pages.js";
 import {
   loadEngine,
@@ -584,6 +585,7 @@ function start(): void {
     }
   }
   mount(document);
+  mountNav(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
   }

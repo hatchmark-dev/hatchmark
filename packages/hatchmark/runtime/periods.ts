@@ -6,6 +6,7 @@ import { useRanges } from "../src/render/format.js";
 import { renderDashboardBlocks } from "../src/render/page.js";
 import { periodCaption, periodText } from "../src/render/period.js";
 import { valueLang } from "../src/render/svg.js";
+import { type LayoutTier, NAV_LAYOUTS } from "../src/spec/layout.js";
 
 export interface PeriodView {
   key: string;
@@ -42,6 +43,7 @@ function view(
       data,
       undefined,
       (globalThis as { hatchmarkGeo?: Geographies }).hatchmarkGeo,
+      layouts(),
     ),
     caption: periodCaption(data),
     name: text.name,
@@ -51,6 +53,11 @@ function view(
     presetOnly,
   };
 }
+
+const layouts = (): readonly LayoutTier[] | undefined =>
+  typeof document !== "undefined" && document.querySelector("[data-hm-nav]")
+    ? NAV_LAYOUTS
+    : undefined;
 
 function render(
   data: DashboardData,
@@ -62,6 +69,7 @@ function render(
       data,
       undefined,
       (globalThis as { hatchmarkGeo?: Geographies }).hatchmarkGeo,
+      layouts(),
     ),
     caption: periodCaption(data),
   };

@@ -371,7 +371,7 @@ describe("text block values against a SQL oracle", () => {
       ["HM5051", "/blocks/1/markdown"],
     ]);
     expect(built.diagnostics[0]?.message).toMatch(
-      /^this text card is about 354 px tall at 1280 px, taller than the \d+ px cards in its row, so it stretches the row$/,
+      /^this text card is about 354 px tall at 1440 px beside the navigation, taller than the \d+ px cards in its row, so it stretches the row$/,
     );
   });
 

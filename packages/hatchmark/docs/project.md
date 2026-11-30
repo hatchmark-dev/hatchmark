@@ -41,9 +41,40 @@ sources:
 | `theme`         | `west-coast` or `east-coast`. See [theme.md](theme.md).                              |
 | `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](theme.md#palettes).   |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
+| `nav`           | Optional. Page order, groups and names. See [Navigation](#navigation).               |
 | `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |
 | `sources`       | Tables by name. Metrics refer to these names in their `table` field.                 |
 | `query`         | Optional. Columns metric queries may use. See [Metric queries](#metric-queries).     |
+
+## Navigation
+
+When a project has more than one page, every page links to all the others. From a 1256 px wide
+window they sit in a sidebar beside the page, under the project name; on narrower screens and
+phones, a bar at the bottom names the current page and opens the list from a Pages button. Without
+`nav`, the list holds every dashboard and then every report, under a Reports heading when there are
+both, each by its `title`, in file-name order. The site root opens the first page it lists.
+
+Set `nav` when the default order no longer helps, such as for a team with ten or more dashboards:
+
+```yaml
+nav:
+  - sales
+  - page: explorer
+    label: Explore
+  - group: Finance
+    pages:
+      - revenue
+      - refunds
+      - 2026-10
+```
+
+- An entry is a page name (the file name without `.yaml` or `.md`), or `page` with an optional
+  `label` to show instead of its title in the navigation.
+- `group` puts its `pages` under a heading. Pages without a group come first; one after a group is
+  an error (`HM2064`), because it would read as part of that group.
+- A page `nav` leaves out still appears, under a last group called Other when `nav` has groups or at
+  the end when it doesn't, and `check` warns about it (`HM2065`).
+- A name that is no page is an error (`HM2062`), and so is a page listed twice (`HM2063`).
 
 ## Locale
 
