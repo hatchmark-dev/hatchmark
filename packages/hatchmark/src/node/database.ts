@@ -22,6 +22,8 @@ const CHECKS = ".checks.json";
 
 const CONNECT_TIMEOUT_MS = 30_000;
 
+const DEADLOCK_ATTEMPTS = 3;
+
 export type DatabaseCode =
   | "HM2015"
   | "HM2040"
@@ -827,10 +829,41 @@ const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
- * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted.
+ * Runs `run` again, up to DEADLOCK_ATTEMPTS times in all, while SQL Server ends it with error
+ * 1205: the server rolled the session's transaction back to break a deadlock and asks for a rerun.
  */
-async function withDatabase<T>(
+export async function rerunDeadlockVictims<T>(
+  type: DatabaseSource["type"],
+  run: () => Promise<T>,
+  pause = (attempt: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random()))),
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      const victim = type === "sqlserver" && /SQL Server error \[1205\b/.test(message(error));
+      if (!victim || attempt === DEADLOCK_ATTEMPTS) throw error;
+      await pause(attempt);
+    }
+  }
+}
+
+/**
+ * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
+ * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted. A SQL
+ * Server deadlock victim reruns `use` on a new session.
+ */
+function withDatabase<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: DatabaseSource,
+  use: (connection: DuckDBConnection) => Promise<T>,
+): Promise<T> {
+  return rerunDeadlockVictims(source.type, () => openDatabase(env, name, source, use));
+}
+
+async function openDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
   name: string,
   source: DatabaseSource,
