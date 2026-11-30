@@ -19,7 +19,7 @@ timezone: America/New_York
 anchors:
   week: sunday
 theme: default
-telemetry: false
+telemetry: true
 sources:
   orders:
     type: csv
@@ -41,7 +41,7 @@ sources:
 | `theme`         | `default`.                                                                           |
 | `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](theme.md#palettes).   |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
-| `telemetry`     | `false`. Hatchmark sends nothing unless this is `true`.                              |
+| `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |
 | `sources`       | Tables by name. Metrics refer to these names in their `table` field.                 |
 
 ## Locale

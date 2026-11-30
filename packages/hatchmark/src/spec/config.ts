@@ -632,7 +632,7 @@ export const PROJECT_DEFAULTS = {
   currency: "USD",
   timezone: "UTC",
   theme: "default",
-  telemetry: false,
+  telemetry: true,
   sources: {},
 } as const;
 
@@ -697,7 +697,10 @@ export const projectConfigSchema = z
       })
       .optional()
       .meta({ description: "Brand assets shown in the page header." }),
-    telemetry: z.boolean().meta({ description: "Send anonymous usage data. Off unless set true." }),
+    telemetry: z.boolean().meta({
+      description:
+        "Allow anonymous usage data from this project. false turns it off for everyone who runs Hatchmark here; true leaves it to each person's own setting.",
+    }),
     sources: z
       .record(identifier, sourceSchema)
       .meta({ description: "Tables by name. Metrics refer to these names in their table field." }),
