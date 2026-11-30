@@ -504,7 +504,12 @@ describe("telemetry sender", () => {
   }
 
   it("posts the batch it reads from stdin, with the version in User-Agent", async () => {
-    const received: { method?: string; ua?: string; type?: string; body: string }[] = [];
+    const received: {
+      method: string | undefined;
+      ua: string | undefined;
+      type: string | undefined;
+      body: string;
+    }[] = [];
     await withServer(
       (req, res, body) => {
         received.push({
