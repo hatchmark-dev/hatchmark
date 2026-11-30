@@ -32,7 +32,7 @@ other: true
 | `bars`                | metric names                 | none                 | Draw a bar behind each value. Must also be in `metrics`.           |
 | `overflow`            | `page`, `scroll`             | from the layout      | How a table past 15 rows fits. See [Long tables](#long-tables).    |
 | `height`              | `compact`, `default`, `tall` | none                 | Rows shown before the table scrolls inside its card.               |
-| `span`, `title`, `id` |                              |                      | As for [every block](../reference/dashboards.md#blocks).                     |
+| `span`, `title`, `id` |                              |                      | As for [every block](../reference/dashboards.md#blocks).           |
 
 ## Examples
 

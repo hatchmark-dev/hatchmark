@@ -17,7 +17,7 @@ by: channel
 | `metric`                        | metric name    | required | A metric that adds up across categories: a sum or a count. |
 | `by`                            | column         | required | One slice per value.                                       |
 | `limit`                         | 1–12           | `5`      | Slices shown; the rest join one "Other" slice.             |
-| `span`, `height`, `title`, `id` |                |          | As for [every block](../reference/dashboards.md#blocks).             |
+| `span`, `height`, `title`, `id` |                |          | As for [every block](../reference/dashboards.md#blocks).   |
 
 Use a bar chart when the categories are many, similar in size, or not parts of one whole.
 

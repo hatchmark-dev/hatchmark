@@ -13,12 +13,12 @@ span: 6
 
 ## Options
 
-| Field                 | Type          | Default  | Description                                                                                  |
-| --------------------- | ------------- | -------- | -------------------------------------------------------------------------------------------- |
-| `metric`              | metric name   | required | Any metric: sums, counts, distinct counts, averages and ratios.                              |
-| `by`                  | column        | required | One row per value.                                                                           |
-| `limit`               | 1–50          | `10`     | Rows shown. The card says how many more there are.                                           |
-| `order`               | `desc`, `asc` | `desc`   | Highest first, or lowest first.                                                              |
+| Field                 | Type          | Default  | Description                                                                                            |
+| --------------------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `metric`              | metric name   | required | Any metric: sums, counts, distinct counts, averages and ratios.                                        |
+| `by`                  | column        | required | One row per value.                                                                                     |
+| `limit`               | 1–50          | `10`     | Rows shown. The card says how many more there are.                                                     |
+| `order`               | `desc`, `asc` | `desc`   | Highest first, or lowest first.                                                                        |
 | `span`, `title`, `id` |               |          | As for [every block](../reference/dashboards.md#blocks). No `height`: the list is as tall as its rows. |
 
 Use a pie when a few categories are parts of one whole, and a [bar chart](bar.md) to compare

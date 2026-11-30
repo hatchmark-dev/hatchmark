@@ -33,7 +33,7 @@ span: 4
 | `target`                        | target id                | none                 | Draw one of the metric's [targets](#targets).                                |
 | `edges`                         | `snap`, `clip`           | `snap`               | With `grain`: how the first bucket meets the window, as for [line](line.md). |
 | `incomplete`                    | `mark`, `hide`, `show`   | `mark`               | With `grain`: partial buckets, as for [line](line.md).                       |
-| `span`, `height`, `title`, `id` |                          |                      | As for [every block](../reference/dashboards.md#blocks).                               |
+| `span`, `height`, `title`, `id` |                          |                      | As for [every block](../reference/dashboards.md#blocks).                     |
 
 ## Examples
 

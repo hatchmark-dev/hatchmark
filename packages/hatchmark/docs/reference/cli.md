@@ -4,27 +4,27 @@
 person does; the one exception is [suggest](#suggest) run by a person in a terminal.
 `hatchmark <command> --help` shows a command's options and an example.
 
-| Command                                 | What it does                                                    |
-| --------------------------------------- | --------------------------------------------------------------- |
-| [`init [dir]`](#init)                   | Creates a project with sample data, metrics and a dashboard.    |
-| `check [paths...]`                      | Checks the specs, their references and the data columns. `--sql` prints each block's SQL, `--fix` applies safe fixes, `--strict` fails on warnings. |
-| [`data`](#data)                         | Describes a source, or runs one read-only SELECT over the sources. |
-| [`build`](../guides/build.md)           | Writes the dashboards as static HTML pages to `outDir`.         |
-| [`dev`](#dev)                           | Serves the dashboards locally and updates them on every save.   |
-| [`serve`](#serve)                       | Rebuilds on a schedule and serves the last good build.          |
-| [`render <dashboard>`](../guides/render.md) | Renders a dashboard or one block to PNG, or a dashboard or report to PDF. |
-| [`query <metric>...`](#query)           | Prints the numbers a dashboard would show for some metrics.     |
-| `explain <code>`                        | Explains a diagnostic code and how to fix it.                   |
-| [`explain <metric>`](#printing-the-sql) | Prints the SQL build runs for a metric, or for a block with `--dashboard` and `--block`. |
-| [`test`](#test)                         | Runs the tests pinned in metric and source files.               |
-| [`docs`](#docs)                         | Prints or searches the docs of the installed version.           |
-| `schema [kind]`                         | Prints the JSON Schema of a project, metric or dashboard file.  |
-| [`mcp`](#mcp)                           | Serves the project's metrics to an AI agent over MCP.           |
-| [`skills`](#skills)                     | Installs or shows the Hatchmark agent skill.                    |
-| `doctor`                                | Checks that this machine can run Hatchmark, and the project's agent setup. |
-| [`suggest`](#suggest)                   | Sends a feature suggestion after showing what it sends.         |
-| [`telemetry`](telemetry.md)             | Shows or turns off anonymous usage data.                        |
-| `version`                               | Prints the Hatchmark and Node.js versions.                      |
+| Command                                     | What it does                                                                                                                                        |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`init [dir]`](#init)                       | Creates a project with sample data, metrics and a dashboard.                                                                                        |
+| `check [paths...]`                          | Checks the specs, their references and the data columns. `--sql` prints each block's SQL, `--fix` applies safe fixes, `--strict` fails on warnings. |
+| [`data`](#data)                             | Describes a source, or runs one read-only SELECT over the sources.                                                                                  |
+| [`build`](../guides/build.md)               | Writes the dashboards as static HTML pages to `outDir`.                                                                                             |
+| [`dev`](#dev)                               | Serves the dashboards locally and updates them on every save.                                                                                       |
+| [`serve`](#serve)                           | Rebuilds on a schedule and serves the last good build.                                                                                              |
+| [`render <dashboard>`](../guides/render.md) | Renders a dashboard or one block to PNG, or a dashboard or report to PDF.                                                                           |
+| [`query <metric>...`](#query)               | Prints the numbers a dashboard would show for some metrics.                                                                                         |
+| `explain <code>`                            | Explains a diagnostic code and how to fix it.                                                                                                       |
+| [`explain <metric>`](#printing-the-sql)     | Prints the SQL build runs for a metric, or for a block with `--dashboard` and `--block`.                                                            |
+| [`test`](#test)                             | Runs the tests pinned in metric and source files.                                                                                                   |
+| [`docs`](#docs)                             | Prints or searches the docs of the installed version.                                                                                               |
+| `schema [kind]`                             | Prints the JSON Schema of a project, metric or dashboard file.                                                                                      |
+| [`mcp`](#mcp)                               | Serves the project's metrics to an AI agent over MCP.                                                                                               |
+| [`skills`](#skills)                         | Installs or shows the Hatchmark agent skill.                                                                                                        |
+| `doctor`                                    | Checks that this machine can run Hatchmark, and the project's agent setup.                                                                          |
+| [`suggest`](#suggest)                       | Sends a feature suggestion after showing what it sends.                                                                                             |
+| [`telemetry`](telemetry.md)                 | Shows or turns off anonymous usage data.                                                                                                            |
+| `version`                                   | Prints the Hatchmark and Node.js versions.                                                                                                          |
 
 ## Output
 
@@ -144,20 +144,20 @@ hatchmark query revenue --grain month --by region --range year_to_date
 hatchmark query revenue orders --by country --where channel=Direct,Partner --sort revenue --limit 10
 ```
 
-| Option                         | Description                                                              |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| `--range <range>`              | A [named range](dashboards.md#range), or `first..last` days, both included. |
-| `--as-of <date>`               | `latest_data` (default), `latest_common_data` or a date.                 |
-| `--compare <compare>`          | `none`, `previous_period` or `previous_year`. Single values only.        |
-| `--grain <grain>`              | Return a series.                                                         |
-| `--by <column>`                | Up to two columns; with `--grain`, one column and one metric.            |
-| `--sort <name>[:asc\|desc]`    | Order the groups.                                                        |
-| `--limit <n>`                  | 1 to 500, default 50. The rest fold into one Other row, recomputed from rows. |
-| `--where <filter>`             | `region=West`, `channel=Direct,Partner`, `region!=West`, `amount>=100`. Applies to every metric. |
-| `--segment <name>`             | Turn a segment on.                                                       |
-| `--dashboard <name>`           | Start from that dashboard's period, select defaults and segments.        |
-| `--query <json\|@file\|->`     | The whole question as one JSON object, with every range and filter of the dashboard grammar. Not combined with the other options. |
-| `--quiet`                      | Print nothing for an answer without warnings.                            |
+| Option                      | Description                                                                                                                       |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--range <range>`           | A [named range](dashboards.md#range), or `first..last` days, both included.                                                       |
+| `--as-of <date>`            | `latest_data` (default), `latest_common_data` or a date.                                                                          |
+| `--compare <compare>`       | `none`, `previous_period` or `previous_year`. Single values only.                                                                 |
+| `--grain <grain>`           | Return a series.                                                                                                                  |
+| `--by <column>`             | Up to two columns; with `--grain`, one column and one metric.                                                                     |
+| `--sort <name>[:asc\|desc]` | Order the groups.                                                                                                                 |
+| `--limit <n>`               | 1 to 500, default 50. The rest fold into one Other row, recomputed from rows.                                                     |
+| `--where <filter>`          | `region=West`, `channel=Direct,Partner`, `region!=West`, `amount>=100`. Applies to every metric.                                  |
+| `--segment <name>`          | Turn a segment on.                                                                                                                |
+| `--dashboard <name>`        | Start from that dashboard's period, select defaults and segments.                                                                 |
+| `--query <json\|@file\|->`  | The whole question as one JSON object, with every range and filter of the dashboard grammar. Not combined with the other options. |
+| `--quiet`                   | Print nothing for an answer without warnings.                                                                                     |
 
 - Queries group, filter and sort only by the columns the project shows, plus those `query.columns`
   opens ([metric queries](project.md#metric-queries)). Any other column is HM2052.
@@ -240,15 +240,15 @@ place of `npx hatchmark`; the agent doesn't see a shell alias.
 `hatchmark init [dir] [--template minimal] [--force]` creates a project. It writes the same files
 every time, and never runs git or installs packages.
 
-| Writes                                   | Notes                                                       |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| `hatchmark.yaml`                         | Every setting written out.                                  |
-| `data/`, `metrics/`, `dashboards/`       | Sample US orders data, four metrics and a dashboard. `--template minimal` writes none. |
-| `AGENTS.md`                              | A Hatchmark block between marker lines; the rest is kept.   |
-| `.claude/skills/`, `.agents/skills/`     | The agent skill, as [skills install](#skills) writes it.    |
-| `.mcp.json`, `.codex/config.toml`        | The `hatchmark` MCP server ([MCP client config](#mcp-client-config)). |
-| `compose.yaml`, `hatchmark.env.example`  | A production setup ([production](../guides/production.md#docker-compose)). Never overwritten. |
-| `.gitignore`                             | Adds `hatchmark.env`. Merged, never overwritten.            |
+| Writes                                  | Notes                                                                                         |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `hatchmark.yaml`                        | Every setting written out.                                                                    |
+| `data/`, `metrics/`, `dashboards/`      | Sample US orders data, four metrics and a dashboard. `--template minimal` writes none.        |
+| `AGENTS.md`                             | A Hatchmark block between marker lines; the rest is kept.                                     |
+| `.claude/skills/`, `.agents/skills/`    | The agent skill, as [skills install](#skills) writes it.                                      |
+| `.mcp.json`, `.codex/config.toml`       | The `hatchmark` MCP server ([MCP client config](#mcp-client-config)).                         |
+| `compose.yaml`, `hatchmark.env.example` | A production setup ([production](../guides/production.md#docker-compose)). Never overwritten. |
+| `.gitignore`                            | Adds `hatchmark.env`. Merged, never overwritten.                                              |
 
 - A file init would overwrite is HM0004 unless you pass `--force`, which overwrites only files init
   writes. Init never writes through a symlink.
@@ -263,11 +263,11 @@ every time, and never runs git or installs packages.
 `hatchmark docs` prints the docs that ship in the installed package, so they match the version that
 runs your project, offline.
 
-| Command                                           | Prints                                                          |
-| ------------------------------------------------- | --------------------------------------------------------------- |
-| `hatchmark docs`                                  | The topics: each page's path without `.md`, `index` for the README. |
-| `hatchmark docs <topic>`                          | A page, by path or by its last part (`table` for `components/table`) when that is unique. |
-| `hatchmark docs <topic>#<section>`                | One section, by its heading's GitHub anchor, up to the next heading of its level. |
+| Command                                           | Prints                                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `hatchmark docs`                                  | The topics: each page's path without `.md`, `index` for the README.                                 |
+| `hatchmark docs <topic>`                          | A page, by path or by its last part (`table` for `components/table`) when that is unique.           |
+| `hatchmark docs <topic>#<section>`                | One section, by its heading's GitHub anchor, up to the next heading of its level.                   |
 | `hatchmark docs --search "<words>" [--limit <n>]` | Sections holding every word, best first (default 10), each with the `topic#section` that prints it. |
 
 JSON results carry `version`. A page or section has `topic`, `path`, `title` and `content`.
@@ -280,10 +280,10 @@ with the workflow for coding agents and `references/` pages that point into thes
 `hatchmark skills install [--agent claude|codex] [--scope project|user] [--force]` copies it where
 each agent reads skills. Without `--agent` it writes both.
 
-| `--agent` | `--scope project` (default)   | `--scope user`                |
-| --------- | ----------------------------- | ----------------------------- |
-| `claude`  | `.claude/skills/hatchmark/`   | `~/.claude/skills/hatchmark/` |
-| `codex`   | `.agents/skills/hatchmark/`   | `~/.agents/skills/hatchmark/` |
+| `--agent` | `--scope project` (default) | `--scope user`                |
+| --------- | --------------------------- | ----------------------------- |
+| `claude`  | `.claude/skills/hatchmark/` | `~/.claude/skills/hatchmark/` |
+| `codex`   | `.agents/skills/hatchmark/` | `~/.agents/skills/hatchmark/` |
 
 - `SKILL.md` carries the CLI's version in its front matter, and `.hatchmark-skill.json` records what
   was written, so install can tell an untouched copy from an edited one.
@@ -444,17 +444,17 @@ never replaces the good one. [Production](../guides/production.md) covers runnin
 
 Usage diagnostics, for problems with a command rather than with project files:
 
-| Code   | When                                                                                 |
-| ------ | ------------------------------------------------------------------------------------ |
-| HM0001 | Unknown command; the closest one is suggested.                                       |
-| HM0002 | Unknown option, a value that isn't allowed, or an unexpected argument.               |
-| HM0003 | Missing argument.                                                                    |
+| Code   | When                                                                                                                                                                           |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HM0001 | Unknown command; the closest one is suggested.                                                                                                                                 |
+| HM0002 | Unknown option, a value that isn't allowed, or an unexpected argument.                                                                                                         |
+| HM0003 | Missing argument.                                                                                                                                                              |
 | HM0004 | `build` or `init` would overwrite a file it didn't write, or write through a symlink; nothing is written. A failed write during `build` exits 3 ([build](../guides/build.md)). |
-| HM0005 | `AGENTS.md` markers aren't exactly one start line before one end line.               |
-| HM0006 | `dev` or `serve` can't listen on `--port` or `--host`. Exits 3.                       |
-| HM0007 | `dev` couldn't start watching the project within 15 seconds. Exits 3.                 |
-| HM0008 | `data query` got something other than one SELECT, or reads a file that isn't a source. |
-| HM0009 | `data query` failed in DuckDB.                                                       |
-| HM0010 | `skills install` or `init` can't write a skill directory or MCP config safely.        |
-| HM0011 | `render` found no Chromium-based browser. Exits 3. Try `--install-browser`.           |
-| HM0012 | `suggest` wasn't accepted: no network, a rejection, or no answer. Exits 3.            |
+| HM0005 | `AGENTS.md` markers aren't exactly one start line before one end line.                                                                                                         |
+| HM0006 | `dev` or `serve` can't listen on `--port` or `--host`. Exits 3.                                                                                                                |
+| HM0007 | `dev` couldn't start watching the project within 15 seconds. Exits 3.                                                                                                          |
+| HM0008 | `data query` got something other than one SELECT, or reads a file that isn't a source.                                                                                         |
+| HM0009 | `data query` failed in DuckDB.                                                                                                                                                 |
+| HM0010 | `skills install` or `init` can't write a skill directory or MCP config safely.                                                                                                 |
+| HM0011 | `render` found no Chromium-based browser. Exits 3. Try `--install-browser`.                                                                                                    |
+| HM0012 | `suggest` wasn't accepted: no network, a rejection, or no answer. Exits 3.                                                                                                     |

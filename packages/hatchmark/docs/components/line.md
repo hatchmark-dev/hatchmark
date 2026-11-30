@@ -25,7 +25,7 @@ span: 8
 | `groups`                        | list                   | none     | Series that belong together share a hue. See [Series groups](groups.md).        |
 | `facet`                         | column                 | none     | Repeat the chart per value. See [Small multiples](facet.md).                    |
 | `target`                        | target id              | none     | Draw one of the metric's [targets](#targets).                                   |
-| `span`, `height`, `title`, `id` |                        |          | As for [every block](../reference/dashboards.md#blocks). `span` defaults to 12.           |
+| `span`, `height`, `title`, `id` |                        |          | As for [every block](../reference/dashboards.md#blocks). `span` defaults to 12. |
 
 ## Examples
 

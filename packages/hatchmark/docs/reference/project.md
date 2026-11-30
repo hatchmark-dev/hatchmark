@@ -26,25 +26,25 @@ sources:
     path: data/orders.csv
 ```
 
-| Field           | Meaning                                                                              |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `version`       | Spec format version. Always `1`.                                                     |
-| `name`          | Project name, shown at the top of every page.                                        |
-| `dataDir`       | Where data files live by convention (`data`). Source paths still name the full path. |
-| `metricsDir`    | Directory of `<name>.yaml` metric files. See [metrics.md](metrics.md).               |
-| `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).      |
-| `outDir`        | Where `hatchmark build` writes the site. See [build.md](../guides/build.md).                   |
-| `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale). |
-| `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.           |
-| `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.      |
-| `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts. |
-| `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                              |
-| `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](../guides/theme.md#palettes).   |
-| `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
-| `nav`           | Optional. Page order, groups and names. See [Navigation](#navigation).               |
-| `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |
-| `sources`       | Tables by name. Metrics refer to these names in their `table` field.                 |
-| `query`         | Optional. Columns metric queries may use. See [Metric queries](#metric-queries).     |
+| Field           | Meaning                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `version`       | Spec format version. Always `1`.                                                             |
+| `name`          | Project name, shown at the top of every page.                                                |
+| `dataDir`       | Where data files live by convention (`data`). Source paths still name the full path.         |
+| `metricsDir`    | Directory of `<name>.yaml` metric files. See [metrics.md](metrics.md).                       |
+| `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).              |
+| `outDir`        | Where `hatchmark build` writes the site. See [build.md](../guides/build.md).                 |
+| `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale).         |
+| `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.                   |
+| `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.              |
+| `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts.         |
+| `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                            |
+| `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](../guides/theme.md#palettes). |
+| `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.              |
+| `nav`           | Optional. Page order, groups and names. See [Navigation](#navigation).                       |
+| `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).            |
+| `sources`       | Tables by name. Metrics refer to these names in their `table` field.                         |
+| `query`         | Optional. Columns metric queries may use. See [Metric queries](#metric-queries).             |
 
 ## Navigation
 

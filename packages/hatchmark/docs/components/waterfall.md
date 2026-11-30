@@ -16,7 +16,7 @@ steps: [new_arr, expansion_arr, contraction_arr, churned_arr]
 | ------------------------------- | ----------------- | -------- | ----------------------------------------------------------------------------- |
 | `metric`                        | metric name       | required | The balance: a point-in-time sum or count, such as ARR from a daily snapshot. |
 | `steps`                         | 1–10 metric names | required | Flows over the period, in order. Each is drawn with its own sign.             |
-| `span`, `height`, `title`, `id` |                   |          | As for [every block](../reference/dashboards.md#blocks).                                |
+| `span`, `height`, `title`, `id` |                   |          | As for [every block](../reference/dashboards.md#blocks).                      |
 
 ## Examples
 

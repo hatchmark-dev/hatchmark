@@ -5,13 +5,13 @@ dashboards as static HTML pages.
 
 ## The files
 
-| File                     | Holds                                                                      |
-| ------------------------ | -------------------------------------------------------------------------- |
+| File                     | Holds                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------- |
 | `hatchmark.yaml`         | Settings and data sources ([project.md](../reference/project.md)).                      |
 | `metrics/<name>.yaml`    | One number, defined once ([metrics.md](../reference/metrics.md)).                       |
 | `dashboards/<name>.yaml` | One page: its period, blocks and filters ([dashboards.md](../reference/dashboards.md)). |
 | `segments/<name>.yaml`   | A named row filter ([dashboards.md](../reference/dashboards.md#segment-filter)).        |
-| `reports/<name>.md`      | A written report, printed as a PDF ([reports.md](../guides/reports.md)).             |
+| `reports/<name>.md`      | A written report, printed as a PDF ([reports.md](../guides/reports.md)).                |
 
 The flow is always the same: write the files, `hatchmark check` them, `hatchmark build` the pages.
 

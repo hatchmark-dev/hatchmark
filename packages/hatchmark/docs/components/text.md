@@ -15,10 +15,10 @@ markdown: |
 
 ## Options
 
-| Field                 | Type           | Default  | Description                                                                                                       |
-| --------------------- | -------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `markdown`            | string         | required | The words, in the [Markdown subset](#markdown), with [references](#references).                                   |
-| `style`               | `note`, `lede` | `note`   | A note in body text, or one large headline sentence that opens the page.                                          |
+| Field                 | Type           | Default  | Description                                                                                                                 |
+| --------------------- | -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `markdown`            | string         | required | The words, in the [Markdown subset](#markdown), with [references](#references).                                             |
+| `style`               | `note`, `lede` | `note`   | A note in body text, or one large headline sentence that opens the page.                                                    |
 | `span`, `title`, `id` |                |          | As for [every block](../reference/dashboards.md#blocks). At least 4 columns. No `height`: the card is as tall as its words. |
 
 You choose the words; Hatchmark chooses the form. There are no font, colour or size options, so

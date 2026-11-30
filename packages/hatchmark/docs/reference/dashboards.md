@@ -91,8 +91,8 @@ window by whole units.
 
 ## Blocks
 
-| `type`         | Shows                                                      | Docs                                 |
-| -------------- | ---------------------------------------------------------- | ------------------------------------ |
+| `type`         | Shows                                                      | Docs                                    |
+| -------------- | ---------------------------------------------------------- | --------------------------------------- |
 | `kpi`          | One metric with its change.                                | [KPI](../components/kpi.md)             |
 | `line`, `area` | Metrics over time.                                         | [Line](../components/line.md)           |
 | `bar`          | Metrics by category or time bucket.                        | [Bar](../components/bar.md)             |
@@ -142,12 +142,12 @@ A preset, not pixels: the theme sets each preset for desktop and phone, so label
 legible ([theme.md](../guides/theme.md#block-heights)). Every block takes it except `text`, `bar_list`,
 `cohort` and `group`.
 
-| Block                                     | What `height` sets                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| `line`, `area`, vertical `bar`, `scatter` | The chart's height. A key above the plot adds to it.                        |
-| `pie`, `donut`                            | How large the pie may grow. On phones the card's width caps it.             |
-| horizontal `bar`                          | How tall each row may be; the number of bars sets most of the height.       |
-| `kpi`                                     | The size of the figure and the sparkline.                                   |
+| Block                                     | What `height` sets                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| `line`, `area`, vertical `bar`, `scatter` | The chart's height. A key above the plot adds to it.                           |
+| `pie`, `donut`                            | How large the pie may grow. On phones the card's width caps it.                |
+| horizontal `bar`                          | How tall each row may be; the number of bars sets most of the height.          |
+| `kpi`                                     | The size of the figure and the sparkline.                                      |
 | `table`                                   | The rows shown before the table [scrolls](../components/table.md#long-tables). |
 
 Cards side by side end level: on wide screens, the charts in one grid row are drawn at the tallest

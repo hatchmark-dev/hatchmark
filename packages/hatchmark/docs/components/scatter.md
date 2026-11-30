@@ -22,7 +22,7 @@ limit: 50
 | `size`                          | metric name | none             | Each point's area. A third metric that is zero or more.           |
 | `color`                         | column      | none             | Colour the points by a column, with a key. See [Colour](#colour). |
 | `limit`                         | 1–5,000     | all, up to 5,000 | Points kept, largest first by `size`, else by `y`.                |
-| `span`, `height`, `title`, `id` |             |                  | As for [every block](../reference/dashboards.md#blocks).                    |
+| `span`, `height`, `title`, `id` |             |                  | As for [every block](../reference/dashboards.md#blocks).          |
 
 Each metric is computed per category from its rows, as in a table, so a ratio is the category's
 real ratio. All three metrics end on the same day, the earliest horizon among their sources, so a
