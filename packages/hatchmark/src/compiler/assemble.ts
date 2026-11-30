@@ -742,6 +742,7 @@ class Assembler {
     series: Series[],
   ): Series[] {
     const groups = block.groups;
+    series = splitOrder(block.split_order, series);
     if (groups === undefined) return series;
     const nameOf = (s: Series) => (block.split === undefined ? s.metric : s.label);
     const labelOf = (v: Key) => (v === null ? "(empty)" : String(v));
@@ -3013,6 +3014,22 @@ function groupLabels(block: Block & { type: "line" | "area" | "bar" }): { groups
   return block.groups === undefined
     ? {}
     : { groups: block.groups.map((g) => ({ label: g.label })) };
+}
+
+function splitOrder(
+  order: readonly (string | number | boolean)[] | undefined,
+  series: Series[],
+): Series[] {
+  if (order === undefined) return series;
+  const labels = order.map(String);
+  const rank = (s: Series) => {
+    const at = labels.indexOf(s.label);
+    return at < 0 ? labels.length : at;
+  };
+  return series
+    .map((s, at) => ({ s, at, rank: rank(s) }))
+    .sort((a, b) => a.rank - b.rank || a.at - b.at)
+    .map(({ s }) => s);
 }
 
 function groupOrder(series: Series[]): Series[] {

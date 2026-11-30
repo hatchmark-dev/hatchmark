@@ -14,11 +14,20 @@ stack: percent
 
 ## Options
 
-| Field     | Type                         | Default | Description                                                              |
-| --------- | ---------------------------- | ------- | ------------------------------------------------------------------------ |
-| `stack`   | `true`, `"percent"`, `false` | `false` | On `bar` and `area`: stack the series, or stack them to 100%.            |
-| `split`   | column                       | none    | The usual way to get parts: one metric split by a column.                |
-| `metrics` | metric names                 |         | Several metrics stack too, when they are parts of one whole in one unit. |
+| Field         | Type                         | Default       | Description                                                                                                              |
+| ------------- | ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `stack`       | `true`, `"percent"`, `false` | `false`       | On `bar` and `area`: stack the series, or stack them to 100%.                                                            |
+| `split`       | column                       | none          | The usual way to get parts: one metric split by a column.                                                                |
+| `metrics`     | metric names                 |               | Several metrics stack too, when they are parts of one whole in one unit.                                                 |
+| `split_order` | list of split values         | largest first | With `split`: the split values in stack order, first at the bottom, such as `[Coal, Natural gas, Nuclear, Wind, Solar]`. |
+
+Series stack in the order the block gives them: metrics as `metrics` lists them, and split values as
+`split_order` lists them, with any values it leaves out following largest first. Without
+`split_order`, split values stack largest first, at the bottom. Tooltips list the series in the
+same order when `split_order` is set, and by value otherwise. [Groups](groups.md) then place each
+group's members together in the group's order, where its first member would be.
+`split_order` is an ordering hint: a listed value with no rows in the current data is skipped
+without a warning, and values it leaves out follow in the default order.
 
 Every other field is the [bar](bar.md) or [area](line.md) block's.
 
@@ -57,7 +66,8 @@ split: decline_reason
 
 - It always stacks to 100%. `orientation`, `sort`, `limit` and `target` need an axis, so they are
   errors (HM3007).
-- The five largest parts show, largest first; the rest fold into "Other (n more)".
+- The five largest parts show, largest first; the rest fold into "Other (n more)". `split_order`
+  orders those five, and Other stays last; it does not choose which parts show.
 
 ## How the numbers work
 

@@ -109,6 +109,15 @@ const groupsField = z
     description: `Series that belong together, such as actual, target and forecast of one metric. A group shares one hue and steps through its lightness in the order listed; ungrouped series keep their usual colours. At most ${GROUP_MAX_COUNT} groups, and a series belongs to one group only.`,
   });
 
+const splitOrderField = z
+  .array(z.union([z.string().min(1), z.number(), z.boolean()]))
+  .min(1)
+  .optional()
+  .meta({
+    description:
+      "With split: split values in the order the chart stacks and keys them, first at the bottom of a stack, each as the chart labels it, such as [Coal, Natural gas, Nuclear, Wind, Solar]. Values left out follow, largest first. Default: largest first.",
+  });
+
 const facetField = columnName.optional().meta({
   description: `Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to ${FACET_PANELS} panels; past that the ${FACET_PANELS - 1} largest show and the rest share one Other panel.`,
 });
@@ -155,6 +164,7 @@ const timeSeriesFields = {
   edges: edges.optional(),
   incomplete: incomplete.optional(),
   split: columnName.optional().meta({ description: "Column that splits one metric into series." }),
+  split_order: splitOrderField,
   groups: groupsField,
   target,
   facet: facetField,
@@ -184,9 +194,18 @@ function grainInGrains(
 }
 
 function oneMetricWhenSplit(
-  b: { metrics: string[]; split?: string | undefined },
+  b: { metrics: string[]; split?: string | undefined; split_order?: unknown[] | undefined },
   ctx: z.RefinementCtx,
 ): void {
+  if (b.split === undefined && b.split_order !== undefined) {
+    ctx.addIssue(
+      customIssue(
+        "HM3007",
+        ["split_order"],
+        "split_order orders the values of split; add split, or list metrics in the order to show them",
+      ),
+    );
+  }
   if (b.split !== undefined && b.metrics.length > 1) {
     ctx.addIssue(
       customIssue(
@@ -240,6 +259,7 @@ const barBlock = z
       description:
         "Column that splits one metric into series. Without by or grain, the block is one bar stacked to 100% with a key of values and shares.",
     }),
+    split_order: splitOrderField,
     groups: groupsField,
     stack: stackField,
     orientation: z.enum(["vertical", "horizontal"]).optional(),

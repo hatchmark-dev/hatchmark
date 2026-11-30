@@ -604,6 +604,25 @@
           "type": "string",
           "minLength": 1
         },
+        "split_order": {
+          "description": "With split: split values in the order the chart stacks and keys them, first at the bottom of a stack, each as the chart labels it, such as [Coal, Natural gas, Nuclear, Wind, Solar]. Values left out follow, largest first. Default: largest first.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
         "groups": {
           "description": "Series that belong together, such as actual, target and forecast of one metric. A group shares one hue and steps through its lightness in the order listed; ungrouped series keep their usual colours. At most 3 groups, and a series belongs to one group only.",
           "minItems": 1,
@@ -739,6 +758,25 @@
           "type": "string",
           "minLength": 1
         },
+        "split_order": {
+          "description": "With split: split values in the order the chart stacks and keys them, first at the bottom of a stack, each as the chart labels it, such as [Coal, Natural gas, Nuclear, Wind, Solar]. Values left out follow, largest first. Default: largest first.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
         "groups": {
           "description": "Series that belong together, such as actual, target and forecast of one metric. A group shares one hue and steps through its lightness in the order listed; ungrouped series keep their usual colours. At most 3 groups, and a series belongs to one group only.",
           "minItems": 1,
@@ -861,6 +899,25 @@
           "description": "Column that splits one metric into series. Without by or grain, the block is one bar stacked to 100% with a key of values and shares.",
           "type": "string",
           "minLength": 1
+        },
+        "split_order": {
+          "description": "With split: split values in the order the chart stacks and keys them, first at the bottom of a stack, each as the chart labels it, such as [Coal, Natural gas, Nuclear, Wind, Solar]. Values left out follow, largest first. Default: largest first.",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
         },
         "groups": {
           "description": "Series that belong together, such as actual, target and forecast of one metric. A group shares one hue and steps through its lightness in the order listed; ungrouped series keep their usual colours. At most 3 groups, and a series belongs to one group only.",
