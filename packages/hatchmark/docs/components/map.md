@@ -132,6 +132,7 @@ With `values`, each metric is sized on its own: the largest value of each gets t
 and the key follows the chosen metric. The circles are not comparable across metrics, which differ
 in unit anyway. When the period or a filter changes, the largest value of the new view sets the
 scale, so compare sizes within one view, and values with the tooltip or the bar list.
+
 ## US counties
 
 `geo: us-counties` draws all 3,222 counties and county equivalents of the 50 states, DC and Puerto
