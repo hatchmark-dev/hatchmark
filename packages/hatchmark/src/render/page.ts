@@ -403,7 +403,7 @@ function chartBody(
       found.layouts.push(index);
       return;
     }
-    const size = { width, height, phone: layout.mobile };
+    const size = { width, height, ...(layout.mobile ? { phoneChart: base } : {}) };
     const svg =
       block.type === "bar"
         ? renderBar(block, ctx, size)
@@ -1644,7 +1644,8 @@ export function renderChartSvg(
   };
   const sizes = theme.height[block.height ?? "default"][options.device ?? "desktop"];
   const base = options.height ?? sizes.chart;
-  const size = { width: options.width, height: base, phone: options.device === "phone" };
+  const phone = options.device === "phone";
+  const size = { width: options.width, height: base, ...(phone ? { phoneChart: base } : {}) };
   if (isPie(block)) {
     return renderPie(
       block,
@@ -1658,7 +1659,7 @@ export function renderChartSvg(
     return renderBar(
       block,
       ctx,
-      { ...size, height: barHeight(block, ctx, size.width, base, sizes, size.phone) },
+      { ...size, height: barHeight(block, ctx, size.width, base, sizes, phone) },
       standalone,
     );
   }

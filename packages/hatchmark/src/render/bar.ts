@@ -30,7 +30,7 @@ import {
 } from "./chart.js";
 import { formatBucket, formatKey, formatValue } from "./format.js";
 import { thinTicks } from "./labels.js";
-import { breakLines, textWidth, truncateEnd, wrapLines } from "./measure.js";
+import { breakLines, textWidth, truncateEnd, wrapLines, wrapWhole } from "./measure.js";
 import { hatchDefs, hollowPoint, partialBar, partialId } from "./partial.js";
 import { r, svgLine, svgText } from "./svg.js";
 import {
@@ -258,18 +258,19 @@ function columnBand(block: BarData, ctx: RenderContext, width: number, height: n
     .paddingOuter(0.125);
 }
 
-function phoneColumnHeight(block: BarData, ctx: RenderContext, width: number): number {
-  const chart = ctx.theme.height[block.height ?? "default"].phone.chart;
-  return chart + Math.max(0, barScale(block, ctx, width).keyHeight - KEY_ROW);
-}
-
-function labelledRows(block: BarData, ctx: RenderContext, width: number, phone: boolean): boolean {
-  if (!phone || ctx.panel || block.axis.kind !== "category") return false;
+function labelledRows(
+  block: BarData,
+  ctx: RenderContext,
+  width: number,
+  phoneChart: number | undefined,
+): boolean {
+  if (phoneChart === undefined || ctx.panel || block.axis.kind !== "category") return false;
   const names = barCategories(block, ctx.data.locale);
   if (block.orientation === "horizontal") {
     return rowNames(names, width, nameStyle(ctx)).wrapped.some((w) => w.cut);
   }
-  const step = columnBand(block, ctx, width, phoneColumnHeight(block, ctx, width)).step();
+  const height = phoneChart + Math.max(0, barScale(block, ctx, width).keyHeight - KEY_ROW);
+  const step = columnBand(block, ctx, width, height).step();
   return names.some((t) => breakLines(t, step - 4, CATEGORY_STYLE, 2) === undefined);
 }
 
@@ -278,6 +279,7 @@ const ROW_NAME_GAP = 4;
 const ROW_BAR = 12;
 const ROW_BAR_GAP = 2;
 const ROW_GAP = 10;
+const EMPTY_BAND = 24;
 
 function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   const locale = ctx.data.locale;
@@ -289,8 +291,8 @@ function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   );
   const valueWidth = Math.max(0, ...(values ?? []).map((t) => textWidth(t, CATEGORY_STYLE)));
   const nameWidth = width - (valueWidth > 0 ? valueWidth + 12 : 0);
-  const wrapped = names.map((t) => wrapLines(t, nameWidth, CATEGORY_STYLE, 2));
-  const nameLines = Math.max(1, ...wrapped.map((w) => w.lines.length));
+  const wrapped = names.map((t) => wrapWhole(t, nameWidth, CATEGORY_STYLE));
+  const nameLines = Math.max(1, ...wrapped.map((lines) => lines.length));
   const grouped = block.series.length > 1 && !block.stack && !block.percent;
   const bars = grouped
     ? block.series.length * ROW_BAR + (block.series.length - 1) * ROW_BAR_GAP
@@ -319,8 +321,9 @@ export function barHeight(
   if (block.axis.kind === "whole") return wholeLayout(block, ctx, width).height;
   const key = barScale(block, ctx, width).keyHeight;
   const names = barCategories(block, ctx.data.locale);
-  if (labelledRows(block, ctx, width, phone)) {
-    return key + Math.max(1, names.length) * rowsLayout(block, ctx, width).rowH;
+  if (labelledRows(block, ctx, width, phone ? chartHeight : undefined)) {
+    const empty = hasValues(block) ? 0 : EMPTY_BAND;
+    return key + empty + Math.max(1, names.length) * rowsLayout(block, ctx, width).rowH;
   }
   if (block.orientation === "vertical") return chartHeight + Math.max(0, key - KEY_ROW);
   const wraps = rowNames(names, width, nameStyle(ctx)).wrapped.some((w) => w.lines.length > 1);
@@ -402,8 +405,8 @@ export function renderBar(
         )
       : "";
 
-  if (labelledRows(block, ctx, size.width, size.phone === true)) {
-    const top = key.height;
+  if (labelledRows(block, ctx, size.width, size.phoneChart)) {
+    const top = key.height + (empty ? EMPTY_BAND : 0);
     const rows = rowsLayout(block, ctx, size.width);
     const inset = goals && !empty ? goalPad : 0;
     const [lo, hi] = [Math.min(0, ...ends), Math.max(0, ...ends)];
@@ -417,7 +420,7 @@ export function renderBar(
     parts.push(defs(0, top));
     names.forEach((name, i) => {
       const y0 = top + i * rows.rowH;
-      const { lines, cut } = rows.wrapped[i] as { lines: string[]; cut: boolean };
+      const lines = rows.wrapped[i] as string[];
       lines.forEach((line, j) => {
         parts.push(
           svgText(
@@ -425,11 +428,7 @@ export function renderBar(
             0,
             y0 + ROW_LINE / 2 + (rows.nameLines - lines.length + j) * ROW_LINE,
             line,
-            {
-              ...CATEGORY_STYLE,
-              color: "textMuted",
-              ...(cut ? { title: name } : {}),
-            },
+            { ...CATEGORY_STYLE, color: "textMuted" },
           ),
         );
       });
@@ -472,14 +471,14 @@ export function renderBar(
             const y = barY(i, k);
             return [y, y + (k === undefined ? rows.bars : ROW_BAR)];
           },
-          span: [top, top + n * rows.rowH],
+          spans: names.map((_, i): [number, number] => [barY(i) - 2, barY(i) + rows.bars + 2]),
           horizontal: true,
         }),
       );
     }
     if (empty)
       parts.push(
-        emptyNote(paint, series, ctx, size.width / 2, top + (n * rows.rowH) / 2, block.withheld),
+        emptyNote(paint, series, ctx, size.width / 2, key.height + EMPTY_BAND / 2, block.withheld),
       );
     return svgRoot(
       size,
@@ -634,7 +633,7 @@ export function renderBar(
                 : (k - (series.length - 1) / 2) * (GROUPED_THICKNESS + 2);
             return [cy + offset - thick / 2, cy + offset + thick / 2];
           },
-          span: [top, top + n * rowH],
+          spans: [[top, top + n * rowH]],
           horizontal: true,
         }),
       );
@@ -665,7 +664,7 @@ export function renderBar(
   const bw = band.bandwidth();
   const step = band.step();
   const broken =
-    size.phone && !ctx.panel && block.axis.kind === "category"
+    size.phoneChart !== undefined && !ctx.panel && block.axis.kind === "category"
       ? names.map((t) => breakLines(t, step - 4, CATEGORY_STYLE, 2) ?? [t])
       : undefined;
   const bottomBand = COLUMN_BAND + (broken?.some((lines) => lines.length > 1) ? COLUMN_LINE : 0);
@@ -774,7 +773,7 @@ export function renderBar(
           const x = x0 + (inner(k) as number);
           return [x, x + inner.bandwidth()];
         },
-        span: [plotLeft, plotRight],
+        spans: [[plotLeft, plotRight]],
         horizontal: false,
       }),
     );
@@ -1012,13 +1011,14 @@ function goalMarks(
   geometry: {
     position: (v: number) => number;
     across: (i: number, k: number | undefined) => [number, number];
-    span: [number, number];
+    spans: readonly [number, number][];
     horizontal: boolean;
   },
 ): string[] {
   const { paint, theme } = ctx;
   const tick = theme.target.tick;
-  const { position, across, span, horizontal } = geometry;
+  const { position, across, spans, horizontal } = geometry;
+  const end = (spans.at(-1) as [number, number])[1];
   const line = (a: number, b: number, at: number, stroke: string) =>
     horizontal
       ? `<line x1="${r(at)}" y1="${r(a)}" x2="${r(at)}" y2="${r(b)}"${stroke}/>`
@@ -1051,17 +1051,11 @@ function goalMarks(
   const w = goals.window;
   if (w?.drawn && isNumber(w.value)) {
     const at = position(w.value);
-    out.push(
-      line(
-        span[0],
-        span[1],
-        at,
-        `${paint.attrs(undefined, theme.target.line.color, "hm-target")}${targetDash(ctx)}`,
-      ),
-    );
+    const stroke = `${paint.attrs(undefined, theme.target.line.color, "hm-target")}${targetDash(ctx)}`;
+    out.push(...spans.map(([a, b]) => line(a, b, at, stroke)));
     if (isNumber(w.pace ?? null)) {
       const p = position(w.pace as number);
-      out.push(horizontal ? paceMarker(ctx, p, span[1]) : paceMarker(ctx, span[1] - 4, p));
+      out.push(horizontal ? paceMarker(ctx, p, end) : paceMarker(ctx, end - 4, p));
     }
   }
   return out;

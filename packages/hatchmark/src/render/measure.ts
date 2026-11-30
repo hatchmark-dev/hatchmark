@@ -92,6 +92,37 @@ export function wrapLines(
 }
 
 /**
+ * Breaks text at spaces and after hyphens into lines no wider than maxWidth, splitting a word
+ * between characters only when it is wider than a line by itself, so no text is lost.
+ */
+export function wrapWhole(text: string, maxWidth: number, style: TextStyle): string[] {
+  const pieces = text.split(/(?<=[ -])/).flatMap((piece) => {
+    if (textWidth(piece.trimEnd(), style) <= maxWidth) return [piece];
+    const chunks: string[] = [];
+    let chunk = "";
+    for (const char of piece) {
+      if (chunk !== "" && textWidth((chunk + char).trimEnd(), style) > maxWidth) {
+        chunks.push(chunk);
+        chunk = "";
+      }
+      chunk += char;
+    }
+    return [...chunks, chunk];
+  });
+  const lines: string[] = [];
+  let line = "";
+  for (const piece of pieces) {
+    if (line !== "" && textWidth((line + piece).trimEnd(), style) > maxWidth) {
+      lines.push(line.trimEnd());
+      line = "";
+    }
+    line += piece;
+  }
+  lines.push(line.trimEnd());
+  return lines;
+}
+
+/**
  * Breaks text at spaces and after hyphens into at most maxLines lines no wider than maxWidth, or
  * returns undefined when a word or the line count does not fit.
  */

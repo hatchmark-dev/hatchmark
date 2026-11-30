@@ -10,7 +10,25 @@ const bar = (name: string) => {
   const data = variant(name);
   return { data, block: data.blocks.find((b) => b.type === "bar") as BarData };
 };
-const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+const texts = (svg: string) =>
+  [...svg.matchAll(/<text[^>]*>(?:<title>[^<]*<\/title>)?([^<]*)<\/text>/g)].map((m) =>
+    (m[1] ?? "").replaceAll("&amp;", "&").replaceAll("&#39;", "'"),
+  );
+const vertical = bar("bar-vertical");
+const withCategories = (categories: string[], values: (number | null)[]): BarData => {
+  const { block } = vertical;
+  return {
+    ...block,
+    axis: { ...block.axis, categories } as BarData["axis"],
+    series: [{ ...(block.series[0] as BarData["series"][number]), values }],
+  };
+};
+const phone = (block: BarData, width = 320, height?: number) =>
+  renderChartSvg(block, vertical.data, {
+    width,
+    device: "phone",
+    ...(height === undefined ? {} : { height }),
+  });
 const style = { size: 12 };
 
 describe("breakLines", () => {
@@ -73,5 +91,105 @@ describe("notices", () => {
     expect(notice).toBe(
       "Quarterly plan not shown at this grain: it would split the target's buckets",
     );
+  });
+});
+
+describe("labelled rows keep every character", () => {
+  const long = "North-American-Enterprise-Operations-ServiceNetwork-FinancingNetwork";
+  const block = withCategories(
+    [long, "Europe", "Asia-Pacific", "Latin America"],
+    [866, 535, 313, 129],
+  );
+
+  it("breaks a hyphenated label at its hyphens and a word wider than the row between characters", () => {
+    for (const width of [320, 390]) {
+      const shown = texts(phone(block, width));
+      expect(
+        shown.some((t) => t.includes("\u2026")),
+        `${width}`,
+      ).toBe(false);
+      expect(shown.join(""), `${width}`).toContain(long);
+    }
+  });
+
+  it("shows each row's value in headline format", () => {
+    const shown = texts(phone(block));
+    for (const value of ["$866", "$535", "$313", "$129"]) expect(shown).toContain(value);
+  });
+
+  it("keeps a window target line inside the bar band of each row", () => {
+    const svg = phone({
+      ...block,
+      target: {
+        id: "plan",
+        metric: "revenue",
+        label: "Annual plan",
+        window: { value: 380, pace: 395 },
+      },
+    } as BarData);
+    const lines = [
+      ...svg.matchAll(/<line [^>]*y1="([\d.]+)"[^>]*y2="([\d.]+)"[^>]*class="hm-target"/g),
+    ];
+    const labels = [
+      ...svg.matchAll(/<text [^>]*y="([\d.]+)"[^>]*>(?:<title>[^<]*<\/title>)?[A-Za-z]/g),
+    ].map((m) => Number(m[1]));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const [, a, b] of lines) {
+      for (const y of labels)
+        expect(y < Number(a) - 4 || y > Number(b) + 4, `label at ${y}`).toBe(true);
+    }
+  });
+
+  it("puts the empty note above the rows instead of over a label", () => {
+    const empty = withCategories(
+      [
+        "International Account Management and Geographic Sales Operations for Indigenous Enterprises",
+        "New England Customer Retention and Geographic Sales Operations for Small Enterprises",
+        "California International Customer Analytics and Geographic Sales Operations for Health",
+      ],
+      [null, null, null],
+    );
+    const svg = phone(empty, 324);
+    const ys = [...svg.matchAll(/<text [^>]*y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({
+      y: Number(m[1]),
+      text: m[2] ?? "",
+    }));
+    const note = ys.find(
+      (t) => !/Operations|Enterprises|Health|International|England|California/.test(t.text),
+    );
+    expect(note).toBeDefined();
+    for (const label of ys.filter((t) => t !== note)) {
+      expect(Math.abs(label.y - (note?.y ?? 0)), label.text).toBeGreaterThanOrEqual(16);
+    }
+  });
+
+  it("decides on rows with the chart height the caller passes", () => {
+    const short = withCategories(["WWWWWW", "Europe", "Asia", "Latin"], [-1010, 1000, 0, 0]);
+    expect(phone(short, 320, 90)).toContain('data-hm-o="v"');
+  });
+});
+
+describe("notices keep every character", () => {
+  it("wraps an author's plan name wider than the chart without dropping the reason", () => {
+    const data = variant("target-hidden");
+    const block = data.blocks[0] as Parameters<typeof renderChartSvg>[0] & { target: object };
+    const label =
+      "FY26-North-American-Enterprise-Operations-ServiceNetwork-FinancingNetwork-Regional-Annual-Growth-and-Operations";
+    for (const [width, device] of [
+      [320, "phone"],
+      [552, "desktop"],
+    ] as const) {
+      const svg = renderChartSvg(
+        { ...block, target: { ...block.target, label } } as typeof block,
+        data,
+        { width, device },
+      );
+      const notice = texts(
+        (svg.match(/<g class="hm-tkey">(.*?)<\/g>/) ?? ["", ""])[1] as string,
+      ).join("");
+      expect(notice.includes("\u2026"), `${width}`).toBe(false);
+      expect(notice.replaceAll(" ", ""), `${width}`).toContain(label);
+      expect(notice.replaceAll(" ", "")).toContain("itwouldsplitthetarget'sbuckets");
+    }
   });
 });

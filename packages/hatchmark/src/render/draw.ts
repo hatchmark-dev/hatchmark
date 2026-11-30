@@ -1247,7 +1247,11 @@ export function blockDrawList(
   if (block.type === "bar" && !("slices" in block)) {
     const phone = device === "phone";
     const height = barHeight(block, ctx, options.width, sizes.chart, sizes, phone);
-    return chartDrawList(block, ctx, { width: options.width, height, phone });
+    return chartDrawList(block, ctx, {
+      width: options.width,
+      height,
+      ...(phone ? { phoneChart: sizes.chart } : {}),
+    });
   }
   return undefined;
 }
