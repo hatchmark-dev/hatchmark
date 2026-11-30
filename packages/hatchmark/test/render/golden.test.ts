@@ -35,7 +35,12 @@ function golden(name: string, actual: string): void {
     writeFileSync(file, actual);
     return;
   }
-  expect(actual === readFileSync(file, "utf8"), `${name} differs from its golden`).toBe(true);
+  const expected = readFileSync(file, "utf8");
+  if (actual === expected) return;
+  let at = 0;
+  while (actual[at] === expected[at]) at++;
+  const around = (text: string) => text.slice(Math.max(0, at - 120), at + 120);
+  expect(around(actual), `${name} differs from its golden at offset ${at}`).toBe(around(expected));
 }
 
 const ASSETS = {
