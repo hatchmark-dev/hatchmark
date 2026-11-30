@@ -419,7 +419,7 @@ describe("duckdb file sources: same data as Parquet", () => {
 describe("duckdb file sources: round 2 isolation", () => {
   const tmp = tmpdir();
   it("never lets a view climb out of the private load directory", async () => {
-    const secret = path.join(tmp, "hm162-secret-" + process.pid + ".csv");
+    const secret = path.join(tmp, "fixture-secret-" + process.pid + ".csv");
     const decoy = await mkdtemp(path.join(tmp, "hatchmark-duckdb-"));
     roots.push(decoy);
     await writeFile(secret, "v,at\n999,2025-01-10T12:00:00\n");
@@ -457,7 +457,7 @@ describe("duckdb file sources: round 2 isolation", () => {
     ],
   ] as const) {
     it("never puts " + label + " read by a view into the page", async () => {
-      process.env.HM162_SECRET = "hm162-env-secret";
+      process.env.HM_TEST_SECRET = "fixture-env-secret";
       try {
         const root = await project(
           { type: "duckdb", path: "data/shop.duckdb", table: "v" },
@@ -475,11 +475,11 @@ describe("duckdb file sources: round 2 isolation", () => {
         );
         const built = await kpis(root);
         const html = built.html ?? "";
-        expect(html).not.toContain("hm162-env-secret");
+        expect(html).not.toContain("fixture-env-secret");
         expect(html).not.toMatch(/\/Users\/[^"<]*,/);
         expect(html).not.toContain(process.env.HOME ?? "\u0000");
       } finally {
-        delete process.env.HM162_SECRET;
+        delete process.env.HM_TEST_SECRET;
       }
     });
   }
