@@ -628,7 +628,14 @@ async function foldExactly(
         dimensions: set.flatMap((i) => (query.dimensions[i] ? [query.dimensions[i]] : [])),
         rows: among.map((row) => set.map((i) => row[i] ?? null)),
       },
-      ...(window === undefined ? {} : { window: { ...query.window, range: window } }),
+      ...(window === undefined
+        ? {}
+        : {
+            window: { ...query.window, range: window },
+            params: query.params.filter(
+              (p) => !(p.kind === "period" && p.column === query.window.column),
+            ),
+          }),
     };
     let row: unknown[];
     let columns: string[];

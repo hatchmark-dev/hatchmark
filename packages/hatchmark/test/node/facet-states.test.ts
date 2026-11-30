@@ -73,6 +73,16 @@ function makeRows(): Row[] {
       customer_id: "c999",
     });
   }
+  rows.push({
+    order_id: id++,
+    ordered_at: "2026-06-05T10:00:00.000Z",
+    country: "Iceland",
+    channel: "Online store",
+    status: "paid",
+    amount: 40,
+    refund_amt: 0,
+    customer_id: "c999",
+  });
   return rows;
 }
 
@@ -125,6 +135,13 @@ const M = {
   maxamt: metric({ ...base, aggregate: "max", column: "amount" }),
   customers: metric({ ...base, aggregate: "count_distinct", column: "customer_id" }),
   med: metric({ ...base, aggregate: "median", column: "amount" }),
+  signed: metric({
+    type: "sql",
+    table: "orders",
+    time: "ordered_at",
+    sql: "sum(case when status = 'refunded' then -3 * amount else amount end)",
+    additive: true,
+  }),
   net: metric({
     type: "sql",
     table: "orders",
@@ -159,6 +176,7 @@ const SQL: Record<string, string> = {
   customers: "COUNT(DISTINCT customer_id)::DOUBLE",
   med: "MEDIAN(amount)::DOUBLE",
   net: "(SUM(amount) - SUM(refund_amt))::DOUBLE",
+  signed: "SUM(CASE WHEN status = 'refunded' THEN -3 * amount ELSE amount END)::DOUBLE",
   spread: "(MAX(amount) - MIN(amount))::DOUBLE",
   refund_rate:
     "(COUNT(*) FILTER (WHERE status = 'refunded'))::DOUBLE / NULLIF(COUNT(*), 0)::DOUBLE",
@@ -166,6 +184,7 @@ const SQL: Record<string, string> = {
     "(COUNT(*) FILTER (WHERE status = 'refunded'))::DOUBLE / NULLIF(COUNT(*) FILTER (WHERE status = 'paid'), 0)::DOUBLE",
 };
 const FOLDABLE = new Set([
+  "signed",
   "revenue",
   "orders",
   "refunded",
@@ -198,6 +217,27 @@ export const BLOCKS = [
   line("l_per_paid", ["refund_per_paid"]),
   line("l_multi", ["revenue", "customers"]),
   line("l_hide", ["revenue"], { incomplete: "hide" }),
+  line("l_per_paid_hide", ["refund_per_paid"], { incomplete: "hide" }),
+  {
+    type: "bar",
+    id: "b_signed",
+    metrics: ["signed"],
+    by: "channel",
+    split: "status",
+    stack: true,
+    orientation: "horizontal",
+    facet: "country",
+  },
+  {
+    type: "bar",
+    id: "b_signed_lim",
+    metrics: ["signed"],
+    by: "channel",
+    orientation: "horizontal",
+    limit: 2,
+    facet: "country",
+  },
+  line("b_signed_time", ["signed"], { type: "bar", split: "status", stack: true }),
   line("l_split_hide", ["revenue"], { split: "channel", incomplete: "hide" }),
   line("a_split_hide", ["revenue"], { type: "area", split: "channel", incomplete: "hide" }),
   line("a_stack_hide", ["revenue"], {

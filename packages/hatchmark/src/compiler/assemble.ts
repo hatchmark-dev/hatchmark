@@ -326,6 +326,7 @@ class Assembler {
   private readonly unfolded = new Set<string>();
   readonly requests = new Map<string, OtherRequest>();
   readonly folded = new Map<string, Set<string>>();
+  private pending = 0;
 
   constructor(
     private readonly project: Project,
@@ -399,6 +400,7 @@ class Assembler {
           ...(window === undefined ? {} : { window }),
         });
         this.unfolded.add(metric);
+        this.pending++;
         return null;
       };
       if (request !== undefined || reaggregate === "none") return exactly();
@@ -1662,16 +1664,13 @@ class Assembler {
         : undefined;
     const narrowed = hides || detail.length < rowsAll.length;
     const over = (value: Key): Value => {
-      const total = this.evaluate(measures[first], alone, [...blank(), value]);
-      if (!narrowed) return total;
+      if (!narrowed) return this.evaluate(measures[first], alone, [...blank(), value]);
       const id = JSON.stringify(value);
       const rows = detail.filter((k) => JSON.stringify(k[dims] ?? null) === id);
       if (rows.length === 0) return null;
-      return (
-        this.fold(measures[first], 0, rows, window === undefined ? {} : { window }) ??
-        this.fold(measures[first], 0, rows) ??
-        total
-      );
+      const before = this.pending;
+      const exact = this.fold(measures[first], 0, rows, window === undefined ? {} : { window });
+      return this.pending === before ? exact : this.fold(measures[first], 0, rows);
     };
     const values = [...new Map(found.map((v) => [JSON.stringify(v), v])).values()]
       .map((value) => ({ value, total: over(value) }))
