@@ -102,10 +102,10 @@ beforeEach(() => {
 async function open(
   name: string,
   query = "",
-  options: { reducedMotion?: "reduce" | "no-preference"; init?: string } = {},
+  options: { reducedMotion?: "reduce" | "no-preference"; init?: string; width?: number } = {},
 ): Promise<{ page: Page; errors: string[] }> {
   const page = await browser.newPage({
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: options.width ?? 1280, height: 900 },
     reducedMotion: options.reducedMotion ?? "no-preference",
   });
   await page.addInitScript(
@@ -121,6 +121,16 @@ async function open(
 const link = (page: Page, name: string) =>
   page.locator(".hm-root").getByRole("link", { name, exact: true });
 const href = (page: Page, name: string) => link(page, name).getAttribute("href");
+const warmed = (page: Page) =>
+  page.evaluate(
+    (base) =>
+      [...document.querySelectorAll('script[type="speculationrules"]')]
+        .flatMap((s) => JSON.parse(s.textContent ?? "{}").prefetch ?? [])
+        .flatMap((rule: { urls?: string[] }) => rule.urls ?? [])
+        .map((url: string) => new URL(url).pathname.slice(base.length) + new URL(url).search)
+        .sort(),
+    BASE,
+  );
 
 declare global {
   interface Window {
@@ -279,7 +289,6 @@ describe("links between pages", () => {
 
   it("prefetches and transitions from the sidebar too", async () => {
     const { page } = await open("orders/");
-    requests = [];
     const sidebar = page.locator('nav.hm-nav a[href^="../regions/"]');
     await sidebar.hover();
     await expect
@@ -289,6 +298,51 @@ describe("links between pages", () => {
     await page.waitForURL(/\/regions\//);
     await page.waitForFunction(() => window.hmTransition !== undefined);
     expect(await page.evaluate(() => window.hmTransition)).toBe(true);
+  });
+
+  it("prerenders the sidebar page a reader points at", async () => {
+    const { page } = await open("orders/");
+    const sidebar = page.locator('.hm-nav-list a[href^="../countries/"]');
+    await sidebar.hover();
+    await page.waitForTimeout(1000);
+    await sidebar.click();
+    await page.waitForURL(/\/countries\//);
+    await page.waitForFunction(() => "hatchmark" in window);
+    const activated = await page.evaluate(
+      () =>
+        (
+          performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming & {
+            activationStart: number;
+          }
+        ).activationStart,
+    );
+    expect(activated).toBeGreaterThan(0);
+  });
+
+  it("warms the sidebar's visible pages once the page is idle", async () => {
+    const { page } = await open("orders/", "?region=EMEA");
+    await expect.poll(() => warmed(page)).toEqual(["countries/", "regions/?region=EMEA"]);
+    await expect
+      .poll(
+        () => requests.find((r) => r.url === `${BASE}regions/?region=EMEA`)?.headers["sec-purpose"],
+      )
+      .toMatch(/prefetch/);
+  });
+
+  it("warms the menu's pages only once a phone reader opens it", async () => {
+    const { page } = await open("orders/", "", { width: 390 });
+    await page.waitForTimeout(1000);
+    expect(await warmed(page)).toEqual([]);
+    await page.locator("[data-hm-sheet-open]").click();
+    await expect.poll(() => warmed(page)).toEqual(["countries/", "regions/"]);
+  });
+
+  it("warms nothing when the reader saves data", async () => {
+    const { page } = await open("orders/", "", {
+      init: 'Object.defineProperty(navigator, "connection", { value: { saveData: true } });',
+    });
+    await page.waitForTimeout(1000);
+    expect(await warmed(page)).toEqual([]);
   });
 
   it("animates the change with a view transition unless the reader asks for less motion", async () => {

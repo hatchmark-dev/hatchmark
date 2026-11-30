@@ -108,4 +108,43 @@ export function linkPages(): void {
     attributeFilter: ["href", "download"],
   });
   sync();
+  if (ruled) warmNav();
+}
+
+const WARM_LIMIT = 10;
+
+function warmNav(): void {
+  const connection = (
+    navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection;
+  if (connection?.saveData || /2g$/.test(connection?.effectiveType ?? "")) return;
+  const warmed = new Set<string>();
+  const warm = (urls: string[]) => {
+    const batch = [...new Set(urls)]
+      .filter((url) => !warmed.has(url))
+      .slice(0, WARM_LIMIT - warmed.size);
+    if (batch.length === 0) return;
+    for (const url of batch) warmed.add(url);
+    const rules = document.createElement("script");
+    rules.type = "speculationrules";
+    rules.textContent = JSON.stringify({ prefetch: [{ urls: batch, eagerness: "immediate" }] });
+    document.head.append(rules);
+  };
+  const seen = new IntersectionObserver((entries) => {
+    const links = entries
+      .filter((entry) => entry.isIntersecting)
+      .map((entry) => entry.target as HTMLAnchorElement)
+      .filter((link) => link.dataset.hmPage !== undefined);
+    for (const link of links) seen.unobserve(link);
+    if (links.length > 0) requestIdleCallback(() => warm(links.map((link) => link.href)));
+  });
+  const observe = () => {
+    for (const link of document.querySelectorAll(".hm-nav-list a, .hm-sheet a")) seen.observe(link);
+  };
+  const begin = () =>
+    document.readyState === "complete"
+      ? requestIdleCallback(observe)
+      : addEventListener("load", () => requestIdleCallback(observe), { once: true });
+  if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
+  else begin();
 }

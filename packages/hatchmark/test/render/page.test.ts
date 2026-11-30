@@ -113,6 +113,7 @@ describe("links between pages", () => {
     const rules = page.match(/<script type="speculationrules">(.*?)<\/script>/)?.[1];
     expect(JSON.parse(rules ?? "null")).toEqual({
       prefetch: [{ where: { selector_matches: "a[data-hm-page]" }, eagerness: "moderate" }],
+      prerender: [{ where: { selector_matches: "a[data-hm-page]" }, eagerness: "moderate" }],
     });
     expect(page).toContain("@view-transition{navigation:auto}");
     expect(page).toContain(
