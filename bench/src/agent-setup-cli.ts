@@ -8,7 +8,6 @@ import {
   SETUP_PROMPT,
   SETUP_ROWS,
   setupCsv,
-  sha256,
   spawnRunner,
   transcriptStats,
 } from "./agent-setup.ts";
@@ -53,7 +52,7 @@ if (command === "prepare") {
 } else if (command === "grade") {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const bin = resolve(values.hatchmark ?? join(root, "packages/hatchmark/dist/cli/bin.js"));
-  const grade = gradeSetup(dir, spawnRunner([process.execPath, bin]), sha256(csv));
+  const grade = gradeSetup(dir, spawnRunner([process.execPath, bin]), csv);
   if (values.transcript !== undefined) {
     grade.transcript = transcriptStats(readFileSync(values.transcript, "utf8"));
   }

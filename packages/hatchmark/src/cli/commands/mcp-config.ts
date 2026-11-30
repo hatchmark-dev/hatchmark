@@ -176,6 +176,9 @@ export async function inspectMcpConfig(
     if (written === undefined || !ownedBytes(agent, text, written.entry)) {
       return config("foreign", { text });
     }
+    if (written.entry.command === "node" && !sameEntry(written.entry, expected)) {
+      return config("foreign", { text });
+    }
     return config(sameEntry(written.entry, expected) ? "current" : "stale", {
       text,
       written: written.entry,

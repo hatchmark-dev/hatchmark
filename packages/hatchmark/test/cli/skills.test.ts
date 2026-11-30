@@ -833,7 +833,7 @@ describe("the project MCP client config", () => {
     ]);
   });
 
-  it("runs a CLI built from a clone by its own path, and moves between that build and npm", async () => {
+  it("runs a CLI built from a clone by its own path, and owns only that exact entry", async () => {
     const cwd = await tempDir();
     const built = path.join(cwd, "clone/packages/hatchmark/dist/cli/bin.js");
     const local = { command: "node", args: [built, "mcp"] };
@@ -849,28 +849,41 @@ describe("the project MCP client config", () => {
       "unchanged",
       "unchanged",
     ]);
-    const doctor = (await cli(["doctor"], { cwd: root })).json();
-    expect(doctor.checks.find((c: { name: string }) => c.name === "mcp").detail).toContain(
-      `runs the hatchmark CLI at ${built}, not hatchmark ${PACKAGE_VERSION}`,
-    );
+    const other = await cli(["skills", "install"], {
+      cwd: root,
+      localCli: `${built}.copy/dist/cli/bin.js`,
+    });
+    expect(other.code).toBe(2);
     const published = await cli(["skills", "install"], { cwd: root });
-    expect(published.json().mcp.map((m: { status: string }) => m.status)).toEqual([
+    expect(published.code).toBe(2);
+    expect(published.json().diagnostics[0].code).toBe("HM0010");
+    expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual(local);
+    const forced = await cli(["skills", "install", "--force"], { cwd: root });
+    expect(forced.json().mcp.map((m: { status: string }) => m.status)).toEqual([
       "updated",
       "updated",
     ]);
     expect((await readJson(path.join(root, ".mcp.json"))).mcpServers.hatchmark).toEqual(pinned);
   });
 
-  it("treats a node entry that is not a CLI build as written by someone else", async () => {
+  it("treats a node entry for any other path than this CLI's as written by someone else", async () => {
     const { root, home } = await project();
-    const theirs = { command: "node", args: [path.join(root, "server.js"), "mcp"] };
-    await writeFile(
-      path.join(root, ".mcp.json"),
-      JSON.stringify({ mcpServers: { hatchmark: theirs } }),
-    );
-    const out = await cli(["skills", "install", "--agent", "claude"], { cwd: root, home });
-    expect(out.code).toBe(2);
-    expect(out.json().diagnostics[0].code).toBe("HM0010");
+    for (const cli_ of [path.join(root, "server.js"), "/absolute/unrelated/dist/cli/bin.js"]) {
+      const json = `{\n  "mcpServers": {\n    "hatchmark": { "command": "node", "args": [${JSON.stringify(cli_)}, "mcp"] }\n  }\n}\n`;
+      const toml = `[mcp_servers.hatchmark]\ncommand = "node"\nargs = [${JSON.stringify(cli_)}, "mcp"]\n`;
+      await writeFile(path.join(root, ".mcp.json"), json);
+      await mkdir(path.join(root, ".codex"), { recursive: true });
+      await writeFile(path.join(root, ".codex/config.toml"), toml);
+      const out = await cli(["skills", "install", "--json"], {
+        cwd: root,
+        home,
+        localCli: "/clone/packages/hatchmark/dist/cli/bin.js",
+      });
+      expect(out.code, cli_).toBe(2);
+      expect(out.json().diagnostics[0].code).toBe("HM0010");
+      expect(await readFile(path.join(root, ".mcp.json"), "utf8")).toBe(json);
+      expect(await readFile(path.join(root, ".codex/config.toml"), "utf8")).toBe(toml);
+    }
   });
 
   it("runs the project's own hatchmark when the project depends on it, and refreshes a pinned entry", async () => {

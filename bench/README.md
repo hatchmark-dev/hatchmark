@@ -278,8 +278,11 @@ node src/agent-setup-cli.ts grade /path/to/empty-dir --transcript transcript.jso
 
 `grade` finds the project in the directory or up to two levels below it, runs `hatchmark check`
 and `hatchmark build` there with this checkout's CLI, and exits 0 when the task passed: check exits
-0 with no errors, build writes at least one page, and a dashboard has a weekly chart (`grain:
-week`). With a Claude Code transcript it also records the turns, how many times the agent ran
-`hatchmark check`, whether the first check was clean, whether the agent printed the setup-complete
-block with its `✓ hatchmark check` line, and the cost and wall time the transcript reports. The
-grade does not compare the page's revenue with an oracle yet.
+0 with no errors, build writes at least one page, and one of the built dashboards in the
+`dashboardsDir` that `hatchmark.yaml` names has a block with `grain: week` whose metric equals
+the paid revenue of the prepared CSV. For that it asks `hatchmark query <metric>` for the metric
+over the whole dataset and sums the CSV's paid `amount` itself over the same window, which ends
+before the last, incomplete day; the CSV's timestamps are UTC. With a Claude Code transcript it also
+records the turns, how many times the agent ran `hatchmark check`, whether the first check was
+clean, whether the agent printed the whole setup-complete block, and the cost and wall time the
+transcript reports.

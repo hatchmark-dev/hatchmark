@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse } from "yaml";
@@ -14,8 +13,6 @@ export const SETUP_ROWS = 20_000;
 export function setupCsv(rows = SETUP_ROWS): string {
   return generateOrders(rows);
 }
-
-export const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
 
 export interface CommandRun {
   exitCode: number | null;
@@ -37,8 +34,7 @@ export interface SetupGrade {
   project: string | null;
   check: { exitCode: number | null; errorCount: number | null } | null;
   build: { exitCode: number | null; errorCount: number | null; pages: string[] } | null;
-  sources: string[];
-  weeklyBlocks: string[];
+  weeklyBlocks: { block: string; metric: string; value: number | null; expected: number | null }[];
   passed: boolean;
   transcript?: TranscriptStats;
 }
@@ -93,97 +89,101 @@ function yamlFiles(dir: string): string[] {
     .sort();
 }
 
-function matchingSources(project: string, csvSha256: string): Set<string> {
-  const sources = readYaml(join(project, "hatchmark.yaml")).sources;
-  if (sources === null || typeof sources !== "object") return new Set();
-  return new Set(
-    Object.entries(sources as Record<string, Spec>).flatMap(([name, source]) => {
-      const file = typeof source?.path === "string" ? join(project, source.path) : null;
-      return file !== null && existsSync(file) && sha256(readFileSync(file)) === csvSha256
-        ? [name]
-        : [];
-    }),
-  );
+export function paidRevenue(csv: string, from = "", until = "\uffff"): number {
+  const [header = "", ...rows] = csv.trimEnd().split("\n");
+  const columns = header.split(",");
+  const time = columns.indexOf("ordered_at");
+  const status = columns.indexOf("status");
+  const amount = columns.indexOf("amount");
+  let cents = 0;
+  for (const row of rows) {
+    const cells = row.split(",");
+    const at = cells[time] ?? "";
+    if (cells[status] === "paid" && at >= from && at < until) {
+      cents += Math.round(Number(cells[amount]) * 100);
+    }
+  }
+  return cents / 100;
 }
 
-function metricTables(project: string): (name: string) => Set<string> {
-  const dir = join(project, "metrics");
-  const specs = new Map(yamlFiles(dir).map((f) => [f.slice(0, -5), readYaml(join(dir, f))]));
-  const resolve = (name: string, seen: Set<string>): string[] => {
-    const spec = specs.get(name);
-    if (spec === undefined || seen.has(name)) return [];
-    seen.add(name);
-    const own = typeof spec.table === "string" ? [spec.table] : [];
-    const parts = [spec.numerator, spec.denominator].filter(
-      (part): part is string => typeof part === "string",
-    );
-    return [...own, ...parts.flatMap((part) => resolve(part, seen))];
-  };
-  return (name) => new Set(resolve(name, new Set()));
-}
+const WHOLE_DATASET = "2024-10-01..2026-12-31";
 
-function weeklyCharts(project: string, readsSource: (metric: string) => boolean): string[] {
-  const dir = join(project, "dashboards");
-  const found: string[] = [];
+function weeklyMetrics(
+  project: string,
+  dashboardsDir: string,
+  built: Set<string>,
+): Map<string, string> {
+  const dir = join(project, dashboardsDir);
+  const found = new Map<string, string>();
   const visit = (dashboard: string, block: unknown) => {
     if (block === null || typeof block !== "object") return;
     const spec = block as Spec;
     if (Array.isArray(spec.blocks)) for (const child of spec.blocks) visit(dashboard, child);
     if (spec.grain !== "week") return;
-    const metrics = [
-      spec.metric,
-      ...(Array.isArray(spec.metrics) ? spec.metrics : [spec.metrics]),
-    ].filter((m): m is string => typeof m === "string");
-    if (metrics.length > 0 && metrics.every(readsSource)) {
-      found.push(`${dashboard}#${typeof spec.id === "string" ? spec.id : "?"}`);
+    const metrics = [spec.metric, ...(Array.isArray(spec.metrics) ? spec.metrics : [spec.metrics])];
+    for (const metric of metrics) {
+      if (typeof metric === "string") {
+        found.set(`${dashboard}#${typeof spec.id === "string" ? spec.id : "?"}:${metric}`, metric);
+      }
     }
   };
   for (const file of yamlFiles(dir)) {
+    const name = file.slice(0, -5);
+    if (!built.has(name)) continue;
     const blocks = readYaml(join(dir, file)).blocks;
-    if (Array.isArray(blocks)) for (const block of blocks) visit(file.slice(0, -5), block);
+    if (Array.isArray(blocks)) for (const block of blocks) visit(name, block);
   }
   return found;
 }
 
 const errorCount = (json: Spec) => (typeof json.error_count === "number" ? json.error_count : null);
 
-export function gradeSetup(dir: string, runner: Runner, csvSha256: string): SetupGrade {
+export function gradeSetup(dir: string, runner: Runner, csv: string): SetupGrade {
   const project = findProject(dir);
   if (project === null) {
-    return {
-      project: null,
-      check: null,
-      build: null,
-      sources: [],
-      weeklyBlocks: [],
-      passed: false,
-    };
+    return { project: null, check: null, build: null, weeklyBlocks: [], passed: false };
   }
   const checked = runner(["check"], project);
   const check = { exitCode: checked.exitCode, errorCount: errorCount(checked.json) };
   const built = runner(["build"], project);
-  const pages = Array.isArray(built.json.pages)
-    ? built.json.pages.map((p: { path?: unknown }) => String(p.path))
+  const builtPages: { path?: unknown; dashboard?: unknown }[] = Array.isArray(built.json.pages)
+    ? built.json.pages
     : [];
+  const pages = builtPages.map((p) => String(p.path));
   const build = { exitCode: built.exitCode, errorCount: errorCount(built.json), pages };
-  const sources = matchingSources(project, csvSha256);
-  const tables = metricTables(project);
-  const weeklyBlocks = weeklyCharts(project, (metric) => {
-    const read = tables(metric);
-    return read.size > 0 && [...read].every((table) => sources.has(table));
+  const config = readYaml(join(project, "hatchmark.yaml"));
+  const dashboardsDir = typeof config.dashboardsDir === "string" ? config.dashboardsDir : null;
+  const candidates =
+    dashboardsDir === null
+      ? new Map<string, string>()
+      : weeklyMetrics(project, dashboardsDir, new Set(builtPages.map((p) => String(p.dashboard))));
+  const weeklyBlocks = [...candidates].map(([block, metric]) => {
+    const answer = runner(["query", metric, "--range", WHOLE_DATASET], project).json;
+    const values = Array.isArray(answer.values) ? answer.values : [];
+    const hit: { value?: unknown; current?: { start?: unknown; end?: unknown } } | undefined =
+      values.find((v: { metric?: unknown }) => v.metric === metric);
+    const { start, end } = hit?.current ?? {};
+    return {
+      block,
+      metric,
+      value: typeof hit?.value === "number" ? hit.value : null,
+      expected:
+        typeof start === "string" && typeof end === "string" ? paidRevenue(csv, start, end) : null,
+    };
   });
   return {
     project: relative(dir, project) || ".",
     check,
     build,
-    sources: [...sources],
     weeklyBlocks,
     passed:
       check.exitCode === 0 &&
       check.errorCount === 0 &&
       build.exitCode === 0 &&
       pages.length > 0 &&
-      weeklyBlocks.length > 0,
+      weeklyBlocks.some(
+        (b) => b.value !== null && b.expected !== null && Math.abs(b.value - b.expected) < 0.005,
+      ),
   };
 }
 
