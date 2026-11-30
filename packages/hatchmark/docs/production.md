@@ -18,6 +18,25 @@ That is the whole setup: `hatchmark serve` builds at once, then every day at 6 A
 and serves the dashboards at `http://<host>:8080/`. Pin the image to a version tag rather than
 `latest`, so a rebuild never changes Hatchmark under you.
 
+## The image
+
+Every Hatchmark release publishes `ghcr.io/hatchmark-dev/hatchmark` for `linux/amd64` and
+`linux/arm64`, so one tag runs on x86 servers and on ARM hosts such as AWS Graviton or Apple silicon.
+
+```sh
+docker pull ghcr.io/hatchmark-dev/hatchmark:<version>
+```
+
+| Tag                              | Points to                                        |
+| -------------------------------- | ------------------------------------------------ |
+| `<version>`, such as `1.4.2`     | That release.                                    |
+| `<major>.<minor>`, such as `1.4` | The newest stable release of that minor version. |
+| `latest`                         | The newest stable release.                       |
+
+A prerelease such as `1.5.0-rc.1` gets only its own version tag. Each image carries its SBOM and
+build provenance, which `docker buildx imagetools inspect ghcr.io/hatchmark-dev/hatchmark:<version>`
+lists.
+
 ## Why it runs inside your network
 
 Production databases usually sit in a private network, and a build has to read them. A build on a
