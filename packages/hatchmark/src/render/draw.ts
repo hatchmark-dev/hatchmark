@@ -5,8 +5,12 @@ import type {
   KpiData,
   LineData,
   TableData,
+  TextData,
   Value,
 } from "../compiler/dashboard-data.js";
+import type { NavConfig } from "../spec/config.js";
+import { type NavPage, projectNav } from "../spec/nav.js";
+import { type InlineToken, inlineTokens, markdownBlocks } from "../spec/text.js";
 import { barHeight, renderBar } from "./bar.js";
 import { type ChartSize, metricOf, type RenderContext } from "./chart.js";
 import { type ChartRuntimeData, chartRuntimeData } from "./describe.js";
@@ -16,6 +20,7 @@ import { renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
 import { renderTable } from "./table.js";
+import { referenceText, TEXT_TYPE } from "./text.js";
 import {
   type ColorKey,
   colorValue,
@@ -172,7 +177,29 @@ export interface TableDrawList {
   note?: string;
 }
 
-export type BlockDrawList = ChartDrawList | TableDrawList;
+/** A run of prose with one style; href is set inside a link. */
+export interface TextRun {
+  text: string;
+  strong?: true;
+  href?: string;
+}
+
+export type TextDrawBlock =
+  | { kind: "p"; runs: TextRun[] }
+  | { kind: "h"; level: 2 | 3; runs: TextRun[] }
+  | { kind: "ul" | "ol"; start: number; items: TextRun[][] };
+
+/** Prose with its references resolved to the text the web page shows; the client lays it out. */
+export interface TextDrawList {
+  type: "text";
+  style: "note" | "lede";
+  size: number;
+  lineHeight: number;
+  blocks: TextDrawBlock[];
+  note?: string;
+}
+
+export type BlockDrawList = ChartDrawList | TableDrawList | TextDrawList;
 
 interface DrawBlockHeading {
   id: string;
@@ -938,6 +965,66 @@ function tableDrawList(block: TableData, ctx: RenderContext): TableDrawList {
   return { type: "table", columns, rows, ...(notes.length > 0 ? { note: notes.join(" ") } : {}) };
 }
 
+function textDrawList(block: TextData, ctx: RenderContext): TextDrawList {
+  const runs = (tokens: InlineToken[], style: Omit<TextRun, "text"> = {}): TextRun[] =>
+    tokens.flatMap((t): TextRun[] => {
+      if (t.kind === "text") return [{ text: t.text, ...style }];
+      if (t.kind === "ref")
+        return [{ text: referenceText(t.raw, block.values, ctx) ?? t.raw, ...style }];
+      if (t.kind === "strong") return runs(t.children, { ...style, strong: true });
+      return runs(t.children, { ...style, href: t.href });
+    });
+  const prose = (text: string) => runs(inlineTokens(text));
+  const waiting = Object.entries(block.values)
+    .filter(([, v]) => v.presetOnly === true)
+    .map(([name]) => metricOf(ctx, name).label);
+  return {
+    type: "text",
+    style: block.style,
+    ...TEXT_TYPE[block.style],
+    blocks: markdownBlocks(block.markdown).map((b): TextDrawBlock => {
+      if (b.kind === "p") return { kind: "p", runs: prose(b.text) };
+      if (b.kind === "h") return { kind: "h", level: b.level, runs: prose(b.text) };
+      return { kind: b.kind, start: b.start, items: b.items.map(prose) };
+    }),
+    ...(waiting.length > 0 ? { note: `Pick a preset to see ${waiting.join(", ")}` } : {}),
+  };
+}
+
+export interface DrawNavPage {
+  name: string;
+  title: string;
+  /** The name navigation shows: the nav label, or the page title. */
+  label: string;
+  kind: "dashboard" | "report";
+}
+
+/** A navigation group; group is null for pages outside a group and for the automatic order. */
+export interface DrawNavGroup {
+  group: string | null;
+  pages: DrawNavPage[];
+}
+
+/** The project's navigation as the web page resolves it, for a client that lists the pages. */
+export function drawNav(config: NavConfig | undefined, pages: readonly NavPage[]): DrawNavGroup[] {
+  const byName = new Map(pages.map((p) => [p.name, p]));
+  const groups = projectNav(config, pages).map((g) => ({
+    group: config === undefined ? null : (g.label ?? null),
+    pages: g.links.map((link): DrawNavPage => {
+      const page = byName.get(link.name) as NavPage;
+      return {
+        name: link.name,
+        title: page.title,
+        label: link.label,
+        kind: page.report ? "report" : "dashboard",
+      };
+    }),
+  }));
+  return config === undefined && groups.length > 0
+    ? [{ group: null, pages: groups.flatMap((g) => g.pages) }]
+    : groups;
+}
+
 export interface DrawOptions {
   width: number;
   device?: Device;
@@ -946,8 +1033,8 @@ export interface DrawOptions {
 
 /**
  * The draw list of one block at a width: the primitives its renderer draws and the regions a
- * reader can select. KPI, line, area, bar and table blocks are supported; others, and KPIs with a
- * target, return undefined.
+ * reader can select. KPI, line, area, bar, table and text blocks are supported; others, and KPIs with
+ * a target, return undefined.
  */
 export function blockDrawList(
   block: BlockData,
@@ -961,6 +1048,7 @@ export function blockDrawList(
     return block.target === undefined ? kpiDrawList(block, ctx, options.width, device) : undefined;
   }
   if (block.type === "table") return tableDrawList(block, ctx);
+  if (block.type === "text") return textDrawList(block, ctx);
   const sizes = theme.height[block.height ?? "default"][device];
   if (block.type === "line" || block.type === "area") {
     return chartDrawList(block, ctx, { width: options.width, height: sizes.chart });
@@ -1013,7 +1101,9 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
             block.type === "bar" ||
             block.type === "table"
           ? blockHeading(block, ctx)
-          : { title: block.title ?? block.id, subtitle: "" };
+          : block.type === "text"
+            ? { title: block.title ?? "", subtitle: "" }
+            : { title: block.title ?? block.id, subtitle: "" };
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
     const list = blockDrawList(block, data, { ...options, width, device, theme });
     const base = { id: block.id, blockType: block.type, ...heading };
