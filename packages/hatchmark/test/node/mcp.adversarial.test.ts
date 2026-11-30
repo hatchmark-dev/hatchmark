@@ -289,6 +289,24 @@ describe("query_metric checks a question as hatchmark query does", () => {
     }
   });
 
+  it("shows each group's value under a long column name, as hatchmark query does", async () => {
+    const column = `sales_reporting_region_${"geography_".repeat(20)}`;
+    const root = (
+      await writeProject({
+        "hatchmark.yaml": config("Long names", { query: { columns: { sales: [column] } } }),
+        "data/sales.csv": `d,"${column}",amount\n2026-03-01,West,5\n2026-03-01,East,3\n`,
+        "metrics/amount.yaml": amount(),
+      })
+    ).root;
+    const c = await connect(root);
+    const query = { metrics: ["amount"], by: [column], range, compare: "none" };
+    const answer = await call(c, "query_metric", query);
+    expect(answer.structuredContent?.rows).toEqual((await cliQuery(root, query)).rows);
+    expect(text(answer)).toMatch(/West.*5/);
+    expect(text(answer)).toMatch(/East.*3/);
+    expect(text(answer)).not.toContain("(empty)");
+  });
+
   it("bounds the answer to a field it doesn't take, however long its name", async () => {
     const c = await connect(await project(["West"]));
     const r = await call(c, "query_metric", {

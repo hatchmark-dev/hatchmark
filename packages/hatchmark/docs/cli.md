@@ -268,7 +268,7 @@ read-only and has four tools, listed in this order:
   time, open sources read-only and reuse `.hatchmark/cache/` like `build`.
 - Each result carries its JSON in `structuredContent`, matching the tool's output schema, and a
   short text for the model: at most 50 lines and 2,000 characters, a closing notice included. In
-  the text, every value, label and title stays on one line, cut to 200 characters, with control,
+  the text, every value, label and title stays on one line, with control,
   direction-override and line or paragraph separator characters replaced by spaces.
 - A whole result, text included, over 60,000 characters is refused with `HM0002` and a fix (fewer
   rows, metrics or groups).

@@ -140,14 +140,19 @@ function checkedByHandler<T extends z.ZodType>(schema: T): T {
   });
 }
 
-const safe = (text: string) => text.replace(UNSAFE, " ").slice(0, MCP_MAX_FIELD);
+const inline = (text: string) => text.replace(UNSAFE, " ");
 
-/** A copy for building the text block: every string on one line and cut, so no field can start a line of its own. */
+const safe = (text: string) => Array.from(inline(text)).slice(0, MCP_MAX_FIELD).join("");
+
+/**
+ * A copy for building the text block with every string, keys included, on one line, so no field
+ * can start a line of its own and names still find the values keyed by them.
+ */
 function clean<T>(value: T): T {
-  if (typeof value === "string") return safe(value) as T;
+  if (typeof value === "string") return inline(value) as T;
   if (Array.isArray(value)) return value.map(clean) as T;
   if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v)])) as T;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [inline(k), clean(v)])) as T;
   }
   return value;
 }
