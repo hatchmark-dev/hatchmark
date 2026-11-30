@@ -3,12 +3,14 @@ import { fraction, isNumber, metricOf, type RenderContext, withheldText } from "
 import {
   formatBucket,
   formatChange,
+  formatDate,
   formatPreviousSpan,
   formatReadAt,
   formatRelation,
   formatSpan,
   formatTrailingSpan,
   formatValue,
+  parseDate,
 } from "./format.js";
 import { textWidth, wrapLines } from "./measure.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
@@ -190,8 +192,22 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
         ? `${own}No ${span} data to compare`
         : `${own}vs ${formatValue(block.previousValue, metric, locale, "headline")} ${read?.phrase ?? `in ${span}`}`;
   }
-  if (block.current?.endAt !== undefined && block.value !== null) {
-    note += ` \u00B7 in progress (through ${timeOf(block.current.endAt, locale)})`;
+  const endAt = block.current?.endAt ?? block.throughAt;
+  if (endAt !== undefined && block.value !== null) {
+    const day = (date: string) => parseDate(date).getTime() / 86_400_000;
+    const pageDay =
+      shown === undefined
+        ? ctx.data.asOfTime === undefined
+          ? day(ctx.data.asOf)
+          : undefined
+        : shown.endAt === undefined
+          ? day(shown.end) - 1
+          : day(shown.endAt.slice(0, 10));
+    const behind = pageDay === undefined ? 0 : Math.round(pageDay - day(endAt.slice(0, 10)));
+    note +=
+      behind > 0
+        ? ` \u00B7 data through ${formatDate(endAt.slice(0, 10), locale)}, ${timeOf(endAt, locale)} \u00B7 ${behind} ${behind === 1 ? "day" : "days"} behind`
+        : ` \u00B7 in progress (through ${timeOf(endAt, locale)})`;
   }
   if (metric.better === "down") note += " \u00B7 lower is better";
   let spark = "";

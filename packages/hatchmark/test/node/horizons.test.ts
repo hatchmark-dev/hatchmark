@@ -316,7 +316,7 @@ async function sources(
 }
 
 describe("horizon edges", () => {
-  it("keeps a timestamp exactly at local midnight on its own day", async () => {
+  it("counts a timestamp exactly at local midnight on its own day, through the horizon", async () => {
     const one = await build(
       await sources(
         { orders: { text: "at,v\n2026-06-01T12:00:00Z,5\n2026-06-02T00:00:00Z,17\n" } },
@@ -324,7 +324,7 @@ describe("horizon edges", () => {
       ),
     );
     expect(one.data?.asOf).toBe("2026-06-02");
-    expect(one.value("orders")).toBe(5);
+    expect(one.value("orders")).toBe(17);
     const week = await build(
       await sources(
         {
@@ -336,21 +336,21 @@ describe("horizon edges", () => {
       ),
     );
     expect(week.data?.asOf).toBe("2026-04-30");
-    expect(week.value("orders")).toBe(3);
+    expect(week.value("orders")).toBe(7);
   });
 
-  it("leaves the newest, begun day out of last 7 days, with latest_data or a fixed as-of", async () => {
+  it("counts the newest, begun day in last 7 days, with latest_data or a fixed as-of", async () => {
     const text = "at,v\n2026-04-28T00:00:00Z,1\n2026-04-29T00:00:00Z,2\n2026-04-30T00:00:00Z,4\n";
     for (const asOf of ["latest_data", "2026-04-30"]) {
       const r = await build(
         await sources({ orders: { text } }, { asOf, range: { last: 7, unit: "day" } }),
       );
       expect(r.data?.asOf).toBe("2026-04-30");
-      expect(r.value("orders")).toBe(3);
+      expect(r.value("orders")).toBe(7);
     }
   });
 
-  it("leaves the newest day out for naive midnight timestamps in a source time zone", async () => {
+  it("counts the newest day for naive midnight timestamps in a source time zone", async () => {
     const r = await build(
       await sources(
         {
@@ -364,7 +364,7 @@ describe("horizon edges", () => {
       ),
     );
     expect(r.data?.asOf).toBe("2026-04-30");
-    expect(r.value("orders")).toBe(2);
+    expect(r.value("orders")).toBe(6);
   });
 
   it("orders horizons by instant across a fall-back hour, not by wall-clock time", async () => {
@@ -431,7 +431,7 @@ describe("horizon edges", () => {
     ]);
   });
 
-  it("ends a ratio at its laggiest operand's horizon: a last-N-days KPI slides, a fixed span is empty (HM4013)", async () => {
+  it("ends a ratio at its laggiest operand's horizon: a last-N-days KPI and a fixed span after it are empty (HM4013)", async () => {
     const at = (range: unknown) =>
       sources(
         {
@@ -450,9 +450,17 @@ describe("horizon edges", () => {
           ],
         },
       );
-    const slid = await build(await at({ last: 1, unit: "day" }));
-    expect(slid.codes).toEqual([["HM4010", "warning", "/sources/num"]]);
-    expect([slid.value("share"), slid.value("num"), slid.value("den")]).toEqual([0.5, 5, 17]);
+    const rolling = await build(await at({ last: 1, unit: "day" }));
+    expect(rolling.codes).toEqual([
+      ["HM4010", "warning", "/sources/num"],
+      ["HM4013", "warning", "/blocks/0"],
+      ["HM4013", "warning", "/blocks/1"],
+    ]);
+    expect([rolling.value("share"), rolling.value("num"), rolling.value("den")]).toEqual([
+      null,
+      null,
+      17,
+    ]);
     const fixed = await build(await at({ start: "2026-06-10", end: "2026-06-11" }));
     expect(fixed.codes).toEqual([
       ["HM4010", "warning", "/sources/num"],
@@ -539,7 +547,7 @@ describe("horizon edges", () => {
       [],
       [],
     ]);
-    expect(runs[0]?.value("orders")).toBe(3);
+    expect(runs[0]?.value("orders")).toBe(10);
     const bytes = runs.map((r) => JSON.stringify(r.data));
     expect(new Set([...bytes, JSON.stringify((await build(fixture)).data)]).size).toBe(1);
   });

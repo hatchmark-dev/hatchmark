@@ -439,13 +439,9 @@ async function checkOracle(
       for (const [i, bucket] of b.axis.buckets.entries()) {
         const hDay = dayOf(h);
         const want =
-          bucket > hDay
+          bucket >= hDay
             ? null
-            : await value(
-                m,
-                { start: bucket, end: addDays(bucket, 1), ...(bucket === hDay ? { cut: h } : {}) },
-                region,
-              );
+            : await value(m, { start: bucket, end: addDays(bucket, 1) }, region);
         diff.num(`${at + b.id}[${bucket}]`, b.series[0]?.values[i], want);
       }
     }

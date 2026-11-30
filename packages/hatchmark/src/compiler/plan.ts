@@ -171,11 +171,6 @@ export interface PlannedWindow {
    * the start of its first bucket. Only on a query with a time dimension.
    */
   edges?: "clip";
-  /**
-   * "horizon": an all-time window ends at the horizon instant, today's partial day included, even
-   * without a time dimension; otherwise such a window ends at the horizon's day.
-   */
-  through?: "horizon";
 }
 
 /**
@@ -471,6 +466,12 @@ export interface ExecutionContext {
   asOfInstant?: string;
   /** The plan's measured horizons, in plan order; absent when the caller measured none. */
   horizons?: SourceHorizon[];
+  /**
+   * The page horizon as UTC ISO 8601: the earliest of T and the newest horizon that votes. Every
+   * window on the page takes its dates from it, and each measure's window then ends at its own
+   * horizon.
+   */
+  pageThrough?: string;
 }
 
 /**

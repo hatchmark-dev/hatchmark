@@ -7,6 +7,15 @@ import { runSegmentData } from "../../src/compiler/segment-build.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
+import {
+  clipped,
+  ended,
+  type Horizon,
+  horizonAt,
+  localBound,
+  type Range,
+  wholeDay,
+} from "./periods.oracle.js";
 
 const NY = "America/New_York";
 
@@ -187,6 +196,13 @@ const dash = (range: unknown, extra: Record<string, unknown> = {}) => ({
   ],
   ...extra,
 });
+const QUARTER = { last_complete: "quarter" };
+const PICKED: Record<string, unknown> = {
+  last_complete_quarter: QUARTER,
+  month_to_date: "month_to_date",
+  year_to_date: "year_to_date",
+  all_time: "all_time",
+};
 const RANGES: Record<string, unknown> = {
   last_quarter: { last_complete: "quarter" },
   mtd: "month_to_date",
@@ -234,7 +250,11 @@ const SEGMENTS = {
 
 type P = Awaited<ReturnType<typeof writeProject>>;
 let oracle: Oracle;
-const projects: Record<string, { p: P; changes: string; snaps: string; through: string }> = {};
+const projects: Record<
+  string,
+  { p: P; changes: string; snaps: string; through: string; page: Horizon; own: Horizon }
+> = {};
+const ANCHORS = { week: "monday", quarter: "01-01", year: "01-01" };
 
 async function make(name: string, o: Opts, dashboards = DASHBOARDS) {
   const d = data(7, o);
@@ -254,27 +274,41 @@ async function make(name: string, o: Opts, dashboards = DASHBOARDS) {
     ...Object.fromEntries(Object.entries(SEGMENTS).map(([n, m]) => [`segments/${n}.yaml`, m])),
     ...Object.fromEntries(Object.entries(dashboards).map(([n, m]) => [`dashboards/${n}.yaml`, m])),
   });
+  const changes = path.join(p.root, "data/changes.csv");
+  const snaps = path.join(p.root, "data/snapshots.csv");
+  const [newest] = await oracle.rows(
+    `SELECT epoch_us(max(changed_at)) + 1 AS c,
+       (SELECT epoch_us(timezone('${NY}', CAST(max(snapshot_date) + 1 AS TIMESTAMP)))
+        FROM read_csv('${snaps}', types={'snapshot_date':'DATE'})) AS s
+     FROM read_csv('${changes}', types={'changed_at':'TIMESTAMPTZ'})`,
+  );
+  const [c, sn] = [BigInt(newest?.c as number), BigInt(newest?.s as number)];
   projects[name] = {
     p,
-    changes: path.join(p.root, "data/changes.csv"),
-    snaps: path.join(p.root, "data/snapshots.csv"),
-    through: [o.snapEnd, o.changeEnd, "2026-06-29"].sort()[0] as string,
+    changes,
+    snaps,
+    through: [o.snapEnd, o.changeEnd, "2026-06-30"].sort()[0] as string,
+    page: horizonAt(c > sn ? c : sn, "2026-06-30", NY),
+    own: horizonAt(c < sn ? c : sn, "2026-06-30", NY),
   };
 }
 
 const one = async (sql: string) => ((await oracle.rows(sql))[0]?.v as number | null) ?? null;
 const local = (c: string) => `(${c} AT TIME ZONE '${NY}')`;
 
-async function expected(proj: string, b: WaterfallData, where: string) {
-  const { changes, snaps, through } = projects[proj] as (typeof projects)[string];
-  const all = b.window === undefined;
-  const w = b.window as { start: string; end: string; endAt?: string } | undefined;
+async function expected(proj: string, range: unknown, where: string) {
+  const { changes, snaps, through, page, own } = projects[proj] as (typeof projects)[string];
+  const all = range === "all_time";
+  const explicit = typeof range === "object" && range !== null && "start" in range;
+  const w = all
+    ? undefined
+    : clipped(ended(range as Range, page, ANCHORS).current, explicit ? wholeDay(own) : own);
   const S = `read_csv('${snaps}', types={'snapshot_date':'DATE'})`;
   const C = `read_csv('${changes}', types={'changed_at':'TIMESTAMPTZ'})`;
-  const startT = w ? `TIMESTAMP '${w.start} 00:00:00'` : "TIMESTAMP '1900-01-01 00:00:00'";
-  const endT = w?.endAt
-    ? `TIMESTAMP '${w.endAt.replace("T", " ")}'`
-    : `TIMESTAMP '${w ? w.end : addDay(through, 1)} 00:00:00'`;
+  const startT = w ? `TIMESTAMP '${w[0]} 00:00:00'` : "TIMESTAMP '1900-01-01 00:00:00'";
+  const endT = w
+    ? `TIMESTAMP '${localBound(w[1], NY).replace("T", " ")}'`
+    : `TIMESTAMP '${addDay(through, 1)} 00:00:00'`;
   const last = (lo: string, hi: string, value: string) =>
     one(
       `WITH m AS (SELECT max(snapshot_date) d FROM ${S} WHERE snapshot_date >= ${lo} AND snapshot_date < ${hi})
@@ -293,6 +327,7 @@ async function expected(proj: string, b: WaterfallData, where: string) {
     ).map((r) => [r.kind as string, r]),
   );
   return {
+    start: w?.[0],
     opening: all ? 0 : await last("DATE '1900-01-01'", startT, arr),
     closing: await last(startT, endT, arr),
     steps: KINDS.map((k) => (kinds.get(k)?.v as number | undefined) ?? 0),
@@ -315,14 +350,18 @@ const blockOf = (d: DashboardData | undefined, id: string) =>
 
 async function audit(
   proj: string,
+  range: unknown,
   data: DashboardData | undefined,
   diags: { code: string }[] | undefined,
   where = "TRUE",
 ): Promise<string[]> {
   const b = blockOf(data, "bridge");
   const lg = blockOf(data, "logos");
-  const e = await expected(proj, b, where);
+  const e = await expected(proj, range, where);
   const bad: string[] = [];
+  if (JSON.stringify(data?.period.range) !== JSON.stringify(range))
+    bad.push(`range ${JSON.stringify(data?.period.range)} != ${JSON.stringify(range)}`);
+  if (e.start !== b.window?.start) bad.push(`window start ${b.window?.start} != ${e.start}`);
   if (!close(b.opening, e.opening)) bad.push("opening");
   if (!close(b.closing, e.closing)) bad.push("closing");
   b.steps.forEach((s, i) => {
@@ -350,7 +389,7 @@ beforeAll(async () => {
   const fx = (mills: number) => ({
     snapEnd: "2026-06-30",
     changeEnd: "2026-06-30",
-    fx: { at: "2026-05-10T15:00:00Z", mills },
+    fx: { at: "2026-05-12T15:00:00Z", mills },
   });
   await make("fx_big", fx(1000), quarter);
   await make("fx_small", fx(1), quarter);
@@ -378,7 +417,8 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
       const bad: string[] = [];
       for (const name of Object.keys(RANGES)) {
         const out = await run(p.root, p.project, name);
-        for (const b of await audit(proj, out.data, out.diagnostics)) bad.push(`${name}: ${b}`);
+        for (const b of await audit(proj, RANGES[name], out.data, out.diagnostics))
+          bad.push(`${name}: ${b}`);
       }
       expect(bad).toEqual([]);
     },
@@ -401,7 +441,7 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
   it("matches SQL under a select filter and every segment state", async () => {
     const p = projects.aligned?.p as P;
     const east = await run(p.root, p.project, "east");
-    const bad = await audit("aligned", east.data, east.diagnostics, "region = 'East'");
+    const bad = await audit("aligned", QUARTER, east.data, east.diagnostics, "region = 'East'");
     const config = p.project.config.spec;
     if (config === undefined) throw new Error("no config");
     const base = (await run(p.root, p.project, "seg")).data as DashboardData;
@@ -413,7 +453,7 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
         if (state.selected.includes("east")) conds.push("region = 'East'");
         if (state.selected.includes("big")) conds.push("region IN ('East','West')");
         const where = conds.join(" AND ") || "TRUE";
-        for (const b of await audit("aligned", state.data, undefined, where))
+        for (const b of await audit("aligned", QUARTER, state.data, undefined, where))
           bad.push(`${key}: ${b}`);
       }
     } finally {
@@ -434,7 +474,7 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
       const pd = periods.data;
       if (pd === undefined) throw new Error("no period data");
       for (const [key, d] of Object.entries(pd.presets)) {
-        for (const b of await audit("aligned", d as DashboardData, undefined))
+        for (const b of await audit("aligned", PICKED[key], d as DashboardData, undefined))
           bad.push(`${key}: ${b}`);
       }
       const custom = pd.custom;
@@ -446,7 +486,8 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
         { start: "2026-06-01", end: span.end },
       ]) {
         const d = customRangeDashboard(custom, pd.filter, range);
-        for (const b of await audit("aligned", d, undefined)) bad.push(`${range.start}: ${b}`);
+        for (const b of await audit("aligned", range, d, undefined))
+          bad.push(`${range.start}: ${b}`);
       }
     } finally {
       await executor.close();

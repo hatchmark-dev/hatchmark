@@ -197,7 +197,7 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
       const lines = t.trimEnd().split("\n");
       const at = lines.findLastIndex((l) => l.includes(",paid,"));
       const cells = (lines[at] ?? "").split(",");
-      cells[cells.length - 1] = "250000.00";
+      cells[cells.length - 1] = "123.45";
       lines[at] = cells.join(",");
       return `${lines.join("\n")}\n`;
     });
@@ -227,7 +227,7 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
       const lines = t.trimEnd().split("\n");
       const at = lines.findLastIndex((l) => l.includes(",paid,"));
       const cells = (lines[at] ?? "").split(",");
-      cells[cells.length - 1] = "350000.00";
+      cells[cells.length - 1] = "234.56";
       lines[at] = cells.join(",");
       return `${lines.join("\n")}\n`;
     });

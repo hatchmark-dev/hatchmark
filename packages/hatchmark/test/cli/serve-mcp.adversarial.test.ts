@@ -316,7 +316,7 @@ describe("MCP over HTTP against stdio and the data", () => {
       .map((line) => Object.fromEntries(line.split(",").map((v, i) => [columns[i], v])))
       .filter((o) => {
         const d = day.format(new Date(o.ordered_at as string));
-        return d >= "2025-10-31" && d < "2026-10-31";
+        return d >= "2025-11-01" && d <= "2026-10-31";
       });
     const answer = byCountry as {
       window: { range: string };

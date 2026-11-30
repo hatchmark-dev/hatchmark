@@ -228,7 +228,7 @@ export function resolveRange(
 }
 
 type BoundsContext = Pick<ExecutionContext, "asOf" | "bindings" | "anchors"> &
-  Partial<Pick<ExecutionContext, "timezone" | "asOfInstant" | "horizons">>;
+  Partial<Pick<ExecutionContext, "timezone" | "asOfInstant" | "horizons" | "pageThrough">>;
 
 /**
  * The window one execution of a planned query reads: its window's range, or the range a period
@@ -240,6 +240,39 @@ type BoundsContext = Pick<ExecutionContext, "asOf" | "bindings" | "anchors"> &
  */
 export function queryBounds(query: PlannedQuery, context: BoundsContext): WindowBounds | undefined {
   return windowAt(query, context, measureHorizon(query, context));
+}
+
+/**
+ * Where a measure's reading stops inside its window: its horizon, or for an explicit {start, end}
+ * range, which names whole days, the start of the local day its horizon falls in when that
+ * horizon is before the end of the query's own window as written.
+ */
+export function readHorizon(query: PlannedQuery, context: BoundsContext): bigint | undefined {
+  return wholeDays(query, context, measureHorizon(query, context));
+}
+
+function wholeDays(
+  query: PlannedQuery,
+  context: BoundsContext,
+  horizon: bigint | undefined,
+): bigint | undefined {
+  const tz = context.timezone;
+  if (horizon === undefined || tz === undefined || query.window.column === undefined)
+    return horizon;
+  const range = queryRange(query, context);
+  if (typeof range !== "object" || !("start" in range) || query.window.shift === "opening")
+    return horizon;
+  const own = resolveRange(range, query.window.shift, context.asOf, context.anchors);
+  if (own?.kind !== "bounded" || horizon >= boundInstant(own.end, tz)) return horizon;
+  return boundInstant(startedDay(horizon, tz), tz);
+}
+
+function queryRange(query: PlannedQuery, context: BoundsContext): RangeSpec {
+  const param = query.params.find(
+    (p): p is PlannedParam & { kind: "period" } =>
+      p.kind === "period" && p.column === query.window.column,
+  );
+  return effectiveRange(query.window.range, param, context.bindings);
 }
 
 /**
@@ -275,20 +308,18 @@ function daysBetween(from: string, to: string): number {
  * A query's window ended at a horizon (UTC nanoseconds; none keeps the window as written), when
  * the horizon is before the end of the range as written (RFC 0001 section 6.4).
  *
- * KPIs and tables read whole local days ending at the last complete day: the window ends at the
- * local midnight at or before the horizon (day D).
- * - {last: N, unit} slides back by whole days to end at D, keeping the day count of the window
- *   resolveRange gives it, and compares like an explicit {start, end} range of those dates:
- *   previous_period is the same number of days just before, a shift moves its first and last day;
- * - a to-date range is the range as of the day before D, with its comparison;
- * - a complete unit or explicit range ends at D, and its comparison covers the same number of
- *   days from its own start, never past its own end;
- * - all_time ends at D.
+ * The page decides the window once, from the page horizon, and every block reads that window. A
+ * range keeps its start and reads through the page horizon, the partial current day included, and
+ * all_time ends there too. A last complete unit is never partial: when the page horizon cuts it, it
+ * is the last unit complete by that horizon instead. A comparison covers the same elapsed days and
+ * time of day from its own start, never past its own end or its source's horizon. A bound inside a
+ * day is a UTC instant "YYYY-MM-DDTHH:MM:SS.ffffffZ", so a cutoff inside a repeated hour stays
+ * exact; every other bound is a local date.
  *
- * A time series keeps the dashboard's axis and reads through the horizon itself, so its partial
- * bucket is marked (section 6.5): its window ends at the horizon instant, and its comparison is
- * cut to the same elapsed local time. Such a bound is a UTC instant "YYYY-MM-DDTHH:MM:SS.ffffffZ",
- * so a cutoff inside a repeated hour stays exact; every other bound is a local date.
+ * An explicit {start, end} range names whole days, so in every block it reads whole local days
+ * ending at the last complete day (the local midnight at or before the horizon), and its
+ * comparison covers the same number of days from its own start, never past its own end; once
+ * complete, a range of whole months compares with whole months (section 6.2).
  *
  * A time series' window then starts at the start of the bucket its start falls in (section 6.5,
  * leading edge), so its first bucket is whole, unless the window clips (window.edges "clip") or is
@@ -300,7 +331,9 @@ export function windowAt(
   context: BoundsContext,
   horizon: bigint | undefined,
 ): WindowBounds | undefined {
-  const bounds = endedWindow(query, context, horizon);
+  const page = horizon === undefined ? undefined : (pageHorizon(context) ?? horizon);
+  const own = wholeDays(query, context, horizon);
+  const bounds = endedWindow(query, context, page, own);
   const time = query.dimensions.find((d) => d.kind === "time");
   const snapped =
     time?.kind !== "time" ||
@@ -310,7 +343,7 @@ export function windowAt(
     bounds.start.endsWith("Z")
       ? bounds
       : { ...bounds, start: bucketStart(bounds.start, time.grain) };
-  return settled(snapped, context.timezone, horizon);
+  return settled(snapped, context.timezone, own);
 }
 
 /**
@@ -358,83 +391,159 @@ function openingWindow(
       p.kind === "period" && p.column === query.window.column,
   );
   const range = effectiveRange(query.window.range, param, context.bindings);
-  const base = resolveRange(range, "none", context.asOf, context.anchors);
+  const spec = typeof range === "string" ? NAMED[range as keyof typeof NAMED] : range;
+  const base =
+    spec !== undefined && "last_complete" in spec
+      ? own
+      : resolveRange(range, "none", context.asOf, context.anchors);
   const days = base?.kind === "bounded" ? Math.max(1, daysBetween(base.start, base.end)) : 1;
   const start = own.start.slice(0, 10);
   return { kind: "bounded", start: format(addDays(parse(start), -days)), end: own.start };
+}
+
+/**
+ * The horizon a page's windows take their dates from, as UTC nanoseconds: the page's horizon when
+ * the context names one, else the earliest of the as-of instant T and the newest source horizon.
+ */
+export function pageHorizon(context: BoundsContext): bigint | undefined {
+  const { asOfInstant, pageThrough, horizons } = context;
+  if (pageThrough !== undefined) return parseInstant(pageThrough);
+  if (asOfInstant === undefined) return undefined;
+  const through = parseInstant(asOfInstant);
+  let newest: bigint | undefined;
+  for (const h of horizons ?? []) {
+    const at = parseInstant(h.through);
+    if (newest === undefined || at > newest) newest = at;
+  }
+  return newest !== undefined && newest < through ? newest : through;
+}
+
+function startedDay(horizon: bigint, timezone: string): string {
+  const day = formatWall(toLocal(horizon, timezone)).slice(0, 10);
+  return boundInstant(day, timezone) > horizon ? previousDay(day) : day;
+}
+
+/**
+ * The as-of date a range resolves at so that a last complete unit is whole: the day before the
+ * local day the horizon falls in, when that is before asOf, else asOf. A midnight that a fall-back
+ * repeats starts its day at its later occurrence. Any other range resolves at asOf.
+ */
+export function completeAsOf(
+  range: RangeSpec,
+  asOf: string,
+  horizon: bigint | undefined,
+  timezone: string | undefined,
+): string {
+  if (range === "all_time" || horizon === undefined || timezone === undefined) return asOf;
+  const spec = typeof range === "string" ? NAMED[range] : range;
+  if (!("last_complete" in spec)) return asOf;
+  const day = previousDay(startedDay(horizon, timezone));
+  return day < asOf ? day : asOf;
+}
+
+/**
+ * The windows a dashboard's period names, ended at the page horizon by the rules every block
+ * reads by (windowAt): the current window, and the comparison window when compare is not "none".
+ */
+export function periodWindows(
+  range: RangeSpec,
+  compare: Comparison,
+  context: BoundsContext,
+  horizon: bigint | undefined,
+): { current: WindowBounds | undefined; previous: WindowBounds | undefined } {
+  return {
+    current: rangeWindow(range, "none", context, horizon),
+    previous: compare === "none" ? undefined : rangeWindow(range, compare, context, horizon),
+  };
 }
 
 function endedWindow(
   query: PlannedQuery,
   context: BoundsContext,
   horizon: bigint | undefined,
+  own?: bigint,
 ): WindowBounds | undefined {
   const { window } = query;
   if (window.column === undefined) return { kind: "unbounded" };
   if (window.shift === "opening") return openingWindow(query, context, horizon);
-  const param = query.params.find(
-    (p): p is PlannedParam & { kind: "period" } =>
-      p.kind === "period" && p.column === window.column,
-  );
-  const range = effectiveRange(window.range, param, context.bindings);
+  const range = queryRange(query, context);
+  const time = query.dimensions.find((d) => d.kind === "time");
+  const grain = time?.kind === "time" && window.edges !== "clip" ? time.grain : undefined;
+  return rangeWindow(range, window.shift, context, horizon, grain, own);
+}
+
+function rangeWindow(
+  range: RangeSpec,
+  shift: Comparison,
+  context: BoundsContext,
+  page: bigint | undefined,
+  grain?: ResolvedGrain,
+  own?: bigint,
+): WindowBounds | undefined {
   const { anchors } = context;
-  const target = resolveRange(range, window.shift, context.asOf, anchors);
+  const target = resolveRange(range, shift, context.asOf, anchors);
   const tz = context.timezone;
-  if (horizon === undefined || tz === undefined || target === undefined) return target;
-  const hw = toLocal(horizon, tz);
-  const day = formatWall(hw).slice(0, 10);
-  const timeAxis = query.dimensions.some((d) => d.kind === "time");
-  const exact =
-    formatWall(hw).endsWith("T00:00:00.000000") && fromLocal(hw, tz) === horizon
-      ? day
-      : formatInstant(horizon);
-  if (range === "all_time") {
-    return { kind: "unbounded", end: timeAxis || window.through === "horizon" ? exact : day };
-  }
+  if (page === undefined || tz === undefined || target === undefined) return target;
   const base = resolveRange(range, "none", context.asOf, anchors);
+  const spec = range === "all_time" ? undefined : typeof range === "string" ? NAMED[range] : range;
+  const horizon = shift !== "none" && own !== undefined && own < page ? own : page;
+  if (spec !== undefined && "last_complete" in spec && base?.kind === "bounded") {
+    const asOf =
+      page >= boundInstant(base.end, tz)
+        ? context.asOf
+        : completeAsOf(range, context.asOf, page, tz);
+    const unit = resolveRange(range, "none", asOf, anchors);
+    const previous = resolveRange(range, shift, asOf, anchors);
+    if (shift === "none" || unit?.kind !== "bounded" || previous?.kind !== "bounded")
+      return previous;
+    if (horizon >= boundInstant(unit.end, tz)) return previous;
+    const elapsed = toLocal(horizon, tz) - parseInstant(unit.start);
+    if (elapsed <= 0n) return { ...previous, end: previous.start };
+    return cutAt(previous, parseInstant(previous.start) + elapsed, tz);
+  }
+  const hw = toLocal(horizon, tz);
+  const day = startedDay(horizon, tz);
+  const exact = boundInstant(day, tz) === horizon ? day : formatInstant(horizon);
+  if (spec === undefined) return { kind: "unbounded", end: exact };
   if (base?.kind !== "bounded" || target.kind !== "bounded") return target;
-  if (hw >= parseInstant(base.end)) return target;
+  const complete = horizon >= boundInstant(base.end, tz);
+  if (complete && (shift === "none" || ("start" in spec && wholeMonths(base)))) return target;
   const empty: WindowBounds = { kind: "bounded", start: base.start, end: base.start };
-  const spec = typeof range === "string" ? NAMED[range] : range;
 
-  if (timeAxis && window.shift === "none") {
-    const time = query.dimensions.find((d) => d.kind === "time");
-    const first =
-      time?.kind === "time" && window.edges !== "clip"
-        ? bucketStart(base.start, time.grain)
-        : base.start;
-    return hw <= parseInstant(first) ? empty : { kind: "bounded", start: first, end: exact };
+  if ("start" in spec) {
+    const last = complete ? base.end : day;
+    if (last <= base.start) return shift === "none" ? empty : { ...target, end: target.start };
+    if (shift === "none") return { kind: "bounded", start: base.start, end: last };
+    const end = format(addDays(parse(target.start), daysBetween(base.start, last)));
+    return end < target.end ? { kind: "bounded", start: target.start, end } : target;
   }
-  const toDate = "to_date" in spec;
-  if (toDate && window.shift === "none") {
-    return hw <= parseInstant(base.start)
+
+  if (shift === "none") {
+    const first = grain === undefined ? base.start : bucketStart(base.start, grain);
+    return horizon <= boundInstant(base.start, tz)
       ? empty
-      : { kind: "bounded", start: base.start, end: exact };
+      : { kind: "bounded", start: first, end: exact };
   }
-  if (timeAxis || toDate) {
-    const start = parseInstant(base.start);
-    if (hw <= start) return { ...target, end: target.start };
-    const from = parseInstant(target.start);
-    const cut = from + (hw - start);
-    if (cut >= parseInstant(target.end)) return target;
-    const text = formatWall(cut);
-    const end = text.endsWith("T00:00:00.000000")
-      ? text.slice(0, 10)
-      : formatInstant(fromLocal(cut, tz));
-    return { kind: "bounded", start: target.start, end };
-  }
+  const start = parseInstant(base.start);
+  if (horizon <= boundInstant(base.start, tz)) return { ...target, end: target.start };
+  return cutAt(
+    target,
+    parseInstant(target.start) + ((complete ? parseInstant(base.end) : hw) - start),
+    tz,
+  );
+}
 
-  if ("last" in spec) {
-    const slid = {
-      start: format(addDays(parse(day), -daysBetween(base.start, base.end))),
-      end: day,
-    };
-    return resolveRange(slid, window.shift, context.asOf, anchors);
-  }
-  if (day <= base.start) return window.shift === "none" ? empty : { ...target, end: target.start };
-  if (window.shift === "none") return { kind: "bounded", start: base.start, end: day };
-  const end = format(addDays(parse(target.start), daysBetween(base.start, day)));
-  return end < target.end ? { kind: "bounded", start: target.start, end } : target;
+function wholeMonths(window: { start: string; end: string }): boolean {
+  return window.start.endsWith("-01") && window.end.endsWith("-01");
+}
+
+function cutAt(window: WindowBounds & { kind: "bounded" }, cut: bigint, tz: string): WindowBounds {
+  if (cut >= parseInstant(window.end)) return window;
+  const text = formatWall(cut);
+  const end = text.endsWith("T00:00:00.000000")
+    ? text.slice(0, 10)
+    : formatInstant(fromLocal(cut, tz));
+  return { kind: "bounded", start: window.start, end };
 }
 
 /**

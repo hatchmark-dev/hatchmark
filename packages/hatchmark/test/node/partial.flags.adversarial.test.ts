@@ -583,8 +583,9 @@ describe("partial flags, counts and the partial stacked Total against SQL horizo
   });
 
   it("edges clip: window from Wed May 13, a clipped first week and month", async () => {
-    const range = { start: "2026-05-13", end: "2026-07-01" };
-    const s = await scenario("clip", [orders], { asOf: "latest_data", range, compare: "none" }, [
+    const range = { start: "2026-05-13", last: 47, unit: "day" };
+    const period = { asOf: "latest_data", range: { last: range.last, unit: range.unit } };
+    const s = await scenario("clip", [orders], { ...period, compare: "none" }, [
       {
         type: "bar",
         id: "cw",
@@ -609,8 +610,9 @@ describe("partial flags, counts and the partial stacked Total against SQL horizo
   });
 
   it("edges clip with a single bucket that is both clipped and in progress (Jun 10 to Jun 28)", async () => {
-    const range = { start: "2026-06-10", end: "2026-07-01" };
-    const s = await scenario("clip1", [orders], { asOf: "latest_data", range, compare: "none" }, [
+    const range = { start: "2026-06-10", last: 19, unit: "day" };
+    const period = { asOf: "latest_data", range: { last: range.last, unit: range.unit } };
+    const s = await scenario("clip1", [orders], { ...period, compare: "none" }, [
       {
         type: "bar",
         id: "one",
@@ -742,18 +744,10 @@ describe("partial flags, counts and the partial stacked Total against SQL horizo
     ],
   ] as [string, Source[]][]) {
     it("DST " + label, async () => {
-      const start = sources[0]?.rows[0]?.[0].slice(0, 7) + "-01";
       const s = await scenario(
         "dst",
         sources,
-        {
-          asOf: "latest_data",
-          range: {
-            start,
-            end: start.slice(0, 5) + String(Number(start.slice(5, 7)) + 2).padStart(2, "0") + "-01",
-          },
-          compare: "none",
-        },
+        { asOf: "latest_data", range: { last: 2, unit: "month" }, compare: "none" },
         [
           {
             type: "bar",

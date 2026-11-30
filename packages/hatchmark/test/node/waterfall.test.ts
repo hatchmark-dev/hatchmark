@@ -322,7 +322,7 @@ async function changesIn(from: string, to: string, where = "TRUE"): Promise<Map<
 }
 
 const THROUGH = "2026-06-30T11:00:00.000001";
-const QUARTER = { start: "2026-04-01", end: "2026-06-30" };
+const QUARTER = { start: "2026-04-01", end: "2026-07-01", endAt: THROUGH };
 
 function days(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
@@ -543,8 +543,12 @@ describe("waterfall blocks against a SQL oracle", () => {
     expect(noise.diagnostics.some((d) => d.code === "HM4092")).toBe(false);
   });
 
-  it("bridges the last complete month from the snapshot before it to its last complete day", async () => {
-    const b = await expectBridge("last_month", { start: "2026-06-01", end: "2026-06-30" }, 30);
+  it("bridges the last month the horizon completes from the snapshot before it", async () => {
+    const b = await expectBridge(
+      "last_month",
+      { start: "2026-06-01", end: "2026-07-01", endAt: THROUGH },
+      30,
+    );
     expect(b.steps.map((s) => s.metric)).toEqual(STEPS);
     expect(b.opening).not.toBe(b.closing);
   });
@@ -555,7 +559,7 @@ describe("waterfall blocks against a SQL oracle", () => {
 
   it("bridges year to date, a rolling range and a range of dates", async () => {
     await expectBridge("ytd", { start: "2026-01-01", end: "2026-07-01", endAt: THROUGH }, 181);
-    await expectBridge("rolling", { start: "2026-04-01", end: "2026-06-30" }, 90);
+    await expectBridge("rolling", { start: "2026-04-02", end: "2026-07-01", endAt: THROUGH }, 90);
     await expectBridge(
       "dates",
       { start: "2025-11-15", end: "2026-02-10" },
@@ -567,8 +571,8 @@ describe("waterfall blocks against a SQL oracle", () => {
     const out = await run(project.root, project.project, "all");
     const b = block(out.data);
     expect(b.opening).toBe(0);
-    close(b.closing, await arrIn("2025-07-01", "2026-06-30"));
-    const kinds = await changesIn("2025-07-01", "2026-06-30");
+    close(b.closing, await arrIn("2025-07-01", "2026-07-01"));
+    const kinds = await changesIn("2025-07-01", "2026-07-01");
     b.steps.forEach((s, i) => {
       close(s.value, kinds.get(KINDS[i] as string) ?? 0);
     });

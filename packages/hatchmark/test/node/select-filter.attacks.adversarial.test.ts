@@ -4,6 +4,23 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { SegmentData } from "../../src/compiler/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { ended, horizonAt, type Range, windowSpan } from "./periods.oracle.js";
+
+const ANCHORS = { week: "monday", quarter: "01-01", year: "01-01" };
+const windowOf = (range: unknown, newest: bigint) =>
+  range === "all_time"
+    ? undefined
+    : windowSpan(
+        ended(range as Range, horizonAt(newest + 1n, "2026-06-30", "UTC"), ANCHORS).current,
+        "UTC",
+      );
+async function newestOrder(file: string): Promise<bigint> {
+  oracle ??= await Oracle.open();
+  const [row] = await oracle.rows(
+    `SELECT epoch_us(max(CAST(ordered_at AS TIMESTAMPTZ))) AS n FROM read_csv('${file}', header = true)`,
+  );
+  return BigInt(row?.n as number);
+}
 
 vi.setConfig({ testTimeout: 300_000, hookTimeout: 300_000 });
 
@@ -100,7 +117,7 @@ async function sql(root: string, where: string, span?: { start: string; end: str
   const file = path.join(root, "data/orders.csv");
   const within = span
     ? `(${where}) AND CAST(ordered_at AS DATE) >= DATE ${quote(span.start)} AND CAST(ordered_at AS DATE) < DATE ${quote(span.end)}`
-    : `(${where}) AND CAST(ordered_at AS DATE) < (SELECT max(CAST(ordered_at AS DATE)) FROM read_csv('${file}', header = true))`;
+    : `(${where}) AND CAST(ordered_at AS DATE) <= DATE '2026-06-30'`;
   oracle ??= await Oracle.open();
   const [row] = await oracle.rows(
     `SELECT coalesce(sum(amount),0) AS k_revenue, count(*) AS k_orders FROM read_csv('${file}', header = true) WHERE ${within}`,
@@ -112,10 +129,16 @@ async function mismatches(
   root: string,
   data: SegmentData | undefined,
   where: (key: string, state: SegmentData["states"][string]) => string,
+  range: unknown = "all_time",
 ) {
   const problems: string[] = [];
   for (const [key, state] of Object.entries(data?.states ?? {})) {
-    const want = await sql(root, where(key, state), spanOf(state));
+    if (JSON.stringify(state.data.period.range) !== JSON.stringify(range))
+      problems.push(`${key}: range ${JSON.stringify(state.data.period.range)}`);
+    const span = windowOf(range, await newestOrder(path.join(root, "data/orders.csv")));
+    if (JSON.stringify(spanOf(state)) !== JSON.stringify(span))
+      problems.push(`${key}: window ${JSON.stringify(spanOf(state))} != ${JSON.stringify(span)}`);
+    const want = await sql(root, where(key, state), span);
     const got = kpis(state);
     if (got.k_orders !== want.k_orders || Number(got.k_revenue) !== want.k_revenue)
       problems.push(`${key}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
@@ -305,15 +328,30 @@ describe("select filter attacks", () => {
     expect(shown).toBeDefined();
     const problems: string[] = [];
     const runs = [
-      ["state", shown?.data],
-      ...Object.entries(shown?.periods?.presets ?? {}).map(([p, d]) => [`preset ${p}`, d] as const),
+      ["state", "all_time", shown?.data],
+      ...Object.entries(shown?.periods?.presets ?? {}).map(
+        ([p, d]) => [`preset ${p}`, p, d] as const,
+      ),
     ] as const;
     expect(runs.length).toBeGreaterThan(2);
-    for (const [label, data] of runs) {
+    for (const [label, range, data] of runs) {
       const state = { ...shown, data } as SegmentData["states"][string];
-      const want = await sql(b.root, "amount >= 250", spanOf(state));
+      if (JSON.stringify(data?.period.range) !== JSON.stringify(range))
+        problems.push(`${label}: range ${JSON.stringify(data?.period.range)}`);
+      const span = windowOf(range, await newestOrder(path.join(b.root, "data/orders.csv")));
+      if (JSON.stringify(spanOf(state)) !== JSON.stringify(span))
+        problems.push(
+          `${label}: window ${JSON.stringify(spanOf(state))} != ${JSON.stringify(span)}`,
+        );
+      const want = await sql(b.root, "amount >= 250", span);
       const got = kpis(state);
-      if (got.k_orders !== want.k_orders || Number(got.k_revenue) !== want.k_revenue)
+      const kpi = state.data.blocks.find((x) => x.type === "kpi") as { empty?: string };
+      if (kpi.empty !== undefined) {
+        if (want.k_orders !== 0 || got.k_orders !== null || kpi.empty !== "no_data")
+          problems.push(
+            `${label}: empty ${kpi.empty} ${JSON.stringify(got)} vs ${JSON.stringify(want)}`,
+          );
+      } else if (got.k_orders !== want.k_orders || Number(got.k_revenue) !== want.k_revenue)
         problems.push(`${label}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
     }
     expect(problems).toEqual([]);

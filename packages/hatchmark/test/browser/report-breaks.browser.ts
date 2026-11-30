@@ -14,7 +14,7 @@ const REPORT = [
   "title: Break attack",
   "period:",
   "  asOf: 2026-10-31",
-  "  range: last_complete_month",
+  "  range: { start: 2026-10-01, end: 2026-11-01 }",
   "  compare: previous_year",
   "pdf:",
   "  paper: a4",

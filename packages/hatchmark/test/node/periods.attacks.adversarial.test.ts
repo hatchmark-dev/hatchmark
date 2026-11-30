@@ -545,12 +545,16 @@ describe("empty and null groups, non-additive metrics, and a select default with
       );
       const cases: [string, Case, DashboardData, Window][] = [];
       for (const c of [nulls, combo]) {
-        for (const d of Object.values(c.payload.presets)) {
+        for (const option of c.options) {
+          const d = Object.values(c.payload.presets).find(
+            (p) => JSON.stringify(p.period.range) === JSON.stringify(option),
+          );
+          if (d === undefined) throw new Error(`no preset for ${JSON.stringify(option)}`);
           cases.push([
-            `${c.grainDefault} ${JSON.stringify(d.period.range)}`,
+            `${c.grainDefault} ${JSON.stringify(option)}`,
             c,
             d,
-            ended(d.period.range as Range, c.horizon, c.anchors).current,
+            ended(option, c.horizon, c.anchors).current,
           ]);
         }
         for (const w of [

@@ -204,7 +204,9 @@ it("does not advertise the x reading's date range as if it also applied to y", a
   if (data === undefined) throw new Error("no dashboard data");
   const subtitle = renderFragment(data).match(/<\/h2><p>([^<]+)/)?.[1];
   expect(subtitle).not.toMatch(/^Lagged sales against Current sales by market, Nov 1.*4, 2026$/i);
-  expect(subtitle).toBe("Lagged sales against Current sales by market, Nov 1 – 2, 2026");
+  expect(subtitle).toBe(
+    "Lagged sales against Current sales by market, Nov 1 – 2, 2026, through 1:00 PM",
+  );
 });
 
 it("does not advertise one shared date range for a dated metric and an all-time metric", async () => {
@@ -234,7 +236,9 @@ it("does not advertise one shared date range for a dated metric and an all-time 
   if (data === undefined) throw new Error("no dashboard data");
   const subtitle = renderFragment(data).match(/<\/h2><p>([^<]+)/)?.[1];
   expect(subtitle).not.toMatch(/^Revenue against Units by market, Nov 1.*5, 2026$/i);
-  expect(subtitle).toBe("Revenue against Units by market, Nov 1 – 2, 2026, Units over all time");
+  expect(subtitle).toBe(
+    "Revenue against Units by market, Nov 1 – 2, 2026, through 1:00 PM, Units over all time",
+  );
 });
 
 it("says all time, not the dashboard period, when no scatter metric has a time column", async () => {
@@ -310,7 +314,7 @@ it.each(["x", "y", "size"] as const)(
     });
     const subtitle = renderFragment(data ?? fail()).match(/<\/h2><p>([^<]+)/)?.[1];
     expect(subtitle).toBe(
-      `Revenue against Units by market, Nov 1 – 2, 2026, ${labels[untimed]} over all time`,
+      `Revenue against Units by market, Nov 1 – 2, 2026, through 1:00 PM, ${labels[untimed]} over all time`,
     );
   },
 );
@@ -330,17 +334,17 @@ it("distinguishes an untimed axis from the dated cutoff even for an all_time das
   );
   const rows = await query(`
     SELECT market AS key, market AS label, sum(units) AS x,
-      sum(amount) FILTER (WHERE "at" < TIMESTAMPTZ '2026-11-02 05:00:00+00') AS y,
-      sum(amount) AS y_all_rows FROM ${raw("sales")} GROUP BY market`);
-  expect(rows).toEqual([{ key: "A", label: "A", x: 6, y: 370, y_all_rows: 469 }]);
-  expect(b.points).toEqual(rows.map(({ y_all_rows: _, ...point }) => point));
+      sum(amount) FILTER (WHERE "at" < TIMESTAMPTZ '2026-11-02 18:00:00.000001+00') AS y
+      FROM ${raw("sales")} GROUP BY market`);
+  expect(rows).toEqual([{ key: "A", label: "A", x: 6, y: 469 }]);
+  expect(b.points).toEqual(rows);
   const subtitle = renderFragment(data ?? fail()).match(/<\/h2><p>([^<]+)/)?.[1];
   expect(subtitle).toMatch(/\bNov [12], 2026\b/);
   expect(subtitle).toContain("Units over all time");
   expect(subtitle).toBe(
-    "Revenue against Units by market, through Nov 1, 2026, Units over all time",
+    "Revenue against Units by market, through Nov 2, 2026, 1:00 PM, Units over all time",
   );
-  expect(b.through).toBe("2026-11-01");
+  expect(b.through).toBe("2026-11-02");
 });
 
 it("the documented explicit limit keeps the highest y values and clears HM5022", async () => {

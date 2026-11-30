@@ -310,20 +310,20 @@ async function oracleFor(root: string, c: Case) {
     let h = own.get(m);
     if (h === undefined) return { untimed: true };
     if (capMicros < h.micros) h = voters.find((v) => v.micros === capMicros) as Horizon;
-    const capped = capEnd < h.end;
+    const capped = h.midday ? capEnd <= h.end : capEnd < h.end;
     const end = capped ? capEnd : h.end;
     const midday = capped ? false : h.midday;
     const b = base();
-    if (b === "all") return { end };
+    if (b === "all")
+      return midday ? { end: addDays(end, 1), endAt: h.wall, micros: h.micros } : { end };
     if (end >= b.end) return b;
-    if (c.range === "month_to_date") {
+    if (c.range === "month_to_date" || c.range === "last_7_days") {
       if (midday ? end < b.start : end <= b.start) return { empty: "no_data" };
       return midday
         ? { start: b.start, end: addDays(end, 1), endAt: h.wall, micros: h.micros }
         : { start: b.start, end };
     }
     if (end <= b.start) return { empty: midday && end === b.start ? "no_complete_day" : "no_data" };
-    if (c.range === "last_7_days") return { start: addDays(end, -7), end };
     return { start: b.start, end };
   };
   const windows = Object.fromEntries(c.metrics.map((m) => [m, effective(m)])) as Record<
@@ -374,9 +374,15 @@ async function oracleFor(root: string, c: Case) {
       if (main) noteMap.set(m, "All time");
     } else if ("empty" in w) {
       noteMap.set(m, w.empty === "no_data" ? "No data in this period" : "No complete day yet");
-    } else if (main && keyOf(w) !== keyOf(main)) {
-      const read =
-        w.start && w.start !== main.start ? words(w.start, w.end) : `Data through ${through(w)}`;
+    } else if (
+      main &&
+      (w.start ? keyOf(w) !== keyOf(main) : w.end !== main.end || w.endAt !== main.endAt)
+    ) {
+      const read = w.start
+        ? w.start !== main.start
+          ? words(w.start, w.end)
+          : `Data through ${through(w)}`
+        : `Data through ${through(w)}`;
       noteMap.set(m, `${read}${behind(w)}`);
     }
   }
@@ -462,10 +468,10 @@ it("last 7 days: sources ending mid-day, at local midnight, and on the DST day",
     asOf: "2026-11-05",
   });
   expect([want.subtitle, want.notes]).toEqual([
-    "Oct 28 \u2013 Nov 3, 2026",
+    "Oct 30 \u2013 Nov 4, 2026, through 6:03 PM",
     {
-      refunds: "Oct 27 \u2013 Nov 2, 2026 · 1 day behind",
-      returns: "Oct 25 \u2013 31, 2026 · 3 days behind",
+      refunds: "Data through Nov 3, 2026, 12:00 AM · 1 day behind",
+      returns: "Data through Nov 1, 2026, 11:30 PM · 3 days behind",
       units: "All time",
     },
   ]);
@@ -506,7 +512,7 @@ it("all time with a fixed as-of before the newest data groups the metrics it cap
   });
   expect([want.subtitle, want.notes]).toEqual([
     "through Nov 2, 2026",
-    { units: "All time", returns: "Data through Oct 31, 2026 · 2 days behind" },
+    { units: "All time", returns: "Data through Nov 1, 2026, 11:30 PM · 1 day behind" },
   ]);
 });
 
@@ -517,8 +523,8 @@ it("all time under latest_data", async () => {
     asOf: "latest_data",
   });
   expect([want.subtitle, want.notes]).toEqual([
-    "through Nov 3, 2026",
-    { refunds: "Data through Nov 2, 2026 · 1 day behind", units: "All time" },
+    "through Nov 4, 2026, 6:03 PM",
+    { refunds: "Data through Nov 3, 2026, 12:00 AM · 1 day behind", units: "All time" },
   ]);
 });
 
@@ -566,8 +572,8 @@ it("a ratio first, then its fresher operand", async () => {
     asOf: "2026-11-05",
   });
   expect([want.subtitle, want.notes]).toEqual([
-    "Oct 27 \u2013 Nov 2, 2026",
-    { revenue: "Oct 28 \u2013 Nov 3, 2026" },
+    "Oct 30 \u2013 Nov 2, 2026",
+    { revenue: "Data through Nov 4, 2026, 6:03 PM" },
   ]);
 });
 
@@ -643,11 +649,11 @@ it("a metric named constructor in a mixed table", async () => {
     asOf: "2026-11-05",
   });
   expect([want.subtitle, want.notes]).toEqual([
-    "Oct 28 \u2013 Nov 3, 2026",
+    "Oct 30 \u2013 Nov 4, 2026, through 6:03 PM",
     {
       units: "All time",
-      refunds: "Oct 27 \u2013 Nov 2, 2026 · 1 day behind",
-      returns: "Oct 25 \u2013 31, 2026 · 3 days behind",
+      refunds: "Data through Nov 3, 2026, 12:00 AM · 1 day behind",
+      returns: "Data through Nov 1, 2026, 11:30 PM · 3 days behind",
     },
   ]);
 });
@@ -659,8 +665,8 @@ it("all time picks the through most metrics read, not the first", async () => {
     asOf: "latest_data",
   });
   expect([want.subtitle, want.notes]).toEqual([
-    "through Nov 3, 2026",
-    { refunds: "Data through Nov 2, 2026 · 1 day behind" },
+    "through Nov 4, 2026, 6:03 PM",
+    { refunds: "Data through Nov 3, 2026, 12:00 AM · 1 day behind" },
   ]);
 });
 
@@ -688,8 +694,8 @@ it("subtotals, Other and the total read each metric's own window", async () => {
   const want = await oracleFor(engine.root, c);
   try {
     expect([want.subtitle, want.notes]).toEqual([
-      "Oct 28 \u2013 Nov 3, 2026",
-      { refunds: "Oct 27 \u2013 Nov 2, 2026 · 1 day behind", units: "All time" },
+      "Oct 30 \u2013 Nov 4, 2026, through 6:03 PM",
+      { refunds: "Data through Nov 3, 2026, 12:00 AM · 1 day behind", units: "All time" },
     ]);
     expect(engine.subtitle).toBe(want.subtitle);
     expect(engine.notes).toEqual(want.notes);

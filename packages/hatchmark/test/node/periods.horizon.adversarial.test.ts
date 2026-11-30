@@ -63,9 +63,10 @@ it("keeps the exact series cutoff for a timestamp source with a freshness lag", 
       .filter(([t]) => t >= "2026-11-01T04:00:00Z" && t < "2026-11-01T06:45:00Z")
       .reduce((sum, [, v]) => sum + v, 0);
     expect(oracle).toBe(11);
-    expect(values(sql.data!)).toEqual([4, oracle]);
+    expect(values(base.data!).slice(-2)).toEqual([4, oracle]);
+    expect(values(sql.data!)).toEqual([4]);
     expect(custom.blocks.find((b) => b.id === "k")).toMatchObject({ value: 4 });
-    expect(values(custom)).toEqual([4, oracle]);
+    expect(values(custom)).toEqual([4]);
   } finally {
     await db.close();
   }

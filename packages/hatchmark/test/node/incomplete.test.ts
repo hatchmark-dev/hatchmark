@@ -83,7 +83,7 @@ describe("windows end at the measure's horizon", () => {
     });
   });
 
-  it("slides last N days back to end at a lagging source's horizon, keeping its length", async () => {
+  it("ends last N days at a lagging source's horizon and compares the same elapsed days", async () => {
     const { block, diagnostics } = await dashboard({
       sources: {
         fresh: rows(["2026-06-10", 1]),
@@ -103,12 +103,12 @@ describe("windows end at the measure's horizon", () => {
     expect(block<KpiData>("stale")).toMatchObject({
       value: 12,
       previousValue: 3,
-      current: { start: "2026-06-02", end: "2026-06-09" },
-      previous: { start: "2026-05-26", end: "2026-06-02" },
+      current: { start: "2026-06-04", end: "2026-06-09" },
+      previous: { start: "2026-05-28", end: "2026-06-02" },
     });
   });
 
-  it("ends a complete unit at the horizon and cuts its comparison to the same span", async () => {
+  it("keeps a last complete unit whole: the last unit its horizon completes, against the one before", async () => {
     const { block } = await dashboard({
       sources: {
         fresh: rows(["2026-11-05", 1]),
@@ -118,10 +118,10 @@ describe("windows end at the measure's horizon", () => {
       blocks: [{ type: "kpi", id: "stale", metric: "stale" }],
     });
     expect(block<KpiData>("stale")).toMatchObject({
-      value: 12,
-      previousValue: 3,
-      current: { start: "2026-10-01", end: "2026-10-29" },
-      previous: { start: "2026-09-01", end: "2026-09-29" },
+      value: 3,
+      previousValue: 0,
+      current: { start: "2026-09-01", end: "2026-10-01" },
+      previous: { start: "2026-08-01", end: "2026-09-01" },
     });
   });
 
@@ -178,7 +178,7 @@ describe("partial buckets", () => {
       sources: { orders: rows(["2026-03-08T05:00:00Z", 1], ["2026-03-08T17:59:59Z", 2]) },
       period: {
         asOf: "latest_data",
-        range: { start: "2026-03-08", end: "2026-03-09" },
+        range: { last: 1, unit: "day" },
         compare: "none",
       },
       blocks: [{ type: "line", id: "hourly", metrics: ["orders"], grain: "day" }],
@@ -222,8 +222,22 @@ describe("windows at the horizon against SQL written here", () => {
       "2026-10-01",
       "2026-10-29 14:30:00.000001",
     ],
-    ["l7", { last: 7, unit: "day" }, "2026-11-22", "2026-11-29", "2026-11-15", "2026-11-22"],
-    ["l2m", { last: 2, unit: "month" }, "2026-09-29", "2026-11-29", "2026-07-30", "2026-09-29"],
+    [
+      "l7",
+      { last: 7, unit: "day" },
+      "2026-11-23",
+      "2026-11-29 14:30:00.000001",
+      "2026-11-16",
+      "2026-11-22 14:30:00.000001",
+    ],
+    [
+      "l2m",
+      { last: 2, unit: "month" },
+      "2026-10-01",
+      "2026-11-29 14:30:00.000001",
+      "2026-08-01",
+      "2026-09-29 14:30:00.000001",
+    ],
   ];
   for (const [id, range, s, e, ps, pe] of ranges) {
     it(`${id}: value and comparison match SQL with explicit local bounds`, async () => {
@@ -250,7 +264,7 @@ describe("windows at the horizon against SQL written here", () => {
   }
 });
 
-describe("whole days in last N KPIs, instants in series and to-date KPIs", () => {
+describe("last N and to-date KPIs and series at the horizon instant", () => {
   const between = (pairs: [string, number][], from: string, to: string) =>
     pairs
       .filter(([at]) => Date.parse(at) >= Date.parse(from) && Date.parse(at) < Date.parse(to))
@@ -338,10 +352,11 @@ describe("whole days in last N KPIs, instants in series and to-date KPIs", () =>
       total: { values: { orders: null } },
       empty: "no_complete_day",
     });
-    expect(block<LineData>("l").series[0]?.values).toEqual([2]);
+    expect(block<LineData>("l").series[0]?.values).toEqual([]);
     expect(diagnostics.map((d) => [d.code, d.severity, d.pointer])).toEqual([
       ["HM4024", "note", "/blocks/0"],
       ["HM4024", "note", "/blocks/1"],
+      ["HM4024", "note", "/blocks/2"],
     ]);
     expect(diagnostics[0]?.message).toContain("no complete day yet");
   });
@@ -371,7 +386,7 @@ describe("whole days in last N KPIs, instants in series and to-date KPIs", () =>
     }
   });
 
-  it("shifts a slid window a month back from March 31 by its first and last day", async () => {
+  it("shifts a last-day window a month back from March 31 by its first and last day, cut at the same time", async () => {
     const pairs: [string, number][] = [
       ["2026-02-27T11:00:00Z", 1],
       ["2026-02-28T12:00:00Z", 4],
@@ -388,14 +403,14 @@ describe("whole days in last N KPIs, instants in series and to-date KPIs", () =>
       blocks: [{ type: "kpi", id: "k", metric: "orders" }],
     });
     expect(block<KpiData>("k")).toMatchObject({
-      value: between(pairs, "2026-03-30T00:00:00Z", "2026-03-31T00:00:00Z"),
-      previousValue: between(pairs, "2026-02-28T00:00:00Z", "2026-03-01T00:00:00Z"),
-      current: { start: "2026-03-30", end: "2026-03-31" },
-      previous: { start: "2026-02-28", end: "2026-03-01" },
+      value: between(pairs, "2026-03-31T00:00:00Z", "2026-03-31T12:00:00.001Z"),
+      previousValue: between(pairs, "2026-02-28T00:00:00Z", "2026-02-28T12:00:00.001Z"),
+      current: { start: "2026-03-31", end: "2026-04-01", endAt: "2026-03-31T12:00:00.000001" },
+      previous: { start: "2026-02-28", end: "2026-03-01", endAt: "2026-02-28T12:00:00.000001" },
     });
   });
 
-  it("slides last N months back by whole days to the last complete day, keeping its day count", async () => {
+  it("reads last N months through the horizon and cuts the comparison at the same elapsed time", async () => {
     const pairs: [string, number][] = [
       ["2026-04-08T12:00:00Z", 32],
       ["2026-05-10T12:00:00Z", 1],
@@ -414,10 +429,10 @@ describe("whole days in last N KPIs, instants in series and to-date KPIs", () =>
       blocks: [{ type: "kpi", id: "k", metric: "orders" }],
     });
     expect(block<KpiData>("k")).toMatchObject({
-      value: between(pairs, "2026-07-31T00:00:00Z", "2026-10-10T00:00:00Z"),
-      previousValue: between(pairs, "2026-05-21T00:00:00Z", "2026-07-31T00:00:00Z"),
-      current: { start: "2026-07-31", end: "2026-10-10" },
-      previous: { start: "2026-05-21", end: "2026-07-31" },
+      value: between(pairs, "2026-08-01T00:00:00Z", "2026-10-10T12:00:00.001Z"),
+      previousValue: between(pairs, "2026-05-01T00:00:00Z", "2026-07-10T12:00:00.001Z"),
+      current: { start: "2026-08-01", end: "2026-10-11", endAt: "2026-10-10T12:00:00.000001" },
+      previous: { start: "2026-05-01", end: "2026-07-11", endAt: "2026-07-10T12:00:00.000001" },
     });
   });
 
@@ -436,7 +451,7 @@ describe("whole days in last N KPIs, instants in series and to-date KPIs", () =>
       endAt: "2026-11-03T12:00:00.000001",
     });
     expect(block<LineData>("l").series[0]?.values).toEqual([2, 4]);
-    expect(block<KpiData>("k").value).toBe(2);
+    expect(block<KpiData>("k").value).toBe(6);
   });
 });
 
@@ -519,7 +534,7 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
     const { block } = await dashboard({
       timezone: "America/Havana",
       sources: { orders: rows(...data) },
-      period: { asOf: "2025-11-02", range: "year_to_date", compare: "previous_period" },
+      period: { asOf: "2025-11-03", range: "year_to_date", compare: "previous_period" },
       blocks: [{ type: "kpi", id: "orders", metric: "orders" }],
     });
     const previous = await sum(
@@ -614,7 +629,7 @@ describe("the time the data runs through", () => {
     expect(header(data)).toBe(text);
   });
 
-  it("shows the time when a fixed as-of is the day the data ends partway through", async () => {
+  it("shows the time when a fixed as-of is the day the data ends partway through, and keeps the last complete month whole", async () => {
     const { data, block } = await dashboard({
       timezone: "America/New_York",
       sources: { orders: orders("2026-10-31T22:54:53Z") },
@@ -623,10 +638,8 @@ describe("the time the data runs through", () => {
     });
     expect(data?.asOfTime).toBe("2026-10-31T22:54:53.000001Z");
     expect(header(data)).toBe("Data through Oct 31, 2026, 6:54 PM EDT");
-    expect(block<KpiData>("orders").current).toMatchObject({
-      start: "2026-10-01",
-      end: "2026-10-31",
-    });
+    expect(block<KpiData>("orders").current).toEqual({ start: "2026-09-01", end: "2026-10-01" });
+    expect(data?.period.current).toEqual({ start: "2026-09-01", end: "2026-10-01" });
   });
 
   it("keeps the date alone for a fixed as-of before the data ends and for a date column", async () => {

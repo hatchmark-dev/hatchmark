@@ -188,7 +188,11 @@ export function windows(
 export type Horizon = { asOf: string; us: bigint; cut: string; at: bigint; timeZone: string };
 export function horizonOf(rows: Row[], asOf: string, timeZone = "America/New_York"): Horizon {
   const newest = rows.reduce((m, r) => (r.t !== null && r.t > m ? r.t : m), -Infinity);
-  const source = BigInt(newest) * 1000n + 1n;
+  return horizonAt(BigInt(newest) * 1000n + 1n, asOf, timeZone);
+}
+
+/** The horizon of a source complete through an instant in UTC microseconds, capped at the as-of. */
+export function horizonAt(source: bigint, asOf: string, timeZone = "America/New_York"): Horizon {
   const day = iso(Number(wallOf(source, timeZone) / 1000n));
   const date = asOf === "latest_data" ? day : asOf;
   const end = fromWall(naive(addDays(date, 1)), timeZone);
@@ -250,21 +254,18 @@ export function ended(
 ): { current: Window; previous: Window } {
   const full = windows(range, h.asOf, anchors, compare);
   const [s, e] = full.current;
-  if (h.cut >= e) return full;
   const spec = typeof range === "string" ? (NAMED[range] as Exclude<Range, string>) : range;
-  if (typeof spec !== "string" && "last" in spec) {
-    const n = daysBetween(s, e);
-    const current: Window = [addDays(h.cut, -n), h.cut];
-    return {
-      current,
-      previous:
-        compare === "previous_year"
-          ? shift(current, "year", -1)
-          : [addDays(current[0], -n), current[0]],
-    };
+  if (h.cut >= e) {
+    const months = "start" in spec && s.endsWith("-01") && e.endsWith("-01");
+    if (typeof spec === "string" || "last_complete" in spec || months) return full;
+    const [ps, pe] = full.previous;
+    const stop = addDays(ps, daysBetween(s, e));
+    return { current: full.current, previous: [ps, stop < pe ? stop : pe] };
   }
+  if (typeof spec !== "string" && "last_complete" in spec)
+    return windows(range, addDays(h.cut, -1), anchors, compare);
   const [ps, pe] = full.previous;
-  if (typeof spec !== "string" && "to_date" in spec) {
+  if (typeof spec !== "string" && !("start" in spec)) {
     if (h.us <= naive(s)) return { current: [s, s], previous: [ps, ps] };
     const midnight = (wall: bigint) => wall % DAY_US === 0n;
     const cut = naive(ps) + (h.us - naive(s));
@@ -369,6 +370,35 @@ const span = (w: Window, timeZone: string) => {
   const wall = wallOf(instantOf(w[1]), timeZone);
   return { start: w[0], end: addDays(iso(Number(wall / 1000n)), 1), endAt: wallText(wall) };
 };
+export const windowSpan = span;
+
+/** A window ended at a source's own horizon, when that is before the window's end. */
+export function clipped(w: Window, h: Horizon): Window {
+  const end = w[1].endsWith("Z") ? instantOf(w[1]) : fromWall(naive(w[1]), h.timeZone);
+  if (h.at >= end) return w;
+  if (h.us <= naive(w[0])) return [w[0], w[0]];
+  return [w[0], h.us % DAY_US === 0n ? h.cut : instantText(h.at)];
+}
+
+/** A horizon moved back to the start of its local day, as an explicit range reads it. */
+export function wholeDay(h: Horizon): Horizon {
+  return h.us % DAY_US === 0n
+    ? h
+    : { ...h, us: naive(h.cut), at: fromWall(naive(h.cut), h.timeZone) };
+}
+
+/** A window bound as a local wall timestamp for SQL: a date stays a date. */
+export function localBound(bound: string, timeZone: string): string {
+  return bound.endsWith("Z") ? wallText(wallOf(instantOf(bound), timeZone)) : bound;
+}
+
+/** What an all-time read names: the last day it reads and, inside that day, the time it stops. */
+export function throughOf(h: Horizon): { through: string; throughAt?: string } {
+  return h.us % DAY_US === 0n
+    ? { through: addDays(h.cut, -1) }
+    : { through: h.cut, throughAt: wallText(h.us) };
+}
+
 const snapped = (w: Window, g: Grain): Window => (w[0] < w[1] ? [bucket(w[0], g), w[1]] : w);
 const blind = (ctx: Resolved, m: string) => ctx.presetOnly?.has(m) === true;
 
@@ -378,18 +408,38 @@ export function checkDashboard(
   context: Context,
   diff = new Diff(),
 ): Diff {
-  const full = windows(context.range, context.horizon.asOf, context.anchors, context.compare);
+  const spec = typeof context.range === "string" ? NAMED[context.range] : context.range;
+  const asOf =
+    typeof spec === "object" && "last_complete" in spec
+      ? addDays(context.horizon.cut, -1)
+      : context.horizon.asOf;
+  const full = windows(context.range, asOf, context.anchors, context.compare);
   const kpi = ended(context.range, context.horizon, context.anchors, context.compare);
   const [ks, ke] = kpi.current;
+  const h = context.horizon;
+  const wholeDays =
+    typeof spec === "object" &&
+    "start" in spec &&
+    h.us % DAY_US !== 0n &&
+    h.us < naive(full.current[1]);
   const ctx: Resolved = {
     ...context,
     ...full,
     kpi,
-    ...(ks < ke ? {} : { empty: context.horizon.us > naive(ks) ? "no_complete_day" : "no_data" }),
+    ...(wholeDays
+      ? {
+          horizon: { ...h, us: naive(h.cut), at: fromWall(naive(h.cut), h.timeZone) },
+          current: [
+            full.current[0],
+            [full.current[0], [full.current[1], h.cut].sort()[0] as string].sort()[1] as string,
+          ] as Window,
+        }
+      : {}),
+    ...(ks < ke ? {} : { empty: h.us > naive(ks) ? "no_complete_day" : "no_data" }),
   };
   diff.same("asOf", data.asOf, ctx.horizon.asOf);
-  diff.same("period.current", data.period.current, span(ctx.current, ctx.horizon.timeZone));
-  diff.same("period.previous", data.period.previous, span(ctx.previous, ctx.horizon.timeZone));
+  diff.same("period.current", data.period.current, span(ctx.kpi.current, ctx.horizon.timeZone));
+  diff.same("period.previous", data.period.previous, span(ctx.kpi.previous, ctx.horizon.timeZone));
   const cur = inWindow(ctx.rows, ctx.kpi.current);
   for (const sb of blocks) {
     const b = data.blocks.find((x) => x.id === sb.id);

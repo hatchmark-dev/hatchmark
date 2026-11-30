@@ -167,8 +167,15 @@ describe("custom ranges through customRangeDashboard match the oracle", () => {
   it("a custom range equal to a preset's dates draws the same series, and the same KPIs and tables when their ended windows agree", () => {
     const diff = new Diff();
     for (const [key, preset] of Object.entries(payload.presets)) {
-      const span = preset.period.current as { start: string; end: string };
+      const span = preset.period.current as { start: string; end: string; endAt?: string };
       const data = custom([span.start, span.end]);
+      if (span.endAt !== undefined) {
+        diff.same(`${key} whole days`, data.period.current, {
+          start: span.start,
+          end: span.endAt.slice(0, 10),
+        });
+        continue;
+      }
       const windowsOf = (d: DashboardData) =>
         JSON.stringify(
           d.blocks.filter((b) => b.type === "kpi").map((b) => [b.current, b.previous]),

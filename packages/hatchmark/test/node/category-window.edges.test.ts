@@ -67,21 +67,25 @@ describe("category and whole bar captions at the edges", () => {
       ],
     );
     expect(get<KpiData>("fresh")).toMatchObject({
-      value: 6,
-      current: { start: "2026-06-03", end: "2026-06-10" },
+      value: 22,
+      current: { start: "2026-06-04", end: "2026-06-11" },
     });
     expect(get<KpiData>("stale")).toMatchObject({
-      value: 3,
-      current: { start: "2026-06-01", end: "2026-06-08" },
+      value: 8,
+      current: { start: "2026-06-04", end: "2026-06-09" },
     });
     for (const id of ["forward", "reverse"]) {
       expect(Object.fromEntries(get<BarData>(id).series.map((s) => [s.metric, s.values]))).toEqual({
-        fresh: [6],
-        stale: [3],
+        fresh: [22],
+        stale: [8],
       });
     }
-    expect(subtitle("forward")).toBe("fresh: Jun 3 – 9, 2026; stale: Jun 1 – 7, 2026");
-    expect(subtitle("reverse")).toBe("stale: Jun 1 – 7, 2026; fresh: Jun 3 – 9, 2026");
+    expect(subtitle("forward")).toBe(
+      "fresh: Jun 4 – 10, 2026, through 12:00 PM; stale: Jun 4 – 8, 2026, through 12:00 PM",
+    );
+    expect(subtitle("reverse")).toBe(
+      "stale: Jun 4 – 8, 2026, through 12:00 PM; fresh: Jun 4 – 10, 2026, through 12:00 PM",
+    );
   });
 
   it("says all time for a metric with no time column", async () => {

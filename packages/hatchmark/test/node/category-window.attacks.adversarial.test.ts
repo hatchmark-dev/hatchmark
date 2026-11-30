@@ -8,6 +8,19 @@ import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { blockHeading, formatDate, formatSpan } from "../../src/render/index.js";
 import { loadAt, Oracle, removeProjects, run, writeExample } from "./fixture.js";
+import {
+  clipped,
+  ended,
+  type Horizon,
+  horizonOf,
+  localBound,
+  type Range,
+  readRows,
+  throughOf,
+  type Window,
+  wholeDay,
+  windowSpan,
+} from "./periods.oracle.js";
 
 const FULL = process.env.HM_SWEEP === "full";
 const LATE_CUT = "2026-10-20 15:30:00+00";
@@ -82,14 +95,54 @@ function oracleSum(timezone: string) {
   };
 }
 
+const ANCHORS = { week: "sunday", quarter: "01-01", year: "01-01" };
 const dayAfter = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+type Expected =
+  | { all: true; read: { through: string; throughAt?: string } }
+  | { all: false; window: Window };
+
+async function expectedReads(
+  root: string,
+  tz: string,
+  asOf: string,
+  range: unknown,
+): Promise<Record<string, Expected>> {
+  const orders = await readRows(root, tz);
+  const late = orders.filter(
+    (r) => r.t !== null && r.t < Date.parse(LATE_CUT.replace(" ", "T").replace("+00", "Z")),
+  );
+  const lateOwn = horizonOf(late, asOf === "latest_common_data" ? "latest_data" : asOf, tz);
+  const page = asOf === "latest_common_data" ? lateOwn : horizonOf(orders, asOf, tz);
+  const own: Record<string, Horizon> = { revenue: page, late_revenue: lateOwn };
+  if (range === "all_time")
+    return Object.fromEntries(
+      Object.entries(own).map(([m, h]) => [m, { all: true, read: throughOf(h) }]),
+    );
+  const window = ended(range as Range, page, ANCHORS).current;
+  const explicit = typeof range === "object" && range !== null && "start" in range;
+  return Object.fromEntries(
+    Object.entries(own).map(([m, h]) => [
+      m,
+      { all: false, window: clipped(window, explicit ? wholeDay(h) : h) },
+    ]),
+  );
+}
+
+const clock = (wall: string) => {
+  const h = Number(wall.slice(11, 13));
+  return `${h % 12 === 0 ? 12 : h % 12}:${wall.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`;
+};
 
 function readText(read: MetricRead, locale: string): string | undefined {
   if (read.empty !== undefined) return undefined;
   const w: DateSpan | undefined = read.window;
-  if (w === undefined)
-    return read.through === undefined ? "all time" : `through ${formatDate(read.through, locale)}`;
+  if (w === undefined) {
+    if (read.through === undefined) return "all time";
+    const day = `through ${formatDate(read.through, locale)}`;
+    return read.throughAt === undefined ? day : `${day}, ${clock(read.throughAt)}`;
+  }
   return formatSpan(w, locale);
 }
 
@@ -99,6 +152,8 @@ async function checkBar(
   files: Record<string, string>,
   sum: ReturnType<typeof oracleSum>,
   label: string,
+  expected?: Record<string, Expected>,
+  tz = "America/New_York",
 ): Promise<string[]> {
   const problems: string[] = [];
   const bar = data.blocks.find((b) => b.id === id) as BarData | undefined;
@@ -121,22 +176,29 @@ async function checkBar(
       problems.push(`${label} ${id} ${metric}: caption "${caption}" lacks "${text}"`);
     }
     const file = files[metric];
-    const expected =
-      file === undefined
-        ? 5
-        : read.empty !== undefined
-          ? 0
-          : await sum(
-              file,
-              read.window?.start,
-              read.window
-                ? (read.window.endAt ?? read.window.end)
-                : read.through === undefined
-                  ? undefined
-                  : dayAfter(read.through),
-            );
-    if (Math.abs(got - expected) > 1e-6 * Math.max(1, Math.abs(expected))) {
-      problems.push(`${label} ${id} ${metric}: bars ${got}, SQL over "${text}" ${expected}`);
+    const want = expected?.[metric];
+    if (file === undefined || want === undefined) {
+      if (Math.abs(got - 5) > 1e-6) problems.push(`${label} ${id} ${metric}: bars ${got}, want 5`);
+      continue;
+    }
+    const shown = read.window
+      ? { window: read.window }
+      : { through: read.through, ...(read.throughAt ? { throughAt: read.throughAt } : {}) };
+    const named = want.all ? want.read : { window: windowSpan(want.window, tz) };
+    if (
+      JSON.stringify(shown) !== JSON.stringify(named) &&
+      !(read.empty && !want.all && want.window[0] === want.window[1])
+    )
+      problems.push(
+        `${label} ${id} ${metric}: read ${JSON.stringify(shown)}, want ${JSON.stringify(named)}`,
+      );
+    const value = want.all
+      ? await sum(file, undefined, want.read.throughAt ?? dayAfter(want.read.through))
+      : want.window[0] === want.window[1]
+        ? 0
+        : await sum(file, want.window[0], localBound(want.window[1], tz));
+    if (Math.abs(got - value) > 1e-6 * Math.max(1, Math.abs(value))) {
+      problems.push(`${label} ${id} ${metric}: bars ${got}, SQL ${value}`);
     }
   }
   if (
@@ -218,8 +280,11 @@ describe("bar captions against SQL over the dates they name", () => {
       const result = await run(example.root, example.project, "attack");
       if (result.data === undefined)
         throw new Error(`${label}: ${JSON.stringify(result.diagnostics)}`);
+      const expected = await expectedReads(root, s.tz, s.asOf, s.range);
       for (const bar of BARS) {
-        problems.push(...(await checkBar(result.data, bar.id, files, oracleSum(s.tz), label)));
+        problems.push(
+          ...(await checkBar(result.data, bar.id, files, oracleSum(s.tz), label, expected, s.tz)),
+        );
       }
     }
     expect(problems).toEqual([]);
@@ -262,6 +327,7 @@ describe("bar captions against SQL over the dates they name", () => {
         ];
         for (const range of ranges) {
           const data = customRangeDashboard(payload.custom, payload.filter, range);
+          const expected = await expectedReads(root, tz, "latest_data", range);
           for (const id of ["rev", "whole", "mixed_rev"]) {
             problems.push(
               ...(await checkBar(
@@ -270,6 +336,8 @@ describe("bar captions against SQL over the dates they name", () => {
                 files,
                 oracleSum(tz),
                 `${tz} ${range.start}..${range.end}`,
+                expected,
+                tz,
               )),
             );
           }
