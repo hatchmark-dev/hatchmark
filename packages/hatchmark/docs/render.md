@@ -145,12 +145,14 @@ For a PDF the output names the paper and the pages instead of the pixels:
   "landscape": false,
   "filters": {},
   "page_count": 3,
+  "shrunk_tables": [],
   "page_pngs": ["sales.page-1.png", "sales.page-2.png", "sales.page-3.png"],
   "scale": 2,
   "browser": { "source": "chromium-headless-shell", "version": "159.0.8154.6" }
 }
 ```
 
+`shrunk_tables` lists each table printed smaller to fit the page, with its `scale` from 0.8 to 1.
 `page_pngs` and `scale` are present only with `--page-pngs`.
 
 ## What it does

@@ -447,6 +447,7 @@ export async function render(
       landscape: flags.landscape === true,
       filters: Object.fromEntries(filters),
       page_count: pageCount,
+      shrunk_tables: printed.fit.tables.map(({ block, zoom }) => ({ block, scale: zoom })),
       ...(flags.pagePngs === true ? { page_pngs: pagePaths, scale } : {}),
       browser: { source: launched.source, version: printed.version },
     };

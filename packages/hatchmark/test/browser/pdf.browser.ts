@@ -47,6 +47,27 @@ beforeAll(async () => {
           },
         ],
       },
+      snug: {
+        title: "Snug table",
+        period,
+        blocks: [
+          {
+            type: "table",
+            id: "snug_table",
+            by: ["country"],
+            metrics: [
+              "revenue",
+              "orders",
+              "avg_order_value",
+              "refund_rate",
+              "customers",
+              "placed_orders",
+            ],
+            percentOfTotal: ["revenue"],
+            limit: 5,
+          },
+        ],
+      },
       long: {
         title: "Long chart",
         period,
@@ -270,14 +291,15 @@ describe("hatchmark render to PDF", () => {
     expect((await pdfText(path.join(root, "pdf", "wide.pdf"))).body).toContain(
       "Columns past the right edge of the page are cut off",
     );
-    const landscape = await cli([
-      "wide",
-      "--out",
-      path.join(root, "pdf", "wide-landscape.pdf"),
-      "--landscape",
-    ]);
-    expect(landscape.code).toBe(0);
-    expect(landscape.json.diagnostics).toEqual([]);
+    expect(portrait.json.shrunk_tables).toEqual([{ block: "wide_table", scale: 0.8 }]);
+    const snug = await cli(["snug", "--out", path.join(root, "pdf", "snug.pdf"), "--paper", "a4"]);
+    expect(snug.code).toBe(0);
+    expect(snug.json.diagnostics).toEqual([]);
+    const [shrunk] = snug.json.shrunk_tables as { block: string; scale: number }[];
+    expect(shrunk?.block).toBe("snug_table");
+    expect(shrunk?.scale).toBeGreaterThan(0.8);
+    expect(shrunk?.scale).toBeLessThan(1);
+    expect((await pdfText(path.join(root, "pdf", "snug.pdf"))).body).not.toContain("cut off");
   });
 
   it("warns when a block is taller than a page", async () => {
