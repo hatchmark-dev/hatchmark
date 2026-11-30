@@ -1084,3 +1084,87 @@ describe("HM5045 on a symbol map whose landing view is positive", () => {
     expect(found[0]).toMatch(/map "sym".*negative in 1 region: Washington/);
   });
 });
+describe("HM5046 on a threshold map whose breaks miss a view's values", () => {
+  afterAll(removeProjects);
+
+  const build = async (scale: unknown, filters: unknown[]) => {
+    const { root } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Breaks",
+        sources: { s: { type: "csv", path: "s.csv" } },
+      },
+      "s.csv": [
+        "d,state,channel,amount",
+        "2026-06-01,WA,web,2",
+        "2026-06-01,WA,store,23",
+        "2026-06-02,CA,web,3",
+        "2026-06-02,CA,store,32",
+        "2026-06-03,OR,web,1",
+        "2026-06-03,OR,store,14",
+        "2026-06-04,TX,web,4",
+        "2026-06-04,TX,store,8",
+      ].join("\n"),
+      "metrics/amount.yaml": metric({
+        type: "aggregate",
+        table: "s",
+        time: "d",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "dashboards/m.yaml": {
+        title: "Breaks",
+        period: { asOf: "2026-06-28", range: "month_to_date", compare: "none" },
+        filters,
+        blocks: [
+          { type: "map", id: "fixed", geo: "us-states", region: "state", value: "amount", scale },
+        ],
+      },
+    });
+    const { report } = await buildProject(root);
+    return ((report as { diagnostics: { code: string; message: string }[] }).diagnostics ?? [])
+      .filter((d) => d.code === "HM5046")
+      .map((d) => d.message);
+  };
+
+  const channel = { type: "select", id: "channel", column: "channel" };
+  const state = { type: "select", id: "state", column: "state" };
+  const threshold = { type: "threshold", breaks: [10, 20, 30] };
+
+  it("stays quiet when every view spreads over the breaks", async () => {
+    expect(await build(threshold, [])).toEqual([]);
+  });
+
+  it("names a select choice whose values all fall below the lowest break", async () => {
+    const found = await build(threshold, [channel]);
+    expect(found).toEqual([
+      'map "fixed" colours "amount" on fixed breaks that miss its values in 1 period or filter choice: every region with a value falls below the lowest break, 10 (values from 1 to 4), so the map shows one colour there',
+    ]);
+  });
+
+  it("names the landing view when it is the one that misses", async () => {
+    const found = await build({ type: "threshold", breaks: [100, 200] }, []);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(
+      /in the landing view: every region with a value falls below the lowest break, 100/,
+    );
+  });
+
+  it("names a view whose values all sit at or above the highest break", async () => {
+    const found = await build({ type: "threshold", breaks: [0.5, 1] }, []);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/is at or above the highest break, 1 \(values from 12 to 35\)/);
+  });
+
+  it("stays quiet when a view's values share a class between two breaks", async () => {
+    expect(await build({ type: "threshold", breaks: [0.5, 100] }, [channel])).toEqual([]);
+  });
+
+  it("stays quiet when a choice leaves a single region", async () => {
+    expect(await build({ type: "threshold", breaks: [10, 20] }, [state])).toEqual([]);
+  });
+
+  it("stays quiet on a quantile scale, which follows each choice", async () => {
+    expect(await build({ type: "quantile" }, [channel])).toEqual([]);
+  });
+});

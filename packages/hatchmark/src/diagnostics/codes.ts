@@ -782,6 +782,11 @@ export const CODES = {
     explanation:
       "A symbol map sizes each region's circle by its value, and an area cannot be negative. Regions whose value is negative get no circle in the views where it is negative: hatchmark build checks every view the page carries (each period preset and each select or segment choice), hatchmark check the default view. The tooltip, the bar list and the screen-reader table still show the real number, and the region is not counted in the key's largest value. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove shape: symbols to colour the regions by the signed value.",
   },
+  HM5046: {
+    title: "threshold breaks that miss a view's values",
+    explanation:
+      "A threshold scale colours each region by the fixed breaks the block sets, so the colours keep the same meaning in every view. When a period or a select or segment choice narrows the data, every region with a value can fall below the lowest break or at or above the highest, and the map shows a single colour there: the reader sees no difference between regions. hatchmark build checks every view the page carries (the landing view, each period preset and each select or segment choice), hatchmark check the default view. A view with one region, or whose values all sit between two breaks, does not count. Use a quantile or linear scale, which follows each period and filter, or set breaks that also cover the filtered values.",
+  },
   HM5022: {
     title: "too many scatter points",
     explanation:
