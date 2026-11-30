@@ -482,7 +482,7 @@ describe.each(
     },
   );
 
-  test("the 7-step sequential ramp the classes are sampled from darkens (light) or lightens (dark), with steps at least as far apart as Default's", () => {
+  test("the 7-step sequential ramp the classes are sampled from darkens (light) or lightens (dark), with steps at least as far apart as Default's and the top 3:1 on the card and page or cardAlt", () => {
     const ramp = tokens.data[mode].sequential;
     expect(ramp).toHaveLength(7);
     const lightness = ramp.map((h) => oklab(linear(h))[0] as number);
@@ -496,6 +496,11 @@ describe.each(
     expect(floorOf(closest(ramp, adjacent(7)))).toBeGreaterThanOrEqual(
       floorOf(closest(defaultTokens.data[mode].sequential, adjacent(7))),
     );
+    const top = ramp.at(-1) as string;
+    expect(contrast(top, card)).toBeGreaterThanOrEqual(MAP_FLOOR.topVsCard);
+    expect(
+      contrast(top, tokens.color[mode][mode === "light" ? "page" : "cardAlt"]),
+    ).toBeGreaterThanOrEqual(MAP_FLOOR.topVsCard);
   });
 
   test("7 sequential classes stay at least as far apart as Default's", () => {
