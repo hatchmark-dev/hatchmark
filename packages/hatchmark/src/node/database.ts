@@ -22,6 +22,8 @@ const CHECKS = ".checks.json";
 
 const CONNECT_TIMEOUT_MS = 30_000;
 
+const DEADLOCK_ATTEMPTS = 3;
+
 export type DatabaseCode =
   | "HM2015"
   | "HM2040"
@@ -826,11 +828,38 @@ const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+class DeadlockVictim extends DatabaseError {}
+
+/**
+ * SQL Server error 1205, read from the error header the mssql extension writes before any
+ * context is added or a secret redacted: the server rolled the session's transaction back to
+ * break a deadlock and asks for a rerun.
+ */
+const isDeadlockVictim = (text: string) =>
+  /^(?:[A-Za-z ]+ Error: )?SQL Server error \[1205, /.test(text);
+
 /**
  * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
- * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted.
+ * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted. A SQL
+ * Server deadlock victim reruns `use` on a new session, up to DEADLOCK_ATTEMPTS times in all.
  */
 async function withDatabase<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: DatabaseSource,
+  use: (connection: DuckDBConnection) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await openDatabase(env, name, source, use);
+    } catch (error) {
+      if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
+    }
+  }
+}
+
+async function openDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
   name: string,
   source: DatabaseSource,
@@ -949,6 +978,9 @@ async function withDatabase<T>(
         throw missingTable(name, source.table);
       }
       if (source.type === "bigquery") bigqueryFailure(name, source, text, fail);
+      if (source.type === "sqlserver" && isDeadlockVictim(text)) {
+        throw new DeadlockVictim("HM2015", clean(`database source "${name}": ${text}`).trim());
+      }
       return fail("HM2015", `database source "${name}": ${text}`);
     } finally {
       if (source.type === "sqlserver") await connection.run("ROLLBACK").catch(() => undefined);
