@@ -48,3 +48,11 @@ jobs:
           for i in 0 1; do curl -fsSL -o "image-$i.png" "${urls[$i]}"; done
           file image-0.png image-1.png | grep -c 'PNG image data' | grep -qx 2
           ! cmp -s image-0.png image-1.png
+      - name: Remove the test comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- hatchmark-action:examples/northwind-cloud -->"))) | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$id"; done
