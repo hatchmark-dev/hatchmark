@@ -14,7 +14,7 @@ import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "..
 
 /** Shown before every suggestion is sent, in the terminal preview and in the agent preview JSON. */
 export const SUGGEST_PRIVACY_NOTICE =
-  "Your email is used only to reply to this suggestion. Nothing else from your project is sent. Privacy: https://hatchmark.dev/privacy";
+  "Your email is used only to reply to this suggestion and is deleted after 12 months. Nothing else from your project is sent. Privacy: https://hatchmark.dev/privacy/";
 
 const SUGGEST_API = "https://api.hatchmark.dev";
 const SUGGEST_TIMEOUT_MS = 10_000;
