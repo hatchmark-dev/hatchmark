@@ -38,7 +38,7 @@ export const CONFIG = {
   locale: "en-US",
   currency: "USD",
   timezone: "America/New_York",
-  weekStart: "monday",
+  anchors: { week: "monday" },
   theme: "default",
   telemetry: false,
   sources: {

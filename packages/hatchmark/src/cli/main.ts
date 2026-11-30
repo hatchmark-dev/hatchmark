@@ -58,14 +58,12 @@ const COMMANDS: Record<string, Command> = {
       template: { type: "string" },
       name: { type: "string" },
       force: { type: "boolean" },
-      skills: { type: "boolean" },
     },
     run: (ctx, positionals, flags) =>
       init(ctx, positionals, {
         ...(typeof flags.template === "string" ? { template: flags.template } : {}),
         ...(typeof flags.name === "string" ? { name: flags.name } : {}),
         force: flags.force === true,
-        skills: flags.skills === true,
       }),
   },
   check: {
@@ -73,13 +71,11 @@ const COMMANDS: Record<string, Command> = {
     options: {
       strict: { type: "boolean" },
       sql: { type: "boolean" },
-      "explain-defaults": { type: "boolean" },
     },
     run: (ctx, positionals, flags) =>
       check(ctx, positionals, {
         strict: flags.strict === true,
         sql: flags.sql === true,
-        explainDefaults: flags["explain-defaults"] === true,
       }),
   },
   data: {

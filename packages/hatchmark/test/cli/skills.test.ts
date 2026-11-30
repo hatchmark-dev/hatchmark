@@ -573,14 +573,10 @@ describe("hatchmark skills status", () => {
   );
 });
 
-describe("hatchmark init --skills", () => {
-  it("installs the skill at project scope and leaves the default output alone", async () => {
+describe("hatchmark init and the agent skill", () => {
+  it("installs the skill at project scope, listed apart from the project files", async () => {
     const cwd = await tempDir();
-    const plain = await cli(["init", "plain"], { cwd });
-    expect(plain.json()).not.toHaveProperty("skills");
-    expect(await readdir(path.join(cwd, "plain"))).not.toContain(".claude");
-
-    const out = await cli(["init", "shop", "--skills"], { cwd, home: path.join(cwd, "home") });
+    const out = await cli(["init", "shop"], { cwd, home: path.join(cwd, "home") });
     expect(out.code).toBe(0);
     const { root } = out.json();
     expect(out.json().skills).toEqual([
@@ -597,14 +593,16 @@ describe("hatchmark init --skills", () => {
         status: "created",
       },
     ]);
-    expect(out.json().created).toEqual(plain.json().created);
+    expect(out.json().created).toContain("hatchmark.yaml");
+    expect(out.json().created.filter((f: string) => f.startsWith("."))).toEqual([".gitignore"]);
     await expectBundle(path.join(root, ".claude/skills/hatchmark"));
+    expect((await cli(["init", "other", "--skills"], { cwd })).code).toBe(2);
   });
 
   it("writes nothing when the skill directory is refused", async () => {
     const cwd = await tempDir();
     await mkdir(path.join(cwd, "shop/.claude/skills/hatchmark"), { recursive: true });
-    const out = await cli(["init", "shop", "--skills"], { cwd });
+    const out = await cli(["init", "shop"], { cwd });
     expect(out.code).toBe(2);
     expect(out.json().diagnostics[0].code).toBe("HM0010");
     expect(await readdir(path.join(cwd, "shop"))).toEqual([".claude"]);
@@ -634,7 +632,7 @@ describe("hatchmark init --skills", () => {
         stdoutIsTTY: false,
         isAgent: async () => false,
       };
-      expect(await run(["init", "shop", "--skills", "--force", "--json"], io)).toBe(2);
+      expect(await run(["init", "shop", "--force", "--json"], io)).toBe(2);
       const json = JSON.parse(stdout);
       expect(json.diagnostics[0].code).toBe("HM0010");
       expect(json.diagnostics[0].message).toContain(`init wrote the project in ${json.root}`);
@@ -650,7 +648,7 @@ describe("hatchmark init --skills", () => {
 
       stdout = "";
       await rm(path.join(root, "hatchmark.yaml"));
-      expect(await run(["init", "shop", "--skills", "--force", "--format", "human"], io)).toBe(2);
+      expect(await run(["init", "shop", "--force", "--format", "human"], io)).toBe(2);
       expect(stdout).toContain("init wrote the project");
       expect(stdout).toContain("created    hatchmark.yaml");
       expect(stdout).not.toContain("nothing was written");
@@ -661,7 +659,7 @@ describe("hatchmark init --skills", () => {
     const cwd = await tempDir();
     await mkdir(path.join(cwd, "shop/.agents/skills"), { recursive: true });
     await lock(path.join(cwd, "shop/.agents/skills"), 0o555);
-    const out = await cli(["init", "shop", "--skills"], { cwd });
+    const out = await cli(["init", "shop"], { cwd });
     expect(out.code).toBe(2);
     expect(out.json().diagnostics[0].code).toBe("HM0010");
     expect(await readdir(path.join(cwd, "shop"))).toEqual([".agents"]);

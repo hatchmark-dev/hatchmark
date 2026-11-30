@@ -33,7 +33,7 @@ import { type CreateSqlExecutor, renderQueries } from "./explain.js";
 export const checkHelp: CommandHelp = {
   name: "check",
   summary: "Check the project's files: YAML syntax, spec shape, and references between files.",
-  usage: "hatchmark check [paths...] [--strict] [--sql] [--explain-defaults]",
+  usage: "hatchmark check [paths...] [--strict] [--sql]",
   options: [
     {
       flag: "[paths...]",
@@ -44,11 +44,6 @@ export const checkHelp: CommandHelp = {
       flag: "--sql",
       description:
         "Also print the SQL every block runs, as build runs it with the filter defaults (JSON: sql).",
-    },
-    {
-      flag: "--explain-defaults",
-      description:
-        "Print every HM4040 note on the business-definition defaults the project relies on, instead of one line per file (JSON always lists them all).",
     },
   ],
   example: {
@@ -83,7 +78,7 @@ export function exitCodeFor(diagnostics: readonly Diagnostic[], strict: boolean)
 export async function check(
   ctx: CommandContext,
   positionals: string[],
-  flags: { strict?: boolean; sql?: boolean; explainDefaults?: boolean },
+  flags: { strict?: boolean; sql?: boolean },
   createExecutor: CreateSqlExecutor = createDuckDbExecutor,
 ): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env, readOnly: true });
@@ -187,9 +182,7 @@ export async function check(
   const printed = sql.map(
     (b) => `-- block "${b.block}" of dashboard "${b.dashboard}"\n${renderQueries(b.queries)}`,
   );
-  const human = quietOk
-    ? ""
-    : renderHuman(report, { color: ctx.color, explainDefaults: flags.explainDefaults === true });
+  const human = quietOk ? "" : renderHuman(report, { color: ctx.color });
   return {
     exitCode: exitCodeFor(report.diagnostics, flags.strict === true),
     json: {

@@ -51,7 +51,7 @@ const FILES: Record<string, unknown> = {
     locale: "en-US",
     currency: "USD",
     timezone: "UTC",
-    weekStart: "sunday",
+    anchors: { week: "sunday" },
     theme: "default",
     telemetry: false,
     sources: { orders: { type: "csv", path: "data/orders.csv" } },

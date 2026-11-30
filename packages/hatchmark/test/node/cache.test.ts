@@ -348,8 +348,12 @@ describe("build cache", { timeout: 30_000 }, () => {
 
   const edits: [string, (root: string) => Promise<void>][] = [
     [
-      "weekStart",
-      (root) => editJson(root, "hatchmark.yaml", (c) => ({ ...c, weekStart: "monday" })),
+      "week anchor",
+      (root) =>
+        editJson(root, "hatchmark.yaml", (c) => ({
+          ...c,
+          anchors: { ...c.anchors, week: "monday" },
+        })),
     ],
     [
       "source timezone",

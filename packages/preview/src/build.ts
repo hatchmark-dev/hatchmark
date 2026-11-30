@@ -83,7 +83,7 @@ function buildDashboards(cwd: string, out: string): void {
 }
 const example = join(HATCHMARK, "examples", "global-sales");
 buildDashboards(example, join(site, "dashboard"));
-for (const [locale, weekStart] of [
+for (const [locale, week] of [
   ["de-DE", "monday"],
   ["ja-JP", "sunday"],
 ]) {
@@ -98,7 +98,7 @@ for (const [locale, weekStart] of [
       config,
       readFileSync(config, "utf8")
         .replace(/^locale: .*$/m, `locale: ${locale}`)
-        .replace(/^weekStart: .*$/m, `weekStart: ${weekStart}`),
+        .replace(/^ {2}week: .*$/m, `  week: ${week}`),
     );
     buildDashboards(copy, join(site, `dashboard-${locale}`));
   } finally {

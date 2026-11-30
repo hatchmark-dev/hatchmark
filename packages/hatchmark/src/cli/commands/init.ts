@@ -19,7 +19,6 @@ import {
   commitSkillInstall,
   discardSkillInstall,
   planSkillInstall,
-  type StagedSkills,
   skillLocations,
   stageSkillInstall,
 } from "./skills.js";
@@ -27,8 +26,8 @@ import {
 export const initHelp: CommandHelp = {
   name: "init",
   summary:
-    "Create a project: hatchmark.yaml with every setting written out, sample US data, and an AGENTS.md block.",
-  usage: "hatchmark init [dir] [--template sample|minimal] [--name <name>] [--skills] [--force]",
+    "Create a project: hatchmark.yaml with every setting written out, sample US data, an AGENTS.md block, and the agent skill.",
+  usage: "hatchmark init [dir] [--template sample|minimal] [--name <name>] [--force]",
   options: [
     {
       flag: "[dir]",
@@ -40,11 +39,6 @@ export const initHelp: CommandHelp = {
         "sample (default): orders data, four metrics and a dashboard. minimal: config only.",
     },
     { flag: "--name <name>", description: "Project name. Default: the directory name." },
-    {
-      flag: "--skills",
-      description:
-        "Also install the Hatchmark agent skill for every supported agent, as hatchmark skills install does.",
-    },
     { flag: "--force", description: "Overwrite files init writes if they already exist." },
   ],
   example: {
@@ -109,7 +103,7 @@ function markerLines(text: string): { starts: number[]; ends: number[]; stray: n
 export async function init(
   ctx: CommandContext,
   positionals: string[],
-  flags: { template?: string; name?: string; force?: boolean; skills?: boolean },
+  flags: { template?: string; name?: string; force?: boolean },
 ): Promise<CommandResult> {
   const [dir, ...rest] = positionals;
   if (rest.length > 0)
@@ -170,12 +164,10 @@ export async function init(
     );
   }
 
-  const skillPlans = flags.skills
-    ? await planSkillInstall(
-        skillLocations(target, undefined, undefined, ["project"]),
-        flags.force === true,
-      )
-    : [];
+  const skillPlans = await planSkillInstall(
+    skillLocations(target, undefined, undefined, ["project"]),
+    flags.force === true,
+  );
   if (!Array.isArray(skillPlans)) return skillPlans;
 
   const block = agentsBlock(VERSION);
@@ -213,12 +205,8 @@ export async function init(
     }
   }
 
-  let staged: StagedSkills | undefined;
-  if (Array.isArray(skillPlans) && skillPlans.length > 0) {
-    const result = await stageSkillInstall(skillPlans);
-    if (!("staged" in result)) return result;
-    staged = result;
-  }
+  const staged = await stageSkillInstall(skillPlans);
+  if (!("staged" in staged)) return staged;
 
   const created: string[] = [];
   const updated: string[] = [];
@@ -261,33 +249,31 @@ export async function init(
       );
     }
   } catch (error) {
-    if (staged !== undefined) await discardSkillInstall(staged);
+    await discardSkillInstall(staged);
     throw error;
   }
-  if (staged !== undefined) {
-    const committed = await commitSkillInstall(staged);
-    if ("problem" in committed) {
-      const failed = usageError(
-        "HM0010",
-        `init wrote the project in ${target}, but could not install the agent skill; the skill directories are as they were`,
-        {
-          expected: [committed.problem],
-          help: "fix the path, then run hatchmark skills install to add the skill",
-        },
-      );
-      const written = [
-        ...created.map((f) => `  created    ${f}`),
-        ...updated.map((f) => `  updated    ${f}`),
-        ...unchanged.map((f) => `  unchanged  ${f}`),
-      ];
-      return {
-        exitCode: failed.exitCode,
-        json: { ...(failed.json as object), root: target, created, updated, unchanged, skills: [] },
-        human: [failed.human, "", `Project files in ${target}:`, ...written].join("\n"),
-      };
-    }
-    notes.push(...committed.warnings);
+  const committed = await commitSkillInstall(staged);
+  if ("problem" in committed) {
+    const failed = usageError(
+      "HM0010",
+      `init wrote the project in ${target}, but could not install the agent skill; the skill directories are as they were`,
+      {
+        expected: [committed.problem],
+        help: "fix the path, then run hatchmark skills install to add the skill",
+      },
+    );
+    const written = [
+      ...created.map((f) => `  created    ${f}`),
+      ...updated.map((f) => `  updated    ${f}`),
+      ...unchanged.map((f) => `  unchanged  ${f}`),
+    ];
+    return {
+      exitCode: failed.exitCode,
+      json: { ...(failed.json as object), root: target, created, updated, unchanged, skills: [] },
+      human: [failed.human, "", `Project files in ${target}:`, ...written].join("\n"),
+    };
   }
+  notes.push(...committed.warnings);
   const skills = skillPlans.map(({ location, status }) => ({
     agent: location.agent,
     scope: location.scope,
@@ -320,7 +306,7 @@ export async function init(
       updated,
       unchanged,
       notes,
-      ...(flags.skills ? { skills } : {}),
+      skills,
       next,
     },
     human,

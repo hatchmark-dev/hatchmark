@@ -25,7 +25,8 @@ outDir: dist
 locale: en-US
 currency: USD
 timezone: UTC
-weekStart: monday
+anchors:
+  week: monday
 theme: default
 telemetry: false
 sources: {}

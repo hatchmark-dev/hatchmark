@@ -53,14 +53,6 @@
       "type": "string",
       "description": "Time zone that dates are bucketed in."
     },
-    "weekStart": {
-      "description": "Older spelling of anchors.week (\"monday\" or \"sunday\"); use anchors instead.",
-      "type": "string",
-      "enum": [
-        "monday",
-        "sunday"
-      ]
-    },
     "anchors": {
       "description": "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
       "type": "object",

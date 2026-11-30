@@ -13,7 +13,6 @@ type Grain = Unit | { unit: Unit; anchor: string };
 type Range = string | Record<string, unknown>;
 type Config = {
   timezone: string;
-  weekStart?: string;
   anchors?: { week?: string; quarter?: string; year?: string };
 };
 type Block = {
@@ -91,7 +90,7 @@ const AS_OF = [
   "2022-01-01",
 ];
 const FORCED: Partial<Config>[] = [
-  { weekStart: "sunday" },
+  { anchors: { week: "sunday" } },
   { anchors: { week: "saturday", year: "07-01" } },
   { anchors: { year: "03-15", quarter: "06-15" } },
   {},
@@ -127,7 +126,7 @@ const ownAnchor = (g: Grain) => (typeof g === "string" ? undefined : g.anchor);
 function projectAnchors(config: Partial<Config>) {
   const year = config.anchors?.year ?? "01-01";
   return {
-    week: config.anchors?.week ?? config.weekStart ?? "monday",
+    week: config.anchors?.week ?? "monday",
     year,
     quarter: config.anchors?.quarter ?? year,
   };
@@ -199,10 +198,9 @@ function format(s: string, weekday: boolean, asOf: string): string {
 function generate(p: number, r: () => number) {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T;
   const anchors: Record<string, string> = {};
-  let weekStart: string | undefined;
   const w = r();
   if (w < 0.3) anchors.week = pick(["monday", "sunday", "saturday", "wednesday"]);
-  else if (w < 0.4) weekStart = pick(["monday", "sunday"]);
+  else if (w < 0.4) anchors.week = pick(["monday", "sunday"]);
   if (r() < 0.5) anchors.year = pick(MD);
   if (r() < 0.15) {
     const base = anchors.year ?? "01-01";
@@ -212,7 +210,6 @@ function generate(p: number, r: () => number) {
   }
   const chosen: Partial<Config> = FORCED[p] ?? {
     ...(Object.keys(anchors).length > 0 ? { anchors } : {}),
-    ...(weekStart === undefined ? {} : { weekStart }),
   };
   const config = {
     ...PROJECT_DEFAULTS,
@@ -446,7 +443,7 @@ it(
       const configNotes = at("hatchmark.yaml", "/name");
       const set = chosen.anchors ?? {};
       const want = {
-        week: relied.week && set.week === undefined && chosen.weekStart === undefined,
+        week: relied.week && set.week === undefined,
         quarter: relied.quarter && set.quarter === undefined && set.year === undefined,
         year: relied.year && set.year === undefined,
       };

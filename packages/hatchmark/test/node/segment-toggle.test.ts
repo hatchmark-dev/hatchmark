@@ -492,7 +492,7 @@ describe("segment filter key-table edges", () => {
       locale: "en-US",
       currency: "USD",
       timezone: "UTC",
-      weekStart: "sunday",
+      anchors: { week: "sunday" },
       theme: "default",
       telemetry: false,
       sources,
