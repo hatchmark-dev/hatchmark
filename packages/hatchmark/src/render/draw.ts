@@ -9,6 +9,7 @@ import type {
   Value,
 } from "../compiler/dashboard-data.js";
 import type { NavConfig } from "../spec/config.js";
+import { layoutItems, layoutLeaves, nestBlocks } from "../spec/layout.js";
 import { type NavPage, projectNav } from "../spec/nav.js";
 import { type InlineToken, inlineTokens, markdownBlocks } from "../spec/text.js";
 import { barHeight, renderBar } from "./bar.js";
@@ -18,7 +19,7 @@ import { formatValue } from "./format.js";
 import { kpiDelta, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
-import { blockHeading, kpiDeltasBelow } from "./page.js";
+import { blockHeading } from "./page.js";
 import { renderTable } from "./table.js";
 import { REPORT_TYPE, referenceText, TEXT_TYPE, withheldNote } from "./text.js";
 import {
@@ -770,15 +771,32 @@ function kpiFigureFit(block: KpiData, ctx: RenderContext, device: Device) {
   return { change, deltaText, value, valueSize, tracking, valueWidth, gap, inlineWidth };
 }
 
-const deltaFits = (block: KpiData, ctx: RenderContext, width: number, device: Device) =>
-  kpiFigureFit(block, ctx, device).inlineWidth <= width - 2 * ctx.theme.density.kpiPadding;
+function deltaFits(block: KpiData, ctx: RenderContext, width: number, device: Device): boolean {
+  const fit = kpiFigureFit(block, ctx, device);
+  return fit.deltaText === undefined || fit.inlineWidth <= width - 2 * ctx.theme.density.kpiPadding;
+}
+
+function kpiStrips(data: DashboardData): KpiData[][] {
+  const breaks = new Set(data.report?.breaks ?? []);
+  const sections: BlockData[][] = [];
+  for (const block of data.blocks) {
+    const last = sections.at(-1);
+    if (last === undefined || breaks.has(block.id)) sections.push([block]);
+    else last.push(block);
+  }
+  return sections.flatMap((blocks) =>
+    layoutLeaves(layoutItems(nestBlocks(blocks, data.layoutGroups)))
+      .filter((item) => item.kind === "strip")
+      .map((item) => item.blocks.map((i) => blocks[i] as KpiData)),
+  );
+}
 
 function kpiDrawList(
   block: KpiData,
   ctx: RenderContext,
   width: number,
   device: Device,
-  below?: boolean,
+  strip: readonly KpiData[] = [block],
 ): ChartDrawList {
   const { theme } = ctx;
   const sizes = theme.height[block.height ?? "default"][device];
@@ -833,8 +851,7 @@ function kpiDrawList(
   if (change !== undefined && deltaText !== undefined) {
     const color: ColorKey =
       change.judged === "good" ? "good" : change.judged === "bad" ? "bad" : "textMuted";
-    const inline = below === undefined ? deltaFits(block, ctx, width, device) : !below;
-    if (inline) {
+    if (strip.every((k) => deltaFits(k, ctx, width, device))) {
       const baseline = y + valueLine / 2 + valueSize * 0.375;
       items.push({
         type: "text",
@@ -1108,14 +1125,7 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
   const device = options.device ?? "phone";
   const ctx: RenderContext = { data, theme, paint: keyPaint };
   const half = Math.floor((options.width - theme.density.gap) / 2);
-  const below = kpiDeltasBelow({
-    ...ctx,
-    layouts: [
-      device === "phone"
-        ? { min: 0, content: options.width, page: 16, grid: false, mobile: true }
-        : { min: 0, content: options.width, page: 24, grid: true, mobile: false },
-    ],
-  });
+  const strips = new Map(kpiStrips(data).flatMap((strip) => strip.map((k) => [k.id, strip])));
   const blocks = data.blocks.map((block): DrawBlock => {
     const heading =
       block.type === "kpi"
@@ -1131,7 +1141,7 @@ export function dashboardDrawList(data: DashboardData, options: DrawOptions): Da
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
     const list =
       block.type === "kpi" && block.target === undefined
-        ? kpiDrawList(block, ctx, width, device, below.has(block.id))
+        ? kpiDrawList(block, ctx, width, device, strips.get(block.id))
         : blockDrawList(block, data, { ...options, width, device, theme });
     const base = { id: block.id, blockType: block.type, ...heading };
     if (list) return { ...base, status: "drawn", list };

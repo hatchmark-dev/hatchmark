@@ -566,7 +566,6 @@ function strip(
     blocks: kpis.map((k) => k.id),
     html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
     kpis: parts,
-    deltasBelow: fit.below.map((below) => (below ? kpis.map((k) => k.id) : [])),
   };
 }
 
@@ -579,7 +578,6 @@ const MIN_ZOOM = 0.5;
 interface DeltaFit {
   classes: string[];
   vars: string[];
-  below: boolean[];
 }
 
 function deltaFit(
@@ -592,7 +590,7 @@ function deltaFit(
   outerWidths: readonly number[],
   stacks: readonly number[],
 ): DeltaFit {
-  const fit: DeltaFit = { classes: [], vars: [], below: [] };
+  const fit: DeltaFit = { classes: [], vars: [] };
   const figures = kpis.map((kpi) => {
     const figure = kpiFigure(kpi, ctx);
     const marker = figure.arrow ? ARROW_EM * 13 : 0;
@@ -655,8 +653,7 @@ function deltaFit(
       fit.vars.push(`--hm-kz${suffix}:${Math.max(MIN_ZOOM, Math.floor(zoom * 100) / 100)}`);
       if (zoom < MIN_ZOOM) fit.classes.push(`hm-kw${suffix}`);
     };
-    fit.below[i] = !fits(1);
-    if (fit.below[i]) {
+    if (!fits(1)) {
       place(String(i), narrowest, true);
       return;
     }
@@ -670,8 +667,6 @@ export interface GridItem {
   blocks: string[];
   html: string;
   kpis?: string[];
-  /** Per layout tier, the KPIs whose change sits on its own line under the value. */
-  deltasBelow?: string[][];
 }
 
 export function renderBlocks(blocks: readonly BlockData[], ctx: RenderContext): string {
@@ -792,7 +787,6 @@ function groupItem(
     ),
   );
   const ids = parts.flatMap((p) => p.blocks);
-  const deltasBelow = tiers(ctx).map((_, i) => parts.flatMap((p) => p.deltasBelow?.[i] ?? []));
   const inner = parts.map((p) => p.html).join("");
   const body = row
     ? `hm-group-body hm-group-row${stacks.map((i) => ` hm-gs${i}`).join("")}`
@@ -803,7 +797,6 @@ function groupItem(
   if (!card) {
     return {
       blocks: ids,
-      deltasBelow,
       html: `<div class="hm-group ${body}" style="--span:${slot.span}${tracks}">${inner}</div>`,
     };
   }
@@ -814,7 +807,6 @@ function groupItem(
       : `<header class="hm-card-head hm-group-head"><h2 id="${esc(head)}">${esc(item.title)}</h2></header>`;
   return {
     blocks: ids,
-    deltasBelow,
     html: `<section class="hm-group hm-group-card" style="--span:${slot.span}"${title ? ` aria-labelledby="${esc(head)}"` : ""}>${title}<div class="${body}"${tracks ? ` style="${tracks.slice(1)}"` : ""}>${inner}</div></section>`,
   };
 }
@@ -1115,7 +1107,7 @@ function reportStyles(theme: Theme): string {
   ].join("");
 }
 
-function pageSections(data: DashboardData): BlockData[][] {
+function reportSections(data: DashboardData, ctx: RenderContext): string {
   const breaks = new Set(data.report?.breaks ?? []);
   const sections: BlockData[][] = [];
   for (const block of data.blocks) {
@@ -1123,20 +1115,7 @@ function pageSections(data: DashboardData): BlockData[][] {
     if (last === undefined || breaks.has(block.id)) sections.push([block]);
     else last.push(block);
   }
-  return sections;
-}
-
-/** The KPIs whose change the page puts under the value at the context's first layout tier. */
-export function kpiDeltasBelow(ctx: RenderContext): Set<string> {
-  return new Set(
-    pageSections(ctx.data).flatMap((blocks) =>
-      gridItems(blocks, ctx).flatMap((item) => item.deltasBelow?.[0] ?? []),
-    ),
-  );
-}
-
-function reportSections(data: DashboardData, ctx: RenderContext): string {
-  return pageSections(data)
+  return sections
     .map(
       (blocks) =>
         `<section class="hm-grid">${gridItems(blocks, ctx)

@@ -25,6 +25,7 @@ import {
   type TableDrawList,
   type TextDrawList,
 } from "../../src/render/index.js";
+import { textWidth } from "../../src/render/measure.js";
 import { REPORT_TYPE, renderText } from "../../src/render/text.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
@@ -694,28 +695,117 @@ describe("draw lists", () => {
     }
   });
 
-  it("places KPI changes where the web page places them", () => {
-    const placements = (data: DashboardData, width: number) =>
-      dashboardDrawList(data, { width }).blocks.flatMap((b) => {
-        if (b.blockType !== "kpi" || b.status !== "drawn") return [];
-        const texts = (b.list as ChartDrawList).items.filter((i) => i.type === "text");
-        const value = texts[1];
-        const delta = texts.find((i) => /^[\u25B2\u25BC]/.test(i.text));
-        return [!delta || !value ? "none" : delta.y > value.y + 5 ? "below" : "inline"];
-      });
-    const global = GLOBAL_SALES as unknown as DashboardData;
-    expect(placements(global, 328)).toEqual(["inline", "inline", "inline", "inline"]);
-    expect(placements(global, 279)).toEqual(["below", "below", "below", "below"]);
+  describe("KPI change placement", () => {
     const short = kpi("short", "revenue", 123, 120);
     const long = kpi("long", "revenue", 123_456_789, 1);
     const none = kpi("none", "revenue", 1_234_567_890, undefined);
-    expect(placements(dashboard("none", "None", [short, none]), 328)).toEqual(["inline", "none"]);
-    const report = (breaks: string[]) => ({
+    const spark = kpi("spark", "revenue", 123, 120, {
+      sparkline: { grain: "month", buckets: ["2026-09-01", "2026-10-01"], values: [120, 123] },
+    });
+    const single = kpi("single", "revenue", 12_345_678, 12_000_000, { span: 8 });
+    const nested: DashboardData = {
+      ...dashboard("many", "Many", [short, long, spark, { ...short, id: "other" }]),
+      layoutGroups: [
+        {
+          span: 12,
+          direction: "row",
+          card: true,
+          blocks: [
+            { span: 6, direction: "column", card: false, blocks: ["short", "long"] },
+            { span: 6, direction: "row", card: false, blocks: ["spark", "other"] },
+          ],
+        },
+      ],
+    };
+    const nestedSingle: DashboardData = {
+      ...dashboard("one", "One", [single]),
+      layoutGroups: [
+        {
+          span: 12,
+          direction: "row",
+          card: true,
+          blocks: [{ span: 10, direction: "column", card: false, blocks: ["single"] }],
+        },
+      ],
+    };
+    const report = (breaks: string[]): DashboardData => ({
       ...dashboard("report", "Report", [short, long]),
       report: { breaks },
     });
-    expect(placements(report([]), 328)).toEqual(["below", "below"]);
-    expect(placements(report(["long"]), 328)).toEqual(["inline", "below"]);
+    const pad = DEFAULT_THEME.density.kpiPadding;
+    const placed = (list: ChartDrawList, tile: number) => {
+      const texts = list.items.filter((i) => i.type === "text");
+      const value = texts[1];
+      const delta = texts.find((i) => /^[\u25B2\u25BC]/.test(i.text));
+      if (!delta || !value) return { at: "none", right: 0, tile };
+      const right = delta.x + textWidth(delta.text, { size: 14, weight: 500 });
+      return { at: delta.y > value.y + 5 ? "below" : "inline", right, tile };
+    };
+    const drawn = (data: DashboardData, width: number) => {
+      const tile = Math.floor((width - DEFAULT_THEME.density.gap) / 2);
+      return new Map(
+        dashboardDrawList(data, { width }).blocks.flatMap((b) =>
+          b.blockType === "kpi" && b.status === "drawn"
+            ? [[b.id, placed(b.list as ChartDrawList, tile)] as const]
+            : [],
+        ),
+      );
+    };
+    const alone = (data: DashboardData, id: string, width: number) => {
+      const tile = Math.floor((width - DEFAULT_THEME.density.gap) / 2);
+      const block = data.blocks.find((b) => b.id === id) as KpiData;
+      return placed(blockDrawList(block, data, { width: tile }) as ChartDrawList, tile).at;
+    };
+    const cases: [string, DashboardData, string[][]][] = [
+      [
+        "global sales",
+        GLOBAL_SALES as unknown as DashboardData,
+        [["revenue", "orders", "aov", "refund_rate"]],
+      ],
+      [
+        "nested strips",
+        nested,
+        [
+          ["short", "long"],
+          ["spark", "other"],
+        ],
+      ],
+      ["nested singleton", nestedSingle, [["single"]]],
+      ["report", report([]), [["short", "long"]]],
+      ["report with a break", report(["long"]), [["short"], ["long"]]],
+      [
+        "no comparison beside a change",
+        dashboard("none", "None", [short, none]),
+        [["short", "none"]],
+      ],
+    ];
+    const widths = Array.from({ length: 51 }, (_, i) => 279 + 3 * i);
+
+    it.each(cases)("%s: one placement per strip, inside each tile", (_, data, strips) => {
+      for (const width of widths) {
+        const shown = drawn(data, width);
+        for (const strip of strips) {
+          const at = new Set(strip.map((id) => shown.get(id)?.at).filter((a) => a !== "none"));
+          expect(at.size, `${strip.join(",")} at ${width}`).toBeLessThanOrEqual(1);
+          for (const id of strip) {
+            const p = shown.get(id);
+            expect(p && p.right <= p.tile - pad, `${id} at ${width}`).toBe(true);
+          }
+        }
+      }
+    });
+
+    it("lets KPIs without a change and report breaks leave their neighbours alone", () => {
+      for (const width of widths) {
+        const lone = alone(dashboard("none", "None", [short]), "short", width);
+        expect(drawn(dashboard("none", "None", [short, none]), width).get("short")?.at).toBe(lone);
+        const split = drawn(report(["long"]), width);
+        expect(split.get("short")?.at).toBe(lone);
+        expect(split.get("long")?.at).toBe(alone(report([]), "long", width));
+      }
+      expect(drawn(report([]), 328).get("short")?.at).toBe("below");
+      expect(drawn(report(["long"]), 328).get("short")?.at).toBe("inline");
+    });
   });
 
   it("sizes report prose as the report page body", () => {
