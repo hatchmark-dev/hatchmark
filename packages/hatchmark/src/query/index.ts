@@ -9,6 +9,7 @@ import { exposedColumns, isExposed } from "./exposure.js";
 import { type MetricQuery, metricQuerySchema } from "./schema.js";
 
 export * from "./answer.js";
+export * from "./catalog.js";
 export * from "./dashboard.js";
 export * from "./exposure.js";
 export * from "./schema.js";
