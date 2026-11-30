@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dashboard, kpi } from "../../gallery/fixtures.js";
 import { GALLERY } from "../../gallery/variants.js";
 import type {
   BarData,
@@ -693,23 +694,28 @@ describe("draw lists", () => {
     }
   });
 
-  it("places every delta in a KPI strip the same way, as the web strip does", () => {
-    const data = GLOBAL_SALES as unknown as DashboardData;
-    const placements = (width: number) =>
+  it("places KPI changes where the web page places them", () => {
+    const placements = (data: DashboardData, width: number) =>
       dashboardDrawList(data, { width }).blocks.flatMap((b) => {
         if (b.blockType !== "kpi" || b.status !== "drawn") return [];
         const texts = (b.list as ChartDrawList).items.filter((i) => i.type === "text");
         const value = texts[1];
         const delta = texts.find((i) => /^[\u25B2\u25BC]/.test(i.text));
-        return delta && value ? [delta.y > value.y + 5 ? "below" : "inline"] : [];
+        return [!delta || !value ? "none" : delta.y > value.y + 5 ? "below" : "inline"];
       });
-    for (const width of [311, 329, 338, 366, 376]) {
-      const shown = placements(width);
-      expect(shown.length, `${width}`).toBe(4);
-      expect(new Set(shown).size, `${width}`).toBe(1);
-    }
-    expect(placements(311)[0]).toBe("below");
-    expect(placements(376)[0]).toBe("inline");
+    const global = GLOBAL_SALES as unknown as DashboardData;
+    expect(placements(global, 328)).toEqual(["inline", "inline", "inline", "inline"]);
+    expect(placements(global, 279)).toEqual(["below", "below", "below", "below"]);
+    const short = kpi("short", "revenue", 123, 120);
+    const long = kpi("long", "revenue", 123_456_789, 1);
+    const none = kpi("none", "revenue", 1_234_567_890, undefined);
+    expect(placements(dashboard("none", "None", [short, none]), 328)).toEqual(["inline", "none"]);
+    const report = (breaks: string[]) => ({
+      ...dashboard("report", "Report", [short, long]),
+      report: { breaks },
+    });
+    expect(placements(report([]), 328)).toEqual(["below", "below"]);
+    expect(placements(report(["long"]), 328)).toEqual(["inline", "below"]);
   });
 
   it("sizes report prose as the report page body", () => {
