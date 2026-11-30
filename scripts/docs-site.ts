@@ -49,62 +49,59 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "components/facet.md": {
     sidebarTitle: "Small multiples",
     description:
-      "The facet field repeats a line, area or bar chart once per value of a column, as a grid of panels on one shared scale, with the rest folded into an Other panel.",
+      "facet repeats a line, area or bar chart once per value of a column, as a grid of small panels on one shared scale.",
   },
   "components/groups.md": {
     description:
-      "Series groups mark which series of a chart belong together, such as actual, target and forecast, so they share one hue and step through its lightness.",
+      "groups marks which series of a chart belong together, such as actual, target and forecast, so they share one hue.",
   },
   "components/bar-list.md": {
     sidebarTitle: "Bar list",
-    description:
-      "The bar_list block ranks categories by one metric, each row with its rank, name, a bar and the value, highest first or lowest first, with a limit.",
+    description: "Ranks categories by one metric, each row with its rank, name, bar and value.",
   },
   "components/cohort.md": {
     description:
-      "The cohort block groups customers or accounts by the first period they appear in and shows the share each cohort keeps in every later period, with partial periods marked.",
+      "Follows who you won and how many stay: entities grouped by the period they first appear in, with the share still active after.",
   },
   "components/kpi.md": {
     description: "A headline number with its change against the previous period.",
   },
   "components/line.md": {
-    description:
-      "The line block shows one or more metrics over time by day, week, month, quarter or year, split by a column, as lines or areas, with incomplete periods marked.",
+    description: "A metric over time, as lines or filled areas.",
   },
   "components/layout.md": {
     sidebarTitle: "Group",
     description:
-      "The group block lays out blocks in a row or a column inside one grid cell, in one card or as separate cards, such as a rail of KPIs beside a map or a headline card.",
+      "Lays out blocks together in one grid cell, in a row or a column, in one card or as separate cards.",
   },
   "components/map.md": {
     description:
-      "The map block fills US states or countries by one metric in colour classes, with a ranked bar list of the same values beside it and forgiving region matching.",
+      "One metric per region, as a filled map or as circles, with a ranked bar list of the same values beside it.",
   },
   "components/pie.md": {
-    description:
-      "The pie and donut blocks show how one total splits into a few parts, each slice a category's share, with the donut stating the total in its centre.",
+    description: "How one total splits into a few parts. A donut states the total in its centre.",
   },
   "components/scatter.md": {
     description:
-      "The scatter block plots two metrics per category as points on a horizontal and a vertical axis, with an optional third metric as the point area for bubbles.",
+      "Two metrics per category as points, with an optional third as the point's area (a bubble chart).",
   },
   "components/stacked.md": {
     sidebarTitle: "Stacked",
     description:
-      "Stacked bar and area charts show a total and each part of it; stack: percent stacks every bar or time bucket to 100% so each part reads as a share.",
+      "Bar and area charts that stack their series, so each stack shows a total and its parts. stack: percent stacks them to 100%, so each part reads as a share.",
   },
   "components/waterfall.md": {
     sidebarTitle: "Waterfall",
     description:
-      "The waterfall block bridges a point-in-time metric such as ARR from the start of the period to its end, one bar per change, with both ends read from the data and any gap shown as Unexplained.",
+      "How a balance got from its start to its end, one bar per change, with both ends read from the data.",
   },
   "components/text.md": {
     description:
-      "The text block puts notes or a headline sentence between the charts, with metric values that come from the same queries and formats as the KPIs on the page.",
+      "Notes or a headline sentence between the charts, with numbers from the same queries as the rest of the page.",
   },
   "components/table.md": {
     description:
-      "The table block shows metrics by one to three columns with a total row. Readers sort by any column and download the rows as CSV, and long tables scroll.",
+      "Metrics by one to three columns, with a total row. Readers sort by any column and download the rows as CSV.",
   },
   "dashboards.md": {
     sidebarTitle: "Dashboards",
