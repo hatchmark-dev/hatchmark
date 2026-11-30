@@ -108,6 +108,33 @@ const CASES: [string, DashboardData][] = [
     ),
   ],
   [
+    "a tall single-span figure far wider than its tile",
+    euros(
+      dashboard("huge", "Huge", [
+        { ...revenue("huge", 1e308, null), span: 1, height: "tall" },
+        revenue("short", 123, 120),
+      ]),
+      false,
+    ),
+  ],
+  [
+    "a tall single-span figure far wider than its tile, with a comparison",
+    euros(
+      dashboard("huge-change", "Huge change", [
+        { ...revenue("huge", 1e308, 1e307), span: 1, height: "tall" },
+        revenue("short", 123, 120),
+      ]),
+      false,
+    ),
+  ],
+  [
+    "a figure that is still too wide at the smallest zoom",
+    euros(
+      dashboard("wrap", "Wrap", [revenue("short", 123, 120), revenue("long", 1e45, 1e44)]),
+      false,
+    ),
+  ],
+  [
     "four KPIs of different lengths",
     dashboard("four", "Four", [
       revenue("a", 8_730_000, 6_410_000),

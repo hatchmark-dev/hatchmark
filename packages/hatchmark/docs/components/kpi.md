@@ -34,7 +34,8 @@ What it draws:
   width, and below the figure for every KPI of the strip otherwise, so figures and changes in one
   strip line up. Phones narrower than 360 px make the same choice for their width. When a figure or
   its change is wider than its tile even on its own line, such as a long euro amount on a phone,
-  the strip draws its figures and changes smaller at that width so every digit stays in view.
+  the strip draws its figures and changes smaller at that width so every digit stays in view. They
+  are never drawn below half size; a figure still too wide at half size wraps onto more lines.
 - The note names the comparison: "vs $5.58M in Sep".
 - The sparkline sits 12 px below the note. Hover, tap or focus it and use the arrow keys to see
   each month's value in the same tooltip as the line chart.

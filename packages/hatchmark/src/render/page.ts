@@ -473,6 +473,7 @@ const PHONE_MIN = 320;
 // The change's arrow and thin space are outside the bundled font's subsets, so browsers draw them
 // from a system font; 0.95 em covers the widest of those seen (about 0.9 em).
 const ARROW_EM = 0.95;
+const MIN_ZOOM = 0.5;
 
 interface DeltaFit {
   classes: string[];
@@ -541,7 +542,8 @@ function deltaFit(
       );
       if (zoom >= 1) return;
       fit.classes.push(`hm-kz${suffix}`);
-      fit.vars.push(`--hm-kz${suffix}:${Math.floor(zoom * 100) / 100}`);
+      fit.vars.push(`--hm-kz${suffix}:${Math.max(MIN_ZOOM, Math.floor(zoom * 100) / 100)}`);
+      if (zoom < MIN_ZOOM) fit.classes.push(`hm-kw${suffix}`);
     };
     if (!fits(1)) {
       place(String(i), narrowest, true);
@@ -829,9 +831,9 @@ export function pageStyles(
       : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
     const phone =
       layout.min === 0
-        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}}`
+        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
         : "";
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}${column}${mobile}${mapSide}}${phone}`;
+    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${mapSide}}${phone}`;
   }).join("");
   return [
     fonts,
