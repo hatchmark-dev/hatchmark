@@ -198,7 +198,7 @@ export async function startDevServer(
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;
   const pages = new Map<string, Rendered>();
-  const dataChanged = new Set<string>();
+  let settled = true;
   let links: PageLink[] | undefined;
   const plans = new Map<string, string | undefined>();
   const runDiagnostics = new Map<string, Diagnostic[]>();
@@ -272,11 +272,9 @@ export async function startDevServer(
         next.config.document.text !== project?.config.document.text ||
         next.logo !== project?.logo;
       const paths = sourcePaths(spec);
-      for (const source of changed === "all"
-        ? []
-        : [...changed].flatMap((f) => paths.get(f) ?? [])) {
-        dataChanged.add(source);
-      }
+      const dataChanged = new Set(
+        changed === "all" ? [] : [...changed].flatMap((f) => paths.get(f) ?? []),
+      );
       const logo = logoPath(spec);
       for (const file of logo === undefined ? paths.keys() : [...paths.keys(), logo]) {
         if (watched.has(file)) continue;
@@ -297,6 +295,9 @@ export async function startDevServer(
       ].some((name) => textOf(project?.segments, name) !== textOf(next.segments, name));
       const nextLinks = pageLinks([...next.dashboards.values()]);
       const linksToggled = (nextLinks === undefined) !== (links === undefined);
+      const reloadAll = !settled || JSON.stringify(nextLinks) !== JSON.stringify(links);
+      const recovering = !settled;
+      settled = false;
       links = nextLinks;
       const pushes = Object.values(spec.sources).some(
         (s) => s.type === "postgres" && s.read === "aggregate",
@@ -337,6 +338,7 @@ export async function startDevServer(
           updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
         }
         const affected =
+          recovering ||
           configChanged ||
           segmentsChanged ||
           linksToggled ||
@@ -367,7 +369,12 @@ export async function startDevServer(
           updates.push({ event: "hatchmark:update", data: { dashboard: name, cards, ...periods } });
         }
       }
-      dataChanged.clear();
+      settled = true;
+      if (reloadAll) {
+        for (const name of [...next.dashboards.keys(), INDEX]) {
+          updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
+        }
+      }
       const key = JSON.stringify([
         spec.name,
         spec.palette,

@@ -479,10 +479,11 @@ describe("hatchmark build output", () => {
   }, 60_000);
 });
 
-describe("hatchmark dev after a failed data refresh", { timeout: 60_000 }, () => {
-  it("re-runs the dashboards whose data changed once the next rebuild succeeds", async () => {
+describe("hatchmark dev after a failed rebuild", { timeout: 90_000 }, () => {
+  it("re-runs every dashboard and reloads every page once a rebuild succeeds again", async () => {
     const dir = await copyExample();
-    let failing = false;
+    let failExecutor = false;
+    let failRun = false;
     const ran: string[] = [];
     const started = await startDevServer({
       root: dir,
@@ -491,9 +492,75 @@ describe("hatchmark dev after a failed data refresh", { timeout: 60_000 }, () =>
       log: () => {},
       deps: {
         createExecutor: async (options) => {
-          if (failing) throw new Error("executor unavailable");
+          if (failExecutor) throw new Error("executor unavailable");
           return createDuckDbExecutor(options);
         },
+        runDashboard: async (project, name, executor, now) => {
+          if (failRun) throw new Error("query failed");
+          ran.push(name);
+          return runDashboard(project, name, executor, now);
+        },
+      },
+    });
+    if ("report" in started) throw new Error(JSON.stringify(started.report));
+    const { server } = started;
+    const hmr = await connect(server);
+    const trends = await readFile(path.join(dir, "dashboards/trends.yaml"), "utf8");
+    const reloads = () =>
+      hmr.messages
+        .filter((m) => m.event === "hatchmark:reload")
+        .map((m) => m.data?.dashboard)
+        .sort();
+    const all = ["/", "explorer", "sales", "trends"];
+    try {
+      failExecutor = true;
+      const csv = path.join(dir, "data/orders.csv");
+      await writeFile(csv, (await readFile(csv, "utf8")).concat("\n"));
+      await hmr.next("hatchmark:error");
+      await server.idle();
+      failExecutor = false;
+      ran.length = 0;
+      hmr.clear();
+      await writeFile(path.join(dir, "dashboards/second.yaml"), trends);
+      await hmr.next("hatchmark:ok");
+      await server.idle();
+      expect(ran.sort()).toEqual(["explorer", "sales", "second", "trends"]);
+      expect(reloads()).toEqual(expect.arrayContaining([...all, "second"]));
+
+      failRun = true;
+      hmr.clear();
+      const metric = path.join(dir, "metrics/revenue.yaml");
+      await writeFile(
+        metric,
+        (await readFile(metric, "utf8")).replace("label: Revenue", "label: Sales"),
+      );
+      await hmr.next("hatchmark:error");
+      await server.idle();
+      failRun = false;
+      ran.length = 0;
+      hmr.clear();
+      await writeFile(path.join(dir, "dashboards/third.yaml"), trends);
+      await hmr.next("hatchmark:ok");
+      await server.idle();
+      expect(ran.sort()).toEqual(["explorer", "sales", "second", "third", "trends"]);
+      expect(reloads()).toEqual(expect.arrayContaining([...all, "second", "third"]));
+    } finally {
+      hmr.close();
+      await server.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reloads every open page when the filters the pages share change, without re-running them", async () => {
+    const dir = await copyExample();
+    const ran: string[] = [];
+    const started = await startDevServer({
+      root: dir,
+      port: 0,
+      host: "127.0.0.1",
+      log: () => {},
+      deps: {
+        createExecutor: createDuckDbExecutor,
         runDashboard: async (project, name, executor, now) => {
           ran.push(name);
           return runDashboard(project, name, executor, now);
@@ -504,25 +571,26 @@ describe("hatchmark dev after a failed data refresh", { timeout: 60_000 }, () =>
     const { server } = started;
     const hmr = await connect(server);
     try {
-      failing = true;
-      const csv = path.join(dir, "data/orders.csv");
-      await writeFile(csv, (await readFile(csv, "utf8")).concat("\n"));
-      await hmr.next("hatchmark:error");
+      const explorer = path.join(dir, "dashboards/explorer.yaml");
+      await writeFile(path.join(dir, "dashboards/copy.yaml"), await readFile(explorer, "utf8"));
+      await hmr.next("hatchmark:reload", 15_000, "copy");
       await server.idle();
-      failing = false;
+      const keep = async () => {
+        const html = await (await fetch(new URL("/explorer/", server.url))).text();
+        return JSON.parse(html.match(/data-hm-pages[^>]*>(.*?)<\/script>/)?.[1] ?? "{}").copy;
+      };
+      expect(await keep()).toContain("period");
       ran.length = 0;
-      const trends = await readFile(path.join(dir, "dashboards/trends.yaml"), "utf8");
-      await writeFile(path.join(dir, "dashboards/second.yaml"), trends);
-      await hmr.next("hatchmark:reload", 15_000, "second");
+      hmr.clear();
+      const copy = path.join(dir, "dashboards/copy.yaml");
+      await writeFile(copy, (await readFile(copy, "utf8")).replace("id: period", "id: window"));
+      await hmr.next("hatchmark:reload", 15_000, "explorer");
       await server.idle();
-      expect(ran.sort()).toEqual(["explorer", "sales", "second", "trends"]);
-      ran.length = 0;
-      await writeFile(path.join(dir, "dashboards/third.yaml"), trends);
-      await hmr.next("hatchmark:reload", 15_000, "third");
-      await server.idle();
-      expect(ran).toEqual(["third"]);
-      const sales = await (await fetch(new URL("/sales/", server.url))).text();
-      expect(sales).toMatch(/data-hm-pages data-hm-base="\.\.\/">\{[^<]*"third":/);
+      expect(ran).toEqual(["copy"]);
+      for (const name of ["/", "copy", "explorer", "sales", "trends"]) {
+        await hmr.next("hatchmark:reload", 15_000, name);
+      }
+      expect(await keep()).not.toContain("period");
     } finally {
       hmr.close();
       await server.close();

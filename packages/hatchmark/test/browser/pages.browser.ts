@@ -225,6 +225,27 @@ describe("links between pages", () => {
     });
   });
 
+  it("skips a link it cannot decode and keeps going", async () => {
+    const { page, errors } = await open("orders/", "?region=EMEA");
+    const state = await page.evaluate(async () => {
+      const regions = [...document.querySelectorAll("a")].find(
+        (a) => a.textContent === "Regions",
+      ) as HTMLAnchorElement;
+      regions.setAttribute("href", "../%ZZ/");
+      const added = document.createElement("a");
+      added.href = "../regions/";
+      document.body.append(added);
+      added.dispatchEvent(new Event("focusin", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return {
+        bad: [regions.getAttribute("href"), regions.hasAttribute("data-hm-page")],
+        added: [added.getAttribute("href"), added.hasAttribute("data-hm-page")],
+      };
+    });
+    expect(state).toEqual({ bad: ["../%ZZ/", false], added: ["../regions/?region=EMEA", true] });
+    expect(errors).toEqual([]);
+  });
+
   it("keeps at most one fallback prefetch hint", async () => {
     const { page } = await open("orders/", "", {
       init: "HTMLScriptElement.supports = () => false;",

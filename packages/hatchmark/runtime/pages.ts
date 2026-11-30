@@ -21,7 +21,12 @@ function shared(url: URL, site: Site): string[] | undefined {
   const rest = url.pathname.slice(root.pathname.length);
   if (rest === "" || rest === "index.html") return [];
   const page = /^([^/]+)\/(?:index\.html)?$/.exec(rest)?.[1];
-  return page === undefined ? undefined : keep.get(decodeURIComponent(page));
+  if (page === undefined) return undefined;
+  try {
+    return keep.get(decodeURIComponent(page));
+  } catch {
+    return undefined;
+  }
 }
 
 function release(link: HTMLAnchorElement): void {
