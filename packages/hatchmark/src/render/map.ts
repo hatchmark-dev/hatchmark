@@ -25,7 +25,6 @@ const TILE_LABEL_SHARE = 0.5;
 const SYMBOL_NARROW = 400;
 const SYMBOL_LABEL_GAP = 4;
 const SYMBOL_KEY_GAP = 8;
-const SYMBOL_LABEL_OVER = 6;
 
 /**
  * The fill of each class, lowest first. Sequential scales take the theme's ramp for their number
@@ -78,7 +77,7 @@ function regionFill(
   colors: MapColor[],
 ): MapColor | undefined {
   if (block.shape !== "symbols") return regionColor(region, colors);
-  return isNumber(region?.value) ? "land" : undefined;
+  return block.regions.length === 0 || isNumber(region?.value) ? "land" : undefined;
 }
 
 /** The largest positive region value: the value a symbol of the largest radius stands for. */
@@ -189,15 +188,13 @@ export function mapLayers(
     .sort((a, b) => a - b);
   const pitch = Math.min(...rows.slice(1).map((y, i) => y - (rows[i] as number))) * s;
   const labels = geography.regions.flatMap((g) => {
-    if (g.leader === undefined || pitch < leader.size) return [];
+    if (symbols || g.leader === undefined || pitch < leader.size) return [];
     const fill = regionColor(byId.get(g.id), colors);
-    const sw = symbols ? 0 : u(LEADER_SWATCH);
+    const sw = u(LEADER_SWATCH);
     const { x, y } = g.leader;
-    const swatch = symbols
-      ? ""
-      : fill
-        ? `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
-        : `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+    const swatch = fill
+      ? `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
+      : `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
     return [
       `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${r(x - u(leader.gap))},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${svgText(paint, r(x + sw + u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted" })}</g>`,
     ];
@@ -212,7 +209,7 @@ export function mapLayers(
           box,
         )
       : symbols
-        ? `<svg class="hm-map-layer hm-map-labels hm-map-symbols" ${box}>${labels.join("")}${symbolMarks(block, ctx, geography, width)}</svg>`
+        ? `<svg class="hm-map-layer hm-map-symbols" ${box}>${symbolMarks(block, ctx, geography, width)}</svg>`
         : labels.length === 0
           ? ""
           : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`;
@@ -235,21 +232,44 @@ function symbolMarks(
   const u = (px: number) => Math.round((px / s) * 1e3) / 1e3;
   const peak = symbolPeak(block);
   const at = new Map(geography.regions.map((g) => [g.id, g]));
-  const placed = block.regions
+  const { symbol } = theme.map;
+  const drawn = block.regions
     .flatMap((g) => {
       const region = at.get(g.id);
+      if (region === undefined || !isNumber(g.value) || g.value <= 0) return [];
       const radius = symbolRadius(g.value, peak, theme, width);
-      return region === undefined || radius === 0
-        ? []
-        : [{ g, x: region.label[0] * s, y: region.label[1] * s, radius, name: region.name }];
+      return [
+        {
+          g,
+          x: region.label[0] * s,
+          y: region.label[1] * s,
+          radius: radius === 0 ? symbol.dot : radius,
+          dot: radius === 0,
+          name: region.name,
+        },
+      ];
     })
     .sort((a, b) => b.radius - a.radius || (a.g.id < b.g.id ? -1 : 1));
-  if (placed.length === 0) return "";
-  const { symbol } = theme.map;
-  const circles = placed.map(
-    (p) =>
-      `<circle cx="${r(p.x / s)}" cy="${r(p.y / s)}" r="${u(p.radius)}" data-hm-r="${esc(p.g.id)}"${paint.attrs("c1", "c1", "hm-sym")} fill-opacity="${symbol.fillOpacity}" stroke-width="${symbol.stroke}" vector-effect="non-scaling-stroke"/>`,
-  );
+  if (drawn.length === 0) return "";
+  const placed = drawn.filter((p) => !p.dot);
+  const circles = drawn.map((p) => {
+    const geom = `cx="${r(p.x / s)}" cy="${r(p.y / s)}" r="${u(p.radius)}"`;
+    if (p.dot)
+      return `<circle ${geom} data-hm-r="${esc(p.g.id)}"${paint.attrs("c1", undefined, "hm-sym hm-sym-dot")}/>`;
+    return `<circle ${geom}${paint.attrs("none", "card")} stroke-width="${symbol.stroke + 2 * symbol.halo}" vector-effect="non-scaling-stroke"/><circle ${geom} data-hm-r="${esc(p.g.id)}"${paint.attrs("c1", "c1", "hm-sym")} fill-opacity="${symbol.fillOpacity}" stroke-width="${symbol.stroke}" vector-effect="non-scaling-stroke"/>`;
+  });
+  const frames = geography.insets.map((f) => ({
+    x: f.x * s,
+    y: f.y * s,
+    w: f.width * s,
+    h: f.height * s,
+  }));
+  const crosses = (b: { x: number; y: number; w: number; h: number }) =>
+    frames.some((f) => {
+      const overlaps = b.x < f.x + f.w && f.x < b.x + b.w && b.y < f.y + f.h && f.y < b.y + b.h;
+      const inside = b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h;
+      return overlaps && !inside;
+    });
   const size = theme.leader.size;
   const height = size + 4;
   const bounds = { width: geography.width * s, height: geography.height * s };
@@ -262,9 +282,9 @@ function symbolMarks(
     boxes.every(
       (o) => b.x >= o.x + o.w || o.x >= b.x + b.w || b.y >= o.y + o.h || o.y >= b.y + b.h,
     ) &&
-    placed.every(
+    !crosses(b) &&
+    drawn.every(
       (c) =>
-        c.radius < SYMBOL_LABEL_OVER ||
         Math.hypot(
           c.x - Math.max(b.x, Math.min(c.x, b.x + b.w)),
           c.y - Math.max(b.y, Math.min(c.y, b.y + b.h)),
@@ -377,13 +397,21 @@ export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
     `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-map-classes{display:block;max-width:100%;height:auto}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
-    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-labels .hm-leader,.hm-map-symbols .hm-sym{pointer-events:auto}.hm-map-symbols .hm-sym.hm-on{stroke-width:2.5px}.hm-map-key{display:block}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
-    `.hm-map .hm-region,.hm-map .hm-leader,.hm-map .hm-sym{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
+    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-labels .hm-leader{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
+    `.hm-map .hm-region,.hm-map .hm-leader{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
     `.hm-map-side{min-width:0}.hm-map-side-in{display:flex;flex-direction:column;gap:8px}${list}`,
     item,
     `.hm-map-list li.hm-on .hm-ml-n{color:var(--hm-text);font-weight:500}.hm-map-list li.hm-on .hm-ml-bar i{outline:1.5px solid var(--hm-text);outline-offset:-0.75px}.hm-map-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}`,
     `.hm-map .hm-tip-k{color:var(--hm-text-muted)}`,
   ].join("");
+}
+
+/**
+ * Symbol map styles, only on pages with a symbol map: circles take the pointer over the regions, a
+ * selected circle thickens, and the plot is a size container so the key scales with the map.
+ */
+export function symbolStyles(): string {
+  return `.hm-map-symbols .hm-sym{pointer-events:auto;cursor:default}.hm-map-symbols .hm-sym.hm-on{stroke-width:2.5px}.hm-map-sized{container-type:inline-size}.hm-map-sized>.hm-map-legend{margin-bottom:12px}.hm-map-key{display:block;height:auto}.hm-map-keys{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}`;
 }
 
 /** The card heading of a map: its title (else what it measures by region) and the window. */
@@ -465,34 +493,66 @@ function noDataKey(block: MapData, ctx: RenderContext): string {
  * and a sixteenth of it, bottom-aligned, each with a leader to its value. A value whose label would
  * crowd the one above it, or whose circle is too small to draw, is left out.
  */
-function symbolKey(block: MapData, ctx: RenderContext, mapWidth: number): string {
+function symbolKey(
+  block: MapData,
+  ctx: RenderContext,
+  geography: Geography,
+  mapWidth: number,
+): string {
   const { paint, theme } = ctx;
   const metric = metricOf(ctx, block.metric);
   const peak = symbolPeak(block);
   const style = { size: CAPTION } as const;
   const top = CAPTION / 2;
-  const keys: { radius: number; label: string }[] = [];
-  for (const v of symbolKeyValues(peak)) {
+  const keys = symbolKeyValues(peak).flatMap((v) => {
     const radius = symbolRadius(v, peak, theme, mapWidth);
-    const last = keys.at(-1);
-    if (radius === 0 || (last && 2 * (last.radius - radius) < CAPTION + 2)) continue;
-    keys.push({ radius, label: formatValue(v, metric, ctx.data.locale, "compact") });
-  }
+    return radius === 0
+      ? []
+      : [{ radius, label: symbolKeyLabel(v, metric.format, ctx.data.locale) }];
+  });
   const first = keys[0];
   if (first === undefined) return "";
   const base = top + 2 * first.radius;
   const cx = first.radius + 1;
   const lineEnd = 2 * first.radius + 2 + SYMBOL_KEY_GAP;
+  const pitch = CAPTION + 2;
+  const ys: number[] = [];
+  for (const k of keys) ys.push(Math.max(base - 2 * k.radius, (ys.at(-1) ?? -pitch) + pitch));
   const width = Math.ceil(
     lineEnd + 4 + Math.max(...keys.map((k) => textWidth(k.label, style))) + 1,
   );
-  const height = Math.ceil(base + 1);
+  const height = Math.ceil(Math.max(base, (ys.at(-1) ?? 0) + CAPTION / 2) + 1);
   const { symbol } = theme.map;
-  const marks = keys.map((k) => {
+  const marks = keys.map((k, i) => {
     const y = base - 2 * k.radius;
-    return `<circle cx="${r(cx)}" cy="${r(base - k.radius)}" r="${r(k.radius)}"${paint.attrs("c1", "c1")} fill-opacity="${symbol.fillOpacity}" stroke-width="${symbol.stroke}"/><path d="M${r(cx)},${r(y)}H${r(lineEnd)}"${paint.attrs("none", "textSubtle")} stroke-width="${theme.leader.lineWidth}"/>${svgText(paint, lineEnd + 4, y, k.label, { ...style, color: "textMuted", lang: ctx.data.locale })}`;
+    const at = ys[i] as number;
+    const fill =
+      i === 0
+        ? `${paint.attrs("c1", "c1")} fill-opacity="${symbol.fillOpacity}"`
+        : paint.attrs("none", "c1");
+    return `<circle cx="${r(cx)}" cy="${r(base - k.radius)}" r="${r(k.radius)}"${fill} stroke-width="${symbol.stroke}"/><path d="M${r(cx)},${r(y)}L${r(lineEnd - 4)},${r(at)}H${r(lineEnd)}"${paint.attrs("none", "textSubtle")} stroke-width="${theme.leader.lineWidth}"/>${svgText(paint, lineEnd + 4, at, k.label, { ...style, color: "textMuted", lang: ctx.data.locale })}`;
   });
-  return `<svg class="hm-map-key" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${marks.join("")}</svg>`;
+  const frame = Math.floor((geography.width * MAX_HEIGHT) / geography.height);
+  const scale =
+    Math.round((width / (mapScaleAt(geography, mapWidth) * geography.width)) * 1e6) / 1e6;
+  const svg = `<svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg>`;
+  const { maxRadius, minRadius } = symbol;
+  const under =
+    peak * (minRadius / maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"]) ** 2;
+  const small = block.regions.some((g) => isNumber(g.value) && g.value > 0 && g.value < under);
+  const dot = `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="${symbol.dot}"${paint.attrs("c1")}/></svg>Under ${esc(formatValue(under, metric, ctx.data.locale, "compact"))}</span>`;
+  return `<div class="hm-map-keys">${svg}${small ? dot : ""}</div>`;
+}
+
+/**
+ * A key value as text, exactly: the values are one significant digit, so a value under one unit of
+ * the format (or under 1% for a percent) gets just enough decimals to show it.
+ */
+export function symbolKeyLabel(value: number, format: Format, locale: string): string {
+  const shown = format.type === "percent" ? value * 100 : value;
+  const decimals = Math.max(0, -Math.floor(Math.log10(shown) + 1e-9));
+  if (decimals === 0) return formatValue(value, { format }, locale, "compact");
+  return formatValue(value, { format: { ...format, decimals } as Format }, locale, "full");
 }
 
 function matchNote(block: MapData, ctx: RenderContext): string {
@@ -513,7 +573,7 @@ function barList(block: MapData, ctx: RenderContext, names: Map<string, string>)
   const peak = Math.max(0, ...block.regions.map((g) => Math.abs(g.value ?? 0)));
   const lang = langAttr(ctx.data.locale);
   const rows = block.regions.map((g) => {
-    const color = symbols ? (isNumber(g.value) ? "c1" : undefined) : regionColor(g, colors);
+    const color = symbols ? (isNumber(g.value) ? "f1" : undefined) : regionColor(g, colors);
     const share = peak === 0 || !isNumber(g.value) ? 0 : (Math.abs(g.value) / peak) * 100;
     return rankedRow(
       {
@@ -623,7 +683,7 @@ export function mapBody(
     }
     variants.set(s, {
       ...mapLayers(block, ctx, geography, layout.mapWidth, String(index)),
-      key: block.shape === "symbols" ? symbolKey(block, ctx, layout.mapWidth) : "",
+      key: block.shape === "symbols" ? symbolKey(block, ctx, geography, layout.mapWidth) : "",
       layouts: [index],
     });
   });
@@ -631,10 +691,16 @@ export function mapBody(
     .filter((v) => v.key !== "")
     .map((v) => `<div class="hm-v ${v.layouts.map((l) => `hm-l${l}`).join(" ")}">${v.key}</div>`)
     .join("");
+  const symbols = block.shape === "symbols";
+  const unsized = block.regions.filter((g) => isNumber(g.value) && g.value <= 0).length;
+  const none =
+    unsized === 0
+      ? ""
+      : `<span class="hm-map-none">No circle: zero or negative (${unsized})</span>`;
   const key =
-    block.shape === "symbols"
-      ? `<div class="hm-map-legend" aria-hidden="true">${keys}${noDataKey(block, ctx)}</div>`
-      : legend(block, ctx, frame);
+    symbols && block.regions.length > 0
+      ? `<div class="hm-map-legend" aria-hidden="true">${keys}${none}${noDataKey(block, ctx)}</div>`
+      : "";
   const layer = (part: "under" | "over") =>
     [...variants.values()]
       .filter((v) => v[part] !== "")
@@ -655,8 +721,8 @@ export function mapBody(
   return [
     `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}">`,
     `<script type="application/json">${scriptJson(runtimeData(block, ctx, names))}</script>`,
-    key,
-    `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot">${tiles ? empty + plot : plot + empty}</div>`,
+    symbols ? "" : legend(block, ctx, frame),
+    `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot${symbols ? " hm-map-sized" : ""}">${key}${tiles ? empty + plot : plot + empty}</div>`,
     list || note
       ? `<div class="hm-map-side"><div class="hm-map-side-in">${list}${note}</div></div>`
       : "",

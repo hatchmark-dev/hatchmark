@@ -100,22 +100,30 @@ region: state
 value: revenue
 ```
 
-- Each region with a value gets one circle at its label point (see [geo.md](../geo.md)), with its
-  area proportional to the value: twice the revenue, twice the area. The largest value gets a 26 px
-  radius on a desktop map and 16 px on a map narrower than 400 px; a circle that would be under 2 px
-  is left out, and the region still has its tooltip and its bar list row.
-- Circles are drawn largest first, so a small circle over a large one stays on top and takes the
-  pointer. They are hollow with a faint fill, so overlapping circles stay readable.
+- Each region with a positive value gets one circle at its label point (see [geo.md](../geo.md)),
+  with its area proportional to the value: twice the revenue, twice the area. The largest value gets
+  a 26 px radius on a desktop map and 16 px on a map narrower than 400 px, and the circles shrink with
+  the map on narrower cards. A value whose circle would be under 2 px is drawn as a small solid dot,
+  so it stays on the map.
+- Circles are drawn largest first, each over a card-coloured halo, so a small circle on top cuts the
+  ring below it and takes the pointer. They are hollow with a faint fill, so overlapping circles
+  stay readable. The small-state leader labels of a filled map are left out: the circle marks the
+  state.
 - The largest regions are labelled with their name and value (five on a desktop map, three on a
-  narrow one), each placed beside its circle where it overlaps no other label and no circle bigger
-  than a dot, or left out.
-- The key above the map shows nested circles for round values at most the largest value, about a
-  quarter and a sixteenth of it, with the "No data" swatch. Regions with rows but no circle are drawn
-  in the land colour; regions without rows are crosshatched as on a filled map.
+  narrow one), each placed beside its circle where it overlaps no other label, no circle or dot and
+  no inset frame, or left out.
+- The key above the map shows one set of round values as nested circles (at most the largest value,
+  about a quarter and a sixteenth of it), the dot with the value it stands for ("Under $2.49M"), the
+  number of regions with no circle because their value is zero or negative, and the "No data"
+  swatch. The key scales with the map, so its circles always match the map's. Regions with rows are
+  drawn in the land colour; regions without rows are crosshatched as on a filled map, and a period
+  with no rows at all draws plain land.
 - The bar list, tooltip, keyboard steps, match report, note and HM5041 to HM5043 warnings are the
   same as on a filled map, and every region value is computed the same way.
 - A negative value has no area, so its region gets no circle and the build warns (HM5045); a zero
-  gets no circle and no warning. Size by a metric that is zero or more.
+  gets no circle and no warning. `hatchmark build` checks every view the page carries (each period
+  preset and each select or segment choice) and names each region negative in any of them;
+  `hatchmark check` checks the default view. Size by a metric that is zero or more.
 - A rate, ratio, average, distinct count or median does not add up across regions, so a circle's
   area would read as an amount it is not (HM5044): colour the regions by it instead.
 

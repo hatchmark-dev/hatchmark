@@ -8,6 +8,7 @@ import {
   matchReports,
   projectColumns,
   runDashboard,
+  symbolSizeDiagnostics,
 } from "../../compiler/index.js";
 import {
   createReport,
@@ -171,6 +172,7 @@ export async function check(
         }
         maps.push(...matchReports(run.data));
         diagnostics.push(...matchDiagnostics(project, run.data));
+        diagnostics.push(...symbolSizeDiagnostics(project, name, [run.data]));
       }
     } finally {
       await executor.close();

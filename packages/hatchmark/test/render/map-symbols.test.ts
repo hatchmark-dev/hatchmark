@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME } from "../../src/render/index.js";
-import { symbolKeyValues, symbolRadius } from "../../src/render/map.js";
+import { GALLERY } from "../../gallery/variants.js";
+import type { MapData } from "../../src/compiler/dashboard-data.js";
+import { usedGeographies } from "../../src/geo/index.js";
+import { DEFAULT_THEME, renderDashboardPage } from "../../src/render/index.js";
+import { symbolKeyLabel, symbolKeyValues, symbolRadius } from "../../src/render/map.js";
 
 const DESKTOP = 900;
 const PHONE = 340;
@@ -48,5 +53,62 @@ describe("symbol key values", () => {
     expect(symbolKeyValues(0)).toEqual([]);
     expect(symbolKeyValues(-3)).toEqual([]);
     expect(symbolKeyValues(Number.POSITIVE_INFINITY)).toEqual([]);
+  });
+});
+
+describe("symbol key labels", () => {
+  const usd = { type: "currency", currency: "USD", compact: true } as const;
+  it("shows each key value exactly, including values under one unit", () => {
+    expect(symbolKeyLabel(1_000_000, usd, "en-US")).toBe("$1M");
+    expect(symbolKeyLabel(200_000, usd, "en-US")).toBe("$200K");
+    expect(symbolKeyLabel(5, usd, "en-US")).toBe("$5");
+    expect(symbolKeyLabel(0.5, usd, "en-US")).toBe("$0.5");
+    expect(symbolKeyLabel(0.02, usd, "en-US")).toBe("$0.02");
+    expect(symbolKeyLabel(0.002, { type: "percent" }, "en-US")).toBe("0.2%");
+    expect(symbolKeyLabel(0.05, { type: "percent" }, "en-US")).toBe("5.0%");
+  });
+
+  it("never labels a key value above the peak or as zero", () => {
+    for (const peak of [0.5, 0.07, 3.3, 1234.5, 7e9])
+      for (const v of symbolKeyValues(peak)) {
+        const label = symbolKeyLabel(v, usd, "en-US");
+        expect(label, `${peak} ${v}`).not.toMatch(/^\$0$/);
+        expect(
+          Number(
+            label.replace(/[$,]/g, "").replace("K", "e3").replace("M", "e6").replace("B", "e9"),
+          ),
+        ).toBe(v);
+      }
+  });
+});
+
+describe("symbol map styles", () => {
+  const pages = GALLERY.filter((v) => v.component === "map").map((v) => {
+    const html = renderDashboardPage(v.data, {
+      assets: { runtime: "../_hatchmark/hatchmark.js", fonts: {} },
+      geographies: usedGeographies(v.data.blocks),
+    });
+    return { symbols: (v.data.blocks[0] as MapData).shape === "symbols", html, variant: v.variant };
+  });
+
+  it("leave pages without a symbol map without symbol rules", () => {
+    for (const p of pages.filter((p) => !p.symbols))
+      for (const rule of [".hm-sym", ".hm-map-sized", ".hm-map-key", ".hm-map-keys"])
+        expect(p.html.includes(rule), `${p.variant} ${rule}`).toBe(false);
+  });
+
+  it("leave every full page without a symbol map byte-identical", () => {
+    const hashes: Record<string, string> = JSON.parse(
+      readFileSync(new URL("./goldens/map-legacy-pages.sha256.json", import.meta.url), "utf8"),
+    );
+    const legacy = pages.filter((p) => !p.symbols);
+    expect(legacy.map((p) => p.variant).sort()).toEqual(Object.keys(hashes).sort());
+    for (const p of legacy)
+      expect(createHash("sha256").update(p.html).digest("hex"), p.variant).toBe(hashes[p.variant]);
+  });
+
+  it("are on every page with a symbol map", () => {
+    for (const p of pages.filter((p) => p.symbols))
+      expect(p.html.includes(".hm-map-sized{container-type:inline-size}"), p.variant).toBe(true);
   });
 });

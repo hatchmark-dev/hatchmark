@@ -725,7 +725,7 @@ export const CODES = {
   HM5045: {
     title: "negative symbol sizes",
     explanation:
-      "A symbol map sizes each region's circle by its value, and an area cannot be negative. Regions whose value is negative get no circle; the tooltip, the bar list and the screen-reader table still show the real number, and the region is not counted in the key's largest value. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove shape: symbols to colour the regions by the signed value.",
+      "A symbol map sizes each region's circle by its value, and an area cannot be negative. Regions whose value is negative get no circle in the views where it is negative: hatchmark build checks every view the page carries (each period preset and each select or segment choice), hatchmark check the default view. The tooltip, the bar list and the screen-reader table still show the real number, and the region is not counted in the key's largest value. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove shape: symbols to colour the regions by the signed value.",
   },
   HM5022: {
     title: "too many scatter points",

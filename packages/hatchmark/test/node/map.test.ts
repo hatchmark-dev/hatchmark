@@ -946,3 +946,83 @@ describe("map that switches values over metrics on one source and date", () => {
     expect(new Set(ids).size).toBe(1);
   });
 });
+
+describe("HM5045 on a symbol map whose landing view is positive", () => {
+  afterAll(removeProjects);
+
+  const build = async (filters: unknown[]) => {
+    const { root } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Signed",
+        sources: { s: { type: "csv", path: "s.csv" } },
+      },
+      "s.csv": [
+        "d,state,channel,tier,amount",
+        "2026-06-01,WA,web,priority,-10",
+        "2026-06-01,WA,store,priority,20",
+        "2026-06-15,WA,web,priority,5",
+        "2026-06-15,WA,store,priority,8",
+        "2026-06-25,WA,web,priority,-10",
+        "2026-06-10,CA,store,basic,40",
+      ].join("\n"),
+      "metrics/net.yaml": metric({
+        type: "aggregate",
+        table: "s",
+        time: "d",
+        aggregate: "sum",
+        column: "amount",
+      }),
+      "segments/priority.yaml": {
+        label: "Priority",
+        filters: [{ column: "tier", op: "eq", value: "priority" }],
+      },
+      "dashboards/m.yaml": {
+        title: "Signed",
+        period: { asOf: "2026-06-28", range: "month_to_date", compare: "none" },
+        filters,
+        blocks: [
+          { type: "map", id: "filled", geo: "us-states", region: "state", value: "net" },
+          {
+            type: "map",
+            id: "sym",
+            geo: "us-states",
+            region: "state",
+            value: "net",
+            shape: "symbols",
+          },
+        ],
+      },
+    });
+    const { report } = await buildProject(root);
+    return ((report as { diagnostics: { code: string; message: string }[] }).diagnostics ?? [])
+      .filter((d) => d.code === "HM5045")
+      .map((d) => d.message);
+  };
+
+  it("stays quiet when no built view has a negative value", async () => {
+    expect(await build([])).toEqual([]);
+  });
+
+  it("names a region negative only in a select and segment state", async () => {
+    const found = await build([
+      { type: "select", id: "channel", column: "channel" },
+      { type: "segment", id: "segments", segments: ["priority"] },
+    ]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/map "sym".*negative in 1 region/);
+  });
+
+  it("names a region negative only in a period preset", async () => {
+    const found = await build([
+      {
+        type: "period",
+        id: "period",
+        options: [{ to_date: "month" }, { last: 7, unit: "day" }],
+        default: { to_date: "month" },
+      },
+    ]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/map "sym".*negative in 1 region/);
+  });
+});

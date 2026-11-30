@@ -110,6 +110,8 @@ export interface Theme {
       fillOpacity: number;
       maxRadius: { desktop: number; mobile: number };
       minRadius: number;
+      dot: number;
+      halo: number;
     };
   };
   density: Density;
@@ -221,6 +223,8 @@ export const DEFAULT_THEME: Theme = {
       fillOpacity: defaultTokens.map.symbols.fillOpacity,
       maxRadius: defaultTokens.map.symbols.maxRadius,
       minRadius: defaultTokens.map.symbols.minRadius,
+      dot: defaultTokens.map.symbols.dot,
+      halo: defaultTokens.map.symbols.halo.width,
     },
   },
   density: defaultTokens.density.compact,

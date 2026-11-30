@@ -39,7 +39,11 @@ async function open(
     hasTouch: touch,
     isMobile: touch,
   });
-  const styles = pageStyles({ runtime: "", fonts: {} }, DEFAULT_THEME, { maps: true, tiles: true });
+  const styles = pageStyles({ runtime: "", fonts: {} }, DEFAULT_THEME, {
+    maps: true,
+    tiles: true,
+    symbols: true,
+  });
   await page.setContent(
     `<!doctype html><html><head><style>${styles}</style></head><body>${renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks))}</body></html>`,
   );
@@ -304,6 +308,42 @@ describe("symbol map in a browser", () => {
     ) as (typeof circles)[number];
     await page.mouse.move(small.x, small.y);
     expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe(small.id);
+    await page.close();
+  });
+
+  it("keeps the key's circles the size of the map's at any phone width", async () => {
+    const two =
+      (a: number, b: number) =>
+      (m: MapData): MapData => ({
+        ...m,
+        regions: [
+          { id: "CA", value: a, rank: 1 },
+          { id: "TX", value: b, rank: 2 },
+        ],
+      });
+    for (const width of [1440, 390, 330, 290]) {
+      const page = await open("map-us-symbols", width, false, two(1_000_000, 250_000));
+      const map = await box(page, '.hm-map-symbols [data-hm-r="CA"] >> visible=true');
+      const key = await box(page, ".hm-map-key circle >> visible=true >> nth=0");
+      expect(Math.abs(map.width - key.width), String(width)).toBeLessThan(1);
+      expect(
+        await page.locator(".hm-map-key >> visible=true").locator("text").allTextContents(),
+      ).toEqual(["$1M", "$200K", "$50K"]);
+      await page.close();
+    }
+  });
+
+  it("labels a sub-dollar key with the values its circles stand for", async () => {
+    const page = await open("map-us-symbols", 1440, false, (m) => ({
+      ...m,
+      regions: [
+        { id: "CA", value: 0.5, rank: 1 },
+        { id: "TX", value: 0.125, rank: 2 },
+      ],
+    }));
+    expect(
+      await page.locator(".hm-map-key >> visible=true").locator("text").allTextContents(),
+    ).toEqual(["$0.5", "$0.1", "$0.02"]);
     await page.close();
   });
 

@@ -6,7 +6,7 @@
   "status": "final",
   "finalized": "2026-11-27: good/bad variant A (cerulean / vermilion); brand colours are kept and warned about, never replaced",
   "changelog": {
-    "1.7.0": "Symbol map tokens in use: map.symbols.stroke is now structured (c1, 1.25px) and gains a minimum radius of 2px below which a symbol is not drawn; the key shows up to three nested circles. Every other map token is unchanged.",
+    "1.7.0": "Symbol map tokens in use: map.symbols.stroke is now structured (c1, 1.25px); a card-coloured halo 1px each side under every ring, so a smaller circle on top cuts the ring below; a minimum radius of 2px, under which a positive value is a solid c1 dot of 1.5px; the key shows one set of round values as nested circles. Every other map token is unchanged.",
     "1.6.0": "Target tokens: the target line (textMuted, 1.5px, dash 6 3) on line and area charts, the target tick across each bar (text, 2px, a 3px overhang on each side and a card-coloured halo so it reads over the bar), the hollow diamond that marks pace in a partial bucket, and the KPI meter (a 6px track in grid as wide as the larger of the value and the target, a fill in the judgement colour, the target as a tick, and the fill past the tick in a lighter shade of the same colour).",
     "1.5.0": "Map tokens: classed sequential ramps for 3 to 7 classes and diverging ramps for 4 to 7 classes, sampled from the existing ramps (data.<mode>.sequentialClasses, divergingClasses), a diverging neutral that stays clear of land (divergingNeutral), a crosshatched no-data pattern on land, the region stroke, the hover halo and outline, the inset frame and the small-region leader labels (map).",
     "1.4.0": "Block height presets: compact, default and tall, each with desktop and phone values for the chart plot, the KPI figure and sparkline, and the rows a scrolling table shows. default matches the heights of 1.3.0.",
@@ -834,7 +834,13 @@
         "mobile": 16
       },
       "minRadius": 2,
-      "key": "up to three nested circles, bottom-aligned, with value labels to the right",
+      "dot": 1.5,
+      "halo": {
+        "color": "card",
+        "width": 1
+      },
+      "key": "up to three nested circles for one set of round values, bottom-aligned, only the outer one filled, value labels to the right; a dot for values under the smallest radius; a count of regions with no circle (zero or negative)",
+      "smallRegions": "no leader labels; the circle marks the region",
       "labels": "top 5 (desktop) or 3 (mobile), name + value, collision avoidance: right, left, upper-right, upper-left, above, below, else skip"
     },
     "projection": {
