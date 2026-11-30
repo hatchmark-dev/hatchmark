@@ -9,6 +9,7 @@ import {
   type Dashboard,
   DEFAULT_PERIOD,
   type Filter,
+  type GeographyId,
   type Grain,
   grainKey,
   groupAdditive,
@@ -982,6 +983,7 @@ function hasTime(ctx: Context, name: string): boolean {
 function context(
   project: Project,
   dashboard: string,
+  options: PlanOptions = {},
 ): { ctx?: Context; diagnostics: Diagnostic[] } {
   const file = project.dashboards.get(dashboard);
   const spec = file?.spec;
@@ -1013,7 +1015,7 @@ function context(
       metrics,
       sources: planningSources(project.config.spec?.sources ?? {}),
       columns: project.columns,
-      params: resolveParams(project, dashboard),
+      params: resolveParams(project, dashboard, options.geographies),
       range: period.range,
       compare: period.compare,
       anchors: projectAnchors(project.config.spec),
@@ -1043,8 +1045,20 @@ function withSegmentFilters(metric: Metric, project: Project): Metric {
  * Plans every block of a dashboard. Pure and deterministic: the same project gives the same plan,
  * byte for byte. Blocks of types not built yet are left out with an HM4002 warning.
  */
-export function planDashboard(project: Project, dashboard: string): PlanResult<QueryPlan> {
-  const { ctx, diagnostics } = context(project, dashboard);
+export interface PlanOptions {
+  /**
+   * The geography each select filter matches region aliases with, by filter id, such as another
+   * dashboard's: it replaces the geography the dashboard's own map blocks would give.
+   */
+  geographies?: Readonly<Record<string, GeographyId>>;
+}
+
+export function planDashboard(
+  project: Project,
+  dashboard: string,
+  options: PlanOptions = {},
+): PlanResult<QueryPlan> {
+  const { ctx, diagnostics } = context(project, dashboard, options);
   if (ctx === undefined) return { diagnostics };
   const period = ctx.spec.period ?? DEFAULT_PERIOD;
   const config = project.config.spec;

@@ -2,6 +2,7 @@ import { type Diagnostic, docsCommand, isDiagnosticCode } from "../diagnostics/i
 import {
   blockId,
   checkReferences,
+  type GeographyId,
   leafBlocks,
   type Metric,
   type Project,
@@ -480,6 +481,8 @@ export interface RunOptions {
    * horizons are measured as usual and don't vote. Every voting horizon of the plan votes when absent.
    */
   voting?: readonly PlannedHorizon[];
+  /** The geography each select filter matches region aliases with, by filter id (PlanOptions). */
+  geographies?: Readonly<Record<string, GeographyId>>;
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>
@@ -506,7 +509,11 @@ export async function runDashboardBindings(
 ): Promise<{ data?: DashboardData; diagnostics: Diagnostic[] }[]> {
   const errors = blockingErrors(project, dashboard);
   if (errors.length > 0) return bindingsList.map(() => ({ diagnostics: errors }));
-  const planned = planDashboard(project, dashboard);
+  const planned = planDashboard(
+    project,
+    dashboard,
+    options.geographies === undefined ? {} : { geographies: options.geographies },
+  );
   const { diagnostics } = planned;
   if (planned.plan === undefined) return bindingsList.map(() => ({ diagnostics }));
   const plan = withHorizons(planned.plan, options.voting ?? []);

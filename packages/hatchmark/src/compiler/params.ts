@@ -1,5 +1,6 @@
 import {
   dashboardDependencies,
+  type GeographyId,
   hasColumn,
   leafBlocks,
   type Metric,
@@ -14,7 +15,11 @@ import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
  * resolves identifiers. A period filter windows every time
  * column the dashboard's metrics use. Pure and deterministic: sources and columns are sorted.
  */
-export function resolveParams(project: Project, dashboard: string): PlanParam[] {
+export function resolveParams(
+  project: Project,
+  dashboard: string,
+  geographies?: Readonly<Record<string, GeographyId>>,
+): PlanParam[] {
   const spec = project.dashboards.get(dashboard)?.spec;
   if (spec === undefined) return [];
   const deps = dashboardDependencies(project, dashboard);
@@ -67,7 +72,12 @@ export function resolveParams(project: Project, dashboard: string): PlanParam[] 
         b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase() ? [b.geo] : [],
       ),
     );
-    const geo = geos.size === 1 ? [...geos][0] : undefined;
+    const geo =
+      geographies !== undefined
+        ? geographies[filter.id]
+        : geos.size === 1
+          ? [...geos][0]
+          : undefined;
     return [
       {
         id: filter.id,

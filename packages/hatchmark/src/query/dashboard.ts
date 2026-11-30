@@ -189,25 +189,6 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
   let blocks: Record<string, unknown>[];
   let lowest: Record<string, string> | undefined;
   const extra: Record<string, unknown>[] = [];
-  if (!citable) {
-    const geographies = new Map<string, { region: string; geo: string }>();
-    for (const [b] of all) {
-      if (b.type !== "map") continue;
-      geographies.set(JSON.stringify([b.region.toLowerCase(), b.geo]), {
-        region: b.region,
-        geo: b.geo,
-      });
-    }
-    [...geographies.values()].forEach(({ region, geo }, i) => {
-      const value = query.metrics.find((m) =>
-        [...metricSources(project, m)].every(
-          (s) => hasColumn(project.columns.get(s), region) !== false,
-        ),
-      );
-      if (value === undefined) return;
-      extra.push({ type: "map", id: id(`geography_${i}`), geo, region, value });
-    });
-  }
   if (shape === "value") {
     blocks = query.metrics.map((metric, i) => ({
       type: "kpi",
