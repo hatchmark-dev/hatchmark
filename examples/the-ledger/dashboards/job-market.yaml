@@ -53,7 +53,7 @@ blocks:
     span: 6
   - type: bar
     id: sectors
-    title: Education and health added 6 in 10 new jobs
+    title: Education and health added 6 in 10 new jobs in the year to October 2026
     metrics: [jobs_added]
     by: sector
     orientation: horizontal
