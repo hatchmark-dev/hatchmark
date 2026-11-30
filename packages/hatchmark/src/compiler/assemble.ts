@@ -29,6 +29,9 @@ import {
   type BlockData,
   type BlockTarget,
   type CategoryAxis,
+  type CohortCell,
+  type CohortData,
+  type CohortRow,
   DASHBOARD_DATA_VERSION,
   type DashboardData,
   type DateSpan,
@@ -95,6 +98,9 @@ import {
 } from "./windows.js";
 
 const DAY_NS = 86_400_000_000_000n;
+
+/** The most cohorts a grid draws; past it the latest are kept (HM5070). */
+export const MAX_COHORTS = 36;
 
 type Key = string | number | boolean | null;
 
@@ -2136,6 +2142,114 @@ class Assembler {
     };
   }
 
+  cohort(block: Block & { type: "cohort" }, plan: BlockPlan, common: Common): CohortData {
+    const expression = plan.measures[block.metric];
+    const query = expression && this.queries.get(refs(expression)[0] ?? "")?.query;
+    const dimension = query?.dimensions.find((d) => d.kind === "cohort");
+    const component = query?.measures.find((m) => m.metric === block.metric)?.components[0];
+    const grain =
+      dimension?.kind === "cohort"
+        ? dimension.grain
+        : resolveGrain(block.grain ?? "month", this.plan.anchors);
+    const base = {
+      ...common,
+      type: "cohort" as const,
+      metric: block.metric,
+      entity: dimension?.kind === "cohort" ? dimension.entity : (block.entity ?? ""),
+      grain: grain.unit,
+      measure:
+        component?.aggregate === "count_distinct" &&
+        dimension?.kind === "cohort" &&
+        component.column === dimension.entity
+          ? ("active" as const)
+          : ("value" as const),
+    };
+    const empty = this.empty(expression);
+    if (expression === undefined || empty !== undefined) {
+      return { ...base, cohorts: [], average: [], ...(empty ? { empty } : {}) };
+    }
+    const axis = this.timeAxis([expression], grain);
+    const opens = parseInstant(axis.window.startAt ?? axis.window.start);
+    const closes = parseInstant(axis.window.endAt ?? axis.window.end);
+    const buckets = axis.buckets.filter((b) => parseInstant(b) >= opens);
+    const ended = (bucket: string): CohortCell["partial"] => {
+      const start = parseInstant(bucket);
+      const end = parseInstant(bucketEnd(bucket, grain));
+      if (closes >= end) return undefined;
+      return {
+        elapsed: Number(((closes - start) * 1_000_000n) / (end - start)) / 1e6,
+        through: formatWall(closes).slice(0, 19),
+      };
+    };
+    const all: CohortRow[] = buckets.flatMap((start, i) => {
+      const later = buckets.slice(i);
+      const cut = this.cut({ values: later.map(() => 0) }, expression, later, grain);
+      const partial = new Map((cut.partial ?? []).map((p) => [p.index, p]));
+      const reached = cut.values.filter((v) => v !== null).length;
+      const read = later
+        .slice(0, reached)
+        .map((bucket) => this.evaluate(expression, 0, [start, bucket]));
+      if (read[0] === null || read[0] === undefined) return [];
+      const first = read[0];
+      const cells = read.map((raw, k): CohortCell => {
+        const value = raw ?? 0;
+        const p = partial.get(k);
+        const bucket = later[k] as string;
+        const cutoff = p
+          ? { elapsed: p.elapsed, ...(p.through ? { through: p.through } : {}) }
+          : ended(bucket);
+        const period = { start: bucket.slice(0, 10), end: bucketEnd(bucket, grain).slice(0, 10) };
+        return {
+          value,
+          share: divide(value, first),
+          ...(cutoff ? { partial: { ...cutoff, period } } : {}),
+        };
+      });
+      return [{ start, cells }];
+    });
+    const omitted = Math.max(0, all.length - MAX_COHORTS);
+    const cohorts = all.slice(omitted);
+    if (omitted > 0) {
+      const file = this.project.dashboards.get(this.plan.dashboard);
+      this.diagnostics.push({
+        code: "HM5070",
+        severity: "warning",
+        message: `block "${plan.blockId}" has ${all.length} cohorts; the latest ${MAX_COHORTS} are drawn and ${omitted} left out`,
+        ...(file
+          ? { file: file.file, pointer: plan.pointer, ...file.document.locationOf(plan.pointer) }
+          : {}),
+        help: "use a coarser grain, such as month instead of week, or a shorter dashboard period",
+        docs: docsCommand("HM5070"),
+      });
+    }
+    const longest = Math.max(0, ...cohorts.map((c) => c.cells.length));
+    const average: CohortCell[] = [];
+    for (let k = 0; k < longest; k++) {
+      const complete = cohorts.filter((c) => {
+        const cell = c.cells[k];
+        return cell !== undefined && cell.partial === undefined && cell.value !== null;
+      });
+      if (complete.length === 0) break;
+      const value = complete.reduce((s, c) => s + (c.cells[k]?.value ?? 0), 0);
+      const whole = complete.reduce((s, c) => s + (c.cells[0]?.value ?? 0), 0);
+      average.push({ value, share: divide(value, whole) });
+    }
+    return {
+      ...base,
+      cohorts,
+      average,
+      ...(omitted > 0 ? { omitted } : {}),
+      window:
+        buckets[0] !== undefined && buckets[0] !== axis.buckets[0]
+          ? {
+              start: buckets[0],
+              end: axis.window.end,
+              ...(axis.window.endAt ? { endAt: axis.window.endAt } : {}),
+            }
+          : axis.window,
+    };
+  }
+
   private scatterColors(points: ScatterPoint[]): {
     colors: ScatterColor[];
     points: ScatterPoint[];
@@ -2427,6 +2541,9 @@ export function assembleWith(
       shown.add(block.x).add(block.y);
       if (block.size !== undefined) shown.add(block.size);
       blocks.push(assembler.scatter(block, blockPlan, common));
+    } else if (block.type === "cohort") {
+      shown.add(block.metric);
+      blocks.push(assembler.cohort(block, blockPlan, common));
     } else if (block.type === "text") {
       for (const m of textMetrics(block.markdown)) shown.add(m);
       blocks.push(assembler.text(block, blockPlan, common));

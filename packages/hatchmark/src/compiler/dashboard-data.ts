@@ -4,6 +4,7 @@ import type {
   Format,
   GeographyId,
   RangeSpec,
+  ResolvedGrain,
   TimeGrain,
 } from "../spec/index.js";
 import type { GroupLayout, HeightPreset } from "../spec/layout.js";
@@ -637,8 +638,57 @@ export interface TextData extends BlockCommon {
   values: Record<string, TextValue>;
 }
 
+/** One period of a cohort: the metric over the cohort's rows in it, and that as a share of its first period. */
+export interface CohortCell {
+  value: Value;
+  /** value divided by the cohort's first period; null when that is zero or has no value. */
+  share: Value;
+  /**
+   * Set when the data does not cover the whole period: the share of it read, the last instant read,
+   * and the period's dates.
+   */
+  partial?: { elapsed: number; through?: string; period?: DateSpan };
+}
+
+/** The entities whose first row falls in one period, followed through every later period read. */
+export interface CohortRow {
+  /** Start date of the cohort's first period. */
+  start: string;
+  /** cells[k] is the k-th period after the first, cells[0] the first itself (share 1). */
+  cells: CohortCell[];
+}
+
+/**
+ * A retention grid: each entity joins the cohort of the first period, at grain, in which it has a
+ * row that passes the metric's filters and the dashboard's filters, over all rows; rows without an
+ * entity are left out. Cohorts are the periods of the dashboard period, oldest first. A cell is the
+ * metric over the cohort's rows in that period (0 when it has none), computed in SQL per cohort and
+ * period, never summed from other cells.
+ */
+export interface CohortData extends BlockCommon {
+  type: "cohort";
+  metric: string;
+  entity: string;
+  grain: ResolvedGrain["unit"];
+  /** "active": a count_distinct of the entity, so a share is the part of the cohort still active. */
+  measure: "active" | "value";
+  cohorts: CohortRow[];
+  /**
+   * Per period after the first: the sum of the complete cells over the sum of the first periods of
+   * the same cohorts (cohorts whose cell is partial or not reached yet are left out); value is that
+   * sum of cells. Absent past the last complete cell.
+   */
+  average: CohortCell[];
+  /** Cohorts left out before the first shown, past the most a grid draws. */
+  omitted?: number;
+  window?: DateSpan;
+  /** Set when the window is empty: no cohorts. */
+  empty?: EmptyWindow;
+}
+
 export type BlockData =
   | KpiData
+  | CohortData
   | LineData
   | BarData
   | PieData

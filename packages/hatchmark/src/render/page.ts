@@ -2,6 +2,7 @@ import type {
   BarData,
   BarListData,
   BlockData,
+  CohortData,
   DashboardData,
   GrainOption,
   GrainSwitch,
@@ -30,6 +31,7 @@ import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, metricOf, type RenderContext } from "./chart.js";
+import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { kpiFigure, renderKpi } from "./kpi.js";
@@ -385,6 +387,12 @@ function barListCard(block: BarListData, ctx: RenderContext): string {
   return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
 }
 
+function cohortCard(block: CohortData, ctx: RenderContext): string {
+  const { title, subtitle } = cohortHeading(block, ctx);
+  const id = `hm-${block.id}-t`;
+  return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderCohort(block, ctx)}</section>`;
+}
+
 function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
@@ -629,7 +637,9 @@ function gridItem(
           ? renderText(block, ctx)
           : block.type === "bar_list"
             ? barListCard(block, ctx)
-            : card(block, ctx, item.alone, item.height, slot),
+            : block.type === "cohort"
+              ? cohortCard(block, ctx)
+              : card(block, ctx, item.alone, item.height, slot),
   };
 }
 
@@ -786,6 +796,7 @@ export interface PageFeatures {
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
+  cohorts?: boolean;
   report?: boolean;
   freshness?: boolean;
 }
@@ -803,6 +814,7 @@ export function pageStyles(
     targets = false,
     text = false,
     barLists = false,
+    cohorts = false,
     report = false,
     freshness = false,
   }: PageFeatures = {},
@@ -817,8 +829,8 @@ export function pageStyles(
   const paint = COLOR_KEYS.map(
     (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-s-${k}{stroke:var(${cssVar(k)})}`,
   ).join("");
-  const light = themeVariables(theme, "light", maps);
-  const dark = themeVariables(theme, "dark", maps);
+  const light = themeVariables(theme, "light", maps || cohorts);
+  const dark = themeVariables(theme, "dark", maps || cohorts);
   const layouts = LAYOUTS.map((layout, i) => {
     const upper = LAYOUTS[i - 1];
     const query = [
@@ -904,6 +916,7 @@ export function pageStyles(
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
+    ...(cohorts ? [cohortStyles(theme)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -1123,6 +1136,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
+      cohorts: data.blocks.some((b) => b.type === "cohort"),
       report: data.report !== undefined,
       freshness: options.status !== undefined,
     }),

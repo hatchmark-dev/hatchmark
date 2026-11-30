@@ -80,13 +80,15 @@ describe("height presets in the schema", () => {
     });
   });
 
-  it.each(["text", "bar_list"])(
+  it.each(["text", "bar_list", "cohort"])(
     "rejects height on a %s block, with a safe fix that removes it",
     (type) => {
       const block =
         type === "text"
           ? { type, height: "tall", markdown: "Revenue was {{revenue}}." }
-          : { type, metric: "revenue", height: "tall", by: "region" };
+          : type === "cohort"
+            ? { type, metric: "customers", height: "tall" }
+            : { type, metric: "revenue", height: "tall", by: "region" };
       const { text, diagnostics } = parse([block]);
       expect(diagnostics).toEqual([
         expect.objectContaining({

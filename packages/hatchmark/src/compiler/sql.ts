@@ -286,7 +286,16 @@ function dimensionSql(
   dimension: PlannedQuery["dimensions"][number],
   context: ExecutionContext,
   sql: Sql,
+  rowsKept: readonly string[] = [],
 ): string {
+  if (dimension.kind === "cohort") {
+    const { column: time, entity, grain, filters } = dimension;
+    const bucket = dimensionSql(source, { kind: "time", column: time, grain }, context, sql);
+    const when = [...filters.map((f) => filterSql(source, f, context, sql)), ...rowsKept];
+    const first = when.length === 0 ? bucket : `CASE WHEN ${when.join(" AND ")} THEN ${bucket} END`;
+    const key = quote(column(source, entity).name);
+    return `CASE WHEN ${key} IS NOT NULL THEN min(${first}) OVER (PARTITION BY ${key}) END`;
+  }
   if (dimension.kind === "time" && dimension.filters !== undefined) {
     const { filters, ...plain } = dimension;
     const bucket = dimensionSql(source, plain, context, sql);
@@ -403,24 +412,26 @@ function builtQuery(
   const perSet = query.measures.some((m) => m.components.some((c) => c.anyOf !== undefined));
   const windowed = perSet ? [] : windowOn(query.window.column);
   if (query.evaluation === undefined) where.push(...windowed);
+  const bound: string[] = [];
   for (const param of query.params) {
     if (param.kind === "segment") {
       const on = segmentValues(param, context.bindings);
       for (const segment of param.segments) {
         if (!on.includes(segment.name)) continue;
-        for (const filter of segment.filters) where.push(filterSql(source, filter, context, sql));
+        for (const filter of segment.filters) bound.push(filterSql(source, filter, context, sql));
       }
       continue;
     }
     if (param.kind !== "select") continue;
     const values = selectValues(param, context.bindings);
     if (values.length === 0) continue;
-    where.push(
+    bound.push(
       param.geo === undefined
         ? anyEqual(source, param.column, values, context, sql)
         : sameRegion(source, param.column, param.geo, values, context, sql),
     );
   }
+  where.push(...bound);
   if (query.noRows) where.push("FALSE");
   if (query.among !== undefined) {
     const on = query.among.dimensions.map((d) => dimensionSql(source, d, context, sql));
@@ -473,9 +484,11 @@ function builtQuery(
 
   const dimRefs = query.dimensions.map((_, i) => free(`hm_d${i}`));
   const dims = query.dimensions.map(
-    (d, i) => `, ${dimensionSql(source, d, context, sql)} AS ${dimRefs[i]}`,
+    (d, i) => `, ${dimensionSql(source, d, context, sql, bound)} AS ${dimRefs[i]}`,
   );
+  const cohort = query.dimensions.some((d) => d.kind === "cohort");
   query.dimensions.forEach((d, i) => {
+    if (d.kind === "cohort") where.push(`${dimRefs[i]} IS NOT NULL`);
     if (d.kind !== "region" || d.unmatched === "keep") return;
     const hidden = notDrawnIds(d.geo).map((id) => `'${id}'`);
     where.push(
@@ -524,7 +537,7 @@ function builtQuery(
     ...shown.map(({ e }) => `max(CASE WHEN isfinite(${e}) THEN abs(${e}) END) OVER ()`),
   ];
   const groupingAt = dimRefs.length + measureSql.length;
-  const from = `(SELECT *${dims.join("")} FROM ${source.relation}) AS "hm_rows"`;
+  const from = `(SELECT *${dims.join("")} FROM ${source.relation}${cohort ? ' AS "hm_rows"' : ""}) AS "hm_rows"`;
   const text = [
     `SELECT ${select.join(", ")}`,
     `FROM ${from}`,

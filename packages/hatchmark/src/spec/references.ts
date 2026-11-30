@@ -27,6 +27,7 @@ import {
 import {
   type Block,
   blockId,
+  COHORT_AGGREGATES,
   type Dashboard,
   DEFAULT_PERIOD,
   type LeafBlock,
@@ -62,7 +63,13 @@ import {
   MIN_TEXT_SPAN,
   rowWidths,
 } from "./layout.js";
-import type { Filter, Metric, MetricTest, TableMetric } from "./metric.js";
+import {
+  type Filter,
+  type Metric,
+  type MetricTest,
+  ownTimeNature,
+  type TableMetric,
+} from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
 import {
   currencyUnit,
@@ -1176,6 +1183,7 @@ function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] 
   switch (block.type) {
     case "kpi":
     case "bar_list":
+    case "cohort":
     case "pie":
     case "donut":
       return [{ pointer: "/metric", name: block.metric }];
@@ -1203,6 +1211,7 @@ function needsTime(block: Block, dashboard: Dashboard): boolean {
   switch (block.type) {
     case "line":
     case "area":
+    case "cohort":
       return true;
     case "bar":
       return block.grain !== undefined;
@@ -1462,6 +1471,58 @@ function checkScatter(r: Reporter, block: Block & { type: "scatter" }, base: str
   }
 }
 
+/**
+ * HM2070 when a cohort block's metric is not an aggregate sum, count or count_distinct that adds
+ * rows over each period, HM2071 when no entity can be read from it, HM2018 for an entity column its
+ * table lacks.
+ */
+function checkCohort(
+  r: Reporter,
+  project: Project,
+  block: Block & { type: "cohort" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+): void {
+  const metric = metrics.get(block.metric);
+  if (metric === undefined) return;
+  const flow =
+    metric.type === "aggregate" &&
+    COHORT_AGGREGATES.has(metric.aggregate) &&
+    metric.time !== undefined &&
+    ownTimeNature(metric) === "flow";
+  if (!flow) {
+    r.report(
+      "HM2070",
+      `${base}/metric`,
+      `metric "${block.metric}" cannot be followed per entity, so the cohort grid has no numbers`,
+      {
+        label:
+          metric.type === "aggregate"
+            ? metric.time === undefined
+              ? "a metric with no time column"
+              : ownTimeNature(metric) === "flow"
+                ? `${metric.aggregate} does not add up over a cohort's rows`
+                : "a point-in-time metric"
+            : `a ${metric.type} metric`,
+        help: "use an aggregate metric with a time column whose aggregate is count_distinct (such as active customers), sum (such as revenue) or count (such as orders)",
+      },
+    );
+    return;
+  }
+  const entity =
+    block.entity ?? (metric.aggregate === "count_distinct" ? metric.column : undefined);
+  if (entity === undefined) {
+    r.report("HM2071", base, `cohort block on "${block.metric}" has no entity to follow`, {
+      label: `a ${metric.aggregate} metric names no entity`,
+      help: "add entity: <column>, such as entity: customer_id, or use a count_distinct metric of that column",
+    });
+    return;
+  }
+  if (block.entity !== undefined) {
+    checkColumns(r, project, metric.table, [{ pointer: `${base}/entity`, column: block.entity }]);
+  }
+}
+
 function checkMap(
   r: Reporter,
   block: Block & { type: "map" },
@@ -1654,7 +1715,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "donut" ||
         block.type === "scatter" ||
         block.type === "map" ||
-        block.type === "bar_list") &&
+        block.type === "bar_list" ||
+        block.type === "cohort") &&
       !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
@@ -1662,7 +1724,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       r.report(
         "HM2024",
         `${base}/span`,
-        `${block.type === "bar_list" ? `bar_list "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
+        `${block.type === "bar_list" || block.type === "cohort" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
         {
           severity: "warning",
           label: `drawn ${MIN_CHART_SPAN} columns wide`,
@@ -1765,6 +1827,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
 
     if (block.type === "scatter") checkScatter(r, block, base);
+    if (block.type === "cohort") checkCohort(r, project, block, base, metrics);
 
     if (block.type === "line" || block.type === "area" || block.type === "bar") {
       checkGroups(r, file, block, base);
@@ -2085,6 +2148,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       if (!additive) presetOnly.add(name);
     };
     for (const { block } of leaves) {
+      if (block.type === "cohort") continue;
       for (const ref of blockMetricRefs(block)) visit(ref.name, new Set());
     }
     for (const name of [...presetOnly].sort()) {

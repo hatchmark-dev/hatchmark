@@ -152,7 +152,7 @@ that stretches the other cards to the table's height, so it is a warning, HM2026
 `height` takes a preset name: `compact`, `default` or `tall`. A pixel value such as `320` or
 `"320px"` is HM3004 with a help line that lists each preset's chart height, and an unsafe fix to
 the nearest one. Any other string is HM3004 that lists the presets, with a fix when one is close
-(`tal` to `tall`). `text` and `bar_list` blocks are as tall as their content: `height` on them is
+(`tal` to `tall`). `text`, `bar_list` and `cohort` blocks are as tall as their content: `height` on them is
 HM3002, and the safe fix removes it.
 
 A table with `overflow: page` grows with its rows, so `height` on it has no effect: warning HM2031,

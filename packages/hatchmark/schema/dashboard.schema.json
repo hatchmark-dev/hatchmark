@@ -468,6 +468,9 @@
           "$ref": "#/$defs/TextBlock"
         },
         {
+          "$ref": "#/$defs/CohortBlock"
+        },
+        {
           "$ref": "#/$defs/GroupBlock"
         }
       ]
@@ -1469,6 +1472,50 @@
       "additionalProperties": false,
       "description": "Prose with live metric values."
     },
+    "CohortBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "cohort"
+        },
+        "metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "An aggregate metric with a time column: count_distinct of the entity (such as active customers) shows the share of each cohort still active; a sum or count (such as revenue) shows each period's value as a share of the cohort's first period."
+        },
+        "entity": {
+          "description": "Column that identifies who is followed, such as customer_id. Each entity joins the cohort of the first period it has a row in. Defaults to the metric's column when the metric is a count_distinct.",
+          "type": "string",
+          "minLength": 1
+        },
+        "grain": {
+          "description": "Period of the cohorts and of the columns after them, such as \"week\" or \"quarter\". Default month.",
+          "$ref": "#/$defs/Grain"
+        }
+      },
+      "required": [
+        "type",
+        "metric"
+      ],
+      "additionalProperties": false,
+      "description": "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts are the whole periods of the dashboard's period.range in which someone first appears (a period filter does not move the grid), and periods the data does not fully cover are marked."
+    },
     "GroupBlock": {
       "type": "object",
       "properties": {
@@ -1535,6 +1582,9 @@
               },
               {
                 "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/CohortBlock"
               },
               {
                 "$ref": "#/$defs/NestedGroupBlock"
@@ -1609,6 +1659,9 @@
               },
               {
                 "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/CohortBlock"
               }
             ]
           },

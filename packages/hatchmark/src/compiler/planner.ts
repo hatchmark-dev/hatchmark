@@ -66,11 +66,13 @@ export const PLANNED_BLOCK_TYPES = [
   "scatter",
   "map",
   "text",
+  "cohort",
 ] as const;
 
 type AxisDimension =
   | { kind: "column"; column: string }
   | { kind: "time"; grain: ResolvedGrain }
+  | { kind: "cohort"; entity: string; grain: ResolvedGrain }
   | Extract<PlannedDimension, { kind: "region" }>;
 
 export const ROWS_MEASURE: PlannedMeasure = {
@@ -277,6 +279,12 @@ export function queryId(query: Omit<PlannedQuery, "id">): string {
   return `q_${sha256Hex(canonicalJson(query)).slice(0, 16)}`;
 }
 
+function cohortFilters(component: MeasureComponent | undefined): MeasureComponent["filters"] {
+  if (component === undefined) return [];
+  if (component.column === undefined) return component.filters;
+  return [...component.filters, { column: component.column, op: "not_null" }];
+}
+
 function planReading(
   ctx: Context,
   names: string[],
@@ -348,9 +356,7 @@ function planReading(
     const input = ctx.sources[group.source];
     if (input === undefined || input.type === "lookup") continue;
     const grainAxis = axes.some((axis) => axis.kind === "time");
-    const dimensions: PlannedDimension[] = axes.map((axis) =>
-      axis.kind === "time" ? { kind: "time", column: group.time ?? "", grain: axis.grain } : axis,
-    );
+    const cohort = axes.some((axis) => axis.kind === "cohort");
     const measures = group.metrics.flatMap((m) => {
       const metric = ctx.metrics.get(m);
       const measure =
@@ -362,6 +368,19 @@ function planReading(
         );
       return measure ? [measure] : [];
     });
+    const dimensions: PlannedDimension[] = axes.map((axis) =>
+      axis.kind === "time"
+        ? { kind: "time", column: group.time ?? "", grain: axis.grain }
+        : axis.kind === "cohort"
+          ? {
+              kind: "cohort",
+              column: group.time ?? "",
+              entity: axis.entity,
+              grain: axis.grain,
+              filters: cohortFilters(measures[0]?.components[0]),
+            }
+          : axis,
+    );
     const tables = filterTables(ctx.sources, measures, ctx.params, group.source);
     const shape: Omit<PlannedQuery, "id"> = {
       source: group.source,
@@ -382,7 +401,7 @@ function planReading(
               ...(edges !== undefined && grainAxis ? { edges } : {}),
             },
       params: paramsForQuery(ctx.params, group.source, group.time).filter(
-        (p) => !allPeriods || p.kind !== "period",
+        (p) => !(allPeriods || cohort) || p.kind !== "period",
       ),
       ...(group.pick === undefined || group.time === undefined
         ? {}
@@ -749,6 +768,30 @@ function planBlockAt(
             true,
           ),
         };
+      case "cohort": {
+        const metric = ctx.metrics.get(block.metric);
+        const entity =
+          block.entity ??
+          (metric?.type === "aggregate" && metric.aggregate === "count_distinct"
+            ? metric.column
+            : undefined);
+        if (entity === undefined) return { measures: { queries: [], measures: {} } };
+        const grain = resolveGrain(block.grain ?? "month", ctx.anchors);
+        return {
+          measures: planReading(
+            ctx,
+            [block.metric],
+            [
+              { kind: "cohort", entity, grain },
+              { kind: "time", grain },
+            ],
+            [[0, 1]],
+            "none",
+            false,
+            "clip",
+          ),
+        };
+      }
       default:
         return { measures: { queries: [], measures: {} } };
     }

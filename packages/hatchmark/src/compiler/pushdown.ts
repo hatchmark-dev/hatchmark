@@ -202,6 +202,7 @@ function render(
   const dims = query.dimensions.map((d, i) => {
     if (d.kind === "region") refuse("a region dimension maps values to regions");
     if (d.kind === "snapshot") refuse("a snapshot dimension");
+    if (d.kind === "cohort") refuse("a cohort dimension reads each entity's first row");
     if (d.kind === "column") {
       const { name, type } = column(source, d.column);
       if (type === "DATE") return `, to_char(${quote(name)}, 'YYYY-MM-DD') AS ${dimRefs[i]}`;

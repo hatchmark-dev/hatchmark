@@ -12,6 +12,7 @@ import type {
 } from "../src/compiler/dashboard-data.js";
 import { HEIGHT_PRESETS, type HeightPreset } from "../src/spec/layout.js";
 import { BAR_LISTS } from "./bar-lists.js";
+import { COHORTS } from "./cohorts.js";
 import {
   CHANNELS,
   COUNTRIES,
@@ -81,6 +82,7 @@ export interface GalleryVariant {
     | "stacked"
     | "pie"
     | "bar-list"
+    | "cohort"
     | "scatter"
     | "table"
     | "groups"
@@ -1859,6 +1861,7 @@ export const GALLERY: GalleryVariant[] = [
   ...INCOMPLETE_BARS,
   ...PIES,
   ...BAR_LISTS,
+  ...COHORTS,
   ...SCATTER,
   ...SCATTER_COLORS,
   ...SCATTER_COUNTIES,

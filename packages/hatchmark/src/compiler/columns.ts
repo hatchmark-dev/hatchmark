@@ -36,6 +36,10 @@ export function queryColumns(queries: readonly PlannedQuery[]): Record<string, s
     for (const d of q.dimensions) {
       add(s, d.column);
       if (d.kind === "time") filters(s, d.filters ?? []);
+      if (d.kind === "cohort") {
+        add(s, d.entity);
+        filters(s, d.filters);
+      }
     }
     add(s, q.window.column);
     for (const h of q.window.horizons ?? []) add(h.source, h.column);

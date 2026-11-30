@@ -21,6 +21,7 @@ describe("preview site", () => {
         "stacked",
         "pie",
         "bar-list",
+        "cohort",
         "scatter",
         "table",
         "groups",

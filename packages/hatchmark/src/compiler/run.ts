@@ -890,7 +890,7 @@ async function runQuery(
 
 function checkedDates(query: PlannedQuery, result: QueryResult): QueryResult {
   query.dimensions.forEach((dimension, i) => {
-    if (dimension.kind !== "time") return;
+    if (dimension.kind !== "time" && dimension.kind !== "cohort") return;
     const bad = result.rows.find(
       (row) =>
         row[i] !== null &&

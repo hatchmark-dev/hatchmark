@@ -80,16 +80,17 @@ Windows are calendar dates in the project time zone; [numbers.md](numbers.md#tim
 | `map`          | Metrics per US state or country, with a ranked bar list.              | [components/map.md](components/map.md)           |
 | `group`        | Blocks in a row or a column inside one grid cell, in one card or not. | [components/layout.md](components/layout.md)     |
 | `bar_list`     | One metric by category as a ranked list with a bar on each row.       | [components/bar-list.md](components/bar-list.md) |
+| `cohort`       | Entities grouped by their first period, with the share kept after.    | [components/cohort.md](components/cohort.md)     |
 | `text`         | Notes or a headline sentence with live metric values.                 | [components/text.md](components/text.md)         |
 
 Fields every block takes:
 
-| Field    | Meaning                                                                                                                                                                                                                                                                       |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`     | Optional stable id, lowercase snake_case. Defaults to `<type>_<index>`.                                                                                                                                                                                                       |
-| `title`  | Optional card title. State the finding ("Revenue reached a record in October"); the subtitle Hatchmark adds says what is measured.                                                                                                                                            |
-| `span`   | Width in the 12-column grid, 1–12. Default 3 for `kpi` (four to a row) and 12 for the rest. Line, area, bar and scatter charts and bar lists take at least 3 columns; a smaller span gets warning HM2024 and is drawn 3 wide. Below 1024 px every block takes the full width. |
-| `height` | Optional card height: `compact`, `default` (when unset) or `tall`. Every block type but `text` and `bar_list` takes it. See [Heights](#heights).                                                                                                                              |
+| Field    | Meaning                                                                                                                                                                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`     | Optional stable id, lowercase snake_case. Defaults to `<type>_<index>`.                                                                                                                                                                                                                     |
+| `title`  | Optional card title. State the finding ("Revenue reached a record in October"); the subtitle Hatchmark adds says what is measured.                                                                                                                                                          |
+| `span`   | Width in the 12-column grid, 1–12. Default 3 for `kpi` (four to a row) and 12 for the rest. Line, area, bar and scatter charts, bar lists and cohort grids take at least 3 columns; a smaller span gets warning HM2024 and is drawn 3 wide. Below 1024 px every block takes the full width. |
+| `height` | Optional card height: `compact`, `default` (when unset) or `tall`. Every block type but `text`, `bar_list` and `cohort` takes it. See [Heights](#heights).                                                                                                                                  |
 
 A `group` takes `title` and `span` but no `id` or `height`: its blocks keep their own.
 
@@ -131,8 +132,8 @@ chart is never drawn beside a tall one. A group is as tall as its row, and the c
 group count among the row's charts ([components/layout.md](components/layout.md)). A card set lower gets warning HM2028. Below 1024 px cards
 stack, and every card, each KPI included, keeps its own preset. Tables keep their own height in any row.
 
-A pixel value or another string is an error that lists the presets. `height` on a `text` or
-`bar_list` block is an error with a safe fix that removes it, and on a table with
+A pixel value or another string is an error that lists the presets. `height` on a `text`,
+`bar_list` or `cohort` block is an error with a safe fix that removes it, and on a table with
 `overflow: page` it is warning HM2031 (see [diagnostics.md](diagnostics.md#card-height)).
 
 ## Filters
