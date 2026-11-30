@@ -833,7 +833,8 @@ function kpiDrawList(
   if (change !== undefined && deltaText !== undefined) {
     const color: ColorKey =
       change.judged === "good" ? "good" : change.judged === "bad" ? "bad" : "textMuted";
-    if (!(below ?? !deltaFits(block, ctx, width, device))) {
+    const inline = below === undefined ? deltaFits(block, ctx, width, device) : !below;
+    if (inline) {
       const baseline = y + valueLine / 2 + valueSize * 0.375;
       items.push({
         type: "text",
