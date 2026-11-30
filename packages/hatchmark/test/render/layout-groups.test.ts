@@ -42,7 +42,7 @@ describe("group rendering", () => {
   it("draws a rail as one card holding a vertical strip beside the chart", () => {
     const html = render(data);
     expect(html).toMatch(
-      /<section class="hm-group hm-group-card" style="--span:3"><div class="hm-group-body hm-group-col"><section class="hm-strip hm-strip-col" style="--span:9"/,
+      /<section class="hm-group hm-group-card" style="--span:3"><div class="hm-group-body hm-group-col"><section class="hm-strip hm-strip-col[ a-z0-9-]*" style="--span:9[^"]*"/,
     );
     expect(html.indexOf('data-hm-chart="map"')).toBeLessThan(html.indexOf("hm-group-card"));
   });

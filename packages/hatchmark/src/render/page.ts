@@ -447,7 +447,7 @@ function strip(
   stacks: readonly number[] = [],
 ): GridItem {
   const parts = kpis.map((k) => renderKpi(k, ctx));
-  const below = deltaBelow(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
+  const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -464,15 +464,22 @@ function strip(
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${below.map((c) => ` ${c}`).join("")}" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
     kpis: parts,
   };
 }
 
 const PHONE_MIN = 320;
+// The change's arrow and thin space are outside the bundled font's subsets, so browsers draw them
+// from a system font; 0.95 em covers the widest of those seen (about 0.9 em).
+const ARROW_EM = 0.95;
 
-/** The classes that put every change of a strip below its value at the layouts where some KPI of the strip cannot fit it beside; hm-dbn covers phones narrower than the smallest layout's content. */
-function deltaBelow(
+interface DeltaFit {
+  classes: string[];
+  vars: string[];
+}
+
+function deltaFit(
   kpis: readonly KpiData[],
   ctx: RenderContext,
   height: HeightPreset,
@@ -481,41 +488,57 @@ function deltaBelow(
   grouped: boolean,
   outerWidths: readonly number[],
   stacks: readonly number[],
-): string[] {
-  const figures = kpis.map((k) => ({ kpi: k, figure: kpiFigure(k, ctx) }));
-  if (figures.every((f) => f.figure.change === undefined)) return [];
-  const { kpiPadding } = ctx.theme.density;
-  return LAYOUTS.flatMap((layout, i) => {
-    const fitsAt = (scale: number) => {
-      const inner = ((outerWidths[i] ?? 0) - 2) * scale;
-      return figures.every(({ kpi, figure }) => {
-        if (figure.change === undefined) return true;
-        const tile =
-          direction === "column" ||
-          stacks.includes(i) ||
-          (grouped && kpis.length === 1 && !layout.grid)
-            ? inner
-            : layout.grid
-              ? (inner * kpi.span) / span
-              : inner / 2;
-        const preset = layout.grid ? height : (kpi.height ?? "default");
-        const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
-        const value = figure.value;
-        const tracking = (layout.mobile ? -0.01 : -0.02) * size * [...value].length;
-        const delta = figure.arrow ? `${figure.arrow}\u2009${figure.change}` : figure.change;
-        const need =
-          textWidth(value, { size }) +
-          tracking +
-          (layout.mobile ? 6 : 10) +
-          textWidth(delta, { size: 13, weight: 500 });
-        return need <= tile - 2 * kpiPadding - 2;
-      });
-    };
-    if (!fitsAt(1)) return [`hm-db${i}`];
-    if (layout.min === 0 && !fitsAt((PHONE_MIN - 2 * layout.page) / layout.content))
-      return ["hm-dbn"];
-    return [];
+): DeltaFit {
+  const fit: DeltaFit = { classes: [], vars: [] };
+  const figures = kpis.flatMap((kpi) => {
+    const figure = kpiFigure(kpi, ctx);
+    if (figure.change === undefined) return [];
+    const marker = figure.arrow ? ARROW_EM * 13 : 0;
+    return [
+      {
+        kpi,
+        value: figure.value,
+        delta: marker + textWidth(figure.change, { size: 13, weight: 500 }),
+      },
+    ];
   });
+  if (figures.length === 0) return fit;
+  const { kpiPadding } = ctx.theme.density;
+  LAYOUTS.forEach((layout, i) => {
+    const full = layout.grid
+      ? direction === "column" || stacks.includes(i)
+      : grouped && kpis.length === 1;
+    const sizes = figures.map(({ kpi, value, delta }) => {
+      const preset = layout.grid ? height : (kpi.height ?? "default");
+      const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
+      const figure =
+        textWidth(value, { size }) + (layout.mobile ? -0.01 : -0.02) * size * [...value].length;
+      return { kpi, figure, delta, gap: layout.mobile ? 6 : 10 };
+    });
+    const narrowest = layout.min === 0 ? (PHONE_MIN - 2 * layout.page) / layout.content : 1;
+    const room = (scale: number) => {
+      const inner = ((outerWidths[i] ?? 0) - 2) * scale;
+      return sizes.map(
+        ({ kpi }) =>
+          (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding,
+      );
+    };
+    const fits = (scale: number) => {
+      const r = room(scale);
+      return sizes.every((s, j) => s.figure + s.gap + s.delta <= (r[j] ?? 0));
+    };
+    const below = (suffix: string) => {
+      fit.classes.push(`hm-db${suffix}`);
+      const r = room(narrowest);
+      const zoom = Math.min(1, ...sizes.map((s, j) => (r[j] ?? 0) / Math.max(s.figure, s.delta)));
+      if (zoom >= 1) return;
+      fit.classes.push(`hm-kz${suffix}`);
+      fit.vars.push(`--hm-kz${suffix}:${Math.floor(zoom * 100) / 100}`);
+    };
+    if (!fits(1)) below(String(i));
+    else if (!fits(narrowest)) below("n");
+  });
+  return fit;
 }
 
 export interface GridItem {
@@ -794,9 +817,9 @@ export function pageStyles(
       : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
     const phone =
       layout.min === 0
-        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}}`
+        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}}`
         : "";
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}${column}${mobile}${mapSide}}${phone}`;
+    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}${column}${mobile}${mapSide}}${phone}`;
   }).join("");
   return [
     fonts,
