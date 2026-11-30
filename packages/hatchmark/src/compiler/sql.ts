@@ -190,8 +190,8 @@ function sameRegion(
   values: (string | number | boolean)[],
   context: ExecutionContext,
   sql: Sql,
+  keyOf = (geo: GeographyId) => regionKeySql(geo, quote(column(source, name).name)),
 ): string {
-  const named = quote(column(source, name).name);
   const matched = new Set<string | number | boolean>();
   const parts = geos.flatMap((geo) => {
     const ids = new Set<string>();
@@ -203,7 +203,7 @@ function sameRegion(
     }
     return ids.size === 0
       ? []
-      : [`${regionKeySql(geo, named)} IN (${[...ids].map((id) => sql.bind(id)).join(", ")})`];
+      : [`${keyOf(geo)} IN (${[...ids].map((id) => sql.bind(id)).join(", ")})`];
   });
   const raw = values.filter((v) => !matched.has(v));
   if (raw.length > 0) parts.push(anyEqual(source, name, raw, context, sql));
@@ -379,12 +379,11 @@ export function batchQuerySql(
 }
 
 /**
- * One statement for a query over contexts that differ only in the single value bound to one select
- * filter: the rows each value keeps are tagged with the context's index and grouped by it, so the
- * source is read once. Rows come out as batchQuerySql gives them, except that a context whose value
- * keeps no rows has none; run those contexts on their own. Undefined when the contexts differ in
- * anything else, a value is not single, two values can keep the same row, or the query is a
- * snapshot, a cohort or raw SQL.
+ * One statement for a query over contexts that differ only in the values bound to one select
+ * filter: each row is joined to the index of every context whose values keep it and grouped by that
+ * index, so the source is read once. Rows come out as batchQuerySql gives them, except that a
+ * context whose values keep no rows has none; run those contexts on their own. Undefined when the
+ * contexts differ in anything else, or the query is a snapshot, a cohort or raw SQL.
  */
 export function fanQuerySql(
   source: SqlSource,
@@ -410,18 +409,7 @@ export function fanQuerySql(
       p.kind === "select" && contexts.some((c) => valuesOf(p, c) !== valuesOf(p, first)),
   );
   const [param] = varying;
-  if (param === undefined || varying.length > 1 || (param.geos?.length ?? 0) > 1) return undefined;
-  const values = contexts.map((c) => selectValues(param, c.bindings));
-  const singles = values.flatMap((v) => (v.length === 1 ? v : []));
-  if (singles.length !== contexts.length) return undefined;
-  const geo = param.geos?.[0];
-  const keys = singles.map((v) => {
-    const match = geo === undefined ? undefined : matchRegion(geo, v);
-    return match?.kind === "matched" || match?.kind === "not_drawn"
-      ? `region ${match.id}`
-      : canonicalJson(v);
-  });
-  if (new Set(keys).size !== keys.length) return undefined;
+  if (param === undefined || varying.length > 1) return undefined;
   const rest = (c: ExecutionContext) =>
     canonicalJson({ ...c, bindings: { ...c.bindings, [param.id]: null } });
   if (contexts.some((c) => rest(c) !== rest(first))) return undefined;
@@ -579,31 +567,28 @@ function builtQuery(
     (d, i) => `, ${dimensionSql(source, d, context, sql, bound)} AS ${dimRefs[i]}`,
   );
   const fanRef = fanParam === undefined ? undefined : free("hm_tag");
-  const geo = fanParam?.geos?.[0];
-  const regionRef = geo === undefined ? undefined : free("hm_region");
+  let relation = source.relation;
+  let keys = "";
   if (fan !== undefined && fanParam !== undefined && fanRef !== undefined) {
     const param = fanParam;
-    const keeps = (value: string | number | boolean, at: ExecutionContext) => {
-      const match = geo === undefined ? undefined : matchRegion(geo, value);
-      return regionRef !== undefined && (match?.kind === "matched" || match?.kind === "not_drawn")
-        ? `${regionRef} = ${sql.bind(match.id)}`
-        : anyEqual(source, param.column, [value], at, sql);
-    };
-    const cases = fan.contexts.flatMap((at, i) =>
-      selectValues(param, at.bindings).map((value) => `WHEN ${keeps(value, at)} THEN ${i}`),
-    );
-    dims.push(`, CASE ${cases.join(" ")} END AS ${fanRef}`);
-    where.push(`${fanRef} IS NOT NULL`);
+    const named = quote(column(source, param.column).name);
+    const geos = param.geos ?? [];
+    const geoRefs = geos.map((_, g) => free(`hm_g${g}`));
+    const keyOf = (geo: GeographyId) => geoRefs[geos.indexOf(geo)] ?? "NULL";
+    const keeps = fan.contexts.map((at, i) => {
+      const values = selectValues(param, at.bindings);
+      const on =
+        values.length === 0
+          ? "TRUE"
+          : param.geos === undefined
+            ? anyEqual(source, param.column, values, at, sql)
+            : sameRegion(source, param.column, param.geos, values, at, sql, keyOf);
+      return `(${fanRef} = ${i} AND ${on})`;
+    });
+    const tags = fan.contexts.map((_, i) => `(${i})`).join(", ");
+    keys = `WITH "hm_values" AS MATERIALIZED (SELECT ${named}${geos.map((geo, g) => `, ${regionKeySql(geo, named)} AS ${geoRefs[g]}`).join("")} FROM (SELECT DISTINCT ${named} FROM ${source.relation})), "hm_keys" AS MATERIALIZED (SELECT ${named} AS "hm_v", ${fanRef} FROM "hm_values" CROSS JOIN (VALUES ${tags}) AS "hm_t"(${fanRef}) WHERE ${keeps.join(" OR ")})\n`;
+    relation = `(SELECT "hm_r".*, "hm_k".${fanRef} FROM ${source.relation} AS "hm_r" JOIN "hm_keys" AS "hm_k" ON "hm_r".${named} IS NOT DISTINCT FROM "hm_k"."hm_v")`;
   }
-  const named = fanParam === undefined ? undefined : quote(column(source, fanParam.column).name);
-  const relation =
-    geo === undefined || regionRef === undefined || named === undefined
-      ? source.relation
-      : `(SELECT "hm_r".*, "hm_k".${regionRef} FROM ${source.relation} AS "hm_r" LEFT JOIN "hm_keys" AS "hm_k" ON "hm_r".${named} IS NOT DISTINCT FROM "hm_k"."hm_v")`;
-  const keys =
-    geo === undefined || regionRef === undefined || named === undefined
-      ? ""
-      : `WITH "hm_keys" AS MATERIALIZED (SELECT "hm_v", ${regionKeySql(geo, '"hm_v"')} AS ${regionRef} FROM (SELECT DISTINCT ${named} AS "hm_v" FROM ${source.relation}))\n`;
   const cohort = query.dimensions.some((d) => d.kind === "cohort");
   query.dimensions.forEach((d, i) => {
     if (d.kind === "cohort") where.push(`${dimRefs[i]} IS NOT NULL`);
