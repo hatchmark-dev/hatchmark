@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Approved payments
+description: Card payments the issuer approved.
+type: aggregate
+table: payments
+aggregate: sum
+column: approved
+time: at
+format:
+  type: number
+  compact: true
+better: up

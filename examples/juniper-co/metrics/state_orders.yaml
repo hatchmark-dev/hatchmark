@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Orders
+description: Orders by the state they ship to.
+type: aggregate
+table: state_orders
+aggregate: sum
+column: orders
+time: date
+format:
+  type: number
+better: up

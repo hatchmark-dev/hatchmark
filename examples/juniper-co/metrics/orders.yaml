@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Orders
+description: Orders placed on the online store.
+type: aggregate
+table: sales_daily
+aggregate: sum
+column: orders
+time: date
+format:
+  type: number
+better: up

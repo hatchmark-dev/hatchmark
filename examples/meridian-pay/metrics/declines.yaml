@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Declined payments
+description: Card payments the issuer declined, by the reason code it returned.
+type: aggregate
+table: declines
+aggregate: sum
+column: declines
+time: at
+format:
+  type: number
+  compact: true
+better: down

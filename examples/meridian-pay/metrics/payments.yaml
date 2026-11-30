@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Payments
+description: Card payments attempted, approved or declined.
+type: aggregate
+table: payments
+aggregate: sum
+column: payments
+time: at
+format:
+  type: number
+  compact: true
+  decimals: 1
+better: up

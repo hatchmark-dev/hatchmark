@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Payment volume
+description: Value of approved card payments in USD.
+type: aggregate
+table: payments
+aggregate: sum
+column: volume
+time: at
+format:
+  type: currency
+  compact: true
+better: up

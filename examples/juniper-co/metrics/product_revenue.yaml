@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Revenue
+description: Product revenue in USD, net of discounts and before returns.
+type: aggregate
+table: product_sales
+aggregate: sum
+column: revenue
+time: date
+format:
+  type: currency
+  compact: true
+better: up

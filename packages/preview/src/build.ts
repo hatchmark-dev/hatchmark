@@ -2,20 +2,23 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { entries, head, themes } from "./entries.js";
 import { layoutProject } from "./layouts.js";
 import { navProject } from "./nav.js";
-import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
+import { type BuildInfo, type Example, PREVIEW_PALETTES, renderSite } from "./page.js";
 import { pagesProject } from "./pages.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
@@ -27,6 +30,7 @@ const PACKAGES = dirname(
 const DIST = join(PACKAGES, "preview", "dist");
 const HATCHMARK = join(PACKAGES, "hatchmark");
 const BRAND = join(PACKAGES, "..", "assets", "brand");
+const EXAMPLES = join(PACKAGES, "..", "examples");
 
 export function buildInfo(env: Readonly<Record<string, string | undefined>>): BuildInfo {
   const pr = Number(env.PREVIEW_PR);
@@ -44,8 +48,39 @@ function write(dir: string, files: Map<string, string>): void {
   }
 }
 
+function exampleProjects(): Example[] {
+  if (!existsSync(EXAMPLES)) return [];
+  return readdirSync(EXAMPLES, { withFileTypes: true })
+    .filter(
+      (entry) => entry.isDirectory() && existsSync(join(EXAMPLES, entry.name, "hatchmark.yaml")),
+    )
+    .map(({ name: slug }) => {
+      const root = join(EXAMPLES, slug);
+      const project = parse(readFileSync(join(root, "hatchmark.yaml"), "utf8"));
+      const dashboards = readdirSync(join(root, project.dashboardsDir ?? "dashboards")).filter(
+        (file) => file.endsWith(".yaml"),
+      );
+      const [file] = dashboards;
+      if (file === undefined || dashboards.length !== 1)
+        throw new Error(
+          `example ${slug} must have exactly one dashboard, found ${dashboards.length}`,
+        );
+      const dashboard = parse(
+        readFileSync(join(root, project.dashboardsDir ?? "dashboards", file), "utf8"),
+      );
+      return {
+        slug,
+        company: project.name,
+        title: dashboard.title,
+        description: dashboard.description ?? "",
+        path: `examples/${slug}/${basename(file, ".yaml")}/`,
+      };
+    });
+}
+
+const examples = exampleProjects();
 const site = join(DIST, "site");
-write(site, renderSite({ entries, head, themes, build: buildInfo(process.env) }));
+write(site, renderSite({ entries, head, themes, examples, build: buildInfo(process.env) }));
 writeFileSync(
   join(site, "_headers"),
   ["woff2", "js"]
@@ -96,6 +131,9 @@ function buildDashboards(cwd: string, out: string): void {
 }
 const example = join(HATCHMARK, "examples", "global-sales");
 buildDashboards(example, join(site, "dashboard"));
+for (const { slug } of examples) {
+  buildDashboards(join(EXAMPLES, slug), join(site, "examples", slug));
+}
 function buildServed(out: string): string {
   const copy = mkdtempSync(join(tmpdir(), "hatchmark-preview-served-"));
   try {
@@ -232,5 +270,5 @@ try {
   rmSync(linked, { recursive: true, force: true });
 }
 console.log(
-  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes and in ${themes.length + 1} themes.`,
+  `Preview site written to ${site}: ${entries.length} gallery entries, ${examples.length} example projects and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes and in ${themes.length + 1} themes.`,
 );
