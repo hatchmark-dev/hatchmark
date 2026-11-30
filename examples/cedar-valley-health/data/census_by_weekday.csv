@@ -1,0 +1,456 @@
+month,hospital,population,weekday,staffed_bed_hours,occupied_bed_hours
+2026-07-01,Cedar Valley Medical Center,Adult,Wed,73440,70178
+2026-07-01,St. Brendan's,Adult,Wed,41760,38852
+2026-07-01,Riverside,Adult,Wed,35520,32707
+2026-07-01,Northgate,Adult,Wed,30960,27868
+2026-07-01,Lakeview,Adult,Wed,26640,23085
+2026-07-01,Mill Creek,Adult,Wed,20160,17100
+2026-07-01,Harlow County,Adult,Wed,15840,12968
+2026-07-01,Pine Ridge,Adult,Wed,12480,9897
+2026-07-01,Elk Springs Community,Adult,Wed,9600,7020
+2026-07-01,Cedar Valley Medical Center,Pediatric,Wed,7680,5834
+2026-07-01,St. Brendan's,Pediatric,Wed,2880,1994
+2026-07-01,Riverside,Pediatric,Wed,1920,1302
+2026-07-01,Northgate,Pediatric,Wed,1440,913
+2026-07-01,Cedar Valley Medical Center,Adult,Thu,73440,69942
+2026-07-01,St. Brendan's,Adult,Thu,41760,38894
+2026-07-01,Riverside,Adult,Thu,35520,32597
+2026-07-01,Northgate,Adult,Thu,30960,27718
+2026-07-01,Lakeview,Adult,Thu,26640,22987
+2026-07-01,Mill Creek,Adult,Thu,20160,17064
+2026-07-01,Harlow County,Adult,Thu,15840,12909
+2026-07-01,Pine Ridge,Adult,Thu,12480,9889
+2026-07-01,Elk Springs Community,Adult,Thu,9600,7027
+2026-07-01,Cedar Valley Medical Center,Pediatric,Thu,7680,5787
+2026-07-01,St. Brendan's,Pediatric,Thu,2880,1987
+2026-07-01,Riverside,Pediatric,Thu,1920,1289
+2026-07-01,Northgate,Pediatric,Thu,1440,908
+2026-07-01,Cedar Valley Medical Center,Adult,Fri,73440,69917
+2026-07-01,St. Brendan's,Adult,Fri,41760,38742
+2026-07-01,Riverside,Adult,Fri,35520,32273
+2026-07-01,Northgate,Adult,Fri,30960,27536
+2026-07-01,Lakeview,Adult,Fri,26640,22922
+2026-07-01,Mill Creek,Adult,Fri,20160,17098
+2026-07-01,Harlow County,Adult,Fri,15840,12934
+2026-07-01,Pine Ridge,Adult,Fri,12480,9874
+2026-07-01,Elk Springs Community,Adult,Fri,9600,6994
+2026-07-01,Cedar Valley Medical Center,Pediatric,Fri,7680,5721
+2026-07-01,St. Brendan's,Pediatric,Fri,2880,1969
+2026-07-01,Riverside,Pediatric,Fri,1920,1267
+2026-07-01,Northgate,Pediatric,Fri,1440,913
+2026-07-01,Cedar Valley Medical Center,Adult,Sat,58752,55343
+2026-07-01,St. Brendan's,Adult,Sat,33408,30023
+2026-07-01,Riverside,Adult,Sat,28416,24985
+2026-07-01,Northgate,Adult,Sat,24768,21264
+2026-07-01,Lakeview,Adult,Sat,21312,17509
+2026-07-01,Mill Creek,Adult,Sat,16128,13047
+2026-07-01,Harlow County,Adult,Sat,12672,9893
+2026-07-01,Pine Ridge,Adult,Sat,9984,7513
+2026-07-01,Elk Springs Community,Adult,Sat,7680,5363
+2026-07-01,Cedar Valley Medical Center,Pediatric,Sat,6144,4358
+2026-07-01,St. Brendan's,Pediatric,Sat,2304,1492
+2026-07-01,Riverside,Pediatric,Sat,1536,962
+2026-07-01,Northgate,Pediatric,Sat,1152,688
+2026-07-01,Cedar Valley Medical Center,Adult,Sun,58752,55525
+2026-07-01,St. Brendan's,Adult,Sun,33408,30264
+2026-07-01,Riverside,Adult,Sun,28416,25221
+2026-07-01,Northgate,Adult,Sun,24768,21419
+2026-07-01,Lakeview,Adult,Sun,21312,17723
+2026-07-01,Mill Creek,Adult,Sun,16128,13165
+2026-07-01,Harlow County,Adult,Sun,12672,9923
+2026-07-01,Pine Ridge,Adult,Sun,9984,7585
+2026-07-01,Elk Springs Community,Adult,Sun,7680,5395
+2026-07-01,Cedar Valley Medical Center,Pediatric,Sun,6144,4400
+2026-07-01,St. Brendan's,Pediatric,Sun,2304,1513
+2026-07-01,Riverside,Pediatric,Sun,1536,981
+2026-07-01,Northgate,Pediatric,Sun,1152,704
+2026-07-01,Cedar Valley Medical Center,Adult,Mon,58752,56772
+2026-07-01,St. Brendan's,Adult,Mon,33408,31550
+2026-07-01,Riverside,Adult,Mon,28416,26580
+2026-07-01,Northgate,Adult,Mon,24768,22722
+2026-07-01,Lakeview,Adult,Mon,21312,18784
+2026-07-01,Mill Creek,Adult,Mon,16128,13943
+2026-07-01,Harlow County,Adult,Mon,12672,10579
+2026-07-01,Pine Ridge,Adult,Mon,9984,8028
+2026-07-01,Elk Springs Community,Adult,Mon,7680,5754
+2026-07-01,Cedar Valley Medical Center,Pediatric,Mon,6144,4734
+2026-07-01,St. Brendan's,Pediatric,Mon,2304,1638
+2026-07-01,Riverside,Pediatric,Mon,1536,1054
+2026-07-01,Northgate,Pediatric,Mon,1152,751
+2026-07-01,Cedar Valley Medical Center,Adult,Tue,58752,56677
+2026-07-01,St. Brendan's,Adult,Tue,33408,31414
+2026-07-01,Riverside,Adult,Tue,28416,26554
+2026-07-01,Northgate,Adult,Tue,24768,22644
+2026-07-01,Lakeview,Adult,Tue,21312,18767
+2026-07-01,Mill Creek,Adult,Tue,16128,13869
+2026-07-01,Harlow County,Adult,Tue,12672,10520
+2026-07-01,Pine Ridge,Adult,Tue,9984,8007
+2026-07-01,Elk Springs Community,Adult,Tue,7680,5749
+2026-07-01,Cedar Valley Medical Center,Pediatric,Tue,6144,4716
+2026-07-01,St. Brendan's,Pediatric,Tue,2304,1623
+2026-07-01,Riverside,Pediatric,Tue,1536,1052
+2026-07-01,Northgate,Pediatric,Tue,1152,752
+2026-08-01,Cedar Valley Medical Center,Adult,Sat,73440,68771
+2026-08-01,St. Brendan's,Adult,Sat,41760,37455
+2026-08-01,Riverside,Adult,Sat,35520,31189
+2026-08-01,Northgate,Adult,Sat,30960,26314
+2026-08-01,Lakeview,Adult,Sat,26640,21875
+2026-08-01,Mill Creek,Adult,Sat,20160,16377
+2026-08-01,Harlow County,Adult,Sat,15840,12375
+2026-08-01,Pine Ridge,Adult,Sat,12480,9371
+2026-08-01,Elk Springs Community,Adult,Sat,9600,6655
+2026-08-01,Cedar Valley Medical Center,Pediatric,Sat,7680,5528
+2026-08-01,St. Brendan's,Pediatric,Sat,2880,1863
+2026-08-01,Riverside,Pediatric,Sat,1920,1203
+2026-08-01,Northgate,Pediatric,Sat,1440,859
+2026-08-01,Cedar Valley Medical Center,Adult,Sun,73440,68981
+2026-08-01,St. Brendan's,Adult,Sun,41760,37795
+2026-08-01,Riverside,Adult,Sun,35520,31358
+2026-08-01,Northgate,Adult,Sun,30960,26684
+2026-08-01,Lakeview,Adult,Sun,26640,22062
+2026-08-01,Mill Creek,Adult,Sun,20160,16480
+2026-08-01,Harlow County,Adult,Sun,15840,12484
+2026-08-01,Pine Ridge,Adult,Sun,12480,9434
+2026-08-01,Elk Springs Community,Adult,Sun,9600,6737
+2026-08-01,Cedar Valley Medical Center,Pediatric,Sun,7680,5570
+2026-08-01,St. Brendan's,Pediatric,Sun,2880,1879
+2026-08-01,Riverside,Pediatric,Sun,1920,1217
+2026-08-01,Northgate,Pediatric,Sun,1440,879
+2026-08-01,Cedar Valley Medical Center,Adult,Mon,73440,70855
+2026-08-01,St. Brendan's,Adult,Mon,41760,39382
+2026-08-01,Riverside,Adult,Mon,35520,33173
+2026-08-01,Northgate,Adult,Mon,30960,28102
+2026-08-01,Lakeview,Adult,Mon,26640,23412
+2026-08-01,Mill Creek,Adult,Mon,20160,17537
+2026-08-01,Harlow County,Adult,Mon,15840,13249
+2026-08-01,Pine Ridge,Adult,Mon,12480,10062
+2026-08-01,Elk Springs Community,Adult,Mon,9600,7221
+2026-08-01,Cedar Valley Medical Center,Pediatric,Mon,7680,5953
+2026-08-01,St. Brendan's,Pediatric,Mon,2880,2031
+2026-08-01,Riverside,Pediatric,Mon,1920,1314
+2026-08-01,Northgate,Pediatric,Mon,1440,946
+2026-08-01,Cedar Valley Medical Center,Adult,Tue,58752,56567
+2026-08-01,St. Brendan's,Adult,Tue,33408,31149
+2026-08-01,Riverside,Adult,Tue,28416,26364
+2026-08-01,Northgate,Adult,Tue,24768,22292
+2026-08-01,Lakeview,Adult,Tue,21312,18715
+2026-08-01,Mill Creek,Adult,Tue,16128,13945
+2026-08-01,Harlow County,Adult,Tue,12672,10570
+2026-08-01,Pine Ridge,Adult,Tue,9984,8041
+2026-08-01,Elk Springs Community,Adult,Tue,7680,5744
+2026-08-01,Cedar Valley Medical Center,Pediatric,Tue,6144,4784
+2026-08-01,St. Brendan's,Pediatric,Tue,2304,1604
+2026-08-01,Riverside,Pediatric,Tue,1536,1042
+2026-08-01,Northgate,Pediatric,Tue,1152,746
+2026-08-01,Cedar Valley Medical Center,Adult,Wed,58752,56514
+2026-08-01,St. Brendan's,Adult,Wed,33408,30920
+2026-08-01,Riverside,Adult,Wed,28416,26069
+2026-08-01,Northgate,Adult,Wed,24768,22157
+2026-08-01,Lakeview,Adult,Wed,21312,18481
+2026-08-01,Mill Creek,Adult,Wed,16128,13775
+2026-08-01,Harlow County,Adult,Wed,12672,10433
+2026-08-01,Pine Ridge,Adult,Wed,9984,7987
+2026-08-01,Elk Springs Community,Adult,Wed,7680,5628
+2026-08-01,Cedar Valley Medical Center,Pediatric,Wed,6144,4698
+2026-08-01,St. Brendan's,Pediatric,Wed,2304,1579
+2026-08-01,Riverside,Pediatric,Wed,1536,1017
+2026-08-01,Northgate,Pediatric,Wed,1152,729
+2026-08-01,Cedar Valley Medical Center,Adult,Thu,58752,56165
+2026-08-01,St. Brendan's,Adult,Thu,33408,31024
+2026-08-01,Riverside,Adult,Thu,28416,26053
+2026-08-01,Northgate,Adult,Thu,24768,22027
+2026-08-01,Lakeview,Adult,Thu,21312,18324
+2026-08-01,Mill Creek,Adult,Thu,16128,13730
+2026-08-01,Harlow County,Adult,Thu,12672,10373
+2026-08-01,Pine Ridge,Adult,Thu,9984,7900
+2026-08-01,Elk Springs Community,Adult,Thu,7680,5622
+2026-08-01,Cedar Valley Medical Center,Pediatric,Thu,6144,4657
+2026-08-01,St. Brendan's,Pediatric,Thu,2304,1564
+2026-08-01,Riverside,Pediatric,Thu,1536,1011
+2026-08-01,Northgate,Pediatric,Thu,1152,732
+2026-08-01,Cedar Valley Medical Center,Adult,Fri,58752,56302
+2026-08-01,St. Brendan's,Adult,Fri,33408,30946
+2026-08-01,Riverside,Adult,Fri,28416,25932
+2026-08-01,Northgate,Adult,Fri,24768,22100
+2026-08-01,Lakeview,Adult,Fri,21312,18291
+2026-08-01,Mill Creek,Adult,Fri,16128,13637
+2026-08-01,Harlow County,Adult,Fri,12672,10349
+2026-08-01,Pine Ridge,Adult,Fri,9984,7891
+2026-08-01,Elk Springs Community,Adult,Fri,7680,5634
+2026-08-01,Cedar Valley Medical Center,Pediatric,Fri,6144,4653
+2026-08-01,St. Brendan's,Pediatric,Fri,2304,1557
+2026-08-01,Riverside,Pediatric,Fri,1536,1010
+2026-08-01,Northgate,Pediatric,Fri,1152,729
+2026-09-01,Cedar Valley Medical Center,Adult,Tue,73440,70830
+2026-09-01,St. Brendan's,Adult,Tue,41760,39275
+2026-09-01,Riverside,Adult,Tue,35520,32961
+2026-09-01,Northgate,Adult,Tue,30960,28089
+2026-09-01,Lakeview,Adult,Tue,26640,23314
+2026-09-01,Mill Creek,Adult,Tue,20160,17412
+2026-09-01,Harlow County,Adult,Tue,15840,13258
+2026-09-01,Pine Ridge,Adult,Tue,12480,10059
+2026-09-01,Elk Springs Community,Adult,Tue,9600,7176
+2026-09-01,Cedar Valley Medical Center,Pediatric,Tue,7680,5924
+2026-09-01,St. Brendan's,Pediatric,Tue,2880,2020
+2026-09-01,Riverside,Pediatric,Tue,1920,1309
+2026-09-01,Northgate,Pediatric,Tue,1440,938
+2026-09-01,Cedar Valley Medical Center,Adult,Wed,73440,70483
+2026-09-01,St. Brendan's,Adult,Wed,41760,38921
+2026-09-01,Riverside,Adult,Wed,35520,32585
+2026-09-01,Northgate,Adult,Wed,30960,27679
+2026-09-01,Lakeview,Adult,Wed,26640,23155
+2026-09-01,Mill Creek,Adult,Wed,20160,17133
+2026-09-01,Harlow County,Adult,Wed,15840,12993
+2026-09-01,Pine Ridge,Adult,Wed,12480,10001
+2026-09-01,Elk Springs Community,Adult,Wed,9600,7022
+2026-09-01,Cedar Valley Medical Center,Pediatric,Wed,7680,5846
+2026-09-01,St. Brendan's,Pediatric,Wed,2880,1982
+2026-09-01,Riverside,Pediatric,Wed,1920,1286
+2026-09-01,Northgate,Pediatric,Wed,1440,914
+2026-09-01,Cedar Valley Medical Center,Adult,Thu,58752,56162
+2026-09-01,St. Brendan's,Adult,Thu,33408,31181
+2026-09-01,Riverside,Adult,Thu,28416,25924
+2026-09-01,Northgate,Adult,Thu,24768,22116
+2026-09-01,Lakeview,Adult,Thu,21312,18435
+2026-09-01,Mill Creek,Adult,Thu,16128,13582
+2026-09-01,Harlow County,Adult,Thu,12672,10338
+2026-09-01,Pine Ridge,Adult,Thu,9984,7917
+2026-09-01,Elk Springs Community,Adult,Thu,7680,5625
+2026-09-01,Cedar Valley Medical Center,Pediatric,Thu,6144,4634
+2026-09-01,St. Brendan's,Pediatric,Thu,2304,1577
+2026-09-01,Riverside,Pediatric,Thu,1536,1021
+2026-09-01,Northgate,Pediatric,Thu,1152,729
+2026-09-01,Cedar Valley Medical Center,Adult,Fri,58752,55907
+2026-09-01,St. Brendan's,Adult,Fri,33408,30842
+2026-09-01,Riverside,Adult,Fri,28416,25892
+2026-09-01,Northgate,Adult,Fri,24768,22003
+2026-09-01,Lakeview,Adult,Fri,21312,18294
+2026-09-01,Mill Creek,Adult,Fri,16128,13532
+2026-09-01,Harlow County,Adult,Fri,12672,10273
+2026-09-01,Pine Ridge,Adult,Fri,9984,7810
+2026-09-01,Elk Springs Community,Adult,Fri,7680,5628
+2026-09-01,Cedar Valley Medical Center,Pediatric,Fri,6144,4616
+2026-09-01,St. Brendan's,Pediatric,Fri,2304,1572
+2026-09-01,Riverside,Pediatric,Fri,1536,1012
+2026-09-01,Northgate,Pediatric,Fri,1152,728
+2026-09-01,Cedar Valley Medical Center,Adult,Sat,58752,55124
+2026-09-01,St. Brendan's,Adult,Sat,33408,29926
+2026-09-01,Riverside,Adult,Sat,28416,24932
+2026-09-01,Northgate,Adult,Sat,24768,21189
+2026-09-01,Lakeview,Adult,Sat,21312,17491
+2026-09-01,Mill Creek,Adult,Sat,16128,13036
+2026-09-01,Harlow County,Adult,Sat,12672,9842
+2026-09-01,Pine Ridge,Adult,Sat,9984,7460
+2026-09-01,Elk Springs Community,Adult,Sat,7680,5329
+2026-09-01,Cedar Valley Medical Center,Pediatric,Sat,6144,4379
+2026-09-01,St. Brendan's,Pediatric,Sat,2304,1487
+2026-09-01,Riverside,Pediatric,Sat,1536,953
+2026-09-01,Northgate,Pediatric,Sat,1152,683
+2026-09-01,Cedar Valley Medical Center,Adult,Sun,58752,55243
+2026-09-01,St. Brendan's,Adult,Sun,33408,29918
+2026-09-01,Riverside,Adult,Sun,28416,25217
+2026-09-01,Northgate,Adult,Sun,24768,21281
+2026-09-01,Lakeview,Adult,Sun,21312,17646
+2026-09-01,Mill Creek,Adult,Sun,16128,13153
+2026-09-01,Harlow County,Adult,Sun,12672,9984
+2026-09-01,Pine Ridge,Adult,Sun,9984,7517
+2026-09-01,Elk Springs Community,Adult,Sun,7680,5406
+2026-09-01,Cedar Valley Medical Center,Pediatric,Sun,6144,4444
+2026-09-01,St. Brendan's,Pediatric,Sun,2304,1496
+2026-09-01,Riverside,Pediatric,Sun,1536,971
+2026-09-01,Northgate,Pediatric,Sun,1152,697
+2026-09-01,Cedar Valley Medical Center,Adult,Mon,58752,56649
+2026-09-01,St. Brendan's,Adult,Mon,33408,31243
+2026-09-01,Riverside,Adult,Mon,28416,26453
+2026-09-01,Northgate,Adult,Mon,24768,22532
+2026-09-01,Lakeview,Adult,Mon,21312,18679
+2026-09-01,Mill Creek,Adult,Mon,16128,14016
+2026-09-01,Harlow County,Adult,Mon,12672,10661
+2026-09-01,Pine Ridge,Adult,Mon,9984,8001
+2026-09-01,Elk Springs Community,Adult,Mon,7680,5740
+2026-09-01,Cedar Valley Medical Center,Pediatric,Mon,6144,4748
+2026-09-01,St. Brendan's,Pediatric,Mon,2304,1607
+2026-09-01,Riverside,Pediatric,Mon,1536,1044
+2026-09-01,Northgate,Pediatric,Mon,1152,754
+2026-10-01,Cedar Valley Medical Center,Adult,Thu,73440,72089
+2026-10-01,St. Brendan's,Adult,Thu,41760,39828
+2026-10-01,Riverside,Adult,Thu,35520,33510
+2026-10-01,Northgate,Adult,Thu,30960,28320
+2026-10-01,Lakeview,Adult,Thu,26640,23568
+2026-10-01,Mill Creek,Adult,Thu,20160,17526
+2026-10-01,Harlow County,Adult,Thu,15840,13301
+2026-10-01,Pine Ridge,Adult,Thu,12480,10103
+2026-10-01,Elk Springs Community,Adult,Thu,9600,7273
+2026-10-01,Cedar Valley Medical Center,Pediatric,Thu,7680,6023
+2026-10-01,St. Brendan's,Pediatric,Thu,2880,2063
+2026-10-01,Riverside,Pediatric,Thu,1920,1334
+2026-10-01,Northgate,Pediatric,Thu,1440,960
+2026-10-01,Cedar Valley Medical Center,Adult,Fri,73440,71728
+2026-10-01,St. Brendan's,Adult,Fri,41760,39844
+2026-10-01,Riverside,Adult,Fri,35520,33416
+2026-10-01,Northgate,Adult,Fri,30960,28319
+2026-10-01,Lakeview,Adult,Fri,26640,23394
+2026-10-01,Mill Creek,Adult,Fri,20160,17566
+2026-10-01,Harlow County,Adult,Fri,15840,13272
+2026-10-01,Pine Ridge,Adult,Fri,12480,10025
+2026-10-01,Elk Springs Community,Adult,Fri,9600,7261
+2026-10-01,Cedar Valley Medical Center,Pediatric,Fri,7680,6023
+2026-10-01,St. Brendan's,Pediatric,Fri,2880,2059
+2026-10-01,Riverside,Pediatric,Fri,1920,1336
+2026-10-01,Northgate,Pediatric,Fri,1440,954
+2026-10-01,Cedar Valley Medical Center,Adult,Sat,73440,70822
+2026-10-01,St. Brendan's,Adult,Sat,41760,38545
+2026-10-01,Riverside,Adult,Sat,35520,32061
+2026-10-01,Northgate,Adult,Sat,30960,27080
+2026-10-01,Lakeview,Adult,Sat,26640,22270
+2026-10-01,Mill Creek,Adult,Sat,20160,16830
+2026-10-01,Harlow County,Adult,Sat,15840,12683
+2026-10-01,Pine Ridge,Adult,Sat,12480,9566
+2026-10-01,Elk Springs Community,Adult,Sat,9600,6889
+2026-10-01,Cedar Valley Medical Center,Pediatric,Sat,7680,5770
+2026-10-01,St. Brendan's,Pediatric,Sat,2880,1960
+2026-10-01,Riverside,Pediatric,Sat,1920,1267
+2026-10-01,Northgate,Pediatric,Sat,1440,905
+2026-10-01,Cedar Valley Medical Center,Adult,Sun,58752,57152
+2026-10-01,St. Brendan's,Adult,Sun,33408,30952
+2026-10-01,Riverside,Adult,Sun,28416,25854
+2026-10-01,Northgate,Adult,Sun,24768,21770
+2026-10-01,Lakeview,Adult,Sun,21312,17922
+2026-10-01,Mill Creek,Adult,Sun,16128,13556
+2026-10-01,Harlow County,Adult,Sun,12672,10268
+2026-10-01,Pine Ridge,Adult,Sun,9984,7787
+2026-10-01,Elk Springs Community,Adult,Sun,7680,5562
+2026-10-01,Cedar Valley Medical Center,Pediatric,Sun,6144,4673
+2026-10-01,St. Brendan's,Pediatric,Sun,2304,1581
+2026-10-01,Riverside,Pediatric,Sun,1536,1016
+2026-10-01,Northgate,Pediatric,Sun,1152,736
+2026-10-01,Cedar Valley Medical Center,Adult,Mon,58752,58044
+2026-10-01,St. Brendan's,Adult,Mon,33408,32225
+2026-10-01,Riverside,Adult,Mon,28416,27086
+2026-10-01,Northgate,Adult,Mon,24768,22982
+2026-10-01,Lakeview,Adult,Mon,21312,19028
+2026-10-01,Mill Creek,Adult,Mon,16128,14266
+2026-10-01,Harlow County,Adult,Mon,12672,10866
+2026-10-01,Pine Ridge,Adult,Mon,9984,8255
+2026-10-01,Elk Springs Community,Adult,Mon,7680,5950
+2026-10-01,Cedar Valley Medical Center,Pediatric,Mon,6144,4958
+2026-10-01,St. Brendan's,Pediatric,Mon,2304,1693
+2026-10-01,Riverside,Pediatric,Mon,1536,1082
+2026-10-01,Northgate,Pediatric,Mon,1152,794
+2026-10-01,Cedar Valley Medical Center,Adult,Tue,58752,57890
+2026-10-01,St. Brendan's,Adult,Tue,33408,32142
+2026-10-01,Riverside,Adult,Tue,28416,27078
+2026-10-01,Northgate,Adult,Tue,24768,23110
+2026-10-01,Lakeview,Adult,Tue,21312,18979
+2026-10-01,Mill Creek,Adult,Tue,16128,14257
+2026-10-01,Harlow County,Adult,Tue,12672,10827
+2026-10-01,Pine Ridge,Adult,Tue,9984,8203
+2026-10-01,Elk Springs Community,Adult,Tue,7680,5964
+2026-10-01,Cedar Valley Medical Center,Pediatric,Tue,6144,4969
+2026-10-01,St. Brendan's,Pediatric,Tue,2304,1689
+2026-10-01,Riverside,Pediatric,Tue,1536,1087
+2026-10-01,Northgate,Pediatric,Tue,1152,791
+2026-10-01,Cedar Valley Medical Center,Adult,Wed,58752,57828
+2026-10-01,St. Brendan's,Adult,Wed,33408,32152
+2026-10-01,Riverside,Adult,Wed,28416,26741
+2026-10-01,Northgate,Adult,Wed,24768,22866
+2026-10-01,Lakeview,Adult,Wed,21312,18801
+2026-10-01,Mill Creek,Adult,Wed,16128,14091
+2026-10-01,Harlow County,Adult,Wed,12672,10687
+2026-10-01,Pine Ridge,Adult,Wed,9984,8064
+2026-10-01,Elk Springs Community,Adult,Wed,7680,5872
+2026-10-01,Cedar Valley Medical Center,Pediatric,Wed,6144,4852
+2026-10-01,St. Brendan's,Pediatric,Wed,2304,1656
+2026-10-01,Riverside,Pediatric,Wed,1536,1070
+2026-10-01,Northgate,Pediatric,Wed,1152,773
+2026-11-01,Cedar Valley Medical Center,Adult,Sun,73440,70538
+2026-11-01,St. Brendan's,Adult,Sun,41760,38520
+2026-11-01,Riverside,Adult,Sun,35520,32162
+2026-11-01,Northgate,Adult,Sun,29232,25827
+2026-11-01,Lakeview,Adult,Sun,24912,21318
+2026-11-01,Mill Creek,Adult,Sun,20160,17027
+2026-11-01,Harlow County,Adult,Sun,15840,12657
+2026-11-01,Pine Ridge,Adult,Sun,12480,9778
+2026-11-01,Elk Springs Community,Adult,Sun,9600,6904
+2026-11-01,Cedar Valley Medical Center,Pediatric,Sun,7680,5760
+2026-11-01,St. Brendan's,Pediatric,Sun,2880,1958
+2026-11-01,Riverside,Pediatric,Sun,1920,1278
+2026-11-01,Northgate,Pediatric,Sun,1440,902
+2026-11-01,Cedar Valley Medical Center,Adult,Mon,58752,57432
+2026-11-01,St. Brendan's,Adult,Mon,33408,32141
+2026-11-01,Riverside,Adult,Mon,28416,26965
+2026-11-01,Northgate,Adult,Mon,23040,21410
+2026-11-01,Lakeview,Adult,Mon,19584,17684
+2026-11-01,Mill Creek,Adult,Mon,16128,14345
+2026-11-01,Harlow County,Adult,Mon,12672,10773
+2026-11-01,Pine Ridge,Adult,Mon,9984,8348
+2026-11-01,Elk Springs Community,Adult,Mon,7680,5926
+2026-11-01,Cedar Valley Medical Center,Pediatric,Mon,6144,4949
+2026-11-01,St. Brendan's,Pediatric,Mon,2304,1684
+2026-11-01,Riverside,Pediatric,Mon,1536,1104
+2026-11-01,Northgate,Pediatric,Mon,1152,788
+2026-11-01,Cedar Valley Medical Center,Adult,Tue,58752,57242
+2026-11-01,St. Brendan's,Adult,Tue,33408,32101
+2026-11-01,Riverside,Adult,Tue,28416,26877
+2026-11-01,Northgate,Adult,Tue,23040,21376
+2026-11-01,Lakeview,Adult,Tue,19584,17671
+2026-11-01,Mill Creek,Adult,Tue,16128,14262
+2026-11-01,Harlow County,Adult,Tue,12672,10706
+2026-11-01,Pine Ridge,Adult,Tue,9984,8344
+2026-11-01,Elk Springs Community,Adult,Tue,7680,5906
+2026-11-01,Cedar Valley Medical Center,Pediatric,Tue,6144,4918
+2026-11-01,St. Brendan's,Pediatric,Tue,2304,1679
+2026-11-01,Riverside,Pediatric,Tue,1536,1099
+2026-11-01,Northgate,Pediatric,Tue,1152,794
+2026-11-01,Cedar Valley Medical Center,Adult,Wed,58752,57147
+2026-11-01,St. Brendan's,Adult,Wed,33408,31930
+2026-11-01,Riverside,Adult,Wed,28416,26549
+2026-11-01,Northgate,Adult,Wed,23040,21146
+2026-11-01,Lakeview,Adult,Wed,19584,17538
+2026-11-01,Mill Creek,Adult,Wed,16128,14156
+2026-11-01,Harlow County,Adult,Wed,12672,10586
+2026-11-01,Pine Ridge,Adult,Wed,9984,8235
+2026-11-01,Elk Springs Community,Adult,Wed,7680,5833
+2026-11-01,Cedar Valley Medical Center,Pediatric,Wed,6144,4837
+2026-11-01,St. Brendan's,Pediatric,Wed,2304,1646
+2026-11-01,Riverside,Pediatric,Wed,1536,1081
+2026-11-01,Northgate,Pediatric,Wed,1152,772
+2026-11-01,Cedar Valley Medical Center,Adult,Thu,58752,57140
+2026-11-01,St. Brendan's,Adult,Thu,33408,31796
+2026-11-01,Riverside,Adult,Thu,28416,26716
+2026-11-01,Northgate,Adult,Thu,23040,21051
+2026-11-01,Lakeview,Adult,Thu,19584,17402
+2026-11-01,Mill Creek,Adult,Thu,16128,14000
+2026-11-01,Harlow County,Adult,Thu,12672,10573
+2026-11-01,Pine Ridge,Adult,Thu,9984,8182
+2026-11-01,Elk Springs Community,Adult,Thu,7680,5798
+2026-11-01,Cedar Valley Medical Center,Pediatric,Thu,6144,4806
+2026-11-01,St. Brendan's,Pediatric,Thu,2304,1648
+2026-11-01,Riverside,Pediatric,Thu,1536,1071
+2026-11-01,Northgate,Pediatric,Thu,1152,771
+2026-11-01,Cedar Valley Medical Center,Adult,Fri,58752,57097
+2026-11-01,St. Brendan's,Adult,Fri,33408,31459
+2026-11-01,Riverside,Adult,Fri,28416,26632
+2026-11-01,Northgate,Adult,Fri,23040,20951
+2026-11-01,Lakeview,Adult,Fri,19584,17319
+2026-11-01,Mill Creek,Adult,Fri,16128,13961
+2026-11-01,Harlow County,Adult,Fri,12672,10522
+2026-11-01,Pine Ridge,Adult,Fri,9984,8085
+2026-11-01,Elk Springs Community,Adult,Fri,7680,5774
+2026-11-01,Cedar Valley Medical Center,Pediatric,Fri,6144,4789
+2026-11-01,St. Brendan's,Pediatric,Fri,2304,1660
+2026-11-01,Riverside,Pediatric,Fri,1536,1066
+2026-11-01,Northgate,Pediatric,Fri,1152,753
+2026-11-01,Cedar Valley Medical Center,Adult,Sat,58752,56217
+2026-11-01,St. Brendan's,Adult,Sat,33408,30424
+2026-11-01,Riverside,Adult,Sat,28416,25610
+2026-11-01,Northgate,Adult,Sat,23040,20149
+2026-11-01,Lakeview,Adult,Sat,19584,16549
+2026-11-01,Mill Creek,Adult,Sat,16128,13419
+2026-11-01,Harlow County,Adult,Sat,12672,10046
+2026-11-01,Pine Ridge,Adult,Sat,9984,7732
+2026-11-01,Elk Springs Community,Adult,Sat,7680,5490
+2026-11-01,Cedar Valley Medical Center,Pediatric,Sat,6144,4558
+2026-11-01,St. Brendan's,Pediatric,Sat,2304,1562
+2026-11-01,Riverside,Pediatric,Sat,1536,1007
+2026-11-01,Northgate,Pediatric,Sat,1152,717

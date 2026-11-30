@@ -1,0 +1,10 @@
+label: Exceptions
+description: Shipments flagged for a missed scan, damage, a wrong route or a refused delivery.
+type: aggregate
+table: hub_hours
+aggregate: sum
+column: exceptions
+time: hour
+format:
+  type: number
+better: down

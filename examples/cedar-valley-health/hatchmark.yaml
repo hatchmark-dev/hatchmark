@@ -1,0 +1,38 @@
+version: 1
+name: Cedar Valley Health
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/Denver
+anchors:
+  week: monday
+  quarter: 01-01
+theme: west-coast
+palette: berry
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  census_daily:
+    type: csv
+    path: data/census_daily.csv
+    freshness:
+      column: date
+  occupancy_ceiling:
+    type: csv
+    path: data/occupancy_ceiling.csv
+    freshness:
+      through: as_of
+  census_by_hour:
+    type: csv
+    path: data/census_by_hour.csv
+    freshness:
+      through: 2026-11-29
+  census_by_weekday:
+    type: csv
+    path: data/census_by_weekday.csv
+    freshness:
+      through: 2026-11-29

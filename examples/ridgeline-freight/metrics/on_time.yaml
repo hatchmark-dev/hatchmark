@@ -1,0 +1,10 @@
+label: Shipped on time
+description: Shipments delivered or scanned at the next hub within the promised window.
+type: aggregate
+table: hub_hours
+aggregate: sum
+column: on_time
+time: hour
+format:
+  type: number
+better: up

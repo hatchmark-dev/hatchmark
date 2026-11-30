@@ -1,0 +1,16 @@
+label: On-time rate
+description: Shipments delivered or scanned at the next hub within the promised window, as a share of shipments that left a hub.
+type: ratio
+numerator: on_time
+denominator: shipped
+format:
+  type: percent
+  decimals: 1
+better: up
+targets:
+  - id: network_target
+    label: Target
+    grain: day
+    values:
+      "2026-11-29": 0.94
+      "2026-11-30": 0.94

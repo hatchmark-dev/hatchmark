@@ -1,0 +1,16 @@
+label: Occupancy
+description: Occupied staffed bed-hours divided by staffed bed-hours for each hospital, against its own ceiling.
+type: ratio
+numerator: occupied_bed_hours
+denominator: staffed_bed_hours
+format:
+  type: percent
+  decimals: 1
+better: down
+targets:
+  - id: ceiling
+    label: Ceiling
+    grain: quarter
+    table: occupancy_ceiling
+    date: quarter
+    value: ceiling

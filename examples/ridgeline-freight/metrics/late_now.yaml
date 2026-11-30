@@ -1,0 +1,11 @@
+label: Late
+description: Shipments at the hub past their promised window, at the latest hourly count.
+type: aggregate
+table: hub_hours
+aggregate: sum
+column: late_open
+time: hour
+over_time: last
+format:
+  type: number
+better: down

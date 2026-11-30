@@ -1,0 +1,11 @@
+label: Shipments in transit
+description: Shipments between pickup and delivery across the network, at the latest hourly count.
+type: aggregate
+table: hub_hours
+aggregate: sum
+column: in_transit
+time: hour
+over_time: last
+format:
+  type: number
+better: neutral

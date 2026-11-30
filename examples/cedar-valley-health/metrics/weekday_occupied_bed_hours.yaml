@@ -1,0 +1,14 @@
+label: Occupied bed-hours
+description: Occupied staffed bed-hours by day of the week, summed by month.
+type: aggregate
+table: census_by_weekday
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: occupied_bed_hours
+time: month
+format:
+  type: number
+better: neutral

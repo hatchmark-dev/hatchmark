@@ -1,0 +1,10 @@
+label: Shipped
+description: Shipments that left a hub, counted in the hour they departed.
+type: aggregate
+table: hub_hours
+aggregate: sum
+column: shipped
+time: hour
+format:
+  type: number
+better: up

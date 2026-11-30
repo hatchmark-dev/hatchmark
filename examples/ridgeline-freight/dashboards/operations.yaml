@@ -1,0 +1,63 @@
+title: Network operations
+description: Today compared with the same hours last Monday, times in Central.
+period:
+  asOf: 2026-11-30
+  range:
+    to_date: day
+  compare:
+    shift:
+      unit: week
+      by: -1
+filters:
+  - type: period
+    id: period
+    options:
+      - to_date: day
+      - start: 2026-11-29
+        end: 2026-11-30
+    default:
+      to_date: day
+    custom: false
+blocks:
+  - type: kpi
+    metric: on_time_rate
+    target: network_target
+    span: 4
+  - type: kpi
+    metric: in_transit
+    span: 4
+  - type: kpi
+    metric: exceptions
+    span: 4
+  - type: map
+    title: Snow on I-80 has Denver and Chicago running late
+    geo: us-states
+    shape: symbols
+    region: state
+    value: late_now
+    pair: none
+    span: 8
+  - type: table
+    title: Six hubs are under the 94% target
+    by: [hub]
+    metrics: [on_time_rate, late_now, shipped]
+    sort:
+      by: on_time_rate
+      order: asc
+    limit: 8
+    totals: false
+    span: 4
+  - type: bar
+    title: Denver has shipped 30% less than on a typical Monday
+    metrics: [shipped, typical_shipped]
+    by: hub
+    sort:
+      by: typical_shipped
+      order: desc
+    limit: 8
+    groups:
+      - label: Shipments
+        series: [shipped, typical_shipped]
+  - type: text
+    markdown: |
+      On time means delivered or scanned at the next hub within the promised window. Typical is the average of the same hours on the last 8 same weekdays.

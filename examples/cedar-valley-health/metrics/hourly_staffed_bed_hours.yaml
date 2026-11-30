@@ -1,0 +1,14 @@
+label: Staffed bed-hours
+description: Staffed bed-hours by hour of the day, summed by month.
+type: aggregate
+table: census_by_hour
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: staffed_bed_hours
+time: month
+format:
+  type: number
+better: neutral

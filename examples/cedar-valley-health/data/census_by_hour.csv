@@ -1,0 +1,1561 @@
+month,hospital,population,hour,staffed_bed_hours,occupied_bed_hours
+2026-07-01,Cedar Valley Medical Center,Adult,00,18972,17817
+2026-07-01,Cedar Valley Medical Center,Adult,01,18972,17805
+2026-07-01,Cedar Valley Medical Center,Adult,02,18972,17732
+2026-07-01,Cedar Valley Medical Center,Adult,03,18972,17700
+2026-07-01,Cedar Valley Medical Center,Adult,04,18972,17740
+2026-07-01,Cedar Valley Medical Center,Adult,05,18972,17763
+2026-07-01,Cedar Valley Medical Center,Adult,06,18972,17839
+2026-07-01,Cedar Valley Medical Center,Adult,07,18972,17898
+2026-07-01,Cedar Valley Medical Center,Adult,08,18972,18044
+2026-07-01,Cedar Valley Medical Center,Adult,09,18972,18113
+2026-07-01,Cedar Valley Medical Center,Adult,10,18972,18205
+2026-07-01,Cedar Valley Medical Center,Adult,11,18972,18284
+2026-07-01,Cedar Valley Medical Center,Adult,12,18972,18351
+2026-07-01,Cedar Valley Medical Center,Adult,13,18972,18442
+2026-07-01,Cedar Valley Medical Center,Adult,14,18972,18431
+2026-07-01,Cedar Valley Medical Center,Adult,15,18972,18451
+2026-07-01,Cedar Valley Medical Center,Adult,16,18972,18451
+2026-07-01,Cedar Valley Medical Center,Adult,17,18972,18437
+2026-07-01,Cedar Valley Medical Center,Adult,18,18972,18356
+2026-07-01,Cedar Valley Medical Center,Adult,19,18972,18280
+2026-07-01,Cedar Valley Medical Center,Adult,20,18972,18222
+2026-07-01,Cedar Valley Medical Center,Adult,21,18972,18094
+2026-07-01,Cedar Valley Medical Center,Adult,22,18972,17984
+2026-07-01,Cedar Valley Medical Center,Adult,23,18972,17915
+2026-07-01,St. Brendan's,Adult,00,10788,9722
+2026-07-01,St. Brendan's,Adult,01,10788,9646
+2026-07-01,St. Brendan's,Adult,02,10788,9628
+2026-07-01,St. Brendan's,Adult,03,10788,9590
+2026-07-01,St. Brendan's,Adult,04,10788,9596
+2026-07-01,St. Brendan's,Adult,05,10788,9640
+2026-07-01,St. Brendan's,Adult,06,10788,9717
+2026-07-01,St. Brendan's,Adult,07,10788,9791
+2026-07-01,St. Brendan's,Adult,08,10788,9892
+2026-07-01,St. Brendan's,Adult,09,10788,9989
+2026-07-01,St. Brendan's,Adult,10,10788,10097
+2026-07-01,St. Brendan's,Adult,11,10788,10194
+2026-07-01,St. Brendan's,Adult,12,10788,10270
+2026-07-01,St. Brendan's,Adult,13,10788,10324
+2026-07-01,St. Brendan's,Adult,14,10788,10375
+2026-07-01,St. Brendan's,Adult,15,10788,10372
+2026-07-01,St. Brendan's,Adult,16,10788,10375
+2026-07-01,St. Brendan's,Adult,17,10788,10327
+2026-07-01,St. Brendan's,Adult,18,10788,10259
+2026-07-01,St. Brendan's,Adult,19,10788,10198
+2026-07-01,St. Brendan's,Adult,20,10788,10086
+2026-07-01,St. Brendan's,Adult,21,10788,9981
+2026-07-01,St. Brendan's,Adult,22,10788,9880
+2026-07-01,St. Brendan's,Adult,23,10788,9790
+2026-07-01,Riverside,Adult,00,9176,8071
+2026-07-01,Riverside,Adult,01,9176,8022
+2026-07-01,Riverside,Adult,02,9176,7969
+2026-07-01,Riverside,Adult,03,9176,7955
+2026-07-01,Riverside,Adult,04,9176,7973
+2026-07-01,Riverside,Adult,05,9176,7999
+2026-07-01,Riverside,Adult,06,9176,8085
+2026-07-01,Riverside,Adult,07,9176,8167
+2026-07-01,Riverside,Adult,08,9176,8268
+2026-07-01,Riverside,Adult,09,9176,8371
+2026-07-01,Riverside,Adult,10,9176,8484
+2026-07-01,Riverside,Adult,11,9176,8568
+2026-07-01,Riverside,Adult,12,9176,8668
+2026-07-01,Riverside,Adult,13,9176,8729
+2026-07-01,Riverside,Adult,14,9176,8766
+2026-07-01,Riverside,Adult,15,9176,8780
+2026-07-01,Riverside,Adult,16,9176,8771
+2026-07-01,Riverside,Adult,17,9176,8735
+2026-07-01,Riverside,Adult,18,9176,8665
+2026-07-01,Riverside,Adult,19,9176,8588
+2026-07-01,Riverside,Adult,20,9176,8477
+2026-07-01,Riverside,Adult,21,9176,8372
+2026-07-01,Riverside,Adult,22,9176,8257
+2026-07-01,Riverside,Adult,23,9176,8177
+2026-07-01,Northgate,Adult,00,7998,6862
+2026-07-01,Northgate,Adult,01,7998,6813
+2026-07-01,Northgate,Adult,02,7998,6784
+2026-07-01,Northgate,Adult,03,7998,6762
+2026-07-01,Northgate,Adult,04,7998,6774
+2026-07-01,Northgate,Adult,05,7998,6823
+2026-07-01,Northgate,Adult,06,7998,6870
+2026-07-01,Northgate,Adult,07,7998,6949
+2026-07-01,Northgate,Adult,08,7998,7040
+2026-07-01,Northgate,Adult,09,7998,7134
+2026-07-01,Northgate,Adult,10,7998,7236
+2026-07-01,Northgate,Adult,11,7998,7327
+2026-07-01,Northgate,Adult,12,7998,7384
+2026-07-01,Northgate,Adult,13,7998,7455
+2026-07-01,Northgate,Adult,14,7998,7480
+2026-07-01,Northgate,Adult,15,7998,7499
+2026-07-01,Northgate,Adult,16,7998,7490
+2026-07-01,Northgate,Adult,17,7998,7447
+2026-07-01,Northgate,Adult,18,7998,7389
+2026-07-01,Northgate,Adult,19,7998,7311
+2026-07-01,Northgate,Adult,20,7998,7233
+2026-07-01,Northgate,Adult,21,7998,7136
+2026-07-01,Northgate,Adult,22,7998,7036
+2026-07-01,Northgate,Adult,23,7998,6937
+2026-07-01,Lakeview,Adult,00,6882,5682
+2026-07-01,Lakeview,Adult,01,6882,5633
+2026-07-01,Lakeview,Adult,02,6882,5611
+2026-07-01,Lakeview,Adult,03,6882,5594
+2026-07-01,Lakeview,Adult,04,6882,5601
+2026-07-01,Lakeview,Adult,05,6882,5642
+2026-07-01,Lakeview,Adult,06,6882,5695
+2026-07-01,Lakeview,Adult,07,6882,5750
+2026-07-01,Lakeview,Adult,08,6882,5830
+2026-07-01,Lakeview,Adult,09,6882,5909
+2026-07-01,Lakeview,Adult,10,6882,5983
+2026-07-01,Lakeview,Adult,11,6882,6058
+2026-07-01,Lakeview,Adult,12,6882,6125
+2026-07-01,Lakeview,Adult,13,6882,6189
+2026-07-01,Lakeview,Adult,14,6882,6222
+2026-07-01,Lakeview,Adult,15,6882,6216
+2026-07-01,Lakeview,Adult,16,6882,6209
+2026-07-01,Lakeview,Adult,17,6882,6174
+2026-07-01,Lakeview,Adult,18,6882,6125
+2026-07-01,Lakeview,Adult,19,6882,6063
+2026-07-01,Lakeview,Adult,20,6882,5987
+2026-07-01,Lakeview,Adult,21,6882,5904
+2026-07-01,Lakeview,Adult,22,6882,5822
+2026-07-01,Lakeview,Adult,23,6882,5753
+2026-07-01,Mill Creek,Adult,00,5208,4217
+2026-07-01,Mill Creek,Adult,01,5208,4178
+2026-07-01,Mill Creek,Adult,02,5208,4159
+2026-07-01,Mill Creek,Adult,03,5208,4151
+2026-07-01,Mill Creek,Adult,04,5208,4166
+2026-07-01,Mill Creek,Adult,05,5208,4175
+2026-07-01,Mill Creek,Adult,06,5208,4215
+2026-07-01,Mill Creek,Adult,07,5208,4262
+2026-07-01,Mill Creek,Adult,08,5208,4324
+2026-07-01,Mill Creek,Adult,09,5208,4389
+2026-07-01,Mill Creek,Adult,10,5208,4453
+2026-07-01,Mill Creek,Adult,11,5208,4498
+2026-07-01,Mill Creek,Adult,12,5208,4558
+2026-07-01,Mill Creek,Adult,13,5208,4589
+2026-07-01,Mill Creek,Adult,14,5208,4612
+2026-07-01,Mill Creek,Adult,15,5208,4629
+2026-07-01,Mill Creek,Adult,16,5208,4624
+2026-07-01,Mill Creek,Adult,17,5208,4601
+2026-07-01,Mill Creek,Adult,18,5208,4559
+2026-07-01,Mill Creek,Adult,19,5208,4508
+2026-07-01,Mill Creek,Adult,20,5208,4449
+2026-07-01,Mill Creek,Adult,21,5208,4384
+2026-07-01,Mill Creek,Adult,22,5208,4322
+2026-07-01,Mill Creek,Adult,23,5208,4264
+2026-07-01,Harlow County,Adult,00,4092,3187
+2026-07-01,Harlow County,Adult,01,4092,3162
+2026-07-01,Harlow County,Adult,02,4092,3145
+2026-07-01,Harlow County,Adult,03,4092,3134
+2026-07-01,Harlow County,Adult,04,4092,3139
+2026-07-01,Harlow County,Adult,05,4092,3162
+2026-07-01,Harlow County,Adult,06,4092,3186
+2026-07-01,Harlow County,Adult,07,4092,3230
+2026-07-01,Harlow County,Adult,08,4092,3276
+2026-07-01,Harlow County,Adult,09,4092,3318
+2026-07-01,Harlow County,Adult,10,4092,3372
+2026-07-01,Harlow County,Adult,11,4092,3423
+2026-07-01,Harlow County,Adult,12,4092,3454
+2026-07-01,Harlow County,Adult,13,4092,3487
+2026-07-01,Harlow County,Adult,14,4092,3501
+2026-07-01,Harlow County,Adult,15,4092,3508
+2026-07-01,Harlow County,Adult,16,4092,3500
+2026-07-01,Harlow County,Adult,17,4092,3479
+2026-07-01,Harlow County,Adult,18,4092,3456
+2026-07-01,Harlow County,Adult,19,4092,3419
+2026-07-01,Harlow County,Adult,20,4092,3370
+2026-07-01,Harlow County,Adult,21,4092,3324
+2026-07-01,Harlow County,Adult,22,4092,3271
+2026-07-01,Harlow County,Adult,23,4092,3223
+2026-07-01,Pine Ridge,Adult,00,3224,2425
+2026-07-01,Pine Ridge,Adult,01,3224,2409
+2026-07-01,Pine Ridge,Adult,02,3224,2390
+2026-07-01,Pine Ridge,Adult,03,3224,2387
+2026-07-01,Pine Ridge,Adult,04,3224,2395
+2026-07-01,Pine Ridge,Adult,05,3224,2409
+2026-07-01,Pine Ridge,Adult,06,3224,2428
+2026-07-01,Pine Ridge,Adult,07,3224,2461
+2026-07-01,Pine Ridge,Adult,08,3224,2496
+2026-07-01,Pine Ridge,Adult,09,3224,2532
+2026-07-01,Pine Ridge,Adult,10,3224,2568
+2026-07-01,Pine Ridge,Adult,11,3224,2603
+2026-07-01,Pine Ridge,Adult,12,3224,2635
+2026-07-01,Pine Ridge,Adult,13,3224,2660
+2026-07-01,Pine Ridge,Adult,14,3224,2677
+2026-07-01,Pine Ridge,Adult,15,3224,2679
+2026-07-01,Pine Ridge,Adult,16,3224,2676
+2026-07-01,Pine Ridge,Adult,17,3224,2657
+2026-07-01,Pine Ridge,Adult,18,3224,2636
+2026-07-01,Pine Ridge,Adult,19,3224,2608
+2026-07-01,Pine Ridge,Adult,20,3224,2569
+2026-07-01,Pine Ridge,Adult,21,3224,2537
+2026-07-01,Pine Ridge,Adult,22,3224,2497
+2026-07-01,Pine Ridge,Adult,23,3224,2459
+2026-07-01,Elk Springs Community,Adult,00,2480,1724
+2026-07-01,Elk Springs Community,Adult,01,2480,1705
+2026-07-01,Elk Springs Community,Adult,02,2480,1694
+2026-07-01,Elk Springs Community,Adult,03,2480,1690
+2026-07-01,Elk Springs Community,Adult,04,2480,1699
+2026-07-01,Elk Springs Community,Adult,05,2480,1707
+2026-07-01,Elk Springs Community,Adult,06,2480,1722
+2026-07-01,Elk Springs Community,Adult,07,2480,1748
+2026-07-01,Elk Springs Community,Adult,08,2480,1774
+2026-07-01,Elk Springs Community,Adult,09,2480,1802
+2026-07-01,Elk Springs Community,Adult,10,2480,1833
+2026-07-01,Elk Springs Community,Adult,11,2480,1864
+2026-07-01,Elk Springs Community,Adult,12,2480,1886
+2026-07-01,Elk Springs Community,Adult,13,2480,1905
+2026-07-01,Elk Springs Community,Adult,14,2480,1909
+2026-07-01,Elk Springs Community,Adult,15,2480,1921
+2026-07-01,Elk Springs Community,Adult,16,2480,1912
+2026-07-01,Elk Springs Community,Adult,17,2480,1903
+2026-07-01,Elk Springs Community,Adult,18,2480,1884
+2026-07-01,Elk Springs Community,Adult,19,2480,1859
+2026-07-01,Elk Springs Community,Adult,20,2480,1835
+2026-07-01,Elk Springs Community,Adult,21,2480,1807
+2026-07-01,Elk Springs Community,Adult,22,2480,1771
+2026-07-01,Elk Springs Community,Adult,23,2480,1748
+2026-07-01,Cedar Valley Medical Center,Pediatric,00,1984,1416
+2026-07-01,Cedar Valley Medical Center,Pediatric,01,1984,1403
+2026-07-01,Cedar Valley Medical Center,Pediatric,02,1984,1392
+2026-07-01,Cedar Valley Medical Center,Pediatric,03,1984,1391
+2026-07-01,Cedar Valley Medical Center,Pediatric,04,1984,1395
+2026-07-01,Cedar Valley Medical Center,Pediatric,05,1984,1404
+2026-07-01,Cedar Valley Medical Center,Pediatric,06,1984,1417
+2026-07-01,Cedar Valley Medical Center,Pediatric,07,1984,1435
+2026-07-01,Cedar Valley Medical Center,Pediatric,08,1984,1458
+2026-07-01,Cedar Valley Medical Center,Pediatric,09,1984,1480
+2026-07-01,Cedar Valley Medical Center,Pediatric,10,1984,1499
+2026-07-01,Cedar Valley Medical Center,Pediatric,11,1984,1527
+2026-07-01,Cedar Valley Medical Center,Pediatric,12,1984,1546
+2026-07-01,Cedar Valley Medical Center,Pediatric,13,1984,1562
+2026-07-01,Cedar Valley Medical Center,Pediatric,14,1984,1568
+2026-07-01,Cedar Valley Medical Center,Pediatric,15,1984,1575
+2026-07-01,Cedar Valley Medical Center,Pediatric,16,1984,1573
+2026-07-01,Cedar Valley Medical Center,Pediatric,17,1984,1558
+2026-07-01,Cedar Valley Medical Center,Pediatric,18,1984,1546
+2026-07-01,Cedar Valley Medical Center,Pediatric,19,1984,1527
+2026-07-01,Cedar Valley Medical Center,Pediatric,20,1984,1507
+2026-07-01,Cedar Valley Medical Center,Pediatric,21,1984,1484
+2026-07-01,Cedar Valley Medical Center,Pediatric,22,1984,1456
+2026-07-01,Cedar Valley Medical Center,Pediatric,23,1984,1431
+2026-07-01,St. Brendan's,Pediatric,00,744,488
+2026-07-01,St. Brendan's,Pediatric,01,744,481
+2026-07-01,St. Brendan's,Pediatric,02,744,474
+2026-07-01,St. Brendan's,Pediatric,03,744,475
+2026-07-01,St. Brendan's,Pediatric,04,744,475
+2026-07-01,St. Brendan's,Pediatric,05,744,481
+2026-07-01,St. Brendan's,Pediatric,06,744,487
+2026-07-01,St. Brendan's,Pediatric,07,744,489
+2026-07-01,St. Brendan's,Pediatric,08,744,497
+2026-07-01,St. Brendan's,Pediatric,09,744,511
+2026-07-01,St. Brendan's,Pediatric,10,744,520
+2026-07-01,St. Brendan's,Pediatric,11,744,529
+2026-07-01,St. Brendan's,Pediatric,12,744,533
+2026-07-01,St. Brendan's,Pediatric,13,744,536
+2026-07-01,St. Brendan's,Pediatric,14,744,541
+2026-07-01,St. Brendan's,Pediatric,15,744,543
+2026-07-01,St. Brendan's,Pediatric,16,744,542
+2026-07-01,St. Brendan's,Pediatric,17,744,536
+2026-07-01,St. Brendan's,Pediatric,18,744,530
+2026-07-01,St. Brendan's,Pediatric,19,744,527
+2026-07-01,St. Brendan's,Pediatric,20,744,521
+2026-07-01,St. Brendan's,Pediatric,21,744,510
+2026-07-01,St. Brendan's,Pediatric,22,744,501
+2026-07-01,St. Brendan's,Pediatric,23,744,489
+2026-07-01,Riverside,Pediatric,00,496,312
+2026-07-01,Riverside,Pediatric,01,496,310
+2026-07-01,Riverside,Pediatric,02,496,309
+2026-07-01,Riverside,Pediatric,03,496,309
+2026-07-01,Riverside,Pediatric,04,496,310
+2026-07-01,Riverside,Pediatric,05,496,310
+2026-07-01,Riverside,Pediatric,06,496,312
+2026-07-01,Riverside,Pediatric,07,496,315
+2026-07-01,Riverside,Pediatric,08,496,325
+2026-07-01,Riverside,Pediatric,09,496,333
+2026-07-01,Riverside,Pediatric,10,496,333
+2026-07-01,Riverside,Pediatric,11,496,337
+2026-07-01,Riverside,Pediatric,12,496,345
+2026-07-01,Riverside,Pediatric,13,496,351
+2026-07-01,Riverside,Pediatric,14,496,355
+2026-07-01,Riverside,Pediatric,15,496,354
+2026-07-01,Riverside,Pediatric,16,496,350
+2026-07-01,Riverside,Pediatric,17,496,350
+2026-07-01,Riverside,Pediatric,18,496,341
+2026-07-01,Riverside,Pediatric,19,496,335
+2026-07-01,Riverside,Pediatric,20,496,334
+2026-07-01,Riverside,Pediatric,21,496,333
+2026-07-01,Riverside,Pediatric,22,496,326
+2026-07-01,Riverside,Pediatric,23,496,318
+2026-07-01,Northgate,Pediatric,00,372,220
+2026-07-01,Northgate,Pediatric,01,372,218
+2026-07-01,Northgate,Pediatric,02,372,217
+2026-07-01,Northgate,Pediatric,03,372,217
+2026-07-01,Northgate,Pediatric,04,372,217
+2026-07-01,Northgate,Pediatric,05,372,217
+2026-07-01,Northgate,Pediatric,06,372,220
+2026-07-01,Northgate,Pediatric,07,372,224
+2026-07-01,Northgate,Pediatric,08,372,231
+2026-07-01,Northgate,Pediatric,09,372,239
+2026-07-01,Northgate,Pediatric,10,372,243
+2026-07-01,Northgate,Pediatric,11,372,243
+2026-07-01,Northgate,Pediatric,12,372,246
+2026-07-01,Northgate,Pediatric,13,372,248
+2026-07-01,Northgate,Pediatric,14,372,250
+2026-07-01,Northgate,Pediatric,15,372,253
+2026-07-01,Northgate,Pediatric,16,372,251
+2026-07-01,Northgate,Pediatric,17,372,248
+2026-07-01,Northgate,Pediatric,18,372,247
+2026-07-01,Northgate,Pediatric,19,372,244
+2026-07-01,Northgate,Pediatric,20,372,242
+2026-07-01,Northgate,Pediatric,21,372,240
+2026-07-01,Northgate,Pediatric,22,372,230
+2026-07-01,Northgate,Pediatric,23,372,224
+2026-08-01,Cedar Valley Medical Center,Adult,00,18972,17810
+2026-08-01,Cedar Valley Medical Center,Adult,01,18972,17778
+2026-08-01,Cedar Valley Medical Center,Adult,02,18972,17741
+2026-08-01,Cedar Valley Medical Center,Adult,03,18972,17696
+2026-08-01,Cedar Valley Medical Center,Adult,04,18972,17731
+2026-08-01,Cedar Valley Medical Center,Adult,05,18972,17764
+2026-08-01,Cedar Valley Medical Center,Adult,06,18972,17820
+2026-08-01,Cedar Valley Medical Center,Adult,07,18972,17889
+2026-08-01,Cedar Valley Medical Center,Adult,08,18972,18016
+2026-08-01,Cedar Valley Medical Center,Adult,09,18972,18108
+2026-08-01,Cedar Valley Medical Center,Adult,10,18972,18184
+2026-08-01,Cedar Valley Medical Center,Adult,11,18972,18275
+2026-08-01,Cedar Valley Medical Center,Adult,12,18972,18371
+2026-08-01,Cedar Valley Medical Center,Adult,13,18972,18412
+2026-08-01,Cedar Valley Medical Center,Adult,14,18972,18463
+2026-08-01,Cedar Valley Medical Center,Adult,15,18972,18428
+2026-08-01,Cedar Valley Medical Center,Adult,16,18972,18439
+2026-08-01,Cedar Valley Medical Center,Adult,17,18972,18371
+2026-08-01,Cedar Valley Medical Center,Adult,18,18972,18352
+2026-08-01,Cedar Valley Medical Center,Adult,19,18972,18285
+2026-08-01,Cedar Valley Medical Center,Adult,20,18972,18211
+2026-08-01,Cedar Valley Medical Center,Adult,21,18972,18099
+2026-08-01,Cedar Valley Medical Center,Adult,22,18972,17990
+2026-08-01,Cedar Valley Medical Center,Adult,23,18972,17922
+2026-08-01,St. Brendan's,Adult,00,10788,9682
+2026-08-01,St. Brendan's,Adult,01,10788,9612
+2026-08-01,St. Brendan's,Adult,02,10788,9569
+2026-08-01,St. Brendan's,Adult,03,10788,9556
+2026-08-01,St. Brendan's,Adult,04,10788,9584
+2026-08-01,St. Brendan's,Adult,05,10788,9615
+2026-08-01,St. Brendan's,Adult,06,10788,9666
+2026-08-01,St. Brendan's,Adult,07,10788,9758
+2026-08-01,St. Brendan's,Adult,08,10788,9847
+2026-08-01,St. Brendan's,Adult,09,10788,9946
+2026-08-01,St. Brendan's,Adult,10,10788,10053
+2026-08-01,St. Brendan's,Adult,11,10788,10148
+2026-08-01,St. Brendan's,Adult,12,10788,10216
+2026-08-01,St. Brendan's,Adult,13,10788,10274
+2026-08-01,St. Brendan's,Adult,14,10788,10301
+2026-08-01,St. Brendan's,Adult,15,10788,10330
+2026-08-01,St. Brendan's,Adult,16,10788,10320
+2026-08-01,St. Brendan's,Adult,17,10788,10275
+2026-08-01,St. Brendan's,Adult,18,10788,10209
+2026-08-01,St. Brendan's,Adult,19,10788,10135
+2026-08-01,St. Brendan's,Adult,20,10788,10038
+2026-08-01,St. Brendan's,Adult,21,10788,9934
+2026-08-01,St. Brendan's,Adult,22,10788,9845
+2026-08-01,St. Brendan's,Adult,23,10788,9758
+2026-08-01,Riverside,Adult,00,9176,8054
+2026-08-01,Riverside,Adult,01,9176,7988
+2026-08-01,Riverside,Adult,02,9176,7946
+2026-08-01,Riverside,Adult,03,9176,7936
+2026-08-01,Riverside,Adult,04,9176,7959
+2026-08-01,Riverside,Adult,05,9176,7996
+2026-08-01,Riverside,Adult,06,9176,8058
+2026-08-01,Riverside,Adult,07,9176,8154
+2026-08-01,Riverside,Adult,08,9176,8232
+2026-08-01,Riverside,Adult,09,9176,8348
+2026-08-01,Riverside,Adult,10,9176,8443
+2026-08-01,Riverside,Adult,11,9176,8545
+2026-08-01,Riverside,Adult,12,9176,8614
+2026-08-01,Riverside,Adult,13,9176,8689
+2026-08-01,Riverside,Adult,14,9176,8720
+2026-08-01,Riverside,Adult,15,9176,8737
+2026-08-01,Riverside,Adult,16,9176,8714
+2026-08-01,Riverside,Adult,17,9176,8686
+2026-08-01,Riverside,Adult,18,9176,8623
+2026-08-01,Riverside,Adult,19,9176,8538
+2026-08-01,Riverside,Adult,20,9176,8440
+2026-08-01,Riverside,Adult,21,9176,8336
+2026-08-01,Riverside,Adult,22,9176,8242
+2026-08-01,Riverside,Adult,23,9176,8140
+2026-08-01,Northgate,Adult,00,7998,6821
+2026-08-01,Northgate,Adult,01,7998,6766
+2026-08-01,Northgate,Adult,02,7998,6730
+2026-08-01,Northgate,Adult,03,7998,6711
+2026-08-01,Northgate,Adult,04,7998,6727
+2026-08-01,Northgate,Adult,05,7998,6762
+2026-08-01,Northgate,Adult,06,7998,6807
+2026-08-01,Northgate,Adult,07,7998,6893
+2026-08-01,Northgate,Adult,08,7998,6983
+2026-08-01,Northgate,Adult,09,7998,7067
+2026-08-01,Northgate,Adult,10,7998,7166
+2026-08-01,Northgate,Adult,11,7998,7250
+2026-08-01,Northgate,Adult,12,7998,7316
+2026-08-01,Northgate,Adult,13,7998,7384
+2026-08-01,Northgate,Adult,14,7998,7405
+2026-08-01,Northgate,Adult,15,7998,7426
+2026-08-01,Northgate,Adult,16,7998,7411
+2026-08-01,Northgate,Adult,17,7998,7379
+2026-08-01,Northgate,Adult,18,7998,7313
+2026-08-01,Northgate,Adult,19,7998,7254
+2026-08-01,Northgate,Adult,20,7998,7162
+2026-08-01,Northgate,Adult,21,7998,7073
+2026-08-01,Northgate,Adult,22,7998,6982
+2026-08-01,Northgate,Adult,23,7998,6888
+2026-08-01,Lakeview,Adult,00,6882,5668
+2026-08-01,Lakeview,Adult,01,6882,5631
+2026-08-01,Lakeview,Adult,02,6882,5575
+2026-08-01,Lakeview,Adult,03,6882,5567
+2026-08-01,Lakeview,Adult,04,6882,5580
+2026-08-01,Lakeview,Adult,05,6882,5601
+2026-08-01,Lakeview,Adult,06,6882,5662
+2026-08-01,Lakeview,Adult,07,6882,5731
+2026-08-01,Lakeview,Adult,08,6882,5802
+2026-08-01,Lakeview,Adult,09,6882,5888
+2026-08-01,Lakeview,Adult,10,6882,5960
+2026-08-01,Lakeview,Adult,11,6882,6031
+2026-08-01,Lakeview,Adult,12,6882,6105
+2026-08-01,Lakeview,Adult,13,6882,6147
+2026-08-01,Lakeview,Adult,14,6882,6186
+2026-08-01,Lakeview,Adult,15,6882,6192
+2026-08-01,Lakeview,Adult,16,6882,6180
+2026-08-01,Lakeview,Adult,17,6882,6143
+2026-08-01,Lakeview,Adult,18,6882,6098
+2026-08-01,Lakeview,Adult,19,6882,6035
+2026-08-01,Lakeview,Adult,20,6882,5966
+2026-08-01,Lakeview,Adult,21,6882,5886
+2026-08-01,Lakeview,Adult,22,6882,5803
+2026-08-01,Lakeview,Adult,23,6882,5723
+2026-08-01,Mill Creek,Adult,00,5208,4236
+2026-08-01,Mill Creek,Adult,01,5208,4189
+2026-08-01,Mill Creek,Adult,02,5208,4167
+2026-08-01,Mill Creek,Adult,03,5208,4158
+2026-08-01,Mill Creek,Adult,04,5208,4177
+2026-08-01,Mill Creek,Adult,05,5208,4199
+2026-08-01,Mill Creek,Adult,06,5208,4231
+2026-08-01,Mill Creek,Adult,07,5208,4283
+2026-08-01,Mill Creek,Adult,08,5208,4336
+2026-08-01,Mill Creek,Adult,09,5208,4394
+2026-08-01,Mill Creek,Adult,10,5208,4458
+2026-08-01,Mill Creek,Adult,11,5208,4509
+2026-08-01,Mill Creek,Adult,12,5208,4554
+2026-08-01,Mill Creek,Adult,13,5208,4595
+2026-08-01,Mill Creek,Adult,14,5208,4618
+2026-08-01,Mill Creek,Adult,15,5208,4629
+2026-08-01,Mill Creek,Adult,16,5208,4620
+2026-08-01,Mill Creek,Adult,17,5208,4594
+2026-08-01,Mill Creek,Adult,18,5208,4559
+2026-08-01,Mill Creek,Adult,19,5208,4505
+2026-08-01,Mill Creek,Adult,20,5208,4456
+2026-08-01,Mill Creek,Adult,21,5208,4394
+2026-08-01,Mill Creek,Adult,22,5208,4340
+2026-08-01,Mill Creek,Adult,23,5208,4280
+2026-08-01,Harlow County,Adult,00,4092,3201
+2026-08-01,Harlow County,Adult,01,4092,3174
+2026-08-01,Harlow County,Adult,02,4092,3148
+2026-08-01,Harlow County,Adult,03,4092,3136
+2026-08-01,Harlow County,Adult,04,4092,3150
+2026-08-01,Harlow County,Adult,05,4092,3169
+2026-08-01,Harlow County,Adult,06,4092,3194
+2026-08-01,Harlow County,Adult,07,4092,3233
+2026-08-01,Harlow County,Adult,08,4092,3274
+2026-08-01,Harlow County,Adult,09,4092,3328
+2026-08-01,Harlow County,Adult,10,4092,3371
+2026-08-01,Harlow County,Adult,11,4092,3421
+2026-08-01,Harlow County,Adult,12,4092,3456
+2026-08-01,Harlow County,Adult,13,4092,3486
+2026-08-01,Harlow County,Adult,14,4092,3504
+2026-08-01,Harlow County,Adult,15,4092,3514
+2026-08-01,Harlow County,Adult,16,4092,3504
+2026-08-01,Harlow County,Adult,17,4092,3490
+2026-08-01,Harlow County,Adult,18,4092,3454
+2026-08-01,Harlow County,Adult,19,4092,3414
+2026-08-01,Harlow County,Adult,20,4092,3374
+2026-08-01,Harlow County,Adult,21,4092,3328
+2026-08-01,Harlow County,Adult,22,4092,3278
+2026-08-01,Harlow County,Adult,23,4092,3232
+2026-08-01,Pine Ridge,Adult,00,3224,2426
+2026-08-01,Pine Ridge,Adult,01,3224,2405
+2026-08-01,Pine Ridge,Adult,02,3224,2391
+2026-08-01,Pine Ridge,Adult,03,3224,2387
+2026-08-01,Pine Ridge,Adult,04,3224,2388
+2026-08-01,Pine Ridge,Adult,05,3224,2406
+2026-08-01,Pine Ridge,Adult,06,3224,2424
+2026-08-01,Pine Ridge,Adult,07,3224,2454
+2026-08-01,Pine Ridge,Adult,08,3224,2494
+2026-08-01,Pine Ridge,Adult,09,3224,2530
+2026-08-01,Pine Ridge,Adult,10,3224,2568
+2026-08-01,Pine Ridge,Adult,11,3224,2599
+2026-08-01,Pine Ridge,Adult,12,3224,2628
+2026-08-01,Pine Ridge,Adult,13,3224,2654
+2026-08-01,Pine Ridge,Adult,14,3224,2663
+2026-08-01,Pine Ridge,Adult,15,3224,2671
+2026-08-01,Pine Ridge,Adult,16,3224,2668
+2026-08-01,Pine Ridge,Adult,17,3224,2655
+2026-08-01,Pine Ridge,Adult,18,3224,2629
+2026-08-01,Pine Ridge,Adult,19,3224,2603
+2026-08-01,Pine Ridge,Adult,20,3224,2566
+2026-08-01,Pine Ridge,Adult,21,3224,2532
+2026-08-01,Pine Ridge,Adult,22,3224,2489
+2026-08-01,Pine Ridge,Adult,23,3224,2456
+2026-08-01,Elk Springs Community,Adult,00,2480,1724
+2026-08-01,Elk Springs Community,Adult,01,2480,1707
+2026-08-01,Elk Springs Community,Adult,02,2480,1695
+2026-08-01,Elk Springs Community,Adult,03,2480,1690
+2026-08-01,Elk Springs Community,Adult,04,2480,1695
+2026-08-01,Elk Springs Community,Adult,05,2480,1707
+2026-08-01,Elk Springs Community,Adult,06,2480,1723
+2026-08-01,Elk Springs Community,Adult,07,2480,1745
+2026-08-01,Elk Springs Community,Adult,08,2480,1776
+2026-08-01,Elk Springs Community,Adult,09,2480,1796
+2026-08-01,Elk Springs Community,Adult,10,2480,1832
+2026-08-01,Elk Springs Community,Adult,11,2480,1855
+2026-08-01,Elk Springs Community,Adult,12,2480,1874
+2026-08-01,Elk Springs Community,Adult,13,2480,1901
+2026-08-01,Elk Springs Community,Adult,14,2480,1906
+2026-08-01,Elk Springs Community,Adult,15,2480,1916
+2026-08-01,Elk Springs Community,Adult,16,2480,1909
+2026-08-01,Elk Springs Community,Adult,17,2480,1900
+2026-08-01,Elk Springs Community,Adult,18,2480,1883
+2026-08-01,Elk Springs Community,Adult,19,2480,1858
+2026-08-01,Elk Springs Community,Adult,20,2480,1827
+2026-08-01,Elk Springs Community,Adult,21,2480,1804
+2026-08-01,Elk Springs Community,Adult,22,2480,1773
+2026-08-01,Elk Springs Community,Adult,23,2480,1745
+2026-08-01,Cedar Valley Medical Center,Pediatric,00,1984,1430
+2026-08-01,Cedar Valley Medical Center,Pediatric,01,1984,1419
+2026-08-01,Cedar Valley Medical Center,Pediatric,02,1984,1406
+2026-08-01,Cedar Valley Medical Center,Pediatric,03,1984,1407
+2026-08-01,Cedar Valley Medical Center,Pediatric,04,1984,1407
+2026-08-01,Cedar Valley Medical Center,Pediatric,05,1984,1416
+2026-08-01,Cedar Valley Medical Center,Pediatric,06,1984,1428
+2026-08-01,Cedar Valley Medical Center,Pediatric,07,1984,1450
+2026-08-01,Cedar Valley Medical Center,Pediatric,08,1984,1468
+2026-08-01,Cedar Valley Medical Center,Pediatric,09,1984,1493
+2026-08-01,Cedar Valley Medical Center,Pediatric,10,1984,1515
+2026-08-01,Cedar Valley Medical Center,Pediatric,11,1984,1537
+2026-08-01,Cedar Valley Medical Center,Pediatric,12,1984,1556
+2026-08-01,Cedar Valley Medical Center,Pediatric,13,1984,1571
+2026-08-01,Cedar Valley Medical Center,Pediatric,14,1984,1578
+2026-08-01,Cedar Valley Medical Center,Pediatric,15,1984,1583
+2026-08-01,Cedar Valley Medical Center,Pediatric,16,1984,1580
+2026-08-01,Cedar Valley Medical Center,Pediatric,17,1984,1568
+2026-08-01,Cedar Valley Medical Center,Pediatric,18,1984,1559
+2026-08-01,Cedar Valley Medical Center,Pediatric,19,1984,1537
+2026-08-01,Cedar Valley Medical Center,Pediatric,20,1984,1520
+2026-08-01,Cedar Valley Medical Center,Pediatric,21,1984,1497
+2026-08-01,Cedar Valley Medical Center,Pediatric,22,1984,1470
+2026-08-01,Cedar Valley Medical Center,Pediatric,23,1984,1448
+2026-08-01,St. Brendan's,Pediatric,00,744,479
+2026-08-01,St. Brendan's,Pediatric,01,744,474
+2026-08-01,St. Brendan's,Pediatric,02,744,471
+2026-08-01,St. Brendan's,Pediatric,03,744,469
+2026-08-01,St. Brendan's,Pediatric,04,744,471
+2026-08-01,St. Brendan's,Pediatric,05,744,475
+2026-08-01,St. Brendan's,Pediatric,06,744,480
+2026-08-01,St. Brendan's,Pediatric,07,744,488
+2026-08-01,St. Brendan's,Pediatric,08,744,496
+2026-08-01,St. Brendan's,Pediatric,09,744,502
+2026-08-01,St. Brendan's,Pediatric,10,744,513
+2026-08-01,St. Brendan's,Pediatric,11,744,519
+2026-08-01,St. Brendan's,Pediatric,12,744,526
+2026-08-01,St. Brendan's,Pediatric,13,744,530
+2026-08-01,St. Brendan's,Pediatric,14,744,535
+2026-08-01,St. Brendan's,Pediatric,15,744,538
+2026-08-01,St. Brendan's,Pediatric,16,744,534
+2026-08-01,St. Brendan's,Pediatric,17,744,530
+2026-08-01,St. Brendan's,Pediatric,18,744,527
+2026-08-01,St. Brendan's,Pediatric,19,744,523
+2026-08-01,St. Brendan's,Pediatric,20,744,511
+2026-08-01,St. Brendan's,Pediatric,21,744,505
+2026-08-01,St. Brendan's,Pediatric,22,744,493
+2026-08-01,St. Brendan's,Pediatric,23,744,488
+2026-08-01,Riverside,Pediatric,00,496,310
+2026-08-01,Riverside,Pediatric,01,496,310
+2026-08-01,Riverside,Pediatric,02,496,309
+2026-08-01,Riverside,Pediatric,03,496,308
+2026-08-01,Riverside,Pediatric,04,496,309
+2026-08-01,Riverside,Pediatric,05,496,310
+2026-08-01,Riverside,Pediatric,06,496,311
+2026-08-01,Riverside,Pediatric,07,496,314
+2026-08-01,Riverside,Pediatric,08,496,319
+2026-08-01,Riverside,Pediatric,09,496,329
+2026-08-01,Riverside,Pediatric,10,496,330
+2026-08-01,Riverside,Pediatric,11,496,333
+2026-08-01,Riverside,Pediatric,12,496,340
+2026-08-01,Riverside,Pediatric,13,496,342
+2026-08-01,Riverside,Pediatric,14,496,345
+2026-08-01,Riverside,Pediatric,15,496,346
+2026-08-01,Riverside,Pediatric,16,496,346
+2026-08-01,Riverside,Pediatric,17,496,344
+2026-08-01,Riverside,Pediatric,18,496,338
+2026-08-01,Riverside,Pediatric,19,496,333
+2026-08-01,Riverside,Pediatric,20,496,329
+2026-08-01,Riverside,Pediatric,21,496,326
+2026-08-01,Riverside,Pediatric,22,496,320
+2026-08-01,Riverside,Pediatric,23,496,313
+2026-08-01,Northgate,Pediatric,00,372,217
+2026-08-01,Northgate,Pediatric,01,372,217
+2026-08-01,Northgate,Pediatric,02,372,217
+2026-08-01,Northgate,Pediatric,03,372,217
+2026-08-01,Northgate,Pediatric,04,372,217
+2026-08-01,Northgate,Pediatric,05,372,217
+2026-08-01,Northgate,Pediatric,06,372,219
+2026-08-01,Northgate,Pediatric,07,372,226
+2026-08-01,Northgate,Pediatric,08,372,231
+2026-08-01,Northgate,Pediatric,09,372,238
+2026-08-01,Northgate,Pediatric,10,372,239
+2026-08-01,Northgate,Pediatric,11,372,242
+2026-08-01,Northgate,Pediatric,12,372,245
+2026-08-01,Northgate,Pediatric,13,372,250
+2026-08-01,Northgate,Pediatric,14,372,255
+2026-08-01,Northgate,Pediatric,15,372,253
+2026-08-01,Northgate,Pediatric,16,372,255
+2026-08-01,Northgate,Pediatric,17,372,249
+2026-08-01,Northgate,Pediatric,18,372,242
+2026-08-01,Northgate,Pediatric,19,372,240
+2026-08-01,Northgate,Pediatric,20,372,239
+2026-08-01,Northgate,Pediatric,21,372,237
+2026-08-01,Northgate,Pediatric,22,372,234
+2026-08-01,Northgate,Pediatric,23,372,224
+2026-09-01,Cedar Valley Medical Center,Adult,00,18360,17258
+2026-09-01,Cedar Valley Medical Center,Adult,01,18360,17203
+2026-09-01,Cedar Valley Medical Center,Adult,02,18360,17146
+2026-09-01,Cedar Valley Medical Center,Adult,03,18360,17146
+2026-09-01,Cedar Valley Medical Center,Adult,04,18360,17150
+2026-09-01,Cedar Valley Medical Center,Adult,05,18360,17220
+2026-09-01,Cedar Valley Medical Center,Adult,06,18360,17250
+2026-09-01,Cedar Valley Medical Center,Adult,07,18360,17331
+2026-09-01,Cedar Valley Medical Center,Adult,08,18360,17398
+2026-09-01,Cedar Valley Medical Center,Adult,09,18360,17525
+2026-09-01,Cedar Valley Medical Center,Adult,10,18360,17617
+2026-09-01,Cedar Valley Medical Center,Adult,11,18360,17706
+2026-09-01,Cedar Valley Medical Center,Adult,12,18360,17776
+2026-09-01,Cedar Valley Medical Center,Adult,13,18360,17833
+2026-09-01,Cedar Valley Medical Center,Adult,14,18360,17873
+2026-09-01,Cedar Valley Medical Center,Adult,15,18360,17883
+2026-09-01,Cedar Valley Medical Center,Adult,16,18360,17898
+2026-09-01,Cedar Valley Medical Center,Adult,17,18360,17848
+2026-09-01,Cedar Valley Medical Center,Adult,18,18360,17791
+2026-09-01,Cedar Valley Medical Center,Adult,19,18360,17682
+2026-09-01,Cedar Valley Medical Center,Adult,20,18360,17585
+2026-09-01,Cedar Valley Medical Center,Adult,21,18360,17506
+2026-09-01,Cedar Valley Medical Center,Adult,22,18360,17422
+2026-09-01,Cedar Valley Medical Center,Adult,23,18360,17351
+2026-09-01,St. Brendan's,Adult,00,10440,9370
+2026-09-01,St. Brendan's,Adult,01,10440,9303
+2026-09-01,St. Brendan's,Adult,02,10440,9262
+2026-09-01,St. Brendan's,Adult,03,10440,9255
+2026-09-01,St. Brendan's,Adult,04,10440,9264
+2026-09-01,St. Brendan's,Adult,05,10440,9311
+2026-09-01,St. Brendan's,Adult,06,10440,9358
+2026-09-01,St. Brendan's,Adult,07,10440,9447
+2026-09-01,St. Brendan's,Adult,08,10440,9539
+2026-09-01,St. Brendan's,Adult,09,10440,9646
+2026-09-01,St. Brendan's,Adult,10,10440,9731
+2026-09-01,St. Brendan's,Adult,11,10440,9826
+2026-09-01,St. Brendan's,Adult,12,10440,9902
+2026-09-01,St. Brendan's,Adult,13,10440,9986
+2026-09-01,St. Brendan's,Adult,14,10440,10005
+2026-09-01,St. Brendan's,Adult,15,10440,10011
+2026-09-01,St. Brendan's,Adult,16,10440,10008
+2026-09-01,St. Brendan's,Adult,17,10440,9975
+2026-09-01,St. Brendan's,Adult,18,10440,9925
+2026-09-01,St. Brendan's,Adult,19,10440,9831
+2026-09-01,St. Brendan's,Adult,20,10440,9736
+2026-09-01,St. Brendan's,Adult,21,10440,9628
+2026-09-01,St. Brendan's,Adult,22,10440,9544
+2026-09-01,St. Brendan's,Adult,23,10440,9443
+2026-09-01,Riverside,Adult,00,8880,7801
+2026-09-01,Riverside,Adult,01,8880,7736
+2026-09-01,Riverside,Adult,02,8880,7687
+2026-09-01,Riverside,Adult,03,8880,7686
+2026-09-01,Riverside,Adult,04,8880,7705
+2026-09-01,Riverside,Adult,05,8880,7735
+2026-09-01,Riverside,Adult,06,8880,7796
+2026-09-01,Riverside,Adult,07,8880,7878
+2026-09-01,Riverside,Adult,08,8880,7983
+2026-09-01,Riverside,Adult,09,8880,8087
+2026-09-01,Riverside,Adult,10,8880,8180
+2026-09-01,Riverside,Adult,11,8880,8291
+2026-09-01,Riverside,Adult,12,8880,8365
+2026-09-01,Riverside,Adult,13,8880,8421
+2026-09-01,Riverside,Adult,14,8880,8464
+2026-09-01,Riverside,Adult,15,8880,8479
+2026-09-01,Riverside,Adult,16,8880,8465
+2026-09-01,Riverside,Adult,17,8880,8432
+2026-09-01,Riverside,Adult,18,8880,8369
+2026-09-01,Riverside,Adult,19,8880,8280
+2026-09-01,Riverside,Adult,20,8880,8189
+2026-09-01,Riverside,Adult,21,8880,8075
+2026-09-01,Riverside,Adult,22,8880,7980
+2026-09-01,Riverside,Adult,23,8880,7880
+2026-09-01,Northgate,Adult,00,7740,6630
+2026-09-01,Northgate,Adult,01,7740,6554
+2026-09-01,Northgate,Adult,02,7740,6518
+2026-09-01,Northgate,Adult,03,7740,6511
+2026-09-01,Northgate,Adult,04,7740,6527
+2026-09-01,Northgate,Adult,05,7740,6562
+2026-09-01,Northgate,Adult,06,7740,6627
+2026-09-01,Northgate,Adult,07,7740,6682
+2026-09-01,Northgate,Adult,08,7740,6779
+2026-09-01,Northgate,Adult,09,7740,6873
+2026-09-01,Northgate,Adult,10,7740,6969
+2026-09-01,Northgate,Adult,11,7740,7056
+2026-09-01,Northgate,Adult,12,7740,7118
+2026-09-01,Northgate,Adult,13,7740,7174
+2026-09-01,Northgate,Adult,14,7740,7218
+2026-09-01,Northgate,Adult,15,7740,7231
+2026-09-01,Northgate,Adult,16,7740,7201
+2026-09-01,Northgate,Adult,17,7740,7176
+2026-09-01,Northgate,Adult,18,7740,7126
+2026-09-01,Northgate,Adult,19,7740,7044
+2026-09-01,Northgate,Adult,20,7740,6956
+2026-09-01,Northgate,Adult,21,7740,6868
+2026-09-01,Northgate,Adult,22,7740,6790
+2026-09-01,Northgate,Adult,23,7740,6699
+2026-09-01,Lakeview,Adult,00,6660,5493
+2026-09-01,Lakeview,Adult,01,6660,5440
+2026-09-01,Lakeview,Adult,02,6660,5413
+2026-09-01,Lakeview,Adult,03,6660,5400
+2026-09-01,Lakeview,Adult,04,6660,5420
+2026-09-01,Lakeview,Adult,05,6660,5440
+2026-09-01,Lakeview,Adult,06,6660,5501
+2026-09-01,Lakeview,Adult,07,6660,5550
+2026-09-01,Lakeview,Adult,08,6660,5627
+2026-09-01,Lakeview,Adult,09,6660,5709
+2026-09-01,Lakeview,Adult,10,6660,5792
+2026-09-01,Lakeview,Adult,11,6660,5865
+2026-09-01,Lakeview,Adult,12,6660,5929
+2026-09-01,Lakeview,Adult,13,6660,5979
+2026-09-01,Lakeview,Adult,14,6660,5997
+2026-09-01,Lakeview,Adult,15,6660,6017
+2026-09-01,Lakeview,Adult,16,6660,6005
+2026-09-01,Lakeview,Adult,17,6660,5964
+2026-09-01,Lakeview,Adult,18,6660,5931
+2026-09-01,Lakeview,Adult,19,6660,5870
+2026-09-01,Lakeview,Adult,20,6660,5787
+2026-09-01,Lakeview,Adult,21,6660,5706
+2026-09-01,Lakeview,Adult,22,6660,5623
+2026-09-01,Lakeview,Adult,23,6660,5556
+2026-09-01,Mill Creek,Adult,00,5040,4084
+2026-09-01,Mill Creek,Adult,01,5040,4042
+2026-09-01,Mill Creek,Adult,02,5040,4022
+2026-09-01,Mill Creek,Adult,03,5040,4018
+2026-09-01,Mill Creek,Adult,04,5040,4024
+2026-09-01,Mill Creek,Adult,05,5040,4045
+2026-09-01,Mill Creek,Adult,06,5040,4074
+2026-09-01,Mill Creek,Adult,07,5040,4126
+2026-09-01,Mill Creek,Adult,08,5040,4176
+2026-09-01,Mill Creek,Adult,09,5040,4245
+2026-09-01,Mill Creek,Adult,10,5040,4302
+2026-09-01,Mill Creek,Adult,11,5040,4362
+2026-09-01,Mill Creek,Adult,12,5040,4411
+2026-09-01,Mill Creek,Adult,13,5040,4439
+2026-09-01,Mill Creek,Adult,14,5040,4462
+2026-09-01,Mill Creek,Adult,15,5040,4472
+2026-09-01,Mill Creek,Adult,16,5040,4470
+2026-09-01,Mill Creek,Adult,17,5040,4443
+2026-09-01,Mill Creek,Adult,18,5040,4411
+2026-09-01,Mill Creek,Adult,19,5040,4362
+2026-09-01,Mill Creek,Adult,20,5040,4303
+2026-09-01,Mill Creek,Adult,21,5040,4245
+2026-09-01,Mill Creek,Adult,22,5040,4191
+2026-09-01,Mill Creek,Adult,23,5040,4135
+2026-09-01,Harlow County,Adult,00,3960,3100
+2026-09-01,Harlow County,Adult,01,3960,3058
+2026-09-01,Harlow County,Adult,02,3960,3049
+2026-09-01,Harlow County,Adult,03,3960,3039
+2026-09-01,Harlow County,Adult,04,3960,3051
+2026-09-01,Harlow County,Adult,05,3960,3060
+2026-09-01,Harlow County,Adult,06,3960,3095
+2026-09-01,Harlow County,Adult,07,3960,3137
+2026-09-01,Harlow County,Adult,08,3960,3181
+2026-09-01,Harlow County,Adult,09,3960,3223
+2026-09-01,Harlow County,Adult,10,3960,3266
+2026-09-01,Harlow County,Adult,11,3960,3310
+2026-09-01,Harlow County,Adult,12,3960,3351
+2026-09-01,Harlow County,Adult,13,3960,3379
+2026-09-01,Harlow County,Adult,14,3960,3399
+2026-09-01,Harlow County,Adult,15,3960,3405
+2026-09-01,Harlow County,Adult,16,3960,3397
+2026-09-01,Harlow County,Adult,17,3960,3385
+2026-09-01,Harlow County,Adult,18,3960,3346
+2026-09-01,Harlow County,Adult,19,3960,3315
+2026-09-01,Harlow County,Adult,20,3960,3277
+2026-09-01,Harlow County,Adult,21,3960,3220
+2026-09-01,Harlow County,Adult,22,3960,3174
+2026-09-01,Harlow County,Adult,23,3960,3132
+2026-09-01,Pine Ridge,Adult,00,3120,2349
+2026-09-01,Pine Ridge,Adult,01,3120,2325
+2026-09-01,Pine Ridge,Adult,02,3120,2305
+2026-09-01,Pine Ridge,Adult,03,3120,2308
+2026-09-01,Pine Ridge,Adult,04,3120,2311
+2026-09-01,Pine Ridge,Adult,05,3120,2323
+2026-09-01,Pine Ridge,Adult,06,3120,2348
+2026-09-01,Pine Ridge,Adult,07,3120,2377
+2026-09-01,Pine Ridge,Adult,08,3120,2404
+2026-09-01,Pine Ridge,Adult,09,3120,2453
+2026-09-01,Pine Ridge,Adult,10,3120,2481
+2026-09-01,Pine Ridge,Adult,11,3120,2521
+2026-09-01,Pine Ridge,Adult,12,3120,2552
+2026-09-01,Pine Ridge,Adult,13,3120,2579
+2026-09-01,Pine Ridge,Adult,14,3120,2590
+2026-09-01,Pine Ridge,Adult,15,3120,2590
+2026-09-01,Pine Ridge,Adult,16,3120,2585
+2026-09-01,Pine Ridge,Adult,17,3120,2573
+2026-09-01,Pine Ridge,Adult,18,3120,2547
+2026-09-01,Pine Ridge,Adult,19,3120,2520
+2026-09-01,Pine Ridge,Adult,20,3120,2490
+2026-09-01,Pine Ridge,Adult,21,3120,2450
+2026-09-01,Pine Ridge,Adult,22,3120,2410
+2026-09-01,Pine Ridge,Adult,23,3120,2374
+2026-09-01,Elk Springs Community,Adult,00,2400,1672
+2026-09-01,Elk Springs Community,Adult,01,2400,1652
+2026-09-01,Elk Springs Community,Adult,02,2400,1642
+2026-09-01,Elk Springs Community,Adult,03,2400,1634
+2026-09-01,Elk Springs Community,Adult,04,2400,1641
+2026-09-01,Elk Springs Community,Adult,05,2400,1651
+2026-09-01,Elk Springs Community,Adult,06,2400,1668
+2026-09-01,Elk Springs Community,Adult,07,2400,1689
+2026-09-01,Elk Springs Community,Adult,08,2400,1717
+2026-09-01,Elk Springs Community,Adult,09,2400,1748
+2026-09-01,Elk Springs Community,Adult,10,2400,1778
+2026-09-01,Elk Springs Community,Adult,11,2400,1804
+2026-09-01,Elk Springs Community,Adult,12,2400,1823
+2026-09-01,Elk Springs Community,Adult,13,2400,1842
+2026-09-01,Elk Springs Community,Adult,14,2400,1852
+2026-09-01,Elk Springs Community,Adult,15,2400,1854
+2026-09-01,Elk Springs Community,Adult,16,2400,1854
+2026-09-01,Elk Springs Community,Adult,17,2400,1844
+2026-09-01,Elk Springs Community,Adult,18,2400,1822
+2026-09-01,Elk Springs Community,Adult,19,2400,1800
+2026-09-01,Elk Springs Community,Adult,20,2400,1777
+2026-09-01,Elk Springs Community,Adult,21,2400,1751
+2026-09-01,Elk Springs Community,Adult,22,2400,1718
+2026-09-01,Elk Springs Community,Adult,23,2400,1693
+2026-09-01,Cedar Valley Medical Center,Pediatric,00,1920,1379
+2026-09-01,Cedar Valley Medical Center,Pediatric,01,1920,1364
+2026-09-01,Cedar Valley Medical Center,Pediatric,02,1920,1357
+2026-09-01,Cedar Valley Medical Center,Pediatric,03,1920,1354
+2026-09-01,Cedar Valley Medical Center,Pediatric,04,1920,1359
+2026-09-01,Cedar Valley Medical Center,Pediatric,05,1920,1364
+2026-09-01,Cedar Valley Medical Center,Pediatric,06,1920,1380
+2026-09-01,Cedar Valley Medical Center,Pediatric,07,1920,1396
+2026-09-01,Cedar Valley Medical Center,Pediatric,08,1920,1422
+2026-09-01,Cedar Valley Medical Center,Pediatric,09,1920,1442
+2026-09-01,Cedar Valley Medical Center,Pediatric,10,1920,1462
+2026-09-01,Cedar Valley Medical Center,Pediatric,11,1920,1481
+2026-09-01,Cedar Valley Medical Center,Pediatric,12,1920,1504
+2026-09-01,Cedar Valley Medical Center,Pediatric,13,1920,1519
+2026-09-01,Cedar Valley Medical Center,Pediatric,14,1920,1527
+2026-09-01,Cedar Valley Medical Center,Pediatric,15,1920,1528
+2026-09-01,Cedar Valley Medical Center,Pediatric,16,1920,1526
+2026-09-01,Cedar Valley Medical Center,Pediatric,17,1920,1520
+2026-09-01,Cedar Valley Medical Center,Pediatric,18,1920,1501
+2026-09-01,Cedar Valley Medical Center,Pediatric,19,1920,1483
+2026-09-01,Cedar Valley Medical Center,Pediatric,20,1920,1466
+2026-09-01,Cedar Valley Medical Center,Pediatric,21,1920,1442
+2026-09-01,Cedar Valley Medical Center,Pediatric,22,1920,1417
+2026-09-01,Cedar Valley Medical Center,Pediatric,23,1920,1398
+2026-09-01,St. Brendan's,Pediatric,00,720,469
+2026-09-01,St. Brendan's,Pediatric,01,720,461
+2026-09-01,St. Brendan's,Pediatric,02,720,456
+2026-09-01,St. Brendan's,Pediatric,03,720,455
+2026-09-01,St. Brendan's,Pediatric,04,720,459
+2026-09-01,St. Brendan's,Pediatric,05,720,460
+2026-09-01,St. Brendan's,Pediatric,06,720,467
+2026-09-01,St. Brendan's,Pediatric,07,720,474
+2026-09-01,St. Brendan's,Pediatric,08,720,478
+2026-09-01,St. Brendan's,Pediatric,09,720,491
+2026-09-01,St. Brendan's,Pediatric,10,720,499
+2026-09-01,St. Brendan's,Pediatric,11,720,507
+2026-09-01,St. Brendan's,Pediatric,12,720,511
+2026-09-01,St. Brendan's,Pediatric,13,720,516
+2026-09-01,St. Brendan's,Pediatric,14,720,523
+2026-09-01,St. Brendan's,Pediatric,15,720,521
+2026-09-01,St. Brendan's,Pediatric,16,720,519
+2026-09-01,St. Brendan's,Pediatric,17,720,517
+2026-09-01,St. Brendan's,Pediatric,18,720,512
+2026-09-01,St. Brendan's,Pediatric,19,720,508
+2026-09-01,St. Brendan's,Pediatric,20,720,499
+2026-09-01,St. Brendan's,Pediatric,21,720,491
+2026-09-01,St. Brendan's,Pediatric,22,720,477
+2026-09-01,St. Brendan's,Pediatric,23,720,471
+2026-09-01,Riverside,Pediatric,00,480,299
+2026-09-01,Riverside,Pediatric,01,480,298
+2026-09-01,Riverside,Pediatric,02,480,298
+2026-09-01,Riverside,Pediatric,03,480,298
+2026-09-01,Riverside,Pediatric,04,480,298
+2026-09-01,Riverside,Pediatric,05,480,297
+2026-09-01,Riverside,Pediatric,06,480,298
+2026-09-01,Riverside,Pediatric,07,480,303
+2026-09-01,Riverside,Pediatric,08,480,313
+2026-09-01,Riverside,Pediatric,09,480,320
+2026-09-01,Riverside,Pediatric,10,480,322
+2026-09-01,Riverside,Pediatric,11,480,326
+2026-09-01,Riverside,Pediatric,12,480,329
+2026-09-01,Riverside,Pediatric,13,480,334
+2026-09-01,Riverside,Pediatric,14,480,338
+2026-09-01,Riverside,Pediatric,15,480,337
+2026-09-01,Riverside,Pediatric,16,480,339
+2026-09-01,Riverside,Pediatric,17,480,335
+2026-09-01,Riverside,Pediatric,18,480,329
+2026-09-01,Riverside,Pediatric,19,480,326
+2026-09-01,Riverside,Pediatric,20,480,322
+2026-09-01,Riverside,Pediatric,21,480,318
+2026-09-01,Riverside,Pediatric,22,480,312
+2026-09-01,Riverside,Pediatric,23,480,307
+2026-09-01,Northgate,Pediatric,00,360,210
+2026-09-01,Northgate,Pediatric,01,360,210
+2026-09-01,Northgate,Pediatric,02,360,210
+2026-09-01,Northgate,Pediatric,03,360,210
+2026-09-01,Northgate,Pediatric,04,360,210
+2026-09-01,Northgate,Pediatric,05,360,210
+2026-09-01,Northgate,Pediatric,06,360,211
+2026-09-01,Northgate,Pediatric,07,360,215
+2026-09-01,Northgate,Pediatric,08,360,228
+2026-09-01,Northgate,Pediatric,09,360,231
+2026-09-01,Northgate,Pediatric,10,360,232
+2026-09-01,Northgate,Pediatric,11,360,235
+2026-09-01,Northgate,Pediatric,12,360,236
+2026-09-01,Northgate,Pediatric,13,360,242
+2026-09-01,Northgate,Pediatric,14,360,245
+2026-09-01,Northgate,Pediatric,15,360,246
+2026-09-01,Northgate,Pediatric,16,360,246
+2026-09-01,Northgate,Pediatric,17,360,241
+2026-09-01,Northgate,Pediatric,18,360,234
+2026-09-01,Northgate,Pediatric,19,360,233
+2026-09-01,Northgate,Pediatric,20,360,232
+2026-09-01,Northgate,Pediatric,21,360,230
+2026-09-01,Northgate,Pediatric,22,360,229
+2026-09-01,Northgate,Pediatric,23,360,217
+2026-10-01,Cedar Valley Medical Center,Adult,00,18972,18345
+2026-10-01,Cedar Valley Medical Center,Adult,01,18972,18271
+2026-10-01,Cedar Valley Medical Center,Adult,02,18972,18245
+2026-10-01,Cedar Valley Medical Center,Adult,03,18972,18257
+2026-10-01,Cedar Valley Medical Center,Adult,04,18972,18265
+2026-10-01,Cedar Valley Medical Center,Adult,05,18972,18275
+2026-10-01,Cedar Valley Medical Center,Adult,06,18972,18382
+2026-10-01,Cedar Valley Medical Center,Adult,07,18972,18438
+2026-10-01,Cedar Valley Medical Center,Adult,08,18972,18512
+2026-10-01,Cedar Valley Medical Center,Adult,09,18972,18595
+2026-10-01,Cedar Valley Medical Center,Adult,10,18972,18689
+2026-10-01,Cedar Valley Medical Center,Adult,11,18972,18742
+2026-10-01,Cedar Valley Medical Center,Adult,12,18972,18768
+2026-10-01,Cedar Valley Medical Center,Adult,13,18972,18786
+2026-10-01,Cedar Valley Medical Center,Adult,14,18972,18820
+2026-10-01,Cedar Valley Medical Center,Adult,15,18972,18829
+2026-10-01,Cedar Valley Medical Center,Adult,16,18972,18802
+2026-10-01,Cedar Valley Medical Center,Adult,17,18972,18800
+2026-10-01,Cedar Valley Medical Center,Adult,18,18972,18799
+2026-10-01,Cedar Valley Medical Center,Adult,19,18972,18729
+2026-10-01,Cedar Valley Medical Center,Adult,20,18972,18663
+2026-10-01,Cedar Valley Medical Center,Adult,21,18972,18611
+2026-10-01,Cedar Valley Medical Center,Adult,22,18972,18503
+2026-10-01,Cedar Valley Medical Center,Adult,23,18972,18427
+2026-10-01,St. Brendan's,Adult,00,10788,9984
+2026-10-01,St. Brendan's,Adult,01,10788,9924
+2026-10-01,St. Brendan's,Adult,02,10788,9880
+2026-10-01,St. Brendan's,Adult,03,10788,9883
+2026-10-01,St. Brendan's,Adult,04,10788,9880
+2026-10-01,St. Brendan's,Adult,05,10788,9918
+2026-10-01,St. Brendan's,Adult,06,10788,9988
+2026-10-01,St. Brendan's,Adult,07,10788,10056
+2026-10-01,St. Brendan's,Adult,08,10788,10148
+2026-10-01,St. Brendan's,Adult,09,10788,10251
+2026-10-01,St. Brendan's,Adult,10,10788,10358
+2026-10-01,St. Brendan's,Adult,11,10788,10436
+2026-10-01,St. Brendan's,Adult,12,10788,10502
+2026-10-01,St. Brendan's,Adult,13,10788,10533
+2026-10-01,St. Brendan's,Adult,14,10788,10549
+2026-10-01,St. Brendan's,Adult,15,10788,10542
+2026-10-01,St. Brendan's,Adult,16,10788,10544
+2026-10-01,St. Brendan's,Adult,17,10788,10536
+2026-10-01,St. Brendan's,Adult,18,10788,10499
+2026-10-01,St. Brendan's,Adult,19,10788,10449
+2026-10-01,St. Brendan's,Adult,20,10788,10335
+2026-10-01,St. Brendan's,Adult,21,10788,10261
+2026-10-01,St. Brendan's,Adult,22,10788,10164
+2026-10-01,St. Brendan's,Adult,23,10788,10068
+2026-10-01,Riverside,Adult,00,9176,8309
+2026-10-01,Riverside,Adult,01,9176,8216
+2026-10-01,Riverside,Adult,02,9176,8196
+2026-10-01,Riverside,Adult,03,9176,8178
+2026-10-01,Riverside,Adult,04,9176,8204
+2026-10-01,Riverside,Adult,05,9176,8234
+2026-10-01,Riverside,Adult,06,9176,8303
+2026-10-01,Riverside,Adult,07,9176,8383
+2026-10-01,Riverside,Adult,08,9176,8474
+2026-10-01,Riverside,Adult,09,9176,8582
+2026-10-01,Riverside,Adult,10,9176,8677
+2026-10-01,Riverside,Adult,11,9176,8787
+2026-10-01,Riverside,Adult,12,9176,8854
+2026-10-01,Riverside,Adult,13,9176,8902
+2026-10-01,Riverside,Adult,14,9176,8916
+2026-10-01,Riverside,Adult,15,9176,8919
+2026-10-01,Riverside,Adult,16,9176,8916
+2026-10-01,Riverside,Adult,17,9176,8902
+2026-10-01,Riverside,Adult,18,9176,8853
+2026-10-01,Riverside,Adult,19,9176,8790
+2026-10-01,Riverside,Adult,20,9176,8701
+2026-10-01,Riverside,Adult,21,9176,8590
+2026-10-01,Riverside,Adult,22,9176,8481
+2026-10-01,Riverside,Adult,23,9176,8379
+2026-10-01,Northgate,Adult,00,7998,7017
+2026-10-01,Northgate,Adult,01,7998,6960
+2026-10-01,Northgate,Adult,02,7998,6926
+2026-10-01,Northgate,Adult,03,7998,6917
+2026-10-01,Northgate,Adult,04,7998,6922
+2026-10-01,Northgate,Adult,05,7998,6947
+2026-10-01,Northgate,Adult,06,7998,7020
+2026-10-01,Northgate,Adult,07,7998,7086
+2026-10-01,Northgate,Adult,08,7998,7187
+2026-10-01,Northgate,Adult,09,7998,7278
+2026-10-01,Northgate,Adult,10,7998,7361
+2026-10-01,Northgate,Adult,11,7998,7453
+2026-10-01,Northgate,Adult,12,7998,7529
+2026-10-01,Northgate,Adult,13,7998,7581
+2026-10-01,Northgate,Adult,14,7998,7611
+2026-10-01,Northgate,Adult,15,7998,7612
+2026-10-01,Northgate,Adult,16,7998,7612
+2026-10-01,Northgate,Adult,17,7998,7579
+2026-10-01,Northgate,Adult,18,7998,7525
+2026-10-01,Northgate,Adult,19,7998,7447
+2026-10-01,Northgate,Adult,20,7998,7350
+2026-10-01,Northgate,Adult,21,7998,7262
+2026-10-01,Northgate,Adult,22,7998,7167
+2026-10-01,Northgate,Adult,23,7998,7098
+2026-10-01,Lakeview,Adult,00,6882,5784
+2026-10-01,Lakeview,Adult,01,6882,5735
+2026-10-01,Lakeview,Adult,02,6882,5706
+2026-10-01,Lakeview,Adult,03,6882,5688
+2026-10-01,Lakeview,Adult,04,6882,5700
+2026-10-01,Lakeview,Adult,05,6882,5728
+2026-10-01,Lakeview,Adult,06,6882,5788
+2026-10-01,Lakeview,Adult,07,6882,5838
+2026-10-01,Lakeview,Adult,08,6882,5917
+2026-10-01,Lakeview,Adult,09,6882,6005
+2026-10-01,Lakeview,Adult,10,6882,6076
+2026-10-01,Lakeview,Adult,11,6882,6150
+2026-10-01,Lakeview,Adult,12,6882,6209
+2026-10-01,Lakeview,Adult,13,6882,6284
+2026-10-01,Lakeview,Adult,14,6882,6293
+2026-10-01,Lakeview,Adult,15,6882,6307
+2026-10-01,Lakeview,Adult,16,6882,6292
+2026-10-01,Lakeview,Adult,17,6882,6271
+2026-10-01,Lakeview,Adult,18,6882,6222
+2026-10-01,Lakeview,Adult,19,6882,6149
+2026-10-01,Lakeview,Adult,20,6882,6068
+2026-10-01,Lakeview,Adult,21,6882,5998
+2026-10-01,Lakeview,Adult,22,6882,5915
+2026-10-01,Lakeview,Adult,23,6882,5839
+2026-10-01,Mill Creek,Adult,00,5208,4329
+2026-10-01,Mill Creek,Adult,01,5208,4298
+2026-10-01,Mill Creek,Adult,02,5208,4277
+2026-10-01,Mill Creek,Adult,03,5208,4271
+2026-10-01,Mill Creek,Adult,04,5208,4282
+2026-10-01,Mill Creek,Adult,05,5208,4305
+2026-10-01,Mill Creek,Adult,06,5208,4341
+2026-10-01,Mill Creek,Adult,07,5208,4385
+2026-10-01,Mill Creek,Adult,08,5208,4448
+2026-10-01,Mill Creek,Adult,09,5208,4505
+2026-10-01,Mill Creek,Adult,10,5208,4559
+2026-10-01,Mill Creek,Adult,11,5208,4622
+2026-10-01,Mill Creek,Adult,12,5208,4670
+2026-10-01,Mill Creek,Adult,13,5208,4706
+2026-10-01,Mill Creek,Adult,14,5208,4730
+2026-10-01,Mill Creek,Adult,15,5208,4737
+2026-10-01,Mill Creek,Adult,16,5208,4725
+2026-10-01,Mill Creek,Adult,17,5208,4706
+2026-10-01,Mill Creek,Adult,18,5208,4673
+2026-10-01,Mill Creek,Adult,19,5208,4615
+2026-10-01,Mill Creek,Adult,20,5208,4572
+2026-10-01,Mill Creek,Adult,21,5208,4506
+2026-10-01,Mill Creek,Adult,22,5208,4442
+2026-10-01,Mill Creek,Adult,23,5208,4388
+2026-10-01,Harlow County,Adult,00,4092,3280
+2026-10-01,Harlow County,Adult,01,4092,3254
+2026-10-01,Harlow County,Adult,02,4092,3234
+2026-10-01,Harlow County,Adult,03,4092,3229
+2026-10-01,Harlow County,Adult,04,4092,3235
+2026-10-01,Harlow County,Adult,05,4092,3255
+2026-10-01,Harlow County,Adult,06,4092,3288
+2026-10-01,Harlow County,Adult,07,4092,3326
+2026-10-01,Harlow County,Adult,08,4092,3367
+2026-10-01,Harlow County,Adult,09,4092,3412
+2026-10-01,Harlow County,Adult,10,4092,3455
+2026-10-01,Harlow County,Adult,11,4092,3502
+2026-10-01,Harlow County,Adult,12,4092,3540
+2026-10-01,Harlow County,Adult,13,4092,3574
+2026-10-01,Harlow County,Adult,14,4092,3584
+2026-10-01,Harlow County,Adult,15,4092,3599
+2026-10-01,Harlow County,Adult,16,4092,3588
+2026-10-01,Harlow County,Adult,17,4092,3575
+2026-10-01,Harlow County,Adult,18,4092,3537
+2026-10-01,Harlow County,Adult,19,4092,3506
+2026-10-01,Harlow County,Adult,20,4092,3458
+2026-10-01,Harlow County,Adult,21,4092,3416
+2026-10-01,Harlow County,Adult,22,4092,3366
+2026-10-01,Harlow County,Adult,23,4092,3324
+2026-10-01,Pine Ridge,Adult,00,3224,2480
+2026-10-01,Pine Ridge,Adult,01,3224,2455
+2026-10-01,Pine Ridge,Adult,02,3224,2440
+2026-10-01,Pine Ridge,Adult,03,3224,2433
+2026-10-01,Pine Ridge,Adult,04,3224,2443
+2026-10-01,Pine Ridge,Adult,05,3224,2462
+2026-10-01,Pine Ridge,Adult,06,3224,2484
+2026-10-01,Pine Ridge,Adult,07,3224,2511
+2026-10-01,Pine Ridge,Adult,08,3224,2549
+2026-10-01,Pine Ridge,Adult,09,3224,2583
+2026-10-01,Pine Ridge,Adult,10,3224,2627
+2026-10-01,Pine Ridge,Adult,11,3224,2655
+2026-10-01,Pine Ridge,Adult,12,3224,2685
+2026-10-01,Pine Ridge,Adult,13,3224,2708
+2026-10-01,Pine Ridge,Adult,14,3224,2722
+2026-10-01,Pine Ridge,Adult,15,3224,2731
+2026-10-01,Pine Ridge,Adult,16,3224,2722
+2026-10-01,Pine Ridge,Adult,17,3224,2712
+2026-10-01,Pine Ridge,Adult,18,3224,2684
+2026-10-01,Pine Ridge,Adult,19,3224,2655
+2026-10-01,Pine Ridge,Adult,20,3224,2622
+2026-10-01,Pine Ridge,Adult,21,3224,2585
+2026-10-01,Pine Ridge,Adult,22,3224,2544
+2026-10-01,Pine Ridge,Adult,23,3224,2511
+2026-10-01,Elk Springs Community,Adult,00,2480,1784
+2026-10-01,Elk Springs Community,Adult,01,2480,1773
+2026-10-01,Elk Springs Community,Adult,02,2480,1756
+2026-10-01,Elk Springs Community,Adult,03,2480,1754
+2026-10-01,Elk Springs Community,Adult,04,2480,1760
+2026-10-01,Elk Springs Community,Adult,05,2480,1769
+2026-10-01,Elk Springs Community,Adult,06,2480,1790
+2026-10-01,Elk Springs Community,Adult,07,2480,1807
+2026-10-01,Elk Springs Community,Adult,08,2480,1837
+2026-10-01,Elk Springs Community,Adult,09,2480,1864
+2026-10-01,Elk Springs Community,Adult,10,2480,1896
+2026-10-01,Elk Springs Community,Adult,11,2480,1925
+2026-10-01,Elk Springs Community,Adult,12,2480,1943
+2026-10-01,Elk Springs Community,Adult,13,2480,1961
+2026-10-01,Elk Springs Community,Adult,14,2480,1973
+2026-10-01,Elk Springs Community,Adult,15,2480,1977
+2026-10-01,Elk Springs Community,Adult,16,2480,1975
+2026-10-01,Elk Springs Community,Adult,17,2480,1960
+2026-10-01,Elk Springs Community,Adult,18,2480,1945
+2026-10-01,Elk Springs Community,Adult,19,2480,1922
+2026-10-01,Elk Springs Community,Adult,20,2480,1896
+2026-10-01,Elk Springs Community,Adult,21,2480,1862
+2026-10-01,Elk Springs Community,Adult,22,2480,1833
+2026-10-01,Elk Springs Community,Adult,23,2480,1809
+2026-10-01,Cedar Valley Medical Center,Pediatric,00,1984,1491
+2026-10-01,Cedar Valley Medical Center,Pediatric,01,1984,1472
+2026-10-01,Cedar Valley Medical Center,Pediatric,02,1984,1471
+2026-10-01,Cedar Valley Medical Center,Pediatric,03,1984,1464
+2026-10-01,Cedar Valley Medical Center,Pediatric,04,1984,1465
+2026-10-01,Cedar Valley Medical Center,Pediatric,05,1984,1474
+2026-10-01,Cedar Valley Medical Center,Pediatric,06,1984,1494
+2026-10-01,Cedar Valley Medical Center,Pediatric,07,1984,1509
+2026-10-01,Cedar Valley Medical Center,Pediatric,08,1984,1529
+2026-10-01,Cedar Valley Medical Center,Pediatric,09,1984,1553
+2026-10-01,Cedar Valley Medical Center,Pediatric,10,1984,1579
+2026-10-01,Cedar Valley Medical Center,Pediatric,11,1984,1599
+2026-10-01,Cedar Valley Medical Center,Pediatric,12,1984,1614
+2026-10-01,Cedar Valley Medical Center,Pediatric,13,1984,1626
+2026-10-01,Cedar Valley Medical Center,Pediatric,14,1984,1638
+2026-10-01,Cedar Valley Medical Center,Pediatric,15,1984,1639
+2026-10-01,Cedar Valley Medical Center,Pediatric,16,1984,1638
+2026-10-01,Cedar Valley Medical Center,Pediatric,17,1984,1629
+2026-10-01,Cedar Valley Medical Center,Pediatric,18,1984,1612
+2026-10-01,Cedar Valley Medical Center,Pediatric,19,1984,1602
+2026-10-01,Cedar Valley Medical Center,Pediatric,20,1984,1577
+2026-10-01,Cedar Valley Medical Center,Pediatric,21,1984,1553
+2026-10-01,Cedar Valley Medical Center,Pediatric,22,1984,1530
+2026-10-01,Cedar Valley Medical Center,Pediatric,23,1984,1510
+2026-10-01,St. Brendan's,Pediatric,00,744,503
+2026-10-01,St. Brendan's,Pediatric,01,744,497
+2026-10-01,St. Brendan's,Pediatric,02,744,494
+2026-10-01,St. Brendan's,Pediatric,03,744,496
+2026-10-01,St. Brendan's,Pediatric,04,744,495
+2026-10-01,St. Brendan's,Pediatric,05,744,497
+2026-10-01,St. Brendan's,Pediatric,06,744,507
+2026-10-01,St. Brendan's,Pediatric,07,744,517
+2026-10-01,St. Brendan's,Pediatric,08,744,519
+2026-10-01,St. Brendan's,Pediatric,09,744,528
+2026-10-01,St. Brendan's,Pediatric,10,744,538
+2026-10-01,St. Brendan's,Pediatric,11,744,548
+2026-10-01,St. Brendan's,Pediatric,12,744,556
+2026-10-01,St. Brendan's,Pediatric,13,744,557
+2026-10-01,St. Brendan's,Pediatric,14,744,561
+2026-10-01,St. Brendan's,Pediatric,15,744,563
+2026-10-01,St. Brendan's,Pediatric,16,744,560
+2026-10-01,St. Brendan's,Pediatric,17,744,556
+2026-10-01,St. Brendan's,Pediatric,18,744,554
+2026-10-01,St. Brendan's,Pediatric,19,744,547
+2026-10-01,St. Brendan's,Pediatric,20,744,540
+2026-10-01,St. Brendan's,Pediatric,21,744,530
+2026-10-01,St. Brendan's,Pediatric,22,744,521
+2026-10-01,St. Brendan's,Pediatric,23,744,517
+2026-10-01,Riverside,Pediatric,00,496,329
+2026-10-01,Riverside,Pediatric,01,496,319
+2026-10-01,Riverside,Pediatric,02,496,314
+2026-10-01,Riverside,Pediatric,03,496,311
+2026-10-01,Riverside,Pediatric,04,496,315
+2026-10-01,Riverside,Pediatric,05,496,319
+2026-10-01,Riverside,Pediatric,06,496,327
+2026-10-01,Riverside,Pediatric,07,496,333
+2026-10-01,Riverside,Pediatric,08,496,336
+2026-10-01,Riverside,Pediatric,09,496,339
+2026-10-01,Riverside,Pediatric,10,496,348
+2026-10-01,Riverside,Pediatric,11,496,356
+2026-10-01,Riverside,Pediatric,12,496,361
+2026-10-01,Riverside,Pediatric,13,496,361
+2026-10-01,Riverside,Pediatric,14,496,363
+2026-10-01,Riverside,Pediatric,15,496,363
+2026-10-01,Riverside,Pediatric,16,496,363
+2026-10-01,Riverside,Pediatric,17,496,362
+2026-10-01,Riverside,Pediatric,18,496,361
+2026-10-01,Riverside,Pediatric,19,496,358
+2026-10-01,Riverside,Pediatric,20,496,346
+2026-10-01,Riverside,Pediatric,21,496,340
+2026-10-01,Riverside,Pediatric,22,496,338
+2026-10-01,Riverside,Pediatric,23,496,330
+2026-10-01,Northgate,Pediatric,00,372,238
+2026-10-01,Northgate,Pediatric,01,372,229
+2026-10-01,Northgate,Pediatric,02,372,228
+2026-10-01,Northgate,Pediatric,03,372,225
+2026-10-01,Northgate,Pediatric,04,372,225
+2026-10-01,Northgate,Pediatric,05,372,231
+2026-10-01,Northgate,Pediatric,06,372,237
+2026-10-01,Northgate,Pediatric,07,372,240
+2026-10-01,Northgate,Pediatric,08,372,245
+2026-10-01,Northgate,Pediatric,09,372,245
+2026-10-01,Northgate,Pediatric,10,372,247
+2026-10-01,Northgate,Pediatric,11,372,252
+2026-10-01,Northgate,Pediatric,12,372,259
+2026-10-01,Northgate,Pediatric,13,372,265
+2026-10-01,Northgate,Pediatric,14,372,266
+2026-10-01,Northgate,Pediatric,15,372,266
+2026-10-01,Northgate,Pediatric,16,372,266
+2026-10-01,Northgate,Pediatric,17,372,264
+2026-10-01,Northgate,Pediatric,18,372,259
+2026-10-01,Northgate,Pediatric,19,372,250
+2026-10-01,Northgate,Pediatric,20,372,247
+2026-10-01,Northgate,Pediatric,21,372,245
+2026-10-01,Northgate,Pediatric,22,372,245
+2026-10-01,Northgate,Pediatric,23,372,239
+2026-11-01,Cedar Valley Medical Center,Adult,00,17748,16957
+2026-11-01,Cedar Valley Medical Center,Adult,01,17748,16897
+2026-11-01,Cedar Valley Medical Center,Adult,02,17748,16879
+2026-11-01,Cedar Valley Medical Center,Adult,03,17748,16840
+2026-11-01,Cedar Valley Medical Center,Adult,04,17748,16854
+2026-11-01,Cedar Valley Medical Center,Adult,05,17748,16902
+2026-11-01,Cedar Valley Medical Center,Adult,06,17748,16989
+2026-11-01,Cedar Valley Medical Center,Adult,07,17748,17021
+2026-11-01,Cedar Valley Medical Center,Adult,08,17748,17149
+2026-11-01,Cedar Valley Medical Center,Adult,09,17748,17229
+2026-11-01,Cedar Valley Medical Center,Adult,10,17748,17316
+2026-11-01,Cedar Valley Medical Center,Adult,11,17748,17363
+2026-11-01,Cedar Valley Medical Center,Adult,12,17748,17439
+2026-11-01,Cedar Valley Medical Center,Adult,13,17748,17476
+2026-11-01,Cedar Valley Medical Center,Adult,14,17748,17499
+2026-11-01,Cedar Valley Medical Center,Adult,15,17748,17531
+2026-11-01,Cedar Valley Medical Center,Adult,16,17748,17500
+2026-11-01,Cedar Valley Medical Center,Adult,17,17748,17473
+2026-11-01,Cedar Valley Medical Center,Adult,18,17748,17432
+2026-11-01,Cedar Valley Medical Center,Adult,19,17748,17372
+2026-11-01,Cedar Valley Medical Center,Adult,20,17748,17295
+2026-11-01,Cedar Valley Medical Center,Adult,21,17748,17222
+2026-11-01,Cedar Valley Medical Center,Adult,22,17748,17114
+2026-11-01,Cedar Valley Medical Center,Adult,23,17748,17064
+2026-11-01,St. Brendan's,Adult,00,10092,9271
+2026-11-01,St. Brendan's,Adult,01,10092,9205
+2026-11-01,St. Brendan's,Adult,02,10092,9169
+2026-11-01,St. Brendan's,Adult,03,10092,9150
+2026-11-01,St. Brendan's,Adult,04,10092,9188
+2026-11-01,St. Brendan's,Adult,05,10092,9228
+2026-11-01,St. Brendan's,Adult,06,10092,9256
+2026-11-01,St. Brendan's,Adult,07,10092,9341
+2026-11-01,St. Brendan's,Adult,08,10092,9440
+2026-11-01,St. Brendan's,Adult,09,10092,9525
+2026-11-01,St. Brendan's,Adult,10,10092,9640
+2026-11-01,St. Brendan's,Adult,11,10092,9710
+2026-11-01,St. Brendan's,Adult,12,10092,9772
+2026-11-01,St. Brendan's,Adult,13,10092,9803
+2026-11-01,St. Brendan's,Adult,14,10092,9836
+2026-11-01,St. Brendan's,Adult,15,10092,9838
+2026-11-01,St. Brendan's,Adult,16,10092,9827
+2026-11-01,St. Brendan's,Adult,17,10092,9799
+2026-11-01,St. Brendan's,Adult,18,10092,9768
+2026-11-01,St. Brendan's,Adult,19,10092,9713
+2026-11-01,St. Brendan's,Adult,20,10092,9607
+2026-11-01,St. Brendan's,Adult,21,10092,9524
+2026-11-01,St. Brendan's,Adult,22,10092,9432
+2026-11-01,St. Brendan's,Adult,23,10092,9329
+2026-11-01,Riverside,Adult,00,8584,7717
+2026-11-01,Riverside,Adult,01,8584,7657
+2026-11-01,Riverside,Adult,02,8584,7618
+2026-11-01,Riverside,Adult,03,8584,7598
+2026-11-01,Riverside,Adult,04,8584,7628
+2026-11-01,Riverside,Adult,05,8584,7660
+2026-11-01,Riverside,Adult,06,8584,7723
+2026-11-01,Riverside,Adult,07,8584,7796
+2026-11-01,Riverside,Adult,08,8584,7893
+2026-11-01,Riverside,Adult,09,8584,7983
+2026-11-01,Riverside,Adult,10,8584,8083
+2026-11-01,Riverside,Adult,11,8584,8174
+2026-11-01,Riverside,Adult,12,8584,8254
+2026-11-01,Riverside,Adult,13,8584,8288
+2026-11-01,Riverside,Adult,14,8584,8322
+2026-11-01,Riverside,Adult,15,8584,8327
+2026-11-01,Riverside,Adult,16,8584,8320
+2026-11-01,Riverside,Adult,17,8584,8299
+2026-11-01,Riverside,Adult,18,8584,8240
+2026-11-01,Riverside,Adult,19,8584,8181
+2026-11-01,Riverside,Adult,20,8584,8081
+2026-11-01,Riverside,Adult,21,8584,7995
+2026-11-01,Riverside,Adult,22,8584,7883
+2026-11-01,Riverside,Adult,23,8584,7791
+2026-11-01,Northgate,Adult,00,6978,6102
+2026-11-01,Northgate,Adult,01,6978,6066
+2026-11-01,Northgate,Adult,02,6978,6027
+2026-11-01,Northgate,Adult,03,6978,6021
+2026-11-01,Northgate,Adult,04,6978,6032
+2026-11-01,Northgate,Adult,05,6978,6059
+2026-11-01,Northgate,Adult,06,6978,6113
+2026-11-01,Northgate,Adult,07,6978,6170
+2026-11-01,Northgate,Adult,08,6978,6243
+2026-11-01,Northgate,Adult,09,6978,6333
+2026-11-01,Northgate,Adult,10,6978,6411
+2026-11-01,Northgate,Adult,11,6978,6487
+2026-11-01,Northgate,Adult,12,6978,6546
+2026-11-01,Northgate,Adult,13,6978,6601
+2026-11-01,Northgate,Adult,14,6978,6623
+2026-11-01,Northgate,Adult,15,6978,6640
+2026-11-01,Northgate,Adult,16,6978,6628
+2026-11-01,Northgate,Adult,17,6978,6599
+2026-11-01,Northgate,Adult,18,6978,6555
+2026-11-01,Northgate,Adult,19,6978,6478
+2026-11-01,Northgate,Adult,20,6978,6410
+2026-11-01,Northgate,Adult,21,6978,6341
+2026-11-01,Northgate,Adult,22,6978,6255
+2026-11-01,Northgate,Adult,23,6978,6170
+2026-11-01,Lakeview,Adult,00,5934,5036
+2026-11-01,Lakeview,Adult,01,5934,5004
+2026-11-01,Lakeview,Adult,02,5934,4961
+2026-11-01,Lakeview,Adult,03,5934,4959
+2026-11-01,Lakeview,Adult,04,5934,4973
+2026-11-01,Lakeview,Adult,05,5934,4997
+2026-11-01,Lakeview,Adult,06,5934,5034
+2026-11-01,Lakeview,Adult,07,5934,5102
+2026-11-01,Lakeview,Adult,08,5934,5167
+2026-11-01,Lakeview,Adult,09,5934,5227
+2026-11-01,Lakeview,Adult,10,5934,5290
+2026-11-01,Lakeview,Adult,11,5934,5367
+2026-11-01,Lakeview,Adult,12,5934,5423
+2026-11-01,Lakeview,Adult,13,5934,5461
+2026-11-01,Lakeview,Adult,14,5934,5487
+2026-11-01,Lakeview,Adult,15,5934,5496
+2026-11-01,Lakeview,Adult,16,5934,5484
+2026-11-01,Lakeview,Adult,17,5934,5457
+2026-11-01,Lakeview,Adult,18,5934,5421
+2026-11-01,Lakeview,Adult,19,5934,5365
+2026-11-01,Lakeview,Adult,20,5934,5292
+2026-11-01,Lakeview,Adult,21,5934,5221
+2026-11-01,Lakeview,Adult,22,5934,5160
+2026-11-01,Lakeview,Adult,23,5934,5097
+2026-11-01,Mill Creek,Adult,00,4872,4063
+2026-11-01,Mill Creek,Adult,01,4872,4023
+2026-11-01,Mill Creek,Adult,02,4872,4006
+2026-11-01,Mill Creek,Adult,03,4872,3995
+2026-11-01,Mill Creek,Adult,04,4872,4003
+2026-11-01,Mill Creek,Adult,05,4872,4021
+2026-11-01,Mill Creek,Adult,06,4872,4059
+2026-11-01,Mill Creek,Adult,07,4872,4106
+2026-11-01,Mill Creek,Adult,08,4872,4155
+2026-11-01,Mill Creek,Adult,09,4872,4220
+2026-11-01,Mill Creek,Adult,10,4872,4272
+2026-11-01,Mill Creek,Adult,11,4872,4331
+2026-11-01,Mill Creek,Adult,12,4872,4364
+2026-11-01,Mill Creek,Adult,13,4872,4408
+2026-11-01,Mill Creek,Adult,14,4872,4427
+2026-11-01,Mill Creek,Adult,15,4872,4431
+2026-11-01,Mill Creek,Adult,16,4872,4429
+2026-11-01,Mill Creek,Adult,17,4872,4405
+2026-11-01,Mill Creek,Adult,18,4872,4373
+2026-11-01,Mill Creek,Adult,19,4872,4322
+2026-11-01,Mill Creek,Adult,20,4872,4277
+2026-11-01,Mill Creek,Adult,21,4872,4213
+2026-11-01,Mill Creek,Adult,22,4872,4162
+2026-11-01,Mill Creek,Adult,23,4872,4105
+2026-11-01,Harlow County,Adult,00,3828,3038
+2026-11-01,Harlow County,Adult,01,3828,3011
+2026-11-01,Harlow County,Adult,02,3828,2997
+2026-11-01,Harlow County,Adult,03,3828,2990
+2026-11-01,Harlow County,Adult,04,3828,2997
+2026-11-01,Harlow County,Adult,05,3828,3014
+2026-11-01,Harlow County,Adult,06,3828,3040
+2026-11-01,Harlow County,Adult,07,3828,3077
+2026-11-01,Harlow County,Adult,08,3828,3110
+2026-11-01,Harlow County,Adult,09,3828,3162
+2026-11-01,Harlow County,Adult,10,3828,3209
+2026-11-01,Harlow County,Adult,11,3828,3246
+2026-11-01,Harlow County,Adult,12,3828,3281
+2026-11-01,Harlow County,Adult,13,3828,3304
+2026-11-01,Harlow County,Adult,14,3828,3324
+2026-11-01,Harlow County,Adult,15,3828,3337
+2026-11-01,Harlow County,Adult,16,3828,3329
+2026-11-01,Harlow County,Adult,17,3828,3309
+2026-11-01,Harlow County,Adult,18,3828,3278
+2026-11-01,Harlow County,Adult,19,3828,3245
+2026-11-01,Harlow County,Adult,20,3828,3207
+2026-11-01,Harlow County,Adult,21,3828,3162
+2026-11-01,Harlow County,Adult,22,3828,3119
+2026-11-01,Harlow County,Adult,23,3828,3077
+2026-11-01,Pine Ridge,Adult,00,3016,2349
+2026-11-01,Pine Ridge,Adult,01,3016,2329
+2026-11-01,Pine Ridge,Adult,02,3016,2316
+2026-11-01,Pine Ridge,Adult,03,3016,2309
+2026-11-01,Pine Ridge,Adult,04,3016,2314
+2026-11-01,Pine Ridge,Adult,05,3016,2330
+2026-11-01,Pine Ridge,Adult,06,3016,2348
+2026-11-01,Pine Ridge,Adult,07,3016,2382
+2026-11-01,Pine Ridge,Adult,08,3016,2410
+2026-11-01,Pine Ridge,Adult,09,3016,2444
+2026-11-01,Pine Ridge,Adult,10,3016,2482
+2026-11-01,Pine Ridge,Adult,11,3016,2514
+2026-11-01,Pine Ridge,Adult,12,3016,2539
+2026-11-01,Pine Ridge,Adult,13,3016,2566
+2026-11-01,Pine Ridge,Adult,14,3016,2576
+2026-11-01,Pine Ridge,Adult,15,3016,2583
+2026-11-01,Pine Ridge,Adult,16,3016,2575
+2026-11-01,Pine Ridge,Adult,17,3016,2561
+2026-11-01,Pine Ridge,Adult,18,3016,2538
+2026-11-01,Pine Ridge,Adult,19,3016,2512
+2026-11-01,Pine Ridge,Adult,20,3016,2482
+2026-11-01,Pine Ridge,Adult,21,3016,2448
+2026-11-01,Pine Ridge,Adult,22,3016,2415
+2026-11-01,Pine Ridge,Adult,23,3016,2382
+2026-11-01,Elk Springs Community,Adult,00,2320,1662
+2026-11-01,Elk Springs Community,Adult,01,2320,1649
+2026-11-01,Elk Springs Community,Adult,02,2320,1637
+2026-11-01,Elk Springs Community,Adult,03,2320,1632
+2026-11-01,Elk Springs Community,Adult,04,2320,1632
+2026-11-01,Elk Springs Community,Adult,05,2320,1643
+2026-11-01,Elk Springs Community,Adult,06,2320,1665
+2026-11-01,Elk Springs Community,Adult,07,2320,1679
+2026-11-01,Elk Springs Community,Adult,08,2320,1706
+2026-11-01,Elk Springs Community,Adult,09,2320,1734
+2026-11-01,Elk Springs Community,Adult,10,2320,1762
+2026-11-01,Elk Springs Community,Adult,11,2320,1789
+2026-11-01,Elk Springs Community,Adult,12,2320,1804
+2026-11-01,Elk Springs Community,Adult,13,2320,1824
+2026-11-01,Elk Springs Community,Adult,14,2320,1834
+2026-11-01,Elk Springs Community,Adult,15,2320,1838
+2026-11-01,Elk Springs Community,Adult,16,2320,1831
+2026-11-01,Elk Springs Community,Adult,17,2320,1824
+2026-11-01,Elk Springs Community,Adult,18,2320,1811
+2026-11-01,Elk Springs Community,Adult,19,2320,1788
+2026-11-01,Elk Springs Community,Adult,20,2320,1759
+2026-11-01,Elk Springs Community,Adult,21,2320,1737
+2026-11-01,Elk Springs Community,Adult,22,2320,1710
+2026-11-01,Elk Springs Community,Adult,23,2320,1681
+2026-11-01,Cedar Valley Medical Center,Pediatric,00,1856,1386
+2026-11-01,Cedar Valley Medical Center,Pediatric,01,1856,1369
+2026-11-01,Cedar Valley Medical Center,Pediatric,02,1856,1363
+2026-11-01,Cedar Valley Medical Center,Pediatric,03,1856,1359
+2026-11-01,Cedar Valley Medical Center,Pediatric,04,1856,1362
+2026-11-01,Cedar Valley Medical Center,Pediatric,05,1856,1368
+2026-11-01,Cedar Valley Medical Center,Pediatric,06,1856,1384
+2026-11-01,Cedar Valley Medical Center,Pediatric,07,1856,1404
+2026-11-01,Cedar Valley Medical Center,Pediatric,08,1856,1420
+2026-11-01,Cedar Valley Medical Center,Pediatric,09,1856,1444
+2026-11-01,Cedar Valley Medical Center,Pediatric,10,1856,1459
+2026-11-01,Cedar Valley Medical Center,Pediatric,11,1856,1485
+2026-11-01,Cedar Valley Medical Center,Pediatric,12,1856,1499
+2026-11-01,Cedar Valley Medical Center,Pediatric,13,1856,1513
+2026-11-01,Cedar Valley Medical Center,Pediatric,14,1856,1524
+2026-11-01,Cedar Valley Medical Center,Pediatric,15,1856,1524
+2026-11-01,Cedar Valley Medical Center,Pediatric,16,1856,1520
+2026-11-01,Cedar Valley Medical Center,Pediatric,17,1856,1515
+2026-11-01,Cedar Valley Medical Center,Pediatric,18,1856,1501
+2026-11-01,Cedar Valley Medical Center,Pediatric,19,1856,1482
+2026-11-01,Cedar Valley Medical Center,Pediatric,20,1856,1463
+2026-11-01,Cedar Valley Medical Center,Pediatric,21,1856,1445
+2026-11-01,Cedar Valley Medical Center,Pediatric,22,1856,1426
+2026-11-01,Cedar Valley Medical Center,Pediatric,23,1856,1402
+2026-11-01,St. Brendan's,Pediatric,00,696,470
+2026-11-01,St. Brendan's,Pediatric,01,696,466
+2026-11-01,St. Brendan's,Pediatric,02,696,462
+2026-11-01,St. Brendan's,Pediatric,03,696,464
+2026-11-01,St. Brendan's,Pediatric,04,696,462
+2026-11-01,St. Brendan's,Pediatric,05,696,464
+2026-11-01,St. Brendan's,Pediatric,06,696,469
+2026-11-01,St. Brendan's,Pediatric,07,696,481
+2026-11-01,St. Brendan's,Pediatric,08,696,486
+2026-11-01,St. Brendan's,Pediatric,09,696,491
+2026-11-01,St. Brendan's,Pediatric,10,696,503
+2026-11-01,St. Brendan's,Pediatric,11,696,510
+2026-11-01,St. Brendan's,Pediatric,12,696,513
+2026-11-01,St. Brendan's,Pediatric,13,696,520
+2026-11-01,St. Brendan's,Pediatric,14,696,522
+2026-11-01,St. Brendan's,Pediatric,15,696,524
+2026-11-01,St. Brendan's,Pediatric,16,696,522
+2026-11-01,St. Brendan's,Pediatric,17,696,520
+2026-11-01,St. Brendan's,Pediatric,18,696,516
+2026-11-01,St. Brendan's,Pediatric,19,696,510
+2026-11-01,St. Brendan's,Pediatric,20,696,506
+2026-11-01,St. Brendan's,Pediatric,21,696,492
+2026-11-01,St. Brendan's,Pediatric,22,696,484
+2026-11-01,St. Brendan's,Pediatric,23,696,480
+2026-11-01,Riverside,Pediatric,00,464,307
+2026-11-01,Riverside,Pediatric,01,464,304
+2026-11-01,Riverside,Pediatric,02,464,300
+2026-11-01,Riverside,Pediatric,03,464,296
+2026-11-01,Riverside,Pediatric,04,464,298
+2026-11-01,Riverside,Pediatric,05,464,300
+2026-11-01,Riverside,Pediatric,06,464,306
+2026-11-01,Riverside,Pediatric,07,464,313
+2026-11-01,Riverside,Pediatric,08,464,316
+2026-11-01,Riverside,Pediatric,09,464,319
+2026-11-01,Riverside,Pediatric,10,464,330
+2026-11-01,Riverside,Pediatric,11,464,334
+2026-11-01,Riverside,Pediatric,12,464,339
+2026-11-01,Riverside,Pediatric,13,464,339
+2026-11-01,Riverside,Pediatric,14,464,341
+2026-11-01,Riverside,Pediatric,15,464,342
+2026-11-01,Riverside,Pediatric,16,464,340
+2026-11-01,Riverside,Pediatric,17,464,339
+2026-11-01,Riverside,Pediatric,18,464,338
+2026-11-01,Riverside,Pediatric,19,464,331
+2026-11-01,Riverside,Pediatric,20,464,327
+2026-11-01,Riverside,Pediatric,21,464,321
+2026-11-01,Riverside,Pediatric,22,464,314
+2026-11-01,Riverside,Pediatric,23,464,312
+2026-11-01,Northgate,Pediatric,00,348,217
+2026-11-01,Northgate,Pediatric,01,348,213
+2026-11-01,Northgate,Pediatric,02,348,211
+2026-11-01,Northgate,Pediatric,03,348,210
+2026-11-01,Northgate,Pediatric,04,348,213
+2026-11-01,Northgate,Pediatric,05,348,213
+2026-11-01,Northgate,Pediatric,06,348,219
+2026-11-01,Northgate,Pediatric,07,348,222
+2026-11-01,Northgate,Pediatric,08,348,226
+2026-11-01,Northgate,Pediatric,09,348,226
+2026-11-01,Northgate,Pediatric,10,348,229
+2026-11-01,Northgate,Pediatric,11,348,236
+2026-11-01,Northgate,Pediatric,12,348,242
+2026-11-01,Northgate,Pediatric,13,348,244
+2026-11-01,Northgate,Pediatric,14,348,248
+2026-11-01,Northgate,Pediatric,15,348,249
+2026-11-01,Northgate,Pediatric,16,348,248
+2026-11-01,Northgate,Pediatric,17,348,245
+2026-11-01,Northgate,Pediatric,18,348,244
+2026-11-01,Northgate,Pediatric,19,348,235
+2026-11-01,Northgate,Pediatric,20,348,230
+2026-11-01,Northgate,Pediatric,21,348,229
+2026-11-01,Northgate,Pediatric,22,348,224
+2026-11-01,Northgate,Pediatric,23,348,224

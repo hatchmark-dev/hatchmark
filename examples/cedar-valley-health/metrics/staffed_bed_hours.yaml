@@ -1,0 +1,14 @@
+label: Staffed bed-hours
+description: Staffed beds counted every hour, summed over the hours.
+type: aggregate
+table: census_daily
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: staffed_bed_hours
+time: date
+format:
+  type: number
+better: neutral

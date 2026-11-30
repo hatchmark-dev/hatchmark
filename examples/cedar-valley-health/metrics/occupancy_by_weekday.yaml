@@ -1,0 +1,9 @@
+label: Occupancy
+description: Occupied staffed bed-hours divided by staffed bed-hours, for each day of the week.
+type: ratio
+numerator: weekday_occupied_bed_hours
+denominator: weekday_staffed_bed_hours
+format:
+  type: percent
+  decimals: 1
+better: down

@@ -1,0 +1,14 @@
+label: ED admissions
+description: Emergency department patients admitted to an inpatient bed.
+type: aggregate
+table: census_daily
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: ed_admissions
+time: date
+format:
+  type: number
+better: neutral
