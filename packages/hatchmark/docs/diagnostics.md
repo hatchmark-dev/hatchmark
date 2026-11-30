@@ -133,8 +133,8 @@ each edit.
 
 ## Chart width
 
-Line, area and bar charts need at least 3 of the 12 grid columns for their axis labels, readout
-and plot, and a bar list for its names, bars and values. A smaller `span` is a warning, HM2024:
+Line, area, bar and waterfall charts need at least 3 of the 12 grid columns for their axis labels,
+readout and plot, and a bar list for its names, bars and values. A smaller `span` is a warning, HM2024:
 the block is drawn 3 columns wide anyway, and
 the grid row reflows around it. The safe fix sets `span: 3`. `check` and `build` both report it.
 
