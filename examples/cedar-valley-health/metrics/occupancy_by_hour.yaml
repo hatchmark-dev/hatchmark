@@ -1,0 +1,16 @@
+label: Occupancy
+description: Occupied staffed bed-hours divided by staffed bed-hours, for each hour of the day.
+type: ratio
+numerator: hourly_occupied_bed_hours
+denominator: hourly_staffed_bed_hours
+format:
+  type: percent
+  decimals: 1
+better: down
+targets:
+  - id: ceiling
+    label: Ceiling
+    grain: quarter
+    values:
+      "2026-07-01": 0.85
+      "2026-10-01": 0.85

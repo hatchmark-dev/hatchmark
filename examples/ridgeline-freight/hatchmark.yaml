@@ -1,0 +1,23 @@
+version: 1
+name: Ridgeline Freight
+dataDir: data
+metricsDir: metrics
+dashboardsDir: dashboards
+outDir: dist
+locale: en-US
+currency: USD
+timezone: America/Chicago
+anchors:
+  week: sunday
+theme: west-coast
+palette: default
+brand:
+  logo: assets/logo.svg
+telemetry: false
+sources:
+  hub_hours:
+    type: csv
+    path: data/hub_hours.csv
+    timezone: America/Chicago
+    freshness:
+      column: updated_at

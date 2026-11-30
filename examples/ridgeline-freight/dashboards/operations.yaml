@@ -1,0 +1,48 @@
+title: Network operations
+description: Synthetic example. Today through the last complete hour compared with the same hours last Monday, times in Central. On time means delivered or scanned at the next hub within the promised window. Typical is the average of the same hours on the last 8 same weekdays.
+period:
+  asOf: 2026-11-30
+  range:
+    to_date: day
+  compare:
+    shift:
+      unit: week
+      by: -1
+blocks:
+  - type: kpi
+    metric: on_time_rate
+    target: network_target
+    span: 4
+  - type: kpi
+    metric: in_transit
+    span: 4
+  - type: kpi
+    metric: exceptions
+    span: 4
+  - type: table
+    title: Six hubs are under the 94% target
+    by: [hub]
+    metrics: [on_time_rate, late_now, shipped]
+    sort:
+      by: on_time_rate
+      order: asc
+    limit: 8
+    totals: false
+    span: 4
+  - type: map
+    title: Snow on I-80 has hubs in Colorado and Illinois running late
+    geo: us-states
+    shape: symbols
+    region: state
+    value: late_now
+    pair: none
+    span: 8
+  - type: bar
+    title: Denver has shipped 30% less than on a typical Monday
+    metrics: [shipped_vs_typical]
+    by: hub
+    orientation: horizontal
+    sort:
+      by: shipped_vs_typical
+      order: asc
+    limit: 8

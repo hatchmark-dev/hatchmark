@@ -1,0 +1,11 @@
+label: Typical
+description: Average shipments in the same hours of the last 8 same weekdays.
+type: aggregate
+table: hub_hours
+aggregate: sum
+column: typical_shipped
+time: hour
+format:
+  type: number
+  decimals: 0
+better: neutral

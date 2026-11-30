@@ -1,0 +1,15 @@
+label: Waiting over 4 hours
+description: Admitted patients still waiting in the emergency department for a bed after 4 hours, at the end of the day.
+type: aggregate
+table: census_daily
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: boarding_over_4h
+time: date
+over_time: last
+format:
+  type: number
+better: down

@@ -1,0 +1,60 @@
+title: Hospital capacity
+description: Synthetic example. Quarter to date against the same weeks of last quarter, all 9 hospitals, adult inpatient beds. Occupancy is occupied staffed bed-hours divided by staffed bed-hours, summed over hospitals before dividing. No patient-level data is stored; the census is an hourly count per unit.
+period:
+  asOf: 2026-11-29
+  range:
+    to_date: quarter
+  compare: previous_period
+blocks:
+  - type: kpi
+    metric: occupancy
+    target: ceiling
+  - type: kpi
+    metric: ed_wait
+  - type: kpi
+    metric: boarding_over_4h
+    compare:
+      shift:
+        unit: week
+        by: -1
+  - type: kpi
+    metric: staffed_beds
+  - type: group
+    title: Beds are fullest on Mondays and mid-afternoon
+    blocks:
+      - type: bar
+        title: Mondays run fullest
+        metrics: [occupancy_by_weekday]
+        by: weekday
+        orientation: horizontal
+        sort:
+          by: occupancy_by_weekday
+          order: desc
+        span: 4
+      - type: bar
+        title: Occupancy peaks at 94.8% at 3 pm
+        metrics: [occupancy_by_hour]
+        by: hour
+        target: ceiling
+        sort:
+          by: hour
+          order: asc
+        span: 8
+  - type: bar
+    title: Six of nine hospitals ran over the 85% ceiling
+    metrics: [hospital_occupancy]
+    by: hospital
+    orientation: horizontal
+    target: ceiling
+    sort:
+      by: hospital_occupancy
+      order: desc
+    span: 6
+  - type: table
+    title: The system is at 91.4%, not the 87.6% a plain average gives
+    by: [hospital]
+    metrics: [staffed_beds, occupancy, ed_wait]
+    sort:
+      by: staffed_beds
+      order: desc
+    span: 6

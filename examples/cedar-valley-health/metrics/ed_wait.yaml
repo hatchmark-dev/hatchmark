@@ -1,0 +1,9 @@
+label: ED wait, minutes
+description: Average minutes from arrival in the emergency department to an inpatient bed, over admitted patients.
+type: ratio
+numerator: ed_wait_minutes
+denominator: ed_admissions
+format:
+  type: number
+  decimals: 0
+better: down

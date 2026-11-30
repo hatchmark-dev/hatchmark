@@ -1,0 +1,15 @@
+label: Staffed beds
+description: Beds open and staffed at the end of the day.
+type: aggregate
+table: census_daily
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: staffed_beds
+time: date
+over_time: last
+format:
+  type: number
+better: up

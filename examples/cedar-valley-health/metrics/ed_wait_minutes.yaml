@@ -1,0 +1,14 @@
+label: ED wait minutes
+description: Minutes from arrival in the emergency department to an inpatient bed, summed over admitted patients.
+type: aggregate
+table: census_daily
+aggregate: sum
+filters:
+  - column: population
+    op: eq
+    value: Adult
+column: ed_wait_minutes
+time: date
+format:
+  type: number
+better: down
