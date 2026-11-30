@@ -34,6 +34,12 @@ const CASES = [
     at: { line: 2, column: 1 },
   },
   { name: "an empty file", text: "", code: "HM1002", at: { line: 1, column: 1 } },
+  {
+    name: "an unknown time zone",
+    text: GOOD.replace("timezone: America/New_York", "timezone: America/Nowhere"),
+    code: "HM3005",
+    at: { line: 10, column: 11 },
+  },
 ] as const;
 
 const dirs: string[] = [];
@@ -119,6 +125,25 @@ describe("an invalid hatchmark.yaml", { timeout: 30_000 }, () => {
       }
     });
   }
+
+  it("names the unknown time zone", async () => {
+    const dir = await project(GOOD.replace("timezone: America/New_York", "timezone: Asia/Kolcata"));
+    const report = JSON.parse((await cli(["check", "--cwd", dir, "--json"])).stdout);
+    expect(report.diagnostics[0].message).toContain('unknown time zone "Asia/Kolcata"');
+  });
+
+  it("builds with current IANA zone names that Intl lists only by their legacy alias", async () => {
+    for (const zone of ["Asia/Kathmandu", "Europe/Kyiv", "Asia/Kolkata"]) {
+      const dir = await project(GOOD.replace("timezone: America/New_York", `timezone: ${zone}`));
+      const out = await cli(["build", "--cwd", dir, "--json"]);
+      const report = JSON.parse(out.stdout);
+      expect(
+        report.diagnostics.filter((d: { severity: string }) => d.severity === "error"),
+        zone,
+      ).toEqual([]);
+      expect(out.code, zone).toBe(0);
+    }
+  });
 
   it("exits 2 from data and explain without a usable hatchmark.yaml", async () => {
     const empty = await mkdtemp(path.join(tmpdir(), "hatchmark-noproject-"));

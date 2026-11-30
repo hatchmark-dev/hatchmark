@@ -32,11 +32,24 @@ export const PALETTE_NAMES = ["default", ...Object.keys(paletteTokens.palettes)]
   ...Exclude<PaletteName, "default">[],
 ];
 
-const supported = (key: "timeZone"): Set<string> => new Set(Intl.supportedValuesOf(key));
-const timeZones = supported("timeZone");
+/**
+ * Whether name is an IANA time zone, by its current name (Asia/Kathmandu, Europe/Kyiv) or a
+ * legacy alias (Asia/Katmandu). Intl.supportedValuesOf lists only one name per zone, and on
+ * Node that is often the legacy one, so the zone is tried instead of looked up.
+ */
+export function isIanaTimeZone(name: string): boolean {
+  if (!/^[A-Za-z][\w+-]*(\/[\w+-]+)*$/.test(name)) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-export const timeZone = z.string().refine((t) => t === "UTC" || timeZones.has(t), {
-  error: "must be an IANA time zone, such as UTC or America/New_York",
+export const timeZone = z.string().refine(isIanaTimeZone, {
+  error: (issue) =>
+    `unknown time zone ${JSON.stringify(issue.input)}; use an IANA name, such as UTC, America/New_York or Asia/Kolkata`,
 });
 
 const freshnessSchema = z

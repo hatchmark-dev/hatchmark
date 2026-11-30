@@ -45,6 +45,31 @@ describe("spec schemas", () => {
     expect(diagnose("project", rest)).toEqual([]);
   });
 
+  it("accept current IANA zone names and their legacy aliases", () => {
+    for (const timezone of [
+      "UTC",
+      "Asia/Kathmandu",
+      "Asia/Katmandu",
+      "Europe/Kyiv",
+      "Europe/Kiev",
+      "Asia/Kolkata",
+      "America/Nuuk",
+      "America/Argentina/Buenos_Aires",
+      "Etc/GMT+5",
+    ]) {
+      expect(diagnose("project", { ...CONFIG, timezone }), timezone).toEqual([]);
+    }
+  });
+
+  it("reject offsets and unknown names as time zones", () => {
+    for (const timezone of ["Mars/Olympus", "+05:45", "-0500", "Asia/", "/UTC", ""]) {
+      expect(
+        diagnose("project", { ...CONFIG, timezone }).map((d) => [d.pointer, d.code]),
+        timezone,
+      ).toEqual([["/timezone", "HM3005"]]);
+    }
+  });
+
   it("validate locale, currency, time zone and paths", () => {
     const bad = {
       ...CONFIG,
