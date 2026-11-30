@@ -23,6 +23,7 @@ import {
   type PickColumn,
   paintPicks,
   setPick,
+  tagPicks,
   wirePicks,
 } from "./picks.js";
 import { mountSelect, type SelectHandle } from "./select.js";
@@ -773,6 +774,7 @@ const grains: { page?: string; cards: Map<string, string> } = { cards: new Map()
 const cardKey = (card: Element) => card.getAttribute("aria-labelledby") ?? "";
 
 function mount(root: ParentNode): void {
+  tagPicks(root);
   const all = (selector: string): HTMLElement[] => [
     ...(root instanceof HTMLElement && root.matches(selector) ? [root] : []),
     ...root.querySelectorAll<HTMLElement>(selector),

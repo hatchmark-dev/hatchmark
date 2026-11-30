@@ -25,6 +25,8 @@ import {
   column,
   columnsNeedingExtent,
   type ExecutionContext,
+  fanGroups,
+  fanQuerySql,
   horizonSql,
   isFloat,
   isTimestamp,
@@ -1048,13 +1050,50 @@ async function executeMany(
     for (const context of contexts) out.push(await execute(connection, source, query, context));
     return out;
   }
-  const built = batchQuerySql(source, query, contexts);
+  const batch = async (some: ExecutionContext[]) =>
+    some.length === 1 && some[0] !== undefined
+      ? [await execute(connection, source, query, some[0])]
+      : (await executeTagged(connection, source, query, some, batchQuerySql(source, query, some)))
+          .results;
+  const results: (QueryResult | undefined)[] = contexts.map(() => undefined);
+  const rest: number[] = [];
+  for (const group of fanGroups(query, contexts)) {
+    const some = group.flatMap((at) => contexts.slice(at, at + 1));
+    const fanned = fanQuerySql(source, query, some);
+    if (fanned === undefined) {
+      rest.push(...group);
+      continue;
+    }
+    const ran = await executeTagged(connection, source, query, some, fanned);
+    for (const [k, result] of ran.results.entries()) results[group[k] ?? -1] = result;
+    rest.push(...ran.empty.flatMap((k) => group.slice(k, k + 1)));
+  }
+  if (rest.length > 0) {
+    const rerun = await batch(rest.flatMap((at) => contexts.slice(at, at + 1)));
+    for (const [k, at] of rest.entries()) results[at] = rerun[k];
+  }
+  return results.map((result) => {
+    if (result === undefined) throw new Error("a context of the batch has no result");
+    return result;
+  });
+}
+
+async function executeTagged(
+  connection: DuckDBConnection,
+  source: LoadedSource,
+  query: PlannedQuery,
+  contexts: ExecutionContext[],
+  built: BuiltQuery,
+): Promise<{ results: QueryResult[]; empty: number[] }> {
   const reader = await run(connection, built);
   const types = reader.columnTypes().map(String).slice(1);
   const byTag = contexts.map((): DuckDBValue[][] => []);
   for (const row of reader.getRows()) byTag[Number(row[0])]?.push(row.slice(1));
   const imprecise = await impreciseColumns(connection, source, built.components);
-  return byTag.map((rows) => resultOf(query, built, types, rows, imprecise));
+  return {
+    results: byTag.map((rows) => resultOf(query, built, types, rows, imprecise)),
+    empty: byTag.flatMap((rows, at) => (rows.length === 0 ? [at] : [])),
+  };
 }
 
 async function run(connection: DuckDBConnection, built: BuiltQuery) {

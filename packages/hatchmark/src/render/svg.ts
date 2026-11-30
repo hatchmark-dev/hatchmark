@@ -9,11 +9,6 @@ export function esc(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
-/** The attribute that marks a block's figure, table or list as one a reader picks categories in. */
-export function pickAttr(block: { pick?: { id: string } }): string {
-  return block.pick ? ` data-hm-pick="${esc(block.pick.id)}"` : "";
-}
-
 export function valueLang(locale: string): string | undefined {
   return new Intl.Locale(locale).language === "en" ? undefined : locale;
 }

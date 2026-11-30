@@ -174,7 +174,13 @@ export async function explain(
   try {
     return input !== undefined
       ? await metricSql(ctx, project, input, executor)
-      : await blockSql(ctx, project, dashboard as string, flags.block as string, executor);
+      : await blockSql(
+          ctx,
+          { ...project, crossfilter: true },
+          dashboard as string,
+          flags.block as string,
+          executor,
+        );
   } finally {
     await executor.close();
     await databases.close();

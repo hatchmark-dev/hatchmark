@@ -12,7 +12,7 @@ import { isNumber, type RenderContext, seriesName } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { renderLine, stackBands } from "./line.js";
 import { bucketLines } from "./partial.js";
-import { esc, pickAttr, scriptJson } from "./svg.js";
+import { esc, scriptJson } from "./svg.js";
 import { seriesPaints } from "./theme.js";
 
 type Faceted = (LineData | BarData) & { facet: Facet };
@@ -158,7 +158,7 @@ export function facetBody(
     `<div class="hm-v ${v.layouts.map((l) => `hm-l${l}`).join(" ")}">${v.svg}</div>`;
   const figures = panels.map((panel, k) =>
     [
-      `<figure class="hm-chart" data-hm-chart="${esc(panel.id)}"${pickAttr(panel)}>`,
+      `<figure class="hm-chart" data-hm-chart="${esc(panel.id)}">`,
       `<script type="application/json">${scriptJson(chartRuntimeData(panel, ctx))}</script>`,
       ...[...(variants[k]?.values() ?? [])].map(layered),
       "</figure>",

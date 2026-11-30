@@ -378,12 +378,95 @@ export function batchQuerySql(
   };
 }
 
+/**
+ * One statement for a query over contexts that differ only in the single value bound to one select
+ * filter: the rows each value keeps are tagged with the context's index and grouped by it, so the
+ * source is read once. Rows come out as batchQuerySql gives them, except that a context whose value
+ * keeps no rows has none; run those contexts on their own. Undefined when the contexts differ in
+ * anything else, a value is not single, two values can keep the same row, or the query is a
+ * snapshot, a cohort or raw SQL.
+ */
+export function fanQuerySql(
+  source: SqlSource,
+  query: PlannedQuery,
+  contexts: readonly ExecutionContext[],
+): BuiltQuery | undefined {
+  const [first] = contexts;
+  if (
+    first === undefined ||
+    contexts.length < 2 ||
+    query.evaluation !== undefined ||
+    query.dimensions.some((d) => d.kind === "cohort") ||
+    query.measures.some((m) =>
+      m.components.some((c) => c.aggregate === "sql" || c.sql !== undefined),
+    )
+  ) {
+    return undefined;
+  }
+  const valuesOf = (param: SelectParam, context: ExecutionContext) =>
+    canonicalJson(selectValues(param, context.bindings));
+  const varying = query.params.filter(
+    (p): p is SelectParam =>
+      p.kind === "select" && contexts.some((c) => valuesOf(p, c) !== valuesOf(p, first)),
+  );
+  const [param] = varying;
+  if (param === undefined || varying.length > 1 || (param.geos?.length ?? 0) > 1) return undefined;
+  const values = contexts.map((c) => selectValues(param, c.bindings));
+  const singles = values.flatMap((v) => (v.length === 1 ? v : []));
+  if (singles.length !== contexts.length) return undefined;
+  const geo = param.geos?.[0];
+  const keys = singles.map((v) => {
+    const match = geo === undefined ? undefined : matchRegion(geo, v);
+    return match?.kind === "matched" || match?.kind === "not_drawn"
+      ? `region ${match.id}`
+      : canonicalJson(v);
+  });
+  if (new Set(keys).size !== keys.length) return undefined;
+  const rest = (c: ExecutionContext) =>
+    canonicalJson({ ...c, bindings: { ...c.bindings, [param.id]: null } });
+  if (contexts.some((c) => rest(c) !== rest(first))) return undefined;
+  const sql = new Sql();
+  const built = builtQuery(source, query, first, sql, undefined, { param: param.id, contexts });
+  const order =
+    query.dimensions.length > 0
+      ? [`${built.groupingAt + 2}`, ...query.dimensions.map((_, i) => `${i + 2} ASC NULLS LAST`)]
+      : [];
+  return {
+    ...built,
+    text: `SELECT * FROM (${built.text})\nORDER BY ${["1", ...order].join(", ")}`,
+    params: sql.values(),
+  };
+}
+
+type SelectParam = Extract<PlannedQuery["params"][number], { kind: "select" }>;
+
+/**
+ * The contexts by index in groups that differ only in one select filter of the query, the filter
+ * that leaves the fewest groups, for fanQuerySql to run each group in one pass.
+ */
+export function fanGroups(query: PlannedQuery, contexts: readonly ExecutionContext[]): number[][] {
+  let best = contexts.map((_, at) => [at]);
+  for (const param of query.params) {
+    if (param.kind !== "select") continue;
+    const groups = new Map<string, number[]>();
+    for (const [at, c] of contexts.entries()) {
+      const key = canonicalJson({ ...c, bindings: { ...c.bindings, [param.id]: null } });
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, [at]);
+      else group.push(at);
+    }
+    if (groups.size < best.length) best = [...groups.values()];
+  }
+  return best;
+}
+
 function builtQuery(
   source: SqlSource,
   query: PlannedQuery,
   context: ExecutionContext,
   sql: Sql,
   tag?: number,
+  fan?: { param: string; contexts: readonly ExecutionContext[] },
 ): BuiltQuery {
   if (query.orderBy !== undefined || query.limit !== undefined) {
     throw new Error(
@@ -417,6 +500,7 @@ function builtQuery(
   const windowed = perSet ? [] : windowOn(query.window.column);
   if (query.evaluation === undefined) where.push(...windowed);
   const bound: string[] = [];
+  let fanParam: SelectParam | undefined;
   for (const param of query.params) {
     if (param.kind === "segment") {
       const on = segmentValues(param, context.bindings);
@@ -427,6 +511,10 @@ function builtQuery(
       continue;
     }
     if (param.kind !== "select") continue;
+    if (fan?.param === param.id) {
+      fanParam = param;
+      continue;
+    }
     const values = selectValues(param, context.bindings);
     if (values.length === 0) continue;
     bound.push(
@@ -490,6 +578,32 @@ function builtQuery(
   const dims = query.dimensions.map(
     (d, i) => `, ${dimensionSql(source, d, context, sql, bound)} AS ${dimRefs[i]}`,
   );
+  const fanRef = fanParam === undefined ? undefined : free("hm_tag");
+  const geo = fanParam?.geos?.[0];
+  const regionRef = geo === undefined ? undefined : free("hm_region");
+  if (fan !== undefined && fanParam !== undefined && fanRef !== undefined) {
+    const param = fanParam;
+    const keeps = (value: string | number | boolean, at: ExecutionContext) => {
+      const match = geo === undefined ? undefined : matchRegion(geo, value);
+      return regionRef !== undefined && (match?.kind === "matched" || match?.kind === "not_drawn")
+        ? `${regionRef} = ${sql.bind(match.id)}`
+        : anyEqual(source, param.column, [value], at, sql);
+    };
+    const cases = fan.contexts.flatMap((at, i) =>
+      selectValues(param, at.bindings).map((value) => `WHEN ${keeps(value, at)} THEN ${i}`),
+    );
+    dims.push(`, CASE ${cases.join(" ")} END AS ${fanRef}`);
+    where.push(`${fanRef} IS NOT NULL`);
+  }
+  const named = fanParam === undefined ? undefined : quote(column(source, fanParam.column).name);
+  const relation =
+    geo === undefined || regionRef === undefined || named === undefined
+      ? source.relation
+      : `(SELECT "hm_r".*, "hm_k".${regionRef} FROM ${source.relation} AS "hm_r" LEFT JOIN "hm_keys" AS "hm_k" ON "hm_r".${named} IS NOT DISTINCT FROM "hm_k"."hm_v")`;
+  const keys =
+    geo === undefined || regionRef === undefined || named === undefined
+      ? ""
+      : `WITH "hm_keys" AS MATERIALIZED (SELECT "hm_v", ${regionKeySql(geo, '"hm_v"')} AS ${regionRef} FROM (SELECT DISTINCT ${named} AS "hm_v" FROM ${source.relation}))\n`;
   const cohort = query.dimensions.some((d) => d.kind === "cohort");
   query.dimensions.forEach((d, i) => {
     if (d.kind === "cohort") where.push(`${dimRefs[i]} IS NOT NULL`);
@@ -536,27 +650,31 @@ function builtQuery(
     if (!floatSum(combine.numerator)) return [];
     return [{ m, e: `(${at(combine.numerator)}) / nullif(${at(combine.denominator)}, 0)` }];
   });
+  const over = fanRef === undefined ? "()" : `(PARTITION BY ${fanRef})`;
   const select = [
-    ...(tag === undefined ? [] : [String(tag)]),
+    ...(fanRef !== undefined ? [fanRef] : tag === undefined ? [] : [String(tag)]),
     ...dimRefs,
     ...measureSql,
     ...(grouped ? [`GROUPING(${dimRefs.join(", ")})`] : []),
-    ...shown.map(({ e }) => `max(CASE WHEN isfinite(${e}) THEN abs(${e}) END) OVER ()`),
+    ...shown.map(({ e }) => `max(CASE WHEN isfinite(${e}) THEN abs(${e}) END) OVER ${over}`),
   ];
+  const fanned = (refs: string[]) => (fanRef === undefined ? refs : [fanRef, ...refs]);
   const groupingAt = dimRefs.length + measureSql.length;
-  const from = `(SELECT *${dims.join("")} FROM ${source.relation}${cohort ? ' AS "hm_rows"' : ""}) AS "hm_rows"`;
+  const from = `(SELECT *${dims.join("")} FROM ${relation}${cohort ? ' AS "hm_rows"' : ""}) AS "hm_rows"`;
   const text = [
-    `SELECT ${select.join(", ")}`,
+    `${keys}SELECT ${select.join(", ")}`,
     `FROM ${from}`,
     ...(where.length > 0 ? [`WHERE ${where.join(" AND ")}`] : []),
     ...(grouped
       ? [
           `GROUP BY GROUPING SETS (${query.groupingSets
-            .map((set) => `(${set.map((i) => dimRefs[i]).join(", ")})`)
+            .map((set) => `(${fanned(set.map((i) => dimRefs[i] as string)).join(", ")})`)
             .join(", ")})`,
         ]
-      : []),
-    ...(grouped && tag === undefined
+      : fanRef === undefined
+        ? []
+        : [`GROUP BY ${fanRef}`]),
+    ...(grouped && tag === undefined && fanRef === undefined
       ? [
           `ORDER BY ${[`${groupingAt + 1}`, ...dimRefs.map((d) => `${d} ASC NULLS LAST`)].join(", ")}`,
         ]

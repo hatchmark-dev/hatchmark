@@ -208,6 +208,36 @@ function paintMap(figure: HTMLElement, id: string): void {
   });
 }
 
+let parsedFrom: string | undefined;
+let parsedColumns: PickColumn[] = [];
+
+/**
+ * Marks the blocks under root that a reader picks a category in, from the page's crossfilter
+ * columns: their chart and map figures, tables and bar lists get data-hm-pick with the column's id.
+ */
+export function tagPicks(root: ParentNode): void {
+  const text = document.querySelector("script[data-hm-segments]")?.textContent ?? "";
+  if (text !== parsedFrom) {
+    parsedFrom = text;
+    parsedColumns = text === "" ? [] : ((JSON.parse(text).crossfilter as PickColumn[]) ?? []);
+  }
+  for (const column of parsedColumns) {
+    for (const block of column.blocks) {
+      const selector = `[aria-labelledby="hm-${CSS.escape(block)}-t"]`;
+      const cards = [
+        ...(root instanceof HTMLElement && root.matches(selector) ? [root] : []),
+        ...root.querySelectorAll<HTMLElement>(selector),
+      ];
+      for (const card of cards) {
+        const hosts = card.querySelectorAll<HTMLElement>(
+          "figure[data-hm-chart], figure[data-hm-map], table.hm-table, .hm-bar-list > ol",
+        );
+        for (const host of hosts) host.dataset.hmPick = column.id;
+      }
+    }
+  }
+}
+
 /**
  * Marks what a reader can pick in the blocks under root and paints the pick: a band behind a bar,
  * the slice with the others faded, a ring around a region, a row or list item marked, each with

@@ -68,7 +68,7 @@ import { isPie, pieHeight, renderPie } from "./pie.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, selectControl, selectStyles } from "./select.js";
-import { esc, pickAttr, scriptJson } from "./svg.js";
+import { esc, scriptJson } from "./svg.js";
 import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 
 export { scriptJson };
@@ -424,7 +424,7 @@ function chartBody(
   });
   const description = describeChart(block, ctx);
   return [
-    `<figure class="hm-chart" data-hm-chart="${esc(block.id)}"${pickAttr(block)}>`,
+    `<figure class="hm-chart" data-hm-chart="${esc(block.id)}">`,
     `<script type="application/json">${scriptJson(chartRuntimeData(block, ctx))}</script>`,
     ...[...variants.values()].map(
       (v) => `<div class="hm-v ${v.layouts.map((l) => `hm-l${l}`).join(" ")}">${v.svg}</div>`,

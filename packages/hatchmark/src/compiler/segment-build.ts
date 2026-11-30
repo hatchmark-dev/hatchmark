@@ -66,6 +66,9 @@ export interface SegmentData {
   picks?: Record<string, PickState>;
 }
 
+/** The most values a column's blocks may show on a page for the column to offer a pick. */
+export const MAX_PICK_VALUES = 64;
+
 /**
  * A combination of the other filters (stateKey, the first item of its crossKey) with one value
  * picked, kept as the blocks whose data differs from that combination's state: by "" for the data
@@ -411,8 +414,10 @@ export async function runSegmentData(
  * is new. A column whose filter reaches no other block offers no pick. Each pick keeps only the
  * blocks that differ from its combination's (PickState). Columns go in by their number of states,
  * fewest first, while the page stays within MAX_FILTER_STATES states and its picks within room
- * bytes; a column past either is left out with an HM4027 warning. Values that only another pick
- * shows go in while both hold and are left out without one: their rows show without a pick. segments is the page's SegmentData, undefined without other filters; page is
+ * bytes; a column past either is left out with an HM4027 warning. A column whose blocks show more
+ * than MAX_PICK_VALUES values offers no pick, without a warning. Values that only another pick
+ * shows go in while both hold, and are left out without a warning past them: their rows show
+ * without a pick. segments is the page's SegmentData, undefined without other filters; page is
  * the data and presets it shows then.
  */
 export async function runCrossfilterStates(
@@ -548,6 +553,7 @@ export async function runCrossfilterStates(
   for (const { param, pending } of columns) {
     if (pending.length === 0) continue;
     const values = new Set(pending.map(([, c]) => c.option.key)).size;
+    if (values > MAX_PICK_VALUES) continue;
     const states = headers.length + Object.keys(picks).length;
     if (states + pending.length > MAX_FILTER_STATES) {
       diagnostics.push(

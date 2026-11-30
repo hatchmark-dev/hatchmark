@@ -164,7 +164,7 @@ describe("build cache", { timeout: 30_000 }, () => {
 
   it("recomputes only the queries a metric edit changes", async () => {
     const root = await example();
-    const cold = await build(root, true);
+    await build(root, true);
     const file = path.join(root, "metrics", "refund_rate.yaml");
     const metric = fromYaml(await readFile(file, "utf8"));
     metric.label = "Refunds (share of orders)";
@@ -177,11 +177,14 @@ describe("build cache", { timeout: 30_000 }, () => {
     spec.filters = [{ column: "status", op: "eq", value: "refunded" }];
     await writeFile(revenue, toYaml(spec));
     const oracle = await build(root, false);
+    const fresh = await copyProject(root, "hatchmark-cache-");
+    roots.push(fresh);
+    const coldEdited = await build(fresh, true);
     const edited = await build(root, true);
     expect(edited.report.cache?.misses).toBeGreaterThan(0);
     expect(edited.report.cache?.hits).toBeGreaterThan(0);
     expect((edited.report.cache?.hits ?? 0) + (edited.report.cache?.misses ?? 0)).toBe(
-      cold.report.cache?.misses ?? 0,
+      coldEdited.report.cache?.misses ?? 0,
     );
     expect(edited.files).toEqual(oracle.files);
   });

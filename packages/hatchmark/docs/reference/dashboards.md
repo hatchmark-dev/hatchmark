@@ -298,7 +298,8 @@ Segments may use `in_table` and `not_in_table`, with the same key rules as metri
 A reader can pick a category in a block to filter the rest of the page to it: a bar of a `bar` with
 `by`, a slice of a `pie` or `donut`, a row of a `bar_list` or of a `table` with one `by` column,
 or a region of a `map`. Nothing needs to be set: a block offers a pick when another block on the
-page reads its column.
+page reads its column and the page shows at most 64 of its values, so a map of every county offers
+none.
 
 - Every other block whose sources have the column shows only the rows that hold the picked value,
   as a `select` filter on the column would. Blocks that group by the column keep every category
