@@ -16,6 +16,7 @@ import type {
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
 import { tileGeography } from "../geo/us-tiles.js";
+import type { DashboardFilter } from "../spec/dashboard.js";
 import {
   type GroupDirection,
   type HeightPreset,
@@ -142,6 +143,41 @@ export interface PageOptions {
   geographies?: Geographies;
   /** URL of serve's status file, relative to the page: the footer shows its update time, and a banner says when the data is late or a newer build replaced this page. */
   status?: string;
+  /**
+   * Every dashboard of the project, two or more. Links between its pages then prefetch, change with
+   * a view transition, and carry the filter choices both pages share.
+   */
+  pages?: readonly PageLink[];
+}
+
+/** A dashboard of the project, as links to it see it. */
+export interface PageLink {
+  name: string;
+  /** The filters a link may carry, as filterKey gives them. */
+  filters: string[];
+}
+
+/**
+ * What a filter's query parameter means: a link carries the parameter only to a page whose filter
+ * has the same key.
+ */
+export function filterKey(filter: DashboardFilter): string {
+  return filter.type === "select"
+    ? `select:${filter.id}:${filter.column}`
+    : `${filter.type}:${filter.id}`;
+}
+
+/** The page links for a project's dashboards, or none when it has fewer than two. */
+export function pageLinks(
+  dashboards: readonly {
+    name: string;
+    spec?: { filters?: readonly DashboardFilter[] | undefined } | undefined;
+  }[],
+): PageLink[] | undefined {
+  const links = dashboards.flatMap(({ name, spec }) =>
+    spec === undefined ? [] : [{ name, filters: (spec.filters ?? []).map(filterKey) }],
+  );
+  return links.length > 1 ? links.sort((a, b) => (a.name < b.name ? -1 : 1)) : undefined;
 }
 
 function context(data: DashboardData, theme: Theme, geographies?: Geographies): RenderContext {
@@ -799,6 +835,7 @@ export interface PageFeatures {
   cohorts?: boolean;
   report?: boolean;
   freshness?: boolean;
+  pages?: boolean;
 }
 
 export function pageStyles(
@@ -817,6 +854,7 @@ export function pageStyles(
     cohorts = false,
     report = false,
     freshness = false,
+    pages = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -932,6 +970,7 @@ export function pageStyles(
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles()] : []),
     ...(report ? [reportStyles(theme)] : []),
+    ...(pages ? [PAGE_STYLES] : []),
     printStyles(light),
   ].join("\n");
 }
@@ -986,6 +1025,21 @@ function printStyles(light: string): string {
     .join("");
 }
 
+const SPECULATION_RULES = JSON.stringify({
+  prefetch: [
+    {
+      where: { selector_matches: "a[data-hm-page]" },
+      eagerness: "moderate",
+    },
+  ],
+});
+
+const PAGE_STYLES = [
+  "@view-transition{navigation:auto}",
+  "@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}",
+  "::view-transition-old(root),::view-transition-new(root){animation-duration:160ms}",
+].join("");
+
 const THEME_SCRIPT =
   'var t=new URLSearchParams(location.search).get("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t';
 
@@ -999,7 +1053,10 @@ export function pageHead(
     .filter((url) => url !== undefined)
     .map((url) => `<link rel="preload" href="${esc(url)}" as="font" type="font/woff2" crossorigin>`)
     .join("");
-  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script><script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
+  const prefetch = features.pages
+    ? `<script type="speculationrules">${SPECULATION_RULES}</script>`
+    : "";
+  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script>${prefetch}<script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
 }
 
 function document(title: string, head: string, body: string): string {
@@ -1111,6 +1168,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? `<script type="application/json" data-hm-segments${options.assets.periods ? ` data-hm-engine="${esc(options.assets.periods)}"` : ""}${geo.length > 0 ? ` data-hm-geo="${esc(geo.join(" "))}"` : ""}>${scriptJson(options.segments)}</script>`
       : "",
     options.periods || options.segments ? RANGES_SLOT : "",
+    options.pages ? pageLinksScript(options.pages, data.name) : "",
   ].join("");
   const sources = options.sources?.length
     ? `Source: ${options.sources.join(", ")}`
@@ -1139,9 +1197,22 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       cohorts: data.blocks.some((b) => b.type === "cohort"),
       report: data.report !== undefined,
       freshness: options.status !== undefined,
+      pages: options.pages !== undefined,
     }),
     body,
   );
+}
+
+/** The page-link data a page embeds for the runtime; current is undefined on the index. */
+export function pageLinksScript(pages: readonly PageLink[], current: string | undefined): string {
+  const shared = new Set(pages.find((p) => p.name === current)?.filters ?? []);
+  const keep = Object.fromEntries(
+    pages.map((page) => [
+      page.name,
+      page.filters.filter((f) => shared.has(f)).map((f) => f.split(":")[1]),
+    ]),
+  );
+  return `<script type="application/json" data-hm-pages data-hm-base="${current === undefined ? "./" : "../"}">${scriptJson(keep)}</script>`;
 }
 
 function logoHtml(svg: string | undefined): string {
@@ -1167,8 +1238,12 @@ export function renderIndexPage(
         `<li class="hm-card"><h2><a href="./${esc(encodeURIComponent(d.name))}/">${esc(d.title)}</a></h2>${d.description ? `<p class="hm-caption">${esc(d.description)}</p>` : ""}</li>`,
     )
     .join("");
-  const body = `<div class="hm-page">${freshBanner(options, "en-US")}<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>`;
-  const head = `${pageHead(options.assets, theme, { freshness: options.status !== undefined })}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
+  const embedded = options.pages ? pageLinksScript(options.pages, undefined) : "";
+  const body = `<div class="hm-page">${freshBanner(options, "en-US")}<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>${embedded}`;
+  const head = `${pageHead(options.assets, theme, {
+    freshness: options.status !== undefined,
+    pages: options.pages !== undefined,
+  })}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
   return document(`Dashboards \u00B7 ${project}`, head, body);
 }
 

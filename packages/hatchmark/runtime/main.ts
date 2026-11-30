@@ -5,6 +5,7 @@
 import { attachCohort } from "./cohort.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
+import { linkPages } from "./pages.js";
 import {
   loadEngine,
   mountPeriod,
@@ -715,3 +716,4 @@ declare global {
 
 window.hatchmark = { mount, refresh };
 start();
+linkPages();

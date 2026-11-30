@@ -38,7 +38,10 @@ import {
   type GridItem,
   gridItems,
   type PageAssets,
+  type PageLink,
   pageHead,
+  pageLinks,
+  pageLinksScript,
   renderDashboardPage,
   renderIndexPage,
   scriptJson,
@@ -195,6 +198,8 @@ export async function startDevServer(
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;
   const pages = new Map<string, Rendered>();
+  let settled = true;
+  let links: PageLink[] | undefined;
   const plans = new Map<string, string | undefined>();
   const runDiagnostics = new Map<string, Diagnostic[]>();
   let projectDiagnostics: Diagnostic[] = [];
@@ -228,6 +233,7 @@ export async function startDevServer(
     const html = renderDashboardPage(data, {
       assets: assets.assetsFrom("../"),
       ...(project ? pageLook(project) : {}),
+      ...(links ? { pages: links } : {}),
       sources: config ? sourceNames(config) : [],
       geographies,
       ...(periods ? { periods } : {}),
@@ -287,6 +293,12 @@ export async function startDevServer(
       const segmentsChanged = [
         ...new Set([...(project?.segments.keys() ?? []), ...next.segments.keys()]),
       ].some((name) => textOf(project?.segments, name) !== textOf(next.segments, name));
+      const nextLinks = pageLinks([...next.dashboards.values()]);
+      const linksToggled = (nextLinks === undefined) !== (links === undefined);
+      const reloadAll = !settled || JSON.stringify(nextLinks) !== JSON.stringify(links);
+      const recovering = !settled;
+      settled = false;
+      links = nextLinks;
       const pushes = Object.values(spec.sources).some(
         (s) => s.type === "postgres" && s.read === "aggregate",
       );
@@ -326,8 +338,10 @@ export async function startDevServer(
           updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
         }
         const affected =
+          recovering ||
           configChanged ||
           segmentsChanged ||
+          linksToggled ||
           page === undefined ||
           (runDiagnostics.get(name) ?? []).some((d) => d.severity === "error") ||
           textOf(previous?.dashboards, name) !== textOf(next.dashboards, name) ||
@@ -353,6 +367,12 @@ export async function startDevServer(
         } else if (cards.length > 0 || page?.periods !== rendered.periods) {
           const periods = page?.periods === rendered.periods ? {} : { periods: rendered.periods };
           updates.push({ event: "hatchmark:update", data: { dashboard: name, cards, ...periods } });
+        }
+      }
+      settled = true;
+      if (reloadAll) {
+        for (const name of [...next.dashboards.keys(), INDEX]) {
+          updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
         }
       }
       const key = JSON.stringify([
@@ -470,8 +490,12 @@ export async function startDevServer(
     const client = `${state}<script type="module" src="/@vite/client"></script><script type="module" src="/@id/${CLIENT_ID}"></script>`;
     let html: string;
     const rendered = name === undefined ? undefined : pages.get(name);
-    if (rendered) html = rendered.html;
-    else if (name === undefined && pages.size > 1 && config) {
+    if (rendered) {
+      html = rendered.html.replace(
+        /<script type="application\/json" data-hm-pages[^>]*>.*?<\/script>/,
+        () => (links && name ? pageLinksScript(links, name) : ""),
+      );
+    } else if (name === undefined && pages.size > 1 && config) {
       html = renderIndexPage(
         config.name,
         [...pages.values()].map(({ data: p }) => ({
@@ -479,7 +503,11 @@ export async function startDevServer(
           title: p.title,
           ...(p.description === undefined ? {} : { description: p.description }),
         })),
-        { assets: assets.assetsFrom(""), ...(project ? pageLook(project) : {}) },
+        {
+          assets: assets.assetsFrom(""),
+          ...(project ? pageLook(project) : {}),
+          ...(links ? { pages: links } : {}),
+        },
       );
     } else {
       html = statePage(

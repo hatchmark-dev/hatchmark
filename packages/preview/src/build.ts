@@ -15,6 +15,7 @@ import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { entries, head } from "./entries.js";
 import { layoutProject } from "./layouts.js";
 import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
+import { pagesProject } from "./pages.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
 import { selectProject } from "./selects.js";
@@ -193,6 +194,12 @@ try {
   buildDashboards(selects, join(site, "selects"));
 } finally {
   rmSync(selects, { recursive: true, force: true });
+}
+const linked = pagesProject(example);
+try {
+  buildDashboards(linked, join(site, "pages"));
+} finally {
+  rmSync(linked, { recursive: true, force: true });
 }
 console.log(
   `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, and in ${PREVIEW_PALETTES.length} palettes.`,
