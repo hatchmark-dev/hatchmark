@@ -2,7 +2,6 @@ import type { TableData, TableRow } from "../compiler/dashboard-data.js";
 import type { HeightPreset } from "../spec/layout.js";
 import { isNumber, metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
 import { formatDate, formatKey, formatSpan, formatValue, parseDate } from "./format.js";
-import { textWidth } from "./measure.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr, r } from "./svg.js";
 import type { Theme } from "./theme.js";
@@ -59,21 +58,8 @@ export function renderTable(
   const bars = new Set(block.bars ?? []);
   const scaled = block.rows.filter((row) => row.kind !== "subtotal");
   const grouped = width > 1;
-  const contentWidths = block.by.map((b, i) =>
-    Math.max(
-      textWidth(b.label, ctx.theme.type.label) + 12,
-      ...block.rows.map((row) =>
-        textWidth(formatKey(row.keys[i] ?? null, locale), ctx.theme.type.body),
-      ),
-    ),
-  );
-  const longest = Math.max(...contentWidths);
-  const isLabel = (i: number) => (contentWidths[i] ?? 0) * 2 <= longest;
-  const sizing = (i: number) => (!grouped ? " hm-slack" : isLabel(i) ? " hm-label" : " hm-wide");
-  const gap = (tag: "th" | "td") =>
-    grouped ? `<${tag} class="hm-gap" aria-hidden="true"></${tag}>` : "";
   const keyClass = (i: number) =>
-    `hm-key${i === 0 ? "" : " hm-key2"}${i === width - 1 ? " hm-fill" : grouped ? " hm-outer" : ""}${sizing(i)}`;
+    `hm-key${i === 0 ? "" : " hm-key2"}${i === width - 1 ? " hm-fill" : grouped ? " hm-outer" : ""}`;
   const levelOf = (row: TableRow) => row.level ?? 1;
   const solo = new Set<number>();
   block.rows.forEach((row, index) => {
@@ -114,13 +100,12 @@ export function renderTable(
     csv = label,
     extra = "",
     describedBy = "",
-    style = "",
   ) => {
     const text = esc(label);
     const content = numeric ? `${CARET}${text}` : `${text}${CARET}`;
     const csvAttr = csv === label && extra === "" ? "" : ` data-csv="${esc(csv)}"`;
     const described = describedBy ? ` aria-describedby="${describedBy}"` : "";
-    return `<th scope="col"${cls ? ` class="${cls}"` : ""}${style ? ` style="${style}"` : ""}${described} aria-sort="${sortState(by)}" data-hm-num="${numeric ? 1 : 0}"${csvAttr}><button type="button" class="hm-sort"${described}>${content}</button>${extra}</th>`;
+    return `<th scope="col"${cls ? ` class="${cls}"` : ""}${described} aria-sort="${sortState(by)}" data-hm-num="${numeric ? 1 : 0}"${csvAttr}><button type="button" class="hm-sort"${described}>${content}</button>${extra}</th>`;
   };
   const day = 86_400_000;
   const lastDay = (end: string) =>
@@ -176,13 +161,8 @@ export function renderTable(
         false,
         b.label,
         i === width - 1 && grouped && !block.subtotals ? mobile(outerLabels, true, true) : "",
-        "",
-        sizing(i) === " hm-wide"
-          ? `--hm-w:${Math.ceil((contentWidths[i] ?? 0) * 1.02) + 2 + (i === 0 ? 0 : 16)}px`
-          : "",
       ),
     ),
-    gap("th"),
     ...metrics.flatMap((m, index) => [
       metricHeader(m, index),
       ...(block.percentOfTotal.includes(m.name)
@@ -304,11 +284,11 @@ export function renderTable(
         (m) => row.share?.[m],
         row.kind !== "subtotal",
       );
-      return `<tr${cls} data-hm-kind="${kind}"${level}${single}>${keys}${gap("td")}${cells}</tr>`;
+      return `<tr${cls} data-hm-kind="${kind}"${level}${single}>${keys}${cells}</tr>`;
     })
     .join("");
   const total = block.total
-    ? `<tfoot><tr><th scope="row" class="hm-key"${width > 1 ? ` colspan="${width}"` : ""} data-v="Total">Total</th>${gap("td")}${values(
+    ? `<tfoot><tr><th scope="row" class="hm-key"${width > 1 ? ` colspan="${width}"` : ""} data-v="Total">Total</th>${values(
         (m) => block.total?.values[m],
         (m) => block.total?.share?.[m] ?? (isNumber(block.total?.values[m]) ? 1 : null),
         false,
