@@ -9,6 +9,7 @@ import { docs, docsHelp } from "./commands/docs.js";
 import { doctor, doctorHelp } from "./commands/doctor.js";
 import { explain, explainHelp } from "./commands/explain.js";
 import { init, initHelp } from "./commands/init.js";
+import { mcp, mcpHelp } from "./commands/mcp.js";
 import { query, queryHelp } from "./commands/query.js";
 import { render, renderHelp } from "./commands/render.js";
 import { schema, schemaHelp } from "./commands/schema.js";
@@ -195,6 +196,7 @@ const COMMANDS: Record<string, Command> = {
       });
     },
   },
+  mcp: { help: mcpHelp, options: {}, run: (ctx) => mcp(ctx) },
   skills: {
     help: skillsHelp,
     options: { agent: { type: "string" }, scope: { type: "string" }, force: { type: "boolean" } },

@@ -25,3 +25,4 @@ export {
 } from "./database.js";
 export { createDuckDbExecutor, describeColumns } from "./duckdb.js";
 export { nodeProjectHost, projectPath } from "./host.js";
+export { nodeMcpHost, serveStdio } from "./mcp.js";

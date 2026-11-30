@@ -20,6 +20,7 @@ example. `hatchmark docs` lists every docs page; the files a project holds are d
 | `explain <metric>`                        | Prints the SQL that build runs for a metric. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                                                                                                                                        |
 | `explain --dashboard <name> --block <id>` | Prints the SQL of one block. See [Printing the SQL](#printing-the-sql).                                                                                                                                                                                                                                                                                                                                                        |
 | `query <metric>...`                       | Answers a question about metrics with the numbers a dashboard would show: a value with its comparison, a series with `--grain`, or groups with `--by`, each with its formatted text. See [query](#query).                                                                                                                                                                                                                      |
+| `mcp`                                     | Serves the project's metrics to an AI agent over MCP on stdin and stdout, read-only: lists and describes metrics and dashboards, and answers questions as `query` does. See [mcp](#mcp).                                                                                                                                                                                                                                       |
 | `skills install`                          | Installs or refreshes the Hatchmark agent skill for Claude Code and Codex. See [skills](#skills).                                                                                                                                                                                                                                                                                                                              |
 | `skills status`                           | Shows each agent skill directory, project and user, and the version of the Hatchmark skill in it. See [skills](#skills).                                                                                                                                                                                                                                                                                                       |
 | `test [metric\|source ...]`               | Runs the tests pinned in metric files and the row-count tests of sources against the data. Exits 1 when one fails. See [test](#test).                                                                                                                                                                                                                                                                                          |
@@ -248,6 +249,36 @@ the dashboard blocks that show the same numbers. JSON output is the diagnostic r
 `kind` `"series"` gives `series` (`buckets`, `labels` and one line per metric or split value, with
 partial buckets marked) and `"rows"` gives `rows` (`items`, `other`, `total`, and `groups` before
 the limit) in place of `values`. Every number comes with the text the page shows for it.
+
+## mcp
+
+`hatchmark mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server for the
+project at `--cwd` (default: the current folder), speaking JSON-RPC on stdin and stdout. It is
+read-only and has four tools, listed in this order:
+
+| Tool              | What it returns                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_metrics`    | Every metric with its label, type, format and the dashboards that show it, plus the segments. `search` matches words in names and labels. Reads files only.         |
+| `describe_metric` | One metric's definition summary, format, whether it adds up across groups, its grains, and the columns a question may use, each with up to 20 values from the data. |
+| `query_metric`    | The answer `hatchmark query --query` gives for the same JSON: values, a series or rows with their formatted text, as-of date and definitions.                       |
+| `list_dashboards` | Every dashboard with its period, filters and blocks, and the metrics each block shows. Reads files only.                                                            |
+
+- Every tool takes an optional `project`: the project's name. Any other name is refused.
+- Each call reads the project's files again, so an edit shows up on the next call. Calls run one at a
+  time, open sources read-only and reuse `.hatchmark/cache/` like `build`.
+- Each result carries its JSON in `structuredContent`, matching the tool's output schema, and a
+  short text for the model: at most 50 lines and 2,000 characters, with control and
+  direction-override characters from the data replaced by spaces.
+- A result over 60,000 characters is refused with `HM0002` and a fix (fewer rows, metrics or groups).
+- Errors come back as the diagnostic report the CLI prints, with `isError` set. Questions reach
+  only the columns described in [query](#query), and diagnostics follow the same rules.
+- With no project at `--cwd`, the server still starts and every tool returns the fix.
+
+To connect Claude Code:
+
+```sh
+claude mcp add hatchmark -- npx hatchmark mcp --cwd /path/to/project
+```
 
 ## init
 
