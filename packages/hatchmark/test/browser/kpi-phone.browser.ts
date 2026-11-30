@@ -15,6 +15,8 @@ const LABELS = [
   "Net revenue after refunds, credits and commissions",
   "Net revenue after refunds, chargebacks, partner fees and regional sales tax",
   "返金とリベートを除いた売上高と年間営業マージンと地域別の販売税",
+  "Revenue after refunds and annual credits",
+  "InternationalizationWithoutWhitespaceAndNoSoftBreaks",
 ];
 
 beforeAll(async () => {
@@ -66,8 +68,23 @@ describe("KPI text on phones", () => {
       const labels = await page
         .locator(".hm-kpi-label")
         .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().height));
-      expect(labels.length).toBe(6);
+      expect(labels.length).toBe(2 * LABELS.length);
       for (const height of labels) expect(height).toBeLessThanOrEqual(32.5);
+      const clipped = await page.locator(".hm-kpi-label").evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const text = (n.querySelector(".hm-kpi-lt") ?? n) as HTMLElement;
+          return {
+            label: text.textContent,
+            title: n.getAttribute("title"),
+            cut: text.scrollHeight > text.clientHeight + 1,
+            wide: text.scrollWidth > text.clientWidth + 1,
+          };
+        }),
+      );
+      for (const c of clipped) {
+        expect(c.wide, `${c.label}`).toBe(false);
+        if (c.cut) expect(c.title, `${c.label}`).toBe(c.label);
+      }
       const parts = await page
         .locator(".hm-kpi-note-m > span > span")
         .evaluateAll((nodes) =>

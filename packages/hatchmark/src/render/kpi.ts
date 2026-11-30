@@ -121,7 +121,8 @@ export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boo
 }
 
 const CHECK_WIDTHS = [147, 326];
-const TILE_WIDTHS = [131, ...CHECK_WIDTHS];
+const TILE_TEXT_AT_320 = 111;
+const TILE_WIDTHS = [TILE_TEXT_AT_320, ...CHECK_WIDTHS];
 
 const cutAt = (label: string, widths: readonly number[]) =>
   widths.some((width) => wrapLines(label, width, { size: 12 }, 2).cut);
