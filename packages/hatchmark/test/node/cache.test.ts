@@ -124,7 +124,9 @@ async function editInPlace(root: string, from: string, to: string): Promise<void
   expect(after.mtimeMs).toBe(before.mtimeMs);
 }
 
-describe("build cache", { timeout: 30_000 }, () => {
+// Every build here also builds the explorer's category picks, each with its period presets and
+// custom-range day cubes, so a Global Sales build takes about three times as long as one without.
+describe("build cache", { timeout: 90_000 }, () => {
   it("gives byte-identical output cold, warm and with --no-cache, and reuses every query warm", async () => {
     const root = await example();
     const oracle = await build(root, false);
@@ -211,7 +213,7 @@ describe("build cache", { timeout: 30_000 }, () => {
 
   const digitRounds = process.env.HM_SWEEP === "full" ? 40 : 3;
   it("matches --no-cache after random same-size, same-mtime digit edits (HM_SWEEP=full for 40)", {
-    timeout: digitRounds * 10_000,
+    timeout: digitRounds * 30_000,
   }, async () => {
     const root = await example();
     const file = path.join(root, "data", "orders.csv");

@@ -132,7 +132,10 @@ describe("an invalid hatchmark.yaml", { timeout: 30_000 }, () => {
     expect(report.diagnostics[0].message).toContain('unknown time zone "Asia/Kolcata"');
   });
 
-  it("builds with current IANA zone names that Intl lists only by their legacy alias", async () => {
+  // Each build also builds the explorer's category picks, with their period presets and day cubes.
+  it("builds with current IANA zone names that Intl lists only by their legacy alias", {
+    timeout: 90_000,
+  }, async () => {
     for (const zone of ["Asia/Kathmandu", "Europe/Kyiv", "Asia/Kolkata"]) {
       const dir = await project(GOOD.replace("timezone: America/New_York", `timezone: ${zone}`));
       const out = await cli(["build", "--cwd", dir, "--json"]);

@@ -585,7 +585,10 @@ describe("hatchmark dev after a failed rebuild", { timeout: 90_000 }, () => {
     }
   });
 
-  it("reloads every open page when the filters the pages share change, without re-running them", async () => {
+  // Each copy of the explorer builds its category picks, with their period presets and day cubes.
+  it("reloads every open page when the filters the pages share change, without re-running them", {
+    timeout: 120_000,
+  }, async () => {
     const dir = await copyExample();
     const ran: string[] = [];
     const started = await startDevServer({
@@ -607,7 +610,7 @@ describe("hatchmark dev after a failed rebuild", { timeout: 90_000 }, () => {
     try {
       const explorer = path.join(dir, "dashboards/explorer.yaml");
       await writeFile(path.join(dir, "dashboards/copy.yaml"), await readFile(explorer, "utf8"));
-      await hmr.next("hatchmark:reload", 15_000, "copy");
+      await hmr.next("hatchmark:reload", 45_000, "copy");
       await server.idle();
       const keep = async () => {
         const html = await (await fetch(new URL("/explorer/", server.url))).text();
@@ -618,11 +621,11 @@ describe("hatchmark dev after a failed rebuild", { timeout: 90_000 }, () => {
       hmr.clear();
       const copy = path.join(dir, "dashboards/copy.yaml");
       await writeFile(copy, (await readFile(copy, "utf8")).replace("id: period", "id: window"));
-      await hmr.next("hatchmark:reload", 15_000, "explorer");
+      await hmr.next("hatchmark:reload", 45_000, "explorer");
       await server.idle();
       expect(ran).toEqual(["copy"]);
       for (const name of ["/", "copy", "explorer", "sales", "trends"]) {
-        await hmr.next("hatchmark:reload", 15_000, name);
+        await hmr.next("hatchmark:reload", 45_000, name);
       }
       expect(await keep()).not.toContain("period");
     } finally {
