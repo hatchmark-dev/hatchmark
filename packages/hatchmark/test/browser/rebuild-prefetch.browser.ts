@@ -85,6 +85,12 @@ afterAll(async () => {
   await rm(out, { recursive: true, force: true });
 });
 
+declare global {
+  interface Window {
+    hmShown?: boolean;
+  }
+}
+
 describe("pages fetched ahead on a server that rebuilds in place", () => {
   it("drops them once the page's build check sees a new build, so the next page is the new one", async () => {
     live = 0;
@@ -104,6 +110,28 @@ describe("pages fetched ahead on a server that rebuilds in place", () => {
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/trends\//);
     expect(await page.locator(".hm-page h1").textContent()).toBe("Sales trends rebuilt");
+    await page.close();
+  });
+
+  it("leaves the build check of a page rendered ahead until it is shown", async () => {
+    live = 0;
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.addInitScript(
+      'Object.defineProperty(Document.prototype, "prerendering", { configurable: true, get: () => !window.hmShown });',
+    );
+    const checks: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/_hatchmark/status.json")) checks.push(r.url());
+    });
+    await page.goto(`${origin}/trends/`);
+    await page.waitForFunction(() => "hatchmark" in window);
+    await page.waitForTimeout(500);
+    expect(checks).toEqual([]);
+    await page.evaluate(() => {
+      window.hmShown = true;
+      document.dispatchEvent(new Event("prerenderingchange"));
+    });
+    await expect.poll(() => checks.length).toBe(1);
     await page.close();
   });
 

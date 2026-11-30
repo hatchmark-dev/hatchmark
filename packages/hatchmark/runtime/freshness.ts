@@ -97,6 +97,13 @@ export function mountFreshness(): void {
     }
     box.replaceChildren(...parts);
   };
-  void check();
-  setInterval(() => void check(), RECHECK);
+  const begin = () => {
+    void check();
+    setInterval(() => void check(), RECHECK);
+  };
+  if ((document as Document & { prerendering?: boolean }).prerendering) {
+    document.addEventListener("prerenderingchange", begin, { once: true });
+  } else {
+    begin();
+  }
 }
