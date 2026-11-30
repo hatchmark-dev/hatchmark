@@ -420,7 +420,10 @@ export function renderBar(
         }),
       );
     }
-    if (empty) parts.push(emptyNote(paint, series, ctx, size.width / 2, top + (n * rowH) / 2));
+    if (empty)
+      parts.push(
+        emptyNote(paint, series, ctx, size.width / 2, top + (n * rowH) / 2, block.withheld),
+      );
     return svgRoot(
       size,
       label,
@@ -565,7 +568,16 @@ export function renderBar(
     );
   }
   if (empty)
-    parts.push(emptyNote(paint, series, ctx, (plotLeft + plotRight) / 2, (top + plotBottom) / 2));
+    parts.push(
+      emptyNote(
+        paint,
+        series,
+        ctx,
+        (plotLeft + plotRight) / 2,
+        (top + plotBottom) / 2,
+        block.withheld,
+      ),
+    );
   return svgRoot(
     size,
     label,
@@ -647,6 +659,7 @@ function renderWhole(
         ctx,
         size.width / 2,
         WHOLE_THICKNESS + WHOLE_KEY_TOP + WHOLE_ROW / 2,
+        block.withheld,
       ),
     );
   }

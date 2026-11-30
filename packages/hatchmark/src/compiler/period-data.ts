@@ -595,7 +595,6 @@ function assembleCubes(
     | { exact: Record<string, KeyedResult>; chosen: Record<string, readonly string[]> }
     | undefined,
 ): DashboardData {
-  const singleOnly = values !== undefined;
   const results = new Map<string, QueryResult>();
   for (const query of custom.plan.queries) {
     const keyed = values?.exact[query.id];
@@ -634,11 +633,20 @@ function assembleCubes(
   const { data } = assembleWith(project, custom.plan, results, context, points, custom.textOrder);
   if (data === undefined) throw new Error("custom range assembly produced no data");
   const presetOnly = new Set(custom.presetOnly);
-  const mark = singleOnly
-    ? { presetOnly: true as const, singleOnly: true as const }
-    : { presetOnly: true as const };
+  const sets = Object.entries(values?.chosen ?? {}).filter(([, keys]) => keys.length > 1);
+  const label = (id: string | undefined) =>
+    custom.dashboard.filters?.find((f) => f.type === "select" && f.id === id)?.label;
+  const named = sets.length === 1 ? label(sets[0]?.[0]) : undefined;
+  const singleOnly = values === undefined ? undefined : named ? plural(named) : "values";
+  const only = singleOnly === undefined ? {} : { singleOnly };
+  const mark = { presetOnly: true as const, ...only };
   const blocks = data.blocks.map((b) => {
     if (b.type === "kpi" && dependsOn(custom, b.metric, presetOnly)) return { ...b, ...mark };
+    if (b.type === "line" || b.type === "area" || b.type === "bar" || b.type === "table") {
+      const shown = b.type === "table" ? b.metrics : [...new Set(b.series.map((s) => s.metric))];
+      const metrics = shown.filter((name) => dependsOn(custom, name, presetOnly));
+      return metrics.length === 0 ? b : { ...b, withheld: { metrics, ...only } };
+    }
     if (b.type !== "text") return b;
     const values = Object.fromEntries(
       Object.entries(b.values).map(([name, v]) => [
@@ -757,6 +765,13 @@ export function combinedState(
       ...(offers ? { custom } : {}),
     },
   };
+}
+
+function plural(label: string): string {
+  const word = label.toLocaleLowerCase("en-US");
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/.test(word)) return `${word}es`;
+  return `${word}s`;
 }
 
 function dependsOn(

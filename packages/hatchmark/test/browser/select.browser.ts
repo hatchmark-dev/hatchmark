@@ -235,18 +235,13 @@ describe("select filter", () => {
     expect(new URL(page.url()).searchParams.getAll("region")).toEqual(["APAC", "EMEA"]);
   });
 
-  it("keeps All apart from every value checked in a multiple select", async () => {
-    const { states, selects, combine } = await embedded("multi");
-    const options = selects?.[0]?.options ?? [];
-    const keys = options.map((o) => o.key);
-    const every = combinedState(
-      combine as NonNullable<SegmentData["combine"]>,
-      stateKey([[]], ""),
-      { region: keys },
-      { region: options.map((o) => o.value) },
-    );
+  it("picks one value from All, and makes every value All when no row lacks a region", async () => {
+    const { states, selects } = await embedded("multi");
+    expect(selects?.[0]?.blanks).toBeUndefined();
+    const keys = (selects?.[0]?.options ?? []).map((o) => o.key);
     expect(keys.length).toBeGreaterThan(2);
     const allRevenue = shown(states[stateKey([[]], "")]?.data, "revenue");
+    const firstRevenue = shown(states[stateKey([keys.slice(0, 1)], "")]?.data, "revenue");
     const all = (page: Page) => page.locator('[data-hm-select="region"] [data-hm-all]');
     const checked = (page: Page) =>
       page
@@ -256,16 +251,17 @@ describe("select filter", () => {
     const first = await open("multi");
     await button(first.page, "region").click();
     expect(await all(first.page).getAttribute("aria-selected")).toBe("true");
-    expect(await checked(first.page)).toEqual(keys);
+    expect(await checked(first.page)).toEqual([]);
     await option(first.page, "region", keys[0] ?? "").click();
     await settled(first.page);
     expect(await all(first.page).getAttribute("aria-selected")).toBe("false");
-    expect(await checked(first.page)).toEqual(keys.slice(1));
-    expect(await value(first.page, "region")).toBe(keys.slice(1).join(", "));
-    expect(new URL(first.page.url()).searchParams.getAll("region")).toEqual(keys.slice(1));
+    expect(await checked(first.page)).toEqual(keys.slice(0, 1));
+    expect(await value(first.page, "region")).toBe(keys[0]);
+    await expect.poll(() => kpi(first.page, "Revenue")).toBe(firstRevenue);
+    expect(new URL(first.page.url()).searchParams.getAll("region")).toEqual(keys.slice(0, 1));
     await all(first.page).click();
     await settled(first.page);
-    expect(await checked(first.page)).toEqual(keys);
+    expect(await checked(first.page)).toEqual([]);
     expect(await value(first.page, "region")).toBe("All");
     await expect.poll(() => kpi(first.page, "Revenue")).toBe(allRevenue);
     const viaAll = first.page.url();
@@ -277,13 +273,9 @@ describe("select filter", () => {
     expect(await checked(second.page)).toEqual(keys.slice(0, 1));
     for (const key of keys.slice(1)) await option(second.page, "region", key).click();
     await settled(second.page);
-    expect(await all(second.page).getAttribute("aria-selected")).toBe("false");
-    expect(await checked(second.page)).toEqual(keys);
-    expect(await value(second.page, "region")).toBe(keys.join(", "));
-    await expect.poll(() => kpi(second.page, "Revenue")).toBe(shown(every?.data, "revenue"));
-    expect(new URL(second.page.url()).searchParams.getAll("region")).toEqual(keys);
-    await all(second.page).click();
-    await settled(second.page);
+    expect(await all(second.page).getAttribute("aria-selected")).toBe("true");
+    expect(await checked(second.page)).toEqual([]);
+    expect(await value(second.page, "region")).toBe("All");
     await expect.poll(() => kpi(second.page, "Revenue")).toBe(allRevenue);
     expect(second.page.url()).toBe(viaAll);
     expect(new URL(viaAll).searchParams.has("region")).toBe(false);

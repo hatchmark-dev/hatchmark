@@ -112,7 +112,7 @@ describe("select filter runtime attacks", () => {
     expect(problems).toEqual([]);
   });
 
-  it("shows each set's numbers as a multiple select over the same values narrows from All", async () => {
+  it("shows each set's numbers as a multiple select grows from one value", async () => {
     const data = await embedded("multi");
     const keys = data.selects?.[0]?.options.map((o) => o.key) ?? [];
     const page = await browser.newPage();
@@ -122,7 +122,7 @@ describe("select filter runtime attacks", () => {
     for (let i = 0; i < keys.length - 1; i++) {
       await page.locator(optionAt).nth(i).click();
       await page.waitForTimeout(200);
-      const chosen = keys.slice(i + 1);
+      const chosen = keys.slice(0, i + 1);
       const built = data.states[stateKey([chosen], "")]?.data;
       const want = shown(
         built ??

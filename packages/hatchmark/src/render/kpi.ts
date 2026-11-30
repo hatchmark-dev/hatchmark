@@ -1,5 +1,5 @@
 import type { KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
-import { fraction, isNumber, metricOf, type RenderContext } from "./chart.js";
+import { fraction, isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
 import {
   formatBucket,
   formatChange,
@@ -78,8 +78,7 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
       ? `${formatSpan(block.current, locale)} \u00B7 `
       : "";
   let note: string;
-  if (block.singleOnly === true) note = "Pick one value to see this";
-  else if (block.presetOnly === true) note = "Pick a preset to see this";
+  if (block.presetOnly === true) note = withheldText(block.singleOnly);
   else if (block.value === null) note = "No data in this period";
   else if (block.previous === undefined || block.previousValue === undefined) {
     note = block.current ? formatSpan(block.current, locale) : "All time";

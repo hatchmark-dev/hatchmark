@@ -468,7 +468,16 @@ export function renderLine(
   );
 
   if (empty)
-    parts.push(emptyNote(paint, series, ctx, plotLeft + plotWidth / 2, (top + plotBottom) / 2));
+    parts.push(
+      emptyNote(
+        paint,
+        series,
+        ctx,
+        plotLeft + plotWidth / 2,
+        (top + plotBottom) / 2,
+        block.withheld,
+      ),
+    );
 
   if (direct) {
     const labelX = plotRight + (moved ? 14 : 8);

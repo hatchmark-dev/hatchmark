@@ -85,8 +85,8 @@ it("keeps every value checked apart from All, which also shows rows with no valu
     await expect.poll(() => value.textContent()).toBe("630");
     await page.locator(".hm-select-button").click();
     await page.locator("[data-hm-option=E]").click();
-    await expect.poll(() => value.textContent()).toBe("150");
-    await page.locator("[data-hm-option=E]").click();
+    await expect.poll(() => value.textContent()).toBe("320");
+    for (const key of ["A", "B", "C", "D"]) await page.locator(`[data-hm-option=${key}]`).click();
     await expect.poll(() => value.textContent()).toBe("470");
     await expect(page.locator("[data-hm-all]").getAttribute("aria-selected")).resolves.toBe(
       "false",

@@ -1,6 +1,6 @@
 import type { TableData, TableRow } from "../compiler/dashboard-data.js";
 import type { HeightPreset } from "../spec/layout.js";
-import { isNumber, metricOf, type RenderContext } from "./chart.js";
+import { isNumber, metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
 import { formatDate, formatKey, formatSpan, formatValue, parseDate } from "./format.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr, r } from "./svg.js";
@@ -179,6 +179,9 @@ export function renderTable(
     ]),
   ].join("");
   const raw = (value: number | null | undefined) => (isNumber(value) ? String(value) : "");
+  const withheld = block.withheld;
+  const reason =
+    withheld && withheldText(withheld.singleOnly, withheldLabels(withheld.metrics, ctx));
   const cell = (value: number | null | undefined, name: string, bar: boolean) => {
     const scale = barScale[name];
     const drawn =
@@ -191,7 +194,11 @@ export function renderTable(
     const cls = [bars.has(name) ? "hm-cellbar" : "", isNumber(value) ? "" : "hm-null"]
       .filter(Boolean)
       .join(" ");
-    return `<td${cls ? ` class="${cls}"` : ""}${lang} data-v="${raw(value)}">${drawn}${esc(formatValue(value ?? null, metricOf(ctx, name), locale, "full"))}</td>`;
+    const title =
+      reason && !isNumber(value) && withheld?.metrics.includes(name)
+        ? ` title="${esc(reason)}"`
+        : "";
+    return `<td${cls ? ` class="${cls}"` : ""}${lang}${title} data-v="${raw(value)}">${drawn}${esc(formatValue(value ?? null, metricOf(ctx, name), locale, "full"))}</td>`;
   };
   const shareCell = (share: number | null | undefined, name: string, bar: boolean) => {
     const fraction =
@@ -300,11 +307,12 @@ export function renderTable(
       : "";
   const empty =
     block.rows.length === 0 ? `<p class="hm-table-note">No rows in this period.</p>` : "";
+  const why = reason ? `<p class="hm-table-note">${esc(reason)}</p>` : "";
   const overflow = tableOverflow(block, alone);
   const preset = tableHeight(block, alone);
   const tall =
     block.rows.length > tableRowLimit(ctx.theme, preset ?? "default")
       ? ` hm-tall${overflow === "page" ? " hm-grow" : ""}${preset && !block.total ? " hm-nofoot" : ""}`
       : "";
-  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="region" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${note}`;
+  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="region" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${why}${note}`;
 }

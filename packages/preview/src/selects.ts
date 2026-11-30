@@ -87,7 +87,7 @@ const DASHBOARDS: Record<string, unknown> = {
   "many-countries": {
     title: "Many countries at once",
     description:
-      "A multiple select over every country, with presets and a calendar: any set of countries adds up in the browser.",
+      "A multiple select over every country, with presets and a calendar: any set of countries adds up in the browser. Customers is a distinct count, so a set of several countries shows why it can't be added up.",
     period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
     filters: [
       {
@@ -105,7 +105,21 @@ const DASHBOARDS: Record<string, unknown> = {
         default: ["US", "CA", "MX"],
       },
     ],
-    blocks: [...KPIS, MAP, CHANNEL_BARS, COUNTRIES],
+    blocks: [
+      ...KPIS.slice(0, 3),
+      { type: "kpi", id: "customers", metric: "customers" },
+      MAP,
+      CHANNEL_BARS,
+      {
+        type: "line",
+        id: "customers_by_month",
+        title: "Customers by month",
+        metrics: ["customers"],
+        grain: "month",
+        span: 6,
+      },
+      { ...COUNTRIES, span: 6 },
+    ],
   },
   explorer: {
     title: "Select with every filter",

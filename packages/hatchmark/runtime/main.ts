@@ -597,7 +597,11 @@ function mountStates(params: URLSearchParams): void {
   if (!script || !payload) return;
   const parsed: {
     states: Record<string, { data: unknown; periods?: unknown }>;
-    selects?: { id: string; options: { key: string; value: string | number | boolean }[] }[];
+    selects?: {
+      id: string;
+      options: { key: string; value: string | number | boolean }[];
+      blanks?: true;
+    }[];
     combine?: { selects: string[]; bases: Record<string, unknown> };
   } = JSON.parse(payload);
   const { states, combine } = parsed;
@@ -698,12 +702,18 @@ function mountStates(params: URLSearchParams): void {
   };
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-select]")) {
     const id = root.dataset.hmSelect;
-    const keys = parsed.selects?.find((s) => s.id === id)?.options.map((o) => o.key);
-    const select: SelectHandle | undefined = mountSelect(root, keys, () => {
-      if (select === undefined || !reachable()) return false;
-      void show(`${select.label}: ${select.text()}`);
-      return true;
-    });
+    const choices = parsed.selects?.find((s) => s.id === id);
+    const keys = choices?.options.map((o) => o.key);
+    const select: SelectHandle | undefined = mountSelect(
+      root,
+      keys,
+      choices?.blanks !== true,
+      () => {
+        if (select === undefined || !reachable()) return false;
+        void show(`${select.label}: ${select.text()}`);
+        return true;
+      },
+    );
     if (select) {
       selects.push(select);
       initialSelects.set(select.id, select.keys());

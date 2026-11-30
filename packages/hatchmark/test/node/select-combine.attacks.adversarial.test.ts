@@ -139,9 +139,24 @@ it("keeps every set exact where the select reaches a query with no time column",
   });
   const data = await state("d");
   expect(data.combine).toBeUndefined();
-  expect(Object.keys(data.states)).toHaveLength(8);
+  expect(Object.keys(data.states)).toHaveLength(7);
   expect(kpi(data.states[stateKey([["A", "B"]], "")]?.data)).toBe(2);
-  expect(kpi(data.states[stateKey([["A", "B", "C"]], "")]?.data)).toBe(3);
+  expect(kpi(data.states[stateKey([[]], "")]?.data)).toBe(3);
+});
+
+it("makes every value All when no row lacks a value", async () => {
+  const state = await build({
+    files: { "events.csv": csv(["2026-06-01,A,10", "2026-06-02,B,20"]) },
+    dashboards: { d: dashboard([{ ...MULTI, default: ["A", "B"] }]) },
+  });
+  const data = await state("d");
+  expect(data.selects?.[0]?.blanks).toBeUndefined();
+  expect(Object.keys(data.states).sort()).toEqual(
+    [stateKey([[]], ""), stateKey([["A"]], ""), stateKey([["B"]], "")].sort(),
+  );
+  const all = data.states[stateKey([[]], "")]?.data;
+  expect(kpi(all)).toBe(30);
+  expect(all?.selectFilters?.[0]?.selected).toEqual([]);
 });
 
 it("keeps the exact partial preset of a source the select does not reach", async () => {

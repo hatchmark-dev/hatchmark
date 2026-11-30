@@ -11,14 +11,15 @@ export interface SelectHandle {
 /**
  * Wires a select filter drawn by selectControl: the button opens the list, arrow keys, Home, End
  * and typing move through it, Enter or Space chooses, Escape closes. A single select closes on a
- * choice; a multiple one toggles values, where "All" ([]) is its own choice, apart from every value
- * checked, and the last checked value stays checked. change runs after every choice and returns false when
+ * choice; a multiple one toggles values from none checked under "All" ([]), and the last checked
+ * value stays checked. Every value checked is "All" when whole is true (no row lacks a value). change runs after every choice and returns false when
  * the page has no state for it, which puts the previous choice back. optionKeys are the options'
  * keys in list order, which an attribute cannot always carry (HTML turns NUL into U+FFFD).
  */
 export function mountSelect(
   root: HTMLElement,
   optionKeys: readonly string[] | undefined,
+  whole: boolean,
   change: () => boolean,
 ): SelectHandle | undefined {
   const id = root.dataset.hmSelect ?? "";
@@ -42,14 +43,14 @@ export function mountSelect(
   const checked = () =>
     options.filter((o) => o.getAttribute("aria-selected") === "true").map(keyOf);
   const keys = () => (all?.getAttribute("aria-selected") === "true" ? [] : checked());
+  const collapse = (chosen: readonly string[]) =>
+    multiple && whole && chosen.length === options.length ? [] : chosen;
   const text = () => {
     const chosen = keys();
     return chosen.length === 0 ? "All" : chosen.join(", ");
   };
   const paint = (chosen: readonly string[]) => {
-    const every = multiple && chosen.length === 0;
-    for (const o of options)
-      o.setAttribute("aria-selected", String(every || chosen.includes(keyOf(o))));
+    for (const o of options) o.setAttribute("aria-selected", String(chosen.includes(keyOf(o))));
     all?.setAttribute("aria-selected", String(chosen.length === 0));
     value.textContent = text();
   };
@@ -100,14 +101,9 @@ export function mountSelect(
     const toggled = on.includes(key)
       ? on.filter((k) => k !== key)
       : options.map(keyOf).filter((k) => k === key || on.includes(k));
-    const next =
-      item === all
-        ? []
-        : !multiple || (toggled.length === 0 && before.length === 0)
-          ? [key]
-          : toggled;
+    const next = item === all ? [] : multiple ? collapse(toggled) : [key];
     if (!multiple) close(true);
-    if (next.length === 0 && item !== all) return;
+    if (multiple && item !== all && toggled.length === 0) return;
     if (next.length === before.length && next.every((k, i) => k === before[i])) return;
     paint(next);
     if (!change()) paint(before);
@@ -219,7 +215,7 @@ export function mountSelect(
       if (!wanted.every((k) => known.has(k))) return false;
       if (!multiple && wanted.length > 1) return false;
       const chosen = options.map(keyOf).filter((k) => wanted.includes(k));
-      paint(chosen);
+      paint(collapse(chosen));
       return true;
     },
   };

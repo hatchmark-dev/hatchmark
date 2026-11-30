@@ -256,7 +256,7 @@ async function kpiProblems(label: string, data: DashboardData, where: string, cu
   if (
     customers &&
     (customers.presetOnly !== true ||
-      (customers.singleOnly === true) !== !custom ||
+      (customers.singleOnly !== undefined) !== !custom ||
       customers.value !== null)
   )
     problems.push(`${label} customers: not "—" (${customers.value})`);
