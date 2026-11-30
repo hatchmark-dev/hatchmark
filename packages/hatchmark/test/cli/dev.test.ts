@@ -358,7 +358,11 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     await mkdir(path.join(dir, "art"), { recursive: true });
     await writeFile(path.join(dir, "art/logo.svg"), logo("#2f6b4f"));
     hmr.clear();
-    await edit("hatchmark.yaml", (t) => t.replace("  logo: logo.svg\n", "  logo: art\\logo.svg\n"));
+    await edit(
+      "hatchmark.yaml",
+      (t) =>
+        `${t.replace(/\nbrand:\n {2}logo: .*\n/, "\n").trimEnd()}\nbrand:\n  logo: art\\logo.svg\n`,
+    );
     await expect.poll(reloads, { timeout: 15_000 }).toContain("/");
     hmr.clear();
     await writeFile(path.join(dir, "art/logo.svg"), logo("#7a2f6b"));

@@ -5,6 +5,14 @@ import type { ProjectHost } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
 
 /**
+ * Where a project file lives on disk: its normalised, slash-separated path joined under root, so
+ * drive letters and separators inside it never re-root the result.
+ */
+export function projectPath(root: string, file: string, paths: path.PlatformPath = path): string {
+  return paths.join(root, ...file.split("/"));
+}
+
+/**
  * The Node.js ProjectHost: reads files under root, reads the columns of Parquet and JSON sources
  * with DuckDB (loaded only when a project has such a source), and the columns of database sources
  * with the connection strings in env.
@@ -14,7 +22,7 @@ export function nodeProjectHost(
   env: Readonly<Record<string, string | undefined>> = process.env,
   store?: DatabaseStore,
 ): ProjectHost {
-  const resolve = (file: string): string => path.join(root, ...file.split("/"));
+  const resolve = (file: string): string => projectPath(root, file);
   let databases = store;
   return {
     label: root,

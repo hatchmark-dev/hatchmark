@@ -23,4 +23,4 @@ export {
   redact,
 } from "./database.js";
 export { createDuckDbExecutor, describeColumns } from "./duckdb.js";
-export { nodeProjectHost } from "./host.js";
+export { nodeProjectHost, projectPath } from "./host.js";
