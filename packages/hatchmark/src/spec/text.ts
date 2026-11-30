@@ -21,7 +21,7 @@ export interface TextReference {
  */
 export function textReferences(markdown: string): TextReference[] {
   const raws = markdownBlocks(markdown).flatMap((b) =>
-    (b.kind === "p" ? [b.text] : b.items).flatMap((part) => refsIn(inlineTokens(part))),
+    ("items" in b ? b.items : [b.text]).flatMap((part) => refsIn(inlineTokens(part))),
   );
   let from = 0;
   return raws.map((raw) => {
@@ -52,7 +52,7 @@ function textIn(tokens: InlineToken[]): string[] {
 /** Paragraphs and list items that draw a {{ as text: one that opens no reference. */
 export function unclosedReferences(markdown: string): number {
   return markdownBlocks(markdown)
-    .flatMap((b) => (b.kind === "p" ? [b.text] : b.items))
+    .flatMap((b) => ("items" in b ? b.items : [b.text]))
     .filter((part) => textIn(inlineTokens(part)).some((t) => t.includes("{{"))).length;
 }
 
@@ -69,13 +69,17 @@ export interface MarkdownList {
   items: string[];
 }
 
-export type MarkdownBlock = { kind: "p"; text: string } | MarkdownList;
+export type MarkdownBlock =
+  | { kind: "p"; text: string }
+  | { kind: "h"; level: 2 | 3; text: string }
+  | MarkdownList;
 
 const BULLET = /^ {0,3}[-*+][ \t]+(.*)$/;
 const NUMBERED = /^ {0,3}(\d{1,9})[.)][ \t]+(.*)$/;
+const HEADING = /^ {0,3}(#{2,3})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const ESCAPABLE = /[\\`*_{}[\]()#+\-.!<>|~]/;
 
-/** Paragraphs and lists of the Markdown subset a text block supports. */
+/** Paragraphs, lists, and the ## and ### headings a report draws, of the Markdown subset. */
 export function markdownBlocks(markdown: string): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
   let paragraph: string[] = [];
@@ -90,6 +94,18 @@ export function markdownBlocks(markdown: string): MarkdownBlock[] {
     if (line === "") {
       flush();
       gap = true;
+      continue;
+    }
+    const heading = HEADING.exec(raw);
+    if (heading) {
+      flush();
+      list = undefined;
+      gap = false;
+      blocks.push({
+        kind: "h",
+        level: heading[1] === "##" ? 2 : 3,
+        text: (heading[2] ?? "").trim(),
+      });
       continue;
     }
     const bullet = BULLET.exec(raw);
@@ -239,7 +255,7 @@ export function unsupportedMarkdown(markdown: string): MarkdownProblem[] {
 /** The visible text of every paragraph and list item, with references drawn by reference. */
 export function proseText(markdown: string, reference: (raw: string) => string): string[] {
   return markdownBlocks(markdown).flatMap((b) =>
-    (b.kind === "p" ? [b.text] : b.items).map((t) => plainText(inlineTokens(t), reference)),
+    ("items" in b ? b.items : [b.text]).map((t) => plainText(inlineTokens(t), reference)),
   );
 }
 

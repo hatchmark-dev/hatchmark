@@ -2332,7 +2332,8 @@ export function assembleWith(
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
 ): { data?: DashboardData; diagnostics: Diagnostic[]; others?: OtherRequest[] } {
-  const spec = project.dashboards.get(plan.dashboard)?.spec;
+  const file = project.dashboards.get(plan.dashboard);
+  const spec = file?.spec;
   const config = project.config.spec;
   if (spec === undefined || config === undefined) return { diagnostics: [] };
   const assembler = new Assembler(
@@ -2454,9 +2455,21 @@ export function assembleWith(
     metrics,
     blocks,
     ...(layoutGroups.length > 0 ? { layoutGroups } : {}),
+    ...(file?.report === undefined
+      ? {}
+      : { report: { breaks: pageBreaks(file.report.breaks, leaves) } }),
   };
   const others = [...assembler.requests.values()];
   return { data, diagnostics: assembler.diagnostics, ...(others.length > 0 ? { others } : {}) };
+}
+
+function pageBreaks(breaks: readonly number[], leaves: readonly PlacedBlock[]): string[] {
+  return breaks.flatMap((top) => {
+    const first = leaves.find(
+      ({ pointer }) => pointer === `/blocks/${top}` || pointer.startsWith(`/blocks/${top}/`),
+    );
+    return first === undefined ? [] : [blockId(first.block, first.index)];
+  });
 }
 
 function groupLabels(block: Block & { type: "line" | "area" | "bar" }): { groups?: SeriesGroup[] } {

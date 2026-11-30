@@ -38,6 +38,9 @@ export function renderMarkdown(markdown: string, reference: Inline): string {
   return markdownBlocks(markdown)
     .map((block) => {
       if (block.kind === "p") return `<p>${html(block.text)}</p>`;
+      if (block.kind === "h") {
+        return `<h${block.level} class="hm-h${block.level}">${html(block.text)}</h${block.level}>`;
+      }
       const start = block.kind === "ol" && block.start !== 1 ? ` start="${block.start}"` : "";
       const items = block.items.map((item) => `<li>${html(item)}</li>`).join("");
       return `<${block.kind}${start}>${items}</${block.kind}>`;
@@ -131,7 +134,7 @@ export function textCardHeight(
   const lines = (text: string, at: number) => proseLines(text, at, type);
   const plain = (text: string) => proseText(text, placeholder)[0] ?? "";
   const blocks = markdownBlocks(markdown).map((b) =>
-    b.kind === "p"
+    b.kind === "p" || b.kind === "h"
       ? lines(plain(b.text), measure) * type.lineHeight
       : b.items.reduce(
           (sum, item) => sum + lines(plain(item), measure - LIST_INDENT) * type.lineHeight,

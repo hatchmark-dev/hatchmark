@@ -780,6 +780,7 @@ export interface PageFeatures {
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
+  report?: boolean;
 }
 
 export function pageStyles(
@@ -794,6 +795,7 @@ export function pageStyles(
     targets = false,
     text = false,
     barLists = false,
+    report = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -901,8 +903,28 @@ export function pageStyles(
     ...(tiles ? [tileStyles(theme)] : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles()] : []),
+    ...(report ? [reportStyles()] : []),
     printStyles(light),
   ].join("\n");
+}
+
+function reportStyles(): string {
+  return [
+    `.hm-root:has(>.hm-report){max-width:768px;margin:0 auto}`,
+    `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:14px;line-height:22px}`,
+    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-prose>:is(.hm-h2,.hm-h3):not(:first-child){margin-top:8px}`,
+    `.hm-break{grid-column:1/-1;height:0;margin:4px 0;border:0;border-top:1px solid var(--hm-border)}@media print{.hm-break{margin:0;border:0;break-after:page}}`,
+  ].join("");
+}
+
+function reportItems(data: DashboardData, ctx: RenderContext): string {
+  const breaks = new Set(data.report?.breaks ?? []);
+  return gridItems(data.blocks, ctx)
+    .map(
+      (item) =>
+        `${item.blocks.some((id) => breaks.has(id)) ? '<hr class="hm-break">' : ""}${item.html}`,
+    )
+    .join("");
 }
 
 function printStyles(light: string): string {
@@ -1041,7 +1063,8 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     ? `Source: ${options.sources.join(", ")}`
     : `Source: ${data.project}`;
   const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
-  const body = `<div class="hm-page">${header}<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>${footer}</div>${embedded}`;
+  const blocks = data.report ? reportItems(data, ctx) : renderBlocks(data.blocks, ctx);
+  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${header}<main class="hm-grid">${blocks}</main>${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
     pageHead(options.assets, theme, {
@@ -1053,6 +1076,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
+      report: data.report !== undefined,
     }),
     body,
   );

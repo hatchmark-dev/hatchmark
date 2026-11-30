@@ -709,4 +709,6 @@ export interface DashboardData {
   blocks: BlockData[];
   /** Group blocks, holding the ids of the blocks they lay out together. */
   layoutGroups?: GroupLayout[];
+  /** Set for a Markdown report: the blocks that start a new printed page, by id. */
+  report?: { breaks: string[] };
 }

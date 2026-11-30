@@ -25,9 +25,10 @@ import {
   projectConfigSchema,
   type RemoteSource,
 } from "./config.js";
-import { type Dashboard, dashboardSchema } from "./dashboard.js";
+import { type Dashboard, dashboardSchema, type ReportPdf, reportSchema } from "./dashboard.js";
 import { KEYWORDS } from "./expr.js";
 import { type Metric, metricSchema } from "./metric.js";
+import { REPORT_EXTENSION, readReport } from "./report.js";
 import { type Segment, segmentSchema } from "./segment.js";
 import { svgProblem } from "./svg.js";
 import { issuesToDiagnostics } from "./zod-diagnostics.js";
@@ -69,6 +70,14 @@ export interface SpecFile<K extends SpecKind = SpecKind> {
   document: SpecDocument;
   spec?: SpecTypes[K];
   diagnostics: Diagnostic[];
+  /** Set for a dashboard read from a Markdown report in reports/. */
+  report?: ReportLayout;
+}
+
+export interface ReportLayout {
+  /** Indices of the top-level blocks that start a new printed page. */
+  breaks: number[];
+  pdf?: ReportPdf;
 }
 
 export interface Project {
@@ -145,6 +154,43 @@ export function parseSpecFile<K extends SpecKind>(
       }),
     );
   }
+  return result;
+}
+
+export const REPORTS_DIR = "reports";
+
+/** One Markdown report, read as the dashboard its frontmatter, prose and block fences describe. */
+export function parseReportFile(file: string, text: string): SpecFile<"dashboard"> {
+  const base = file.slice(file.lastIndexOf("/") + 1);
+  const name = base.slice(0, -REPORT_EXTENSION.length);
+  const { document, diagnostics, breaks } = readReport(file, text);
+  const result: SpecFile<"dashboard"> = {
+    kind: "dashboard",
+    name,
+    file,
+    document,
+    diagnostics,
+    report: { breaks },
+  };
+  if (!DASHBOARD_NAME_PATTERN.test(name)) {
+    diagnostics.push({
+      code: "HM1004",
+      severity: "error",
+      message: `invalid report file name "${base}"`,
+      file,
+      help: "report names are lowercase letters, digits, _ and -, such as 2026-10.md",
+      docs: docsCommand("HM1004"),
+    });
+  }
+  if (diagnostics.some((d) => d.severity === "error")) return result;
+  const parsed = reportSchema.safeParse(document.value);
+  if (!parsed.success) {
+    diagnostics.push(...issuesToDiagnostics(parsed.error.issues, { root: reportSchema, document }));
+    return result;
+  }
+  const { pdf, ...spec } = parsed.data;
+  result.spec = spec;
+  if (pdf !== undefined) result.report = { breaks, pdf };
   return result;
 }
 
@@ -353,7 +399,29 @@ export async function loadProject(
     }
   }
 
-  const diagnostics: Diagnostic[] = [...unread];
+  const reported: Diagnostic[] = [];
+  for (const name of (await host.listFiles(REPORTS_DIR)).sort()) {
+    if (!name.endsWith(REPORT_EXTENSION)) continue;
+    const file = `${REPORTS_DIR}/${name}`;
+    const text = await host.readText(file);
+    if (text === undefined) continue;
+    const report = parseReportFile(file, text);
+    const taken = project.dashboards.get(report.name);
+    if (taken !== undefined) {
+      reported.push({
+        code: "HM1004",
+        severity: "error",
+        message: `report "${report.name}" has the name of the dashboard in ${taken.file}`,
+        file,
+        help: "rename the report or the dashboard: both are pages at /<name>/ and render takes either name",
+        docs: docsCommand("HM1004"),
+      });
+      continue;
+    }
+    project.dashboards.set(report.name, report);
+  }
+
+  const diagnostics: Diagnostic[] = [...unread, ...reported];
   for (const [name, source] of Object.entries(config.spec?.sources ?? {})) {
     if (source.type === "lookup") continue;
     if (isDatabaseSource(source)) {
