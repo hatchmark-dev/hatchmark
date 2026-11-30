@@ -5,6 +5,7 @@ import type {
   BarData,
   DashboardData,
   KpiData,
+  MetricInfo,
   LineData,
   TableData,
   TextData,
@@ -699,6 +700,21 @@ describe("draw lists", () => {
     const short = kpi("short", "revenue", 123, 120);
     const long = kpi("long", "revenue", 123_456_789, 1);
     const none = kpi("none", "revenue", 1_234_567_890, undefined);
+    const target = {
+      ...kpi("target", "revenue", 123_456_789, 1),
+      target: { id: "goal", label: "Goal", value: 120_000_000, attainment: 1.0288 },
+    } as KpiData;
+    const dollars = (data: DashboardData): DashboardData => ({
+      ...data,
+      metrics: {
+        ...data.metrics,
+        revenue: {
+          ...(data.metrics.revenue as MetricInfo),
+          format: { type: "currency", currency: "USD", compact: false },
+        },
+      },
+    });
+    const beside = (other: KpiData) => dollars(dashboard("pair", "Pair", [short, other]));
     const spark = kpi("spark", "revenue", 123, 120, {
       sparkline: { grain: "month", buckets: ["2026-09-01", "2026-10-01"], values: [120, 123] },
     });
@@ -773,11 +789,7 @@ describe("draw lists", () => {
       ["nested singleton", nestedSingle, [["single"]]],
       ["report", report([]), [["short", "long"]]],
       ["report with a break", report(["long"]), [["short"], ["long"]]],
-      [
-        "no comparison beside a change",
-        dashboard("none", "None", [short, none]),
-        [["short", "none"]],
-      ],
+      ["no comparison beside a change", beside(none), [["short", "none"]]],
     ];
     const widths = Array.from({ length: 51 }, (_, i) => 279 + 3 * i);
 
@@ -797,8 +809,9 @@ describe("draw lists", () => {
 
     it("lets KPIs without a change and report breaks leave their neighbours alone", () => {
       for (const width of widths) {
-        const lone = alone(dashboard("none", "None", [short]), "short", width);
-        expect(drawn(dashboard("none", "None", [short, none]), width).get("short")?.at).toBe(lone);
+        const lone = alone(dollars(dashboard("one", "One", [short])), "short", width);
+        expect(drawn(beside(none), width).get("short")?.at).toBe(lone);
+        expect(drawn(beside(target), width).get("short")?.at).toBe(lone);
         const split = drawn(report(["long"]), width);
         expect(split.get("short")?.at).toBe(lone);
         expect(split.get("long")?.at).toBe(alone(report([]), "long", width));

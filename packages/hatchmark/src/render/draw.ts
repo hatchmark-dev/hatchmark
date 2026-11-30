@@ -787,7 +787,9 @@ function kpiStrips(data: DashboardData): KpiData[][] {
   return sections.flatMap((blocks) =>
     layoutLeaves(layoutItems(nestBlocks(blocks, data.layoutGroups)))
       .filter((item) => item.kind === "strip")
-      .map((item) => item.blocks.map((i) => blocks[i] as KpiData)),
+      .map((item) =>
+        item.blocks.map((i) => blocks[i] as KpiData).filter((k) => k.target === undefined),
+      ),
   );
 }
 
