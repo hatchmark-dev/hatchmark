@@ -363,6 +363,7 @@ export interface ChartRuntimeData {
   colors?: number[];
   cuts?: number[];
   groups?: string[];
+  ordered?: true;
   headers: string[];
   series: {
     label: string;
@@ -416,6 +417,7 @@ export function chartRuntimeData(
     headers: lines ? lines.map((l) => l.date) : positions(block, ctx),
     ...(lines && partial.size > 0 ? { status: lines.map((l) => l.status ?? "") } : {}),
     ...(block.groups ? { groups: block.groups.map((g) => g.label) } : {}),
+    ...(block.ordered ? { ordered: true as const } : {}),
     series: block.series.map((s, k) => ({
       label: s.label,
       color: color(k),

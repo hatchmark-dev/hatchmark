@@ -230,14 +230,14 @@ const lineBlock = z
   .superRefine(oneMetricWhenSplit)
   .superRefine(grainInGrains)
   .superRefine(facetRules)
-  .meta({ id: "LineBlock" });
+  .meta({ id: "LineBlock", dependentRequired: { split_order: ["split"] } });
 
 const areaBlock = z
   .strictObject({ ...timeSeriesFields, type: z.literal("area"), stack: stackField })
   .superRefine(oneMetricWhenSplit)
   .superRefine(grainInGrains)
   .superRefine(facetRules)
-  .meta({ id: "AreaBlock" });
+  .meta({ id: "AreaBlock", dependentRequired: { split_order: ["split"] } });
 
 const barBlock = z
   .strictObject({
@@ -332,6 +332,7 @@ const barBlock = z
   })
   .meta({
     id: "BarBlock",
+    dependentRequired: { split_order: ["split"] },
     allOf: [
       {
         if: { not: { required: ["grain"] } },

@@ -742,14 +742,20 @@ class Assembler {
     series: Series[],
   ): Series[] {
     const groups = block.groups;
-    series = splitOrder(block.split_order, series);
-    if (groups === undefined) return series;
-    const nameOf = (s: Series) => (block.split === undefined ? s.metric : s.label);
     const labelOf = (v: Key) => (v === null ? "(empty)" : String(v));
     const domain =
       plan.domain === undefined
         ? undefined
         : this.keys(Object.values(plan.domain), 0).map((keys) => keys[0] ?? null);
+    series = splitOrder(block.split_order, series);
+    block.split_order?.forEach((value, at) => {
+      const name = String(value);
+      if (series.some((s) => s.label === name)) return;
+      if (domain?.some((v) => labelOf(v) === name)) return;
+      this.splitOrderWarning(plan, at, block.split ?? "", name);
+    });
+    if (groups === undefined) return series;
+    const nameOf = (s: Series) => (block.split === undefined ? s.metric : s.label);
     const claimed: Key[] = [];
     const owner = new Map<Series, { index: number; step: number }>();
     groups.forEach((g, index) => {
@@ -792,6 +798,21 @@ class Assembler {
       if (group !== undefined) return { ...s, group };
       const rank = s.splitValue === undefined ? -1 : free.indexOf(s.splitValue);
       return rank < 0 ? s : { ...s, colorRank: rank };
+    });
+  }
+
+  splitOrderWarning(plan: BlockPlan, at: number, split: string, name: string): void {
+    const message = `split_order names "${name}", which "${split}" has no rows for`;
+    if (this.diagnostics.some((d) => d.code === "HM2038" && d.message === message)) return;
+    const file = this.project.dashboards.get(this.plan.dashboard);
+    const pointer = `${plan.pointer}/split_order/${at}`;
+    this.diagnostics.push({
+      code: "HM2038",
+      severity: "warning",
+      message,
+      ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+      help: `check the spelling against the values of "${split}"; the other values keep their order`,
+      docs: docsCommand("HM2038"),
     });
   }
 
@@ -3010,10 +3031,16 @@ function pageBreaks(breaks: readonly number[], leaves: readonly PlacedBlock[]): 
   });
 }
 
-function groupLabels(block: Block & { type: "line" | "area" | "bar" }): { groups?: SeriesGroup[] } {
-  return block.groups === undefined
-    ? {}
-    : { groups: block.groups.map((g) => ({ label: g.label })) };
+function groupLabels(block: Block & { type: "line" | "area" | "bar" }): {
+  groups?: SeriesGroup[];
+  ordered?: true;
+} {
+  return {
+    ...(block.groups === undefined
+      ? {}
+      : { groups: block.groups.map((g) => ({ label: g.label })) }),
+    ...(block.split_order === undefined ? {} : { ordered: true as const }),
+  };
 }
 
 function splitOrder(

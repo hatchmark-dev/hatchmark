@@ -7,6 +7,8 @@ import {
   createDuckDbExecutor,
   nodeProjectHost,
 } from "../../src/node/index.js";
+import type { ChartRuntimeData } from "../../src/render/describe.js";
+import { tooltipOf } from "../../src/render/draw.js";
 import { loadProject } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 import { copyProject, EXAMPLE } from "./fixture.js";
@@ -105,5 +107,46 @@ describe("stacked series order", { timeout: 60_000 }, () => {
         (blocks.find((b) => b.id === id)?.series ?? []).map((s) => [s.label, sum(s.values)]),
       );
     expect(totals("by")).toEqual(totals("auto"));
+    const ordered = (id: string) =>
+      (blocks.find((b) => b.id === id) as { ordered?: true } | undefined)?.ordered;
+    expect(["auto", "by", "grain", "area", "line", "shares"].map(ordered)).toEqual([
+      undefined,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(
+      built.diagnostics
+        .filter((d) => d.code === "HM2038")
+        .map((d) => [d.severity, d.pointer, d.message]),
+    ).toEqual([
+      [
+        "warning",
+        "/blocks/5/split_order/1",
+        'split_order names "Nowhere", which "region" has no rows for',
+      ],
+    ]);
+  });
+
+  it("keeps the split_order in tooltips, and sorts by value without it", () => {
+    const series = (label: string, v: number) => ({
+      label,
+      color: 1,
+      v: [v],
+      text: [String(v)],
+      short: [String(v)],
+    });
+    const chart: ChartRuntimeData = {
+      kind: "bar",
+      swatch: "square",
+      headers: ["Direct"],
+      series: [series("APAC", 1), series("EMEA", 2), series("Americas", 3)],
+    };
+    const rows = (c: ChartRuntimeData) =>
+      tooltipOf(c, 0).rows.flatMap((r) => (r.kind === "value" ? [r.label] : []));
+    expect(rows(chart)).toEqual(["Americas", "EMEA", "APAC"]);
+    expect(rows({ ...chart, ordered: true })).toEqual(["APAC", "EMEA", "Americas"]);
   });
 });

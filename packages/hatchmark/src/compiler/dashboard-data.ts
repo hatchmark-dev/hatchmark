@@ -338,6 +338,8 @@ export interface LineData extends BlockCommon, StackTotals {
    */
   series: Series[];
   groups?: SeriesGroup[];
+  /** Present when split_order sets the series order, which tooltips keep too. */
+  ordered?: true;
   grains?: GrainSwitch;
   /** Present when the block names a target. */
   target?: BlockTarget;
@@ -352,6 +354,8 @@ export interface BarData extends BlockCommon, StackTotals {
   axis: TimeAxis | CategoryAxis | WholeAxis;
   series: Series[];
   groups?: SeriesGroup[];
+  /** Present when split_order sets the series order, which tooltips keep too. */
+  ordered?: true;
   /** With a whole axis: how many parts the last series, Other, holds past the first five. */
   otherParts?: number;
   /** Categories removed by limit, so the renderer can say "Top 10 of 51". */

@@ -651,7 +651,12 @@
         "grain",
         "type"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "split_order": [
+          "split"
+        ]
+      }
     },
     "SeriesGroup": {
       "type": "object",
@@ -817,7 +822,12 @@
         "grain",
         "type"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "split_order": [
+          "split"
+        ]
+      }
     },
     "BarBlock": {
       "type": "object",
@@ -970,6 +980,11 @@
         "metrics"
       ],
       "additionalProperties": false,
+      "dependentRequired": {
+        "split_order": [
+          "split"
+        ]
+      },
       "allOf": [
         {
           "if": {
