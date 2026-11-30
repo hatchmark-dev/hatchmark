@@ -515,8 +515,8 @@ anything else, a failed test or an error in a metric file included; 4 for an int
 
 `hatchmark dev` serves the project at `http://localhost:5173/` (or the next free port) with the same
 renderer, runtime and fonts as `hatchmark build`, at the same URLs: `/<dashboard>/` for each
-dashboard, and `/` as the index when there is more than one (with one dashboard, `/` redirects to
-it). It writes nothing into the project.
+dashboard, and `/`, which opens the first page of the navigation
+([project.md](project.md#navigation)). It writes nothing into the project.
 
 It watches `hatchmark.yaml`, the metrics, segments and dashboards directories, every data file
 a source names and the `brand.logo` file. On a save it reloads the project and re-runs only the
@@ -533,8 +533,9 @@ compares each card with the page in the browser:
   type, or anything outside the grid (title, description, filters, period, footer, theme).
 - An open page of a dashboard that was removed or renamed reloads into a "Dashboard removed" page
   (status 404), which reloads into the live dashboard when its file comes back. This holds for a
-  page whose dashboard never built, too. The index reloads when a dashboard is added, removed or
-  retitled, or the project name, `palette` or logo changes.
+  page whose dashboard never built, too.
+- Every page re-renders when a page is added, removed or retitled, or `nav` changes, so the
+  navigation links stay current.
 
 A data file that several sources read re-runs every dashboard that reads any of them. The file
 watcher ignores a second change to a file within 50 ms of the first, so dev checks each file again

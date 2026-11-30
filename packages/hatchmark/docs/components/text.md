@@ -78,8 +78,9 @@ scale and a 1280 px wide page.
   list items and 600 characters, which fills a default-height row beside a chart. A reference counts
   as 5 characters.
 - **Height** (HM5051, warning). Cards in a row share one height. When a text card, title included,
-  would be more than 8 px taller than every other card in its row at a 1280 px page, Hatchmark says
-  by how much and how to fix it: shorten the text, widen its `span`, or move it to its own row.
+  would be more than 8 px taller than every other card in its row at a 1280 px page (or, beside the
+  navigation sidebar, at the width a 1440 px window leaves the page), Hatchmark says by how much
+  and how to fix it: shorten the text, widen its `span`, or move it to its own row.
   Check compares it with line, area, scatter and vertical bar charts, whose height is their preset.
   Beside a table, build compares once the table's rows are known. Rows with KPIs, horizontal bars,
   pies or maps, whose height depends on the data, are not checked.
