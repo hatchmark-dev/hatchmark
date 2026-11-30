@@ -226,11 +226,11 @@ describe(`canvas marks paint what SVG circles styled by the density rule paint (
           const shifted = await page.screenshot({ clip: chart.clip });
           const off = await differing(page, canvas, reference);
           const control = await differing(page, shifted, reference);
-          expect(
-            off.share,
-            `coverage ${density.coverage.toFixed(3)}, ${JSON.stringify({ off, control })}`,
-          ).toBeLessThanOrEqual(0.005);
-          expect(control.share, "a 1.5 px shift of the reference must show").toBeGreaterThan(0.015);
+          const measured = `coverage ${density.coverage.toFixed(3)}, ${JSON.stringify({ off, control })}`;
+          expect(off.share, measured).toBeLessThanOrEqual(0.01);
+          expect(off.spread[2], measured).toBe(0);
+          expect(control.share, measured).toBeGreaterThan(0.015);
+          expect(control.spread[2], measured).toBeGreaterThan(1000);
           await page.context().close();
         });
       }
