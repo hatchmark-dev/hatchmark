@@ -56,8 +56,10 @@ dist/
   (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and
   Chromium browsers render it ahead. Once a page is idle, Chromium browsers also fetch up to ten
   navigation links in view (on a phone, once the Pages menu opens), unless the reader saves data or
-  is on a 2G connection. In browsers with cross-document View Transitions the change fades instead of flashing, unless the
-  reader's system asks for reduced motion. Both need the pages to be served over HTTP(S); opened
+  is on a 2G connection. Pages that `hatchmark serve` rebuilds in place skip both, so a reader
+  never opens a page from before the latest build. In browsers with cross-document View
+  Transitions the change fades instead of flashing, unless the reader's system asks for reduced
+  motion. Both need the pages to be served over HTTP(S); opened
   from disk, the links still work as plain links.
 - The output is byte-identical for identical input: the page shows what the data runs through
   ("Data through Oct 31, 2026", with the time when the data ends partway through that day, such as

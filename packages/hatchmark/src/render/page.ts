@@ -1180,9 +1180,10 @@ export function pageHead(
     .filter((url) => url !== undefined)
     .map((url) => `<link rel="preload" href="${esc(url)}" as="font" type="font/woff2" crossorigin>`)
     .join("");
-  const prefetch = features.pages
-    ? `<script type="speculationrules">${SPECULATION_RULES}</script>`
-    : "";
+  const prefetch =
+    features.pages && !features.freshness
+      ? `<script type="speculationrules">${SPECULATION_RULES}</script>`
+      : "";
   return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script>${prefetch}<script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
 }
 

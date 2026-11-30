@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
@@ -121,6 +121,7 @@ async function open(
 const link = (page: Page, name: string) =>
   page.locator(".hm-root").getByRole("link", { name, exact: true });
 const href = (page: Page, name: string) => link(page, name).getAttribute("href");
+const NO_IDLE = "window.requestIdleCallback = undefined;";
 const warmed = (page: Page) =>
   page.evaluate(
     (base) =>
@@ -288,7 +289,8 @@ describe("links between pages", () => {
   });
 
   it("prefetches and transitions from the sidebar too", async () => {
-    const { page } = await open("orders/");
+    const { page } = await open("orders/", "", { init: NO_IDLE });
+    requests = [];
     const sidebar = page.locator('nav.hm-nav a[href^="../regions/"]');
     await sidebar.hover();
     await expect
@@ -300,8 +302,8 @@ describe("links between pages", () => {
     expect(await page.evaluate(() => window.hmTransition)).toBe(true);
   });
 
-  it("prerenders the sidebar page a reader points at", async () => {
-    const { page } = await open("orders/");
+  it("asks for a prerender of the sidebar page a reader points at", async () => {
+    const { page } = await open("orders/", "", { init: NO_IDLE });
     const cdp = await page.context().newCDPSession(page);
     const prerenders: string[] = [];
     cdp.on("Preload.prerenderStatusUpdated", (event) => prerenders.push(event.key.url));
@@ -326,6 +328,42 @@ describe("links between pages", () => {
     expect(await warmed(page)).toEqual([]);
     await page.locator("[data-hm-sheet-open]").click();
     await expect.poll(() => warmed(page)).toEqual(["countries/", "regions/"]);
+  });
+
+  it("does not warm the page the reader is on when opened by its file name", async () => {
+    const { page } = await open("orders/index.html", "?region=EMEA");
+    await expect.poll(() => warmed(page)).toEqual(["countries/", "regions/?region=EMEA"]);
+    expect(
+      await page.locator('nav.hm-nav a[aria-current="page"]').getAttribute("data-hm-page"),
+    ).toBeNull();
+  });
+
+  it("warms nothing on a page that carries no speculation rules", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route("**/orders/", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /<script type="speculationrules">.*?<\/script>/,
+        "",
+      );
+      await route.fulfill({ response, body });
+    });
+    await page.goto(`${origin}${BASE}orders/`);
+    await page.waitForFunction(() => "hatchmark" in window);
+    await page.waitForTimeout(1000);
+    expect(await warmed(page)).toEqual([]);
+  });
+
+  it("loads without errors in WebKit, which accepts speculation rules but has no idle callback", async () => {
+    const engine = await webkit.launch();
+    const page = await engine.newPage({ viewport: { width: 1280, height: 900 } });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(`${origin}${BASE}orders/`);
+    await page.waitForFunction(() => "hatchmark" in window);
+    await page.waitForTimeout(1000);
+    expect(errors).toEqual([]);
+    await engine.close();
   });
 
   it("warms nothing when the reader saves data", async () => {

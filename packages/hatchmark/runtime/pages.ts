@@ -17,7 +17,8 @@ function readSite(): Site | undefined {
 function shared(url: URL, site: Site): string[] | undefined {
   const { root, keep } = site;
   if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return undefined;
-  if (url.pathname === location.pathname) return undefined;
+  const bare = (pathname: string) => pathname.replace(/index\.html$/, "");
+  if (bare(url.pathname) === bare(location.pathname)) return undefined;
   const rest = url.pathname.slice(root.pathname.length);
   if (rest === "" || rest === "index.html") return [];
   const page = /^([^/]+)\/(?:index\.html)?$/.exec(rest)?.[1];
@@ -108,7 +109,7 @@ export function linkPages(): void {
     attributeFilter: ["href", "download"],
   });
   sync();
-  if (ruled) warmNav();
+  if (ruled && document.querySelector('head > script[type="speculationrules"]')) warmNav();
 }
 
 const WARM_LIMIT = 10;
@@ -118,6 +119,7 @@ function warmNav(): void {
     navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
   ).connection;
   if (connection?.saveData || /2g$/.test(connection?.effectiveType ?? "")) return;
+  if (typeof requestIdleCallback !== "function") return;
   const warmed = new Set<string>();
   const warm = (urls: string[]) => {
     const batch = [...new Set(urls)]
