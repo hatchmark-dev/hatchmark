@@ -1,14 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDuckDbExecutor } from "../../src/node/index.js";
+import { columnValues, openDataSession } from "../../src/node/index.js";
 import {
-  answerQuery,
+  type ColumnValues,
   describeMetric,
   listDashboards,
   listMetrics,
-  type MetricQuery,
   metricSummary,
 } from "../../src/query/index.js";
-import type { Metric, Project } from "../../src/spec/index.js";
+import type { Metric, Project, ProjectConfig } from "../../src/spec/index.js";
 import { Oracle, removeProjects, writeProject } from "./fixture.js";
 
 const customers = Array.from({ length: 22 }, (_, i) => `c${String(i + 1).padStart(2, "0")}`);
@@ -108,15 +107,17 @@ const FILES = {
 
 let oracle: Oracle;
 let project: Project;
-let executor: Awaited<ReturnType<typeof createDuckDbExecutor>>;
+let root: string;
+let config: ProjectConfig;
 
 beforeAll(async () => {
   oracle = await Oracle.open();
   const written = await writeProject(FILES);
   project = written.project;
-  const config = project.config.spec;
-  if (config === undefined) throw new Error("invalid hatchmark.yaml");
-  executor = await createDuckDbExecutor({ root: written.root, config });
+  const spec = project.config.spec;
+  if (spec === undefined) throw new Error("invalid hatchmark.yaml");
+  root = written.root;
+  config = spec;
   await oracle.run(
     `CREATE TABLE orders AS SELECT * FROM (VALUES ${ROWS.map(
       ([d, state, channel, customer, email, amount]) =>
@@ -125,17 +126,12 @@ beforeAll(async () => {
   );
 }, 60_000);
 afterAll(async () => {
-  await executor.close();
   oracle.close();
   await removeProjects();
 });
 
-const answer = (query: MetricQuery) =>
-  answerQuery(
-    { ...project, metrics: new Map([...project.metrics].filter(([name]) => name !== "broken")) },
-    query,
-    executor,
-  );
+const values: ColumnValues = (source, columns, limit) =>
+  columnValues(() => openDataSession({ root, config }))(source, columns, limit);
 
 async function distinct(column: string, where = "true"): Promise<string[]> {
   const rows = await oracle.rows(
@@ -251,7 +247,7 @@ describe("describeMetric", () => {
   });
 
   it("offers only exposed columns, and reads the values each column holds", async () => {
-    const result = await describeMetric(project, "revenue", answer);
+    const result = await describeMetric(project, "revenue", values);
     const columns = result.description?.columns ?? [];
     expect(columns.map((c) => c.name)).not.toContain("email");
     const byName = Object.fromEntries(columns.map((c) => [c.name, c]));
@@ -265,18 +261,18 @@ describe("describeMetric", () => {
   });
 
   it("never reads a column the project doesn't open to queries", async () => {
-    const asked: MetricQuery[] = [];
+    const asked: string[] = [];
     for (const name of ["revenue", "orders", "buyers", "aov"]) {
-      await describeMetric(project, name, async (query) => {
-        asked.push(query);
-        return answer(query);
+      await describeMetric(project, name, async (source, columns, limit) => {
+        asked.push(...columns.map((c) => `${source}.${c}`));
+        return values(source, columns, limit);
       });
     }
-    const read = new Set(
-      asked.flatMap((q) => [...(q.by ?? []), ...(q.filters ?? []).map((f) => f.column)]),
-    );
-    expect([...read].sort()).toEqual(["channel", "customer", "state"]);
-    expect(asked.every((q) => q.filters === undefined && q.segments === undefined)).toBe(true);
+    expect([...new Set(asked)].sort()).toEqual([
+      "orders.channel",
+      "orders.customer",
+      "orders.state",
+    ]);
   });
 
   it("says a ratio and a distinct count don't add up across groups", async () => {
@@ -334,10 +330,10 @@ describe("metricSummary", () => {
         aggregate: "count",
         active: { from: "started", to: "ended" },
       }),
-    ).toBe("Count of rows over subs, counting rows active from started to ended.");
+    ).toBe("Count of rows over subs, counting the rows active in each period.");
     expect(
       summary({ type: "sql", table: "orders", sql: "sum(a) - sum(b)", additive: true, time: "d" }),
-    ).toBe('SQL expression "sum(a) - sum(b)" over orders, placed in time by d.');
+    ).toBe("A SQL expression over orders, placed in time by d.");
     expect(summary({ type: "formula", expr: "revenue - refunds" })).toBe(
       "Formula revenue - refunds.",
     );

@@ -199,6 +199,9 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   `--by`, gives `HM3007` with a JSON Pointer to the field.
 - Queries group, filter and sort only by the columns the project shows, plus those `query.columns`
   opens (see [project.md](project.md#metric-queries)); any other column gives `HM2052`.
+- When a source can't be read or the database refuses a query, the answer gives the code (such as
+  `HM2015`) without the database's own message, which can quote rows and columns the project
+  doesn't open to queries. `hatchmark build` prints the full error.
 - `--quiet` prints nothing for an answer without warnings.
 
 Human output is a few lines built only from the formatted text: one line per value with its

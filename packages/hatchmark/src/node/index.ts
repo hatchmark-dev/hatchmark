@@ -8,6 +8,7 @@ export {
 } from "./cache.js";
 export {
   columnKind,
+  columnValues,
   type DataSession,
   MissingSource,
   openDataSession,

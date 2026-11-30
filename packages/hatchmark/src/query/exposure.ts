@@ -1,5 +1,6 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import {
+  blockMetricNames,
   type Filter,
   foldColumn,
   hasColumn,
@@ -13,7 +14,6 @@ import type { MetricQuery } from "./schema.js";
 export type Exposed = ReadonlySet<string> | "all";
 
 const COLUMN_FIELDS = ["by", "split", "region", "color"] as const;
-const METRIC_FIELDS = ["metric", "metrics", "x", "y", "size", "value", "values", "bars"] as const;
 
 const names = (value: unknown): string[] =>
   typeof value === "string"
@@ -57,12 +57,10 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
     }
   }
   for (const file of project.dashboards.values()) {
-    const blocks = leafBlocks(file.spec?.blocks ?? []).map(
-      (p) => p.block as unknown as Record<string, unknown>,
-    );
     const every: string[] = [];
-    for (const block of blocks) {
-      const metrics = METRIC_FIELDS.flatMap((f) => names(block[f]));
+    for (const { block: leaf } of leafBlocks(file.spec?.blocks ?? [])) {
+      const block = leaf as unknown as Record<string, unknown>;
+      const metrics = blockMetricNames(leaf);
       every.push(...metrics);
       add(
         sourcesOf(metrics),
@@ -101,6 +99,38 @@ export function exposedOf(
   return [...out].sort();
 }
 
+function accepts(
+  project: Project,
+  exposed: Map<string, Exposed>,
+  sources: readonly string[],
+  column: string,
+): boolean {
+  const offered = sources.some((s) => isExposed(exposed, s, column));
+  const hidden = sources.some(
+    (s) => !isExposed(exposed, s, column) && hasColumn(project.columns.get(s), column) !== false,
+  );
+  return offered && !hidden;
+}
+
+/**
+ * The known columns that queries of metrics reading these sources may group, filter and sort by:
+ * exactly the columns unexposedColumns accepts, so a column one source of a ratio hides is left out.
+ */
+export function queryableColumns(
+  project: Project,
+  sources: Iterable<string>,
+  exposed: Map<string, Exposed> = exposedColumns(project),
+): string[] {
+  const list = [...new Set(sources)].sort();
+  const seen = new Map<string, string>();
+  for (const source of list) {
+    for (const column of project.columns.get(source) ?? []) {
+      if (!seen.has(foldColumn(column))) seen.set(foldColumn(column), column);
+    }
+  }
+  return [...seen.values()].filter((c) => accepts(project, exposed, list, c)).sort();
+}
+
 /**
  * The query's by, filter and sort columns that a queried metric's source has but doesn't expose, or
  * that no source of the queried metrics exposes. The message never says whether the column exists.
@@ -117,17 +147,13 @@ export function unexposedColumns(project: Project, query: MetricQuery): Diagnost
   ];
   const out: Diagnostic[] = [];
   for (const [column, pointer] of asked) {
-    const offered = sources.some((s) => isExposed(exposed, s, column));
-    const hidden = sources.some(
-      (s) => !isExposed(exposed, s, column) && hasColumn(project.columns.get(s), column) !== false,
-    );
-    if (offered && !hidden) continue;
+    if (accepts(project, exposed, sources, column)) continue;
     out.push({
       code: "HM2052",
       severity: "error",
       message: `column "${column}" is not one queries of ${query.metrics.map((m) => `"${m}"`).join(", ")} can group or filter by`,
       pointer,
-      expected: exposedOf(project, exposed, sources),
+      expected: queryableColumns(project, sources, exposed),
       help: "use a column the project's dashboards, segments or metric filters already show, or add it to query.columns in hatchmark.yaml",
       docs: docsCommand("HM2052"),
     });

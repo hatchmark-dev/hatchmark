@@ -13,9 +13,7 @@ import {
   type Project,
   timeNature,
 } from "../spec/index.js";
-import type { QueryAnswer } from "./answer.js";
-import { exposedColumns, exposedOf } from "./exposure.js";
-import type { MetricQuery } from "./schema.js";
+import { queryableColumns } from "./exposure.js";
 
 export const CATALOG_FORMAT_VERSION = "1";
 export const CATALOG_MAX_VALUES = 20;
@@ -44,8 +42,8 @@ export interface MetricList {
 
 export interface MetricColumn {
   name: string;
-  /** Up to 20 distinct values the column holds in the metric's sources, when the data was read. */
-  values?: (string | number | boolean)[];
+  /** Up to 20 distinct non-null values the column holds over all rows of the metric's sources, as text. */
+  values?: string[];
   more_values?: boolean;
 }
 
@@ -53,7 +51,7 @@ export interface MetricDescription {
   format_version: string;
   metric: string;
   label: string;
-  definition: { file: string; summary: string; spec: Metric };
+  definition: { file: string; summary: string };
   format: Format;
   better: Metric["better"];
   additive: boolean;
@@ -182,19 +180,29 @@ function filterText(filter: Filter): string {
     case "not_in":
       return `${filter.column} not in (${filter.values.map(literal).join(", ")})`;
     case "is_null":
-      return `${filter.column} is null `.trimEnd();
+      return `${filter.column} is null`;
     case "not_null":
       return `${filter.column} is not null`;
     case "between":
       return `${filter.column} between ${literal(filter.from)} and ${literal(filter.to)}`;
     case "in_table":
-      return `${filter.column} in ${filter.table}.${filter.key}`;
+      return `${filter.column} found in ${filter.table}`;
     case "not_in_table":
-      return `${filter.column} not in ${filter.table}.${filter.key}`;
+      return `${filter.column} not found in ${filter.table}`;
   }
 }
 
-/** One sentence that says how a metric is computed, built from its spec alone. */
+const span = (duration: Record<string, number | undefined>) =>
+  Object.entries(duration)
+    .filter(([, n]) => n !== undefined)
+    .map(([unit, n]) => `${n} ${unit}`)
+    .join(" ");
+
+/**
+ * One sentence that says how a metric is computed, built from its spec alone. It names the
+ * metric's own measure, time, entity and key columns and its filters, which the project already
+ * shows, and never quotes an expression: SQL and row expressions can name any column.
+ */
 export function metricSummary(metric: Metric): string {
   const where = (filters: Filter[] | undefined, segments: string[] | undefined) =>
     [
@@ -209,7 +217,7 @@ export function metricSummary(metric: Metric): string {
     time === undefined ? ", over all rows regardless of time" : `, placed in time by ${time}`;
   switch (metric.type) {
     case "aggregate": {
-      const of = metric.column ?? metric.value;
+      const of = metric.column ?? (metric.value !== undefined ? "a row expression" : undefined);
       const what =
         metric.aggregate === "count" && of === undefined
           ? "Count of rows"
@@ -226,7 +234,7 @@ export function metricSummary(metric: Metric): string {
             } ${of}`;
       const time =
         metric.active !== undefined
-          ? `, counting rows active from ${metric.active.from} to ${metric.active.to}`
+          ? ", counting the rows active in each period"
           : placed(metric.time);
       const over =
         metric.over_time !== undefined && metric.over_time !== "sum"
@@ -238,9 +246,7 @@ export function metricSummary(metric: Metric): string {
           : "";
       const trailing =
         metric.trailing !== undefined
-          ? `; each point sums the trailing ${Object.entries(metric.trailing)
-              .map(([unit, n]) => `${n} ${unit}`)
-              .join(" ")}`
+          ? `; each point sums the trailing ${span(metric.trailing)}`
           : "";
       const scale = metric.scale !== undefined ? `, times ${metric.scale}` : "";
       return `${what} over ${metric.table}${where(metric.filters, metric.segments)}${time}${over}${trailing}${scale}.`;
@@ -248,26 +254,32 @@ export function metricSummary(metric: Metric): string {
     case "ratio":
       return `${metric.numerator} divided by ${metric.denominator}.`;
     case "sql":
-      return `SQL expression ${JSON.stringify(metric.sql.trim())} over ${metric.table}${where(metric.filters, metric.segments)}${placed(metric.time)}.`;
+      return `A SQL expression over ${metric.table}${where(metric.filters, metric.segments)}${placed(metric.time)}.`;
     case "formula":
       return `Formula ${metric.expr}.`;
     case "per_entity":
-      return `${metric.aggregate === "count" ? "Count of" : "Sum over"} ${metric.key} entities of ${metric.of}${metric.where !== undefined ? ` where ${metric.where}` : ""}, compared with ${Object.entries(
-        metric.prior,
-      )
-        .map(([unit, n]) => `${n} ${unit}`)
-        .join(" ")} earlier.`;
+      return `${metric.aggregate === "count" ? "Count of" : "Sum over"} ${metric.key} entities of ${metric.of}${metric.where !== undefined ? " that meet a condition" : ""}, compared with ${span(metric.prior)} earlier.`;
   }
 }
 
 /**
- * Everything an agent needs to ask a correct question about one metric. With answer, each column
- * also lists up to 20 values it holds, read through the metric query path.
+ * Up to limit distinct non-null values of each column over all rows of a source, as text, and
+ * whether it holds more. Hosts read them with a dedicated DISTINCT query, never through a metric.
+ */
+export type ColumnValues = (
+  source: string,
+  columns: readonly string[],
+  limit: number,
+) => Promise<Record<string, { values: string[]; more: boolean }>>;
+
+/**
+ * Everything an agent needs to ask a correct question about one metric. With values, each column
+ * also lists up to 20 values it holds in the metric's sources.
  */
 export async function describeMetric(
   project: Project,
   name: string,
-  answer?: (query: MetricQuery) => Promise<{ answer?: QueryAnswer; diagnostics: Diagnostic[] }>,
+  values?: ColumnValues,
 ): Promise<{ description?: MetricDescription; diagnostics: Diagnostic[] }> {
   const metrics = validMetrics(project);
   const spec = metrics.get(name);
@@ -290,29 +302,44 @@ export async function describeMetric(
   const nature = natureOf(name, metrics);
   const timed = nature !== undefined && nature !== "static";
   const time = "time" in spec ? spec.time : undefined;
-  const columns: MetricColumn[] = exposedOf(project, exposedColumns(project), sources).map(
-    (column) => ({ name: column }),
-  );
+  const columns: MetricColumn[] = queryableColumns(project, sources).map((column) => ({
+    name: column,
+  }));
   const diagnostics: Diagnostic[] = [];
-  if (answer !== undefined) {
+  if (values !== undefined && columns.length > 0) {
+    const read = new Map<string, { values: string[]; more: boolean }[]>();
+    const failed = new Set<string>();
+    for (const source of sources) {
+      const held = columns
+        .map((c) => c.name)
+        .filter((c) => hasColumn(project.columns.get(source), c) !== false);
+      if (held.length === 0) continue;
+      try {
+        const got = await values(source, held, CATALOG_MAX_VALUES);
+        for (const c of held) {
+          const entry = got[c];
+          if (entry === undefined) failed.add(c);
+          else read.set(c, [...(read.get(c) ?? []), entry]);
+        }
+      } catch {
+        for (const c of held) failed.add(c);
+      }
+    }
     for (const column of columns) {
-      const read = await answer({
-        metrics: [name],
-        by: [column.name],
-        range: "all_time",
-        sort: { by: column.name, order: "asc" },
-        limit: CATALOG_MAX_VALUES,
-      });
-      const rows = read.answer?.rows;
-      if (rows === undefined) {
-        diagnostics.push(...read.diagnostics.filter((d) => d.severity === "error"));
+      if (failed.has(column.name)) {
+        diagnostics.push({
+          code: "HM2015",
+          severity: "warning",
+          message: `the values of column "${column.name}" could not be read`,
+          help: "run hatchmark data describe on the source to see the error",
+          docs: docsCommand("HM2015"),
+        });
         continue;
       }
-      column.values = rows.items.flatMap((item) => {
-        const v = item.key[column.name];
-        return v === null || v === undefined ? [] : [v];
-      });
-      column.more_values = rows.other !== undefined;
+      const reads = read.get(column.name) ?? [];
+      const all = [...new Set(reads.flatMap((r) => r.values))];
+      column.values = all.slice(0, CATALOG_MAX_VALUES);
+      column.more_values = all.length > CATALOG_MAX_VALUES || reads.some((r) => r.more);
     }
   }
   const format =
@@ -327,7 +354,6 @@ export async function describeMetric(
       definition: {
         file: project.metrics.get(name)?.file ?? `metrics/${name}.yaml`,
         summary: metricSummary(spec),
-        spec,
       },
       format,
       better: spec.better,
@@ -350,7 +376,7 @@ export async function describeMetric(
         .sort(),
       targets: (spec.targets ?? []).map((t) => ({
         id: t.id,
-        label: t.label ?? t.id,
+        ...(t.label !== undefined ? { label: t.label } : {}),
         grain: t.grain,
       })),
       used_by: usedBy(project, name),
