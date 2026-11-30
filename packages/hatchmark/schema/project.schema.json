@@ -126,6 +126,38 @@
         "$ref": "#/$defs/Source"
       },
       "description": "Tables by name. Metrics refer to these names in their table field."
+    },
+    "query": {
+      "description": "What metric queries (hatchmark query and agent tools) may read. Dashboards are not affected.",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "description": "Columns of each source that metric queries may group and filter by, beyond the ones the project already shows (every column a dashboard groups, splits, maps or filters by, and every column a segment or a metric filters on). \"all\" opens every column of the source.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "all"
+              },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A column name in the source data."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [

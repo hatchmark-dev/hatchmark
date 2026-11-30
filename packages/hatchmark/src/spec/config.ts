@@ -554,8 +554,30 @@ export const projectConfigSchema = z
     sources: z
       .record(identifier, sourceSchema)
       .meta({ description: "Tables by name. Metrics refer to these names in their table field." }),
+    query: z
+      .strictObject({
+        columns: z
+          .record(identifier, z.union([z.literal("all"), z.array(columnName).min(1)]))
+          .optional()
+          .meta({
+            description:
+              'Columns of each source that metric queries may group and filter by, beyond the ones the project already shows (every column a dashboard groups, splits, maps or filters by, and every column a segment or a metric filters on). "all" opens every column of the source.',
+          }),
+      })
+      .optional()
+      .meta({
+        description:
+          "What metric queries (hatchmark query and agent tools) may read. Dashboards are not affected.",
+      }),
   })
   .superRefine((c, ctx) => {
+    for (const name of Object.keys(c.query?.columns ?? {})) {
+      if (c.sources[name] === undefined) {
+        ctx.addIssue(
+          customIssue("HM3007", ["query", "columns", name], `"${name}" is not a source in sources`),
+        );
+      }
+    }
     for (const [name, source] of Object.entries(c.sources)) {
       if (!isDatabaseSource(source)) continue;
       if (source.table !== undefined && source.query !== undefined) {

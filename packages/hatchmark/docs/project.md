@@ -537,6 +537,24 @@ A `check` job needs no database access: without the variable it still checks eve
 reference and only warns about the database columns (`HM2040`), so it can run anywhere, such as on
 every pull request.
 
+## Metric queries
+
+A metric query asks for metric values directly, by name, through the same plan, executor and
+formatting as a dashboard block. It can group and filter only by the columns the project already
+shows: every column a dashboard block groups, splits, maps or colours by, every column a dashboard
+select, a segment or a metric filters on. So a column such as an email address stays out of
+answers unless the project opens it. `query.columns` opens more, per source:
+
+```yaml
+query:
+  columns:
+    orders: [country, plan]
+    signups: all
+```
+
+`all` opens every column of the source. A query that groups, filters or sorts by any other column
+gets `HM2052`, whose `expected` list names the columns it can use. Dashboards are not affected.
+
 ## Starting from `init --template minimal`
 
 `hatchmark init --template minimal` writes `hatchmark.yaml` with `sources: {}` and empty

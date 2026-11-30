@@ -11,6 +11,7 @@ import {
   parseSpecFile,
   type SpecFile,
 } from "../spec/index.js";
+import { exposedColumns, exposedOf, unexposedColumns } from "./exposure.js";
 import { type MetricQuery, QUERY_DEFAULT_LIMIT, type QueryShape, queryShape } from "./schema.js";
 
 /** The name of the one-block dashboard a query is read through. */
@@ -45,16 +46,13 @@ function freeName(base: string, taken: (name: string) => boolean): string {
   for (let i = 2; ; i++) if (!taken(`${base}_${i}`)) return `${base}_${i}`;
 }
 
-/**
- * Filter columns a query metric's sources lack. A segment applies only to the sources that have
- * its columns, which suits a page; a question about a metric must not silently drop a filter.
- */
-function missingFilterColumns(
+function filterColumnsMissingFromMetricSources(
   project: Project,
   query: MetricQuery,
   filters: Filter[],
 ): Diagnostic[] {
   const out: Diagnostic[] = [];
+  const exposed = exposedColumns(project);
   const columns = [...new Set(filters.map((f) => f.column))];
   for (const metric of query.metrics) {
     for (const source of [...metricSources(project, metric)].sort()) {
@@ -65,7 +63,7 @@ function missingFilterColumns(
           code: "HM2018",
           severity: "error",
           message: `filter column "${column}" is not a column of source "${source}", which "${metric}" reads`,
-          ...(known !== undefined ? { expected: [...known] } : {}),
+          ...(known !== undefined ? { expected: exposedOf(project, exposed, [source]) } : {}),
           docs: docsCommand("HM2018"),
         });
       }
@@ -119,7 +117,12 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
   const querySegments = (query.segments ?? []).flatMap(
     (name) => project.segments.get(name)?.spec?.filters ?? [],
   );
-  const missing = missingFilterColumns(project, query, [...userFilters, ...querySegments]);
+  const hidden = unexposedColumns(project, query);
+  if (hidden.length > 0) return { shape, blocks: [], page: [], diagnostics: hidden };
+  const missing = filterColumnsMissingFromMetricSources(project, query, [
+    ...userFilters,
+    ...querySegments,
+  ]);
   if (missing.length > 0) return { shape, blocks: [], page: [], diagnostics: missing };
 
   const segments = new Map(project.segments);

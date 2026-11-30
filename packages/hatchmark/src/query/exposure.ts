@@ -1,0 +1,127 @@
+import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { type Filter, hasColumn, metricSources, type Project } from "../spec/index.js";
+import type { MetricQuery } from "./schema.js";
+
+/** Columns of one source that queries may group and filter by: a set of lower-cased names, or every column. */
+export type Exposed = ReadonlySet<string> | "all";
+
+const COLUMN_FIELDS = ["by", "split", "region", "color"] as const;
+const METRIC_FIELDS = ["metric", "metrics", "x", "y", "size", "value"] as const;
+
+const names = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : Array.isArray(value)
+      ? value.filter((v) => typeof v === "string")
+      : [];
+
+/**
+ * The columns a project shows, per source: every column a dashboard block groups, splits, maps or
+ * colours by, every column a dashboard select, a segment or a metric filters on, and the columns
+ * query.columns in hatchmark.yaml adds. A query may group and filter only by these, so an agent
+ * reaches no column the project's own pages don't already show.
+ */
+export function exposedColumns(project: Project): Map<string, Exposed> {
+  const out = new Map<string, Set<string> | "all">();
+  const add = (sources: Iterable<string>, columns: readonly string[]) => {
+    for (const source of sources) {
+      const set = out.get(source) ?? new Set<string>();
+      if (set === "all") continue;
+      for (const column of columns) set.add(column.toLowerCase());
+      out.set(source, set);
+    }
+  };
+  const sourcesOf = (metrics: readonly string[]) =>
+    new Set(metrics.flatMap((m) => (project.metrics.has(m) ? [...metricSources(project, m)] : [])));
+  for (const [name, file] of project.metrics) {
+    const filters = (file.spec as { filters?: Filter[] } | undefined)?.filters ?? [];
+    add(
+      metricSources(project, name),
+      filters.map((f) => f.column),
+    );
+  }
+  for (const file of project.segments.values()) {
+    const columns = (file.spec?.filters ?? []).map((f) => f.column);
+    for (const [source, known] of project.columns) {
+      add(
+        [source],
+        columns.filter((c) => hasColumn(known, c) === true),
+      );
+    }
+  }
+  for (const file of project.dashboards.values()) {
+    const blocks = (file.spec?.blocks ?? []) as Record<string, unknown>[];
+    const every: string[] = [];
+    for (const block of blocks) {
+      const metrics = METRIC_FIELDS.flatMap((f) => names(block[f]));
+      every.push(...metrics);
+      add(
+        sourcesOf(metrics),
+        COLUMN_FIELDS.flatMap((f) => names(block[f])),
+      );
+    }
+    const selects = (file.spec?.filters ?? []).flatMap((f) =>
+      f.type === "select" ? [f.column] : [],
+    );
+    add(sourcesOf(every), selects);
+  }
+  for (const [source, columns] of Object.entries(project.config.spec?.query?.columns ?? {})) {
+    if (columns === "all") out.set(source, "all");
+    else add([source], columns);
+  }
+  return out;
+}
+
+export function isExposed(exposed: Map<string, Exposed>, source: string, column: string): boolean {
+  const set = exposed.get(source);
+  return set === "all" || set?.has(column.toLowerCase()) === true;
+}
+
+/** The columns a source's known columns offer to queries, for a diagnostic's expected list. */
+export function exposedOf(
+  project: Project,
+  exposed: Map<string, Exposed>,
+  sources: Iterable<string>,
+): string[] {
+  const out = new Set<string>();
+  for (const source of sources) {
+    for (const column of project.columns.get(source) ?? []) {
+      if (isExposed(exposed, source, column)) out.add(column);
+    }
+  }
+  return [...out].sort();
+}
+
+/**
+ * The query's by, filter and sort columns that a queried metric's source has but doesn't expose, or
+ * that no source of the queried metrics exposes. The message never says whether the column exists.
+ */
+export function unexposedColumns(project: Project, query: MetricQuery): Diagnostic[] {
+  const exposed = exposedColumns(project);
+  const sources = [...new Set(query.metrics.flatMap((m) => [...metricSources(project, m)]))].sort();
+  const sortColumn =
+    query.sort !== undefined && !query.metrics.includes(query.sort.by) ? [query.sort.by] : [];
+  const asked = [
+    ...(query.by ?? []).map((c, i) => [c, `/by/${i}`] as const),
+    ...(query.filters ?? []).map((f, i) => [f.column, `/filters/${i}/column`] as const),
+    ...sortColumn.map((c) => [c, "/sort/by"] as const),
+  ];
+  const out: Diagnostic[] = [];
+  for (const [column, pointer] of asked) {
+    const offered = sources.some((s) => isExposed(exposed, s, column));
+    const hidden = sources.some(
+      (s) => !isExposed(exposed, s, column) && hasColumn(project.columns.get(s), column) !== false,
+    );
+    if (offered && !hidden) continue;
+    out.push({
+      code: "HM2052",
+      severity: "error",
+      message: `column "${column}" is not one queries of ${query.metrics.map((m) => `"${m}"`).join(", ")} can group or filter by`,
+      pointer,
+      expected: exposedOf(project, exposed, sources),
+      help: "use a column the project's dashboards, segments or metric filters already show, or add it to query.columns in hatchmark.yaml",
+      docs: docsCommand("HM2052"),
+    });
+  }
+  return out;
+}

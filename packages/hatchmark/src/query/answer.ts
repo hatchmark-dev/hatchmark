@@ -83,8 +83,19 @@ export interface RowsAnswer {
   total?: { values: Record<string, RowValue> };
   /** Groups in the window before the limit. */
   groups: number;
+  /** The window most dated metrics read; windows lists the metrics that read another one. */
   window?: DateSpan;
+  windows?: Record<string, DateSpan>;
+  /** With no start (all time): the last day, inclusive, most dated metrics read; throughs lists the others. */
+  through?: string;
+  throughs?: Record<string, string>;
+  /** Metrics without a time column, read over all their rows whatever the window. */
+  all_time?: string[];
   empty?: EmptyWindow;
+  /** Metrics with no value because their own window has no complete day yet, or no data. */
+  empty_metrics?: Record<string, EmptyWindow>;
+  /** Additive metrics given no share, with the reason. */
+  shares_omitted?: Record<string, string>;
 }
 
 export interface Provenance {
@@ -112,7 +123,11 @@ export interface QueryAnswer {
     string,
     Pick<MetricInfo, "label" | "format" | "better" | "nature" | "description">
   >;
-  window: { range: RangeSpec; compare: Comparison; current?: DateSpan; previous?: DateSpan };
+  /**
+   * The range and comparison asked for. The window each number covers is on the number: a value's
+   * current and previous_window, the series window, the rows' window and windows.
+   */
+  window: { range: RangeSpec; compare: Comparison };
   values?: ValueAnswer[];
   series?: SeriesAnswer;
   rows?: RowsAnswer;
@@ -187,12 +202,29 @@ function rowValues(
   );
 }
 
+const SIGNED =
+  "some groups or the total are negative or zero, so a share of the total would not be a part of a whole";
+
 function rowsAnswer(block: TableData, data: DashboardData): RowsAnswer {
   const columns = block.by.map((b) => b.column);
   const items: RowsAnswer["items"] = [];
   let other: RowsAnswer["other"];
+  const nonNegative = (v: Value | undefined) => v === undefined || v === null || v >= 0;
+  const signed = block.metrics.filter((m) => {
+    const total = block.total?.values[m];
+    return !(
+      typeof total === "number" &&
+      total > 0 &&
+      block.rows.every((r) => nonNegative(r.values[m]))
+    );
+  });
+  const sharesOmitted = signed.filter((m) => block.rows.some((r) => r.share?.[m] !== undefined));
+  const shares = (share: Record<string, Value> | undefined) =>
+    share === undefined
+      ? undefined
+      : Object.fromEntries(Object.entries(share).filter(([m]) => !signed.includes(m)));
   for (const row of block.rows) {
-    const values = rowValues(block, data, row.values, row.share);
+    const values = rowValues(block, data, row.values, shares(row.share));
     if (row.kind === "other") {
       other = { groups: row.count ?? 0, values };
       continue;
@@ -207,11 +239,19 @@ function rowsAnswer(block: TableData, data: DashboardData): RowsAnswer {
     items,
     ...(other !== undefined ? { other } : {}),
     ...(block.total !== undefined
-      ? { total: { values: rowValues(block, data, block.total.values, block.total.share) } }
+      ? { total: { values: rowValues(block, data, block.total.values, shares(block.total.share)) } }
       : {}),
     groups: block.rowCount,
     ...(block.window !== undefined ? { window: block.window } : {}),
+    ...(block.windows !== undefined ? { windows: block.windows } : {}),
+    ...(block.through !== undefined ? { through: block.through } : {}),
+    ...(block.throughs !== undefined ? { throughs: block.throughs } : {}),
+    ...(block.allTime !== undefined ? { all_time: block.allTime } : {}),
     ...(block.empty !== undefined ? { empty: block.empty } : {}),
+    ...(block.emptyMetrics !== undefined ? { empty_metrics: block.emptyMetrics } : {}),
+    ...(sharesOmitted.length > 0
+      ? { shares_omitted: Object.fromEntries(sharesOmitted.map((m) => [m, SIGNED])) }
+      : {}),
   };
 }
 
@@ -383,7 +423,7 @@ export function toAnswer(
     format_version: ANSWER_FORMAT_VERSION,
     kind: shape,
     metrics,
-    window: data.period,
+    window: { range: data.period.range, compare: data.period.compare },
     provenance: provenance(queried, data, plan, query.metrics, blocks),
     matches: answerMatches(query.dashboard, plan, data, blocks, page),
   };

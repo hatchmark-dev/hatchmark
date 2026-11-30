@@ -5,10 +5,12 @@ import type { Project } from "../spec/index.js";
 import { issuesToDiagnostics } from "../spec/zod-diagnostics.js";
 import { type QueryAnswer, toAnswer } from "./answer.js";
 import { QUERY_DASHBOARD, QUERY_DASHBOARD_FILE, queryDashboard } from "./dashboard.js";
+import { exposedColumns, isExposed } from "./exposure.js";
 import { type MetricQuery, metricQuerySchema } from "./schema.js";
 
 export * from "./answer.js";
 export * from "./dashboard.js";
+export * from "./exposure.js";
 export * from "./schema.js";
 
 const QUERY_INPUT = "query";
@@ -49,8 +51,16 @@ export async function answerQuery(
   const built = queryDashboard(project, query);
   if (built.project === undefined) return { diagnostics: built.diagnostics };
   const own = new Set([QUERY_DASHBOARD_FILE, ...(built.segmentFile ? [built.segmentFile] : [])]);
+  const exposed = exposedColumns(project);
+  const open = (column: string) =>
+    [...exposed.keys()].some((source) => isExposed(exposed, source, column));
   const local = (list: Diagnostic[]) =>
-    list.map((d) => (d.file !== undefined && own.has(d.file) ? located(d) : d));
+    list.map((d) => {
+      const shown = d.file !== undefined && own.has(d.file) ? located(d) : d;
+      return shown.code === "HM2018" && shown.expected !== undefined
+        ? { ...shown, expected: shown.expected.filter(open) }
+        : shown;
+    });
   const run = await runDashboard(built.project, QUERY_DASHBOARD, executor, now);
   const diagnostics = local(run.diagnostics);
   const plan = planDashboard(built.project, QUERY_DASHBOARD).plan;
