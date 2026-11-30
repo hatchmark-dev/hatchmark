@@ -36,6 +36,9 @@ One page per block type, in this order:
 6. `## Behavior`: what a reader notices, in up to six bullets.
 7. `## Checks`: a table of the diagnostic codes the block raises.
 
+`pnpm docs:gen` fails when a component page doesn't open with `## Options` and `## Examples` or
+doesn't end with `## Checks`.
+
 ## Reference
 
 Complete and exact: every field, value and default. This is what agents and `hatchmark docs
