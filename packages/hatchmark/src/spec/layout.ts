@@ -23,7 +23,7 @@ export function tallestPreset(presets: readonly (HeightPreset | undefined)[]): H
   ] as HeightPreset;
 }
 
-const CHART_TYPES = new Set(["line", "area", "bar", "pie", "donut", "scatter", "map"]);
+const CHART_TYPES = new Set(["line", "area", "bar", "pie", "donut", "scatter", "map", "waterfall"]);
 
 export interface LayoutBlock {
   type: string;

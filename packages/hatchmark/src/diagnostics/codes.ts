@@ -225,7 +225,7 @@ export const CODES = {
   HM2024: {
     title: "chart narrower than 3 columns",
     explanation:
-      'A line, area, bar, pie, donut, scatter, map, bar_list or cohort block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
+      'A line, area, bar, pie, donut, scatter, map, bar_list, cohort or waterfall block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
   },
   HM2026: {
     title: "table grows with the page in a shared row",
@@ -664,6 +664,21 @@ export const CODES = {
     title: "scatter category split by its colour",
     explanation:
       'A scatter block with "color" draws one point per combination of its "by" and "color" values, each computed from its own rows. When a category has rows under more than one colour value, such as a country listed under two regions, it becomes several points with the same label, and each shows only part of the category. Colour by a column with one value per category, such as a region for a country, clean the data so each category has one colour value, or plot by a finer column.',
+  },
+  HM4090: {
+    title: "waterfall metric cannot bridge",
+    explanation:
+      "A waterfall draws its metric at the start of the period, one bar per step on a running total, and the metric at the end. That needs a metric with a value at an instant (point-in-time, such as ARR, a balance or open subscriptions) and steps that are changes over the period (flows, such as new or churned ARR summed from a table of changes). Every bar also adds to or takes from the running total, so the metric and each step must add up across rows: sums and counts. An average, a median, a distinct count, a ratio or a min or max over time does not, so the bars would not lead from the start to the end. The ends must also be the balance at each boundary: a snapshot table read with over_time first or avg gives the first or average snapshot of the period instead, so read it with over_time last. Bridge a point-in-time sum or count, and give it flow steps built from the same rows.",
+  },
+  HM4091: {
+    title: "waterfall steps in different units",
+    explanation:
+      "A waterfall adds each step to the running total of its metric, which only means something when they share one unit: one currency, or plain numbers. Bridge with steps in the metric's own unit, such as new, expansion, contraction and churned ARR in dollars for ARR in dollars.",
+  },
+  HM4092: {
+    title: "waterfall steps do not explain the change",
+    explanation:
+      'A waterfall reads its metric at the start and the end of the period from the data, and its steps over the period, and the start plus the steps does not equal the end. Hatchmark never adjusts a number to close the gap: it draws the difference as its own "Unexplained" bar and states it in this warning. The steps miss a kind of change (such as reactivations or price changes), count something twice, or read rows the metric does not (different filters, a source that is less complete, rows that change after the fact). Add the missing step, or align the filters of the metric and its steps.',
   },
   HM4041: {
     title: "metric needs a preset",

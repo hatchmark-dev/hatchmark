@@ -1204,6 +1204,11 @@ function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] 
         : block.values.map((name, i) => ({ pointer: `/values/${i}`, name }));
     case "text":
       return [];
+    case "waterfall":
+      return [
+        { pointer: "/metric", name: block.metric },
+        ...block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name })),
+      ];
   }
 }
 
@@ -1212,6 +1217,7 @@ function needsTime(block: Block, dashboard: Dashboard): boolean {
     case "line":
     case "area":
     case "cohort":
+    case "waterfall":
       return true;
     case "bar":
       return block.grain !== undefined;
@@ -1440,6 +1446,115 @@ function checkStack(
           "fix",
           replaceValueFix(file.document, `${base}/stack`, false, "unsafe", "set stack: false"),
         ),
+      },
+    );
+  }
+}
+
+function offBoundaryPick(
+  name: string,
+  metrics: ReadonlyMap<string, Metric>,
+  seen: ReadonlySet<string> = new Set(),
+): { name: string; overTime: string } | undefined {
+  const metric = metrics.get(name);
+  if (metric === undefined || seen.has(name)) return undefined;
+  if (metric.type === "aggregate") {
+    const pick = metric.over_time;
+    return pick === undefined || pick === "sum" || pick === "last"
+      ? undefined
+      : { name, overTime: pick };
+  }
+  const next = new Set(seen).add(name);
+  for (const dep of metricDeps(metric)) {
+    const hit = offBoundaryPick(dep, metrics, next);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
+function checkWaterfall(
+  r: Reporter,
+  block: Block & { type: "waterfall" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+  projectCurrency: string,
+): void {
+  const natureText = (nature: ReturnType<typeof timeNature>) =>
+    nature === "flow"
+      ? "a flow, summed over the period"
+      : nature === "point"
+        ? "point-in-time, a value at an instant"
+        : nature === "static"
+          ? "not placed in time (no time column)"
+          : "a mix of flow and point-in-time metrics";
+  const metric = metrics.get(block.metric);
+  const nature = timeNature(block.metric, metrics);
+  if (metric !== undefined && nature !== undefined && nature !== "point") {
+    r.report(
+      "HM4090",
+      `${base}/metric`,
+      `a waterfall needs the metric's value at the start and the end of the period, but "${block.metric}" has none`,
+      {
+        label: `"${block.metric}" is ${natureText(nature)}`,
+        help: `bridge a point-in-time metric such as a balance or ARR (over_time: last, active or trailing), and show "${block.metric}" as one of the steps`,
+      },
+    );
+  } else if (metric !== undefined && !groupAdditive(block.metric, metrics)) {
+    r.report(
+      "HM4090",
+      `${base}/metric`,
+      `a waterfall cannot bridge "${block.metric}": changes do not add up to it`,
+      {
+        label: notAdditiveLabel(metric),
+        help: "bridge a sum or a count read at an instant, such as ARR or open subscriptions",
+      },
+    );
+  } else if (metric !== undefined) {
+    const pick = offBoundaryPick(block.metric, metrics);
+    if (pick !== undefined) {
+      r.report(
+        "HM4090",
+        `${base}/metric`,
+        `a waterfall needs "${block.metric}" at the start and the end of the period, but it reads the ${pick.overTime === "avg" ? "average" : pick.overTime} snapshot of each period`,
+        {
+          label:
+            pick.name === block.metric
+              ? `"${block.metric}" uses over_time ${pick.overTime}`
+              : `"${block.metric}" reads "${pick.name}", which uses over_time ${pick.overTime}`,
+          help: "read the balance with over_time: last, so each end of the bridge is the last snapshot before it",
+        },
+      );
+    }
+  }
+  block.steps.forEach((name, i) => {
+    const step = metrics.get(name);
+    if (step === undefined) return;
+    const stepNature = timeNature(name, metrics);
+    if (stepNature !== undefined && stepNature !== "flow") {
+      r.report("HM4090", `${base}/steps/${i}`, `step "${name}" is not a change over the period`, {
+        label: `"${name}" is ${natureText(stepNature)}`,
+        help: "a step is a flow summed over the period, such as new or churned ARR from a table of changes",
+      });
+    } else if (!groupAdditive(name, metrics)) {
+      r.report("HM4090", `${base}/steps/${i}`, `step "${name}" does not add up`, {
+        label: notAdditiveLabel(step),
+        help: "each step adds to a running total, so it must be a sum or a count",
+      });
+    }
+  });
+  const units = [block.metric, ...block.steps].flatMap((name) => {
+    const m = metrics.get(name);
+    return m ? [currencyUnit(m, projectCurrency) ?? m.format.type] : [];
+  });
+  const distinct = [...new Set(units)];
+  if (distinct.length > 1) {
+    r.report(
+      "HM4091",
+      `${base}/steps`,
+      `the metric and its steps are in different units (${distinct.join(", ")})`,
+      {
+        label: "values in different units cannot be added",
+        help: "bridge with steps in the metric's own unit",
       },
     );
   }
@@ -1716,7 +1831,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "scatter" ||
         block.type === "map" ||
         block.type === "bar_list" ||
-        block.type === "cohort") &&
+        block.type === "cohort" ||
+        block.type === "waterfall") &&
       !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
@@ -1828,6 +1944,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
     if (block.type === "scatter") checkScatter(r, block, base);
     if (block.type === "cohort") checkCohort(r, project, block, base, metrics);
+
+    if (block.type === "waterfall") {
+      checkWaterfall(r, block, base, metrics, project.config.spec?.currency ?? "USD");
+    }
 
     if (block.type === "line" || block.type === "area" || block.type === "bar") {
       checkGroups(r, file, block, base);

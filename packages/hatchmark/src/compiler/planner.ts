@@ -47,6 +47,7 @@ import {
   type PlannedParam,
   type PlannedQuery,
   type PlannedTarget,
+  type PlannedWindow,
   type PlanParam,
   type PlanResult,
   type QueryPlan,
@@ -67,6 +68,7 @@ export const PLANNED_BLOCK_TYPES = [
   "map",
   "text",
   "cohort",
+  "waterfall",
 ] as const;
 
 type AxisDimension =
@@ -290,8 +292,8 @@ function planReading(
   names: string[],
   axes: AxisDimension[],
   groupingSets: number[][],
-  shift: Comparison,
-  oneWindow = false,
+  shift: PlannedWindow["shift"],
+  oneWindow: boolean | readonly string[] = false,
   edges?: "clip",
   allPeriods = false,
   rows = false,
@@ -309,8 +311,9 @@ function planReading(
   const queryOf = new Map<string, string>();
   const horizonsOf = (name: string): TimeColumn[] => {
     const columns = new Map<string, TimeColumn>();
-    for (const leaf of oneWindow
-      ? names.flatMap((n) => leaves(n, ctx.metrics))
+    const shared = oneWindow === true ? names : oneWindow === false ? undefined : oneWindow;
+    for (const leaf of shared
+      ? shared.flatMap((n) => leaves(n, ctx.metrics))
       : leaves(name, ctx.metrics)) {
       const metric = ctx.metrics.get(leaf);
       if (metric === undefined || (metric.type !== "aggregate" && metric.type !== "sql")) continue;
@@ -689,6 +692,13 @@ function planBlockAt(
             "none",
           ),
         };
+      case "waterfall": {
+        const names = [block.metric, ...block.steps];
+        return {
+          measures: planReading(ctx, names, [], [[]], "none", true),
+          previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
+        };
+      }
       case "bar_list":
         return {
           measures: planReading(
@@ -1009,6 +1019,7 @@ function shownMetrics(block: Block): string[] {
   }
   if (block.type === "map") return mapValues(block);
   if (block.type === "text") return textMetrics(block.markdown);
+  if (block.type === "waterfall") return [block.metric, ...block.steps];
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }
 

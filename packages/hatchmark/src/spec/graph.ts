@@ -35,6 +35,8 @@ function metricRefs(project: Project, name: string): string[] {
       out.push(...mapValues(block));
     } else if (block.type === "text") {
       out.push(...textMetrics(block.markdown));
+    } else if (block.type === "waterfall") {
+      out.push(block.metric, ...block.steps);
     } else out.push(...block.metrics);
   }
   return out;

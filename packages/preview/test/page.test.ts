@@ -28,6 +28,7 @@ describe("preview site", () => {
         "height",
         "map",
         "text",
+        "waterfall",
       ]),
     );
     expect(renderSite({ entries, head, build }).get("components/kpi/index.html")).toContain(

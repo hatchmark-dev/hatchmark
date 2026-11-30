@@ -43,6 +43,7 @@ const DEFINITIONS: Record<SpecKind, string[]> = {
     "TableBlock",
     "TextBlock",
     "TimeGrain",
+    "WaterfallBlock",
     "Weekday",
   ],
 };

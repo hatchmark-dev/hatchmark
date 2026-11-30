@@ -70,18 +70,19 @@ Windows are calendar dates in the project time zone; [numbers.md](numbers.md#tim
 
 ## Blocks
 
-| `type`         | Shows                                                                 | Docs                                             |
-| -------------- | --------------------------------------------------------------------- | ------------------------------------------------ |
-| `kpi`          | One metric with its change. Consecutive KPIs share one strip.         | [components/kpi.md](components/kpi.md)           |
-| `line`, `area` | Metrics over time.                                                    | [components/line.md](components/line.md)         |
-| `bar`          | Metrics by category (`by`) or time bucket (`grain`).                  | [components/bar.md](components/bar.md)           |
-| `table`        | Metrics by one to three columns, with a total row.                    | [components/table.md](components/table.md)       |
-| `scatter`      | Two metrics per category as points, optionally sized by a third.      | [components/scatter.md](components/scatter.md)   |
-| `map`          | Metrics per US state or country, with a ranked bar list.              | [components/map.md](components/map.md)           |
-| `group`        | Blocks in a row or a column inside one grid cell, in one card or not. | [components/layout.md](components/layout.md)     |
-| `bar_list`     | One metric by category as a ranked list with a bar on each row.       | [components/bar-list.md](components/bar-list.md) |
-| `cohort`       | Entities grouped by their first period, with the share kept after.    | [components/cohort.md](components/cohort.md)     |
-| `text`         | Notes or a headline sentence with live metric values.                 | [components/text.md](components/text.md)         |
+| `type`         | Shows                                                                 | Docs                                               |
+| -------------- | --------------------------------------------------------------------- | -------------------------------------------------- |
+| `kpi`          | One metric with its change. Consecutive KPIs share one strip.         | [components/kpi.md](components/kpi.md)             |
+| `line`, `area` | Metrics over time.                                                    | [components/line.md](components/line.md)           |
+| `bar`          | Metrics by category (`by`) or time bucket (`grain`).                  | [components/bar.md](components/bar.md)             |
+| `table`        | Metrics by one to three columns, with a total row.                    | [components/table.md](components/table.md)         |
+| `scatter`      | Two metrics per category as points, optionally sized by a third.      | [components/scatter.md](components/scatter.md)     |
+| `map`          | Metrics per US state or country, with a ranked bar list.              | [components/map.md](components/map.md)             |
+| `group`        | Blocks in a row or a column inside one grid cell, in one card or not. | [components/layout.md](components/layout.md)       |
+| `bar_list`     | One metric by category as a ranked list with a bar on each row.       | [components/bar-list.md](components/bar-list.md)   |
+| `cohort`       | Entities grouped by their first period, with the share kept after.    | [components/cohort.md](components/cohort.md)       |
+| `text`         | Notes or a headline sentence with live metric values.                 | [components/text.md](components/text.md)           |
+| `waterfall`    | A balance at the start of the period, the changes, and the end.       | [components/waterfall.md](components/waterfall.md) |
 
 Fields every block takes:
 

@@ -153,7 +153,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       line.append(status);
       tip.append(line);
     }
-    const rows = chart.series.map((s, k) => ({ s, k, v: s.v[index] ?? null }));
+    const rows = chart.series
+      .map((s, k) => ({ s, k, v: s.v[index] ?? null }))
+      .filter(({ s }) => s.text[index] !== "");
     if (rows.length > 1 && !scatter && !chart.groups) {
       rows.sort(
         (a, b) =>
@@ -446,9 +448,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     live.textContent = [
       chart.headers[index],
       ...(chart.status?.[index] ? [chart.status[index]] : []),
-      ...chart.series.map(
-        (s) => `${s.name ?? s.label} ${s.text[index]}${s.pct ? `, ${s.pct[index]}` : ""}`,
-      ),
+      ...chart.series
+        .filter((s) => s.text[index] !== "")
+        .map((s) => `${s.name ?? s.label} ${s.text[index]}${s.pct ? `, ${s.pct[index]}` : ""}`),
       ...(chart.total
         ? [
             `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,

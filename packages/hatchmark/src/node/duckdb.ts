@@ -1116,7 +1116,15 @@ function resultOf(
     .map((c) => c.id);
   const decimals = Object.fromEntries(
     components.flatMap((c, j) => {
-      const scale = /^DECIMAL\(\d+,(\d+)\)$/.exec(types[dimCount + j] ?? "")?.[1];
+      const type = types[dimCount + j] ?? "";
+      if (/^U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?$/.test(type)) {
+        const unsafe = all.some((row) => {
+          const value = row[dimCount + j];
+          return typeof value === "bigint" && !Number.isSafeInteger(Number(value));
+        });
+        return unsafe ? [[c.id, 0]] : [];
+      }
+      const scale = /^DECIMAL\(\d+,(\d+)\)$/.exec(type)?.[1];
       return scale === undefined ? [] : [[c.id, Number(scale)]];
     }),
   );
@@ -1129,7 +1137,11 @@ function resultOf(
               c.id,
               all.map((row) => {
                 const value = row[dimCount + j];
-                return value instanceof DuckDBDecimalValue ? value.value.toString() : null;
+                if (value instanceof DuckDBDecimalValue) return value.value.toString();
+                if (typeof value === "bigint") return value.toString();
+                return typeof value === "number" && Number.isInteger(value)
+                  ? BigInt(value).toString()
+                  : null;
               }),
             ],
           ],
