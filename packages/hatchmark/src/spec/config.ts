@@ -49,14 +49,35 @@ function resolveZone(name: string): string | undefined {
 
 const isAreaLocation = (zone: string) => AREA_LOCATION.test(zone) && !zone.startsWith("Etc/");
 
+/**
+ * The Area/Location zones IANA's backward file links its POSIX-style names to, and the zones ICU
+ * maps common abbreviations to. Older ICU builds (Node 22) resolve these names to themselves.
+ */
+const SUGGESTED_ZONES: Record<string, string> = {
+  CST6CDT: "America/Chicago",
+  EST5EDT: "America/New_York",
+  MST7MDT: "America/Denver",
+  PST8PDT: "America/Los_Angeles",
+  CET: "Europe/Brussels",
+  EET: "Europe/Athens",
+  MET: "Europe/Brussels",
+  WET: "Europe/Lisbon",
+  EST: "America/Panama",
+  MST: "America/Phoenix",
+  HST: "Pacific/Honolulu",
+  CST: "America/Chicago",
+  PST: "America/Los_Angeles",
+};
+
 function zoneProblem(name: string): string | undefined {
   const zone = resolveZone(name);
   const named = name.toUpperCase() === "UTC" || AREA_LOCATION.test(name);
   if (zone !== undefined && named && (zone === "UTC" || isAreaLocation(zone))) return undefined;
   const example = "use an IANA Area/Location name, such as America/New_York, or UTC";
   if (zone === undefined) return `unknown time zone ${JSON.stringify(name)}; ${example}`;
-  return zone !== name && isAreaLocation(zone)
-    ? `${JSON.stringify(name)} is not an IANA Area/Location time zone; use ${JSON.stringify(zone)}`
+  const suggested = isAreaLocation(zone) ? zone : SUGGESTED_ZONES[name.toUpperCase()];
+  return suggested !== undefined
+    ? `${JSON.stringify(name)} is not an IANA Area/Location time zone; use ${JSON.stringify(suggested)}`
     : `${JSON.stringify(name)} is not an IANA Area/Location time zone; ${example}`;
 }
 
