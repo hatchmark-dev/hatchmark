@@ -105,6 +105,7 @@ export function tableCsv(table: HTMLTableElement): string {
   const line = (cells: Iterable<HTMLTableCellElement>, header: boolean) => {
     const out: string[] = [];
     for (const cell of cells) {
+      if (cell.classList.contains("hm-gap")) continue;
       const text = header
         ? (cell.dataset.csv ?? cell.textContent ?? "").trim()
         : (cell.getAttribute("data-v") ?? "");

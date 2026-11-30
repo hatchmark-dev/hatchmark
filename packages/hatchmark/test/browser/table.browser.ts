@@ -172,6 +172,47 @@ beforeAll(async () => {
       },
     ]),
     bars: variant("table-bars-negative"),
+    pair: dashboard("pair", "Pair", [
+      {
+        ...TRICKY,
+        id: "pair",
+        by: [
+          { column: "category", label: "Category" },
+          { column: "product", label: "Product" },
+        ],
+        metrics: ["revenue", "orders"],
+        rows: [
+          ["Climbing hardware, ropes and harnesses", "Ridgeline 2 ultralight backpacking tent"],
+          ["Tents and shelters", "Basecamp 6 family cabin tent with screened porch"],
+          ["Outerwear", "Stormline 3-layer shell jacket, women's"],
+        ].map((keys, i) => ({ keys, values: { revenue: 96_400 - i * 10_000, orders: 234 - i } })),
+        rowCount: 3,
+      },
+    ]),
+    longName: keyed("long-name", [
+      "Stormline 3-layer waterproof breathable shell jacket with pit zips, a helmet-compatible hood and recycled insulation, women's tall",
+    ]),
+    widths: dashboard("widths", "Widths", [
+      {
+        ...TRICKY,
+        id: "widths",
+        span: 7,
+        by: [
+          { column: "product", label: "Product" },
+          { column: "category", label: "Category" },
+        ],
+        metrics: ["revenue", "orders"],
+        bars: ["revenue"],
+        rows: [
+          ["Washed linen duvet cover", "Bedding"],
+          ["Stoneware dinner set, 12 pc", "Home decor"],
+          ["Wool area rug, 5 × 8 ft", "Living"],
+          ["Linen napkins, set of 4", "Kitchen"],
+          ["Brass candle holders", "Home decor"],
+        ].map((keys, i) => ({ keys, values: { revenue: 419_000 - i * 50_000, orders: 3186 - i } })),
+        rowCount: 5,
+      },
+    ]),
     tricky: dashboard("tricky", "Tricky", [TRICKY]),
     numeric: keyed("numeric", [2, -2, 1000, -10]),
     mixed: dashboard("mixed", "Mixed", [
@@ -284,12 +325,12 @@ describe("sorting", () => {
 
   it("moves groups with their subtotal rows and keeps each Other last in its group", async () => {
     const page = await open("subtotals");
-    await page.click("thead th:nth-child(3) button");
-    expect((await sortState(page))[2]).toBe("ascending");
+    await page.click("thead th:nth-child(4) button");
+    expect((await sortState(page))[3]).toBe("ascending");
     const body = await rows(page);
     const subtotals = body.filter((r) => r[0] === "subtotal").map((r) => r[1]);
     const revenues = await page.$$eval("tr[data-hm-kind=subtotal]", (trs) =>
-      trs.map((tr) => Number((tr as HTMLTableRowElement).cells[2]?.getAttribute("data-v"))),
+      trs.map((tr) => Number((tr as HTMLTableRowElement).cells[3]?.getAttribute("data-v"))),
     );
     expect(revenues).toEqual([...revenues].sort((a, b) => a - b));
     expect(subtotals.at(-1)).toBe("North America");
@@ -316,7 +357,7 @@ describe("sorting", () => {
     );
     expect(hidden[0]).toBe(false);
     expect(hidden.filter(Boolean).length).toBeGreaterThan(0);
-    await page.click("thead th:nth-child(3) button");
+    await page.click("thead th:nth-child(4) button");
     const after = await page.$$eval(".hm-table tbody tr", (trs) =>
       trs.map((tr, i, all) => {
         const key = tr.querySelector(".hm-key")?.getAttribute("data-v");
@@ -582,6 +623,123 @@ describe("in-cell bar and scrollbar layout", () => {
   });
 });
 
+describe("automatic column widths", () => {
+  const keyColumns = (page: Page) =>
+    page.$$eval(".hm-table thead th.hm-key", (ths) =>
+      ths.map((th, i) => {
+        const cells = [...document.querySelectorAll<HTMLElement>(".hm-table tbody tr")].map(
+          (tr) => (tr as HTMLTableRowElement).cells[i]?.querySelector("span") as HTMLElement,
+        );
+        const line = Number.parseFloat(getComputedStyle(cells[0] as HTMLElement).lineHeight);
+        return {
+          width: th.getBoundingClientRect().width,
+          wrapped: cells.filter((s) => s.getBoundingClientRect().height > line * 1.5).length,
+        };
+      }),
+    );
+
+  it("gives spare width to the key columns by content, so short labels leave room for long names (1280px)", async () => {
+    const page = await open("widths");
+    const [product, category] = await keyColumns(page);
+    expect(product?.wrapped).toBe(0);
+    expect(category?.wrapped).toBe(0);
+    expect(product?.width ?? 0).toBeGreaterThan(category?.width ?? 0);
+    const metrics = await page.$$eval(".hm-table thead th:not(.hm-key, .hm-gap)", (ths) =>
+      ths.map(
+        (th) =>
+          th.getBoundingClientRect().width -
+          (th.querySelector("button")?.getBoundingClientRect().width ?? 0),
+      ),
+    );
+    for (const slack of metrics) expect(slack).toBeLessThan(120);
+    await page.close();
+  });
+
+  it("keeps long names wider than short labels when space is tight, without cutting either (760px)", async () => {
+    const page = await open("widths", 760);
+    const [product, category] = await keyColumns(page);
+    expect(category?.wrapped).toBe(0);
+    const cut = await page.$$eval(
+      ".hm-table tbody .hm-key span",
+      (spans) => spans.filter((s) => s.scrollHeight > s.clientHeight + 1).length,
+    );
+    expect(cut).toBe(0);
+    expect(product?.width ?? 0).toBeGreaterThan(category?.width ?? 0);
+    await page.close();
+  });
+});
+
+describe("long key columns side by side", () => {
+  const fit = (page: Page) =>
+    page.$$eval(".hm-table thead th.hm-key", (ths) =>
+      ths.map((th, i) => {
+        const spans = [...document.querySelectorAll(".hm-table tbody tr")].map(
+          (tr) => (tr as HTMLTableRowElement).cells[i]?.querySelector("span") as HTMLElement,
+        );
+        const oneLine = (s: HTMLElement) => {
+          const probe = s.cloneNode(true) as HTMLElement;
+          probe.style.cssText = "position:absolute;white-space:nowrap;width:auto";
+          s.parentElement?.append(probe);
+          const width = probe.getBoundingClientRect().width;
+          probe.remove();
+          return width;
+        };
+        const line = Number.parseFloat(getComputedStyle(spans[0] as HTMLElement).lineHeight);
+        return {
+          width: th.getBoundingClientRect().width,
+          widest: Math.max(...spans.map(oneLine)),
+          wrapped: spans.filter((s) => s.getBoundingClientRect().height > line * 1.5).length,
+        };
+      }),
+    );
+
+  it("sizes key columns to their content when they fit and leaves the spare width between keys and metrics (1280px)", async () => {
+    const page = await open("pair");
+    const [category, product] = await fit(page);
+    expect(category?.wrapped).toBe(0);
+    expect(product?.wrapped).toBe(0);
+    expect(category?.width ?? Infinity).toBeLessThan((category?.widest ?? 0) + 24);
+    expect(product?.width ?? Infinity).toBeLessThan((product?.widest ?? 0) + 16 + 24);
+    const gap = await page.$eval(
+      ".hm-table thead th.hm-gap",
+      (th) => th.getBoundingClientRect().width,
+    );
+    expect(gap).toBeGreaterThan(200);
+    const heights = await page.$$eval(".hm-table tbody tr", (trs) =>
+      trs.map((tr) => tr.getBoundingClientRect().height),
+    );
+    const single = await page.$eval(".hm-table thead th.hm-gap", (th) =>
+      Number.parseFloat(getComputedStyle(th).lineHeight),
+    );
+    for (const height of heights) expect(height).toBeLessThan(single * 2);
+    await page.close();
+  });
+
+  it("splits the width by content when two long key columns can't both fit (640px)", async () => {
+    const page = await open("pair", 640);
+    const [category, product] = await fit(page);
+    expect((category?.wrapped ?? 0) + (product?.wrapped ?? 0)).toBeGreaterThan(0);
+    const share = (category?.width ?? 0) / ((category?.width ?? 0) + (product?.width ?? 0));
+    const content = (category?.widest ?? 0) / ((category?.widest ?? 0) + (product?.widest ?? 1));
+    expect(Math.abs(share - content)).toBeLessThan(0.08);
+    await page.close();
+  });
+
+  it("shows every line of a key that needs more than two", async () => {
+    const page = await open("longName", 390);
+    const span = await page.$eval(".hm-table tbody .hm-key span", (s) => ({
+      height: s.getBoundingClientRect().height,
+      line: Number.parseFloat(getComputedStyle(s).lineHeight),
+      clamp: getComputedStyle(s).webkitLineClamp,
+      hidden: s.scrollHeight > s.clientHeight + 1,
+    }));
+    expect(span.height).toBeGreaterThan(span.line * 2.5);
+    expect(span.clamp).toBe("none");
+    expect(span.hidden).toBe(false);
+    await page.close();
+  });
+});
+
 describe("narrow layouts of grouped tables", () => {
   const labels = (page: Page) =>
     page.$$eval(".hm-table tbody tr", (trs) =>
@@ -633,7 +791,7 @@ describe("narrow layouts of grouped tables", () => {
       fill: document.querySelector("tbody .hm-fill")?.getBoundingClientRect().left,
     }));
     expect(Math.abs((edges.fill ?? 0) - (edges.wrap ?? 0))).toBeLessThan(1);
-    await page.locator("thead th").nth(2).locator("button").click();
+    await page.locator("thead th").nth(3).locator("button").click();
     expect(await labels(page)).toHaveLength(before.length);
     for (const row of (await labels(page)).filter((r) => r.kind === "subtotal"))
       expect(row.label).toEqual(row.outer);
@@ -731,7 +889,7 @@ describe("narrow layouts of grouped tables", () => {
             .filter((tr) => getComputedStyle(tr).display !== "none")
             .map((tr) => [
               (tr as HTMLElement).dataset.hmKind,
-              tr.querySelector("td:not(.hm-key)")?.getAttribute("data-v"),
+              tr.querySelector("td:not(.hm-key, .hm-gap)")?.getAttribute("data-v"),
             ]),
         );
         await page.close();
