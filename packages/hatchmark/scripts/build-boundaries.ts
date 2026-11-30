@@ -926,6 +926,20 @@ const ISO_NOT_IN_NATURAL_EARTH: Country[] = [
   { id: "TKL", name: "Tokelau", drawn: false, iso2: "TK", numeric: "772", names: [] },
 ];
 
+const ISO_NOT_IN_NATURAL_EARTH_AT: Record<string, [lon: number, lat: number]> = {
+  BES: [-68.27, 12.15],
+  BVT: [3.36, -54.42],
+  CCK: [96.83, -12.19],
+  CXR: [105.68, -10.45],
+  GLP: [-61.55, 16.25],
+  GUF: [-53, 4],
+  MTQ: [-61.02, 14.64],
+  MYT: [45.15, -12.83],
+  REU: [55.53, -21.12],
+  SJM: [15.65, 78.22],
+  TKL: [-171.85, -9.2],
+};
+
 interface Country {
   id: string;
   name: string;
@@ -933,6 +947,7 @@ interface Country {
   iso2?: string;
   numeric?: string;
   names: string[];
+  dot?: true;
 }
 
 const code = (p: Props, field: string) => {
@@ -999,16 +1014,34 @@ function worldGeography(
     countries.push(c);
   }
   countries.sort((a, b) => (a.id < b.id ? -1 : 1));
+  const at = new Map<string, [number, number]>(Object.entries(ISO_NOT_IN_NATURAL_EARTH_AT));
+  for (const f of ne10.features) {
+    const { LABEL_X: lon, LABEL_Y: lat } = f.properties;
+    const id = countryId(f.properties);
+    if (typeof lon === "number" && typeof lat === "number" && !at.has(id)) at.set(id, [lon, lat]);
+  }
+  const tenth = (v: number) => Math.round(v * 10) / 10;
+  const dots: GeoRegion[] = countries.flatMap((c) => {
+    const lonLat = at.get(c.id);
+    const projected = c.drawn || lonLat === undefined ? null : projection(lonLat);
+    if (!projected) return [];
+    const [x, y] = projected.map(tenth) as [number, number];
+    if (x < 0 || x > W || y < 0 || y > height) return [];
+    c.drawn = true;
+    c.dot = true;
+    return [{ id: c.id, name: c.name, d: "", label: [x, y], area: 0, dot: true as const }];
+  });
   return {
     countries,
     geography: {
       id: "world-countries",
-      version: "natural-earth@5.1.2+hm1",
-      source: "Natural Earth 1:110m admin 0 countries 5.1.2 (public domain)",
+      version: "natural-earth@5.1.2+hm2",
+      source:
+        "Natural Earth 1:110m admin 0 countries 5.1.2, with 1:10m label points for the countries too small to draw (public domain)",
       projection: "Equal Earth",
       width: W,
       height,
-      regions: built.map((b) => b.region).sort((a, b) => (a.id < b.id ? -1 : 1)),
+      regions: [...built.map((b) => b.region), ...dots].sort((a, b) => (a.id < b.id ? -1 : 1)),
       insets: [],
       notDrawn: countries.filter((c) => !c.drawn).map((c) => ({ id: c.id, name: c.name })),
     },
@@ -1424,6 +1457,7 @@ function geographyModule(name: string, from: string, g: Geography): string {
       `area: ${r.area}`,
       `label: [${r.label[0]}, ${r.label[1]}]`,
       ...(r.leader ? [`leader: { x: ${r.leader.x}, y: ${r.leader.y} }`] : []),
+      ...(r.dot ? ["dot: true"] : []),
       `d: ${JSON.stringify(r.d)}`,
     ];
     return `    { ${fields.join(", ")} },`;
@@ -1490,6 +1524,8 @@ function codesModule(countries: Country[]): string {
     "  iso2?: string;",
     "  numeric?: string;",
     "  names: readonly string[];",
+    "  /** Drawn as a dot at its location: too small for the map's scale. */",
+    "  dot?: true;",
     "}",
     "",
     "export const WORLD_COUNTRY_ENTRIES: readonly WorldCountryEntry[] = [",

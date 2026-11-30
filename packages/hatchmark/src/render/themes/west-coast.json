@@ -859,6 +859,7 @@
     },
     "land": "one step off the card",
     "contextLand": { "light": "#f7f7f7", "dark": "#1e1e1e" },
+    "countryDot": { "radius": 4 },
     "borders": "thin, card colour",
     "graticule": false,
     "mobile": "pinned readout row; tap selects",

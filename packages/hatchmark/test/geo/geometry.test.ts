@@ -79,8 +79,10 @@ describe.each([
     expect(ids.filter((id) => notDrawn.includes(id))).toEqual([]);
   });
 
+  const shapes = geography.regions.filter((r) => !r.dot);
+
   it("draws every region with finite coordinates inside the viewBox", () => {
-    for (const region of geography.regions) {
+    for (const region of shapes) {
       const points = (parsed.get(region.id) ?? []).flat();
       expect(points.length, region.id).toBeGreaterThan(3);
       expect(
@@ -96,8 +98,18 @@ describe.each([
     }
   });
 
+  it("puts every dot inside the viewBox, with no outline or area", () => {
+    for (const region of geography.regions.filter((r) => r.dot)) {
+      const [x, y] = region.label;
+      expect([region.id, region.d, region.area]).toEqual([region.id, "", 0]);
+      expect(x >= 0 && x <= geography.width && y >= 0 && y <= geography.height, region.id).toBe(
+        true,
+      );
+    }
+  });
+
   it("puts every label point inside its region", () => {
-    for (const region of geography.regions) {
+    for (const region of shapes) {
       const polygon = parsed.get(region.id) ?? [];
       const box = bbox(polygon.flat());
       const [x, y] = region.label;

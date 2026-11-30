@@ -39,6 +39,7 @@ export function galleryHead(base: string, theme: Theme = DEFAULT_THEME): string 
       tiles: true,
       symbols: true,
       focus: true,
+      countryDots: true,
       targets: true,
       text: true,
       barLists: true,

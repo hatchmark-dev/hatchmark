@@ -107,11 +107,11 @@ function m49Members(code: string): string[] {
 }
 
 function buildPresets(): Map<string, FocusPreset> {
-  const drawn = new Set(WORLD_COUNTRY_ENTRIES.filter((c) => c.drawn).map((c) => c.id));
+  const shaped = new Set(WORLD_COUNTRY_ENTRIES.filter((c) => c.drawn && !c.dot).map((c) => c.id));
   const presets = new Map<string, FocusPreset>();
   for (const [code, name] of Object.entries(M49_AREAS)) {
     const ids = m49Members(code);
-    if (!ids.some((id) => drawn.has(id))) continue;
+    if (!ids.some((id) => shaped.has(id))) continue;
     presets.set(slug(name), { name, source: M49_SOURCE, ids });
   }
   presets.set("eu27", {

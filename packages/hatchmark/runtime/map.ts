@@ -86,7 +86,9 @@ export function attachMap(figure: HTMLElement): void {
   };
 
   const symbols = (id: string) =>
-    figure.querySelectorAll(`.hm-map-symbols [data-hm-r="${CSS.escape(id)}"]`);
+    figure.querySelectorAll(
+      `.hm-map-symbols [data-hm-r="${CSS.escape(id)}"],.hm-map-dots [data-hm-r="${CSS.escape(id)}"]`,
+    );
   const select = (id: string | undefined, scroll: boolean) => {
     if (id === current) return;
     if (current !== undefined) {
@@ -111,9 +113,27 @@ export function attachMap(figure: HTMLElement): void {
     }
   };
 
-  const target = (event: Event) =>
-    (event.target as Element | null)?.closest<Element>("[data-hm-r]")?.getAttribute("data-hm-r") ??
-    undefined;
+  const nearestDot = (event: PointerEvent) => {
+    let best: Element | undefined;
+    let far = Infinity;
+    for (const hit of document.elementsFromPoint(event.clientX, event.clientY)) {
+      if (!hit.classList.contains("hm-dot-h")) continue;
+      const b = hit.getBoundingClientRect();
+      const d = Math.hypot(
+        b.left + b.width / 2 - event.clientX,
+        b.top + b.height / 2 - event.clientY,
+      );
+      if (d < far) {
+        far = d;
+        best = hit;
+      }
+    }
+    return best;
+  };
+  const target = (event: PointerEvent) =>
+    (nearestDot(event) ?? (event.target as Element | null))
+      ?.closest<Element>("[data-hm-r]")
+      ?.getAttribute("data-hm-r") ?? undefined;
 
   const point = (event: PointerEvent, scroll: boolean) => {
     const id = target(event);
@@ -157,7 +177,9 @@ export function attachMap(figure: HTMLElement): void {
       const at = current === undefined ? (step > 0 ? -1 : order.length) : order.indexOf(current);
       const id = order[Math.max(0, Math.min(order.length - 1, at + step))] as string;
       select(id, true);
-      const shape = svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`);
+      const shape =
+        svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`) ??
+        figure.querySelector(`.hm-map-dots [data-hm-r="${CSS.escape(id)}"] .hm-dot-v`);
       const box = shape?.getBoundingClientRect();
       tooltip(id);
       if (box) place(box.left + box.width / 2, box.top + box.height / 2);

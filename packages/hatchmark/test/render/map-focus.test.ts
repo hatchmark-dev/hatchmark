@@ -64,6 +64,40 @@ const withRow = (data: ReturnType<typeof variant>, id: string) => {
   return { ...data, blocks: [{ ...map, regions: [...map.regions, row] }] };
 };
 
+describe("countries drawn as dots on a focused map", () => {
+  it("draws a nearby dot in its class colour, with its row in the bar list", () => {
+    const html = render(variant("map-southeast-asia"));
+    expect(html).toMatch(
+      /<g class="hm-dot" data-hm-r="SGP"[^>]*><path class="hm-dot-h"[^>]*\/><path [^>]*\/><path [^>]*hm-dot-v/,
+    );
+    expect(html).toContain('<li data-hm-r="SGP">');
+    expect(html).not.toContain("Not drawn, outside the frame");
+  });
+
+  it("draws a dot without a value hollow and adds a hollow dot to the No data key", () => {
+    const data = structuredClone(variant("map-southeast-asia"));
+    const block = data.blocks[0] as MapData;
+    const before = render(data);
+    expect(before).not.toMatch(/<circle [^>]*\/><\/svg>No data/);
+    block.regions = block.regions.map((g) => (g.id === "SGP" ? { id: g.id, value: null } : g));
+    const html = render(data);
+    expect(html).toMatch(/data-hm-r="SGP"[^>]*>(<path [^>]*\/>){2}<path [^>]*hm-dot-v hm-nodata/);
+    expect(html).toMatch(/<circle [^>]*\/><\/svg>No data/);
+    for (const k of ["textMuted", "card"]) expect(html).toContain(`.hm-s-${k}{`);
+  });
+
+  it("keeps a remote dot's row and value, names it under the map and draws no mark", () => {
+    const data = variant("map-latin-america");
+    const block = data.blocks[0] as MapData;
+    expect(block.regions.some((g) => g.id === "BVT")).toBe(true);
+    const html = render(data);
+    expect(html).toContain('<li data-hm-r="BVT">');
+    expect(html).not.toMatch(/class="hm-dot" data-hm-r="BVT"/);
+    expect(html).toContain("Not drawn, outside the frame: Bouvet Island.");
+    expect(html).not.toMatch(/Outside [^<]*Bouvet/);
+  });
+});
+
 describe("split territories on a focused map", () => {
   it.each([
     ["map-europe-narrow", "CYN", "CYP"],

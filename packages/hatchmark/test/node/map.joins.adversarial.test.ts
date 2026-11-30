@@ -83,9 +83,10 @@ const WORLD: Truth = [
   ...["Norway", "NO", "578"].map((r): Truth[number] => [r, "matched", "NOR", 1]),
   ...["Germany", "DE", "276"].map((r): Truth[number] => [r, "matched", "DEU", 1]),
   ["Brazil", "matched", "BRA", 1],
-  ["Singapore", "not_drawn", "SGP", 1],
-  ["SG", "not_drawn", "SGP", 1],
-  ["Hong Kong", "not_drawn", "HKG", 1],
+  ["Singapore", "matched", "SGP", 1],
+  ["SG", "matched", "SGP", 1],
+  ["Hong Kong", "matched", "HKG", 1],
+  ["Antarctica", "not_drawn", "ATA", 1],
   ["Congo", "ambiguous", null, 1],
   ["Korea", "ambiguous", null, 1],
   ["Holland", "unmatched", null, 1],
@@ -999,7 +1000,7 @@ describe("map numbers against an independent DuckDB oracle", () => {
         const json = JSON.parse(
           /<script type="application\/json">(.*?)<\/script>/s.exec(fig)?.[1] ?? "{}",
         ) as {
-          regions: Record<string, { v?: string; k?: string }>;
+          regions: Record<string, { n?: string; v?: string; k?: string }>;
         };
         const list = [
           ...fig.matchAll(
@@ -1007,9 +1008,12 @@ describe("map numbers against an independent DuckDB oracle", () => {
           ),
         ].map((x) => ({ id: x[1] as string, rank: x[2] as string, color: x[3] }));
         const paths = new Map(
-          [...fig.matchAll(/<path id="hm-[^"]+" d="[^"]*" data-hm-r="([^"]+)"([^>]*)\/>/g)].map(
-            (x) => [x[1] as string, x[2] as string],
-          ),
+          [
+            ...fig.matchAll(/<path id="hm-[^"]+" d="[^"]*" data-hm-r="([^"]+)"([^>]*)\/>/g),
+            ...fig.matchAll(
+              /<g class="hm-dot" data-hm-r="([^"]+)"[^>]*><path class="hm-dot-h"[^>]*\/><path [^>]*\/><path ([^>]*)\/>/g,
+            ),
+          ].map((x) => [x[1] as string, x[2] as string]),
         );
         const shown = (maps(data).get(s.id) as MapData).regions;
         if (list.map((l) => l.id).join() !== shown.map((r) => r.id).join())
@@ -1027,11 +1031,17 @@ describe("map numbers against an independent DuckDB oracle", () => {
           if (String(r?.rank ?? "") !== l.rank)
             problems.push(`${name}/${s.id}/${l.id}: list rank ${l.rank} data ${r?.rank}`);
         }
+        const tooFar = /Not drawn, outside the frame: [^<]*/.exec(fig)?.[0] ?? "";
         for (const l of list) {
           const p = paths.get(l.id) ?? "";
           const k = json.regions[l.id]?.k;
           if (k !== undefined && !k.startsWith(`#${l.rank} `))
             problems.push(`${name}/${s.id}/${l.id}: list rank ${l.rank} tooltip ${k}`);
+          if (!paths.has(l.id)) {
+            if (!tooFar.includes(json.regions[l.id]?.n ?? l.id) && !/ and \d+ more\.$/.test(tooFar))
+              problems.push(`${name}/${s.id}/${l.id}: no mark and not named as outside the frame`);
+            continue;
+          }
           if (l.color !== undefined && !p.includes(l.color))
             problems.push(
               name +

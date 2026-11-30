@@ -26,6 +26,7 @@ const SYMBOL_NARROW = 400;
 const SYMBOL_LABEL_GAP = 4;
 const SYMBOL_KEY_GAP = 8;
 const DENSE_REGIONS = 500;
+const DOT_HIT = 24;
 const DENSE_LIST_ROWS = 10;
 const DENSE_LIST_MIN_POPULATION = 20_000;
 
@@ -204,6 +205,7 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
   const filled: string[] = [];
   const open: string[] = [];
   for (const g of geography.regions) {
+    if (g.dot) continue;
     const fill = regionFill(block, byId.get(g.id), colors);
     const id = `hm-${esc(block.id)}-${esc(g.id)}`;
     if (fill)
@@ -253,7 +255,7 @@ export function mapLayers(
   const box = `viewBox="0 0 ${geography.width} ${geography.height}" aria-hidden="true"`;
   const symbols = block.shape === "symbols";
   const holes = geography.regions.some(
-    (g) => regionFill(block, byId.get(g.id), colors) === undefined,
+    (g) => !g.dot && regionFill(block, byId.get(g.id), colors) === undefined,
   );
   const under = holes
     ? `<svg class="hm-map-layer" ${box}><defs>${noDataPattern(ctx, hatch, s)}</defs><g fill="url(#${hatch})"><use href="#hm-${esc(block.id)}-nd"/></g></svg>`
@@ -286,10 +288,46 @@ export function mapLayers(
         )
       : symbols
         ? `<svg class="hm-map-layer hm-map-symbols" ${box}>${symbolMarks(block, ctx, geography, width)}</svg>`
-        : labels.length === 0
-          ? ""
-          : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`;
+        : (labels.length === 0
+            ? ""
+            : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`) +
+          countryDots(block, ctx, geography, box);
   return { under, over };
+}
+
+/**
+ * Countries too small to draw at the geography's scale, as a dot at their location in their
+ * value's class colour, or hollow without a value; only those with rows. Each dot keeps its size
+ * in pixels and takes the pointer over a wider circle, so it can be tapped.
+ */
+function countryDots(
+  block: MapData,
+  ctx: RenderContext,
+  geography: Geography,
+  box: string,
+): string {
+  const { paint, theme } = ctx;
+  const size = 2 * theme.map.countryDot.radius;
+  const byId = new Map(block.regions.map((g) => [g.id, g]));
+  const colors = mapColors(block, ctx);
+  const dots = geography.regions.flatMap((g) => {
+    const row = byId.get(g.id);
+    if (!g.dot || g.remote || row === undefined) return [];
+    const fill = regionColor(row, colors);
+    const mark = (className: string, color: MapColor | "card" | "textMuted", width: number) =>
+      `<path d="M${g.label[0]} ${g.label[1]}h0"${paint.attrs("none", color, className)} stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
+    return [
+      `<g class="hm-dot" data-hm-r="${esc(g.id)}" stroke-linecap="round"><path class="hm-dot-h" d="M${g.label[0]} ${g.label[1]}h0" stroke="transparent" stroke-width="${DOT_HIT}" pointer-events="stroke" vector-effect="non-scaling-stroke"/>${
+        fill
+          ? mark("hm-dot-o", "card", size + 2 * theme.map.symbol.halo) +
+            mark("hm-dot-v", fill, size)
+          : mark("hm-dot-o", "textMuted", size + 2) + mark("hm-dot-v hm-nodata", "card", size)
+      }</g>`,
+    ];
+  });
+  return dots.length === 0
+    ? ""
+    : `<svg class="hm-map-layer hm-map-dots" ${box}>${dots.join("")}</svg>`;
 }
 
 /**
@@ -313,7 +351,7 @@ function symbolMarks(
   const drawn = block.regions
     .flatMap((g) => {
       const region = at.get(g.id);
-      if (region === undefined || !isNumber(g.value) || g.value <= 0) return [];
+      if (region === undefined || region.remote || !isNumber(g.value) || g.value <= 0) return [];
       const radius = symbolRadius(g.value, peak, theme, width, format);
       return [
         {
@@ -509,6 +547,10 @@ export function focusStyles(theme: Theme): string {
  * Symbol map styles, only on pages with a symbol map: circles take the pointer over the regions, a
  * selected circle thickens, and the plot is a size container so the key scales with the map.
  */
+export function countryDotStyles(): string {
+  return ".hm-map-dots .hm-dot{pointer-events:auto;cursor:default}.hm-map-dots .hm-dot.hm-on .hm-dot-o{stroke:var(--hm-text);stroke-width:12px}";
+}
+
 export function symbolStyles(): string {
   return `.hm-map-symbols .hm-sym{pointer-events:auto;cursor:default}.hm-map-symbols .hm-sym.hm-on{stroke-width:2.5px}.hm-map-sized{container-type:inline-size}.hm-map-sized>.hm-map-legend{margin-bottom:12px}.hm-map-key{display:block;height:auto}.hm-map-keys{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}.hm-map-keyset{display:flex;align-items:stretch;padding-top:4px}.hm-map-keylabels{position:relative;flex:none}.hm-map-keylabels span{position:absolute;left:4px;transform:translateY(-50%);font-size:${CAPTION}px;line-height:14px;color:var(--hm-text-muted);white-space:nowrap}`;
 }
@@ -559,7 +601,12 @@ export function sharedLegendFrame(frames: LegendFrame[]): LegendFrame {
   };
 }
 
-function legend(block: MapData, ctx: RenderContext, frame = legendFrame(block, ctx)): string {
+function legend(
+  block: MapData,
+  ctx: RenderContext,
+  geography: Geography,
+  frame = legendFrame(block, ctx),
+): string {
   const { paint } = ctx;
   const colors = mapColors(block, ctx);
   const labels = breakLabels(block, ctx);
@@ -579,12 +626,19 @@ function legend(block: MapData, ctx: RenderContext, frame = legendFrame(block, c
   });
   const svgWidth = width + 2 * pad;
   const classes = `<svg class="hm-map-classes" width="${svgWidth}" height="${height}" viewBox="0 0 ${svgWidth} ${height}" aria-hidden="true">${boxes.join("")}${ticks.join("")}</svg>`;
-  return `<div class="hm-map-legend" aria-hidden="true">${classes}${noDataKey(block, ctx)}</div>`;
+  const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
+  const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
+  return `<div class="hm-map-legend" aria-hidden="true">${classes}${noDataKey(block, ctx, hollow)}</div>`;
 }
 
-function noDataKey(block: MapData, ctx: RenderContext): string {
+function noDataKey(block: MapData, ctx: RenderContext, hollowDot = false): string {
   const id = `hm-nd-${esc(block.id)}-lg`;
-  return `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><defs>${noDataPattern(ctx, id, 1)}</defs><rect x="0.5" y="0.5" width="13" height="13" fill="url(#${id})"${ctx.paint.attrs(undefined, "borderStrong")}/></svg>No data</span>`;
+  const { paint, theme } = ctx;
+  const r = theme.map.countryDot.radius;
+  const dot = hollowDot
+    ? `<svg width="${2 * r + 2}" height="14" viewBox="0 0 ${2 * r + 2} 14" aria-hidden="true"><circle cx="${r + 1}" cy="7" r="${r + 0.5}"${paint.attrs("card", "textMuted")} stroke-width="1"/></svg>`
+    : "";
+  return `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><defs>${noDataPattern(ctx, id, 1)}</defs><rect x="0.5" y="0.5" width="13" height="13" fill="url(#${id})"${paint.attrs(undefined, "borderStrong")}/></svg>${dot}No data</span>`;
 }
 
 /**
@@ -667,7 +721,12 @@ export function symbolKeyLabel(value: number, format: Format, locale: string): s
   );
 }
 
-function matchNote(block: MapData, ctx: RenderContext): string {
+function matchNote(
+  block: MapData,
+  ctx: RenderContext,
+  geography: Geography,
+  names: Map<string, string>,
+): string {
   const left = block.match.filter((m) => m.region === null && m.rows > 0);
   const note = (lead: string, matches: MapMatch[]) => {
     if (matches.length === 0) return "";
@@ -687,8 +746,20 @@ function matchNote(block: MapData, ctx: RenderContext): string {
     note(
       "Not on the map",
       left.filter((m) => !m.outside),
-    )
+    ) +
+    remoteNote(block, geography, names)
   );
+}
+
+/** The focus countries with rows that the focus map leaves out because they lie too far away. */
+function remoteNote(block: MapData, geography: Geography, named: Map<string, string>): string {
+  if (block.focus === undefined) return "";
+  const remote = new Set(geography.regions.filter((g) => g.remote).map((g) => g.id));
+  const names = block.regions.filter((g) => remote.has(g.id)).map((g) => named.get(g.id) ?? g.id);
+  if (names.length === 0) return "";
+  const shown = names.slice(0, 3);
+  const more = names.length - shown.length;
+  return `<p class="hm-map-note">Not drawn, outside the frame: ${esc(shown.join(", "))}${more > 0 ? ` and ${more} more` : ""}.</p>`;
 }
 
 function barList(
@@ -882,12 +953,12 @@ export function mapBody(
       ? `<p class="hm-map-empty"${tiles ? ' style="position:static;margin-bottom:12px"' : ""}>${block.empty === "no_complete_day" ? "No complete day yet" : `No ${esc(lowerFirst(metricOf(ctx, block.metric).label))} in this period`}</p>`
       : "";
   const list = block.pair === "bars" ? barList(block, ctx, names, geography) : "";
-  const note = matchNote(block, ctx);
+  const note = matchNote(block, ctx, geography, names);
   const sideClass = side.map((i) => ` hm-ms${i}`).join("");
   return [
     `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}">`,
     `<script type="application/json">${scriptJson(runtimeData(block, ctx, names, noData))}</script>`,
-    symbols ? "" : legend(block, ctx, frame),
+    symbols ? "" : legend(block, ctx, geography, frame),
     `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot${symbols ? " hm-map-sized" : ""}">${key}${tiles ? empty + plot : plot + empty}</div>`,
     list || note
       ? `<div class="hm-map-side"><div class="hm-map-side-in">${list}${note}</div></div>`

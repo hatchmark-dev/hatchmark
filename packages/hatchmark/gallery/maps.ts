@@ -468,7 +468,6 @@ export const MAPS: GalleryVariant[] = [
     value: conversion,
     only: 2,
     extra: [
-      { key: "Singapore", region: null, rows: 214, value: 0.041 },
       { key: "Congo", region: null, rows: 31, value: 0.018 },
       { key: "Untited Kingdom", region: null, rows: 6, value: 0.022 },
     ],
@@ -703,7 +702,7 @@ export const MAPS: GalleryVariant[] = [
     symbols: true,
     focus: "eu27",
   }),
-  map("map-southeast-asia", "Region: south-eastern-asia, with Singapore too small to draw", {
+  map("map-southeast-asia", "Region: south-eastern-asia, with Singapore drawn as a dot", {
     id: "map_sea",
     title: "Where card payments come from in Southeast Asia",
     geo: "world-countries",
@@ -711,10 +710,7 @@ export const MAPS: GalleryVariant[] = [
     value: paymentVolume,
     additive: true,
     focus: "south-eastern-asia",
-    extra: [
-      { key: "Singapore", region: null, rows: 640, value: 18_400_000 },
-      ...outside([["Australia", 410]]),
-    ],
+    extra: outside([["Australia", 410]]),
   }),
   map("map-latin-america", "Region: latin-america-and-the-caribbean, a tall frame", {
     id: "map_latam",
@@ -728,21 +724,34 @@ export const MAPS: GalleryVariant[] = [
       ["Spain", 188],
     ]),
   }),
-  map("map-arab-league", "Region from a list of countries: the 22 Arab League members", {
-    id: "map_arab_league",
-    title: "Chargeback rate across the Arab League",
-    geo: "world-countries",
-    metric: "chargeback_rate",
-    value: chargebackRate,
-    focus: ARAB_LEAGUE,
-    extra: [
-      { key: "Bahrain", region: null, rows: 96, value: 0.0061 },
-      ...outside([
+  map(
+    "map-oceania",
+    "Region: oceania; the Pacific islands east of the date line are named under the map, not drawn",
+    {
+      id: "map_oceania",
+      title: "Conversion rate in Oceania",
+      geo: "world-countries",
+      metric: "conversion_rate",
+      value: conversion,
+      focus: "oceania",
+    },
+  ),
+  map(
+    "map-arab-league",
+    "Region from a list of countries: the 22 Arab League members, Bahrain as a dot, Comoros outside the frame",
+    {
+      id: "map_arab_league",
+      title: "Chargeback rate across the Arab League",
+      geo: "world-countries",
+      metric: "chargeback_rate",
+      value: chargebackRate,
+      focus: ARAB_LEAGUE,
+      extra: outside([
         ["Türkiye", 274],
         ["Iran", 51],
       ]),
-    ],
-  }),
+    },
+  ),
   map(
     "map-canada-provinces",
     "Canada: provinces and territories, quantile; Nunavut has no rows and is hatched",

@@ -46,6 +46,7 @@ async function open(
     tiles: true,
     symbols: true,
     focus: true,
+    countryDots: true,
   });
   await page.setContent(
     `<!doctype html><html><head><style>${styles}</style></head><body>${renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks))}</body></html>`,
@@ -153,6 +154,79 @@ describe("map in a browser", () => {
       }
     },
   );
+
+  const shownDots = (page: Page) =>
+    page.locator(".hm-map-dots .hm-dot").evaluateAll((gs) =>
+      gs
+        .filter((g) => g.closest<HTMLElement>(".hm-map-layers")?.checkVisibility())
+        .map((g) => {
+          const b = (g.querySelector(".hm-dot-v") as Element).getBoundingClientRect();
+          return {
+            id: g.getAttribute("data-hm-r"),
+            on: g.classList.contains("hm-on"),
+            x: b.left + b.width / 2,
+            y: b.top + b.height / 2,
+          };
+        }),
+    );
+
+  it("links hovering a country drawn as a dot to its tooltip, dot and bar list row", async () => {
+    const page = await open("map-southeast-asia", 1440);
+    const sgp = (await shownDots(page)).find((d) => d.id === "SGP");
+    if (sgp === undefined) throw new Error("no SGP dot");
+    await page.mouse.move(sgp.x, sgp.y);
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("Singapore");
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("SGP");
+    expect((await shownDots(page)).find((d) => d.id === "SGP")?.on).toBe(true);
+    await page.close();
+  });
+
+  for (const width of [1440, 390])
+    it(`keeps a dot 8 px with a 24 px tap target at ${width} px`, async () => {
+      const page = await open("map-southeast-asia", width, true);
+      const sgp = (await shownDots(page)).find((d) => d.id === "SGP");
+      if (sgp === undefined) throw new Error("no SGP dot");
+      const marks = await page.evaluate(() =>
+        [...document.querySelectorAll('.hm-map-dots [data-hm-r="SGP"] path')]
+          .slice(0, 3)
+          .map((p) => [p.getAttribute("stroke-width"), p.getAttribute("vector-effect")]),
+      );
+      expect(marks.map(([w]) => w)).toEqual(["24", expect.any(String), "8"]);
+      expect(marks.every(([, v]) => v === "non-scaling-stroke")).toBe(true);
+      await page.touchscreen.tap(sgp.x, sgp.y + 14);
+      expect(
+        await page.evaluate(() =>
+          document.querySelector(".hm-map-list li.hm-on")?.getAttribute("data-hm-r"),
+        ),
+      ).not.toBe("SGP");
+      await page.touchscreen.tap(sgp.x + 11, sgp.y);
+      expect(await page.locator(".hm-tip-h").textContent()).toBe("Singapore");
+      await page.close();
+    });
+
+  it("gives a pointer between two close dots to the nearer one", async () => {
+    const page = await open("map-latin-america", 1440);
+    const dots = await shownDots(page);
+    const pair = dots
+      .flatMap((a, i) => dots.slice(i + 1).map((b) => [a, b] as const))
+      .map(([a, b]) => ({ a, b, d: Math.hypot(a.x - b.x, a.y - b.y) }))
+      .filter((p) => p.d > 6 && p.d < 20)[0];
+    if (pair === undefined) throw new Error("no close pair of dots");
+    const ids = new Set<string | null>();
+    for (const share of [0.3, 0.7]) {
+      const x = pair.a.x + (pair.b.x - pair.a.x) * share;
+      const y = pair.a.y + (pair.b.y - pair.a.y) * share;
+      const nearest = [...dots].sort(
+        (p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y),
+      )[0];
+      await page.mouse.move(x, y);
+      const on = await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r");
+      expect(on).toBe(nearest?.id);
+      ids.add(on);
+    }
+    expect(ids.size).toBe(2);
+    await page.close();
+  });
 
   it("opens the tooltip on a tap at 390 px", async () => {
     const page = await open("map-us-rate", 390, true);

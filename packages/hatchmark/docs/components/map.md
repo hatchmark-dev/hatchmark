@@ -120,10 +120,17 @@ Only rows for countries in the focus are on the map, in the bar list, the total,
 colour classes. Rows for other countries are counted in their own note under the map ("Outside
 Europe: 2,356 rows with United States, Canada, Japan."), apart from the "Not on the map" note, and
 in the match report with the status `outside`; they get no warning, since leaving them out is what `focus`
-asks for. A country in the focus that the map does not draw, such as Singapore in South-eastern Asia
-or Malta in the EU, still gets HM5043.
+asks for. A country in the focus too small to draw at the map's scale, such as Singapore in
+South-eastern Asia or Malta in the EU, is drawn as a dot at its location, like on the world map.
+A dot far from the rest of the focus would stretch the frame across empty ocean, so it is left out
+of the drawing: one more than about 1,000 km, and more than 15% of the box's longer side, outside
+the box around the focus's other countries, or outside a preset's own frame. Bouvet Island in
+`latin-america-and-the-caribbean`, Svalbard in `europe` and the Pacific islands east of the date
+line in `oceania` are such dots: the map is centred on Greenwich, so it can't frame the whole
+Pacific in one piece. The country keeps its value, rank, share, bar list row and place in the
+total, and a note under the map names it ("Not drawn, outside the frame: Bouvet Island.").
 
-The frame fits each country's main body, so overseas parts such as French Guiana, Alaska or
+The frame fits each country's main body and each dot it draws, so overseas parts such as French Guiana, Alaska or
 Svalbard do not stretch it. Presets that hold a very large country have a frame of their own:
 `europe` and `eastern-europe` colour all of Russia, which is in Europe in UN M49, but frame the
 continent, so Russia is cut at the frame's eastern edge. A preset's frame always holds the main
@@ -135,7 +142,7 @@ map. The frame keeps an aspect between 3:4 and
 | Preset                                                                                                                                                                                                                                                                                                                                                                                                                             | Countries                                                                                                                                                                                 |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `africa`, `americas`, `asia`, `europe`, `oceania`                                                                                                                                                                                                                                                                                                                                                                                  | UN M49 regions, from the [UN Statistics Division](https://unstats.un.org/unsd/methodology/m49/overview/).                                                                                 |
-| `northern-africa`, `sub-saharan-africa`, `eastern-africa`, `middle-africa`, `southern-africa`, `western-africa`, `latin-america-and-the-caribbean`, `caribbean`, `central-america`, `south-america`, `northern-america`, `central-asia`, `eastern-asia`, `south-eastern-asia`, `southern-asia`, `western-asia`, `eastern-europe`, `northern-europe`, `southern-europe`, `western-europe`, `australia-and-new-zealand`, `melanesia` | UN M49 sub-regions and intermediate regions, from the same table. Micronesia and Polynesia are left out: none of their countries is large enough to draw at the map's scale.              |
+| `northern-africa`, `sub-saharan-africa`, `eastern-africa`, `middle-africa`, `southern-africa`, `western-africa`, `latin-america-and-the-caribbean`, `caribbean`, `central-america`, `south-america`, `northern-america`, `central-asia`, `eastern-asia`, `south-eastern-asia`, `southern-asia`, `western-asia`, `eastern-europe`, `northern-europe`, `southern-europe`, `western-europe`, `australia-and-new-zealand`, `melanesia` | UN M49 sub-regions and intermediate regions, from the same table. Micronesia and Polynesia are left out: each of their countries is only a dot at the map's scale.                        |
 | `eu27`                                                                                                                                                                                                                                                                                                                                                                                                                             | The 27 member states of the European Union ([european-union.europa.eu](https://european-union.europa.eu/principles-countries-history/eu-countries_en)).                                   |
 | `mena`                                                                                                                                                                                                                                                                                                                                                                                                                             | Middle East and North Africa as the IMF groups it in its Regional Economic Outlook: Middle East and Central Asia (October 2025): 22 countries and territories, without Israel or Türkiye. |
 
@@ -302,6 +309,11 @@ boundaries coincide, the classes merge rather than leave an empty colour in the 
   and Puerto Rico in insets and, where the card is wide enough for the text, labels the small
   north-eastern states and DC in a column to the right, each with a leader line and its colour
   swatch.
+- On the world map, each country or territory too small for the map's scale (Singapore, Malta,
+  Bahrain, Hong Kong, Réunion and others) that has rows is a dot at its location in its class
+  colour, or hollow without a value, at 8 px with a 24 px tap target at every card width; the "No
+  data" key then shows a hollow dot too. Where two tap targets overlap, the nearer dot takes the
+  pointer. A dot's tooltip, bar list row and keyboard step are the same as a shape's. Antarctica is the only country the world map leaves out.
 - A legend above the map: one swatch per class with every boundary labelled, and a crosshatched "No
   data" swatch.
 - The bar list, highest value first, with the same numbers as the map.
@@ -329,7 +341,7 @@ and shipped per paid order counts a row shipped in the window even if it was ord
 | `HM2036` | Warning. `scale` on a symbol map, which has no colour classes.                                                                                            | Remove `scale`.                                                                      |
 | `HM5041` | Build warning. Values match no region; the warning lists them with row counts and the closest regions.                                                    | Fix the values in the data or the source's SQL, or filter those rows out on purpose. |
 | `HM5042` | Build warning. A value could name more than one region, such as "Congo" or "Korea".                                                                       | Use a code or the full name.                                                         |
-| `HM5043` | Build warning. Values name regions the map does not draw, such as Guam or Singapore.                                                                      | Show them in a table or bar chart beside the map, or filter them out.                |
+| `HM5043` | Build warning. Values name regions the map does not draw, such as Guam on us-states or Antarctica.                                                        | Show them in a table or bar chart beside the map, or filter them out.                |
 | `HM2057` | Error. `focus` names an unknown preset, or a country that matches none, could be several, or is listed twice.                                             | Use a listed preset, or an ISO code for the country.                                 |
 | `HM2058` | Error. `focus` on a us-states map or a tile map.                                                                                                          | Remove `focus`, or on a us-states boundary map set `geo: world-countries`.           |
 | `HM2033` | Error. `shape: tiles` on a geography without a tile layout (only us-states has one).                                                                      | Remove `shape`, or set `geo: us-states`.                                             |

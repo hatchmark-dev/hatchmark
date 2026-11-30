@@ -770,7 +770,7 @@ export const CODES = {
   HM5043: {
     title: "rows for regions the map does not draw",
     explanation:
-      "Some values in the map block's \"region\" column name real regions that the map does not draw: on us-states, Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (Puerto Rico is drawn as an inset); on us-counties, counties retired since 2010 that older data still uses, such as Connecticut's eight counties; on world-countries, Antarctica and countries too small for the boundary scale, such as Singapore, Malta or Bahrain; on france-regions, the regions France had before 2016, such as Alsace; on india-states, Dadra and Nagar Haveli and Daman and Diu, merged in 2020. Their rows are left out of the map, the bar list and the totals, and the match report lists them as not drawn. Show them in a table or a bar chart beside the map, or filter them out on purpose.",
+      "Some values in the map block's \"region\" column name real regions that the map does not draw: on us-states, Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (Puerto Rico is drawn as an inset); on us-counties, counties retired since 2010 that older data still uses, such as Connecticut's eight counties; on world-countries, Antarctica; on france-regions, the regions France had before 2016, such as Alsace; on india-states, Dadra and Nagar Haveli and Daman and Diu, merged in 2020. Their rows are left out of the map, the bar list and the totals, and the match report lists them as not drawn. Show them in a table or a bar chart beside the map, or filter them out on purpose.",
   },
   HM5044: {
     title: "symbol map of a metric that does not add up",
