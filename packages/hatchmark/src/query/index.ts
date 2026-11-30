@@ -87,6 +87,7 @@ export async function answerQuery(
       plan,
       built.citable ? built.page : [],
       built.project,
+      built.lowest,
     ),
     diagnostics,
   };

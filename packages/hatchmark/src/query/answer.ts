@@ -205,7 +205,11 @@ function rowValues(
 const SIGNED =
   "some groups or the total are negative or zero, so a share of the total would not be a part of a whole";
 
-function rowsAnswer(block: TableData, data: DashboardData): RowsAnswer {
+function rowsAnswer(
+  block: TableData,
+  data: DashboardData,
+  lowest: ReadonlyMap<string, TableData | undefined>,
+): RowsAnswer {
   const columns = block.by.map((b) => b.column);
   const items: RowsAnswer["items"] = [];
   let other: RowsAnswer["other"];
@@ -215,7 +219,8 @@ function rowsAnswer(block: TableData, data: DashboardData): RowsAnswer {
     return !(
       typeof total === "number" &&
       total > 0 &&
-      block.rows.every((r) => nonNegative(r.values[m]))
+      block.rows.every((r) => nonNegative(r.values[m])) &&
+      (lowest.get(m)?.rows ?? []).every((r) => r.kind !== undefined || nonNegative(r.values[m]))
     );
   });
   const sharesOmitted = signed.filter((m) => block.rows.some((r) => r.share?.[m] !== undefined));
@@ -402,6 +407,7 @@ export function toAnswer(
   plan: QueryPlan,
   page: readonly string[],
   queried: Project,
+  lowest: Readonly<Record<string, string>> = {},
 ): QueryAnswer {
   const shown = data.blocks.filter((b) => blocks.includes(b.id));
   const metrics = Object.fromEntries(
@@ -434,7 +440,13 @@ export function toAnswer(
     if (block !== undefined) answer.series = seriesAnswer(block, data);
   } else {
     const block = shown.find((b): b is TableData => b.type === "table");
-    if (block !== undefined) answer.rows = rowsAnswer(block, data);
+    const lowestRows = new Map(
+      Object.entries(lowest).map(([m, id]) => [
+        m,
+        data.blocks.find((b): b is TableData => b.id === id && b.type === "table"),
+      ]),
+    );
+    if (block !== undefined) answer.rows = rowsAnswer(block, data, lowestRows);
   }
   return answer;
 }
