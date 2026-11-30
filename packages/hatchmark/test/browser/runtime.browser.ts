@@ -395,7 +395,8 @@ describe("browser runtime", () => {
           expect(t.y, where).toBeGreaterThanOrEqual(0);
           expect(t.x + t.width, where).toBeLessThanOrEqual(width);
           expect(t.y + t.height, where).toBeLessThanOrEqual(700);
-          for (const selector of [".hm-kpi-value", ".hm-kpi-figure", ".hm-kpi-note"]) {
+          const note = width < 600 ? ".hm-kpi-note-m" : ".hm-kpi-note";
+          for (const selector of [".hm-kpi-value", ".hm-kpi-figure", note]) {
             const b = (await kpi.locator(selector).boundingBox()) as Box;
             const overlaps =
               t.x < b.x + b.width &&
