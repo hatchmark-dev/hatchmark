@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
-import { stateFile, type TelemetryStatus, telemetryStatus, writeState } from "../telemetry.js";
+import {
+  stateFile,
+  type TelemetryStatus,
+  telemetryStatus,
+  withStateLock,
+  writeState,
+} from "../telemetry.js";
 import { usageError } from "../usage.js";
 
 export const telemetryHelp: CommandHelp = {
@@ -37,6 +43,8 @@ const OFF_TEXT: Record<NonNullable<TelemetryStatus["off"]>, string> = {
   HATCHMARK_TELEMETRY_DISABLED: "off: HATCHMARK_TELEMETRY_DISABLED is set",
   "hatchmark.yaml": "off: this project's hatchmark.yaml sets telemetry: false",
   "hatchmark telemetry disable": "off: turned off with hatchmark telemetry disable",
+  "unreadable setting":
+    "off: the setting file can't be read; hatchmark telemetry enable or disable rewrites it",
 };
 
 function describe(status: TelemetryStatus, action: string): CommandResult {
@@ -85,12 +93,12 @@ export async function telemetry(
         help: "set HOME, or turn telemetry off with HATCHMARK_TELEMETRY_DISABLED=1",
       });
     }
-    await writeState(
-      file,
+    const state =
       action === "enable"
         ? { enabled: true, id: randomUUID(), sent_at: Date.now(), queue: [] }
-        : { enabled: false },
-    );
+        : { enabled: false };
+    const written = await withStateLock(file, true, () => writeState(file, state).then(() => true));
+    if (written === undefined) await writeState(file, state);
   }
   return describe(await telemetryStatus(ctx.io.env, ctx.root), action);
 }

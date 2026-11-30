@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -336,6 +338,206 @@ describe("telemetry", () => {
     });
     expect(performance.now() - started).toBeLessThan(500);
   });
+});
+
+describe("telemetry state", () => {
+  const event = (command: string) => ({
+    command,
+    codes: [],
+    version: "1.2.3",
+    os: "linux",
+    duration_ms: 7,
+    agent: false,
+  });
+  const ID = "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20";
+
+  async function dueState(stateFile: string, queue: unknown[], id: unknown = ID) {
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(path.dirname(stateFile), { recursive: true });
+    await writeFile(
+      stateFile,
+      JSON.stringify({ enabled: true, id, sent_at: START - SEND_INTERVAL_MS, queue }),
+    );
+  }
+
+  it("sends one batch, without repeats, when commands overlap", async () => {
+    const { cli, sent, stateFile, state } = await setup();
+    await dueState(stateFile, [event("build"), event("check"), event("query")]);
+    await Promise.all(Array.from({ length: 8 }, () => cli(["version"])));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.events.slice(0, 3).map((e) => e.command)).toEqual(["build", "check", "query"]);
+    expect(sent[0]?.events.length).toBeLessThanOrEqual(4);
+    const after = await state();
+    expect(after.sent_at).toBe(START);
+    expect(after.queue.length).toBeLessThanOrEqual(7);
+    await Promise.all(Array.from({ length: 8 }, () => cli(["version"])));
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps telemetry off when disable overlaps running commands", async () => {
+    const { cli, sent, stateFile, state } = await setup();
+    await dueState(stateFile, [event("build")]);
+    await Promise.all([
+      ...Array.from({ length: 4 }, () => cli(["version"])),
+      cli(["telemetry", "disable"]),
+      ...Array.from({ length: 4 }, () => cli(["version"])),
+    ]);
+    expect(await state()).toEqual({ enabled: false });
+    const before = sent.length;
+    later(SEND_INTERVAL_MS);
+    await cli(["version"]);
+    expect(sent).toHaveLength(before);
+  });
+
+  it("drops this run's event while another process holds the lock, and clears a stale lock", async () => {
+    const { cli, sent, stateFile, state } = await setup();
+    await dueState(stateFile, [event("build")]);
+    const lock = `${stateFile}.lock`;
+    await writeFile(lock, String(Date.now()));
+    const held = await cli(["version"]);
+    expect(held.code).toBe(0);
+    expect(sent).toEqual([]);
+    expect((await state()).queue).toHaveLength(1);
+    await writeFile(lock, String(Date.now() - 60_000));
+    await cli(["version"]);
+    expect(sent.map((b) => b.events.map((e) => e.command))).toEqual([["build", "version"]]);
+    await expect(readFile(lock)).rejects.toThrow();
+  });
+
+  it.each([
+    ["truncated JSON", '{"enabled":false'],
+    ["a string for enabled", '{"enabled":"false"}'],
+    ["enabled without an ID", '{"enabled":true,"queue":[]}'],
+    ["an ID that is not a UUID", '{"enabled":true,"id":"ada@example.com","queue":[]}'],
+    ["an array", "[]"],
+  ])("treats a setting file with %s as off and leaves it alone", async (_, text) => {
+    const { cli, sent, stateFile } = await setup();
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(path.dirname(stateFile), { recursive: true });
+    await writeFile(stateFile, text);
+    const first = await cli(["version"]);
+    later(SEND_INTERVAL_MS);
+    await cli(["version"]);
+    expect(first.stderr).toBe("");
+    expect(sent).toEqual([]);
+    expect(await readFile(stateFile, "utf8")).toBe(text);
+    expect((await cli(["telemetry"])).json()).toMatchObject({
+      enabled: false,
+      off: "unreadable setting",
+      id: null,
+    });
+    await cli(["telemetry", "enable"]);
+    expect((await cli(["telemetry"])).json()).toMatchObject({ enabled: true, off: null });
+  });
+
+  it("sends only queued events that match the published format, rebuilt field by field", async () => {
+    const { cli, sent, stateFile } = await setup();
+    await dueState(stateFile, [
+      { ...event("build"), path: "/Users/ada/acme-secret", sql: "select * from payroll" },
+      "free text",
+      42,
+      null,
+      { ...event("check"), command: "/Users/ada" },
+      { ...event("check"), codes: ["select 1"] },
+      { ...event("check"), duration_ms: -1 },
+      { ...event("check"), agent: "yes" },
+      event("query"),
+    ]);
+    await cli(["version"]);
+    const events = sent[0]?.events ?? [];
+    expect(events.map((e) => e.command)).toEqual(["build", "query", "version"]);
+    expect(events[0]).toEqual(event("build"));
+    const text = JSON.stringify(sent);
+    for (const secret of ["acme", "payroll", "free text", "Users"])
+      expect(text).not.toContain(secret);
+  });
+
+  it("records nothing while a switch is on, and keeps what was queued before", async () => {
+    const { cli, sent, stateFile, state } = await setup();
+    await dueState(stateFile, [event("build")]);
+    later(-SEND_INTERVAL_MS / 2);
+    for (const env of [{ DO_NOT_TRACK: "1" }, { HATCHMARK_TELEMETRY_DISABLED: "1" }]) {
+      await cli(["version"], { env });
+    }
+    later(SEND_INTERVAL_MS);
+    await cli(["check"], { env: { DO_NOT_TRACK: "1" } });
+    expect(sent).toEqual([]);
+    expect((await state()).queue).toEqual([event("build")]);
+    await cli(["version"]);
+    expect(sent.map((b) => b.events.map((e) => e.command))).toEqual([["build", "version"]]);
+  });
+});
+
+describe("telemetry sender", () => {
+  const SENDER = path.join(import.meta.dirname, "../../src/cli/telemetry-send.ts");
+
+  async function withServer(
+    handler: (req: IncomingMessage, res: ServerResponse, body: string) => void,
+    fn: (url: string) => Promise<void>,
+  ) {
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => handler(req, res, body));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    const port = typeof address === "object" && address !== null ? address.port : 0;
+    try {
+      await fn(`http://127.0.0.1:${port}/v1/telemetry`);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  function runSender(url: string, input: string): Promise<number> {
+    vi.useRealTimers();
+    const started = performance.now();
+    const child = spawn(process.execPath, [SENDER, url, "1.2.3"], {
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+    child.stdin.end(input);
+    return new Promise((resolve) => child.on("exit", () => resolve(performance.now() - started)));
+  }
+
+  it("posts the batch it reads from stdin, with the version in User-Agent", async () => {
+    const received: { method?: string; ua?: string; type?: string; body: string }[] = [];
+    await withServer(
+      (req, res, body) => {
+        received.push({
+          method: req.method,
+          ua: req.headers["user-agent"],
+          type: req.headers["content-type"],
+          body,
+        });
+        res.end('{"ok":true}');
+      },
+      async (url) => {
+        const batch = JSON.stringify({
+          id: "x",
+          events: Array.from({ length: 100 }, () => ({ command: "build" })),
+        });
+        await runSender(url, batch);
+        expect(received).toEqual([
+          { method: "POST", ua: "hatchmark/1.2.3", type: "application/json", body: batch },
+        ]);
+      },
+    );
+  });
+
+  it("gives up after its timeout when the collector never answers", async () => {
+    await withServer(
+      () => {},
+      async (url) => {
+        const ms = await runSender(url, '{"id":"x","events":[]}');
+        expect(ms).toBeGreaterThan(2500);
+        expect(ms).toBeLessThan(8000);
+      },
+    );
+  }, 15_000);
 });
 
 describe("errorCodes", () => {
