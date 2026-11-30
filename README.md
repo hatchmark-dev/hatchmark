@@ -10,7 +10,7 @@
 
 Hatchmark is an open-core, agent-first dashboard renderer. An agent writes a short YAML spec; Hatchmark owns the look, the metric definitions, and the checks.
 
-Status: early design. Nothing to install yet.
+Status: early. Hatchmark is not on npm yet; [the quickstart](packages/hatchmark/docs/quickstart.md#install) builds it from this repository.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs and request features.
 

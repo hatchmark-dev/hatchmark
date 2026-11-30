@@ -16,7 +16,11 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 
 Every spec file is YAML with the `.yaml` extension ([diagnostics.md](diagnostics.md#yaml-syntax)
 has the rules). `hatchmark schema <project|metric|dashboard>` prints the JSON Schema of each file
-kind; the same schemas ship in `node_modules/hatchmark/schema/`, and a first line such as
+kind; the same schemas ship in the package's `schema/` directory, and a first line such as
 `# yaml-language-server: $schema=../node_modules/hatchmark/schema/metric.schema.json` gives
 completion and checks in editors that run the YAML language server. `hatchmark init` writes that
-line in every file.
+line in every file, pointing at `node_modules/hatchmark/schema/`. Until Hatchmark is on npm, a
+project built from a clone of the repository ([quickstart.md](quickstart.md#install)) has no
+`node_modules/hatchmark`, so point the line at `packages/hatchmark/schema/` in the clone instead,
+as an absolute path such as
+`# yaml-language-server: $schema=/home/me/hatchmark/packages/hatchmark/schema/metric.schema.json`.

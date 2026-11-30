@@ -15,6 +15,9 @@ pnpm build
 alias hatchmark="node '$PWD/packages/hatchmark/dist/cli/bin.js'"
 ```
 
+The `$schema` line that `init` writes in each file expects the npm package; with a clone, point it
+at the clone's schemas ([README.md](README.md)).
+
 ## Create a project
 
 ```sh
@@ -38,7 +41,8 @@ Each problem comes with a code and a fix ([diagnostics.md](diagnostics.md)).
 hatchmark build
 ```
 
-Open `dist/sales/index.html`, or put `dist/` on any static host ([build.md](build.md)).
+Open `dist/sales/index.html`. The pages hold the numbers they show, so publish `dist/` only where
+the people allowed to see the data can reach it ([build.md](build.md#who-can-see-the-pages)).
 
 ## Preview while you edit
 

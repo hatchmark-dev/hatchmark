@@ -341,7 +341,10 @@ dark. The page under it shows the last good build. The overlay clears on the nex
 
 `--port <n>` fails with `HM0006` when the port is taken instead of choosing another one.
 `--host 0.0.0.0` serves the local network; dev serves only the pages and their assets, never the
-project's files. `--open` opens the page in the default browser.
+project's files. It is for previewing on your own devices while you edit, such as a phone, not for
+sharing dashboards: dev has no sign-in, so anyone who can reach the address sees the data. To share
+pages, build them and publish them behind access control
+([build.md](build.md#who-can-see-the-pages)). `--open` opens the page in the default browser.
 
 Output: in human mode dev prints the URL on stdout, then rebuild notes and diagnostics on stderr.
 In JSON mode it prints one line on stdout once the server is ready and nothing more there:

@@ -188,9 +188,10 @@ that file as its own source instead.
 
 ### SQLite files
 
-A @sqlite@ source reads one table or view from a SQLite database file in the project through
-DuckDB's @sqlite@ extension (downloaded once from extensions.duckdb.org and checked against its
-signature; @HM2044@ when the download fails or the cached copy is damaged).
+A `sqlite` source reads one table or view from a SQLite database file in the project through
+DuckDB's `sqlite` extension (downloaded once from extensions.duckdb.org and checked against its
+signature; `HM2044` when the download fails or the cached copy is damaged; see
+[Network access](build.md#network-access)).
 
 ```yaml
 sources:
@@ -332,8 +333,8 @@ them, as well as `~/.pgpass` and PostgreSQL service files; a connection string t
 `service` fails with `HM2041`. A connection string without a password connects only to a
 database that asks for none, such as a MySQL user created with an empty password.
 
-Set it in the shell, or as a secret in CI. Hatchmark never writes it to disk: diagnostics, `--json`
-output and logs replace the connection string and every password in it (`password=`, `passwd=`,
+Set it in the environment of the process that runs Hatchmark, on a machine that can reach the
+database. Hatchmark never writes it to disk: diagnostics, `--json` output and logs replace the connection string and every password in it (`password=`, `passwd=`,
 `pwd=` and URL passwords) with `***`. The local copy is keyed by an HMAC of the connection string, exactly as
 written, and the source: the HMAC key is a random secret that Hatchmark creates once in
 `.hatchmark/copy-key`, readable only by its owner, so no hash of a password reaches disk. Two
@@ -369,6 +370,27 @@ reuse their results exactly when the copy is reused (`max_age`). `hatchmark expl
 each copy was fetched. A copy holds the source's rows on the build machine: `.hatchmark/` is in the
 `.gitignore` that `hatchmark init` writes. Deleting `.hatchmark/` is always safe; the next command
 fetches again.
+
+### Size of a database source
+
+Every fetch copies the source's rows to the build machine: all of the rows the table or query
+returns, in the columns the copy keeps. Without `max_age`, `build` fetches again on every run. So
+the size of a database source is the size of that result, and the database, the network and the
+build machine's disk under `.hatchmark/` all carry it on each fetch. Measure it in the database
+before pointing a scheduled build at a large table, such as with `SELECT count(*)` over the table or
+query.
+
+To keep a source small:
+
+- Use `query` instead of `table` to keep only the rows the dashboards need, such as a date range
+  (`WHERE ordered_at >= '2024-01-01'`) or the columns they read.
+- Use `query` to group the rows in the database first, such as one row per day and region with a
+  sum, and write the metrics against that result (a `sum` of the daily sums). Counts become sums of
+  daily counts; a `count_distinct` or `median` cannot be rebuilt from grouped rows, so keep those
+  on a source with the original rows.
+- On PostgreSQL, `read: aggregate` runs the queries it can in the database and fetches only their
+  result rows ([Running queries in PostgreSQL](#running-queries-in-postgresql)).
+- Set `max_age` so builds within that time reuse the copy instead of fetching again.
 
 ### Running queries in PostgreSQL
 
@@ -508,9 +530,12 @@ With `max_age`, a copy younger than `max_age` stands for the database: `check`, 
 check the columns against the copy they then read, without connecting. `check --sql` and map
 region matching read rows, so they need the variable, or a copy younger than `max_age`.
 
-`build` and `dev` need the rows, so a missing variable is an error there. In CI, set the variable
-as a secret where `build` runs; a `check` job without database access still checks every file and
-reference and only warns about the database columns.
+`build` and `dev` need the rows, so a missing variable is an error there, and they must run on a
+machine that can connect to the database, such as a host inside the database's network. A hosted
+CI runner usually cannot reach a private database, so don't run `build` there for such a source.
+A `check` job needs no database access: without the variable it still checks every file and
+reference and only warns about the database columns (`HM2040`), so it can run anywhere, such as on
+every pull request.
 
 ## Starting from `init --template minimal`
 
