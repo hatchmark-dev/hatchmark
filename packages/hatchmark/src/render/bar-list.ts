@@ -1,7 +1,7 @@
 import type { BarListData } from "../compiler/dashboard-data.js";
 import { isNumber, lowerFirst, metricOf, type RenderContext } from "./chart.js";
 import { formatSpan, formatValue } from "./format.js";
-import { esc, langAttr } from "./svg.js";
+import { esc, langAttr, pickAttr } from "./svg.js";
 import { sizeCss, type Theme } from "./theme.js";
 
 export interface RankedRow {
@@ -70,9 +70,10 @@ export function renderBarList(block: BarListData, ctx: RenderContext): string {
   }
   const peak = Math.max(0, ...block.rows.map((r) => Math.abs(r.value ?? 0)));
   const lang = langAttr(ctx.data.locale);
-  const rows = block.rows.map((r) =>
+  const rows = block.rows.map((r, i) =>
     rankedRow(
       {
+        ...(block.pick?.keys[i] ? { attrs: ` data-hm-k="${esc(block.pick.keys[i])}"` } : {}),
         rank: r.rank,
         name: r.label,
         value: formatValue(r.value, metric, ctx.data.locale, "compact"),
@@ -94,5 +95,5 @@ export function renderBarList(block: BarListData, ctx: RenderContext): string {
       ? `<p class="hm-bl-note"${lang}>${block.more === 1 ? "1 more category" : `${count(block.more, ctx)} more categories`} not shown.</p>`
       : "";
   const label = `${metric.label}, ${block.order === "asc" ? "lowest first" : "ranked"}`;
-  return `<div class="hm-bar-list"><ol class="hm-map-list" aria-label="${esc(label)}">${rows.join("")}</ol>${note}</div>`;
+  return `<div class="hm-bar-list"><ol class="hm-map-list"${pickAttr(block)} aria-label="${esc(label)}">${rows.join("")}</ol>${note}</div>`;
 }

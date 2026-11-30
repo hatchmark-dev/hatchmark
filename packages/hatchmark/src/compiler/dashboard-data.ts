@@ -157,6 +157,13 @@ export interface BlockCommon {
    * up, whose values are null. singleOnly as KpiData.singleOnly.
    */
   withheld?: { metrics: string[]; singleOnly?: string };
+  /**
+   * A block whose categories a reader can pick to filter the page's other blocks: the filter's id
+   * and the key each category binds, in the order the block draws them (a bar's categories, a pie's
+   * slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category
+   * cannot be picked: no value, an Other or subtotal row.
+   */
+  pick?: { id: string; keys: (string | null)[] };
 }
 
 export interface KpiData extends BlockCommon {

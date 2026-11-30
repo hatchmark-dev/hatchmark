@@ -293,17 +293,49 @@ anything else is computed.
 Segments may use `in_table` and `not_in_table`, with the same key rules as metrics (HM2029). URL:
 `?segments=paid_marketing,americas`, or `?segments=` for none when the default has some on.
 
+### Picking a category
+
+A reader can pick a category in a block to filter the rest of the page to it: a bar of a `bar` with
+`by`, a slice of a `pie` or `donut`, a row of a `bar_list` or of a `table` with one `by` column,
+or a region of a `map`. Nothing needs to be set: a block offers a pick when another block on the
+page reads its column.
+
+- Every other block whose sources have the column shows only the rows that hold the picked value,
+  as a `select` filter on the column would. Blocks that group by the column keep every category
+  and mark the picked one.
+- A column that a `select` filter of the dashboard already filters is picked with that filter.
+  On a map, a pick keeps every spelling of the region, as a `select` filter does.
+- One category is picked at a time. Picking another replaces it; picking it again, or the clear
+  button in the header, removes it. Header filters, presets and zoomed charts keep their state.
+  When a header choice leaves the picked value with no rows, the pick is removed and the page
+  says so.
+- Bars and slices are picked with a click or a tap, or with the arrow keys and Enter on a focused
+  chart; table and list rows are buttons; on a map, the arrow keys move between regions and Enter
+  picks. On a phone, the clear button stays at the bottom of the screen.
+- URL: `?channel=Social`, under the column's name, with a suffix when a filter already uses that
+  id (`?region_2=West`).
+
+Build runs the dashboard once per value the blocks show, in every combination of the header
+filters and with each one's presets and day-level totals, so a pick shows exact numbers. The page
+keeps for a pick only the blocks it changes. Values a block shows only once another category is
+picked are built too while the page has room; past that, their rows show without a pick. A
+`multiple` select's set of several values offers no pick.
+
 ### Build runs and page size
 
 The built page stays static, so build computes what each choice needs:
 
 - one run per combination of segments (at most 16), with each combination's period presets and
   day-level totals;
-- within each, one run for "All" and one per value of each `select` filter.
+- within each, one run for "All" and one per value of each `select` filter;
+- within each, one run per value a reader can pick in a block.
 
 Past 16 combinations, build warns with the count (HM4026); past 256 it stops (HM4025). Both name the
-fixes: a column with fewer values, or a split page. Above 3 MB, build warns (HM5002) and names what
-weighs the most.
+fixes: a column with fewer values, or a split page. Picks stay within 256 states and the page
+budget: columns with the most states are left out first, each named with HM4027 and its arithmetic,
+such as "43 values × 12 combinations of the other filters would need 516 more states". Show fewer
+values in those blocks (`limit`), drop a header filter, or move blocks to another dashboard. Above
+3 MB, build warns (HM5002) and names what weighs the most.
 
 ## Checks
 

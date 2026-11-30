@@ -2826,7 +2826,7 @@ function selectFilters(
   context: ExecutionContext,
 ): { selectFilters: NonNullable<DashboardData["selectFilters"]> } | Record<string, never> {
   const shown = plan.params.flatMap((param) => {
-    if (param.kind !== "select" || param.sources.length === 0) return [];
+    if (param.kind !== "select" || param.sources.length === 0 || param.crossfilter) return [];
     const filter = filters?.find((f) => f.type === "select" && f.id === param.id);
     const values = selectValues({ ...param, source: "" }, context.bindings);
     return [
@@ -2841,7 +2841,45 @@ function selectFilters(
   return shown.length === 0 ? {} : { selectFilters: shown };
 }
 
-function columnLabel(column: string): string {
+/**
+ * The values of the categories a block draws, in drawing order (BlockCommon.pick), null where a
+ * category holds none or is an Other or subtotal row. Undefined for a block without categories.
+ */
+export function pickValues(block: BlockData): (string | number | boolean | null)[] | undefined {
+  const value = (v: string | number | boolean | null | undefined) =>
+    v === undefined || v === "" ? null : v;
+  if (block.type === "bar") {
+    return block.axis.kind === "category" ? block.axis.categories.map(value) : undefined;
+  }
+  if (block.type === "pie" || block.type === "donut") {
+    return [...block.slices.map((s) => value(s.key)), ...(block.other ? [null] : [])];
+  }
+  if (block.type === "bar_list") return block.rows.map((r) => value(r.key));
+  if (block.type === "table") {
+    return block.rows.map((r) => (r.kind === undefined ? value(r.keys[0]) : null));
+  }
+  if (block.type === "map") {
+    return block.regions.map((r) => value(block.match.find((m) => m.region === r.id)?.key));
+  }
+  return undefined;
+}
+
+/** Each block a crossfilter filter names, with the key each of its categories binds. */
+function withPicks(blocks: BlockData[], plan: QueryPlan): BlockData[] {
+  return blocks.map((block) => {
+    const param = plan.params.find(
+      (p) => p.kind === "select" && p.crossfilter?.includes(block.id) === true,
+    );
+    const values = pickValues(block);
+    if (param?.kind !== "select" || values === undefined || values.every((v) => v === null)) {
+      return block;
+    }
+    const keys = values.map((v) => (v === null ? null : optionKey(v, param.geos)));
+    return { ...block, pick: { id: param.id, keys } };
+  });
+}
+
+export function columnLabel(column: string): string {
   const text = column.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -3012,7 +3050,7 @@ export function assembleWith(
     ...segmentFilter(plan, context),
     ...selectFilters(spec.filters, plan, context),
     metrics,
-    blocks,
+    blocks: withPicks(blocks, plan),
     ...(layoutGroups.length > 0 ? { layoutGroups } : {}),
     ...(file?.report === undefined
       ? {}

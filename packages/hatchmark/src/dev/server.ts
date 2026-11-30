@@ -112,7 +112,7 @@ export interface CardUpdate {
 export type DevEvent =
   | {
       event: "hatchmark:update";
-      data: { dashboard: string; cards: CardUpdate[]; periods?: string };
+      data: { dashboard: string; cards: CardUpdate[]; periods?: string; segments?: string };
     }
   | { event: "hatchmark:reload"; data: { dashboard?: string } }
   | { event: "hatchmark:error"; data: { overlay: string; diagnostics: Diagnostic[] } }
@@ -146,8 +146,17 @@ interface Rendered {
   data: DashboardData;
   shell: string;
   periods: string;
+  segments: string;
   items: GridItem[];
   html: string;
+}
+
+function scriptBody(html: string, attribute: string): [rest: string, body: string] {
+  const start = html.indexOf(`<script type="application/json" ${attribute}`);
+  if (start < 0) return [html, ""];
+  const from = html.indexOf(">", start) + 1;
+  const to = html.indexOf("</script>", from);
+  return [`${html.slice(0, from)}${html.slice(to)}`, html.slice(from, to)];
 }
 
 const dedupe = (diagnostics: Diagnostic[]) => [
@@ -261,12 +270,9 @@ export async function startDevServer(
     const grid = items.map((i) => i.html).join("");
     const at = html.indexOf(grid);
     const cut = at < 0 ? html : `${html.slice(0, at)}${html.slice(at + grid.length)}`;
-    const open = '<script type="application/json" data-hm-periods>';
-    const from = cut.indexOf(open) + open.length;
-    const to = cut.indexOf("</script>", from);
-    if (from < open.length) return { data, shell: cut, periods: "", items, html };
-    const shell = `${cut.slice(0, from)}${cut.slice(to)}`;
-    return { data, shell, periods: cut.slice(from, to), items, html };
+    const [withoutPeriods, periodsJson] = scriptBody(cut, "data-hm-periods");
+    const [shell, segmentsJson] = scriptBody(withoutPeriods, "data-hm-segments");
+    return { data, shell, periods: periodsJson, segments: segmentsJson, items, html };
   };
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
@@ -369,21 +375,31 @@ export async function startDevServer(
         plans.set(name, planKey);
         if (!affected) continue;
         const now = new Date();
-        const result = await deps.runDashboard(next, name, executor, now);
+        const crossed: Project = { ...next, crossfilter: true };
+        const result = await deps.runDashboard(crossed, name, executor, now);
         if (result.data === undefined) {
           runDiagnostics.set(name, result.diagnostics);
           continue;
         }
-        const period = await periodPage(next, name, executor, result.data, now);
+        const period = await periodPage(crossed, name, executor, result.data, now);
         runDiagnostics.set(name, [...result.diagnostics, ...period.diagnostics]);
         const rendered = render(period.page);
         pages.set(name, rendered);
         const cards = page === undefined ? undefined : diffPages(page, rendered);
         if (cards === undefined) {
           updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
-        } else if (cards.length > 0 || page?.periods !== rendered.periods) {
+        } else if (
+          cards.length > 0 ||
+          page?.periods !== rendered.periods ||
+          page?.segments !== rendered.segments
+        ) {
           const periods = page?.periods === rendered.periods ? {} : { periods: rendered.periods };
-          updates.push({ event: "hatchmark:update", data: { dashboard: name, cards, ...periods } });
+          const segments =
+            page?.segments === rendered.segments ? {} : { segments: rendered.segments };
+          updates.push({
+            event: "hatchmark:update",
+            data: { dashboard: name, cards, ...periods, ...segments },
+          });
         }
       }
       settled = true;

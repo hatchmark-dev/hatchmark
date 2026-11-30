@@ -101,6 +101,11 @@ export interface Project {
   databases: Map<string, DatabaseSchema>;
   /** The SVG text of brand.logo, when it is set and readable; filled by loadProject. */
   logo?: string;
+  /**
+   * Plan a filter for each category column a block groups by, so a built page can filter its other
+   * blocks to the category a reader picks. Set by build and dev for the pages they write.
+   */
+  crossfilter?: true;
 }
 
 /**

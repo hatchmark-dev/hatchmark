@@ -7,6 +7,7 @@ import {
   type Metric,
   type Project,
 } from "../spec/index.js";
+import { crossfilterColumns } from "./crossfilter.js";
 import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
 
 /**
@@ -14,7 +15,9 @@ import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
  * every source the dashboard reads whose columns include it, or whose columns are unknown (check
  * reports multi-source blocks it cannot confirm, HM2013). Columns match case-insensitively, as DuckDB
  * resolves identifiers. A period filter windows every time
- * column the dashboard's metrics use. Pure and deterministic: sources and columns are sorted.
+ * column the dashboard's metrics use. When the project plans crossfilter, a single select filter
+ * per crossfilterColumns entry follows the dashboard's own filters, unbound by default. Pure and
+ * deterministic: sources and columns are sorted.
  */
 export function resolveParams(
   project: Project,
@@ -36,7 +39,35 @@ export function resolveParams(
     if (!list.includes(metric.time)) list.push(metric.time);
     timeColumns[metric.table] = list.sort();
   }
-  return (spec.filters ?? []).flatMap((filter): PlanParam[] => {
+  const geosOf = (id: string, column: string): GeographyId[] =>
+    geographies !== undefined
+      ? [...(geographies[id] ?? [])]
+      : [
+          ...new Set(
+            leafBlocks(spec.blocks).flatMap(({ block: b }) =>
+              b.type === "map" && b.region.toLowerCase() === column.toLowerCase() ? [b.geo] : [],
+            ),
+          ),
+        ].sort();
+  const bound = (column: string) =>
+    sources.filter((s) => hasColumn(project.columns.get(s), column) !== false);
+  const crossfilter = crossfilterColumns(project, dashboard).map(
+    ({ id, column, blocks }): PlanParam => {
+      const geos = geosOf(id, column);
+      return {
+        id,
+        kind: "select",
+        column,
+        operator: "in",
+        multiple: false,
+        default: [],
+        sources: bound(column),
+        ...(geos.length === 0 ? {} : { geos }),
+        crossfilter: blocks,
+      };
+    },
+  );
+  const filters = (spec.filters ?? []).flatMap((filter): PlanParam[] => {
     if (filter.type === "grain") return [];
     if (filter.type === "period") {
       return [
@@ -68,18 +99,7 @@ export function resolveParams(
       ];
     }
     const fallback = filter.default;
-    const geos =
-      geographies !== undefined
-        ? [...(geographies[filter.id] ?? [])]
-        : [
-            ...new Set(
-              leafBlocks(spec.blocks).flatMap(({ block: b }) =>
-                b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase()
-                  ? [b.geo]
-                  : [],
-              ),
-            ),
-          ].sort();
+    const geos = geosOf(filter.id, filter.column);
     return [
       {
         id: filter.id,
@@ -88,11 +108,12 @@ export function resolveParams(
         operator: "in",
         multiple: filter.multiple === true,
         default: fallback === undefined ? [] : Array.isArray(fallback) ? fallback : [fallback],
-        sources: sources.filter((s) => hasColumn(project.columns.get(s), filter.column) !== false),
+        sources: bound(filter.column),
         ...(geos.length === 0 ? {} : { geos }),
       },
     ];
   });
+  return [...filters, ...crossfilter];
 }
 
 /**

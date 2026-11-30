@@ -559,6 +559,11 @@ export const CODES = {
     explanation:
       'A built page computes every combination of its select and segment filters ahead, and each combination is a full run of the dashboard with its own period presets. Past 16 combinations, build warns with the count, such as "builds 64 states": the build takes that many times longer and the page carries that many copies of its data. A select of 63 values alone has 64 choices. Filter on a column with fewer values, or split the page into dashboards with fewer filters. Past 256 combinations build stops (HM4025).',
   },
+  HM4027: {
+    title: "category pick left out",
+    explanation:
+      "A reader can pick a category in a block that groups by a column (a bar, a pie slice, a bar list or table row, a map region), and every other block whose table has that column filters to it. A built page computes the other blocks ahead for each value it can pick, in every combination of its header filters, so each pick shows exact numbers without a server. It builds at most 256 states in all, and the picks must fit the page weight budget beside the rest of the page; past either, build leaves out the columns with the most states first and names each one with the states or the size it would need, and their blocks show their categories without a pick. Show fewer values in those blocks (a limit), add a select filter on the column so readers filter by it from the header, or move blocks to another dashboard.",
+  },
   HM4014: {
     title: "partial bucket shown as complete",
     explanation:

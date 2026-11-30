@@ -15,10 +15,6 @@ filters:
     id: network
     label: Network
     column: network
-  - type: select
-    id: channel
-    label: Channel
-    column: channel
 blocks:
   - type: group
     span: 9

@@ -39,6 +39,7 @@ const PAGES: readonly (readonly [id: string, label: string, path: string])[] = [
   ["segments", "Segment filter", "segments/"],
   ["selects", "Select filter", "selects/"],
   ["titles", "Numbers in titles", "titles/live/"],
+  ["crossfilter", "Pick a category", "crossfilter/picks/"],
   ["pages", "Linked pages", "pages/overview/"],
   ["nav", "Navigation", "nav/"],
   ["layout-rail", "KPI rail", "layouts/payments/"],

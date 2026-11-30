@@ -15,6 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
+import { crossfilterProject } from "./crossfilter.js";
 import { entries, head, themes } from "./entries.js";
 import { layoutProject } from "./layouts.js";
 import { navProject } from "./nav.js";
@@ -269,6 +270,12 @@ try {
   buildDashboards(titled, join(site, "titles"));
 } finally {
   rmSync(titled, { recursive: true, force: true });
+}
+const crossfilter = crossfilterProject(example);
+try {
+  buildDashboards(crossfilter, join(site, "crossfilter"));
+} finally {
+  rmSync(crossfilter, { recursive: true, force: true });
 }
 const linked = pagesProject(example);
 try {

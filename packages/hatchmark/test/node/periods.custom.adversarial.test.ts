@@ -509,7 +509,9 @@ async function sqlPath(name: string, w: Win): Promise<DashboardData> {
   const executor = await createDuckDbExecutor({ root, config });
   try {
     const binding = { start: w.start, end: w.end } as unknown as RangeSpec;
-    const run = await runDashboard(project, name, executor, undefined, { period: binding });
+    const run = await runDashboard({ ...project, crossfilter: true }, name, executor, undefined, {
+      period: binding,
+    });
     return run.data as DashboardData;
   } finally {
     await executor.close();

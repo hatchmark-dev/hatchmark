@@ -293,6 +293,12 @@ export type PlanParam =
        * geography, as each map groups them; a value no geography matches matches exactly.
        */
       geos?: GeographyId[];
+      /**
+       * Set on the filter a page adds for choosing a category in a block (a bar, a slice, a row, a
+       * region): the ids of the blocks that group by the column. They keep every category, so the
+       * filter never binds to their queries; every other block whose source has the column follows.
+       */
+      crossfilter?: string[];
     }
   | {
       id: string;

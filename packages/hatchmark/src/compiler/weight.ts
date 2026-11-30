@@ -30,6 +30,7 @@ export function pageWeight(
   const presets = periods ? bytes(JSON.stringify(periods.presets)) : 0;
   const custom = periods?.custom ? bytes(JSON.stringify(periods.custom)) : 0;
   const segmented = segments ? bytes(JSON.stringify(segments.states)) : 0;
+  const picked = segments?.picks ? bytes(JSON.stringify(segments.picks)) : 0;
   const combined = segments?.combine ? bytes(JSON.stringify(segments.combine)) : 0;
   const file = project.dashboards.get(dashboard);
   const at = file?.spec?.filters?.findIndex((f) => f.type === "period") ?? -1;
@@ -52,7 +53,8 @@ export function pageWeight(
     ...(segmented > 0
       ? [`${segments?.selects ? "filter" : "segment"} combinations ${megabytes(segmented)}`]
       : []),
-    `charts and markup ${megabytes(Math.max(0, total - custom - combined - presets - segmented))}`,
+    ...(picked > 0 ? [`picks of categories in blocks ${megabytes(picked)}`] : []),
+    `charts and markup ${megabytes(Math.max(0, total - custom - combined - presets - segmented - picked))}`,
   ];
   return {
     code: "HM5002",

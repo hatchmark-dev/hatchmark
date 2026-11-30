@@ -3,7 +3,7 @@ import type { HeightPreset } from "../spec/layout.js";
 import { isNumber, metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
 import { formatDate, formatKey, formatSpan, formatValue, parseDate } from "./format.js";
 import { timeOf } from "./partial.js";
-import { esc, langAttr, r } from "./svg.js";
+import { esc, langAttr, pickAttr, r } from "./svg.js";
 import type { Theme } from "./theme.js";
 
 export function tableOverflow(block: TableData, alone: boolean): "page" | "scroll" {
@@ -284,7 +284,9 @@ export function renderTable(
         (m) => row.share?.[m],
         row.kind !== "subtotal",
       );
-      return `<tr${cls} data-hm-kind="${kind}"${level}${single}>${keys}${cells}</tr>`;
+      const pick = block.pick?.keys[index];
+      const picked = pick === null || pick === undefined ? "" : ` data-hm-k="${attr(pick)}"`;
+      return `<tr${cls} data-hm-kind="${kind}"${level}${single}${picked}>${keys}${cells}</tr>`;
     })
     .join("");
   const total = block.total
@@ -314,5 +316,5 @@ export function renderTable(
     block.rows.length > tableRowLimit(ctx.theme, preset ?? "default")
       ? ` hm-tall${overflow === "page" ? " hm-grow" : ""}${preset && !block.total ? " hm-nofoot" : ""}`
       : "";
-  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="region" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${why}${note}`;
+  return `<div class="hm-table-wrap${tall}"${preset ? ` data-hm-height="${preset}"` : ""} tabindex="0" role="region" aria-labelledby="hm-${esc(block.id)}-t"><table${described ? ` aria-describedby="hm-${esc(block.id)}-s"` : ""}${pickAttr(block)} class="hm-table${grouped ? (block.subtotals ? " hm-ma" : " hm-mb") : ""}${grouped && block.subtotals && width > 2 ? " hm-deep" : ""}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${total}</table></div>${empty}${why}${note}`;
 }

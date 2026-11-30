@@ -386,6 +386,8 @@ export interface ChartRuntimeData {
   totalStatus?: string[];
   targets?: TargetRuntime[];
   notes?: NoteRuntime[];
+  /** The key a reader picks with each position, null where none (BlockCommon.pick). */
+  keys?: (string | null)[];
 }
 
 export function chartRuntimeData(
@@ -466,6 +468,7 @@ export function chartRuntimeData(
       : {}),
     ...goalRows(block, ctx),
     ...noteRows(block, ctx),
+    ...(block.type === "bar" && block.pick ? { keys: block.pick.keys } : {}),
   };
 }
 
@@ -596,5 +599,6 @@ function pieRuntimeData(block: PieData, ctx: RenderContext): ChartRuntimeData {
         pct: items.map((i) => share(ctx, i.share)),
       },
     ],
+    ...(block.pick ? { keys: block.pick.keys } : {}),
   };
 }

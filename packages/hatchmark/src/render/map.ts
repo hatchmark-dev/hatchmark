@@ -11,7 +11,7 @@ import {
   type NumberStyle,
 } from "./format.js";
 import { textWidth } from "./measure.js";
-import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";
+import { esc, langAttr, pickAttr, r, scriptJson, svgText } from "./svg.js";
 import { type MapColor, onMapColor, sizeCss, type Theme } from "./theme.js";
 
 /** At or above this card width the bar list sits beside the map, else below it. */
@@ -872,11 +872,19 @@ function runtimeData(
       ...(t.share ? { s: `${t.share} of total` } : {}),
     };
   }
+  const keys = block.pick?.keys;
   return {
     label: metricOf(ctx, block.metric).label,
     regions,
     none: "No data",
     order: [...block.regions.map((g) => g.id), ...noData],
+    ...(keys
+      ? {
+          keys: Object.fromEntries(
+            block.regions.flatMap((g, i) => (keys[i] ? [[g.id, keys[i]]] : [])),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -956,7 +964,7 @@ export function mapBody(
   const note = matchNote(block, ctx, geography, names);
   const sideClass = side.map((i) => ` hm-ms${i}`).join("");
   return [
-    `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}">`,
+    `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}"${pickAttr(block)}>`,
     `<script type="application/json">${scriptJson(runtimeData(block, ctx, names, noData))}</script>`,
     symbols ? "" : legend(block, ctx, geography, frame),
     `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot${symbols ? " hm-map-sized" : ""}">${key}${tiles ? empty + plot : plot + empty}</div>`,

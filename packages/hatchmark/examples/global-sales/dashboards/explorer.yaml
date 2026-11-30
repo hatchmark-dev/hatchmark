@@ -70,4 +70,4 @@ blocks:
     sort:
       by: revenue
       order: desc
-    limit: 10
+    limit: 8
