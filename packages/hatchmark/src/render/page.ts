@@ -53,7 +53,7 @@ import { esc, scriptJson } from "./svg.js";
 export { scriptJson };
 
 import { renderTable, tableHeight } from "./table.js";
-import { renderText, textStyles } from "./text.js";
+import { MEASURE, renderText, textStyles } from "./text.js";
 import {
   type BlockHeight,
   COLOR_KEYS,
@@ -903,16 +903,20 @@ export function pageStyles(
     ...(tiles ? [tileStyles(theme)] : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles()] : []),
-    ...(report ? [reportStyles()] : []),
+    ...(report ? [reportStyles(theme)] : []),
     printStyles(light),
   ].join("\n");
 }
 
-function reportStyles(): string {
+const REPORT_HEADING_SPACE = 24;
+
+function reportStyles(theme: Theme): string {
+  const above = Math.max(0, REPORT_HEADING_SPACE - theme.density.gap);
   return [
     `.hm-root:has(>.hm-report){max-width:768px;margin:0 auto}`,
     `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:14px;line-height:22px}`,
-    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-prose>:is(.hm-h2,.hm-h3):not(:first-child){margin-top:8px}`,
+    `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
+    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em;padding-bottom:.3em;border-bottom:1px solid var(--hm-border)}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 16px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-grid>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
     `.hm-break{grid-column:1/-1;height:0;margin:4px 0;border:0;border-top:1px solid var(--hm-border)}@media print{.hm-break{margin:0;border:0;break-after:page}}`,
   ].join("");
 }
