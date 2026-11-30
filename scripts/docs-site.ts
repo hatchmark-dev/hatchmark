@@ -113,9 +113,9 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
       "Hatchmark turns short YAML files into checked dashboard pages, and every command runs without prompts so an agent can follow along.",
   },
   "render.md": {
-    sidebarTitle: "Render to PNG",
+    sidebarTitle: "Render to PNG or PDF",
     description:
-      "Turn a dashboard or one of its blocks into a PNG with hatchmark render: width, scale, theme and filters, the JSON result, which browser it uses and how exact it is.",
+      "Turn a dashboard or one of its blocks into a PNG, or a whole dashboard into a PDF report, with hatchmark render: options, the JSON result, the browser and accuracy.",
   },
   "theme.md": {
     description:
