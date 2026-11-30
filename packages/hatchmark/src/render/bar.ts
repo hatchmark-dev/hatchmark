@@ -3,7 +3,7 @@ import type { BarData, Value } from "../compiler/dashboard-data.js";
 import {
   NOTE_ROW,
   noteBands,
-  noteFootnotes,
+  noteKey,
   noteMarks,
   type PlacedNote,
   placeNotes,
@@ -515,8 +515,8 @@ export function renderBar(
   const middle = (i: number) => (band(i) as number) + bw / 2;
   const notes = placeNotes(block.axis, block.annotations);
   const noteAnchor = (p: PlacedNote) => (p.span ? slot(p.first)[0] : middle(p.first));
-  const plan = planNotes(notes, noteAnchor, plotLeft, plotRight, ctx.panel === undefined);
-  const footnotes = noteFootnotes(ctx, notes, plan, size.width);
+  const plan = planNotes(notes, noteAnchor, plotLeft, plotRight);
+  const footnotes = noteKey(ctx, notes, plan.numbered && ctx.panel === undefined, size.width);
   const top = provisionalTop + (showValues ? LABEL_LINE : 0) + plan.rows * NOTE_ROW;
   const plotBottom = size.height - bottomBand;
   const axis = valueAxis(plotBottom - top);
@@ -671,6 +671,7 @@ export function renderBar(
       o: "v",
       band: `${r((band(0) ?? plotLeft) - (step - bw) / 2)},${r((band(0) ?? plotLeft) - (step - bw) / 2 + n * step)},${n}`,
       plot: `${r(plotLeft)},${r(top)},${r(plotRight)},${r(plotBottom)}`,
+      ...(plan.numbered ? { notes: "n" } : {}),
     },
     parts.join(""),
     standalone,

@@ -6,6 +6,7 @@ import {
   NAV_SIDEBAR_MIN,
   NAV_TIER,
 } from "../spec/layout.js";
+import { noteKey, placeNotes } from "./annotations.js";
 import { barHeight, barMarks, drawKey, renderBar } from "./bar.js";
 import { isNumber, type RenderContext, seriesName } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
@@ -90,6 +91,7 @@ export function facetBody(
   const horizontal = block.type === "bar" && block.orientation === "horizontal";
   const grid: string[] = [];
   const keys: { svg: string; layouts: number[] }[] = [];
+  const noteKeys: { svg: string; layouts: number[] }[] = [];
   const variants = panels.map(() => new Map<string, { svg: string; layouts: number[] }>());
   const paints = seriesPaints(theme, block.series, block.groups?.length);
   (ctx.layouts ?? LAYOUTS).forEach((layout, index) => {
@@ -115,6 +117,7 @@ export function facetBody(
       if (found) found.layouts.push(index);
       else keys.push({ svg, layouts: [index] });
     }
+    let numbered = false;
     panels.forEach((panel, k) => {
       const labels = { value: k % cols === 0 };
       const panelCtx = {
@@ -134,13 +137,22 @@ export function facetBody(
       const seen = variants[k]?.get(key);
       if (seen) {
         seen.layouts.push(index);
+        if (k < cols && seen.svg.includes('data-hm-notes="n"')) numbered = true;
         return;
       }
       const size = { width: panelWidth, height };
       const svg =
         panel.type === "bar" ? renderBar(panel, panelCtx, size) : renderLine(panel, panelCtx, size);
+      if (k < cols && svg.includes('data-hm-notes="n"')) numbered = true;
       variants[k]?.set(key, { svg: svg.replace("<svg ", '<svg tabindex="0" '), layouts: [index] });
     });
+    const notes = noteKey(ctx, placeNotes(block.axis, block.annotations), numbered, width);
+    if (notes.height > 0) {
+      const svg = `<svg width="${width}" height="${notes.height}" viewBox="0 0 ${width} ${notes.height}" aria-hidden="true">${notes.svg(0)}</svg>`;
+      const found = noteKeys.find((k) => k.svg === svg);
+      if (found) found.layouts.push(index);
+      else noteKeys.push({ svg, layouts: [index] });
+    }
   });
   const layered = (v: { svg: string; layouts: number[] }) =>
     `<div class="hm-v ${v.layouts.map((l) => `hm-l${l}`).join(" ")}">${v.svg}</div>`;
@@ -203,6 +215,7 @@ export function facetBody(
     status,
     ...keys.map(layered),
     `<div class="hm-facets ${grid.join(" ")}">${figures.join("")}</div>`,
+    ...noteKeys.map(layered),
     omitted
       ? `<p class="hm-facet-note">${esc(`${omitted} more ${omitted === 1 ? column : plural(column)} not shown`)}</p>`
       : "",

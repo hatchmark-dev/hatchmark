@@ -1,14 +1,13 @@
 import type { Annotation, BarData, LineData } from "../compiler/dashboard-data.js";
 import { CAPTION, LABEL_LINE, type RenderContext } from "./chart.js";
 import { formatDay, formatRange, parseDate } from "./format.js";
-import { textWidth, truncateEnd, wrapLines } from "./measure.js";
+import { textWidth, truncateEnd } from "./measure.js";
 import { r, svgText } from "./svg.js";
 
 export const NOTE_ROW = LABEL_LINE + 4;
 const LABEL_GAP = 4;
 const LABEL_SPACING = 8;
 const MIN_CHARS = 4;
-const FOOTNOTE_LINES = 3;
 const FOOTNOTE_TOP = 8;
 const STYLE = { size: CAPTION } as const;
 
@@ -152,12 +151,20 @@ export function layoutNotes(
 
 /**
  * How the marks are labelled: rows is 0 without marks, else 1 or 2. When a label would be cut or
- * left out and the chart has room under it (numberable), every mark is numbered instead and the
- * full labels are listed under the chart, so no label is lost on a narrow card.
+ * left out, every mark is numbered instead (numbered) and the key under the chart lists the full
+ * labels with their dates, so no label is lost on a narrow card.
  */
 export interface NotePlan {
   rows: number;
-  numbers?: Map<PlacedNote, string>;
+  numbered: boolean;
+}
+
+/** The numbers of numbered marks: in date order, from 1. */
+export function noteNumbers(placed: readonly PlacedNote[]): Map<PlacedNote, string> {
+  const order = [...placed].sort(
+    (a, b) => a.first - b.first || a.last - b.last || a.note.from.localeCompare(b.note.from),
+  );
+  return new Map(order.map((p, k) => [p, String(k + 1)]));
 }
 
 export function planNotes(
@@ -165,33 +172,62 @@ export function planNotes(
   anchor: (p: PlacedNote) => number,
   left: number,
   right: number,
-  numberable: boolean,
 ): NotePlan {
-  if (placed.length === 0) return { rows: 0 };
+  if (placed.length === 0) return { rows: 0, numbered: false };
   const rowsOf = (layout: Map<PlacedNote, NoteLabel | undefined>) =>
     Math.max(1, ...[...layout.values()].map((l) => (l === undefined ? 1 : l.row + 1)));
   const labels = layoutNotes(placed, anchor, left, right, 2);
-  const whole = placed.every((p) => labels.get(p)?.text === p.note.label);
-  if (whole || !numberable) return { rows: rowsOf(labels) };
-  const order = [...placed].sort((a, b) => a.first - b.first || a.last - b.last);
-  const numbers = new Map(order.map((p, k) => [p, String(k + 1)]));
+  if (placed.every((p) => labels.get(p)?.text === p.note.label)) {
+    return { rows: rowsOf(labels), numbered: false };
+  }
+  const numbers = noteNumbers(placed);
   const textOf = (p: PlacedNote) => numbers.get(p) ?? "";
-  return { rows: rowsOf(layoutNotes(placed, anchor, left, right, 2, textOf)), numbers };
+  return { rows: rowsOf(layoutNotes(placed, anchor, left, right, 2, textOf)), numbered: true };
 }
 
-/** The numbered labels listed under the chart, wrapped to its width; empty unless numbered. */
-export function noteFootnotes(
+/** Lines of text no wider than width: words wrap, and a word wider than a line breaks inside. */
+export function wrapNote(text: string, width: number): string[] {
+  const pieces = text.split(" ").flatMap((word) => {
+    if (textWidth(word, STYLE) <= width) return [word];
+    const parts: string[] = [];
+    let part = "";
+    for (const ch of Array.from(word)) {
+      if (part !== "" && textWidth(part + ch, STYLE) > width) {
+        parts.push(part);
+        part = "";
+      }
+      part += ch;
+    }
+    return [...parts, part];
+  });
+  const lines: string[] = [];
+  for (const piece of pieces) {
+    const last = lines.at(-1);
+    if (last !== undefined && textWidth(`${last} ${piece}`, STYLE) <= width) {
+      lines[lines.length - 1] = `${last} ${piece}`;
+    } else {
+      lines.push(piece);
+    }
+  }
+  return lines;
+}
+
+/**
+ * The key of numbered marks: each number with the mark's full label and date, wrapped to width;
+ * empty unless numbered.
+ */
+export function noteKey(
   ctx: RenderContext,
   placed: readonly PlacedNote[],
-  plan: NotePlan,
+  numbered: boolean,
   width: number,
 ): { height: number; svg: (top: number) => string } {
-  const numbers = plan.numbers;
-  if (numbers === undefined) return { height: 0, svg: () => "" };
-  const indent = textWidth(`${placed.length}`, STYLE) + 6;
+  if (!numbered || placed.length === 0) return { height: 0, svg: () => "" };
+  const numbers = noteNumbers(placed);
+  const indent = textWidth(`${placed.length}`, { ...STYLE, weight: 500 }) + 6;
   const items = [...numbers].map(([p, n]) => ({
     n,
-    lines: wrapLines(p.note.label, width - indent, STYLE, FOOTNOTE_LINES).lines,
+    lines: wrapNote(`${p.note.label} \u00B7 ${noteWhen(p.note, ctx.data.locale)}`, width - indent),
   }));
   const count = items.reduce((sum, item) => sum + item.lines.length, 0);
   return {
@@ -206,6 +242,7 @@ export function noteFootnotes(
               svgText(ctx.paint, indent, y + k * LABEL_LINE, line, {
                 ...STYLE,
                 color: "textMuted",
+                lang: ctx.data.locale,
               }),
             ),
           ];
@@ -236,7 +273,7 @@ export function noteMarks(
   labelled: boolean,
 ): string {
   if (placed.length === 0) return "";
-  const numbers = frame.plan.numbers;
+  const numbers = frame.plan.numbered ? noteNumbers(placed) : undefined;
   const layout = labelled
     ? layoutNotes(placed, anchor, frame.left, frame.right, frame.plan.rows, (p) =>
         numbers === undefined ? p.note.label : (numbers.get(p) ?? ""),

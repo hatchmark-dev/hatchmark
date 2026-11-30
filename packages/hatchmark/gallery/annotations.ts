@@ -355,7 +355,7 @@ export const ANNOTATIONS: GalleryVariant[] = [
   ),
   one(
     "annotation-narrow",
-    "Three days close together in a third-width card: labels cut to the room",
+    "Three days close together in a third-width card: numbered, with the labels listed below",
     {
       ...DAILY_LINE,
       id: "daily_narrow",

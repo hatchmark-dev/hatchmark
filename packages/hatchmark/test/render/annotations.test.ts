@@ -16,10 +16,12 @@ import {
 import { renderBar } from "../../src/render/bar.js";
 import { CAPTION, type RenderContext } from "../../src/render/chart.js";
 import { chartRuntimeData, describeChart } from "../../src/render/describe.js";
+import { facetBody } from "../../src/render/facet.js";
 import { renderLine } from "../../src/render/line.js";
 import { textWidth } from "../../src/render/measure.js";
 import { cssPaint, DEFAULT_THEME } from "../../src/render/theme.js";
 import { zoomBlock } from "../../src/render/zoom.js";
+import { LAYOUTS } from "../../src/spec/layout.js";
 
 function variant<T extends LineData | BarData>(name: string): { block: T; data: DashboardData } {
   const data = GALLERY.find((v) => v.variant === name)?.data;
@@ -349,7 +351,7 @@ describe("annotation labels", () => {
         xs.set(p, Math.round(rand() * width));
         return p;
       });
-      const { rows } = planNotes(placed, (p) => xs.get(p) as number, 0, width, false);
+      const { rows } = planNotes(placed, (p) => xs.get(p) as number, 0, width);
       expect(rows === 1 || rows === 2).toBe(true);
       const layout = layoutNotes(placed, (p) => xs.get(p) as number, 0, width, rows);
       const boxes = placed.flatMap((p) => {
@@ -376,4 +378,97 @@ describe("annotation labels", () => {
       }
     }
   });
+});
+
+describe("annotation text at phone widths", () => {
+  const LONG = "November expansion and new distribution agreement signed";
+  const UNBROKEN = "W".repeat(60);
+  const PHONES = [
+    { viewport: 390, layout: LAYOUTS[5], outer: 358 },
+    { viewport: 320, layout: LAYOUTS[6], outer: 288 },
+  ];
+  const svgs = (html: string) =>
+    [...html.matchAll(/<svg [^>]*?width="([\d.]+)"[^>]*>([\s\S]*?)<\/svg>/g)].map((m) => ({
+      width: Number(m[1]),
+      body: m[2] as string,
+    }));
+  const texts = (body: string) =>
+    [...body.matchAll(/<text x="([-\d.]+)"([^>]*)>(?:<title>[^<]*<\/title>)?([^<]*)<\/text>/g)].map(
+      (m) => ({ x: Number(m[1]), attrs: m[2] as string, text: m[3] as string }),
+    );
+  function expectWhole(html: string, label: string) {
+    const all = svgs(html);
+    const shown = all.flatMap((s) => texts(s.body).map((t) => t.text));
+    expect(shown.join(" ")).not.toContain("\u2026");
+    const joined = shown.join("");
+    for (const word of label.split(" ")) expect(joined).toContain(word);
+    for (const { width, body } of all) {
+      for (const { x, attrs, text } of texts(body)) {
+        const w = textWidth(text, {
+          size: CAPTION,
+          weight: /font-weight="500"/.test(attrs) ? 500 : 400,
+        });
+        const shift = /text-anchor="end"/.test(attrs)
+          ? w
+          : /text-anchor="middle"/.test(attrs)
+            ? w / 2
+            : 0;
+        expect(x - shift).toBeGreaterThanOrEqual(-0.5);
+        expect(x - shift + w).toBeLessThanOrEqual(width + 0.5);
+      }
+    }
+  }
+  const relabel = (notes: Annotation[] | undefined, label: string) =>
+    (notes ?? []).map((n) => (n.from === "2026-11-27" ? { ...n, label } : n));
+  const facet = (block: LineData | BarData, data: DashboardData, phone: (typeof PHONES)[number]) =>
+    facetBody(
+      block as Parameters<typeof facetBody>[0],
+      { ...ctx(data), layouts: [phone.layout] },
+      block.title ?? "",
+      "default",
+      [phone.outer],
+    );
+
+  for (const phone of PHONES) {
+    for (const label of [LONG, UNBROKEN]) {
+      const name = label === LONG ? "a long label" : "an unbroken label";
+      it(`keeps ${name} whole on a ${phone.viewport}px chart`, () => {
+        const { block, data } = variant<LineData>("annotation-day");
+        const svg = renderLine(
+          { ...block, annotations: [{ label, from: "2026-11-27", to: "2026-11-27" }] },
+          ctx(data),
+          { width: phone.outer - 34, height: 240 },
+        );
+        expectWhole(svg, label);
+      });
+
+      it(`keeps ${name} whole under ${phone.viewport}px line small multiples`, () => {
+        const { block, data } = variant<LineData>("annotation-facet");
+        const html = facet(
+          { ...block, annotations: relabel(block.annotations, label) },
+          data,
+          phone,
+        );
+        expect(html).toMatch(/data-hm-notes="n"/);
+        expectWhole(html, label);
+      });
+
+      it(`keeps ${name} whole under ${phone.viewport}px bar small multiples`, () => {
+        const { block, data } = variant<BarData>("annotation-bars");
+        const panels = ["Online", "Retail", "Wholesale"].map((p) => ({
+          label: p,
+          series: block.series,
+        }));
+        const faceted = {
+          ...block,
+          annotations: [
+            ...(block.annotations ?? []),
+            { label, from: "2026-11-27", to: "2026-11-27" },
+          ],
+          facet: { column: "channel", panels },
+        };
+        expectWhole(facet(faceted, data, phone), label);
+      });
+    }
+  }
 });

@@ -119,8 +119,8 @@ At most 20 per chart. They work on line and area charts and on vertical bars wit
   and its value.
 - Labels sit in a row above the plot, beside the rule or at the start of the band, on the side with
   room. Labels that would collide take a second row. When a label still doesn't fit whole, as on a
-  narrow card or a phone, every mark is numbered instead and the full labels are listed under the
-  chart.
+  narrow card or a phone, every mark is numbered instead and the full labels, each with its date,
+  are listed under the chart, or under the grid of small multiples.
 - Hovering, tapping or stepping with the arrow keys onto a marked bucket shows the label, its date
   and the description in the tooltip, also on charts that otherwise show their values in the
   readout above the plot, and adds them to what a screen reader announces. The chart's description
