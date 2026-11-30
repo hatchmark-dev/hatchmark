@@ -342,6 +342,28 @@ function settled(
   return { kind: "bounded", start, end: instant(start) >= instant(stop) ? start : stop };
 }
 
+function openingWindow(
+  query: PlannedQuery,
+  context: BoundsContext,
+  horizon: bigint | undefined,
+): WindowBounds | undefined {
+  const own = endedWindow(
+    { ...query, window: { ...query.window, shift: "none" } },
+    context,
+    horizon,
+  );
+  if (own?.kind !== "bounded") return undefined;
+  const param = query.params.find(
+    (p): p is PlannedParam & { kind: "period" } =>
+      p.kind === "period" && p.column === query.window.column,
+  );
+  const range = effectiveRange(query.window.range, param, context.bindings);
+  const base = resolveRange(range, "none", context.asOf, context.anchors);
+  const days = base?.kind === "bounded" ? Math.max(1, daysBetween(base.start, base.end)) : 1;
+  const start = own.start.slice(0, 10);
+  return { kind: "bounded", start: format(addDays(parse(start), -days)), end: own.start };
+}
+
 function endedWindow(
   query: PlannedQuery,
   context: BoundsContext,
@@ -349,6 +371,7 @@ function endedWindow(
 ): WindowBounds | undefined {
   const { window } = query;
   if (window.column === undefined) return { kind: "unbounded" };
+  if (window.shift === "opening") return openingWindow(query, context, horizon);
   const param = query.params.find(
     (p): p is PlannedParam & { kind: "period" } =>
       p.kind === "period" && p.column === window.column,

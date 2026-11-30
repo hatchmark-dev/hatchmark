@@ -1,4 +1,4 @@
-import type { KpiData, LineData } from "../compiler/dashboard-data.js";
+import type { KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
 import { fraction, isNumber, metricOf, type RenderContext } from "./chart.js";
 import {
   formatBucket,
@@ -11,27 +11,58 @@ import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
 import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
 
+/** A KPI's change against its comparison, as its card shows it. */
+export interface KpiDelta {
+  text: string;
+  direction: "up" | "down" | "flat";
+  judged: "good" | "bad" | "neutral";
+}
+
+export function kpiDelta(
+  block: KpiData,
+  metric: Pick<MetricInfo, "format" | "better">,
+  locale: string,
+): KpiDelta | undefined {
+  if (block.value === null || block.previousValue === undefined || block.previousValue === null) {
+    return undefined;
+  }
+  const kind = block.changeKind ?? (metric.format.type === "percent" ? "points" : "relative");
+  const raw = kind === "points" ? (block.changePct ?? block.change) : block.changePct;
+  const text = formatChange(raw, kind, locale);
+  if (text === undefined || !isNumber(raw)) return undefined;
+  const direction = raw > 0 ? "up" : raw < 0 ? "down" : "flat";
+  const judged =
+    direction === "flat" || metric.better === "neutral"
+      ? "neutral"
+      : (direction === "up") === (metric.better === "up")
+        ? "good"
+        : "bad";
+  return { text, direction, judged };
+}
+
+export function kpiFigure(
+  block: KpiData,
+  ctx: RenderContext,
+): { value: string; change?: string; arrow: string } {
+  const locale = ctx.data.locale;
+  const metric = metricOf(ctx, block.metric);
+  const value = formatValue(block.value, metric, locale, "headline");
+  const change = kpiDelta(block, metric, locale);
+  if (change === undefined) return { value, arrow: "" };
+  const arrow = change.direction === "up" ? "\u25B2" : change.direction === "down" ? "\u25BC" : "";
+  return { value, change: change.text, arrow };
+}
+
 export function renderKpi(block: KpiData, ctx: RenderContext): string {
   const locale = ctx.data.locale;
   const lang = langAttr(locale);
   const metric = metricOf(ctx, block.metric);
   const label = block.title ?? metric.label;
   const value = formatValue(block.value, metric, locale, "headline");
-  const kind = block.changeKind ?? (metric.format.type === "percent" ? "points" : "relative");
-  const raw = kind === "points" ? (block.changePct ?? block.change) : block.changePct;
-  const changeText =
-    block.value === null || block.previousValue === undefined || block.previousValue === null
-      ? undefined
-      : formatChange(raw, kind, locale);
+  const change = kpiDelta(block, metric, locale);
   let delta = "";
-  if (changeText !== undefined && isNumber(raw)) {
-    const direction = raw > 0 ? "up" : raw < 0 ? "down" : "flat";
-    const judged =
-      direction === "flat" || metric.better === "neutral"
-        ? "neutral"
-        : (direction === "up") === (metric.better === "up")
-          ? "good"
-          : "bad";
+  if (change !== undefined) {
+    const { text: changeText, direction, judged } = change;
     const arrow = direction === "up" ? "\u25B2" : direction === "down" ? "\u25BC" : "";
     const spoken =
       direction === "flat"

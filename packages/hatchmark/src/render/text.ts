@@ -11,6 +11,7 @@ import { metricOf, type RenderContext } from "./chart.js";
 import { formatChange, formatValue } from "./format.js";
 import { type TextStyle, textWidth } from "./measure.js";
 import { esc, langAttr } from "./svg.js";
+import { sizeCss, type Theme } from "./theme.js";
 
 type Inline = (raw: string) => string;
 
@@ -38,6 +39,9 @@ export function renderMarkdown(markdown: string, reference: Inline): string {
   return markdownBlocks(markdown)
     .map((block) => {
       if (block.kind === "p") return `<p>${html(block.text)}</p>`;
+      if (block.kind === "h") {
+        return `<h${block.level} class="hm-h${block.level}">${html(block.text)}</h${block.level}>`;
+      }
       const start = block.kind === "ol" && block.start !== 1 ? ` start="${block.start}"` : "";
       const items = block.items.map((item) => `<li>${html(item)}</li>`).join("");
       return `<${block.kind}${start}>${items}</${block.kind}>`;
@@ -112,7 +116,7 @@ export function proseLines(text: string, width: number, style: TextStyle): numbe
   return lines;
 }
 
-const TITLE_TYPE = { size: 14, weight: 500 } as const;
+const TITLE_TYPE = { size: 14, lineHeight: TITLE, weight: 500 } as const;
 
 /**
  * The height of a text card whose content box is width pixels wide, from the bundled font metrics:
@@ -126,12 +130,23 @@ export function textCardHeight(
   title: string | undefined,
   padding: number,
 ): number {
+  return 2 + 2 * padding + textContentHeight(markdown, style, width, title);
+}
+
+/** The height of a text card's title and prose, without the card's border and padding. */
+export function textContentHeight(
+  markdown: string,
+  style: "note" | "lede",
+  width: number,
+  title: string | undefined,
+  titleType: TextStyle & { lineHeight: number } = TITLE_TYPE,
+): number {
   const type = TEXT_TYPE[style];
   const measure = Math.min(width, MEASURE * textWidth("0", type));
   const lines = (text: string, at: number) => proseLines(text, at, type);
   const plain = (text: string) => proseText(text, placeholder)[0] ?? "";
   const blocks = markdownBlocks(markdown).map((b) =>
-    b.kind === "p"
+    b.kind === "p" || b.kind === "h"
       ? lines(plain(b.text), measure) * type.lineHeight
       : b.items.reduce(
           (sum, item) => sum + lines(plain(item), measure - LIST_INDENT) * type.lineHeight,
@@ -142,10 +157,9 @@ export function textCardHeight(
   const prose =
     blocks.reduce((sum, h) => sum + h, 0) + PARAGRAPH_GAP * Math.max(0, blocks.length - 1);
   return (
-    2 +
-    2 * padding +
-    (title === undefined ? 0 : proseLines(title, width, TITLE_TYPE) * TITLE + HEAD_GAP) +
-    prose
+    (title === undefined
+      ? 0
+      : proseLines(title, width, titleType) * titleType.lineHeight + HEAD_GAP) + prose
   );
 }
 
@@ -207,12 +221,12 @@ export function renderText(block: TextData, ctx: RenderContext): string {
   return `<section class="hm-card hm-text hm-text-${block.style}" style="--span:${Math.max(MIN_TEXT_SPAN, block.span)}"${labelled}>${head}<div class="hm-prose">${body}</div>${note}</section>`;
 }
 
-export function textStyles(): string {
+export function textStyles(theme: Theme): string {
   const { note, lede } = TEXT_TYPE;
   return [
     `.hm-prose{display:flex;flex-direction:column;gap:${PARAGRAPH_GAP}px;max-width:${MEASURE}ch;font-size:${note.size}px;line-height:${note.lineHeight}px;color:var(--hm-text);overflow-wrap:anywhere}.hm-prose :is(p,li){margin:0;color:inherit}`,
     `.hm-prose :is(ul,ol){margin:0;padding:0 0 0 ${LIST_INDENT - 2}px;display:flex;flex-direction:column;gap:${ITEM_GAP}px}.hm-prose li{padding-left:2px}`,
     ".hm-prose strong{font-weight:600}.hm-prose a{color:inherit;text-decoration:underline;text-decoration-color:var(--hm-text-subtle);text-underline-offset:2px}.hm-prose a:hover{text-decoration-color:currentColor}.hm-prose a:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:2px}",
-    `.hm-ref{white-space:nowrap}.hm-text-lede .hm-prose{font-size:${lede.size}px;line-height:${lede.lineHeight}px;letter-spacing:-0.01em}.hm-text-preset{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}`,
+    `.hm-ref{white-space:nowrap}.hm-text-lede .hm-prose{font-size:${lede.size}px;line-height:${lede.lineHeight}px;letter-spacing:-0.01em}.hm-text-preset{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}`,
   ].join("");
 }

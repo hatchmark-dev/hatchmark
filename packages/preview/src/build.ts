@@ -12,10 +12,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
-import { entries, head } from "./entries.js";
+import { entries, head, themes } from "./entries.js";
+import { layoutProject } from "./layouts.js";
 import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
+import { pagesProject } from "./pages.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
+import { selectProject } from "./selects.js";
 
 const PACKAGES = dirname(
   await packageRoot(dirname(fileURLToPath(import.meta.url)), "@hatchmark/preview"),
@@ -41,7 +44,7 @@ function write(dir: string, files: Map<string, string>): void {
 }
 
 const site = join(DIST, "site");
-write(site, renderSite({ entries, head, build: buildInfo(process.env) }));
+write(site, renderSite({ entries, head, themes, build: buildInfo(process.env) }));
 cpSync(join(HATCHMARK, "assets", "fonts"), join(site, "_hatchmark"), { recursive: true });
 for (const icon of [
   "favicon.svg",
@@ -61,6 +64,7 @@ copyFileSync(
   join(HATCHMARK, "assets", "runtime", "hatchmark.js"),
   join(site, "_hatchmark", "hatchmark.js"),
 );
+const BUILT_AT = Date.parse("2026-11-01T06:00:00Z");
 function buildDashboards(cwd: string, out: string): void {
   const report = JSON.parse(
     execFileSync(
@@ -82,7 +86,43 @@ function buildDashboards(cwd: string, out: string): void {
 }
 const example = join(HATCHMARK, "examples", "global-sales");
 buildDashboards(example, join(site, "dashboard"));
-for (const [locale, weekStart] of [
+function buildServed(out: string): string {
+  const copy = mkdtempSync(join(tmpdir(), "hatchmark-preview-served-"));
+  try {
+    cpSync(example, copy, {
+      recursive: true,
+      filter: (path) => !path.includes(join(example, "dist")),
+    });
+    const report = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [join(HATCHMARK, "dist", "cli", "serve-build.js"), copy, out],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "inherit"],
+        },
+      ),
+    );
+    if (!report.ok)
+      throw new Error(`hatchmark build failed: ${JSON.stringify(report.diagnostics)}`);
+    return report.build;
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
+const hours = (n: number) => new Date(BUILT_AT + n * 3_600_000).toISOString();
+for (const [name, staleAt, lastRun, newer] of [
+  ["freshness-stale", hours(26), { at: hours(0), ok: true }, false],
+  ["freshness-failed", hours(26), { at: hours(24), ok: false }, false],
+  ["freshness-newer", hours(26 + 24 * 365 * 10), { at: hours(1), ok: true }, true],
+] as const) {
+  const build = buildServed(join(site, name));
+  writeFileSync(
+    join(site, name, "_hatchmark", "status.json"),
+    `${JSON.stringify({ format_version: "1", updated_at: hours(newer ? 1 : 0), stale_at: staleAt, last_run: lastRun, build: newer ? "000000000000" : build }, null, 2)}\n`,
+  );
+}
+for (const [locale, week] of [
   ["de-DE", "monday"],
   ["ja-JP", "sunday"],
 ]) {
@@ -97,7 +137,7 @@ for (const [locale, weekStart] of [
       config,
       readFileSync(config, "utf8")
         .replace(/^locale: .*$/m, `locale: ${locale}`)
-        .replace(/^weekStart: .*$/m, `weekStart: ${weekStart}`),
+        .replace(/^ {2}week: .*$/m, `  week: ${week}`),
     );
     buildDashboards(copy, join(site, `dashboard-${locale}`));
   } finally {
@@ -131,11 +171,31 @@ brand:
     rmSync(copy, { recursive: true, force: true });
   }
 }
+for (const { name } of themes) {
+  const copy = mkdtempSync(join(tmpdir(), `hatchmark-preview-theme-${name}-`));
+  try {
+    cpSync(example, copy, {
+      recursive: true,
+      filter: (path) => !path.includes(join(example, "dist")),
+    });
+    const config = join(copy, "hatchmark.yaml");
+    writeFileSync(config, readFileSync(config, "utf8").replace(/^theme: .*$/m, `theme: ${name}`));
+    buildDashboards(copy, join(site, `dashboard-theme-${name}`));
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
 const periods = periodProject(example);
 try {
   buildDashboards(periods, join(site, "periods"));
 } finally {
   rmSync(periods, { recursive: true, force: true });
+}
+const layouts = layoutProject();
+try {
+  buildDashboards(layouts, join(site, "layouts"));
+} finally {
+  rmSync(layouts, { recursive: true, force: true });
 }
 const segments = segmentProject(example);
 try {
@@ -143,6 +203,18 @@ try {
 } finally {
   rmSync(segments, { recursive: true, force: true });
 }
+const selects = selectProject(example);
+try {
+  buildDashboards(selects, join(site, "selects"));
+} finally {
+  rmSync(selects, { recursive: true, force: true });
+}
+const linked = pagesProject(example);
+try {
+  buildDashboards(linked, join(site, "pages"));
+} finally {
+  rmSync(linked, { recursive: true, force: true });
+}
 console.log(
-  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, and in ${PREVIEW_PALETTES.length} palettes.`,
+  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes and in ${themes.length + 1} themes.`,
 );

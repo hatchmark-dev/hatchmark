@@ -4,9 +4,10 @@ import type {
   Format,
   GeographyId,
   RangeSpec,
+  ResolvedGrain,
   TimeGrain,
 } from "../spec/index.js";
-import type { HeightPreset } from "../spec/layout.js";
+import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import type { SourceHorizon } from "./horizons.js";
 
 /**
@@ -378,6 +379,37 @@ export interface BarListData extends BlockCommon {
   empty?: EmptyWindow;
 }
 
+/** One step of a waterfall: a flow metric over the block's window. */
+export interface WaterfallStep {
+  metric: string;
+  value: Value;
+}
+
+/**
+ * A waterfall: its metric at the start of the window (opening), each step over the window, and the
+ * metric at the end (closing). opening and closing are read from the data, never derived from the
+ * steps; when they and the steps disagree, unexplained holds closing - opening - the steps' sum
+ * (a step without a value counts as 0) and the renderer draws it as its own bar.
+ */
+export interface WaterfallData extends BlockCommon {
+  type: "waterfall";
+  metric: string;
+  /**
+   * The metric over the window just before the block's own (PlannedWindow.shift "opening"): its
+   * value when the window starts. 0 for all_time, which starts before the first row; null when
+   * the data holds no value then.
+   */
+  opening: Value;
+  steps: WaterfallStep[];
+  /** The metric over the block's window: its value when the window ends. */
+  closing: Value;
+  unexplained?: number;
+  /** The window the steps cover: opening is at its start, closing at its end. */
+  window?: DateSpan;
+  /** Set when the window is empty: opening, closing and every step are then null. */
+  empty?: EmptyWindow;
+}
+
 export interface TableRow {
   /**
    * One value per by column, in order. null is a real group (shown as "(empty)"). A subtotal row
@@ -507,7 +539,7 @@ export interface ScatterData extends BlockCommon {
   points: ScatterPoint[];
   /** Points left out because x or y is null (HM4070): categories, or category and colour pairs with color. */
   omittedPoints?: number;
-  /** Categories with x and y that limit (or the 500-point cap, HM5022) left out. */
+  /** Categories with x and y that limit (or the 5,000-point cap, HM5022) left out. */
   omittedCategories?: number;
   /** The window x, y and size all read: through the earliest horizon among them. */
   window?: DateSpan;
@@ -587,8 +619,8 @@ export interface MapValue {
 export interface MapData extends BlockCommon {
   type: "map";
   geo: GeographyId;
-  /** Set when the map draws equal tiles instead of boundaries. */
-  shape?: "tiles";
+  /** "tiles": equal tiles instead of boundaries; "symbols": a circle per region, its area the value. */
+  shape?: "tiles" | "symbols";
   tile?: "square" | "hex";
   metric: string;
   column: string;
@@ -637,8 +669,57 @@ export interface TextData extends BlockCommon {
   values: Record<string, TextValue>;
 }
 
+/** One period of a cohort: the metric over the cohort's rows in it, and that as a share of its first period. */
+export interface CohortCell {
+  value: Value;
+  /** value divided by the cohort's first period; null when that is zero or has no value. */
+  share: Value;
+  /**
+   * Set when the data does not cover the whole period: the share of it read, the last instant read,
+   * and the period's dates.
+   */
+  partial?: { elapsed: number; through?: string; period?: DateSpan };
+}
+
+/** The entities whose first row falls in one period, followed through every later period read. */
+export interface CohortRow {
+  /** Start date of the cohort's first period. */
+  start: string;
+  /** cells[k] is the k-th period after the first, cells[0] the first itself (share 1). */
+  cells: CohortCell[];
+}
+
+/**
+ * A retention grid: each entity joins the cohort of the first period, at grain, in which it has a
+ * row that passes the metric's filters and the dashboard's filters, over all rows; rows without an
+ * entity are left out. Cohorts are the periods of the dashboard period, oldest first. A cell is the
+ * metric over the cohort's rows in that period (0 when it has none), computed in SQL per cohort and
+ * period, never summed from other cells.
+ */
+export interface CohortData extends BlockCommon {
+  type: "cohort";
+  metric: string;
+  entity: string;
+  grain: ResolvedGrain["unit"];
+  /** "active": a count_distinct of the entity, so a share is the part of the cohort still active. */
+  measure: "active" | "value";
+  cohorts: CohortRow[];
+  /**
+   * Per period after the first: the sum of the complete cells over the sum of the first periods of
+   * the same cohorts (cohorts whose cell is partial or not reached yet are left out); value is that
+   * sum of cells. Absent past the last complete cell.
+   */
+  average: CohortCell[];
+  /** Cohorts left out before the first shown, past the most a grid draws. */
+  omitted?: number;
+  window?: DateSpan;
+  /** Set when the window is empty: no cohorts. */
+  empty?: EmptyWindow;
+}
+
 export type BlockData =
   | KpiData
+  | CohortData
   | LineData
   | BarData
   | PieData
@@ -646,7 +727,8 @@ export type BlockData =
   | TableData
   | ScatterData
   | MapData
-  | TextData;
+  | TextData
+  | WaterfallData;
 
 /** One preset of a period filter. */
 export interface PeriodOption {
@@ -681,6 +763,12 @@ export interface DashboardData {
   project: string;
   /** The resolved end date of every window (latest_data resolved once per plan). */
   asOf: string;
+  /**
+   * The instant the newest data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it falls partway
+   * through the as-of date (RFC 0001 section 6.6); absent when the data is complete through the
+   * whole date.
+   */
+  asOfTime?: string;
   /** What each source read is complete through (RFC 0001 section 6.1), sorted by source and column. */
   horizons: SourceHorizon[];
   period: { range: RangeSpec; compare: Comparison; current?: DateSpan; previous?: DateSpan };
@@ -703,8 +791,18 @@ export interface DashboardData {
     options: { name: string; label: string }[];
     selected: string[];
   };
+  /**
+   * The dashboard's select filters that filter some source, in dashboard order, with the options
+   * this data shows: each a value as text, or the name of the map region it names when the filter
+   * matches regions. selected is empty for all rows.
+   */
+  selectFilters?: { id: string; label: string; multiple: boolean; selected: string[] }[];
   /** Every metric any block shows, by name. */
   metrics: Record<string, MetricInfo>;
   /** Blocks in spec order. Block types the engine cannot produce yet are omitted with a warning. */
   blocks: BlockData[];
+  /** Group blocks, holding the ids of the blocks they lay out together. */
+  layoutGroups?: GroupLayout[];
+  /** Set for a Markdown report: the blocks that start a new printed page, by id. */
+  report?: { breaks: string[] };
 }

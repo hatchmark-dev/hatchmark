@@ -25,6 +25,7 @@ import {
 } from "../../node/index.js";
 import {
   blockId,
+  leafBlocks,
   loadProject,
   type Project,
   type ProjectConfig,
@@ -148,7 +149,8 @@ export async function explain(
     });
   }
   if (dashboard !== undefined && flags.block !== undefined) {
-    const blocks = project.dashboards.get(dashboard)?.spec?.blocks.map((b, i) => blockId(b, i));
+    const spec = project.dashboards.get(dashboard)?.spec;
+    const blocks = spec && leafBlocks(spec.blocks).map((p) => blockId(p.block, p.index));
     if (blocks !== undefined && !blocks.includes(flags.block)) {
       return usageError("HM0002", `unknown block "${flags.block}" in dashboard "${dashboard}"`, {
         expected: blocks,

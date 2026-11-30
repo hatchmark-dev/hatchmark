@@ -1,9 +1,11 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { KpiData, LineData, TableData } from "../../src/compiler/index.js";
+import { renderDashboardPage } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
+const ASSETS = { runtime: "../_hatchmark/hatchmark.js", fonts: {} };
 let oracle: Oracle;
 beforeAll(async () => {
   oracle = await Oracle.open();
@@ -585,5 +587,113 @@ describe("window bounds at a midnight that a fall-back repeats, against DuckDB",
       current: { start: "2024-01-01", end: "2024-11-03" },
     });
     expect(ytd.block<KpiData>("orders").current?.endAt).toBeUndefined();
+  });
+});
+
+describe("the time the data runs through", () => {
+  const header = (data: Parameters<typeof renderDashboardPage>[0] | undefined) =>
+    /<p class="hm-asof">([^<]*)<\/p>/.exec(
+      renderDashboardPage(data as Parameters<typeof renderDashboardPage>[0], { assets: ASSETS }),
+    )?.[1];
+  const orders = (last: string) => rows(["2026-10-01T12:00:00Z", 1], [last, 2]);
+  const kpi = [{ type: "kpi", id: "orders", metric: "orders" }];
+
+  it.each([
+    ["America/New_York", "2026-10-31T22:54:53Z", "Data through Oct 31, 2026, 6:54 PM EDT"],
+    ["UTC", "2026-10-31T22:54:53Z", "Data through Oct 31, 2026, 10:54 PM UTC"],
+    ["America/New_York", "2026-11-01T05:30:00Z", "Data through Nov 1, 2026, 1:30 AM EDT"],
+    ["America/New_York", "2026-11-01T06:30:00Z", "Data through Nov 1, 2026, 1:30 AM EST"],
+    ["America/New_York", "2026-11-01T03:59:59.999999Z", "Data through Oct 31, 2026"],
+  ])("in %s with data ending at %s reads %s", async (timezone, last, text) => {
+    const { data } = await dashboard({
+      timezone,
+      sources: { orders: orders(last) },
+      period: { asOf: "latest_data", range: "last_complete_month", compare: "none" },
+      blocks: kpi,
+    });
+    expect(header(data)).toBe(text);
+  });
+
+  it("shows the time when a fixed as-of is the day the data ends partway through", async () => {
+    const { data, block } = await dashboard({
+      timezone: "America/New_York",
+      sources: { orders: orders("2026-10-31T22:54:53Z") },
+      period: { asOf: "2026-10-31", range: "last_complete_month", compare: "none" },
+      blocks: kpi,
+    });
+    expect(data?.asOfTime).toBe("2026-10-31T22:54:53.000001Z");
+    expect(header(data)).toBe("Data through Oct 31, 2026, 6:54 PM EDT");
+    expect(block<KpiData>("orders").current).toMatchObject({
+      start: "2026-10-01",
+      end: "2026-10-31",
+    });
+  });
+
+  it("keeps the date alone for a fixed as-of before the data ends and for a date column", async () => {
+    const earlier = await dashboard({
+      timezone: "America/New_York",
+      sources: { orders: orders("2026-10-31T22:54:53Z") },
+      period: { asOf: "2026-10-30", range: "last_complete_month", compare: "none" },
+      blocks: kpi,
+    });
+    expect(earlier.data?.asOfTime).toBeUndefined();
+    expect(header(earlier.data)).toBe("Data through Oct 30, 2026");
+    const dates = await dashboard({
+      timezone: "America/New_York",
+      sources: { orders: rows(["2026-10-01", 1], ["2026-10-31", 2]) },
+      period: { asOf: "latest_data", range: "last_complete_month", compare: "none" },
+      blocks: kpi,
+    });
+    expect(dates.data?.asOfTime).toBeUndefined();
+    expect(header(dates.data)).toBe("Data through Oct 31, 2026");
+  });
+
+  it("decides the time from voting sources, so a source complete through the as-of never hides it", async () => {
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Incomplete",
+        timezone: "America/New_York",
+        sources: {
+          orders: { type: "csv", path: "orders.csv" },
+          spans: { type: "csv", path: "spans.csv", freshness: { through: "as_of" } },
+        },
+      },
+      "orders.csv": orders("2026-10-31T22:54:53Z"),
+      "spans.csv": rows(["2026-10-01", 1]),
+      "metrics/orders.yaml": metric({
+        type: "aggregate",
+        table: "orders",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+      }),
+      "metrics/spans.yaml": metric({
+        type: "aggregate",
+        table: "spans",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-10-31", range: "last_complete_month", compare: "none" },
+        blocks: [...kpi, { type: "kpi", id: "spans", metric: "spans" }],
+      },
+    });
+    const { data } = await run(fixture.root, fixture.project, "d");
+    expect(header(data)).toBe("Data through Oct 31, 2026, 6:54 PM EDT");
+  });
+
+  it("shows the hour lag a date column declares, where its windows end", async () => {
+    const { data, block } = await dashboard({
+      timezone: "America/New_York",
+      sources: { orders: rows(["2026-10-01", 1], ["2026-10-31", 2]) },
+      freshness: { lag: { hours: 6 } },
+      period: { asOf: "latest_data", range: "month_to_date", compare: "none" },
+      blocks: kpi,
+    });
+    expect(header(data)).toBe("Data through Oct 31, 2026, 6:00 PM EDT");
+    expect(block<KpiData>("orders").current?.endAt).toBe("2026-10-31T18:00:00.000000");
   });
 });

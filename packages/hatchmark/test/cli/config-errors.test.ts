@@ -11,21 +11,21 @@ const GOOD = await readFile(path.join(EXAMPLE, "hatchmark.yaml"), "utf8");
 const CASES = [
   {
     name: "malformed YAML",
-    text: GOOD.replace("theme: default\n", "theme: [default\n"),
+    text: GOOD.replace("theme: west-coast\n", "theme: [west-coast\n"),
     code: "HM1002",
-    at: { line: 13, column: 1 },
+    at: { line: 14, column: 1 },
   },
   {
     name: "a wrong type on a known field",
     text: GOOD.replace("telemetry: false", 'telemetry: "no"'),
     code: "HM3003",
-    at: { line: 13, column: 12 },
+    at: { line: 14, column: 12 },
   },
   {
     name: "an unknown field",
-    text: GOOD.replace("theme: default\n", "theme: default\ncolour: blue\n"),
+    text: GOOD.replace("theme: west-coast\n", "theme: west-coast\ncolour: blue\n"),
     code: "HM3002",
-    at: { line: 13, column: 1 },
+    at: { line: 14, column: 1 },
   },
   {
     name: "a missing required field",

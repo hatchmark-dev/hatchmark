@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { THEME_NAMES } from "../render/theme.js";
 import paletteTokens from "../render/themes/palettes.json" with { type: "json" };
 import {
   type Anchors,
@@ -123,8 +124,32 @@ const sourcePath = z.union([
   }),
 ]);
 
+/** Where an S3 source with credentials: ambient may find credentials on the machine. */
+export const AWS_CREDENTIAL_SOURCES = ["env", "web_identity", "container", "instance"] as const;
+/** Where an Azure source with credentials: ambient may find credentials on the machine. */
+export const AZURE_CREDENTIAL_SOURCES = ["env", "workload_identity", "managed_identity"] as const;
+
 const storageSchema = z
   .strictObject({
+    credentials: z.literal("ambient").optional().meta({
+      description:
+        'S3 or Azure: "ambient" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.',
+    }),
+    chain: z
+      .array(z.enum([...AWS_CREDENTIAL_SOURCES, ...AZURE_CREDENTIAL_SOURCES]))
+      .min(1)
+      .optional()
+      .meta({
+        description:
+          "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+      }),
+    account: z
+      .string()
+      .regex(/^[a-z0-9]{3,24}$/, {
+        error: "must be an Azure storage account name, such as shopdata",
+      })
+      .optional()
+      .meta({ description: "Azure with credentials: ambient: the storage account name." }),
     key_id_env: envName.optional().meta({
       description:
         "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
@@ -155,7 +180,7 @@ const storageSchema = z
   })
   .meta({
     description:
-      "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves.",
+      "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient.",
   });
 
 const remoteOptions = {
@@ -180,14 +205,30 @@ const remoteRules = (
   }
   const azure = /^(azure|az):/.test(source.path);
   const s = source.storage;
+  if (s?.credentials === "ambient") {
+    ambientRules(source.path, s, ctx);
+    return;
+  }
+  if (s?.chain !== undefined)
+    ctx.addIssue(
+      customIssue("HM3001", ["storage", "chain"], "chain applies only with credentials: ambient"),
+    );
+  if (s?.account !== undefined)
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "account"],
+        "account applies only with credentials: ambient; a connection string names its account",
+      ),
+    );
   if (s === undefined) {
     ctx.addIssue(
       customIssue(
         "HM3001",
         ["storage"],
         azure
-          ? "a cloud storage path needs storage.connection_string_env"
-          : "a cloud storage path needs storage.key_id_env and storage.secret_env",
+          ? "a cloud storage path needs storage.connection_string_env, or credentials: ambient with storage.account"
+          : "a cloud storage path needs storage.key_id_env and storage.secret_env, or credentials: ambient on an s3 path",
       ),
     );
     return;
@@ -208,6 +249,63 @@ const remoteRules = (
     );
   }
 };
+function ambientRules(path: string, s: z.infer<typeof storageSchema>, ctx: z.RefinementCtx) {
+  const azure = /^(azure|az):/.test(path);
+  if (/^(gcs|gs):/.test(path)) {
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "credentials"],
+        "a gcs path reads only an HMAC key: DuckDB cannot use Google's application default credentials, so name the key in storage.key_id_env and storage.secret_env",
+      ),
+    );
+    return;
+  }
+  for (const field of ["key_id_env", "secret_env", "connection_string_env"] as const) {
+    if (s[field] !== undefined)
+      ctx.addIssue(
+        customIssue(
+          "HM3001",
+          ["storage", field],
+          `${field} names a credential variable, which credentials: ambient replaces; keep one of them`,
+        ),
+      );
+  }
+  if (azure && s.account === undefined)
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage"],
+        "an azure path with credentials: ambient needs storage.account, the storage account name",
+      ),
+    );
+  if (!azure && s.url_style === "path" && s.use_ssl !== false)
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "url_style"],
+        "an s3 path with credentials: ambient over HTTPS needs url_style: vhost: with path-style URLs the bucket sits inside the encrypted request, so Hatchmark could not keep the machine's identity to this source's bucket",
+      ),
+    );
+  if (!azure && s.account !== undefined)
+    ctx.addIssue(
+      customIssue("HM3001", ["storage", "account"], "account applies only to an azure path"),
+    );
+  const allowed: readonly string[] = azure ? AZURE_CREDENTIAL_SOURCES : AWS_CREDENTIAL_SOURCES;
+  for (const [i, item] of (s.chain ?? []).entries()) {
+    if (!allowed.includes(item))
+      ctx.addIssue(
+        customIssue(
+          "HM3001",
+          ["storage", "chain", i],
+          `${item} is not a credential source for ${azure ? "an azure" : "an s3"} path; use ${allowed.join(", ")}`,
+        ),
+      );
+    else if (s.chain?.indexOf(item) !== i)
+      ctx.addIssue(customIssue("HM3001", ["storage", "chain", i], `${item} is listed twice`));
+  }
+}
+
 const fileSourceOptions = {
   tests: sourceTests,
   snapshot: columnName.optional().meta({
@@ -343,6 +441,50 @@ const sqlserverSource = z
   })
   .meta({ description: "A table or query in a Microsoft SQL Server or Azure SQL database." });
 
+const bigquerySource = z
+  .strictObject({
+    type: z.literal("bigquery"),
+    ...databaseOptions,
+    env: envName.meta({
+      description:
+        "The environment variable that holds the credential: a path to a service account key, external account or authorized user JSON file, that JSON itself, or an OAuth access token, such as BIGQUERY_CREDENTIALS.",
+    }),
+    project: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9.:-]*[a-z0-9]$/, {
+        error: 'must be a Google Cloud project ID, such as "acme-analytics"',
+      })
+      .meta({
+        description:
+          "The Google Cloud project that runs the queries and holds the table's dataset.",
+      }),
+    table: z
+      .string()
+      .regex(/^[A-Za-z0-9_]+\.[^.`"'\\\s]+$/, {
+        error: 'must be dataset.table, such as "sales.orders"',
+      })
+      .optional()
+      .meta({
+        description: "The table or view to read, as dataset.table in project. Set table or query.",
+      }),
+    query: z.string().min(1).optional().meta({
+      description:
+        "A GoogleSQL SELECT that BigQuery runs; name tables as dataset.table or project.dataset.table. Set table or query.",
+    }),
+    location: z
+      .string()
+      .regex(/^[A-Za-z0-9-]+$/, { error: 'must be a BigQuery location, such as "US" or "EU"' })
+      .optional()
+      .meta({ description: 'Where the queries run: the dataset\'s location. Default "US".' }),
+    read: z
+      .enum(["window", "copy"])
+      .optional()
+      .meta({
+        description: `How much of the source the local copy holds. "window": ${readCopy.window}. "copy": ${readCopy.copy}.`,
+      }),
+  })
+  .meta({ description: "A table, view or query in Google BigQuery." });
+
 const lookupSchema = z
   .strictObject({
     table: identifier.meta({ description: "A file source to join onto the base table." }),
@@ -394,6 +536,7 @@ export const sourceSchema = z
     postgresSource,
     mysqlSource,
     sqlserverSource,
+    bigquerySource,
     lookupSource,
   ])
   .meta({
@@ -408,7 +551,10 @@ export type FileSource = Extract<
   Source,
   { type: "csv" | "parquet" | "json" | "duckdb" | "sqlite" }
 >;
-export type DatabaseSource = Extract<Source, { type: "postgres" | "mysql" | "sqlserver" }>;
+export type DatabaseSource = Extract<
+  Source,
+  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" }
+>;
 /** A CSV, Parquet or JSON source whose path is in cloud storage. */
 export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
   storage: NonNullable<Extract<Source, { type: "csv" }>["storage"]>;
@@ -423,7 +569,12 @@ export function isRemoteSource(source: Source | undefined): source is RemoteSour
 }
 
 export function isDatabaseSource(source: Source | undefined): source is DatabaseSource {
-  return source?.type === "postgres" || source?.type === "mysql" || source?.type === "sqlserver";
+  return (
+    source?.type === "postgres" ||
+    source?.type === "mysql" ||
+    source?.type === "sqlserver" ||
+    source?.type === "bigquery"
+  );
 }
 
 export function isFileSource(source: Source | undefined): source is FileSource {
@@ -481,8 +632,8 @@ export const PROJECT_DEFAULTS = {
   locale: "en-US",
   currency: "USD",
   timezone: "UTC",
-  theme: "default",
-  telemetry: false,
+  theme: "west-coast",
+  telemetry: true,
   sources: {},
 } as const;
 
@@ -511,9 +662,6 @@ export const projectConfigSchema = z
       description: "Default currency for currency-formatted metrics.",
     }),
     timezone: timeZone.meta({ description: "Time zone that dates are bucketed in." }),
-    weekStart: z.enum(["monday", "sunday"]).optional().meta({
-      description: 'Older spelling of anchors.week ("monday" or "sunday"); use anchors instead.',
-    }),
     anchors: z
       .strictObject({
         week: weekday
@@ -532,7 +680,9 @@ export const projectConfigSchema = z
         description:
           "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
       }),
-    theme: identifier.meta({ description: "Theme id." }),
+    theme: z.enum(THEME_NAMES).meta({
+      description: `Theme: type, colour, spacing and chart styling. One of ${THEME_NAMES.join(", ")}.`,
+    }),
     palette: z
       .enum(PALETTE_NAMES)
       .optional()
@@ -550,12 +700,37 @@ export const projectConfigSchema = z
       })
       .optional()
       .meta({ description: "Brand assets shown in the page header." }),
-    telemetry: z.boolean().meta({ description: "Send anonymous usage data. Off unless set true." }),
+    telemetry: z.boolean().meta({
+      description:
+        "Allow anonymous usage data from this project. false turns it off for everyone who runs Hatchmark here; true leaves it to each person's own setting.",
+    }),
     sources: z
       .record(identifier, sourceSchema)
       .meta({ description: "Tables by name. Metrics refer to these names in their table field." }),
+    query: z
+      .strictObject({
+        columns: z
+          .record(identifier, z.union([z.literal("all"), z.array(columnName).min(1)]))
+          .optional()
+          .meta({
+            description:
+              'Columns of each source that metric queries may group and filter by, beyond the ones the project already shows (every column a dashboard groups, splits, maps or filters by, and every column a segment or a metric filters on). "all" opens every column of the source.',
+          }),
+      })
+      .optional()
+      .meta({
+        description:
+          "What metric queries (hatchmark query and agent tools) may read. Dashboards are not affected.",
+      }),
   })
   .superRefine((c, ctx) => {
+    for (const name of Object.keys(c.query?.columns ?? {})) {
+      if (c.sources[name] === undefined) {
+        ctx.addIssue(
+          customIssue("HM3007", ["query", "columns", name], `"${name}" is not a source in sources`),
+        );
+      }
+    }
     for (const [name, source] of Object.entries(c.sources)) {
       if (!isDatabaseSource(source)) continue;
       if (source.table !== undefined && source.query !== undefined) {
@@ -575,11 +750,6 @@ export const projectConfigSchema = z
           ),
         );
       }
-    }
-    if (c.weekStart !== undefined && c.anchors?.week !== undefined) {
-      ctx.addIssue(
-        customIssue("HM3007", ["weekStart"], 'use either "weekStart" or "anchors.week", not both'),
-      );
     }
     const { quarter, year } = c.anchors ?? {};
     if (quarter !== undefined && year !== undefined) {
@@ -601,13 +771,11 @@ export const projectConfigSchema = z
 
 export type ProjectConfig = z.infer<typeof projectConfigSchema>;
 
-/** The project's bucket anchors: anchors, else weekStart for weeks; quarters follow the year. */
-export function projectAnchors(
-  config: Pick<ProjectConfig, "anchors" | "weekStart"> | undefined,
-): Anchors {
+/** The project's bucket anchors, with the defaults filled in; quarters follow the year. */
+export function projectAnchors(config: Pick<ProjectConfig, "anchors"> | undefined): Anchors {
   const year = config?.anchors?.year ?? DEFAULT_ANCHORS.year;
   return {
-    week: config?.anchors?.week ?? config?.weekStart ?? DEFAULT_ANCHORS.week,
+    week: config?.anchors?.week ?? DEFAULT_ANCHORS.week,
     quarter: config?.anchors?.quarter ?? year,
     year,
   };

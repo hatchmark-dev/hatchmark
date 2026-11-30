@@ -103,8 +103,8 @@ describe("height presets", () => {
     expect(strip("height-kpi-default")).not.toContain("data-hm-height");
     expect(strip("height-kpi-default")).not.toContain("<style>");
     const mixed = strip("height-strip");
-    expect(mixed).toContain(
-      '<section class="hm-strip" style="--span:12" aria-label="Key metrics" data-hm-height="tall">',
+    expect(mixed).toMatch(
+      /<section class="hm-strip[ a-z0-9-]*" style="--span:12" aria-label="Key metrics" data-hm-height="tall">/,
     );
     expect(
       mixed.match(/<div class="hm-kpi"[^>]*>/g)?.map((t) => /data-hm-height="(\w+)"/.exec(t)?.[1]),

@@ -1,18 +1,24 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SALES } from "../../gallery/variants.js";
-import { nodeProjectHost } from "../../src/node/index.js";
+import { nodeProjectHost, projectPath } from "../../src/node/index.js";
 import {
   colorValue,
   DEFAULT_THEME,
-  paletteTheme,
   renderDashboardPage,
   renderIndexPage,
+  themeFor,
 } from "../../src/render/index.js";
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
-import { loadProject, PALETTE_NAMES, projectConfigSchema } from "../../src/spec/index.js";
+import {
+  loadProject,
+  normalizePath,
+  PALETTE_NAMES,
+  projectConfigSchema,
+} from "../../src/spec/index.js";
 import { svgProblem } from "../../src/spec/svg.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";
@@ -49,7 +55,7 @@ describe("palette", () => {
   });
 
   it("swaps series, groups, map classes and the accent, and keeps every other token", () => {
-    const theme = paletteTheme("iris");
+    const theme = themeFor("west-coast", "iris");
     const tokens = palettes.palettes.iris;
     for (const mode of ["light", "dark"] as const) {
       expect(colorValue(theme, mode, "c1")).toBe(tokens.data[mode].categorical[0]);
@@ -66,17 +72,19 @@ describe("palette", () => {
     expect(theme.font).toEqual(DEFAULT_THEME.font);
     expect(theme.radius).toEqual(DEFAULT_THEME.radius);
     expect(theme.density).toEqual(DEFAULT_THEME.density);
-    expect(paletteTheme("default")).toBe(DEFAULT_THEME);
+    expect(themeFor("west-coast", "default")).toBe(DEFAULT_THEME);
   });
 
-  it("paints the page with the palette and names it in the footer", () => {
-    const html = renderDashboardPage(SALES, { assets: ASSETS, theme: paletteTheme("berry") });
+  it("paints the page with the palette and leaves no Hatchmark mark in the footer", () => {
+    const html = renderDashboardPage(SALES, {
+      assets: ASSETS,
+      theme: themeFor("west-coast", "berry"),
+    });
     expect(html).toContain(`--hm-c1:${palettes.palettes.berry.data.light.categorical[0]}`);
     expect(html).toContain(`--hm-accent:${palettes.palettes.berry.color.light.accent}`);
-    expect(html).toContain("Hatchmark \u00B7 Default theme, Berry palette");
-    expect(renderDashboardPage(SALES, { assets: ASSETS })).toContain(
-      "Hatchmark \u00B7 Default theme<",
-    );
+    for (const page of [html, renderDashboardPage(SALES, { assets: ASSETS })]) {
+      expect(page).not.toMatch(/<footer class="hm-footer">.*Hatchmark/);
+    }
   });
 });
 
@@ -192,6 +200,42 @@ describe("brand logo", () => {
     await symlink(path.join(root, "art/logo.svg"), path.join(root, "assets/logo.svg"));
     const { project: loaded } = await loadProject(nodeProjectHost(root));
     expect(loaded?.logo).toBe(LOGO);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "refuses a named pipe without waiting for a writer",
+    async () => {
+      const { root } = await project({ ...CONFIG, brand: { logo: "assets/logo.svg" } });
+      await mkdir(path.join(root, "assets"));
+      execFileSync("mkfifo", [path.join(root, "assets/logo.svg")]);
+      const { project: loaded, diagnostics } = await loadProject(nodeProjectHost(root));
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ code: "HM2060", pointer: "/brand/logo" }),
+      );
+      expect(loaded?.logo).toBeUndefined();
+    },
+  );
+
+  it("puts the logo under the project root on POSIX and Windows, as the loader reads it", () => {
+    for (const [paths, root] of [
+      [path.posix, "/work/project"],
+      [path.win32, "C:\\work\\project"],
+    ] as const) {
+      for (const logo of [
+        "assets/logo.svg",
+        "assets\\logo.svg",
+        "C:logo.svg",
+        "D:logo.svg",
+        "./a/C:b.svg",
+      ]) {
+        const file = projectPath(root, normalizePath(logo), paths);
+        expect(file.startsWith(root + paths.sep), `${paths.sep} ${logo}`).toBe(true);
+        expect(file).toBe(paths.join(root, ...normalizePath(logo).split("/")));
+      }
+    }
+    expect(projectPath("C:\\work\\project", "C:logo.svg", path.win32)).not.toBe(
+      path.win32.resolve("C:\\work\\project", "C:logo.svg"),
+    );
   });
 
   it("must be an SVG path inside the project", () => {

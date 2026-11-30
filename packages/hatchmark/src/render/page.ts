@@ -2,6 +2,7 @@ import type {
   BarData,
   BarListData,
   BlockData,
+  CohortData,
   DashboardData,
   GrainOption,
   GrainSwitch,
@@ -11,18 +12,31 @@ import type {
   PieData,
   ScatterData,
   TableData,
+  WaterfallData,
 } from "../compiler/dashboard-data.js";
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
 import { tileGeography } from "../geo/us-tiles.js";
-import { type HeightPreset, layoutItems, MIN_CHART_SPAN } from "../spec/layout.js";
+import type { DashboardFilter } from "../spec/dashboard.js";
+import {
+  type GroupDirection,
+  type HeightPreset,
+  LAYOUTS,
+  type LayoutItem,
+  layoutItems,
+  MIN_CHART_SPAN,
+  nestBlocks,
+  rowWidths,
+  stripFits,
+} from "../spec/layout.js";
 import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, metricOf, type RenderContext } from "./chart.js";
+import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
-import { formatDate, formatSpan, recordRanges } from "./format.js";
-import { renderKpi } from "./kpi.js";
+import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
+import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
 import {
   legendFrame,
@@ -31,18 +45,22 @@ import {
   mapHeading,
   mapStyles,
   sharedLegendFrame,
+  symbolStyles,
 } from "./map.js";
+import { textWidth } from "./measure.js";
 import { timeOf } from "./partial.js";
 import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText } from "./period.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
+import { SELECT_MOBILE, selectControl, selectStyles } from "./select.js";
 import { esc, scriptJson } from "./svg.js";
+import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 
 export { scriptJson };
 
 import { renderTable, tableHeight } from "./table.js";
-import { renderText, textStyles } from "./text.js";
+import { MEASURE, renderText, textStyles } from "./text.js";
 import {
   type BlockHeight,
   COLOR_KEYS,
@@ -56,18 +74,13 @@ import {
   MAP_COLORS,
   type Mode,
   onMapColor,
+  type RuleFrame,
+  sizeCss,
   type Theme,
+  typeCss,
 } from "./theme.js";
 
-export const LAYOUTS = [
-  { min: 1440, content: 1392, page: 24, grid: true, mobile: false },
-  { min: 1280, content: 1232, page: 24, grid: true, mobile: false },
-  { min: 1024, content: 976, page: 24, grid: true, mobile: false },
-  { min: 768, content: 720, page: 24, grid: false, mobile: false },
-  { min: 600, content: 552, page: 24, grid: false, mobile: false },
-  { min: 390, content: 358, page: 16, grid: false, mobile: true },
-  { min: 0, content: 328, page: 16, grid: false, mobile: true },
-] as const;
+export { LAYOUTS };
 export type Layout = (typeof LAYOUTS)[number];
 
 const WEEK_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -89,6 +102,8 @@ export function heightStyle(
 
 export interface FontFile {
   file: string;
+  /** The theme's text face, or its display face for titles and KPI figures. */
+  face: "sans" | "display";
   weight: 400 | 500 | 600;
   unicodeRange: string;
 }
@@ -98,21 +113,28 @@ const LATIN1 =
 const LATIN2 =
   "U+0100-0101, U+0104-0130, U+0132-0151, U+0154-017F, U+018F, U+0192, U+01A0-01A1, U+01AF-01B0, U+01FA-01FF, U+0218-021B, U+0237, U+0259, U+1E80-1E85, U+1E9E, U+20A1, U+20A4, U+20A6, U+20A8-20AA, U+20AD-20AE, U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BD, U+20BF";
 
-/** The IBM Plex Sans subsets in assets/fonts that pages use (SIL OFL 1.1, see assets/fonts/OFL.txt). */
+/**
+ * The IBM Plex Sans and IBM Plex Serif subsets in assets/fonts that pages use (SIL OFL 1.1, see
+ * assets/fonts/OFL.txt).
+ */
 export const FONT_FILES: FontFile[] = (
   [
-    [400, "Regular"],
-    [500, "Medium"],
-    [600, "SemiBold"],
+    ["sans", "IBMPlexSans", 400, "Regular"],
+    ["sans", "IBMPlexSans", 500, "Medium"],
+    ["sans", "IBMPlexSans", 600, "SemiBold"],
+    ["display", "IBMPlexSerif", 400, "Regular"],
+    ["display", "IBMPlexSerif", 600, "SemiBold"],
   ] as const
-).flatMap(([weight, style]) => [
-  { file: `IBMPlexSans-${style}-Latin1.woff2`, weight, unicodeRange: LATIN1 },
-  { file: `IBMPlexSans-${style}-Latin2.woff2`, weight, unicodeRange: LATIN2 },
+).flatMap(([face, family, weight, style]) => [
+  { file: `${family}-${style}-Latin1.woff2`, face, weight, unicodeRange: LATIN1 },
+  { file: `${family}-${style}-Latin2.woff2`, face, weight, unicodeRange: LATIN2 },
 ]);
 
 export interface PageAssets {
   runtime: string;
   periods?: string;
+  /** The script that fills serve's update time and banner; required with PageOptions.status. */
+  freshness?: string;
   fonts: Record<string, string>;
   /**
    * Scripts holding a geography's boundaries, by id, for the period engine to redraw maps; listed
@@ -132,6 +154,43 @@ export interface PageOptions {
   segments?: SegmentData;
   /** Boundaries for the page's map blocks. */
   geographies?: Geographies;
+  /** URL of serve's status file, relative to the page: the footer shows its update time, and a banner says when the data is late or a newer build replaced this page. */
+  status?: string;
+  /**
+   * Every dashboard of the project, two or more. Links between its pages then prefetch, change with
+   * a view transition, and carry the filter choices both pages share.
+   */
+  pages?: readonly PageLink[];
+}
+
+/** A dashboard of the project, as links to it see it. */
+export interface PageLink {
+  name: string;
+  /** The filters a link may carry, as filterKey gives them. */
+  filters: string[];
+}
+
+/**
+ * What a filter's query parameter means: a link carries the parameter only to a page whose filter
+ * has the same key.
+ */
+export function filterKey(filter: DashboardFilter): string {
+  return filter.type === "select"
+    ? `select:${filter.id}:${filter.column}`
+    : `${filter.type}:${filter.id}`;
+}
+
+/** The page links for a project's dashboards, or none when it has fewer than two. */
+export function pageLinks(
+  dashboards: readonly {
+    name: string;
+    spec?: { filters?: readonly DashboardFilter[] | undefined } | undefined;
+  }[],
+): PageLink[] | undefined {
+  const links = dashboards.flatMap(({ name, spec }) =>
+    spec === undefined ? [] : [{ name, filters: (spec.filters ?? []).map(filterKey) }],
+  );
+  return links.length > 1 ? links.sort((a, b) => (a.name < b.name ? -1 : 1)) : undefined;
 }
 
 function context(data: DashboardData, theme: Theme, geographies?: Geographies): RenderContext {
@@ -150,11 +209,24 @@ function metricLabels(ctx: RenderContext, names: string[]): string {
 }
 
 export function blockHeading(
-  block: LineData | BarData | PieData | TableData | ScatterData,
+  block: LineData | BarData | PieData | TableData | ScatterData | WaterfallData,
   ctx: RenderContext,
 ): { title: string; subtitle: string } {
   const locale = ctx.data.locale;
   if (block.type === "scatter") return scatterHeading(block, ctx);
+  if (block.type === "waterfall") {
+    const what = `${metricLabels(ctx, [block.metric])} from start to end`;
+    const span = block.window
+      ? formatSpan(block.window, locale)
+      : block.empty
+        ? undefined
+        : "all time";
+    const subtitle = [block.title ? what : undefined, span].filter(Boolean).join(", ");
+    return {
+      title: block.title ?? what,
+      subtitle: subtitle.charAt(0).toUpperCase() + subtitle.slice(1),
+    };
+  }
   if (isPie(block)) {
     const what = `${metricLabels(ctx, [block.metric])} by ${humanize(block.column)}`;
     const window = block.window ?? ctx.data.period.current;
@@ -239,10 +311,6 @@ function scatterHeading(
   };
 }
 
-function chartSpan(block: LineData | BarData | PieData | ScatterData): number {
-  return Math.max(block.span, MIN_CHART_SPAN);
-}
-
 export function cardWidth(layout: Layout, span: number, theme: Theme = DEFAULT_THEME): number {
   if (!layout.grid) return layout.content;
   const gap = theme.density.gap;
@@ -251,15 +319,16 @@ export function cardWidth(layout: Layout, span: number, theme: Theme = DEFAULT_T
 }
 
 function chartBody(
-  block: LineData | BarData | PieData | ScatterData,
+  block: LineData | BarData | PieData | ScatterData | WaterfallData,
   ctx: RenderContext,
   label: string,
   rowHeight: HeightPreset,
+  slot: Slot,
 ): string {
   const { theme } = ctx;
   const variants = new Map<string, { svg: string; layouts: number[] }>();
   LAYOUTS.forEach((layout, index) => {
-    const width = cardWidth(layout, chartSpan(block), theme) - 2 * theme.density.cardPadding - 2;
+    const width = (slot.outerWidths[index] ?? 0) - slot.inset;
     const preset = layout.grid ? rowHeight : (block.height ?? "default");
     const sizes = theme.height[preset][layout.mobile ? "phone" : "desktop"];
     const base = sizes.chart;
@@ -268,7 +337,9 @@ function chartBody(
         ? barHeight(block, ctx, width, base, sizes)
         : isPie(block)
           ? pieHeight(block, ctx, width, base, sizes.pie)
-          : base;
+          : block.type === "waterfall"
+            ? waterfallHeight(block, ctx, width, base, sizes.barRow)
+            : base;
     const key = `${width}x${height}x${base}`;
     const found = variants.get(key);
     if (found) {
@@ -283,7 +354,9 @@ function chartBody(
           ? renderPie(block, ctx, size, undefined, sizes.pie)
           : block.type === "scatter"
             ? renderScatter(block, ctx, size)
-            : renderLine(block, ctx, size);
+            : block.type === "waterfall"
+              ? renderWaterfall(block, ctx, size, undefined, sizes.barRow)
+              : renderLine(block, ctx, size);
     variants.set(key, {
       svg: svg.replace("<svg ", `<svg tabindex="0" aria-describedby="hm-${esc(block.id)}-d" `),
       layouts: [index],
@@ -321,6 +394,7 @@ function grainCard(
   block: (LineData | BarData) & { grains: GrainSwitch },
   ctx: RenderContext,
   rowHeight: HeightPreset,
+  slot: Slot,
 ): string {
   const id = `hm-${block.id}-t`;
   const { selected, options } = block.grains;
@@ -341,7 +415,7 @@ function grainCard(
       subtitle: subtitle
         ? `<span data-hm-grain="${esc(o.key)}"${hidden}>${esc(subtitle)}</span>`
         : "",
-      body: `<div class="hm-grain-panel" data-hm-grain="${esc(o.key)}"${hidden}>${chartBody(variant, ctx, title, rowHeight)}</div>`,
+      body: `<div class="hm-grain-panel" data-hm-grain="${esc(o.key)}"${hidden}>${chartBody(variant, ctx, title, rowHeight, slot)}</div>`,
     };
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
@@ -356,7 +430,7 @@ function grainCard(
       )
     }`,
   )}</header>`;
-  return `<section class="hm-card hm-${block.type}" style="--span:${chartSpan(block)}" aria-labelledby="${esc(id)}" data-hm-grains>${head}${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains>${head}${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): string {
@@ -379,18 +453,21 @@ function barListCard(block: BarListData, ctx: RenderContext): string {
   return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
 }
 
-function mapCard(block: MapData, ctx: RenderContext): string {
+function cohortCard(block: CohortData, ctx: RenderContext): string {
+  const { title, subtitle } = cohortHeading(block, ctx);
+  const id = `hm-${block.id}-t`;
+  return `<section class="hm-card hm-cohort-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderCohort(block, ctx)}</section>`;
+}
+
+function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
-  const span = Math.max(block.span, MIN_CHART_SPAN);
-  const widths = LAYOUTS.map(
-    (layout) => cardWidth(layout, span, ctx.theme) - 2 * ctx.theme.density.cardPadding - 2,
-  );
+  const widths = slot.outerWidths.map((w) => w - slot.inset);
   const geography =
     block.shape === "tiles" ? tileGeography(block.tile ?? "square") : ctx.geographies?.[block.geo];
   if (block.values === undefined) {
     const body = mapBody(block, ctx, title, widths, geography);
-    return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+    return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
   }
   const { values, window: _, empty: __, ...one } = block;
   const options = values.map((v, i) => ({
@@ -412,37 +489,44 @@ function mapCard(block: MapData, ctx: RenderContext): string {
   });
   const subtitles = panels.map((p) => p.subtitle).join("");
   const control = grainControl(options, selected, `Metric: ${block.title ?? title}`);
-  return `<section class="hm-card hm-map-card" style="--span:${span}" aria-labelledby="${esc(id)}" data-hm-grains><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${panels.map((p) => p.title).join("")}</h2>${subtitles ? `<p>${subtitles}</p>` : ""}</div>${control}</header>${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function card(
-  block: LineData | BarData | PieData | TableData | ScatterData,
+  block: LineData | BarData | PieData | TableData | ScatterData | WaterfallData,
   ctx: RenderContext,
   alone: boolean,
   rowHeight: HeightPreset,
+  slot: Slot,
 ): string {
   if ((block.type === "line" || block.type === "area" || block.type === "bar") && block.grains) {
-    return grainCard(block as (LineData | BarData) & { grains: GrainSwitch }, ctx, rowHeight);
+    return grainCard(block as (LineData | BarData) & { grains: GrainSwitch }, ctx, rowHeight, slot);
   }
   const { title, subtitle } = blockHeading(block, ctx);
   const id = `hm-${block.id}-t`;
   const body =
     block.type === "table"
       ? renderTable(block, ctx, alone, subtitle !== "") + tableStyle(block, ctx, alone)
-      : chartBody(block, ctx, title, rowHeight);
+      : chartBody(block, ctx, title, rowHeight, slot);
   if (block.type === "table") {
     const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download ${esc(title)} as CSV" hidden>Download CSV</button>`;
-    return `<section class="hm-card hm-table" style="--span:${block.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
+    return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
   }
-  return `<section class="hm-card hm-${block.type}" style="--span:${chartSpan(block)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
 }
 
-function strip(kpis: KpiData[], ctx: RenderContext, height: HeightPreset): GridItem {
-  const span = Math.min(
-    12,
-    kpis.reduce((sum, k) => sum + k.span, 0),
-  );
+function strip(
+  kpis: KpiData[],
+  ctx: RenderContext,
+  height: HeightPreset,
+  span: number,
+  direction: GroupDirection,
+  grouped: boolean,
+  outerWidths: readonly number[],
+  stacks: readonly number[] = [],
+): GridItem {
   const parts = kpis.map((k) => renderKpi(k, ctx));
+  const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -459,9 +543,103 @@ function strip(kpis: KpiData[], ctx: RenderContext, height: HeightPreset): GridI
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip" style="--span:${span}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${parts.join("")}</section>`,
     kpis: parts,
   };
+}
+
+const PHONE_MIN = 320;
+// The change's arrow and thin space are outside the bundled font's subsets, so browsers draw them
+// from a system font; 0.95 em covers the widest of those seen (about 0.9 em).
+const ARROW_EM = 0.95;
+const MIN_ZOOM = 0.5;
+
+interface DeltaFit {
+  classes: string[];
+  vars: string[];
+}
+
+function deltaFit(
+  kpis: readonly KpiData[],
+  ctx: RenderContext,
+  height: HeightPreset,
+  span: number,
+  direction: GroupDirection,
+  grouped: boolean,
+  outerWidths: readonly number[],
+  stacks: readonly number[],
+): DeltaFit {
+  const fit: DeltaFit = { classes: [], vars: [] };
+  const figures = kpis.map((kpi) => {
+    const figure = kpiFigure(kpi, ctx);
+    const marker = figure.arrow ? ARROW_EM * 13 : 0;
+    return {
+      kpi,
+      value: figure.value,
+      delta:
+        figure.change === undefined
+          ? undefined
+          : marker + textWidth(figure.change, { size: 13, weight: 500 }),
+    };
+  });
+  const { kpiPadding } = ctx.theme.density;
+  const { frame } = ctx.theme;
+  LAYOUTS.forEach((layout, i) => {
+    const full = layout.grid
+      ? direction === "column" || stacks.includes(i)
+      : grouped && kpis.length === 1;
+    const sizes = figures.map(({ kpi, value, delta }) => {
+      const preset = layout.grid ? height : (kpi.height ?? "default");
+      const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
+      const figure =
+        textWidth(value, { size }) + (layout.mobile ? -0.01 : -0.02) * size * [...value].length;
+      return { kpi, figure, delta, gap: layout.mobile ? 6 : 10 };
+    });
+    const narrowest = layout.min === 0 ? (PHONE_MIN - 2 * layout.page) / layout.content : 1;
+    const room = (scale: number) => {
+      const inner = ((outerWidths[i] ?? 0) - (frame ? 0 : 2)) * scale;
+      return sizes.map(({ kpi }, j) => {
+        if (!frame) {
+          return (
+            (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding
+          );
+        }
+        if (full) return inner;
+        if (!layout.grid) return (inner - frame.kpi.phoneColumnGap) / 2;
+        const dividers = (j > 0 ? 1 : 0) + (j < sizes.length - 1 ? 1 : 0);
+        return (inner * kpi.span) / span - dividers * frame.kpi.dividerPadding - (j > 0 ? 1 : 0);
+      });
+    };
+    const fits = (scale: number) => {
+      const r = room(scale);
+      return sizes.every(
+        (s, j) => s.delta === undefined || s.figure + s.gap + s.delta <= (r[j] ?? 0),
+      );
+    };
+    const place = (suffix: string, scale: number, below: boolean) => {
+      if (below) fit.classes.push(`hm-db${suffix}`);
+      const r = room(scale);
+      const zoom = Math.min(
+        1,
+        ...sizes.map(({ figure, gap, delta }, j) => {
+          const width =
+            delta === undefined ? figure : below ? Math.max(figure, delta) : figure + gap + delta;
+          return (r[j] ?? 0) / width;
+        }),
+      );
+      if (zoom >= 1) return;
+      fit.classes.push(`hm-kz${suffix}`);
+      fit.vars.push(`--hm-kz${suffix}:${Math.max(MIN_ZOOM, Math.floor(zoom * 100) / 100)}`);
+      if (zoom < MIN_ZOOM) fit.classes.push(`hm-kw${suffix}`);
+    };
+    if (!fits(1)) {
+      place(String(i), narrowest, true);
+      return;
+    }
+    place(String(i), 1, false);
+    if (narrowest < 1) place("n", narrowest, !fits(narrowest));
+  });
+  return fit;
 }
 
 export interface GridItem {
@@ -476,23 +654,140 @@ export function renderBlocks(blocks: readonly BlockData[], ctx: RenderContext): 
     .join("");
 }
 
+interface Slot {
+  span: number;
+  outerWidths: readonly number[];
+  /** Width a card's padding and border take from its content, in px. */
+  inset: number;
+}
+
+/** A card's padding and border on both sides; a rule-framed block has neither. */
+function cardInset(theme: Theme): number {
+  return theme.frame ? 0 : 2 * theme.density.cardPadding + 2;
+}
+
 export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): GridItem[] {
-  return layoutItems(blocks).map((item) => {
-    const shown = item.blocks.map((i) => blocks[i] as BlockData);
-    if (item.kind === "strip") return strip(shown as KpiData[], ctx, item.height);
-    const block = shown[0] as Exclude<BlockData, KpiData>;
+  return layoutItems(nestBlocks(blocks, ctx.data.layoutGroups)).map((item) =>
+    gridItem(item, blocks, ctx, {
+      span: item.span,
+      outerWidths: LAYOUTS.map((layout) => cardWidth(layout, item.span, ctx.theme)),
+      inset: cardInset(ctx.theme),
+    }),
+  );
+}
+
+function gridItem(
+  item: LayoutItem,
+  blocks: readonly BlockData[],
+  ctx: RenderContext,
+  slot: Slot,
+  inCard = false,
+  grouped = false,
+): GridItem {
+  if (item.kind === "group") return groupItem(item, blocks, ctx, slot, inCard);
+  const shown = item.blocks.map((i) => blocks[i] as BlockData);
+  if (item.kind === "strip") {
+    const stacks = grouped
+      ? LAYOUTS.flatMap((layout, i) =>
+          layout.grid &&
+          !stripFits(item, slot.outerWidths[i] ?? 0, {
+            ...ctx.theme.density,
+            content: layout.content,
+          })
+            ? [i]
+            : [],
+        )
+      : [];
+    return strip(
+      shown as KpiData[],
+      ctx,
+      item.height,
+      item.span,
+      item.direction ?? "row",
+      grouped,
+      slot.outerWidths,
+      stacks,
+    );
+  }
+  const block = shown[0] as Exclude<BlockData, KpiData>;
+  return {
+    blocks: [block.id],
+    html:
+      block.type === "map"
+        ? mapCard(block, ctx, slot)
+        : block.type === "text"
+          ? renderText(block, ctx)
+          : block.type === "bar_list"
+            ? barListCard(block, ctx)
+            : block.type === "cohort"
+              ? cohortCard(block, ctx)
+              : card(block, ctx, item.alone, item.height, slot),
+  };
+}
+
+function groupItem(
+  item: LayoutItem,
+  blocks: readonly BlockData[],
+  ctx: RenderContext,
+  slot: Slot,
+  inCard: boolean,
+): GridItem {
+  const children = item.children ?? [];
+  const card = item.card === true;
+  const widths = LAYOUTS.map((layout, i) =>
+    layout.grid
+      ? rowWidths(
+          item,
+          slot.outerWidths[i] ?? 0,
+          { ...ctx.theme.density, content: layout.content, ruled: ctx.theme.frame !== undefined },
+          inCard,
+        )
+      : undefined,
+  );
+  const stacks = LAYOUTS.flatMap((layout, i) =>
+    layout.grid && widths[i] === undefined ? [i] : [],
+  );
+  const row = widths.some((w) => w !== undefined);
+  const parts = children.map((child, j) =>
+    gridItem(
+      child,
+      blocks,
+      ctx,
+      {
+        span: child.span,
+        outerWidths: LAYOUTS.map(
+          (_, i) =>
+            widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card && !ctx.theme.frame ? 2 : 0),
+        ),
+        inset: cardInset(ctx.theme),
+      },
+      inCard || card,
+      true,
+    ),
+  );
+  const ids = parts.flatMap((p) => p.blocks);
+  const inner = parts.map((p) => p.html).join("");
+  const body = row
+    ? `hm-group-body hm-group-row${stacks.map((i) => ` hm-gs${i}`).join("")}`
+    : "hm-group-body hm-group-col";
+  const tracks = row
+    ? `;--tracks:${children.map((c) => `minmax(0,${Number((c.share ?? 1).toFixed(4))}fr)`).join(" ")}`
+    : "";
+  if (!card) {
     return {
-      blocks: [block.id],
-      html:
-        block.type === "map"
-          ? mapCard(block, ctx)
-          : block.type === "text"
-            ? renderText(block, ctx)
-            : block.type === "bar_list"
-              ? barListCard(block, ctx)
-              : card(block, ctx, item.alone, item.height),
+      blocks: ids,
+      html: `<div class="hm-group ${body}" style="--span:${slot.span}${tracks}">${inner}</div>`,
     };
-  });
+  }
+  const head = `hm-${ids[0] ?? "group"}-g`;
+  const title =
+    item.title === undefined
+      ? ""
+      : `<header class="hm-card-head hm-group-head"><h2 id="${esc(head)}">${esc(item.title)}</h2></header>`;
+  return {
+    blocks: ids,
+    html: `<section class="hm-group hm-group-card" style="--span:${slot.span}"${title ? ` aria-labelledby="${esc(head)}"` : ""}>${title}<div class="${body}"${tracks ? ` style="${tracks.slice(1)}"` : ""}>${inner}</div></section>`,
+  };
 }
 
 function themeVariables(theme: Theme, mode: Mode, maps: boolean): string {
@@ -523,8 +818,17 @@ function groupStyles(theme: Theme): string {
           `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-s-${k}{stroke:var(${cssVar(k)})}.hm-b-${k}{background:var(${cssVar(k)})}.hm-tip i.hm-h-${k}{color:var(${cssVar(k)})}`,
       )
       .join(""),
-    ".hm-tip-g{font-size:12px;line-height:16px;font-weight:500;color:var(--hm-text);margin-bottom:-2px}",
+    `.hm-tip-g{${typeCss(theme.type.label)};color:var(--hm-text);margin-bottom:-2px}`,
   ].join("\n");
+}
+
+function layoutGroupStyles(theme: Theme): string {
+  const d = theme.density;
+  return [
+    `.hm-strip-col{display:flex;flex-direction:column}.hm-strip-col>.hm-kpi{flex:1 1 auto}`,
+    `.hm-group{grid-column:span var(--span);display:flex;flex-direction:column;min-width:0}.hm-group-body{display:flex;flex:1 1 auto;gap:${d.gap}px;min-width:0}.hm-group-row{display:grid;grid-template-columns:var(--tracks)}.hm-group-body>*{grid-column:auto;min-width:0}.hm-group-col{flex-direction:column}.hm-group-col>*{flex:1 1 auto}`,
+    `.hm-group-card{background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${theme.radius.card}px;overflow:hidden}.hm-group-card .hm-group-body{gap:0}.hm-group-card :is(.hm-card,.hm-strip){border:0;border-radius:0;background:none}.hm-group-card .hm-group-col>*+*{border-top:1px solid var(--hm-border)}.hm-group-card .hm-group-row>*+*{border-left:1px solid var(--hm-border)}.hm-group-head{padding:${d.cardPadding}px ${d.cardPadding}px 0}`,
+  ].join("");
 }
 
 function tileStyles(theme: Theme): string {
@@ -548,12 +852,31 @@ export function usesTargets(data: DashboardData): boolean {
   );
 }
 
+function ruleStyles(theme: Theme, frame: RuleFrame): string {
+  const d = theme.density;
+  const rule = `${frame.width}px solid var(${cssVar(frame.color)})`;
+  const pad = frame.kpi.dividerPadding;
+  return [
+    ...(theme.type.kpi.display ? [".hm-kpi-value{font-family:var(--hm-font-display)}"] : []),
+    `.hm-page{gap:${frame.rowGap.desktop}px}.hm-grid{gap:${frame.rowGap.desktop}px ${d.gap}px}.hm-group-col{gap:${frame.rowGap.desktop}px}`,
+    `.hm-card,.hm-strip,.hm-group-card{background:none;border:0;border-top:${rule};border-radius:0}.hm-card{padding:${frame.paddingTop}px 0 0}.hm-strip{padding-top:${frame.paddingTop}px;overflow:visible}`,
+    `.hm-kpi{padding:0;box-shadow:none}.hm-kpi+.hm-kpi{border-left:1px solid var(--hm-border);padding-left:${pad}px}.hm-kpi:not(:last-child){padding-right:${pad}px}.hm-strip-col{row-gap:${frame.kpi.phoneRowGap}px}.hm-strip-col>.hm-kpi{border-left:0;padding:0}`,
+    `.hm-group-card{overflow:visible;padding-top:${frame.paddingTop}px}.hm-group-card .hm-group-body{gap:${d.gap}px}.hm-group-card .hm-group-col{gap:${frame.rowGap.desktop}px}.hm-group-card :is(.hm-card,.hm-strip){border:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-group-col)>*+*{border:0}.hm-group-head{padding:0 0 14px}`,
+  ].join("");
+}
+
+/** Phone and narrow layouts of a rule-framed theme: one column, closer rows, KPIs two up without dividers. */
+function ruleNarrowStyles(frame: RuleFrame): string {
+  const gap = frame.rowGap.phone;
+  return `.hm-group-card :is(.hm-group-row,.hm-group-col)>*+*{border:0}.hm-page,.hm-grid,.hm-group-body,.hm-group-card .hm-group-body{gap:${gap}px}.hm-strip{column-gap:${frame.kpi.phoneColumnGap}px;row-gap:${frame.kpi.phoneRowGap}px}.hm-strip .hm-kpi{border-left:0;padding:0}`;
+}
+
 function targetStyles(theme: Theme): string {
   const meter = theme.target.meterHeight;
   const line = theme.target.line;
   const tick = theme.target.tick;
   return [
-    `.hm-kt{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12px;line-height:16px;container:hm-kt/inline-size}@container hm-kt (max-width:180px){.hm-kt-of{display:none}}.hm-kt-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:16px;min-width:0}.hm-kt-lead{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+    `.hm-kt{display:flex;flex-direction:column;gap:4px;margin-top:8px;${sizeCss(theme.type.caption)};container:hm-kt/inline-size}@container hm-kt (max-width:180px){.hm-kt-of{display:none}}.hm-kt-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:16px;min-width:0}.hm-kt-lead{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
     `.hm-kt-att{font-weight:500;color:var(--hm-text);white-space:nowrap}.hm-kt-att.hm-good{color:var(--hm-good)}.hm-kt-att.hm-bad{color:var(--hm-bad)}.hm-kt-muted{color:var(--hm-text-muted)}`,
     `.hm-kt-bar{--hm-kt:var(--hm-c1);position:relative;height:${meter}px;border-radius:${meter / 2}px;background:var(--hm-grid)}.hm-kt-bar:empty{background:none}.hm-kt-fill,.hm-kt-plus,.hm-kt-tick{position:absolute;top:0;bottom:0}.hm-kt-fill{left:0;border-radius:${meter / 2}px;background:var(--hm-kt)}.hm-kt-plus{border-radius:0 ${meter / 2}px ${meter / 2}px 0;background:color-mix(in srgb,var(--hm-kt) 45%,var(--hm-card))}.hm-kt-tick{top:-${tick.overhang}px;bottom:-${tick.overhang}px;width:${tick.width}px;margin-left:-${tick.width / 2}px;background:var(${cssVar(tick.color)});box-shadow:${tick.haloWidth}px 0 var(${cssVar(tick.halo)}),-${tick.haloWidth}px 0 var(${cssVar(tick.halo)})}`,
     `.hm-kt:is([data-hm-t=ahead],[data-hm-t=even]) .hm-kt-bar{--hm-kt:var(--hm-good)}.hm-kt[data-hm-t=behind] .hm-kt-bar{--hm-kt:var(--hm-bad)}`,
@@ -568,12 +891,19 @@ export function usesGroups(data: DashboardData): boolean {
 
 export interface PageFeatures {
   groups?: boolean;
+  layoutGroups?: boolean;
   segments?: boolean;
+  selects?: boolean;
   maps?: boolean;
   tiles?: boolean;
+  symbols?: boolean;
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
+  cohorts?: boolean;
+  report?: boolean;
+  freshness?: boolean;
+  pages?: boolean;
 }
 
 export function pageStyles(
@@ -581,26 +911,36 @@ export function pageStyles(
   theme: Theme = DEFAULT_THEME,
   {
     groups = false,
+    layoutGroups = false,
     segments = false,
+    selects = false,
     maps = false,
     tiles = false,
+    symbols = false,
     targets = false,
     text = false,
     barLists = false,
+    cohorts = false,
+    report = false,
+    freshness = false,
+    pages = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
-  const fonts = FONT_FILES.filter((f) => assets.fonts[f.file] !== undefined)
+  const display = theme.font.display;
+  const fonts = FONT_FILES.filter(
+    (f) => assets.fonts[f.file] !== undefined && (f.face === "sans" || display !== undefined),
+  )
     .map(
       (f) =>
-        `@font-face{font-family:"${theme.font.family}";font-style:normal;font-weight:${f.weight};font-display:swap;src:url("${assets.fonts[f.file]}") format("woff2");unicode-range:${f.unicodeRange}}`,
+        `@font-face{font-family:"${f.face === "sans" ? theme.font.family : display?.family}";font-style:normal;font-weight:${f.weight};font-display:swap;src:url("${assets.fonts[f.file]}") format("woff2");unicode-range:${f.unicodeRange}}`,
     )
     .join("");
   const paint = COLOR_KEYS.map(
     (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-s-${k}{stroke:var(${cssVar(k)})}`,
   ).join("");
-  const light = themeVariables(theme, "light", maps);
-  const dark = themeVariables(theme, "dark", maps);
+  const light = themeVariables(theme, "light", maps || cohorts);
+  const dark = themeVariables(theme, "dark", maps || cohorts);
   const layouts = LAYOUTS.map((layout, i) => {
     const upper = LAYOUTS[i - 1];
     const query = [
@@ -612,59 +952,81 @@ export function pageStyles(
         ? `width:${layout.content}px;max-width:calc(100% - ${2 * layout.page}px)`
         : `width:${layout.content}px`;
     const column = layout.grid
-      ? ""
-      : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}`;
+      ? layoutGroups
+        ? `.hm-ss${i}{display:flex;flex-direction:column}.hm-ss${i}>.hm-kpi{flex:1 1 auto}.hm-gs${i}{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-gs${i}>*+*{border-left:0;border-top:1px solid var(--hm-border)}`
+        : ""
+      : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}${layoutGroups ? ".hm-strip-col{display:grid}.hm-strip-one{--cols:1}.hm-group-row{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-group-row>*+*{border-left:0;border-top:1px solid var(--hm-border)}" : ""}`;
     const mobile = layout.mobile
-      ? `${PERIOD_MOBILE}.hm-header{flex-direction:column;align-items:flex-start}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:-webkit-box}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;font-size:12px;line-height:16px;font-weight:400;color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
+      ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{flex-direction:column;align-items:flex-start}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:-webkit-box}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
       : "";
+    const ruled = !theme.frame
+      ? ""
+      : !layout.grid
+        ? ruleNarrowStyles(theme.frame)
+        : layoutGroups
+          ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-gs${i})>*+*{border:0}`
+          : "";
+    const title =
+      layout.mobile && theme.type.page.phone
+        ? `.hm-root h1{font-size:${theme.type.page.phone.size}px;line-height:${theme.type.page.phone.lineHeight}px}`
+        : "";
     const mapSide = !maps
       ? ""
       : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
-    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}${column}${mobile}${mapSide}}`;
+    const phone =
+      layout.min === 0
+        ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
+        : "";
+    return `@container hm ${query}{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${ruled}${title}${mapSide}}${phone}`;
   }).join("");
   return [
     fonts,
-    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}}`,
+    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}${theme.font.display ? `;--hm-font-display:"${theme.font.display.family}",${theme.font.display.fallback}` : ""}}`,
     `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark};--hm-shadow:none}}`,
     `:root[data-theme=dark]{color-scheme:dark;${dark};--hm-shadow:none}`,
-    `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);font:400 13px/18px var(--hm-font);font-variant-numeric:tabular-nums}`,
+    `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);font:${theme.type.body.weight} ${theme.type.body.size}px/${theme.type.body.lineHeight}px var(--hm-font);font-variant-numeric:tabular-nums}`,
     `.hm-root{container:hm/inline-size}.hm-root :where(h1,h2,p,ul,li,section,header,footer,main,figure,figcaption){margin:0;padding:0;border:0;max-width:none}.hm-page{margin:0 auto;display:flex;flex-direction:column;gap:${d.gap}px}`,
     `.hm-header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:4px 0 8px}`,
     `.hm-titles{display:flex;flex-direction:column;gap:12px}.hm-brand{display:flex;align-items:center;gap:8px;font-weight:600}.hm-logo{width:16px;height:16px;border-radius:3px;background:var(--hm-accent);flex-shrink:0}img.hm-logo{width:auto;max-width:160px;height:20px;border-radius:0;background:none;object-fit:contain}`,
-    `.hm-title{display:flex;flex-direction:column;gap:2px}.hm-root h1{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-0.01em}`,
-    `.hm-caption,.hm-asof,.hm-footer{font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-asof,.hm-footer{color:var(--hm-text-subtle)}.hm-description{max-width:720px;color:var(--hm-text-muted)}`,
+    `.hm-title{display:flex;flex-direction:column;gap:2px}.hm-root h1{${typeCss(theme.type.page)};letter-spacing:-0.01em}`,
+    `.hm-caption,.hm-asof,.hm-footer{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-asof,.hm-footer{color:var(--hm-text-subtle)}.hm-description{max-width:720px;color:var(--hm-text-muted)}`,
     `.hm-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:${d.gap}px;align-items:stretch}`,
     `.hm-card,.hm-strip{grid-column:span var(--span);background:var(--hm-card);border:1px solid var(--hm-border);border-radius:${theme.radius.card}px;min-width:0}`,
     `.hm-card{display:flex;flex-direction:column;gap:14px;padding:${d.cardPadding}px}.hm-table{gap:10px}`,
-    `.hm-card-head{display:flex;flex-direction:column;gap:2px}.hm-root h2{font-size:14px;line-height:20px;font-weight:500}.hm-card-head p{font-size:12px;line-height:16px;color:var(--hm-text-muted)}`,
+    `.hm-card-head{display:flex;flex-direction:column;gap:2px}.hm-root h2{${typeCss(theme.type.title)}}.hm-card-head p{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`,
     `.hm-strip{--cols:var(--span);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));overflow:hidden}`,
     `.hm-kpi{grid-column:span var(--span);position:relative;display:flex;flex-direction:column;gap:4px;padding:${d.kpiPadding}px;box-shadow:-1px 0 0 var(--hm-border),0 -1px 0 var(--hm-border);min-width:0}`,
-    `.hm-kpi-label{font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
+    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
     `.hm-kpi-value{font-size:${d.kpiSize}px;line-height:${d.kpiLineHeight}px;letter-spacing:-0.02em;white-space:nowrap}.hm-kpi-value.hm-null{color:var(--hm-text-subtle)}`,
     `.hm-delta{font-weight:500;white-space:nowrap}.hm-good{color:var(--hm-good)}.hm-bad{color:var(--hm-bad)}.hm-neutral{color:var(--hm-text-muted)}`,
-    `.hm-kpi-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
+    `.hm-kpi-note{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
     `.hm-switch{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px 12px}.hm-card-titles{display:flex;flex-direction:column;gap:2px;min-width:0}.hm-header-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:100%;min-width:0}`,
-    `.hm-seg{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;max-width:100%;min-width:0;gap:2px;padding:2px;background:var(--hm-card-alt);border:1px solid var(--hm-border);border-radius:${theme.radius.control}px}.hm-seg button{font:inherit;font-size:12px;line-height:16px;font-weight:500;padding:3px 10px;border:0;border-radius:${Math.max(0, theme.radius.control - 2)}px;background:transparent;color:var(--hm-text-muted);cursor:pointer}.hm-seg button:hover{color:var(--hm-text)}.hm-seg button[aria-checked=true]{background:var(--hm-card);color:var(--hm-text);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-seg button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}[data-hm-grain][hidden]{display:none}`,
+    `.hm-seg{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;max-width:100%;min-width:0;gap:2px;padding:2px;background:var(--hm-card-alt);border:1px solid var(--hm-border);border-radius:${theme.radius.control}px}.hm-seg button{font:inherit;${typeCss(theme.type.label)};padding:3px 10px;border:0;border-radius:${Math.max(0, theme.radius.control - 2)}px;background:transparent;color:var(--hm-text-muted);cursor:pointer}.hm-seg button:hover{color:var(--hm-text)}.hm-seg button[aria-checked=true]{background:var(--hm-card);color:var(--hm-text);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-seg button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}[data-hm-grain][hidden]{display:none}`,
     periodStyles(theme),
     `.hm-chart{position:relative}.hm-v{display:none}.hm-v svg{display:block;max-width:100%;height:auto;overflow:visible;touch-action:pan-y}.hm-v svg:focus,.hm-spark:focus{outline:none}.hm-v svg:focus-visible,.hm-spark:focus-visible,.hm-table-wrap:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}`,
     `.hm-chart text{font-variant-numeric:tabular-nums}.hm-dim .hm-slice:not(.hm-on){opacity:.35}.hm-b-context{background:var(--hm-context)}`,
     `.hm-table-wrap{overflow-x:auto}.hm-table{width:100%;border-collapse:collapse}`,
     `.hm-table th,.hm-table td{height:${d.tableRow}px;padding:0 0 0 16px;text-align:right;font-weight:400;white-space:nowrap}.hm-table .hm-key{text-align:left;padding-left:0;white-space:normal;min-width:120px}.hm-table tbody .hm-key{padding-top:6px;padding-bottom:6px}.hm-table .hm-key2{padding-left:16px}.hm-table .hm-fill{width:100%}`,
     `.hm-table tr>:first-child{position:sticky;left:0;z-index:1;background:var(--hm-card)}.hm-table .hm-key span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
-    `.hm-table thead th{height:${d.tableRow - 4}px;font-size:12px;line-height:16px;font-weight:500;color:var(--hm-text-muted);border-bottom:1px solid var(--hm-border-strong);vertical-align:bottom;padding-bottom:4px}`,
+    `.hm-table thead th{height:${d.tableRow - 4}px;${typeCss(theme.type.label)};color:var(--hm-text-muted);border-bottom:1px solid var(--hm-border-strong);vertical-align:bottom;padding-bottom:4px}`,
     `.hm-table tfoot th,.hm-table tfoot td{font-weight:600;border-top:1px solid var(--hm-border-strong)}.hm-table .hm-null{color:var(--hm-text-subtle)}`,
     `.hm-table td.hm-share{min-width:64px}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:108px}.hm-table tbody td.hm-cellbar,.hm-table tbody td.hm-share{position:relative}.hm-track{display:inline-flex;width:80px;height:6px;background:var(--hm-card-alt);vertical-align:middle}.hm-table td .hm-track{position:absolute;left:16px;top:50%;margin-top:-3px}.hm-track span{display:block;height:6px;background:var(--hm-context)}`,
-    `.hm-table-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}`,
+    `.hm-table-note{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}`,
     `.hm-table thead th{position:sticky;top:0;z-index:2;background:var(--hm-card)}.hm-table thead tr>:first-child{z-index:3}.hm-tall{max-height:${d.tableRow - 4 + Math.round(15.5 * d.tableRow) + d.tableRow}px;overflow:auto;margin-right:-16px;padding-right:16px}.hm-tall thead th{border-bottom:0;box-shadow:inset 0 -1px 0 var(--hm-border-strong)}.hm-tall tfoot th,.hm-tall tfoot td{position:sticky;bottom:0;z-index:2;background:var(--hm-card);border-top:0;box-shadow:inset 0 1px 0 var(--hm-border-strong)}.hm-tall tfoot tr>:first-child{z-index:3}`,
     `.hm-sort{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-align:inherit;white-space:nowrap}.hm-sort:hover,.hm-table th[aria-sort=ascending],.hm-table th[aria-sort=descending]{color:var(--hm-text)}.hm-sort:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}.hm-caret{flex:none;visibility:hidden}.hm-sort:hover .hm-caret{visibility:visible;opacity:.5}[aria-sort=ascending] .hm-caret,[aria-sort=descending] .hm-caret{visibility:visible;opacity:1}[aria-sort=ascending] .hm-caret{transform:rotate(180deg)}`,
     `.hm-table-wrap{scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}.hm-tall.hm-grow{max-height:none;margin-right:0;padding-right:0}.hm-table .hm-key span.hm-m{display:none}.hm-table tr[data-hm-solo]{display:none}.hm-table .hm-subtotal>*,.hm-table tr[data-hm-lead]>*{border-top:1px solid var(--hm-border)}.hm-table .hm-subtotal>*{font-weight:500}.hm-table .hm-other{color:var(--hm-text-muted)}.hm-track{position:relative}.hm-zero{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--hm-baseline)}`,
-    `.hm-csv{flex:none;font:inherit;font-size:12px;line-height:16px;font-weight:500;padding:3px 10px;border:1px solid var(--hm-border);border-radius:${theme.radius.control}px;background:var(--hm-card-alt);color:var(--hm-text-muted);cursor:pointer}.hm-csv:hover{color:var(--hm-text)}.hm-csv:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}.hm-csv[hidden]{display:none}`,
+    `.hm-csv{flex:none;font:inherit;${typeCss(theme.type.label)};padding:3px 10px;border:1px solid var(--hm-border);border-radius:${theme.radius.control}px;background:var(--hm-card-alt);color:var(--hm-text-muted);cursor:pointer}.hm-csv:hover{color:var(--hm-text)}.hm-csv:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}.hm-csv[hidden]{display:none}`,
     `@media print{.hm-tall{max-height:none;overflow:visible}.hm-grow th,.hm-grow td{transform:none!important}.hm-csv{display:none}}`,
     `.hm-footer{display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;padding-top:4px}`,
+    ...(freshness
+      ? [
+          `.hm-fresh{padding:8px 12px;border:1px solid color-mix(in srgb,var(--hm-bad) 35%,var(--hm-border));border-radius:${theme.radius.card}px;background:color-mix(in srgb,var(--hm-bad) 7%,var(--hm-card));font-size:13px;line-height:18px}.hm-fresh[hidden]{display:none}.hm-fresh strong{font-weight:600;color:var(--hm-bad)}.hm-fresh a{color:inherit;font-weight:600}`,
+        ]
+      : []),
     `.hm-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}`,
-    `.hm-winw{position:relative;display:inline-block;margin-left:1px}.hm-win{display:inline-block;font:inherit;line-height:inherit;padding:0 4px;margin:0;border:0;background:none;color:var(--hm-text-subtle);cursor:help}.hm-win>span{display:inline-block;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;vertical-align:middle}.hm-win:hover,.hm-winw.hm-open .hm-win{color:var(--hm-text-muted)}.hm-win:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0;border-radius:50%}.hm-win-tip{display:none;position:absolute;top:calc(100% + 4px);right:0;z-index:10;width:max-content;max-width:260px;white-space:normal;text-align:left;padding:6px 8px;font-size:12px;line-height:16px;font-weight:400;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-win-tip::before{content:"";position:absolute;left:0;right:0;top:-6px;height:6px}.hm-win-print{display:none}.hm-winw:hover .hm-win-tip,.hm-win:focus-visible+.hm-win-tip,.hm-winw.hm-open .hm-win-tip{display:block}.hm-winw.hm-shut .hm-win-tip{display:none}@media print{.hm-winw{display:none}.hm-win-print{display:block;font-size:10px;line-height:14px;font-weight:400;white-space:normal;color:var(--hm-text-muted)}}`,
+    `.hm-winw{position:relative;display:inline-block;margin-left:1px}.hm-win{display:inline-block;font:inherit;line-height:inherit;padding:0 4px;margin:0;border:0;background:none;color:var(--hm-text-subtle);cursor:help}.hm-win>span{display:inline-block;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor;vertical-align:middle}.hm-win:hover,.hm-winw.hm-open .hm-win{color:var(--hm-text-muted)}.hm-win:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0;border-radius:50%}.hm-win-tip{display:none;position:absolute;top:calc(100% + 4px);right:0;z-index:10;width:max-content;max-width:260px;white-space:normal;text-align:left;padding:6px 8px;${typeCss(theme.type.caption)};color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-win-tip::before{content:"";position:absolute;left:0;right:0;top:-6px;height:6px}.hm-win-print{display:none}.hm-winw:hover .hm-win-tip,.hm-win:focus-visible+.hm-win-tip,.hm-winw.hm-open .hm-win-tip{display:block}.hm-winw.hm-shut .hm-win-tip{display:none}@media print{.hm-winw{display:none}.hm-win-print{display:block;font-size:10px;line-height:14px;font-weight:400;white-space:normal;color:var(--hm-text-muted)}}`,
     `.hm-tip{position:absolute;z-index:10;pointer-events:none;min-width:168px;max-width:260px;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}`,
-    `.hm-kpi .hm-tip{position:fixed}.hm-tip-h{font-size:12px;line-height:16px;font-weight:500}.hm-tip-s{font-size:12px;line-height:16px;margin-top:-4px;color:var(--hm-text-muted)}.hm-tip-r{display:flex;justify-content:space-between;align-items:center;gap:16px}.hm-tip-n{display:flex;align-items:center;gap:6px;color:var(--hm-text-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-tip-n i{width:10px;height:2px;border-radius:1px;flex-shrink:0}.hm-tip-sq .hm-tip-n i{width:8px;height:8px;border-radius:2px}.hm-tip i.hm-tip-hatch{width:10px;height:10px;border-radius:0;flex-shrink:0;box-sizing:border-box;color:var(--hm-text-subtle);border:1px solid currentColor;background:repeating-linear-gradient(135deg,color-mix(in srgb,currentColor 75%,transparent) 0 1px,transparent 1px 3px),color-mix(in srgb,currentColor 10%,transparent)}.hm-tip-s{display:flex;align-items:center;gap:6px}.hm-pr{opacity:var(--hm-partial-region)}.hm-tip-v{font-weight:500;white-space:nowrap}.hm-tip-p{display:inline-block;min-width:52px;text-align:right;font-weight:400;color:var(--hm-text-muted)}.hm-tip-t{padding-top:6px;border-top:1px solid var(--hm-border)}.hm-tip-t .hm-tip-v{font-weight:600}`,
+    `.hm-kpi .hm-tip{position:fixed}.hm-tip-h{${typeCss(theme.type.label)}}.hm-tip-s{${sizeCss(theme.type.caption)};margin-top:-4px;color:var(--hm-text-muted)}.hm-tip-r{display:flex;justify-content:space-between;align-items:center;gap:16px}.hm-tip-n{display:flex;align-items:center;gap:6px;color:var(--hm-text-muted);min-width:0;overflow-wrap:anywhere}.hm-tip-n i{width:10px;height:2px;border-radius:1px;flex-shrink:0}.hm-tip-sq .hm-tip-n i{width:8px;height:8px;border-radius:2px}.hm-tip i.hm-tip-hatch{width:10px;height:10px;border-radius:0;flex-shrink:0;box-sizing:border-box;color:var(--hm-text-subtle);border:1px solid currentColor;background:repeating-linear-gradient(135deg,color-mix(in srgb,currentColor 75%,transparent) 0 1px,transparent 1px 3px),color-mix(in srgb,currentColor 10%,transparent)}.hm-tip-s{display:flex;align-items:center;gap:6px}.hm-pr{opacity:var(--hm-partial-region)}.hm-tip-v{font-weight:500;white-space:nowrap}.hm-tip-p{display:inline-block;min-width:52px;text-align:right;font-weight:400;color:var(--hm-text-muted)}.hm-tip-t{padding-top:6px;border-top:1px solid var(--hm-border)}.hm-tip-t .hm-tip-v{font-weight:600}`,
     paint,
     ...(maps
       ? [
@@ -675,20 +1037,94 @@ export function pageStyles(
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
+    ...(cohorts ? [cohortStyles(theme)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
           `.hm-b-${k}{background:var(${cssVar(k)})}.hm-tip i.hm-h-${k}{color:var(${cssVar(k)})}`,
       )
       .join(""),
+    ...(layoutGroups ? [layoutGroupStyles(theme)] : []),
+    ...(theme.frame ? [ruleStyles(theme, theme.frame)] : []),
+    ...(theme.type.title.display ? [".hm-prose .hm-h2{font-family:var(--hm-font)}"] : []),
     layouts,
     ...(groups ? [groupStyles(theme)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
+    ...(selects ? [selectStyles(theme)] : []),
     ...(tiles ? [tileStyles(theme)] : []),
+    ...(symbols ? [symbolStyles()] : []),
     ...(targets ? [targetStyles(theme)] : []),
-    ...(text ? [textStyles()] : []),
+    ...(text ? [textStyles(theme)] : []),
+    ...(report ? [reportStyles(theme)] : []),
+    ...(pages ? [PAGE_STYLES] : []),
+    printStyles(theme, light),
   ].join("\n");
 }
+
+const REPORT_HEADING_SPACE = 24;
+const REPORT_HEADING_GAP = 8;
+
+function reportStyles(theme: Theme): string {
+  const above = Math.max(0, REPORT_HEADING_SPACE - theme.density.gap);
+  return [
+    `.hm-root:has(>.hm-report){max-width:768px;margin:0 auto}`,
+    `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:14px;line-height:22px}`,
+    `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
+    `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 ${REPORT_HEADING_GAP}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):last-child{margin-bottom:${REPORT_HEADING_GAP - theme.density.gap}px}.hm-sections>.hm-grid:first-child>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
+    `.hm-sections{display:flex;flex-direction:column;gap:${theme.density.gap}px}@media print{.hm-sections>.hm-grid+.hm-grid{break-before:page}}`,
+  ].join("");
+}
+
+function reportSections(data: DashboardData, ctx: RenderContext): string {
+  const breaks = new Set(data.report?.breaks ?? []);
+  const sections: BlockData[][] = [];
+  for (const block of data.blocks) {
+    const last = sections.at(-1);
+    if (last === undefined || breaks.has(block.id)) sections.push([block]);
+    else last.push(block);
+  }
+  return sections
+    .map(
+      (blocks) =>
+        `<section class="hm-grid">${gridItems(blocks, ctx)
+          .map((item) => item.html)
+          .join("")}</section>`,
+    )
+    .join("");
+}
+
+function printStyles(theme: Theme, light: string): string {
+  const plain =
+    "padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted);font-weight:400";
+  return [
+    `:root[data-theme],:root:not([data-theme]){color-scheme:light;${light};--hm-shadow:none}`,
+    `*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:none}.hm-page{padding:0}`,
+    `.hm-header,.hm-card,.hm-strip,.hm-group-card,.hm-kpi,.hm-table tr{break-inside:avoid}.hm-root h2{break-after:avoid}`,
+    `.hm-tip,.hm-hover{display:none!important}.hm-table-wrap{overflow:visible}.hm-table thead .hm-sort{display:contents}`,
+    `.hm-table tr>:first-child,.hm-table thead th,.hm-tall tfoot th,.hm-tall tfoot td{position:static}.hm-table tfoot{display:table-row-group}.hm-tall thead th{border-bottom:1px solid var(--hm-border-strong);box-shadow:none}.hm-tall tfoot th,.hm-tall tfoot td{border-top:1px solid var(--hm-border-strong);box-shadow:none}`,
+    `.hm-header{flex-direction:column;align-items:stretch;gap:8px}.hm-header-side{display:block;text-align:left;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-header-side>*{display:inline}.hm-header-side button{display:contents}.hm-header-side *{white-space:normal}.hm-header-side>:not(:last-child)::after{content:"\\00A0\\00B7\\00A0\\200B";color:var(--hm-text-subtle)}`,
+    `.hm-period-panel,.hm-period-icon,.hm-chip-box,.hm-caret,.hm-seg button:not([aria-checked=true]),.hm-chip:not([aria-pressed=true]){display:none!important}`,
+    `.hm-period-button,.hm-seg,.hm-seg button[aria-checked=true],.hm-chips,.hm-chip[aria-pressed=true]{${plain};${sizeCss(theme.type.caption)};gap:0}.hm-period-button{gap:4px}.hm-period-button .hm-period-dates::before{content:" ("}.hm-period-button .hm-period-dates::after{content:")"}`,
+    `.hm-chip[aria-pressed=true]:has(~.hm-chip[aria-pressed=true])::after{content:", "}.hm-chips:not(:has([aria-pressed=true]))::before{content:"All " attr(aria-label)}`,
+  ]
+    .map((rule) => `@media print{${rule}}`)
+    .join("");
+}
+
+const SPECULATION_RULES = JSON.stringify({
+  prefetch: [
+    {
+      where: { selector_matches: "a[data-hm-page]" },
+      eagerness: "moderate",
+    },
+  ],
+});
+
+const PAGE_STYLES = [
+  "@view-transition{navigation:auto}",
+  "@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}",
+  "::view-transition-old(root),::view-transition-new(root){animation-duration:160ms}",
+].join("");
 
 const THEME_SCRIPT =
   'var t=new URLSearchParams(location.search).get("theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t';
@@ -698,12 +1134,19 @@ export function pageHead(
   theme: Theme = DEFAULT_THEME,
   features: PageFeatures = {},
 ): string {
-  const preload = FONT_FILES.filter((f) => f.file.endsWith("-Latin1.woff2") && f.weight !== 600)
+  const preload = FONT_FILES.filter(
+    (f) =>
+      f.file.endsWith("-Latin1.woff2") &&
+      (f.face === "sans" ? f.weight !== 600 : theme.font.display !== undefined),
+  )
     .map((f) => assets.fonts[f.file])
     .filter((url) => url !== undefined)
     .map((url) => `<link rel="preload" href="${esc(url)}" as="font" type="font/woff2" crossorigin>`)
     .join("");
-  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script><script defer src="${esc(assets.runtime)}"></script>`;
+  const prefetch = features.pages
+    ? `<script type="speculationrules">${SPECULATION_RULES}</script>`
+    : "";
+  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script>${prefetch}<script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
 }
 
 function document(title: string, head: string, body: string): string {
@@ -762,13 +1205,19 @@ export function renderDashboardPage(data: DashboardData, options: PageOptions): 
   );
 }
 
+function freshBanner(options: PageOptions, locale: string): string {
+  return options.status === undefined
+    ? ""
+    : `<div class="hm-fresh" role="status" data-hm-fresh="${esc(options.status)}" data-hm-build="" data-hm-locale="${esc(locale)}" hidden></div>`;
+}
+
 const RANGES_SLOT = "<!--hm-ranges-->";
 
 function dashboardPage(data: DashboardData, options: PageOptions): string {
   const theme = options.theme ?? DEFAULT_THEME;
   const ctx = context(data, theme, options.geographies);
   const locale = data.locale;
-  const asOf = `<p class="hm-asof">Data through ${esc(formatDate(data.asOf, locale))}</p>`;
+  const asOf = `<p class="hm-asof">Data through ${esc(formatThrough(data))}</p>`;
   const geo = Object.keys(options.geographies ?? {}).flatMap(
     (id) => options.assets.geo?.[id as GeographyId] ?? [],
   );
@@ -790,6 +1239,12 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
         )
       : "",
     data.segmentFilter ? segmentControl(data.segmentFilter) : "",
+    ...(data.selectFilters ?? []).map((filter) =>
+      selectControl(
+        filter,
+        options.segments?.selects?.find((s) => s.id === filter.id),
+      ),
+    ),
   ].join("");
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
@@ -803,36 +1258,57 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? `<script type="application/json" data-hm-segments${options.assets.periods ? ` data-hm-engine="${esc(options.assets.periods)}"` : ""}${geo.length > 0 ? ` data-hm-geo="${esc(geo.join(" "))}"` : ""}>${scriptJson(options.segments)}</script>`
       : "",
     options.periods || options.segments ? RANGES_SLOT : "",
+    options.pages ? pageLinksScript(options.pages, data.name) : "",
   ].join("");
   const sources = options.sources?.length
     ? `Source: ${options.sources.join(", ")}`
     : `Source: ${data.project}`;
-  const footer = `<footer class="hm-footer"><span>${esc(sources)}</span><span>Hatchmark \u00B7 ${esc(themeLabel(theme))}</span></footer>`;
-  const body = `<div class="hm-page">${header}<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>${footer}</div>${embedded}`;
+  const updated =
+    options.status === undefined
+      ? ""
+      : `<span data-hm-updated data-hm-locale="${esc(locale)}" hidden></span>`;
+  const footer = `<footer class="hm-footer"><span>${esc(sources)}${updated}</span></footer>`;
+  const main = data.report
+    ? `<main class="hm-sections">${reportSections(data, ctx)}</main>`
+    : `<main class="hm-grid">${renderBlocks(data.blocks, ctx)}</main>`;
+  const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
     `${data.title} \u00B7 ${data.project}`,
     pageHead(options.assets, theme, {
       groups: usesGroups(data),
+      layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
+      selects: (data.selectFilters?.length ?? 0) > 0,
       maps: data.blocks.some((b) => b.type === "map"),
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
+      symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
+      cohorts: data.blocks.some((b) => b.type === "cohort"),
+      report: data.report !== undefined,
+      freshness: options.status !== undefined,
+      pages: options.pages !== undefined,
     }),
     body,
   );
 }
 
+/** The page-link data a page embeds for the runtime; current is undefined on the index. */
+export function pageLinksScript(pages: readonly PageLink[], current: string | undefined): string {
+  const shared = new Set(pages.find((p) => p.name === current)?.filters ?? []);
+  const keep = Object.fromEntries(
+    pages.map((page) => [
+      page.name,
+      page.filters.filter((f) => shared.has(f)).map((f) => f.split(":")[1]),
+    ]),
+  );
+  return `<script type="application/json" data-hm-pages data-hm-base="${current === undefined ? "./" : "../"}">${scriptJson(keep)}</script>`;
+}
+
 function logoHtml(svg: string | undefined): string {
   if (svg === undefined) return '<span class="hm-logo" aria-hidden="true"></span>';
   return `<img class="hm-logo" src="data:image/svg+xml,${esc(encodeURIComponent(svg))}" alt="">`;
-}
-
-function themeLabel(theme: Theme): string {
-  const name = theme.id === "default" ? "Default theme" : theme.id;
-  if (theme.palette === "default") return name;
-  return `${name}, ${theme.palette[0]?.toUpperCase()}${theme.palette.slice(1)} palette`;
 }
 
 export function renderIndexPage(
@@ -847,13 +1323,17 @@ export function renderIndexPage(
         `<li class="hm-card"><h2><a href="./${esc(encodeURIComponent(d.name))}/">${esc(d.title)}</a></h2>${d.description ? `<p class="hm-caption">${esc(d.description)}</p>` : ""}</li>`,
     )
     .join("");
-  const body = `<div class="hm-page"><header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>`;
-  const head = `${pageHead(options.assets, theme)}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
+  const embedded = options.pages ? pageLinksScript(options.pages, undefined) : "";
+  const body = `<div class="hm-page">${freshBanner(options, "en-US")}<header class="hm-header"><div class="hm-titles"><div class="hm-brand">${logoHtml(options.logo)}${esc(project)}</div><h1>Dashboards</h1></div></header><ul class="hm-grid hm-index">${items}</ul></div>${embedded}`;
+  const head = `${pageHead(options.assets, theme, {
+    freshness: options.status !== undefined,
+    pages: options.pages !== undefined,
+  })}<style>.hm-index{list-style:none;margin:0;padding:0}.hm-index .hm-card{grid-column:span 4}.hm-index a{color:inherit}</style>`;
   return document(`Dashboards \u00B7 ${project}`, head, body);
 }
 
 export function renderChartSvg(
-  block: LineData | BarData | PieData | ScatterData,
+  block: LineData | BarData | PieData | ScatterData | WaterfallData,
   data: DashboardData,
   options: { width: number; height?: number; device?: Device; mode?: Mode; theme?: Theme },
 ): string {
@@ -885,5 +1365,14 @@ export function renderChartSvg(
     );
   }
   if (block.type === "scatter") return renderScatter(block, ctx, size, standalone);
+  if (block.type === "waterfall") {
+    return renderWaterfall(
+      block,
+      ctx,
+      { ...size, height: waterfallHeight(block, ctx, size.width, base, sizes.barRow) },
+      standalone,
+      sizes.barRow,
+    );
+  }
   return renderLine(block, ctx, size, standalone);
 }

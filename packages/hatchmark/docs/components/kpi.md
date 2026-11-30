@@ -22,7 +22,7 @@ What it draws:
   and wider the strip draws every KPI at the tallest `height` among them, so figures in one strip
   match, and a KPI set lower gets warning HM2028. Below 1024 px the strip wraps and each KPI keeps
   its own `height`.
-- `height` scales the figure and its sparkline together, in the Default theme (figure size / line
+- `height` scales the figure and its sparkline together, in the West Coast theme (figure size / line
   height / sparkline height in px): `compact` 22/28/21, `default` 28/32/24, `tall` 36/44/33 on
   desktop; `compact` 18/24/20, `default` 20/28/24, `tall` 24/32/28 on phones.
 - The figure is regular weight with tabular numbers. Currency switches to compact notation
@@ -30,6 +30,12 @@ What it draws:
 - The change carries an arrow and a sign: `▲ +10.0%`. Percent metrics change in percentage points:
   `▲ +0.27 pp`. The colour judges the change by the metric's `better`: `up` and `down` colour a
   rise good or bad, `neutral` leaves it grey. Metrics with `better: "down"` say "lower is better".
+- The change sits beside the figure when every KPI in the strip has room for it at that page
+  width, and below the figure for every KPI of the strip otherwise, so figures and changes in one
+  strip line up. Phones narrower than 360 px make the same choice for their width. When a figure or
+  its change is wider than its tile even on its own line, such as a long euro amount on a phone,
+  the strip draws its figures and changes smaller at that width so every digit stays in view. They
+  are never drawn below half size; a figure still too wide at half size wraps onto more lines.
 - The note names the comparison: "vs $5.58M in Sep".
 - The sparkline sits 12 px below the note. Hover, tap or focus it and use the arrow keys to see
   each month's value in the same tooltip as the line chart.

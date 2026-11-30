@@ -14,6 +14,11 @@ const ASSETS: Record<string, string> = {
 };
 
 const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
+  "agent-setup.md": {
+    sidebarTitle: "Set up with an agent",
+    description:
+      "The steps a coding agent follows to set up Hatchmark for a user: install the CLI, create or reuse a project, connect one data source and build a first checked page.",
+  },
   "benchmark.md": {
     sidebarTitle: "Benchmark",
     description:
@@ -27,7 +32,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "cli.md": {
     sidebarTitle: "CLI",
     description:
-      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain and skills, plus output modes, global options and exit codes.",
+      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain, mcp, skills, suggest and telemetry, plus output modes, global options and exit codes.",
   },
   "components/bar.md": {
     description:
@@ -42,6 +47,10 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "The bar_list block ranks categories by one metric, each row with its rank, name, a bar and the value, highest first or lowest first, with a limit.",
   },
+  "components/cohort.md": {
+    description:
+      "The cohort block groups customers or accounts by the first period they appear in and shows the share each cohort keeps in every later period, with partial periods marked.",
+  },
   "components/kpi.md": {
     description:
       "The kpi block shows a headline number with its change against the previous period or year, coloured by whether the change is good, and an optional sparkline.",
@@ -49,6 +58,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "components/line.md": {
     description:
       "The line block shows one or more metrics over time by day, week, month, quarter or year, split by a column, as lines or areas, with incomplete periods marked.",
+  },
+  "components/layout.md": {
+    sidebarTitle: "Group",
+    description:
+      "The group block lays out blocks in a row or a column inside one grid cell, in one card or as separate cards, such as a rail of KPIs beside a map or a headline card.",
   },
   "components/map.md": {
     description:
@@ -66,6 +80,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     sidebarTitle: "Stacked",
     description:
       "Stacked bar and area charts show a total and each part of it; stack: percent stacks every bar or time bucket to 100% so each part reads as a share.",
+  },
+  "components/waterfall.md": {
+    sidebarTitle: "Waterfall",
+    description:
+      "The waterfall block bridges a point-in-time metric such as ARR from the start of the period to its end, one bar per change, with both ends read from the data and any gap shown as Unexplained.",
   },
   "components/text.md": {
     description:
@@ -98,6 +117,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "How Hatchmark computes every number on a page: time windows, snapshots, filters, groups, totals and empty values, precision, query plans and file reading.",
   },
+  "production.md": {
+    sidebarTitle: "Production",
+    description:
+      "Run hatchmark serve in Docker inside your network: it rebuilds the dashboards on a schedule, serves the last good build, flags stale data and reports failures.",
+  },
   "project.md": {
     sidebarTitle: "Project file",
     description:
@@ -112,9 +136,24 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Turn a dashboard or one of its blocks into a PNG with hatchmark render: width, scale, theme and filters, the JSON result, which browser it uses and how exact it is.",
   },
+  "reports.md": {
+    sidebarTitle: "Reports",
+    description:
+      "Write a report in Markdown: frontmatter with the period and paper, prose with metric references, dashboard blocks in fences, and page breaks, printed as a PDF.",
+  },
+  "suggest.md": {
+    sidebarTitle: "Suggestions",
+    description:
+      "What hatchmark suggest sends to the Hatchmark team with a feature suggestion, field by field, what it never sends, and how each response is handled.",
+  },
+  "telemetry.md": {
+    sidebarTitle: "Telemetry",
+    description:
+      "The anonymous usage events the hatchmark CLI records and sends at most once an hour, field by field, and every way to turn them off.",
+  },
   "theme.md": {
     description:
-      "The Default theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, curated palettes, the brand logo and block heights.",
+      "The West Coast and East Coast themes a project picks with theme in hatchmark.yaml: type and series colours for light and dark, series groups that share a hue, curated palettes, the brand logo and block heights.",
   },
 };
 

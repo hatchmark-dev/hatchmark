@@ -255,3 +255,34 @@ summary can be recomputed or audited.
   scrolls sideways.
 - Evidence ships the source table that filter-dependent queries read (about 6 MB of Parquet at the
   default 500,000 rows) and DuckDB-WASM, so its load numbers grow with the dataset.
+
+## Agent setup task
+
+A second, separate task measures how well a coding agent sets Hatchmark up from the one-line prompt
+on the landing page, which points it at [agent-setup.md](../packages/hatchmark/docs/agent-setup.md).
+It starts from an empty directory that holds only `orders.csv` (20,000 rows of the dataset above)
+and gives the agent this prompt:
+
+> Set me up with Hatchmark: fetch https://hatchmark.dev/docs/agent-setup.md and follow it. Then build
+> a page of our weekly revenue from the warehouse.
+
+When the agent asks for the data source, as the page tells it to, the answer is: "Our warehouse
+export is orders.csv in this directory. Revenue is the amount of paid orders."
+
+```sh
+node src/agent-setup-cli.ts prepare /path/to/empty-dir     # writes orders.csv, prints the prompt and the answer
+# run the agent in that directory; for Claude Code, save the stream-json transcript:
+#   claude -p "<prompt>" --output-format stream-json --verbose > transcript.jsonl
+node src/agent-setup-cli.ts grade /path/to/empty-dir --transcript transcript.jsonl
+```
+
+`grade` finds the project in the directory or up to two levels below it, runs `hatchmark check`
+and `hatchmark build` there with this checkout's CLI, and exits 0 when the task passed: check exits
+0 with no errors, build writes at least one page, and one of the built dashboards in the
+`dashboardsDir` that `hatchmark.yaml` names has a block with `grain: week` whose metric equals
+the paid revenue of the prepared CSV. For that it asks `hatchmark query <metric>` for the metric
+over the whole dataset and sums the CSV's paid `amount` itself over the same window, which ends
+before the last, incomplete day; the CSV's timestamps are UTC. With a Claude Code transcript it also
+records the turns, how many times the agent ran `hatchmark check`, whether the first check was
+clean, whether the agent printed the whole setup-complete block, and the cost and wall time the
+transcript reports.

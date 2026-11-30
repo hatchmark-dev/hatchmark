@@ -29,11 +29,10 @@ option that changes it. When a project relies on such a default, check reports a
 definition, naming the default and the option. The human form folds them into one line per file:
 
 ```
-note[HM4040]: dashboards/sales.yaml: 3 default definitions, run hatchmark check --explain-defaults
+note[HM4040]: dashboards/sales.yaml: 3 default definitions, listed in hatchmark check --json
 ```
 
-`hatchmark check --explain-defaults` prints every note in full. The JSON form always lists every
-note. Notes don't change `ok`, the counts or the exit code, `--strict` included, and check leaves
+The JSON form (`hatchmark check --json`) lists every note in full. Notes don't change `ok`, the counts or the exit code, `--strict` included, and check leaves
 them out while the project has errors. Setting an option explicitly, even to its default value,
 silences its note.
 
@@ -72,20 +71,32 @@ A report is one line of JSON on stdout:
 
 Each diagnostic:
 
-| Field      | Required | Meaning                                                                                                                                                                                                                                                                                                                                                  |
-| ---------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `code`     | yes      | Stable code such as `HM2003`. A code is never reused for another problem. `hatchmark explain <code>` prints its explanation.                                                                                                                                                                                                                             |
-| `severity` | yes      | `"error"`, `"warning"` or `"note"`.                                                                                                                                                                                                                                                                                                                      |
-| `message`  | yes      | One line, lowercase, no trailing period.                                                                                                                                                                                                                                                                                                                 |
-| `file`     | no       | Project-relative path with forward slashes. Absent for problems not tied to a file.                                                                                                                                                                                                                                                                      |
-| `pointer`  | no       | RFC 6901 JSON Pointer into the file's parsed value.                                                                                                                                                                                                                                                                                                      |
-| `range`    | no       | `{"start": {"line", "column"}, "end": {"line", "column"}}`, 1-based, end exclusive. Columns count Unicode code points (an emoji is one column). Lines break at `\n`, `\r\n` and `\r`. Always inside the checked text (start ≤ end ≤ end of file) and never empty, except the zero-width span at end of input in an empty file, which renders as a caret. |
-| `frame`    | no       | `{"text", "column", "more"}`: the source line at `range.start.line`, captured from the checked text. For long lines it is a window that starts at `column`; `more` is true when the line continues past it.                                                                                                                                              |
-| `label`    | no       | Short text shown under the caret.                                                                                                                                                                                                                                                                                                                        |
-| `expected` | no       | The valid values here, when there is a closed set.                                                                                                                                                                                                                                                                                                       |
-| `help`     | no       | One line of advice.                                                                                                                                                                                                                                                                                                                                      |
-| `fix`      | no       | A proposed repair, below.                                                                                                                                                                                                                                                                                                                                |
-| `docs`     | yes      | The command that explains the code, such as `hatchmark explain HM2003`.                                                                                                                                                                                                                                                                                  |
+| Field      | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `code`     | yes      | Stable code such as `HM2003`. A code is never reused for another problem. `hatchmark explain <code>` prints its explanation.                                                                                                                                                                                                                                                                                                   |
+| `severity` | yes      | `"error"`, `"warning"` or `"note"`.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `message`  | yes      | One line, lowercase, no trailing period.                                                                                                                                                                                                                                                                                                                                                                                       |
+| `file`     | no       | Project-relative path with forward slashes. Absent for problems not tied to a file.                                                                                                                                                                                                                                                                                                                                            |
+| `pointer`  | no       | RFC 6901 JSON Pointer into the file's parsed value.                                                                                                                                                                                                                                                                                                                                                                            |
+| `range`    | no       | `{"start": {"line", "column"}, "end": {"line", "column"}}`, 1-based, end exclusive. Columns count Unicode code points (an emoji is one column). Lines break at `\n`, `\r\n` and `\r`. Always inside the checked text (start ≤ end ≤ end of file) and never empty, except the zero-width span at end of input in an empty file, which renders as a caret.                                                                       |
+| `frame`    | no       | `{"text", "column", "more"}`: the source line at `range.start.line`, captured from the checked text. For long lines it is a window that starts at `column`; `more` is true when the line continues past it.                                                                                                                                                                                                                    |
+| `label`    | no       | Short text shown under the caret.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `expected` | no       | The valid values here, when there is a closed set.                                                                                                                                                                                                                                                                                                                                                                             |
+| `help`     | no       | One line of advice.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `fix`      | no       | A proposed repair, below.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `docs`     | yes      | The command that explains the code, such as `hatchmark explain HM2003`.                                                                                                                                                                                                                                                                                                                                                        |
+| `suggest`  | no       | Only on codes that describe a feature Hatchmark does not offer yet, or by design. The start of the `hatchmark suggest` command that asks for it, with `--component` when the block type is known, such as `hatchmark suggest --component map --code HM5040`. Add `--title` and `--body` to run it: without them it is a usage error, except for a person in a terminal, where it asks for them. Added within format version 1. |
+
+`hatchmark check` also ends its human output with one line when such a diagnostic was emitted:
+`Missing something? Suggest it: hatchmark suggest ...`,
+with every such code, and `--component` only when every one of them names the same block type.
+The command ends the line, so it can be copied as it is. The next line says what to do with it: in
+a person's terminal that it asks for a title and a description and sends only after they confirm,
+and anywhere else to add `--title` and `--body`, since without `--yes` it previews and sends nothing.
+Run by a person in a terminal, that command asks for the title, the description and an optional
+email, shows the request, and sends only after an explicit `Send? [y/N]` answer, no `--yes`
+needed. The codes are
+`HM2016`, `HM2019`, `HM2033`, `HM4002`, `HM4023`, `HM4041` and `HM5040`.
 
 Code ranges: HM1xxx files and YAML syntax, HM2xxx references between files and to data, HM3xxx
 spec shape, HM4xxx data rules, HM5xxx design rules, HM9xxx internal errors.
@@ -102,6 +113,17 @@ default). `"unsafe"` fixes are likely but must be read first; for example, repla
 metric name with the closest existing one could pick the wrong metric. `hatchmark check --fix`
 applies only safe fixes.
 
+## Columns open to queries (HM2052)
+
+A metric query, from `hatchmark query` or an agent's query tool, may group, filter or sort only by
+columns the project already shows: the columns a dashboard block groups, splits, maps or colours
+by, the columns a dashboard select, a segment or a metric filters on, and the columns
+`query.columns` in `hatchmark.yaml` adds per source (see
+[metric queries](project.md#metric-queries)). Any other column is error HM2052, and its
+`expected` list names the columns the query can use. This keeps columns such as emails out of
+answers unless the project opens them. `check` and `build` never report it, because dashboards
+are not affected.
+
 ## Diagnostics describe the checked text
 
 Every `range`, `frame` and fix range refers to the exact text that was checked, and is never
@@ -116,6 +138,11 @@ and plot, and a bar list for its names, bars and values. A smaller `span` is a w
 the block is drawn 3 columns wide anyway, and
 the grid row reflows around it. The safe fix sets `span: 3`. `check` and `build` both report it.
 
+In a row group, blocks share the group's width by `span`, and none is drawn below its minimum: a
+chart keeps a 3-column card, a KPI its tile. A row whose shares fall below that at 1440 px is drawn
+as a column there, warning HM2035. Give the group or the narrow block a larger `span`, or set
+`direction: column`.
+
 A table with `overflow: page` grows with its rows. In a grid row shared with other blocks,
 that stretches the other cards to the table's height, so it is a warning, HM2026. Remove `overflow`
 (a table in a shared row scrolls inside its card by default), or give the table `span: 12`.
@@ -125,7 +152,7 @@ that stretches the other cards to the table's height, so it is a warning, HM2026
 `height` takes a preset name: `compact`, `default` or `tall`. A pixel value such as `320` or
 `"320px"` is HM3004 with a help line that lists each preset's chart height, and an unsafe fix to
 the nearest one. Any other string is HM3004 that lists the presets, with a fix when one is close
-(`tal` to `tall`). `text` and `bar_list` blocks are as tall as their content: `height` on them is
+(`tal` to `tall`). `text`, `bar_list` and `cohort` blocks are as tall as their content: `height` on them is
 HM3002, and the safe fix removes it.
 
 A table with `overflow: page` grows with its rows, so `height` on it has no effect: warning HM2031,

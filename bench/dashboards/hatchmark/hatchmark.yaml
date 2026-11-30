@@ -8,8 +8,9 @@ outDir: dist
 locale: en-US
 currency: USD
 timezone: UTC
-weekStart: sunday
-theme: default
+anchors:
+  week: sunday
+theme: west-coast
 telemetry: false
 sources:
   orders:

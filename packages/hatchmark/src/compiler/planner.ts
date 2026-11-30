@@ -9,12 +9,16 @@ import {
   type Dashboard,
   DEFAULT_PERIOD,
   type Filter,
+  type GeographyId,
   type Grain,
   grainKey,
   groupAdditive,
   hasColumn,
+  type LeafBlock,
+  leafBlocks,
   type Metric,
   mapValues,
+  type PlacedBlock,
   type Project,
   plainAggregate,
   planningSources,
@@ -43,6 +47,7 @@ import {
   type PlannedParam,
   type PlannedQuery,
   type PlannedTarget,
+  type PlannedWindow,
   type PlanParam,
   type PlanResult,
   type QueryPlan,
@@ -62,11 +67,14 @@ export const PLANNED_BLOCK_TYPES = [
   "scatter",
   "map",
   "text",
+  "cohort",
+  "waterfall",
 ] as const;
 
 type AxisDimension =
   | { kind: "column"; column: string }
   | { kind: "time"; grain: ResolvedGrain }
+  | { kind: "cohort"; entity: string; grain: ResolvedGrain }
   | Extract<PlannedDimension, { kind: "region" }>;
 
 export const ROWS_MEASURE: PlannedMeasure = {
@@ -273,13 +281,19 @@ export function queryId(query: Omit<PlannedQuery, "id">): string {
   return `q_${sha256Hex(canonicalJson(query)).slice(0, 16)}`;
 }
 
+function cohortFilters(component: MeasureComponent | undefined): MeasureComponent["filters"] {
+  if (component === undefined) return [];
+  if (component.column === undefined) return component.filters;
+  return [...component.filters, { column: component.column, op: "not_null" }];
+}
+
 function planReading(
   ctx: Context,
   names: string[],
   axes: AxisDimension[],
   groupingSets: number[][],
-  shift: Comparison,
-  oneWindow = false,
+  shift: PlannedWindow["shift"],
+  oneWindow: boolean | readonly string[] = false,
   edges?: "clip",
   allPeriods = false,
   rows = false,
@@ -297,8 +311,9 @@ function planReading(
   const queryOf = new Map<string, string>();
   const horizonsOf = (name: string): TimeColumn[] => {
     const columns = new Map<string, TimeColumn>();
-    for (const leaf of oneWindow
-      ? names.flatMap((n) => leaves(n, ctx.metrics))
+    const shared = oneWindow === true ? names : oneWindow === false ? undefined : oneWindow;
+    for (const leaf of shared
+      ? shared.flatMap((n) => leaves(n, ctx.metrics))
       : leaves(name, ctx.metrics)) {
       const metric = ctx.metrics.get(leaf);
       if (metric === undefined || (metric.type !== "aggregate" && metric.type !== "sql")) continue;
@@ -344,9 +359,7 @@ function planReading(
     const input = ctx.sources[group.source];
     if (input === undefined || input.type === "lookup") continue;
     const grainAxis = axes.some((axis) => axis.kind === "time");
-    const dimensions: PlannedDimension[] = axes.map((axis) =>
-      axis.kind === "time" ? { kind: "time", column: group.time ?? "", grain: axis.grain } : axis,
-    );
+    const cohort = axes.some((axis) => axis.kind === "cohort");
     const measures = group.metrics.flatMap((m) => {
       const metric = ctx.metrics.get(m);
       const measure =
@@ -358,6 +371,19 @@ function planReading(
         );
       return measure ? [measure] : [];
     });
+    const dimensions: PlannedDimension[] = axes.map((axis) =>
+      axis.kind === "time"
+        ? { kind: "time", column: group.time ?? "", grain: axis.grain }
+        : axis.kind === "cohort"
+          ? {
+              kind: "cohort",
+              column: group.time ?? "",
+              entity: axis.entity,
+              grain: axis.grain,
+              filters: cohortFilters(measures[0]?.components[0]),
+            }
+          : axis,
+    );
     const tables = filterTables(ctx.sources, measures, ctx.params, group.source);
     const shape: Omit<PlannedQuery, "id"> = {
       source: group.source,
@@ -378,7 +404,7 @@ function planReading(
               ...(edges !== undefined && grainAxis ? { edges } : {}),
             },
       params: paramsForQuery(ctx.params, group.source, group.time).filter(
-        (p) => !allPeriods || p.kind !== "period",
+        (p) => !(allPeriods || cohort) || p.kind !== "period",
       ),
       ...(group.pick === undefined || group.time === undefined
         ? {}
@@ -523,10 +549,8 @@ export function shownGrain(
 
 function planBlockAt(
   ctx: Context,
-  block: Block,
-  index: number,
+  { block, index, pointer }: PlacedBlock,
 ): { block?: BlockPlan; queries: PlannedQuery[]; diagnostics: Diagnostic[] } {
-  const pointer = `/blocks/${index}`;
   const id = blockId(block, index);
   if (!(PLANNED_BLOCK_TYPES as readonly string[]).includes(block.type)) {
     return {
@@ -668,6 +692,13 @@ function planBlockAt(
             "none",
           ),
         };
+      case "waterfall": {
+        const names = [block.metric, ...block.steps];
+        return {
+          measures: planReading(ctx, names, [], [[]], "none", true),
+          previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
+        };
+      }
       case "bar_list":
         return {
           measures: planReading(
@@ -747,12 +778,36 @@ function planBlockAt(
             true,
           ),
         };
+      case "cohort": {
+        const metric = ctx.metrics.get(block.metric);
+        const entity =
+          block.entity ??
+          (metric?.type === "aggregate" && metric.aggregate === "count_distinct"
+            ? metric.column
+            : undefined);
+        if (entity === undefined) return { measures: { queries: [], measures: {} } };
+        const grain = resolveGrain(block.grain ?? "month", ctx.anchors);
+        return {
+          measures: planReading(
+            ctx,
+            [block.metric],
+            [
+              { kind: "cohort", entity, grain },
+              { kind: "time", grain },
+            ],
+            [[0, 1]],
+            "none",
+            false,
+            "clip",
+          ),
+        };
+      }
       default:
         return { measures: { queries: [], measures: {} } };
     }
   })();
 
-  const target = plannedTarget(ctx, block, index, readings.measures);
+  const target = plannedTarget(ctx, block, index, pointer, readings.measures);
   const all = [
     readings.measures,
     readings.previous,
@@ -809,8 +864,9 @@ function planBlockAt(
  */
 function plannedTarget(
   ctx: Context,
-  block: Block,
+  block: LeafBlock,
   index: number,
+  blockPointer: string,
   reading: Reading,
 ):
   | { metric: string; planned: PlannedTarget; query?: PlannedQuery; skipped?: undefined }
@@ -842,7 +898,7 @@ function plannedTarget(
   const input = ctx.sources[table];
   if (input === undefined) return undefined;
   if (input.type === "lookup") {
-    const pointer = `/blocks/${index}/target`;
+    const pointer = `${blockPointer}/target`;
     return {
       metric,
       skipped: {
@@ -963,6 +1019,7 @@ function shownMetrics(block: Block): string[] {
   }
   if (block.type === "map") return mapValues(block);
   if (block.type === "text") return textMetrics(block.markdown);
+  if (block.type === "waterfall") return [block.metric, ...block.steps];
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }
 
@@ -980,6 +1037,7 @@ function hasTime(ctx: Context, name: string): boolean {
 function context(
   project: Project,
   dashboard: string,
+  options: PlanOptions = {},
 ): { ctx?: Context; diagnostics: Diagnostic[] } {
   const file = project.dashboards.get(dashboard);
   const spec = file?.spec;
@@ -1011,7 +1069,7 @@ function context(
       metrics,
       sources: planningSources(project.config.spec?.sources ?? {}),
       columns: project.columns,
-      params: resolveParams(project, dashboard),
+      params: resolveParams(project, dashboard, options.geographies),
       range: period.range,
       compare: period.compare,
       anchors: projectAnchors(project.config.spec),
@@ -1041,15 +1099,27 @@ function withSegmentFilters(metric: Metric, project: Project): Metric {
  * Plans every block of a dashboard. Pure and deterministic: the same project gives the same plan,
  * byte for byte. Blocks of types not built yet are left out with an HM4002 warning.
  */
-export function planDashboard(project: Project, dashboard: string): PlanResult<QueryPlan> {
-  const { ctx, diagnostics } = context(project, dashboard);
+export interface PlanOptions {
+  /**
+   * The geography each select filter matches region aliases with, by filter id, such as another
+   * dashboard's: it replaces the geography the dashboard's own map blocks would give.
+   */
+  geographies?: Readonly<Record<string, GeographyId>>;
+}
+
+export function planDashboard(
+  project: Project,
+  dashboard: string,
+  options: PlanOptions = {},
+): PlanResult<QueryPlan> {
+  const { ctx, diagnostics } = context(project, dashboard, options);
   if (ctx === undefined) return { diagnostics };
   const period = ctx.spec.period ?? DEFAULT_PERIOD;
   const config = project.config.spec;
   const blocks: BlockPlan[] = [];
   const queries = new Map<string, PlannedQuery>();
-  ctx.spec.blocks.forEach((block, index) => {
-    const planned = planBlockAt(ctx, block, index);
+  leafBlocks(ctx.spec.blocks).forEach((placed) => {
+    const planned = planBlockAt(ctx, placed);
     diagnostics.push(...planned.diagnostics);
     if (planned.block) blocks.push(planned.block);
     for (const query of planned.queries) if (!queries.has(query.id)) queries.set(query.id, query);
@@ -1079,9 +1149,8 @@ export function planBlock(
 ): PlanResult<{ block: BlockPlan; queries: PlannedQuery[] }> {
   const { ctx, diagnostics } = context(project, dashboard);
   if (ctx === undefined) return { diagnostics };
-  const index = ctx.spec.blocks.findIndex((block, i) => blockId(block, i) === id);
-  const block = ctx.spec.blocks[index];
-  if (block === undefined) {
+  const placed = leafBlocks(ctx.spec.blocks).find((p) => blockId(p.block, p.index) === id);
+  if (placed === undefined) {
     return {
       diagnostics: [
         {
@@ -1094,7 +1163,7 @@ export function planBlock(
       ],
     };
   }
-  const planned = planBlockAt(ctx, block, index);
+  const planned = planBlockAt(ctx, placed);
   return {
     ...(planned.block ? { plan: { block: planned.block, queries: planned.queries } } : {}),
     diagnostics: planned.diagnostics,

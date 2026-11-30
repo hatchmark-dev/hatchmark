@@ -414,8 +414,8 @@ const CONFIG = {
   locale: "en-US",
   currency: "USD",
   timezone: "America/New_York",
-  weekStart: "sunday",
-  theme: "default",
+  anchors: { week: "sunday" },
+  theme: "west-coast",
   telemetry: false,
   sources: {
     orders: { type: "csv", path: "data/orders.csv" },

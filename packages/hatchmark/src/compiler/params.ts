@@ -1,4 +1,12 @@
-import { dashboardDependencies, hasColumn, type Metric, type Project } from "../spec/index.js";
+import { matchRegion, regionName } from "../geo/aliases.js";
+import {
+  dashboardDependencies,
+  type GeographyId,
+  hasColumn,
+  leafBlocks,
+  type Metric,
+  type Project,
+} from "../spec/index.js";
 import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
 
 /**
@@ -8,7 +16,11 @@ import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
  * resolves identifiers. A period filter windows every time
  * column the dashboard's metrics use. Pure and deterministic: sources and columns are sorted.
  */
-export function resolveParams(project: Project, dashboard: string): PlanParam[] {
+export function resolveParams(
+  project: Project,
+  dashboard: string,
+  geographies?: Readonly<Record<string, GeographyId>>,
+): PlanParam[] {
   const spec = project.dashboards.get(dashboard)?.spec;
   if (spec === undefined) return [];
   const deps = dashboardDependencies(project, dashboard);
@@ -57,11 +69,16 @@ export function resolveParams(project: Project, dashboard: string): PlanParam[] 
     }
     const fallback = filter.default;
     const geos = new Set(
-      spec.blocks.flatMap((b) =>
+      leafBlocks(spec.blocks).flatMap(({ block: b }) =>
         b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase() ? [b.geo] : [],
       ),
     );
-    const geo = geos.size === 1 ? [...geos][0] : undefined;
+    const geo =
+      geographies !== undefined
+        ? geographies[filter.id]
+        : geos.size === 1
+          ? [...geos][0]
+          : undefined;
     return [
       {
         id: filter.id,
@@ -163,4 +180,20 @@ export function segmentValues(
     );
   }
   return bound;
+}
+
+export type SelectValue = string | number | boolean;
+
+/**
+ * The option a select value falls under: the name of the map region it names when the filter
+ * matches regions, so every spelling of a region is one option, else the value as text.
+ */
+export function optionKey(value: SelectValue, geo: GeographyId | undefined): string {
+  if (geo !== undefined) {
+    const match = matchRegion(geo, value);
+    if (match.kind === "matched" || match.kind === "not_drawn") {
+      return regionName(geo, match.id) ?? match.id;
+    }
+  }
+  return String(value);
 }

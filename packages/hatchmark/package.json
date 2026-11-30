@@ -29,7 +29,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && vite build && vite build --mode periods",
+    "build": "tsc -p tsconfig.build.json && vite build && vite build --mode periods && vite build --mode freshness",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p runtime/tsconfig.json",
     "gen:schema": "pnpm build && node scripts/write-schemas.ts",
     "gen:text-metrics": "node scripts/gen-text-metrics.ts",
@@ -38,12 +38,14 @@
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
+    "@modelcontextprotocol/server": "2.4.0",
     "@vercel/detect-agent": "^1.2.7",
     "d3-array": "^3.2.5",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",
     "playwright-core": "1.65.1",
     "saxes": "^6.0.0",
+    "smol-toml": "1.9.1",
     "vite": "~8.3.8",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
@@ -52,6 +54,7 @@
     "hatchmark": "./dist/cli/bin.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/d3-array": "^3.2.2",
     "@types/d3-geo": "^3.1.1",
     "@types/d3-scale": "^4.0.9",
@@ -61,6 +64,7 @@
     "ajv": "^8.20.0",
     "d3-geo": "^3.1.2",
     "fontkit": "^3.0.0",
+    "pdfjs-dist": "^6.5.438",
     "playwright": "^1.65.1",
     "topojson-client": "^3.1.0"
   }

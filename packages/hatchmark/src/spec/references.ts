@@ -7,8 +7,7 @@ import {
   type Severity,
   type SpecDocument,
 } from "../diagnostics/index.js";
-import { cardWidth, LAYOUTS } from "../render/page.js";
-import { DEFAULT_THEME } from "../render/theme.js";
+import { type Theme, themeFor } from "../render/theme.js";
 import {
   foldColumn,
   GLOB_CHARACTERS,
@@ -28,10 +27,14 @@ import {
 import {
   type Block,
   blockId,
+  COHORT_AGGREGATES,
   type Dashboard,
   DEFAULT_PERIOD,
+  type LeafBlock,
+  leafBlocks,
   PAGE_PARAMETERS,
   PIE_READABLE_LIMIT,
+  type PlacedBlock,
 } from "./dashboard.js";
 import { ENTITY_NAMES, type Expr, exprRefs, parseExpr, shapeError } from "./expr.js";
 import {
@@ -50,13 +53,23 @@ import {
   sourceTables,
 } from "./graph.js";
 import {
+  columnsWidth,
   type HeightPreset,
+  LAYOUTS,
   type LayoutItem,
   layoutItems,
+  layoutLeaves,
   MIN_CHART_SPAN,
   MIN_TEXT_SPAN,
+  rowWidths,
 } from "./layout.js";
-import type { Filter, Metric, MetricTest, TableMetric } from "./metric.js";
+import {
+  type Filter,
+  type Metric,
+  type MetricTest,
+  ownTimeNature,
+  type TableMetric,
+} from "./metric.js";
 import type { Project, SpecFile } from "./project.js";
 import {
   currencyUnit,
@@ -1080,11 +1093,12 @@ function checkBlockTarget(
   r: Reporter,
   project: Project,
   file: SpecFile<"dashboard">,
-  block: Block,
+  block: LeafBlock,
   index: number,
+  base: string,
   metrics: ReadonlyMap<string, Metric>,
 ): void {
-  const pointer = `/blocks/${index}/target`;
+  const pointer = `${base}/target`;
   const found = blockTarget(block, metrics);
   const names = blockMetricRefs(block).map((ref) => ref.name);
   const quoted = (list: readonly string[]) => list.map((n) => `"${n}"`).join(", ");
@@ -1165,10 +1179,11 @@ function checkBlockTarget(
   }
 }
 
-function blockMetricRefs(block: Block): { pointer: string; name: string }[] {
+function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] {
   switch (block.type) {
     case "kpi":
     case "bar_list":
+    case "cohort":
     case "pie":
     case "donut":
       return [{ pointer: "/metric", name: block.metric }];
@@ -1189,6 +1204,11 @@ function blockMetricRefs(block: Block): { pointer: string; name: string }[] {
         : block.values.map((name, i) => ({ pointer: `/values/${i}`, name }));
     case "text":
       return [];
+    case "waterfall":
+      return [
+        { pointer: "/metric", name: block.metric },
+        ...block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name })),
+      ];
   }
 }
 
@@ -1196,6 +1216,8 @@ function needsTime(block: Block, dashboard: Dashboard): boolean {
   switch (block.type) {
     case "line":
     case "area":
+    case "cohort":
+    case "waterfall":
       return true;
     case "bar":
       return block.grain !== undefined;
@@ -1429,6 +1451,115 @@ function checkStack(
   }
 }
 
+function offBoundaryPick(
+  name: string,
+  metrics: ReadonlyMap<string, Metric>,
+  seen: ReadonlySet<string> = new Set(),
+): { name: string; overTime: string } | undefined {
+  const metric = metrics.get(name);
+  if (metric === undefined || seen.has(name)) return undefined;
+  if (metric.type === "aggregate") {
+    const pick = metric.over_time;
+    return pick === undefined || pick === "sum" || pick === "last"
+      ? undefined
+      : { name, overTime: pick };
+  }
+  const next = new Set(seen).add(name);
+  for (const dep of metricDeps(metric)) {
+    const hit = offBoundaryPick(dep, metrics, next);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
+function checkWaterfall(
+  r: Reporter,
+  block: Block & { type: "waterfall" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+  projectCurrency: string,
+): void {
+  const natureText = (nature: ReturnType<typeof timeNature>) =>
+    nature === "flow"
+      ? "a flow, summed over the period"
+      : nature === "point"
+        ? "point-in-time, a value at an instant"
+        : nature === "static"
+          ? "not placed in time (no time column)"
+          : "a mix of flow and point-in-time metrics";
+  const metric = metrics.get(block.metric);
+  const nature = timeNature(block.metric, metrics);
+  if (metric !== undefined && nature !== undefined && nature !== "point") {
+    r.report(
+      "HM4090",
+      `${base}/metric`,
+      `a waterfall needs the metric's value at the start and the end of the period, but "${block.metric}" has none`,
+      {
+        label: `"${block.metric}" is ${natureText(nature)}`,
+        help: `bridge a point-in-time metric such as a balance or ARR (over_time: last, active or trailing), and show "${block.metric}" as one of the steps`,
+      },
+    );
+  } else if (metric !== undefined && !groupAdditive(block.metric, metrics)) {
+    r.report(
+      "HM4090",
+      `${base}/metric`,
+      `a waterfall cannot bridge "${block.metric}": changes do not add up to it`,
+      {
+        label: notAdditiveLabel(metric),
+        help: "bridge a sum or a count read at an instant, such as ARR or open subscriptions",
+      },
+    );
+  } else if (metric !== undefined) {
+    const pick = offBoundaryPick(block.metric, metrics);
+    if (pick !== undefined) {
+      r.report(
+        "HM4090",
+        `${base}/metric`,
+        `a waterfall needs "${block.metric}" at the start and the end of the period, but it reads the ${pick.overTime === "avg" ? "average" : pick.overTime} snapshot of each period`,
+        {
+          label:
+            pick.name === block.metric
+              ? `"${block.metric}" uses over_time ${pick.overTime}`
+              : `"${block.metric}" reads "${pick.name}", which uses over_time ${pick.overTime}`,
+          help: "read the balance with over_time: last, so each end of the bridge is the last snapshot before it",
+        },
+      );
+    }
+  }
+  block.steps.forEach((name, i) => {
+    const step = metrics.get(name);
+    if (step === undefined) return;
+    const stepNature = timeNature(name, metrics);
+    if (stepNature !== undefined && stepNature !== "flow") {
+      r.report("HM4090", `${base}/steps/${i}`, `step "${name}" is not a change over the period`, {
+        label: `"${name}" is ${natureText(stepNature)}`,
+        help: "a step is a flow summed over the period, such as new or churned ARR from a table of changes",
+      });
+    } else if (!groupAdditive(name, metrics)) {
+      r.report("HM4090", `${base}/steps/${i}`, `step "${name}" does not add up`, {
+        label: notAdditiveLabel(step),
+        help: "each step adds to a running total, so it must be a sum or a count",
+      });
+    }
+  });
+  const units = [block.metric, ...block.steps].flatMap((name) => {
+    const m = metrics.get(name);
+    return m ? [currencyUnit(m, projectCurrency) ?? m.format.type] : [];
+  });
+  const distinct = [...new Set(units)];
+  if (distinct.length > 1) {
+    r.report(
+      "HM4091",
+      `${base}/steps`,
+      `the metric and its steps are in different units (${distinct.join(", ")})`,
+      {
+        label: "values in different units cannot be added",
+        help: "bridge with steps in the metric's own unit",
+      },
+    );
+  }
+}
+
 function checkScatter(r: Reporter, block: Block & { type: "scatter" }, base: string): void {
   if (block.x === block.y) {
     r.report(
@@ -1455,25 +1586,100 @@ function checkScatter(r: Reporter, block: Block & { type: "scatter" }, base: str
   }
 }
 
+/**
+ * HM2070 when a cohort block's metric is not an aggregate sum, count or count_distinct that adds
+ * rows over each period, HM2071 when no entity can be read from it, HM2018 for an entity column its
+ * table lacks.
+ */
+function checkCohort(
+  r: Reporter,
+  project: Project,
+  block: Block & { type: "cohort" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+): void {
+  const metric = metrics.get(block.metric);
+  if (metric === undefined) return;
+  const flow =
+    metric.type === "aggregate" &&
+    COHORT_AGGREGATES.has(metric.aggregate) &&
+    metric.time !== undefined &&
+    ownTimeNature(metric) === "flow";
+  if (!flow) {
+    r.report(
+      "HM2070",
+      `${base}/metric`,
+      `metric "${block.metric}" cannot be followed per entity, so the cohort grid has no numbers`,
+      {
+        label:
+          metric.type === "aggregate"
+            ? metric.time === undefined
+              ? "a metric with no time column"
+              : ownTimeNature(metric) === "flow"
+                ? `${metric.aggregate} does not add up over a cohort's rows`
+                : "a point-in-time metric"
+            : `a ${metric.type} metric`,
+        help: "use an aggregate metric with a time column whose aggregate is count_distinct (such as active customers), sum (such as revenue) or count (such as orders)",
+      },
+    );
+    return;
+  }
+  const entity =
+    block.entity ?? (metric.aggregate === "count_distinct" ? metric.column : undefined);
+  if (entity === undefined) {
+    r.report("HM2071", base, `cohort block on "${block.metric}" has no entity to follow`, {
+      label: `a ${metric.aggregate} metric names no entity`,
+      help: "add entity: <column>, such as entity: customer_id, or use a count_distinct metric of that column",
+    });
+    return;
+  }
+  if (block.entity !== undefined) {
+    checkColumns(r, project, metric.table, [{ pointer: `${base}/entity`, column: block.entity }]);
+  }
+}
+
 function checkMap(
   r: Reporter,
   block: Block & { type: "map" },
   base: string,
   metrics: ReadonlyMap<string, Metric>,
 ): void {
+  const symbols = block.shape === "symbols";
   mapValues(block).forEach((name, i) => {
-    if (metrics.get(name) === undefined || !groupAdditive(name, metrics)) return;
+    if (metrics.get(name) === undefined) return;
+    const pointer = block.values === undefined ? `${base}/value` : `${base}/values/${i}`;
+    const additive = groupAdditive(name, metrics);
+    if (symbols && !additive) {
+      r.report(
+        "HM5044",
+        pointer,
+        `"${name}" does not add up across rows, so a circle's area for it reads as a total it is not`,
+        {
+          severity: "warning",
+          label: "a symbol's area suits a sum or count",
+          help: `remove shape: symbols to colour each region by "${name}", or size the symbols by a sum or count`,
+        },
+      );
+    }
+    if (symbols || !additive) return;
     r.report(
       "HM5040",
-      block.values === undefined ? `${base}/value` : `${base}/values/${i}`,
+      pointer,
       `"${name}" adds up across rows, so a filled map of it mostly shows where most people or customers are`,
       {
         severity: "warning",
         label: "a sum or count colours large regions darkest",
-        help: `map a ratio instead, such as "${name}" per customer or per capita (a ratio metric with numerator: ${name}); bubble maps, which suit totals, are not available yet`,
+        help: `set shape: symbols to size a circle on each region by "${name}", or map a ratio instead, such as "${name}" per customer or per capita (a ratio metric with numerator: ${name})`,
       },
     );
   });
+  if (symbols && block.scale !== undefined) {
+    r.report("HM2036", `${base}/scale`, "scale has no effect with shape: symbols", {
+      severity: "warning",
+      label: "symbols are sized by value, not coloured by class",
+      help: "remove scale, or remove shape: symbols to colour the regions by class",
+    });
+  }
   if (block.shape === "tiles" && block.geo !== "us-states") {
     r.report("HM2033", `${base}/shape`, `there is no tile layout for ${block.geo}`, {
       label: "tile maps are available for us-states only",
@@ -1524,13 +1730,62 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     return false;
   };
 
-  const layout = layoutItems(dashboard.blocks);
+  const layout = layoutLeaves(layoutItems(dashboard.blocks));
   const shared = new Set(layout.filter((item) => !item.alone).flatMap((item) => item.blocks));
   const drawnAt = new Map(layout.flatMap((item) => item.blocks.map((i) => [i, item] as const)));
 
+  const leaves = leafBlocks(dashboard.blocks);
+  const theme = themeFor(project.config.spec?.theme ?? "west-coast");
+  const desktop = {
+    ...theme.density,
+    content: LAYOUTS[0].content,
+    ruled: theme.frame !== undefined,
+  };
+  const checkRowGroups = (
+    items: readonly LayoutItem[],
+    widths: readonly number[],
+    depth: number,
+    inCard: boolean,
+  ) => {
+    items.forEach((item, j) => {
+      if (item.kind !== "group") return;
+      const width = widths[j] ?? 0;
+      const fitted = rowWidths(item, width, desktop, inCard);
+      const first = leaves[item.blocks[0] ?? -1];
+      if (item.direction === "row" && fitted === undefined && first) {
+        r.report(
+          "HM2035",
+          first.pointer
+            .split("/")
+            .slice(0, 1 + 2 * depth)
+            .join("/"),
+          `at ${LAYOUTS[0].min} px this row group is too narrow to give each of its blocks its minimum width, so they are drawn one above the other`,
+          {
+            severity: "warning",
+            label: "drawn as a column",
+            help: `a chart needs ${MIN_CHART_SPAN} grid columns and a KPI its tile; give the group a larger span, give the narrow block a larger span in the group, or set direction: column`,
+          },
+        );
+      }
+      const children = item.children ?? [];
+      const outer = width - (item.card === true && !desktop.ruled ? 2 : 0);
+      checkRowGroups(
+        children,
+        fitted ?? children.map(() => outer),
+        depth + 1,
+        inCard || item.card === true,
+      );
+    });
+  };
+  const top = layoutItems(dashboard.blocks);
+  checkRowGroups(
+    top,
+    top.map((item) => columnsWidth(desktop, item.span)),
+    1,
+    false,
+  );
   const blockIds = new Map<string, number>();
-  dashboard.blocks.forEach((block, index) => {
-    const base = `/blocks/${index}`;
+  leaves.forEach(({ block, index, pointer: base, grouped }) => {
     if (block.type === "table" && block.overflow === "page" && shared.has(index)) {
       r.report(
         "HM2026",
@@ -1603,14 +1858,17 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "donut" ||
         block.type === "scatter" ||
         block.type === "map" ||
-        block.type === "bar_list") &&
+        block.type === "bar_list" ||
+        block.type === "cohort" ||
+        block.type === "waterfall") &&
+      !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
     ) {
       r.report(
         "HM2024",
         `${base}/span`,
-        `${block.type === "bar_list" ? `bar_list "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
+        `${block.type === "bar_list" || block.type === "cohort" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
         {
           severity: "warning",
           label: `drawn ${MIN_CHART_SPAN} columns wide`,
@@ -1628,7 +1886,6 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         },
       );
     }
-
     for (const ref of blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
       if (!checkRef(pointer, ref.name)) continue;
@@ -1648,7 +1905,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
 
     if ("target" in block && block.target !== undefined) {
-      checkBlockTarget(r, project, file, block, index, metrics);
+      checkBlockTarget(r, project, file, block, index, base, metrics);
     }
 
     if (block.type === "table") {
@@ -1714,6 +1971,11 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
 
     if (block.type === "scatter") checkScatter(r, block, base);
+    if (block.type === "cohort") checkCohort(r, project, block, base, metrics);
+
+    if (block.type === "waterfall") {
+      checkWaterfall(r, block, base, metrics, project.config.spec?.currency ?? "USD");
+    }
 
     if (block.type === "line" || block.type === "area" || block.type === "bar") {
       checkGroups(r, file, block, base);
@@ -1736,7 +1998,14 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (block.type === "text") {
       const pointer = `${base}/markdown`;
       const node = file.document.locate(pointer)?.node;
-      checkTextLayout(r, file, dashboard, index, layout);
+      checkTextLayout(
+        r,
+        file,
+        leaves,
+        leaves[index] as PlacedBlock,
+        layoutItems(dashboard.blocks),
+        theme,
+      );
       const compared = new Set<string>();
       for (const { index, raw, name, field } of textReferences(block.markdown)) {
         const range =
@@ -1794,11 +2063,11 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           continue;
         }
         const page = dashboard.period?.compare ?? DEFAULT_PERIOD.compare;
-        const kpi = dashboard.blocks.findIndex(
-          (b) =>
+        const kpi = leaves.findIndex(
+          ({ block: b }) =>
             b.type === "kpi" && b.metric === name && b.compare !== undefined && b.compare !== page,
         );
-        const other = dashboard.blocks[kpi];
+        const other = leaves[kpi]?.block;
         if (other?.type === "kpi" && !compared.has(name)) {
           compared.add(name);
           r.report(
@@ -1826,7 +2095,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   });
 
   const configured = project.config.spec?.sources ?? {};
-  const blockSources = dashboard.blocks.map((block) => {
+  const blockSources = leaves.map(({ block }) => {
     const names =
       block.type === "text"
         ? textMetrics(block.markdown)
@@ -1870,7 +2139,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     });
   }
 
-  dashboard.blocks.forEach((block, index) => {
+  leaves.forEach(({ index, pointer }) => {
     const sources = blockSources[index] ?? new Set<string>();
     if (sources.size < 2) return;
     const list = [...sources].sort();
@@ -1889,7 +2158,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           continue;
         r.report(
           "HM2013",
-          `/blocks/${index}`,
+          pointer,
           unknown.length > 0
             ? `cannot confirm that every source of this block (${list.join(", ")}) has the columns of segment "${name}" for filter "${filter.id}"`
             : `segment "${name}" of filter "${filter.id}" would apply to ${list.filter((src) => !lacking.includes(src)).join(", ")} but not to ${lacking.join(", ")} in this block`,
@@ -1910,7 +2179,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         continue;
       r.report(
         "HM2013",
-        `/blocks/${index}`,
+        pointer,
         unknown.length > 0
           ? `cannot confirm that every source of this block (${list.join(", ")}) has column "${filter.column}" for filter "${filter.id}"`
           : `filter "${filter.id}" would apply to ${list.filter((s) => !lacking.includes(s)).join(", ")} but not to ${lacking.join(", ")} in this block`,
@@ -1949,9 +2218,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       );
     }
   };
-  dashboard.blocks.forEach((block, i) => {
+  leaves.forEach(({ block, pointer }) => {
     if (!("grains" in block) || block.grains === undefined || block.grain === undefined) return;
-    checkGrains(block.grains, `/blocks/${i}/grains`, block.grain, `/blocks/${i}/grain`, "grain");
+    checkGrains(block.grains, `${pointer}/grains`, block.grain, `${pointer}/grain`, "grain");
   });
   (dashboard.filters ?? []).forEach((filter, i) => {
     if (filter.type !== "grain") return;
@@ -1965,7 +2234,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   });
 
   const switched = new Set(
-    dashboard.blocks.flatMap((block) =>
+    leaves.flatMap(({ block }) =>
       "grains" in block && block.grains !== undefined ? block.grains.map(resolvedKey) : [],
     ),
   );
@@ -2033,7 +2302,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           : ["sum", "count", "min", "max", "avg"].includes(metric.aggregate);
       if (!additive) presetOnly.add(name);
     };
-    for (const block of dashboard.blocks) {
+    for (const { block } of leaves) {
+      if (block.type === "cohort") continue;
       for (const ref of blockMetricRefs(block)) visit(ref.name, new Set());
     }
     for (const name of [...presetOnly].sort()) {
@@ -2250,13 +2520,13 @@ const MARKDOWN_NAMES = {
 function checkTextLayout(
   r: Reporter,
   file: SpecFile<"dashboard">,
-  dashboard: Dashboard,
-  index: number,
+  leaves: readonly PlacedBlock[],
+  placed: PlacedBlock,
   layout: LayoutItem[],
+  theme: Theme,
 ): void {
-  const block = dashboard.blocks[index];
-  if (block?.type !== "text") return;
-  const base = `/blocks/${index}`;
+  const { block, index, pointer: base, grouped } = placed;
+  if (block.type !== "text") return;
   const pointer = `${base}/markdown`;
   const node = file.document.locate(pointer)?.node;
   const at = (offset: number, length: number) =>
@@ -2269,17 +2539,27 @@ function checkTextLayout(
         }
       : {};
 
+  const onDashboard = file.report === undefined;
   for (const problem of unsupportedMarkdown(block.markdown)) {
+    if (
+      !onDashboard &&
+      problem.kind === "heading" &&
+      /^ {0,3}#{2,3}[ \t]/.test(block.markdown.slice(problem.index))
+    ) {
+      continue;
+    }
     r.report("HM3020", pointer, `a text block does not draw ${MARKDOWN_NAMES[problem.kind]}`, {
       ...at(problem.index, problem.length),
       help:
-        problem.kind === "heading"
-          ? 'put the heading in the block\'s "title", or write it as a **bold** first line'
-          : problem.kind === "table"
-            ? "show the numbers in a table block"
-            : problem.kind === "image"
-              ? "text blocks hold words and metric values only; remove the image"
-              : "write paragraphs, - lists, **bold** and [links](url) instead, or escape a literal < as \\<",
+        problem.kind === "heading" && !onDashboard
+          ? "use ## or ### for a section heading; the report's title is title: in its frontmatter"
+          : problem.kind === "heading"
+            ? 'put the heading in the block\'s "title", or write it as a **bold** first line'
+            : problem.kind === "table"
+              ? "show the numbers in a table block"
+              : problem.kind === "image"
+                ? "text blocks hold words and metric values only; remove the image"
+                : "write paragraphs, - lists, **bold** and [links](url) instead, or escape a literal < as \\<",
     });
   }
 
@@ -2289,7 +2569,7 @@ function checkTextLayout(
   if (style === "lede") {
     const sentences = sentenceCount(parts.join(" "));
     const { chars: most, sentences: few } = TEXT_BUDGET.lede;
-    if (chars > most || sentences > few || parts.length > 1) {
+    if (onDashboard && (chars > most || sentences > few || parts.length > 1)) {
       r.report(
         "HM5050",
         pointer,
@@ -2302,7 +2582,7 @@ function checkTextLayout(
     }
   } else {
     const { chars: most, parts: many } = TEXT_BUDGET.note;
-    if (chars > most || parts.length > many) {
+    if (onDashboard && (chars > most || parts.length > many)) {
       r.report(
         "HM5050",
         pointer,
@@ -2315,7 +2595,7 @@ function checkTextLayout(
     }
   }
 
-  if (block.span !== undefined && block.span < MIN_TEXT_SPAN) {
+  if (onDashboard && !grouped && block.span !== undefined && block.span < MIN_TEXT_SPAN) {
     r.report(
       "HM5052",
       `${base}/span`,
@@ -2338,8 +2618,8 @@ function checkTextLayout(
     );
   }
 
-  if (style === "lede" && !ledeAllowed(index)) {
-    const first = dashboard.blocks.findIndex((b) => b.type === "text" && b.style === "lede");
+  if (onDashboard && style === "lede" && !ledeAllowed(index)) {
+    const first = leaves.findIndex(({ block: b }) => b.type === "text" && b.style === "lede");
     r.report(
       "HM5053",
       `${base}/style`,
@@ -2357,16 +2637,16 @@ function checkTextLayout(
     );
   }
 
-  const item = layout.find((i) => i.blocks.includes(index));
+  const item = layout.find((i) => i.kind === "text" && i.blocks.includes(index));
   const mates = layout.filter((i) => i.row === item?.row && i !== item && i.kind !== "text");
   const fixed = mates.every((i) => {
-    const chart = dashboard.blocks[i.blocks[0] as number];
+    const chart = leaves[i.blocks[0] as number]?.block;
     const split = chart !== undefined && "split" in chart && chart.split !== undefined;
     return i.kind === "chart" && fixedHeightChart(chart, split);
   });
-  if (item !== undefined && mates.length > 0 && fixed) {
-    const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height)));
-    const height = textFitHeight(block.markdown, style, item.span, block.title);
+  if (onDashboard && item !== undefined && mates.length > 0 && fixed) {
+    const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height, theme)));
+    const height = textFitHeight(block.markdown, style, item.span, block.title, theme);
     if (height > tallest + TEXT_TOLERANCE) {
       r.report(
         "HM5051",
@@ -2384,12 +2664,14 @@ function checkTextLayout(
     [...part.matchAll(LITERAL_AMOUNT)].map((m) => m[0].trim()),
   );
   if (literal.length > 0) {
-    const used = [...new Set(dashboard.blocks.flatMap(blockMetricNames))];
+    const used = [...new Set(leaves.flatMap(({ block: b }) => blockMetricNames(b)))];
+    const first = block.markdown.indexOf(literal[0] as string);
     r.report(
       "HM5054",
       pointer,
       `${literal.map((l) => `"${l}"`).join(", ")} ${literal.length === 1 ? "is a number" : "are numbers"} typed into the text, so ${literal.length === 1 ? "it does" : "they do"} not follow the data or the filters`,
       {
+        ...(first === -1 ? {} : at(first, (literal[0] as string).length)),
         severity: "warning",
         help:
           used.length > 0
@@ -2405,7 +2687,7 @@ function ledeAllowed(index: number): boolean {
   return index === 0;
 }
 
-function blockMetricNames(block: Block): string[] {
+export function blockMetricNames(block: LeafBlock): string[] {
   return block.type === "text"
     ? textMetrics(block.markdown)
     : blockMetricRefs(block).map((r) => r.name);

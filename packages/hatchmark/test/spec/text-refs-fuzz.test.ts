@@ -10,7 +10,7 @@ function visible(markdown: string): string[] {
   const walk = (tokens: InlineToken[]): string[] =>
     tokens.flatMap((t) => (t.kind === "ref" ? [t.raw] : t.kind === "text" ? [] : walk(t.children)));
   return markdownBlocks(markdown).flatMap((b) =>
-    (b.kind === "p" ? [b.text] : b.items).flatMap((part) => walk(inlineTokens(part))),
+    ("items" in b ? b.items : [b.text]).flatMap((part) => walk(inlineTokens(part))),
   );
 }
 

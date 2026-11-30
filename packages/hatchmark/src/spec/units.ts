@@ -1,5 +1,6 @@
 import type { Anchors, Grain, RangeSpec, ResolvedGrain, TimeGrain, Weekday } from "./common.js";
-import type { Block } from "./dashboard.js";
+import type { Block, GroupBlock, LeafBlock, NestedGroupBlock } from "./dashboard.js";
+import type { GroupLayout } from "./layout.js";
 
 export const GROUP_MAX_SIZE = 3;
 export const GROUP_MAX_COUNT = 3;
@@ -47,7 +48,7 @@ export function grainKey(grain: Grain): string {
   return anchor === undefined ? grainUnit(grain) : `${grainUnit(grain)}:${anchor}`;
 }
 
-export function blockId(block: Block, index: number): string {
+export function blockId(block: { type: string; id?: string | undefined }, index: number): string {
   return block.id ?? `${block.type}_${index}`;
 }
 
@@ -86,3 +87,42 @@ export function mapValues(block: {
 
 export const PIE_DEFAULT_LIMIT = 5;
 export const BAR_LIST_DEFAULT_LIMIT = 10;
+
+export interface PlacedBlock {
+  block: LeafBlock;
+  /** Position among the dashboard's leaf blocks in document order; default ids count it. */
+  index: number;
+  /** JSON pointer to the block in the dashboard file. */
+  pointer: string;
+  grouped: boolean;
+}
+
+export function leafBlocks(blocks: readonly Block[]): PlacedBlock[] {
+  const out: PlacedBlock[] = [];
+  const visit = (list: readonly (Block | NestedGroupBlock)[], base: string) => {
+    list.forEach((block, i) => {
+      const pointer = `${base}/${i}`;
+      if (block.type === "group") visit(block.blocks, `${pointer}/blocks`);
+      else out.push({ block, index: out.length, pointer, grouped: base !== "/blocks" });
+    });
+  };
+  visit(blocks, "/blocks");
+  return out;
+}
+
+export function groupLayouts(blocks: readonly Block[]): GroupLayout[] {
+  let next = 0;
+  const group = (block: GroupBlock | NestedGroupBlock, nested: boolean): GroupLayout => ({
+    ...("title" in block && block.title !== undefined ? { title: block.title } : {}),
+    span: Math.min(12, block.span ?? 12),
+    direction: block.direction ?? "row",
+    card: !nested && ("card" in block ? block.card : undefined) !== false,
+    blocks: block.blocks.map((b) => (b.type === "group" ? group(b, true) : blockId(b, next++))),
+  });
+  const out: GroupLayout[] = [];
+  for (const block of blocks) {
+    if (block.type === "group") out.push(group(block, false));
+    else next++;
+  }
+  return out;
+}

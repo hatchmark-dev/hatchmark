@@ -69,7 +69,7 @@ const CATEGORIES = [
   "Charities",
 ] as const;
 
-function colored(points: (ScatterPoint & { color: string })[]): {
+export function colored(points: (ScatterPoint & { color: string })[]): {
   colors: ScatterColor[];
   points: ScatterPoint[];
 } {

@@ -296,7 +296,7 @@ const CONFIGS = {
     y2: "07-01",
   },
   "anchors week wednesday, quarter 02-15, year 08-15": {
-    cfg: { weekStart: undefined, anchors: { week: "wednesday", quarter: "02-15", year: "08-15" } },
+    cfg: { anchors: { week: "wednesday", quarter: "02-15", year: "08-15" } },
     anchors: { week: "wednesday", quarter: "02-15", year: "08-15" },
     w2: "sunday",
     q2: "01-01",
@@ -499,7 +499,7 @@ describe("check rejects duplicate and misplaced grains, and builds the rest", ()
     ],
     [
       "anchors.week monday with grains [week, {week, anchor: monday}]",
-      { weekStart: undefined, anchors: { week: "monday" } },
+      { anchors: { week: "monday" } },
       dash([lineB({ grains: ["week", { unit: "week", anchor: "monday" }, "month"] })]),
       sameAs("/blocks/0/grains/1"),
     ],

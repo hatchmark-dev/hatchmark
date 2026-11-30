@@ -39,72 +39,98 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
 
-  test-node-22:
-    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
+  test-22-shard-1:
+    name: test (node 22, shard 1/4)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["22"]
-        shard: [1, 2, 3, 4]
+    env:
+      NODE_VERSION: "22"
+      SHARD: 1
     steps: &test-shard-steps
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Run the vitest shard
-        run: pnpm test --shard=${{ matrix.shard }}/4
+      - run: pnpm test --shard="$SHARD/4"
 
-  test-node-lts:
-    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
+  test-22-shard-2:
+    name: test (node 22, shard 2/4)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["lts/*"]
-        shard: [1, 2, 3, 4]
+    env:
+      NODE_VERSION: "22"
+      SHARD: 2
+    steps: *test-shard-steps
+
+  test-22-shard-3:
+    name: test (node 22, shard 3/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "22"
+      SHARD: 3
+    steps: *test-shard-steps
+
+  test-22-shard-4:
+    name: test (node 22, shard 4/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "22"
+      SHARD: 4
+    steps: *test-shard-steps
+
+  test-lts-shard-1:
+    name: test (node lts/*, shard 1/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 1
+    steps: *test-shard-steps
+
+  test-lts-shard-2:
+    name: test (node lts/*, shard 2/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 2
+    steps: *test-shard-steps
+
+  test-lts-shard-3:
+    name: test (node lts/*, shard 3/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 3
+    steps: *test-shard-steps
+
+  test-lts-shard-4:
+    name: test (node lts/*, shard 4/4)
+    runs-on: ubuntu-latest
+    env:
+      NODE_VERSION: "lts/*"
+      SHARD: 4
     steps: *test-shard-steps
 
   test-22:
     name: test (node 22)
-    needs: test-node-22
+    needs: [test-22-shard-1, test-22-shard-2, test-22-shard-3, test-22-shard-4]
     if: always()
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
     env:
-      NODE_LABEL: "22"
+      RESULTS: ${{ join(needs.*.result, ' ') }}
     steps: &test-gate-steps
-      - name: Require every shard to have run its tests and passed
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Require every shard to have succeeded
         run: |
-          set -euo pipefail
-          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
-            --jq '.jobs[] | [.name, .conclusion // "none", ([.steps[] | select(.name == "Run the vitest shard") | .conclusion // "none"] | join(","))] | @tsv')
-          failed=0
-          for shard in 1 2 3 4; do
-            name="test (node $NODE_LABEL, shard $shard/4)"
-            rows=$(awk -F'\t' -v n="$name" '$1 == n' <<<"$jobs")
-            if [ "$rows" != "$name"$'\t'success$'\t'success ]; then
-              echo "::error::$name did not run its tests to success: ${rows:-no job found}"
-              failed=1
-            fi
-          done
-          exit "$failed"
+          echo "shard results: $RESULTS"
+          test "$RESULTS" = "success success success success"
 
   test-lts:
     name: test (node lts/*)
-    needs: test-node-lts
+    needs: [test-lts-shard-1, test-lts-shard-2, test-lts-shard-3, test-lts-shard-4]
     if: always()
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
     env:
-      NODE_LABEL: lts/*
+      RESULTS: ${{ join(needs.*.result, ' ') }}
     steps: *test-gate-steps
 
   databases:
@@ -210,6 +236,33 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm vitest run packages/hatchmark/test/node/object-storage
+
+  docker:
+    name: docker (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t hatchmark:ci .
+      - name: Serve the example project from the image
+        run: |
+          cp -R packages/hatchmark/examples/global-sales /tmp/project
+          docker run -d --name hatchmark -p 8080:8080 -v /tmp/project:/project:ro hatchmark:ci
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/readyz && break; sleep 2; done
+          curl -sf http://localhost:8080/readyz
+          curl -sf http://localhost:8080/sales/ | grep -q '<h1>Global sales</h1>'
+          curl -sf http://localhost:8080/_hatchmark/status.json
+          curl -sf http://localhost:8080/status | grep -q '"ready": true'
+          docker exec hatchmark hatchmark version
+      - if: always()
+        run: docker logs hatchmark || true
 
   workerd:
     runs-on: ubuntu-latest

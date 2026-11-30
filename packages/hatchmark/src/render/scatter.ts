@@ -29,6 +29,9 @@ const LABEL_GAP = 6;
 const MIN_LABEL_GAP = 8;
 const HEADER_GAP = 16;
 
+/** From this many points a page draws the scatter's marks on a canvas; a standalone SVG always draws circles. */
+export const CANVAS_FROM = 1000;
+
 type Placeable = ScatterPoint & { x: number; y: number };
 
 export function scatterPoints(block: ScatterData): Placeable[] {
@@ -168,6 +171,8 @@ export function renderScatter(
   };
   const placed: Placed[] = points.map((p) => ({ p, cx: x(p.x), cy: y(p.y), r: radius(p) }));
 
+  const marks: string[] = [];
+  const front: string[] = [];
   const parts: string[] = [
     colorKey.svg,
     svgText(paint, 0, head + LABEL_LINE / 2, my.label, { ...caption, color: "textSubtle" }),
@@ -218,7 +223,7 @@ export function renderScatter(
       );
     });
     for (const c of placed) {
-      parts.push(
+      marks.push(
         '<circle cx="' +
           r(c.cx) +
           '" cy="' +
@@ -230,7 +235,7 @@ export function renderScatter(
           ' fill-opacity="0.7"/>',
       );
     }
-    parts.push(
+    front.push(
       ...directLabels(ctx, placed, block.size !== undefined, plotWidth, {
         left: plotLeft,
         top,
@@ -239,7 +244,7 @@ export function renderScatter(
       }),
     );
   }
-  parts.push(
+  front.push(
     svgText(paint, plotRight, plotBottom + 34, mx.label, {
       ...caption,
       anchor: "end",
@@ -253,17 +258,76 @@ export function renderScatter(
       return `${r(c.cx)} ${r(c.cy)} ${r(c.r)} ${i}`;
     })
     .join(",");
-  return svgRoot(
-    { width: size.width, height },
-    block.title ?? `${my.label} against ${mx.label}`,
-    {
-      kind: "scatter",
-      plot: [plotLeft, top, plotRight, plotBottom].map(r).join(","),
-      pts,
-    },
-    parts.join(""),
-    standalone,
+  const root = { width: size.width, height };
+  const label = block.title ?? `${my.label} against ${mx.label}`;
+  const attrs = {
+    kind: "scatter",
+    plot: [plotLeft, top, plotRight, plotBottom].map(r).join(","),
+    pts,
+  };
+  if (standalone !== undefined || placed.length < CANVAS_FROM) {
+    return svgRoot(
+      root,
+      label,
+      attrs,
+      parts.join("") + marks.join("") + front.join(""),
+      standalone,
+    );
+  }
+  const view = `width="${r(root.width)}" height="${r(root.height)}" viewBox="0 0 ${r(root.width)} ${r(root.height)}"`;
+  const layer = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none";
+  const density = markDensity(placed, scatterOrder(block), plotWidth * plotHeight);
+  const marked = {
+    ...attrs,
+    fill: density.fill,
+    solo: density.solo.join(" "),
+    edge: density.edge ? "card" : ms ? "large" : "none",
+  };
+  const interactive = svgRoot(root, label, marked, front.join(""), undefined).replace(
+    "<svg ",
+    '<svg style="position:relative;z-index:1" ',
   );
+  return `<div class="hm-layers" style="position:relative;isolation:isolate;width:fit-content;max-width:100%">${interactive}<svg class="hm-back" aria-hidden="true" style="${layer}" ${view}>${parts.join("")}</svg><canvas class="hm-marks" aria-hidden="true" style="${layer}"></canvas></div>`;
+}
+
+const DENSE_COVERAGE = 0.2;
+const MARK_FILL = 0.7;
+const MIN_DENSE_FILL = 0.35;
+
+function markDensity(
+  placed: Placed[],
+  order: number[],
+  plotArea: number,
+): { fill: number; solo: number[]; edge: boolean } {
+  const covered = placed.reduce((sum, c) => sum + Math.PI * c.r * c.r, 0);
+  const coverage = plotArea > 0 ? covered / plotArea : 0;
+  if (coverage <= DENSE_COVERAGE) return { fill: MARK_FILL, solo: [], edge: true };
+  const faded = MARK_FILL * Math.sqrt(DENSE_COVERAGE / coverage);
+  const fill = Math.round(Math.min(MARK_FILL, Math.max(MIN_DENSE_FILL, faded)) * 100) / 100;
+  const cell = 2 * Math.max(...placed.map((c) => c.r));
+  const grid = new Map<string, number[]>();
+  const key = (gx: number, gy: number) => `${gx} ${gy}`;
+  placed.forEach((c, i) => {
+    const k = key(Math.floor(c.cx / cell), Math.floor(c.cy / cell));
+    const bucket = grid.get(k);
+    if (bucket) bucket.push(i);
+    else grid.set(k, [i]);
+  });
+  const touches = (i: number) => {
+    const c = placed[i] as Placed;
+    const gx = Math.floor(c.cx / cell);
+    const gy = Math.floor(c.cy / cell);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (const j of grid.get(key(gx + dx, gy + dy)) ?? []) {
+          const o = placed[j] as Placed;
+          if (j !== i && Math.hypot(o.cx - c.cx, o.cy - c.cy) < o.r + c.r) return true;
+        }
+      }
+    }
+    return false;
+  };
+  return { fill, solo: order.flatMap((i, k) => (touches(i) ? [] : [k])), edge: false };
 }
 
 function directLabels(

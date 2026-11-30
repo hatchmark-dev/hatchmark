@@ -8,6 +8,7 @@ export {
 } from "./cache.js";
 export {
   columnKind,
+  columnValues,
   type DataSession,
   MissingSource,
   openDataSession,
@@ -23,4 +24,5 @@ export {
   redact,
 } from "./database.js";
 export { createDuckDbExecutor, describeColumns } from "./duckdb.js";
-export { nodeProjectHost } from "./host.js";
+export { nodeProjectHost, projectPath } from "./host.js";
+export { nodeMcpHost, serveMcp } from "./mcp.js";

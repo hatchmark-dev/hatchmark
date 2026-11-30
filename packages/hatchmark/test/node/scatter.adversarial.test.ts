@@ -43,12 +43,13 @@ const COUNTRIES = [
   "",
 ];
 const CHANNELS = ["Online store", "Marketplace", "Retail partners", ""];
+const CAP = 5000;
 const iso = (t: number) => `${new Date(t).toISOString().slice(0, 19)}Z`;
 
 function data(): Record<string, string> {
   const rand = rng(62);
   const ord = [
-    "order_id,ordered_at,country,channel,status,amount,quantity,customer_id,cohort,acct500,acct501",
+    "order_id,ordered_at,country,channel,status,amount,quantity,customer_id,cohort,acct_cap,acct_over",
   ];
   let id = 0;
   const push = (
@@ -63,7 +64,7 @@ function data(): Record<string, string> {
   ) => {
     ord.push(
       [id, at, country, channel, status, amount, quantity, customer, cohort]
-        .concat(`a${id % 500}`, `b${id % 501}`)
+        .concat(`a${id % CAP}`, `b${id % (CAP + 1)}`)
         .join(","),
     );
     id++;
@@ -97,6 +98,13 @@ function data(): Record<string, string> {
   push("2026-01-01T04:59:00Z", "Edgeland", "Online store", "paid", "1000.00", "1", "c9102", 7);
   push("2026-06-28T04:01:00Z", "Edgeland", "Online store", "paid", "20000.00", "1", "c9103", 7);
   push("2026-06-28T18:03:00Z", "Edgeland", "Online store", "paid", "300000.00", "1", "c9104", 7);
+  for (let i = 0; i < CAP + 10; i++) {
+    const at = `2026-${pad(1 + (i % 6))}-${pad(1 + (i % 26))}T${pad(10 + (i % 8))}:00:00Z`;
+    const country = COUNTRIES[i % 6] ?? "";
+    const channel = CHANNELS[i % 3] ?? "";
+    const amount = (1000 * (i + 1)).toFixed(2);
+    push(at, country, channel, "paid", amount, String(1 + (i % 5)), `f${i % 900}`, 1 + (i % 12));
+  }
 
   const ses = ["session_date,country,sessions"];
   for (let d = 0; d < 105; d++) {
@@ -138,8 +146,8 @@ const CONFIG = {
   locale: "en-US",
   currency: "USD",
   timezone: "America/New_York",
-  weekStart: "sunday",
-  theme: "default",
+  anchors: { week: "sunday" },
+  theme: "west-coast",
   telemetry: false,
   sources: Object.fromEntries(
     ["orders", "sessions", "store", "kiosk"].map((s) => [
@@ -243,8 +251,8 @@ const MAIN: ScatterBlock[] = [
   S("limit5", "paid_orders", "net", "country", { size: "revenue", limit: 5 }),
   S("paidcust", "paid_customers", "net", "country"),
   S("cohort", "orders_all", "aov", "cohort", { size: "net" }),
-  S("acct500", "orders_all", "net", "acct500"),
-  S("acct501", "orders_all", "net", "acct501"),
+  S("acct_cap", "orders_all", "net", "acct_cap"),
+  S("acct_over", "orders_all", "net", "acct_over"),
   S("mixed_sources", "sessions", "revenue", "country", { size: "paid_orders" }),
   S("conversion", "sessions", "conversion", "country"),
   S("store_mid", "store_tx", "store_sales", "country"),
@@ -253,7 +261,10 @@ const MAIN: ScatterBlock[] = [
   ...(FULL
     ? [
         S("customers_cap", "orders_all", "net", "customer_id", { size: "revenue" }),
-        S("customers_500", "orders_all", "net", "customer_id", { size: "revenue", limit: 500 }),
+        S("customers_cap_limit", "orders_all", "net", "customer_id", {
+          size: "revenue",
+          limit: CAP,
+        }),
       ]
     : []),
 ];
@@ -503,6 +514,17 @@ async function perKey(
 const desc = (a: number | null | undefined, b: number | null | undefined) =>
   a === b ? 0 : a === null || a === undefined ? 1 : b === null || b === undefined ? -1 : b - a;
 const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function natural(a: string, b: string): number {
+  const runs = (text: string) => folded(text).match(/\d+|\D+/g) ?? [];
+  const [x, y] = [runs(a), runs(b)];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const [p = "", q = ""] = [x[i], y[i]];
+    if (p === q) continue;
+    if (/^\d/.test(p) && /^\d/.test(q)) return Number(p) - Number(q) || p.length - q.length;
+    return p < q ? -1 : 1;
+  }
+  return x.length - y.length;
+}
 const keyOrder = (a: Key, b: Key) =>
   a === b
     ? 0
@@ -514,10 +536,8 @@ const keyOrder = (a: Key, b: Key) =>
           ? typeof a < typeof b
             ? -1
             : 1
-          : typeof a === "string" && typeof b === "string" && folded(a) !== folded(b)
-            ? folded(a) < folded(b)
-              ? -1
-              : 1
+          : typeof a === "string" && typeof b === "string" && natural(a, b) !== 0
+            ? natural(a, b)
             : a < b
               ? -1
               : 1;
@@ -560,7 +580,7 @@ async function expected(
   placed.sort(
     (a, b) => desc(block.size ? a.size : a.y, block.size ? b.size : b.y) || keyOrder(a.key, b.key),
   );
-  const limit = block.limit ?? 500;
+  const limit = block.limit ?? CAP;
   return {
     window,
     points: placed.slice(0, limit),
@@ -768,7 +788,7 @@ beforeAll(async () => {
   const csv = (f: string) =>
     `read_csv('${path.join(project.root, "data", f).replaceAll("'", "''")}', all_varchar = true)`;
   await oracle.run(
-    `CREATE TABLE o AS SELECT CAST(order_id AS INTEGER) AS order_id, CAST(ordered_at AS TIMESTAMPTZ) AS ts, NULLIF(country, '') AS country, NULLIF(channel, '') AS channel, status, CAST(NULLIF(amount, '') AS DECIMAL(18,2)) AS amount, CAST(NULLIF(quantity, '') AS BIGINT) AS quantity, customer_id, CAST(cohort AS BIGINT) AS cohort, acct500, acct501 FROM ${csv("orders.csv")}`,
+    `CREATE TABLE o AS SELECT CAST(order_id AS INTEGER) AS order_id, CAST(ordered_at AS TIMESTAMPTZ) AS ts, NULLIF(country, '') AS country, NULLIF(channel, '') AS channel, status, CAST(NULLIF(amount, '') AS DECIMAL(18,2)) AS amount, CAST(NULLIF(quantity, '') AS BIGINT) AS quantity, customer_id, CAST(cohort AS BIGINT) AS cohort, acct_cap, acct_over FROM ${csv("orders.csv")}`,
   );
   await oracle.run(
     `CREATE TABLE s AS SELECT CAST(session_date AS DATE) AS d, NULLIF(country, '') AS country, CAST(sessions AS BIGINT) AS sessions FROM ${csv("sessions.csv")}`,
@@ -825,6 +845,10 @@ describe("scatter against a SQL oracle", () => {
     expect(main.data).toBeDefined();
     const { bad } = await checkCase("main", MAIN, ytd("2026-07-01"), {}, main);
     expect(bad).toEqual({});
+    expect(blockOf(main.data, "acct_cap")?.points).toHaveLength(CAP);
+    expect(blockOf(main.data, "acct_cap")?.omittedCategories).toBeUndefined();
+    expect(blockOf(main.data, "acct_over")?.points).toHaveLength(CAP);
+    expect(blockOf(main.data, "acct_over")?.omittedCategories).toBe(1);
   });
 
   it("main: window edges, today's partial day, a ratio of sums, refunds-only, the null group, a newest value at midnight", () => {

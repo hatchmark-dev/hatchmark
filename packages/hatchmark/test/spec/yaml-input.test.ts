@@ -25,8 +25,9 @@ outDir: dist
 locale: en-US
 currency: USD
 timezone: UTC
-weekStart: monday
-theme: default
+anchors:
+  week: monday
+theme: west-coast
 telemetry: false
 sources: {}
 `;

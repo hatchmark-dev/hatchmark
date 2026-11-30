@@ -139,7 +139,9 @@ const stamp = (t: number) => `${new Date(t).toISOString().slice(0, 19)}Z`;
 
 function generate() {
   const n = SWEEP ? 40000 : 6000;
-  const orders: string[] = ["order_id,ordered_at,state,country,channel,status,customer_id,amount"];
+  const orders: string[] = [
+    "order_id,ordered_at,state,country,channel,status,customer_id,amount,delta,late",
+  ];
   let id = 1;
   const order = (t: number, state: string | null, customer?: string) => {
     const amount =
@@ -154,6 +156,8 @@ function generate() {
         rand() < 0.15 ? "refunded" : "paid",
         customer ?? `C${String(Math.floor(rand() * 400)).padStart(4, "0")}`,
         amount,
+        (rand() * 100 - 52).toFixed(2),
+        (t > H_ORDERS - 5 * DAY ? -(5 + rand() * 5) : rand() * 5).toFixed(2),
       ]
         .map(cell)
         .join(","),
@@ -235,6 +239,20 @@ const METRICS: Record<string, Record<string, unknown>> = {
     column: "amount",
     filters: paid,
   }),
+  net_change: m({
+    type: "aggregate",
+    table: "orders",
+    time: "ordered_at",
+    aggregate: "sum",
+    column: "delta",
+  }),
+  late_change: m({
+    type: "aggregate",
+    table: "orders",
+    time: "ordered_at",
+    aggregate: "sum",
+    column: "late",
+  }),
   sessions: m({ type: "aggregate", table: "sessions", time: "started_at", aggregate: "count" }),
   store_sales: m({
     type: "aggregate",
@@ -274,6 +292,18 @@ const LEAF: Record<string, { table: string; time: string; agg: string; additive:
     agg: `max(x.amount::DOUBLE) FILTER (WHERE ${PAID})`,
     additive: false,
   },
+  net_change: {
+    table: "orders",
+    time: "ordered_at",
+    agg: "coalesce(sum(x.delta::DOUBLE), 0)",
+    additive: true,
+  },
+  late_change: {
+    table: "orders",
+    time: "ordered_at",
+    agg: "coalesce(sum(x.late::DOUBLE), 0)",
+    additive: true,
+  },
   sessions: { table: "sessions", time: "started_at", agg: "count(*)", additive: true },
   store_sales: {
     table: "stores",
@@ -297,6 +327,7 @@ interface MapSpec {
   geo: "us-states" | "world-countries";
   column: string;
   value: string;
+  shape?: "symbols";
 }
 const US_MAPS: MapSpec[] = [
   "revenue",
@@ -317,6 +348,17 @@ const MAPS: MapSpec[] = [
   { id: "w_revenue", geo: "world-countries", column: "country", value: "revenue" },
   { id: "w_rpc", geo: "world-countries", column: "country", value: "rpc" },
   { id: "fips_sales", geo: "us-states", column: "fips", value: "store_sales" },
+  { id: "us_revenue_sym", geo: "us-states", column: "state", value: "revenue", shape: "symbols" },
+  { id: "us_net_sym", geo: "us-states", column: "state", value: "net_change", shape: "symbols" },
+  { id: "us_aov_sym", geo: "us-states", column: "state", value: "aov", shape: "symbols" },
+  { id: "us_late_sym", geo: "us-states", column: "state", value: "late_change", shape: "symbols" },
+  {
+    id: "w_orders_sym",
+    geo: "world-countries",
+    column: "country",
+    value: "orders",
+    shape: "symbols",
+  },
 ];
 const block = (s: MapSpec) => ({
   type: "map",
@@ -324,6 +366,7 @@ const block = (s: MapSpec) => ({
   geo: s.geo,
   region: s.column,
   value: s.value,
+  ...(s.shape === undefined ? {} : { shape: s.shape }),
 });
 const PERIOD = {
   type: "period",
@@ -826,7 +869,7 @@ describe("map numbers against an independent DuckDB oracle", () => {
       ) as string;
       const data = (payloads[name] as PeriodData).presets[presetKey] as DashboardData;
       const page = html[name] as string;
-      for (const s of d.maps) {
+      for (const s of d.maps.filter((m) => m.shape === undefined)) {
         const fig = new RegExp(
           `<figure class="hm-chart hm-map" data-hm-map="${s.id}">(.*?)</figure>`,
           "s",
@@ -982,6 +1025,117 @@ describe("map numbers against an independent DuckDB oracle", () => {
       ),
     ]);
     expect([...warned].sort()).toEqual(["orders", "revenue", "store_sales"]);
+  });
+
+  it("symbol maps: a circle per region with a positive value, its area proportional to the oracle value", async () => {
+    const problems: string[] = [];
+    for (const [name, d] of Object.entries(DASHBOARDS)) {
+      const range =
+        (d.spec.period as { range: string }).range === "month_to_date"
+          ? { to_date: "month" }
+          : { last: 30 };
+      for (const s of d.maps.filter((m) => m.shape === "symbols")) {
+        const fig =
+          new RegExp(`data-hm-map="${s.id}">(.*?)</figure>`, "s").exec(html[name] as string)?.[1] ??
+          "";
+        const layers = [
+          ...fig.matchAll(/<svg class="[^"]*hm-map-symbols[^"]*"[^>]*>(.*?)<\/svg>/gs),
+        ];
+        if (layers.length === 0) {
+          problems.push(`${name}/${s.id}: no symbol layer`);
+          continue;
+        }
+        const e = await expected(s, expectedWindow(s.value, range), d);
+        const peak = Math.max(
+          0,
+          ...[...e.regions.values()].map((v) => (v !== null && v > 0 ? v : 0)),
+        );
+        const listed = [
+          ...fig.matchAll(
+            /<li data-hm-r="([^"]+)">.*?<span class="hm-ml-bar">(<i class="hm-b-f1)?/gs,
+          ),
+        ];
+        for (const [, id, bar] of listed)
+          if ((bar === undefined) !== ((e.regions.get(id as string) ?? null) === null))
+            problems.push(
+              `${name}/${s.id}/${id}: bar ${bar ?? "none"} for value ${e.regions.get(id as string)}`,
+            );
+        for (const layer of layers) {
+          const marks = [
+            ...(layer[1] as string).matchAll(
+              /<circle [^>]*r="([\d.]+)" data-hm-r="([^"]+)"([^>]*)\/>/g,
+            ),
+          ].map((c) => ({
+            id: c[2] as string,
+            r: Number(c[1]),
+            dot: (c[3] as string).includes("hm-sym-dot"),
+          }));
+          const circles = new Map(marks.filter((m) => !m.dot).map((m) => [m.id, m.r]));
+          const dots = new Set(marks.filter((m) => m.dot).map((m) => m.id));
+          const top = Math.max(0, ...circles.values());
+          for (const [id, v] of e.regions) {
+            const r = circles.get(id);
+            if (v === null || v <= 0) {
+              if (r !== undefined || dots.has(id))
+                problems.push(`${name}/${s.id}/${id}: mark for ${v}`);
+              continue;
+            }
+            if (r === undefined) {
+              if (!dots.has(id)) problems.push(`${name}/${s.id}/${id}: no mark for ${v}`);
+              if (Math.sqrt(v / peak) >= 2 / 16)
+                problems.push(`${name}/${s.id}/${id}: dot for ${v} of peak ${peak}`);
+              continue;
+            }
+            if (dots.has(id)) problems.push(`${name}/${s.id}/${id}: both a circle and a dot`);
+            if (Math.abs((r / top) ** 2 - v / peak) > 0.01)
+              problems.push(
+                `${name}/${s.id}/${id}: area ${(r / top) ** 2} vs value share ${v / peak}`,
+              );
+          }
+          for (const { id } of marks)
+            if (!e.regions.has(id))
+              problems.push(`${name}/${s.id}/${id}: circle for a region without rows`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  }, 120_000);
+
+  it("HM5045 names every region of a symbol map negative in any period preset", async () => {
+    const d = DASHBOARDS.all as Dash;
+    const counted: Record<string, { union: number; shown: number }> = {};
+    for (const id of ["us_net_sym", "us_late_sym", "us_revenue_sym"]) {
+      const s = d.maps.find((m) => m.id === id) as MapSpec;
+      const union = new Set<string>();
+      let shown = 0;
+      for (const { name, key } of presets()) {
+        if (name !== "all") continue;
+        const e = await expected(s, expectedWindow(s.value, rangeOf(key)), d);
+        const negative = [...e.regions].filter(([, v]) => v !== null && v < 0).map(([g]) => g);
+        for (const g of negative) union.add(g);
+        if (key === "last_30_days") shown = negative.length;
+      }
+      counted[id] = { union: union.size, shown };
+      const found = report.diagnostics.filter(
+        (x) =>
+          x.code === "HM5045" &&
+          x.message.includes(`map "${id}"`) &&
+          String((x as { file?: string }).file).endsWith("all.yaml"),
+      );
+      expect(found.map((x) => x.message.match(/negative in (\d+) regions?/)?.[1])).toEqual(
+        union.size === 0 ? [] : [String(union.size)],
+      );
+    }
+    expect(counted.us_late_sym?.shown).toBe(0);
+    expect(counted.us_late_sym?.union).toBeGreaterThan(0);
+    expect(counted.us_net_sym?.union).toBeGreaterThan(0);
+  });
+
+  it("HM5044 warns on symbol maps of metrics that do not add up, HM5040 never on symbol maps", () => {
+    const sizes = report.diagnostics
+      .filter((x) => x.code === "HM5044")
+      .map((x) => x.message.split('"')[1]);
+    expect([...new Set(sizes)]).toEqual(["aov"]);
   });
 
   it("build --json and check --json carry the same match reports", () => {

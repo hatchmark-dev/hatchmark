@@ -18,8 +18,8 @@ currency: USD
 timezone: America/New_York
 anchors:
   week: sunday
-theme: default
-telemetry: false
+theme: west-coast
+telemetry: true
 sources:
   orders:
     type: csv
@@ -38,11 +38,12 @@ sources:
 | `currency`      | ISO 4217 code used by currency metrics that do not set their own, such as `USD`.     |
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.      |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts. |
-| `theme`         | `default`.                                                                           |
+| `theme`         | `west-coast` or `east-coast`. See [theme.md](theme.md).                              |
 | `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](theme.md#palettes).   |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
-| `telemetry`     | `false`. Hatchmark sends nothing unless this is `true`.                              |
+| `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |
 | `sources`       | Tables by name. Metrics refer to these names in their `table` field.                 |
+| `query`         | Optional. Columns metric queries may use. See [Metric queries](#metric-queries).     |
 
 ## Locale
 
@@ -71,7 +72,6 @@ What it doesn't change:
   partial-period notes and the picker's presets.
 - The first day of the week comes from `anchors.week`, not from the locale. `hatchmark init` writes
   the one that fits the locale it writes (`sunday` for en-US); change it to suit your team.
-  `weekStart` is the older spelling of `anchors.week`.
 - Dates are bucketed in `timezone`, and amounts are in `currency` or the metric's own currency.
 - Dates use the Gregorian calendar, even for a locale whose default calendar is another one: a
   `th-TH` project shows 2026, not 2569.
@@ -188,9 +188,10 @@ that file as its own source instead.
 
 ### SQLite files
 
-A @sqlite@ source reads one table or view from a SQLite database file in the project through
-DuckDB's @sqlite@ extension (downloaded once from extensions.duckdb.org and checked against its
-signature; @HM2044@ when the download fails or the cached copy is damaged).
+A `sqlite` source reads one table or view from a SQLite database file in the project through
+DuckDB's `sqlite` extension (downloaded once from extensions.duckdb.org and checked against its
+signature; `HM2044` when the download fails or the cached copy is damaged; see
+[Network access](build.md#network-access)).
 
 ```yaml
 sources:
@@ -230,7 +231,8 @@ own DuckDB instance that reaches only the database and its companion files.
 A `csv`, `parquet` or `json` source can read objects from Amazon S3 (or an S3-compatible store such
 as Cloudflare R2), Google Cloud Storage or Azure Blob Storage. The path is a URL with a bucket, and
 may be a glob that matches several objects; `storage` names the environment variables that hold the
-credentials, never the credentials themselves.
+credentials, never the credentials themselves, or asks for the machine's own identity with
+`credentials: ambient` ([Ambient credentials](#ambient-credentials)).
 
 ```yaml
 sources:
@@ -250,9 +252,10 @@ sources:
 | `gs://` or `gcs://`   | `key_id_env` and `secret_env`: an HMAC key for the bucket    | `endpoint`, `use_ssl`                                              |
 | `az://` or `azure://` | `connection_string_env`: a storage account connection string |                                                                    |
 
-Hatchmark uses only the variables a source names. AWS, Google and Azure variables or credential
-files it finds on the machine (such as `AWS_ACCESS_KEY_ID`, `AWS_SESSION_TOKEN` or
-`AZURE_STORAGE_CONNECTION_STRING`) are never read, and a credential never appears in a message or
+Hatchmark uses only the variables a source names, and reads the credentials it finds on the machine
+only when the source asks for them with `credentials: ambient`. Without it, AWS, Google and Azure
+variables or credential files (such as `AWS_ACCESS_KEY_ID`, `AWS_SESSION_TOKEN` or
+`AZURE_STORAGE_CONNECTION_STRING`) are not read, and a credential never appears in a message or
 in `--json` output. `check` warns with `HM2047` when a named variable is unset or empty, and `build`
 stops with it.
 
@@ -277,9 +280,133 @@ A redirect to another host or port fails with `HM2015` and names the destination
 virtual-host URLs, another bucket has a different host, so the same rule applies. With
 path-style S3 or GCS over plain HTTP (`use_ssl: false`), the proxy also checks the bucket
 in the path and rejects encoded `/` or `\` in the path. A refused path gives `HM2015` and
-names the path. For path-style HTTPS and for Azure, the proxy checks only the host and port.
-Proxy variables in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
-and their lower-case forms) are ignored for cloud storage sources.
+names the path. For path-style HTTPS and for Azure, the proxy checks only the host and port (see
+[Ambient credentials](#ambient-credentials) for what that means for a machine identity).
+A corporate proxy set in `HTTPS_PROXY` or `http_proxy` carries the requests the local proxy
+allows, so these rules still apply ([Proxy and certificates](#proxy-and-certificates)). Hatchmark verifies the
+certificate of every HTTPS store against the system's trusted roots, or against
+`HATCHMARK_CA_FILE` when it is set.
+
+#### Ambient credentials
+
+On a machine that has its own cloud identity, such as an EC2 instance role, an ECS task role or an
+AKS workload identity, a source can use it instead of a stored key. It has to ask for it: a project
+never reads the machine's credentials unless its source sets `credentials: ambient`. The project
+still chooses the path, so the identity reaches whatever bucket the source names and the role may
+read; what Hatchmark guarantees is that the store cannot send the requests elsewhere. For S3 over
+HTTPS that holds per bucket only with virtual-host URLs, where the bucket is part of the host the
+proxy sees, so `credentials: ambient` with `url_style: path` over HTTPS is an error. Azure serves
+every container of an account from one host, `<account>.blob.core.windows.net`, so an Azure
+source is held to its storage account, not its container. A credential scoped to the account can
+read every container in that account. For Azure, the boundary is the identity's role assignment:
+assign Storage Blob Data Reader on the container, not the account, when a source should reach one
+container only.
+
+Because the project file opts in, building someone else's project can use your machine's identity:
+a `hatchmark.yaml` you did not write can set `credentials: ambient` and read whatever your instance
+role, task role or managed identity may read, or `chain: [env]` and use the AWS keys in your shell.
+This is the same trust you give a project that names your variables in `key_id_env`. Set
+`HATCHMARK_NO_AMBIENT_CREDENTIALS` wherever you build projects you do not trust, such as a CI runner
+for pull requests from forks.
+
+```yaml
+sources:
+  orders:
+    type: parquet
+    path: s3://shop-data/orders/*.parquet
+    storage:
+      credentials: ambient
+      region: us-east-2
+  refunds:
+    type: csv
+    path: az://finance/refunds/*.csv
+    storage:
+      credentials: ambient
+      account: shopfinance
+```
+
+Hatchmark tries the sources of `storage.chain` in order and uses the first one this machine offers:
+
+| `chain` entry       | Cloud | Where the credentials come from                                                                                               |
+| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `web_identity`      | S3    | `AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_ROLE_ARN`, exchanged at STS (EKS IAM roles for service accounts, or any OIDC provider) |
+| `container`         | S3    | `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` (an ECS task role, or EKS Pod Identity)      |
+| `instance`          | S3    | The EC2 instance role, through the instance metadata service with IMDSv2 (`AWS_EC2_METADATA_DISABLED=true` turns it off)      |
+| `env`               | S3    | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` in the environment                                       |
+| `workload_identity` | Azure | `AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` (AKS workload identity)                                 |
+| `managed_identity`  | Azure | The managed identity of the VM, App Service or Container App (`AZURE_CLIENT_ID` picks one of several)                         |
+| `env`               | Azure | A service principal in `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`                                         |
+
+Without `chain`, an S3 source tries `web_identity`, `container` and `instance`, and an Azure source
+`workload_identity` and `managed_identity`: only the machine's own identity. Keys in the environment
+are used only when `chain` names `env`, so a developer's shell does not lend its keys to a project by
+accident. On a laptop signed in with AWS SSO, export short-lived keys with
+`eval "$(aws configure export-credentials --format env)"` and set `chain: [env]`; profiles in
+`~/.aws` and the Azure CLI login are not read. A source whose settings are present but that fails,
+such as a role STS refuses, stops the build with `HM2053` instead of falling back to the next
+identity, and so does a machine that offers none of them; the message names each source it tried.
+
+The STS, metadata and token endpoints are reached by Hatchmark itself, before DuckDB reads the
+store, through a proxy of their own that reaches only the endpoints of the sources in `chain`; the
+store's proxy still reaches only the source's store, so a store cannot send DuckDB on to the
+metadata service, and a `storage.endpoint` or `BlobEndpoint` on a link-local address such as
+`169.254.169.254` is refused with `HM2015`. `HATCHMARK_NO_AMBIENT_CREDENTIALS` also stops a source
+whose local copy is still within `max_age`, so a cached copy never outlives the switch. `hatchmark doctor` says which identity each ambient source uses on this machine,
+such as `the instance role shop-reader from the instance metadata service at 169.254.169.254`, and
+until when its credentials are valid, and errors name it too; a key, token or secret never appears.
+Hatchmark gets the credentials once per source and command and does not renew them, so credentials
+that expire before the download ends stop it with `HM2055`.
+
+Google Cloud Storage keeps using an HMAC key: DuckDB cannot read Google's application default
+credentials yet ([duckdb#23207](https://github.com/duckdb/duckdb/issues/23207)), so
+`credentials: ambient` on a `gs://` path is an error. An Azure source with ambient credentials
+reads from the public cloud's `<account>.blob.core.windows.net`.
+
+Whoever runs Hatchmark can forbid ambient credentials on a machine, for example a CI runner that
+builds other people's projects, by setting `HATCHMARK_NO_AMBIENT_CREDENTIALS` to any value: `check`
+then warns with `HM2054` for each source that asks for them, and `build` stops before contacting
+the machine's identity.
+
+#### Proxy and certificates
+
+Hatchmark reaches cloud storage, ambient credential endpoints and DuckDB's extension downloads
+directly unless whoever runs it sets a proxy in the standard variables. These variables come from
+the environment of the command, never from the project, and are read as curl reads them:
+`https_proxy` wins over `HTTPS_PROXY` and `no_proxy` over `NO_PROXY`, the `http://` proxy is read
+only from lower-case `http_proxy` (curl ignores `HTTP_PROXY`, which a CGI request can set), and
+`ALL_PROXY` is not read:
+
+| Variable            | Meaning                                                                                                                                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTPS_PROXY`       | The `http://` proxy for `https://` stores, STS and the Microsoft Entra token endpoint, such as `http://proxy.example.com:3128`; a user and password go in the URL, percent-encoded |
+| `http_proxy`        | The `http://` proxy for `http://` stores and DuckDB's extension downloads, in the same form; set both when one proxy carries everything                                            |
+| `NO_PROXY`          | Hosts reached directly, separated by commas or spaces: `host`, `.domain` or `*.domain` (the domain and every host under it), `host:port`, or `*` for all                           |
+| `HATCHMARK_CA_FILE` | A PEM file of the certificate authorities to trust; it replaces the system's trusted roots for cloud storage and credential requests                                               |
+
+The local proxy that guards each source passes the requests it allows on to the corporate proxy
+(plain HTTP to `http_proxy` as an absolute URL, HTTPS to `HTTPS_PROXY` with `CONNECT`), so the
+bucket and host rules above still apply. A machine that already sets these variables for other
+tools sends cloud storage through the same proxy. Metadata services and local credential agents are
+always reached directly, whatever the proxy variables and `NO_PROXY` say: the instance metadata service and container agents
+on link-local addresses (`169.254.169.254`, `169.254.170.2`, `fd00:ec2::254`), and the loopback
+endpoints that `AWS_CONTAINER_CREDENTIALS_FULL_URI` or `IDENTITY_ENDPOINT` name. STS and the
+Microsoft Entra token endpoint go through the proxy like the stores. A proxy that inspects TLS signs the store's
+certificate with its own authority: put that authority in `HATCHMARK_CA_FILE`, together with the
+public roots if some hosts are listed in `NO_PROXY`. For Azure sources, DuckDB's `azure`
+extension takes the bundle from libcurl's `CURL_CA_INFO`, which is shared by the whole process:
+Hatchmark sets it to `HATCHMARK_CA_FILE` while it reads Azure sources and restores it afterwards,
+and Azure reads that need a different bundle, or none, wait for each other instead of running
+together. DuckDB documents that variable as working on Linux. A proxy variable that is not an
+`http://` URL, such as `socks5://`, is checked only when a request needs it: a cloud storage read
+or credential request that would go through it stops with `HM2056` naming the variable, while
+local files, database sources and requests that `NO_PROXY` exempts are unaffected, and
+`hatchmark doctor` warns about it. Hatchmark's own requests to metadata services, credential
+agents and the local proxy never take a proxy from Node.js's `--use-env-proxy` or
+`NODE_USE_ENV_PROXY`. A proxy that cannot be reached, asks for authentication (407) or
+refuses the store, a bundle that cannot be read, and a store certificate that does not verify stop
+the build with `HM2056`, with the proxy's address but never its password; a certificate failure
+without `HATCHMARK_CA_FILE` says how to set it. Error messages keep a provider's status and error
+code, such as `AccessDenied` or `AADSTS700016`, and leave out its free text.
 
 The tests run against S3-compatible, GCS-compatible and Azure emulators, not the hosted services.
 
@@ -287,8 +414,9 @@ The tests run against S3-compatible, GCS-compatible and Azure emulators, not the
 
 A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query from PostgreSQL, from MySQL or
 MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
-(`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). Metrics
-use it exactly like a file source.
+(`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). A
+`bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)). Metrics use it exactly like a
+file source.
 
 ```yaml
 sources:
@@ -332,8 +460,8 @@ them, as well as `~/.pgpass` and PostgreSQL service files; a connection string t
 `service` fails with `HM2041`. A connection string without a password connects only to a
 database that asks for none, such as a MySQL user created with an empty password.
 
-Set it in the shell, or as a secret in CI. Hatchmark never writes it to disk: diagnostics, `--json`
-output and logs replace the connection string and every password in it (`password=`, `passwd=`,
+Set it in the environment of the process that runs Hatchmark, on a machine that can reach the
+database. Hatchmark never writes it to disk: diagnostics, `--json` output and logs replace the connection string and every password in it (`password=`, `passwd=`,
 `pwd=` and URL passwords) with `***`. The local copy is keyed by an HMAC of the connection string, exactly as
 written, and the source: the HMAC key is a random secret that Hatchmark creates once in
 `.hatchmark/copy-key`, readable only by its owner, so no hash of a password reaches disk. Two
@@ -369,6 +497,27 @@ reuse their results exactly when the copy is reused (`max_age`). `hatchmark expl
 each copy was fetched. A copy holds the source's rows on the build machine: `.hatchmark/` is in the
 `.gitignore` that `hatchmark init` writes. Deleting `.hatchmark/` is always safe; the next command
 fetches again.
+
+### Size of a database source
+
+Every fetch copies the source's rows to the build machine: all of the rows the table or query
+returns, in the columns the copy keeps. Without `max_age`, `build` fetches again on every run. So
+the size of a database source is the size of that result, and the database, the network and the
+build machine's disk under `.hatchmark/` all carry it on each fetch. Measure it in the database
+before pointing a scheduled build at a large table, such as with `SELECT count(*)` over the table or
+query.
+
+To keep a source small:
+
+- Use `query` instead of `table` to keep only the rows the dashboards need, such as a date range
+  (`WHERE ordered_at >= '2024-01-01'`) or the columns they read.
+- Use `query` to group the rows in the database first, such as one row per day and region with a
+  sum, and write the metrics against that result (a `sum` of the daily sums). Counts become sums of
+  daily counts; a `count_distinct` or `median` cannot be rebuilt from grouped rows, so keep those
+  on a source with the original rows.
+- On PostgreSQL, `read: aggregate` runs the queries it can in the database and fetches only their
+  result rows ([Running queries in PostgreSQL](#running-queries-in-postgresql)).
+- Set `max_age` so builds within that time reuse the copy instead of fetching again.
 
 ### Running queries in PostgreSQL
 
@@ -491,6 +640,91 @@ SQL Server compares text with the column's collation, and the default, such as
 text column as it checks a MySQL one (see above), and suggests a case- and accent-sensitive
 collation such as `SELECT region COLLATE Latin1_General_100_CS_AS AS region`.
 
+### BigQuery
+
+A `bigquery` source reads a table, a view or a GoogleSQL query from Google BigQuery through DuckDB's
+community `bigquery` extension, downloaded once from community-extensions.duckdb.org. `read` takes
+`window` (default) or `copy`.
+
+```yaml
+sources:
+  orders:
+    type: bigquery
+    env: BIGQUERY_CREDENTIALS
+    project: acme-analytics
+    table: sales.orders
+  signups:
+    type: bigquery
+    env: BIGQUERY_CREDENTIALS
+    project: acme-analytics
+    location: EU
+    query: SELECT user_id, plan, created_at FROM growth.signups WHERE created_at >= '2024-01-01'
+```
+
+| Option     | Meaning                                                                                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project`  | Required. The Google Cloud project that runs the queries and is billed for them. A `table` is read from this project; a `query` may name `other-project.dataset.table`. |
+| `table`    | A table or view as `dataset.table`. Views, materialized views and external tables are read through a query job.                                                         |
+| `query`    | Instead of `table`: one GoogleSQL `SELECT`. Tables without a project are read from `project`.                                                                           |
+| `location` | Where the queries run: the location of the datasets they read, such as `EU` or `asia-northeast1`. Default `US`.                                                         |
+
+`env`, `max_age`, `read`, `timezone`, `freshness` and `snapshot` work as for the other database sources.
+
+**Credentials.** The variable that `env` names holds one of:
+
+- the path of a credential file: a service account key, an external account file for workload
+  identity federation (as `gcloud iam workload-identity-pools create-cred-config` writes it), or an
+  authorized user file (as `gcloud auth application-default login` writes it, under
+  `~/.config/gcloud/application_default_credentials.json`). Use an absolute path.
+- the JSON of one of those files.
+- an OAuth access token, such as the output of `gcloud auth print-access-token`. A token lasts
+  about an hour, so use it for CI jobs that mint one per run, not for scheduled builds.
+
+Only that credential is used. Hatchmark never falls back to Application Default Credentials:
+`GOOGLE_APPLICATION_CREDENTIALS`, gcloud's default credential file, the metadata server of a Google
+Cloud machine and DuckDB's saved secrets are all ignored, so a build reads BigQuery as exactly the
+account you named. A credential that cannot be read, parsed or used fails with `HM2041`, and
+diagnostics replace the variable's value, the file's contents, private keys and tokens with `***`.
+
+**Permissions.** Give the account BigQuery Job User and BigQuery Read Session User on `project`
+and BigQuery Data Viewer on the datasets it reads. Hatchmark attaches the project read-only: it
+runs only `SELECT` statements, and a query that is a script, DDL or DML fails with `HM2015`
+before BigQuery runs it. Data Viewer keeps the account from writing anyway.
+
+**How it reads.** A table is read through the BigQuery Storage Read API without a query job; a view,
+materialized view, external table or `query` runs as a query job whose result is read the same
+way. Checking a table's columns runs one small query on the dataset's `INFORMATION_SCHEMA`. Query
+jobs are billed by bytes processed, so `max_age` and a `query` that selects only the rows and
+columns the dashboards need keep the cost down (see [Size of a database source](#size-of-a-database-source)).
+The copy is sorted by all of its columns, since BigQuery primary keys are not enforced.
+
+| BigQuery type                          | Read as                    | Numbers rule                                                                                                                                                                                                  |
+| -------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INT64`                                | `BIGINT`                   | Summed exactly (as `HUGEINT`).                                                                                                                                                                                |
+| `NUMERIC`                              | `DECIMAL(38,9)`            | Exact, summed in at most 38 digits.                                                                                                                                                                           | Exact, summed in at most 38 digits. `avg` is the sum divided by the count, as for every source, not BigQuery's `AVG` rounded to 9 decimals.                 |
+| `BIGNUMERIC`                           | none                       | More digits than DuckDB keeps: a table with one fails with `HM2043`. Cast it in `query`, such as `CAST(amount AS NUMERIC)`. Through `query` it arrives as text, so a metric that sums it fails with `HM2043`. |
+| `FLOAT64`                              | `DOUBLE`                   | Float rules (`HM4004`).                                                                                                                                                                                       |
+| `TIMESTAMP`                            | `TIMESTAMP WITH TIME ZONE` | An instant. Through `query`: see below.                                                                                                                                                                       |
+| `DATETIME`                             | `TIMESTAMP`                | `TIMESTAMP`, or `TIMESTAMP WITH TIME ZONE` with `timezone`                                                                                                                                                    | Wall-clock time in the source's `timezone` (default UTC), placed as BigQuery's `TIMESTAMP(datetime, zone)` does: a repeated hour takes the earlier instant. |
+| `DATE`                                 | `DATE`                     | A calendar date.                                                                                                                                                                                              |
+| `STRING`, `JSON`, `TIME`               | `VARCHAR`                  | Text, compared by its bytes as BigQuery does unless the column has a collation (below).                                                                                                                       |
+| `GEOGRAPHY`                            | `VARCHAR`                  | Well-known text, such as `POINT (1 2)`.                                                                                                                                                                       |
+| `BOOL`                                 | `BOOLEAN`                  |                                                                                                                                                                                                               |
+| `BYTES`, `INTERVAL`, `ARRAY`, `STRUCT` | kept as DuckDB reads them  | A metric that uses one fails `check` with `HM2043`.                                                                                                                                                           |
+
+A query reads `DATETIME` and `TIMESTAMP` columns as the same type, as for MySQL. Without
+`timezone` on the source both read the same and the query is fine. With `timezone`, a date-time
+column in the query fails with `HM2045`: read it with `table`, or convert it to a UTC `DATETIME`
+in the query, such as `DATETIME(TIMESTAMP(created_at, 'America/New_York'))`, and remove `timezone`.
+
+BigQuery compares text by its bytes, so groups and filters on the copy match BigQuery's own SQL.
+A column with a collation, such as `COLLATE 'und:ci'` or a dataset's default collation, compares
+case-insensitively, and Hatchmark checks it as it checks a MySQL text column: `HM2046` when the
+collation and the bytes disagree on a group, a distinct count or a filter. Columns of a table
+are checked only when BigQuery declares a collation for them; every text column of a view or a `query` that
+a dashboard groups or filters is checked, which runs one more query job per copy. Remove the
+collation in the query to compare by bytes, such as `SELECT COLLATE(region, '') AS region`.
+
 ### Checking without a connection
 
 `hatchmark check` reads a database source's column names and types, never its rows:
@@ -508,9 +742,31 @@ With `max_age`, a copy younger than `max_age` stands for the database: `check`, 
 check the columns against the copy they then read, without connecting. `check --sql` and map
 region matching read rows, so they need the variable, or a copy younger than `max_age`.
 
-`build` and `dev` need the rows, so a missing variable is an error there. In CI, set the variable
-as a secret where `build` runs; a `check` job without database access still checks every file and
-reference and only warns about the database columns.
+`build` and `dev` need the rows, so a missing variable is an error there, and they must run on a
+machine that can connect to the database, such as a host inside the database's network. A hosted
+CI runner usually cannot reach a private database, so don't run `build` there for such a source.
+A `check` job needs no database access: without the variable it still checks every file and
+reference and only warns about the database columns (`HM2040`), so it can run anywhere, such as on
+every pull request.
+
+## Metric queries
+
+A metric query asks for metric values directly, by name, through the same plan, executor and
+formatting as a dashboard block. It can group and filter only by the columns the project already
+shows: every column a dashboard block groups, splits, maps or colours by, every column a dashboard
+select, a segment or a metric filters on. So a column such as an email address stays out of
+answers unless the project opens it. `query.columns` opens more, per source:
+
+```yaml
+query:
+  columns:
+    orders: [country, plan]
+    signups: all
+```
+
+`all` opens every column of the source. A key that is not a source in `sources` is an error,
+`HM3007`. A query that groups, filters or sorts by any other column gets `HM2052`, whose `expected`
+list names the columns it can use. Dashboards are not affected.
 
 ## Starting from `init --template minimal`
 

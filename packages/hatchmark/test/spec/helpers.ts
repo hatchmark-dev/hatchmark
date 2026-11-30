@@ -38,8 +38,8 @@ export const CONFIG = {
   locale: "en-US",
   currency: "USD",
   timezone: "America/New_York",
-  weekStart: "monday",
-  theme: "default",
+  anchors: { week: "monday" },
+  theme: "west-coast",
   telemetry: false,
   sources: {
     orders: { type: "csv", path: "data/orders.csv" },

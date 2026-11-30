@@ -117,6 +117,20 @@ describe("hatchmark build", () => {
     const index = await readFile(path.join(root, "public/site/index.html"), "utf8");
     expect(index).toContain('href="./marketing/"');
     expect(index).toContain('href="./sales/"');
+    const sales = await readFile(path.join(root, "public/site/sales/index.html"), "utf8");
+    expect(sales).toMatch(
+      /<script type="application\/json" data-hm-pages data-hm-base="\.\.\/">\{"marketing":\[[^\]]*\],"sales":\[[^\]]*\]\}<\/script>/,
+    );
+    expect(sales).toContain('<script type="speculationrules">');
+    expect(index).toContain('data-hm-pages data-hm-base="./">');
+  });
+
+  it("links no pages for a single dashboard", async () => {
+    const root = await project();
+    await build(ctx(root), {}, deps);
+    const sales = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+    expect(sales).not.toContain("data-hm-pages");
+    expect(sales).not.toContain("speculationrules");
   });
 
   it("refuses to replace a directory it did not write, or the project itself", async () => {
@@ -278,6 +292,26 @@ describe("hatchmark build", () => {
     }
   });
 
+  it("ships the serif display font only with the East Coast theme", async () => {
+    const serif = (files: string[]) => files.some((f) => f.includes("IBMPlexSerif"));
+    const west = await project();
+    expect((await build(ctx(west), {}, deps)).exitCode).toBe(0);
+    expect(serif(Object.keys(await tree(path.join(west, "dist"))))).toBe(false);
+
+    const east = await project();
+    const file = path.join(east, "hatchmark.yaml");
+    const config = fromYaml(await readFile(file, "utf8"));
+    config.theme = "east-coast";
+    await writeFile(file, toYaml(config));
+    expect((await build(ctx(east), {}, deps)).exitCode).toBe(0);
+    const files = Object.keys(await tree(path.join(east, "dist")));
+    expect(serif(files)).toBe(true);
+    const html = await readFile(path.join(east, "dist/sales/index.html"), "utf8");
+    expect(html).toMatch(
+      /font-family:"IBM Plex Serif"[^}]*IBMPlexSerif-Regular-Latin1\.[0-9a-f]{10}\.woff2/,
+    );
+  });
+
   it("reports HM2024 for a chart narrower than 3 columns and still builds it", async () => {
     const root = await project();
     const file = path.join(root, "dashboards/sales.yaml");
@@ -357,7 +391,7 @@ describe("hatchmark build", () => {
     expect(first.exitCode, JSON.stringify(first.json)).toBe(0);
     const html = await readFile(path.join(target, "sales/index.html"), "utf8");
     expect(html).toContain("<h1>Global sales</h1>");
-    expect(html).toContain("Data through Oct 31, 2026");
+    expect(html).toContain("Data through Oct 31, 2026, 6:54 PM EDT");
     expect(html).toContain('<table aria-describedby="hm-');
     const bytes = await tree(target);
     await build(ctx(example), { out: target });

@@ -2,8 +2,18 @@
 // tooltip is position:fixed so the strip's overflow does not clip it, and .hm-root's container-type
 // makes .hm-root its containing block.
 
+import { attachCohort } from "./cohort.js";
 import { attachMap } from "./map.js";
-import { loadEngine, mountPeriod, type PeriodView, writeParam } from "./period-control.js";
+import { attachMarks, scatterPoints } from "./marks.js";
+import { linkPages } from "./pages.js";
+import {
+  loadEngine,
+  mountPeriod,
+  type PeriodView,
+  writeParam,
+  writeParams,
+} from "./period-control.js";
+import { mountSelect, type SelectHandle } from "./select.js";
 import { wireTable } from "./table.js";
 
 interface RuntimeSeries {
@@ -38,12 +48,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 const numbers = (svg: Element, name: string): number[] =>
   (svg.getAttribute(`data-hm-${name}`) ?? "").split(",").map(Number);
-
-const scatterPoints = (svg: Element): number[][] =>
-  (svg.getAttribute("data-hm-pts") ?? "")
-    .split(",")
-    .filter((p) => p !== "")
-    .map((p) => p.split(" ").map(Number));
 
 const SCATTER_PICK = 24;
 
@@ -149,7 +153,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       line.append(status);
       tip.append(line);
     }
-    const rows = chart.series.map((s, k) => ({ s, k, v: s.v[index] ?? null }));
+    const rows = chart.series
+      .map((s, k) => ({ s, k, v: s.v[index] ?? null }))
+      .filter(({ s }) => s.text[index] !== "");
     if (rows.length > 1 && !scatter && !chart.groups) {
       rows.sort(
         (a, b) =>
@@ -419,6 +425,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   for (const type of ["pointermove", "pointerdown", "pointerleave", "pointercancel"]) {
     figure.addEventListener(type, onPointer as EventListener);
   }
+  window.addEventListener("beforeprint", hide);
 
   figure.addEventListener("keydown", (event) => {
     const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
@@ -441,9 +448,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     live.textContent = [
       chart.headers[index],
       ...(chart.status?.[index] ? [chart.status[index]] : []),
-      ...chart.series.map(
-        (s) => `${s.name ?? s.label} ${s.text[index]}${s.pct ? `, ${s.pct[index]}` : ""}`,
-      ),
+      ...chart.series
+        .filter((s) => s.text[index] !== "")
+        .map((s) => `${s.name ?? s.label} ${s.text[index]}${s.pct ? `, ${s.pct[index]}` : ""}`),
       ...(chart.total
         ? [
             `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,
@@ -519,9 +526,13 @@ function mount(root: ParentNode): void {
   }
   for (const figure of all("[data-hm-chart]")) {
     const source = figure.querySelector(":scope > script[type='application/json']");
-    if (source?.textContent) attach(figure, JSON.parse(source.textContent) as RuntimeChart);
+    if (!source?.textContent) continue;
+    const chart = JSON.parse(source.textContent) as RuntimeChart;
+    attach(figure, chart);
+    attachMarks(figure, chart.colors);
   }
   for (const figure of all("[data-hm-map]")) attachMap(figure);
+  for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
   for (const card of all("section.hm-table")) wireTable(card);
   for (const wrap of all(".hm-table-wrap")) {
     wrap.addEventListener("keydown", (event) => {
@@ -576,24 +587,27 @@ function start(): void {
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
   }
-  for (const group of document.querySelectorAll<HTMLElement>("[data-hm-segment-filter]")) {
-    mountSegments(group, params);
-  }
+  mountStates(params);
 }
 
-function mountSegments(group: HTMLElement, params: URLSearchParams): void {
-  const id = group.dataset.hmSegmentFilter ?? "segments";
-  const buttons = [...group.querySelectorAll<HTMLButtonElement>("[data-hm-segment]")];
+function mountStates(params: URLSearchParams): void {
   const script = document.querySelector<HTMLElement>("script[data-hm-segments]");
   const payload = script?.textContent;
-  if (!script || !payload || buttons.length === 0) return;
+  if (!script || !payload) return;
   const states: Record<string, { data: unknown; periods?: unknown }> = JSON.parse(payload).states;
-  const key = () =>
+  const group = document.querySelector<HTMLElement>("[data-hm-segment-filter]");
+  const segmentId = group?.dataset.hmSegmentFilter ?? "segments";
+  const buttons = [...(group?.querySelectorAll<HTMLButtonElement>("[data-hm-segment]") ?? [])];
+  const selects: SelectHandle[] = [];
+  const segmentKey = () =>
     buttons
       .filter((b) => b.getAttribute("aria-pressed") === "true")
       .map((b) => b.dataset.hmSegment)
       .join(",");
-  const initial = key();
+  const key = () =>
+    selects.length === 0
+      ? segmentKey()
+      : JSON.stringify([...selects.map((s) => s.keys()), segmentKey()]);
   const periods = document.querySelector("script[data-hm-periods]");
   const ranges: Record<string, string> = JSON.parse(
     document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}",
@@ -601,12 +615,24 @@ function mountSegments(group: HTMLElement, params: URLSearchParams): void {
   const live = document.createElement("p");
   live.className = "hm-sr";
   live.setAttribute("aria-live", "polite");
-  group.append(live);
-  const show = async (announce: boolean) => {
+  (group ?? document.querySelector(".hm-header-side") ?? document.body).append(live);
+  let initialSegments = "";
+  const initialSelects = new Map<string, string[]>();
+  const writeSelect = (select: SelectHandle) => {
+    const chosen = select.keys();
+    const initial = initialSelects.get(select.id) ?? [];
+    const same = chosen.length === initial.length && chosen.every((k, i) => k === initial[i]);
+    writeParams(select.id, same ? undefined : chosen.length === 0 ? [""] : chosen);
+  };
+  const show = async (announce: string | undefined) => {
     const chosen = key();
     const state = states[chosen];
     if (state === undefined) return;
-    writeParam(id, chosen === initial ? undefined : chosen);
+    if (buttons.length > 0) {
+      const segments = segmentKey();
+      writeParam(segmentId, segments === initialSegments ? undefined : segments);
+    }
+    for (const select of selects) writeSelect(select);
     if (periods && state.periods !== undefined) {
       periods.textContent = JSON.stringify(state.periods);
       for (const again of refreshers) again(true);
@@ -623,31 +649,59 @@ function mountSegments(group: HTMLElement, params: URLSearchParams): void {
         grid?.removeAttribute("aria-busy");
       }
     }
-    if (announce) {
-      const on = buttons.filter((b) => b.getAttribute("aria-pressed") === "true");
-      live.textContent =
-        on.length === 0
-          ? "Showing all rows"
-          : `Showing ${on.map((b) => b.textContent).join(" and ")}`;
-    }
+    if (announce !== undefined) live.textContent = announce;
   };
+  const segmentsAnnouncement = () => {
+    const on = buttons.filter((b) => b.getAttribute("aria-pressed") === "true");
+    return on.length === 0
+      ? "Showing all rows"
+      : `Showing ${on.map((b) => b.textContent).join(" and ")}`;
+  };
+  for (const root of document.querySelectorAll<HTMLElement>("[data-hm-select]")) {
+    const select: SelectHandle | undefined = mountSelect(root, () => {
+      if (select === undefined || states[key()] === undefined) return false;
+      void show(`${select.label}: ${select.text()}`);
+      return true;
+    });
+    if (select) {
+      selects.push(select);
+      initialSelects.set(select.id, select.keys());
+    }
+  }
+  initialSegments = segmentKey();
+  const initial = key();
   for (const button of buttons) {
     button.addEventListener("click", () => {
       button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
-      void show(true);
+      void show(segmentsAnnouncement());
     });
   }
-  const requested = params.get(id);
-  if (requested === null) return;
-  const names = requested === "" ? [] : requested.split(",");
-  if (!names.every((n) => buttons.some((b) => b.dataset.hmSegment === n))) {
-    writeParam(id, undefined);
-    return;
+  let requestedAny = false;
+  const requested = buttons.length > 0 ? params.get(segmentId) : null;
+  if (requested !== null) {
+    const names = requested === "" ? [] : requested.split(",");
+    if (names.every((n) => buttons.some((b) => b.dataset.hmSegment === n))) {
+      for (const b of buttons) {
+        b.setAttribute("aria-pressed", String(names.includes(b.dataset.hmSegment ?? "")));
+      }
+      requestedAny = true;
+    } else {
+      writeParam(segmentId, undefined);
+    }
   }
-  for (const b of buttons)
-    b.setAttribute("aria-pressed", String(names.includes(b.dataset.hmSegment ?? "")));
-  if (key() !== initial) void show(false);
-  else writeParam(id, undefined);
+  for (const select of selects) {
+    const wanted = params.getAll(select.id);
+    if (wanted.length === 0) continue;
+    const keys = wanted.length === 1 && wanted[0] === "" ? [] : wanted;
+    if (select.set(keys)) requestedAny = true;
+    else writeParams(select.id, undefined);
+  }
+  if (!requestedAny) return;
+  if (key() !== initial) void show(undefined);
+  else {
+    if (buttons.length > 0) writeParam(segmentId, undefined);
+    for (const select of selects) writeParams(select.id, undefined);
+  }
 }
 
 const refreshers: ((force?: boolean) => void)[] = [];
@@ -664,3 +718,4 @@ declare global {
 
 window.hatchmark = { mount, refresh };
 start();
+linkPages();

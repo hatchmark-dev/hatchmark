@@ -8,11 +8,13 @@ import {
   matchReports,
   projectColumns,
   runDashboard,
+  symbolSizeDiagnostics,
 } from "../../compiler/index.js";
 import {
   createReport,
   type Diagnostic,
   docsCommand,
+  isUnsupportedFeature,
   renderHuman,
 } from "../../diagnostics/index.js";
 import { nodeProjectHost } from "../../node/host.js";
@@ -21,6 +23,7 @@ import {
   CONFIG_FILE,
   checkReferences,
   dashboardDependencies,
+  leafBlocks,
   loadProject,
   parseDiagnostics,
   sourceTables,
@@ -28,11 +31,12 @@ import {
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "../io.js";
 import { type CreateSqlExecutor, renderQueries } from "./explain.js";
+import { asksInTerminal, suggestHint } from "./suggest.js";
 
 export const checkHelp: CommandHelp = {
   name: "check",
   summary: "Check the project's files: YAML syntax, spec shape, and references between files.",
-  usage: "hatchmark check [paths...] [--strict] [--sql] [--explain-defaults]",
+  usage: "hatchmark check [paths...] [--strict] [--sql]",
   options: [
     {
       flag: "[paths...]",
@@ -44,11 +48,6 @@ export const checkHelp: CommandHelp = {
       description:
         "Also print the SQL every block runs, as build runs it with the filter defaults (JSON: sql).",
     },
-    {
-      flag: "--explain-defaults",
-      description:
-        "Print every HM4040 note on the business-definition defaults the project relies on, instead of one line per file (JSON always lists them all).",
-    },
   ],
   example: {
     command: "hatchmark check --json",
@@ -57,7 +56,17 @@ export const checkHelp: CommandHelp = {
   },
 };
 
-const ENVIRONMENT_CODES = new Set(["HM1001", "HM2010", "HM2040", "HM2041", "HM2044", "HM2047"]);
+const ENVIRONMENT_CODES = new Set([
+  "HM1001",
+  "HM2010",
+  "HM2040",
+  "HM2041",
+  "HM2044",
+  "HM2047",
+  "HM2053",
+  "HM2054",
+  "HM2056",
+]);
 
 export function exitCodeFor(diagnostics: readonly Diagnostic[], strict: boolean): ExitCode {
   const errors = diagnostics.filter((d) => d.severity === "error");
@@ -72,7 +81,7 @@ export function exitCodeFor(diagnostics: readonly Diagnostic[], strict: boolean)
 export async function check(
   ctx: CommandContext,
   positionals: string[],
-  flags: { strict?: boolean; sql?: boolean; explainDefaults?: boolean },
+  flags: { strict?: boolean; sql?: boolean },
   createExecutor: CreateSqlExecutor = createDuckDbExecutor,
 ): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env, readOnly: true });
@@ -144,7 +153,7 @@ export async function check(
   const mapped = [...project.dashboards].filter(
     ([name, file]) =>
       selected(file.file) &&
-      (file.spec?.blocks ?? []).some((b) => b.type === "map") &&
+      leafBlocks(file.spec?.blocks ?? []).some(({ block }) => block.type === "map") &&
       !unread(name),
   );
   if (
@@ -163,6 +172,7 @@ export async function check(
         }
         maps.push(...matchReports(run.data));
         diagnostics.push(...matchDiagnostics(project, run.data));
+        diagnostics.push(...symbolSizeDiagnostics(project, name, [run.data]));
       }
     } finally {
       await executor.close();
@@ -171,14 +181,34 @@ export async function check(
   await databases.close();
   if (projectErrors || diagnostics.some((d) => d.severity === "error"))
     diagnostics = diagnostics.filter((d) => d.code !== "HM4040");
+  const blockType = (d: Diagnostic) => {
+    const index = /^\/blocks\/(\d+)(?:\/|$)/.exec(d.pointer ?? "")?.[1];
+    if (index === undefined) return undefined;
+    const dashboard = [...project.dashboards.values()].find((f) => f.file === d.file);
+    const type = dashboard?.spec?.blocks?.[Number(index)]?.type;
+    return typeof type === "string" ? type : undefined;
+  };
+  const unsupported = diagnostics
+    .filter((d) => isUnsupportedFeature(d.code))
+    .map((d) => ({ code: d.code, component: blockType(d) }));
+  diagnostics = diagnostics.map((d) =>
+    isUnsupportedFeature(d.code)
+      ? { ...d, suggest: suggestHint([{ code: d.code, component: blockType(d) }]) }
+      : d,
+  );
   const report = createReport(diagnostics);
   const quietOk = ctx.quiet && report.ok && report.warning_count === 0;
   const printed = sql.map(
     (b) => `-- block "${b.block}" of dashboard "${b.dashboard}"\n${renderQueries(b.queries)}`,
   );
-  const human = quietOk
-    ? ""
-    : renderHuman(report, { color: ctx.color, explainDefaults: flags.explainDefaults === true });
+  const guidance = (await asksInTerminal(ctx))
+    ? "It asks for a title and a description, and sends only after you confirm."
+    : "Add --title and --body to it; without --yes it prints a preview and sends nothing.";
+  const hint =
+    unsupported.length > 0
+      ? `\n\nMissing something? Suggest it: ${suggestHint(unsupported)}\n${guidance}`
+      : "";
+  const human = quietOk ? "" : `${renderHuman(report, { color: ctx.color })}${hint}`;
   return {
     exitCode: exitCodeFor(report.diagnostics, flags.strict === true),
     json: {

@@ -62,6 +62,7 @@ import {
   type DatabaseStore,
   type TextUse,
 } from "./database.js";
+import { installExtension, networkSettings } from "./network.js";
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -121,6 +122,7 @@ export function textUse(query: PlannedQuery): TextUse {
   const filters: Filter[] = [];
   for (const d of query.dimensions) {
     if (d.kind === "column") grouped.push(d.column);
+    if (d.kind === "cohort") grouped.push(d.entity);
     if (d.kind === "time") filters.push(...(d.filters ?? []));
   }
   for (const c of query.measures.flatMap((m) => m.components)) {
@@ -805,9 +807,9 @@ const missingTable = (name: string, source: FileSource & { table: string }) =>
   );
 
 async function loadSqlite(connection: DuckDBConnection, source: FileSource): Promise<void> {
+  const network = networkSettings(process.env);
   try {
-    await connection.run("INSTALL sqlite");
-    await connection.run("LOAD sqlite");
+    await installExtension(connection, "sqlite", network);
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     throw Object.assign(
@@ -1114,7 +1116,15 @@ function resultOf(
     .map((c) => c.id);
   const decimals = Object.fromEntries(
     components.flatMap((c, j) => {
-      const scale = /^DECIMAL\(\d+,(\d+)\)$/.exec(types[dimCount + j] ?? "")?.[1];
+      const type = types[dimCount + j] ?? "";
+      if (/^U?(TINY|SMALL|BIG|HUGE)?INT(EGER)?$/.test(type)) {
+        const unsafe = all.some((row) => {
+          const value = row[dimCount + j];
+          return typeof value === "bigint" && !Number.isSafeInteger(Number(value));
+        });
+        return unsafe ? [[c.id, 0]] : [];
+      }
+      const scale = /^DECIMAL\(\d+,(\d+)\)$/.exec(type)?.[1];
       return scale === undefined ? [] : [[c.id, Number(scale)]];
     }),
   );
@@ -1127,7 +1137,11 @@ function resultOf(
               c.id,
               all.map((row) => {
                 const value = row[dimCount + j];
-                return value instanceof DuckDBDecimalValue ? value.value.toString() : null;
+                if (value instanceof DuckDBDecimalValue) return value.value.toString();
+                if (typeof value === "bigint") return value.toString();
+                return typeof value === "number" && Number.isInteger(value)
+                  ? BigInt(value).toString()
+                  : null;
               }),
             ],
           ],

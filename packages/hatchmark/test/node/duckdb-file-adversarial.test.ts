@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -422,7 +422,9 @@ describe("duckdb file sources: round 2 isolation", () => {
     const secret = path.join(tmp, "fixture-secret-" + process.pid + ".csv");
     const decoy = await mkdtemp(path.join(tmp, "hatchmark-duckdb-"));
     roots.push(decoy);
-    await writeFile(secret, "v,at\n999,2025-01-10T12:00:00\n");
+    const marker = `private-row-${randomUUID()}`;
+    expect(secret).not.toContain(marker);
+    await writeFile(secret, "v,at,marker\n999,2025-01-10T12:00:00," + marker + "\n");
     try {
       const root = await project(
         { type: "duckdb", path: "data/shop.duckdb", table: "v" },
@@ -440,7 +442,8 @@ describe("duckdb file sources: round 2 isolation", () => {
       );
       const built = await kpis(root);
       expect({ code: built.code, value: built.values[0] }).not.toEqual({ code: 0, value: "999" });
-      expect(built.out).not.toContain("999");
+      expect(built.out).not.toContain(marker);
+      expect(built.html ?? "").not.toContain(marker);
     } finally {
       await rm(secret, { force: true });
     }

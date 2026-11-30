@@ -1,0 +1,137 @@
+import { createReadStream } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+};
+
+export const STATUS_FILE = "_hatchmark/status.json";
+
+export interface ServeView {
+  /** The directory of the last good build, or undefined before the first one. */
+  current(): string | undefined;
+  /** The directory that keeps hashed assets of earlier builds. */
+  assets(): string;
+  /** Health, schedule and run history, with error codes but no diagnostic messages. */
+  status(): unknown;
+  /** The viewer status the pages read for their freshness banner. */
+  publicStatus(): unknown;
+}
+
+function send(
+  res: ServerResponse,
+  code: number,
+  type: string,
+  body: string,
+  headers: Record<string, string> = {},
+) {
+  res.writeHead(code, { "content-type": type, "x-content-type-options": "nosniff", ...headers });
+  res.end(res.req.method === "HEAD" ? undefined : body);
+}
+
+function json(res: ServerResponse, code: number, value: unknown) {
+  send(res, code, TYPES[".json"] as string, `${JSON.stringify(value, null, 2)}\n`, {
+    "cache-control": "no-store",
+  });
+}
+
+const NOT_READY = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="30"><title>Dashboards are not ready yet</title>
+<style>body{font:14px/20px system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 24px;color:#222}@media (prefers-color-scheme:dark){body{background:#111;color:#ddd}}h1{font-size:18px;font-weight:600}</style></head>
+<body><h1>Dashboards are not ready yet</h1><p>No build has finished successfully yet. This page reloads every 30 seconds.</p><p>If it stays here, whoever runs this server can see why in its logs.</p></body></html>
+`;
+
+async function onlyDashboard(dir: string): Promise<string | undefined> {
+  const names = (await readdir(dir, { withFileTypes: true }))
+    .filter((e) => e.isDirectory() && e.name !== "_hatchmark")
+    .map((e) => e.name);
+  return names.length === 1 ? names[0] : undefined;
+}
+
+export function createHandler(view: ServeView) {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      send(res, 405, TYPES[".txt"] as string, "Method not allowed\n", { allow: "GET, HEAD" });
+      return;
+    }
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const current = view.current();
+    if (url.pathname === "/healthz") return json(res, 200, { ok: true });
+    if (url.pathname === "/readyz")
+      return json(res, current ? 200 : 503, { ready: current !== undefined });
+    if (url.pathname === "/status") return json(res, 200, view.status());
+    if (url.pathname === `/${STATUS_FILE}`) return json(res, 200, view.publicStatus());
+    if (current === undefined) {
+      send(res, 503, TYPES[".html"] as string, NOT_READY, {
+        "cache-control": "no-store",
+        "retry-after": "30",
+      });
+      return;
+    }
+    let relative: string;
+    try {
+      relative = decodeURIComponent(url.pathname);
+    } catch {
+      send(res, 400, TYPES[".txt"] as string, "Bad request\n");
+      return;
+    }
+    const parts = relative.split("/").filter((p) => p !== "");
+    if (relative.includes("\0") || parts.some((p) => p === ".." || p === "." || p.includes("\\"))) {
+      send(res, 404, TYPES[".txt"] as string, "Not found\n");
+      return;
+    }
+    let file = path.join(current, ...parts);
+    let info = await stat(file).catch(() => undefined);
+    if (info?.isDirectory()) {
+      if (!url.pathname.endsWith("/")) {
+        send(res, 301, TYPES[".txt"] as string, "", { location: `${url.pathname}/${url.search}` });
+        return;
+      }
+      file = path.join(file, "index.html");
+      info = await stat(file).catch(() => undefined);
+      if (info === undefined && parts.length === 0) {
+        const only = await onlyDashboard(current);
+        if (only !== undefined) {
+          send(res, 302, TYPES[".txt"] as string, "", {
+            location: `/${encodeURIComponent(only)}/${url.search}`,
+          });
+          return;
+        }
+      }
+    }
+    const hashed = parts[0] === "_hatchmark" && /\.[0-9a-f]{10}\.[a-z0-9]+$/.test(file);
+    if (!info?.isFile() && hashed && parts.length === 2) {
+      file = path.join(view.assets(), parts[1] as string);
+      info = await stat(file).catch(() => undefined);
+    }
+    if (!info?.isFile()) {
+      send(res, 404, TYPES[".txt"] as string, "Not found\n");
+      return;
+    }
+    const type = TYPES[path.extname(file)] ?? "application/octet-stream";
+    res.writeHead(200, {
+      "content-type": type,
+      "content-length": String(info.size),
+      "x-content-type-options": "nosniff",
+      "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
+    });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    createReadStream(file)
+      .on("error", () => res.destroy())
+      .pipe(res);
+  };
+}

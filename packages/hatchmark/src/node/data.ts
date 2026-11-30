@@ -14,6 +14,7 @@ import {
   StatementType,
 } from "@duckdb/node-api";
 import { quote } from "../compiler/index.js";
+import type { ColumnValues } from "../query/index.js";
 import {
   type FileSource,
   isDatabaseSource,
@@ -317,3 +318,37 @@ async function lock(connection: DuckDBConnection): Promise<void> {
 }
 
 export type DataSession = Awaited<ReturnType<typeof openDataSession>>;
+
+/**
+ * Reads columns' distinct non-null values over all rows of a source, as text, each column in its
+ * values' order: the catalog's ColumnValues, kept apart from every metric's plan and window. A
+ * session runs one query, so each call opens its own.
+ */
+export function columnValues(open: () => Promise<DataSession>): ColumnValues {
+  return async (source, columns, limit) => {
+    const parts = columns.map((column, i) => {
+      const id = quote(column);
+      return `SELECT ${i} AS k, CAST(c AS VARCHAR) AS v, row_number() OVER (ORDER BY c) AS n FROM (SELECT DISTINCT ${id} AS c FROM ${quote(source)} WHERE ${id} IS NOT NULL)`;
+    });
+    const session = await open();
+    try {
+      const result = await session.query(
+        `SELECT k, v FROM (${parts.join(" UNION ALL ")}) WHERE n <= ${limit + 1} ORDER BY k, n`,
+        { sources: [source], missing: new Set(), limit: columns.length * (limit + 1) },
+      );
+      const out: Record<string, { values: string[]; more: boolean }> = {};
+      columns.forEach((column) => {
+        out[column] = { values: [], more: false };
+      });
+      for (const [k, v] of result.rows) {
+        const entry = out[columns[Number(k)] ?? ""];
+        if (entry === undefined) continue;
+        if (entry.values.length < limit) entry.values.push(String(v));
+        else entry.more = true;
+      }
+      return out;
+    } finally {
+      await session.close();
+    }
+  };
+}

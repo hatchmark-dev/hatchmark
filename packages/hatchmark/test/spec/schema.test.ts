@@ -91,6 +91,9 @@ describe("spec schemas", () => {
         "scatter",
         "map",
         "text",
+        "cohort",
+        "waterfall",
+        "group",
       ],
       fix: { text: "line", applicability: "unsafe" },
     });
@@ -178,10 +181,9 @@ describe("spec schemas", () => {
   });
 
   it("accept anchors, grains with an anchor, range shorthands and shift comparisons", () => {
-    const { weekStart: _, ...config } = CONFIG;
     expect(
       diagnose("project", {
-        ...config,
+        ...CONFIG,
         anchors: { week: "sunday", quarter: "02-01", year: "02-01" },
       }),
     ).toEqual([]);
@@ -209,15 +211,11 @@ describe("spec schemas", () => {
     }
   });
 
-  it("reject anchors that conflict or do not fit their unit (HM3005, HM3007)", () => {
-    const conflict = { ...CONFIG, anchors: { week: "sunday" } };
-    const quarter = {
-      ...CONFIG,
-      weekStart: undefined,
-      anchors: { quarter: "02-15", year: "01-01" },
-    };
-    expect(diagnose("project", conflict).map((d) => [d.code, d.pointer])).toEqual([
-      ["HM3007", "/weekStart"],
+  it("reject weekStart as an unknown key, and anchors that do not fit their unit (HM3002, HM3005, HM3007)", () => {
+    const weekStart = { ...CONFIG, weekStart: "sunday" };
+    const quarter = { ...CONFIG, anchors: { quarter: "02-15", year: "01-01" } };
+    expect(diagnose("project", weekStart).map((d) => [d.code, d.pointer])).toEqual([
+      ["HM3002", "/weekStart"],
     ]);
     expect(diagnose("project", quarter).map((d) => d.code)).toEqual(["HM3007"]);
     const grain = (g: unknown) =>

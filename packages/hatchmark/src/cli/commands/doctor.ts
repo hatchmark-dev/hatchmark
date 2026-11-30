@@ -1,17 +1,36 @@
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONFIG_FILE, SCHEMA_FILES } from "../../spec/index.js";
+import { sourceCredentials } from "../../node/credentials.js";
+import { caBundle, networkSettings } from "../../node/network.js";
+import { CONFIG_FILE, isRemoteSource, parseSpecFile, SCHEMA_FILES } from "../../spec/index.js";
 import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { packageRoot } from "../package-root.js";
-import { homeDir, inspectSkill, installCommand, skillLocations } from "./skills.js";
+import {
+  inspectMcpConfig,
+  MCP_CONFIGS,
+  type McpConfig,
+  mcpRuns,
+  mcpSnippet,
+  planMcpConfigs,
+  unwritable,
+} from "./mcp-config.js";
+import {
+  homeDir,
+  inspectSkill,
+  installCommand,
+  planSkillInstall,
+  type SkillAgent,
+  shellQuote,
+  skillLocations,
+} from "./skills.js";
 
 export const doctorHelp: CommandHelp = {
   name: "doctor",
   summary:
-    "Check that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, agent skill version.",
+    "Check that this machine can run Hatchmark: Node.js, bundled docs and schemas, project config, agent skill version, the project's MCP client config, and the proxy and ambient credentials the project uses.",
   usage: "hatchmark doctor",
   options: [],
   example: {
@@ -32,6 +51,81 @@ async function exists(file: string): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+async function networkChecks(
+  ctx: CommandContext,
+  configText: string | undefined,
+): Promise<Check[]> {
+  const env = ctx.io.env;
+  let network: ReturnType<typeof networkSettings>;
+  try {
+    network = networkSettings(env);
+    await caBundle(network);
+  } catch (error) {
+    return [{ name: "network", status: "fail", detail: message(error) }];
+  }
+  const checks: Check[] = [];
+  const { https, http } = network.proxies;
+  for (const proxy of [https, http]) {
+    if (proxy === undefined || !("problem" in proxy)) continue;
+    checks.push({
+      name: "network",
+      status: "warn",
+      detail: `${proxy.problem}, so requests that need it stop with HM2056; ${proxy.help}`,
+    });
+  }
+  const noProxy = [env.no_proxy, env.NO_PROXY].map((value) => value?.trim()).find(Boolean);
+  const routes = [
+    https !== undefined && "label" in https
+      ? `https:// requests go through ${https.label} (${https.variable})`
+      : "",
+    http !== undefined && "label" in http
+      ? `http:// requests and extension downloads go through ${http.label} (${http.variable})`
+      : "",
+  ]
+    .filter((route) => route !== "")
+    .join(" and ");
+  if (routes !== "" || network.caFile !== undefined) {
+    checks.push({
+      name: "network",
+      status: "ok",
+      detail: [
+        routes !== ""
+          ? `${routes}${noProxy !== undefined ? `, except NO_PROXY (${noProxy})` : ""}`
+          : undefined,
+        network.caFile !== undefined
+          ? `certificates are checked against ${network.caFile}`
+          : undefined,
+      ]
+        .filter((part) => part !== undefined)
+        .join("; "),
+    });
+  }
+  const sources =
+    configText === undefined
+      ? {}
+      : (parseSpecFile("project", CONFIG_FILE, configText).spec?.sources ?? {});
+  for (const [name, source] of Object.entries(sources)) {
+    if (!isRemoteSource(source) || source.storage.credentials !== "ambient") continue;
+    try {
+      const found = await sourceCredentials(name, source, env, network);
+      checks.push({
+        name: "credentials",
+        status: "ok",
+        detail: `source "${name}" uses ${found.description}${found.expires !== undefined ? `, valid until ${found.expires.toISOString()}` : ""}`,
+      });
+    } catch (error) {
+      checks.push({
+        name: "credentials",
+        status: network.ambientForbidden ? "warn" : "fail",
+        detail: message(error),
+      });
+    }
+  }
+  return checks;
 }
 
 export async function doctor(ctx: CommandContext): Promise<CommandResult> {
@@ -69,10 +163,10 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
         : `missing ${missing.join(", ")}; reinstall hatchmark`,
   });
 
-  const config = await readFile(path.join(ctx.root, CONFIG_FILE), "utf8").then(
-    () => true,
-    () => false,
+  const configText = await readFile(path.join(ctx.root, CONFIG_FILE), "utf8").catch(
+    () => undefined,
   );
+  const config = configText !== undefined;
   checks.push({
     name: "project",
     status: config ? "ok" : "warn",
@@ -80,6 +174,8 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
       ? `${CONFIG_FILE} found in ${ctx.root}`
       : `no ${CONFIG_FILE} in ${ctx.root}; run hatchmark init to create a project`,
   });
+
+  checks.push(...(await networkChecks(ctx, configText)));
 
   const copies = [];
   for (const location of skillLocations(ctx.root, homeDir(ctx.io.env))) {
@@ -107,6 +203,67 @@ export async function doctor(ctx: CommandContext): Promise<CommandResult> {
           ? `agent skill ${VERSION} at ${current.map((c) => c.dir).join(", ")}`
           : "no Hatchmark agent skill installed; hatchmark skills install adds one for coding agents",
   });
+
+  if (config) {
+    const refusal = (result: CommandResult) =>
+      (result.json as { diagnostics?: { expected?: string[] }[] }).diagnostics?.[0]?.expected?.join(
+        "; ",
+      ) ?? "it is refused";
+    const blocker = async (agents: SkillAgent[], force: boolean): Promise<string | undefined> => {
+      const locations = skillLocations(ctx.root, undefined, agents, ["project"]);
+      const skills = await planSkillInstall(locations, false);
+      if (!Array.isArray(skills)) return refusal(skills);
+      for (const plan of skills) {
+        if (plan.status === "unchanged") continue;
+        const problem = await unwritable(path.dirname(plan.location.dir));
+        if (problem !== undefined) return problem;
+      }
+      const mcp = await planMcpConfigs(ctx.root, agents, force, ctx.io.localCli);
+      return Array.isArray(mcp) ? undefined : refusal(mcp);
+    };
+    const configs: McpConfig[] = [];
+    for (const agent of Object.keys(MCP_CONFIGS) as SkillAgent[])
+      configs.push(await inspectMcpConfig(ctx.root, agent, ctx.io.localCli));
+    const problems: string[] = [];
+    for (const c of configs) {
+      const install = installCommand(ctx, c.agent, "project");
+      if (c.status === "stale") {
+        const blocked = await blocker([c.agent], false);
+        problems.push(
+          `${c.path} runs ${c.written === undefined ? "another hatchmark" : mcpRuns(c.written)}, not ${mcpRuns(c.expected)}; ${blocked === undefined ? `run ${install}` : `${install} would fail (${blocked}), so replace it by hand, ${mcpSnippet(c)}`}`,
+        );
+      } else if (c.status === "foreign") {
+        const entry =
+          c.agent === "claude"
+            ? 'the "hatchmark" entry under "mcpServers"'
+            : "the [mcp_servers.hatchmark] table";
+        const blocked = await blocker([c.agent], true);
+        problems.push(
+          `${c.path} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; ${blocked === undefined ? `to let Hatchmark manage it, delete ${entry} and run ${install}` : `to use Hatchmark's entry, replace it by hand, ${mcpSnippet(c)}`}`,
+        );
+      } else if (c.problem !== undefined) {
+        problems.push(c.problem);
+      }
+    }
+    const current = configs.filter((c) => c.status === "current");
+    const missing = async () => {
+      const command = `hatchmark skills install${ctx.root === ctx.io.cwd ? "" : ` --cwd ${shellQuote(ctx.root)}`}`;
+      const blocked = await blocker(Object.keys(MCP_CONFIGS) as SkillAgent[], false);
+      return blocked === undefined
+        ? `run ${command} to add it`
+        : `${command} would fail (${blocked}), so add it by hand: ${configs.map((c) => `${c.file}, ${mcpSnippet(c)}`).join("; ")}`;
+    };
+    checks.push({
+      name: "mcp",
+      status: problems.length === 0 && current.length > 0 ? "ok" : "warn",
+      detail:
+        problems.length > 0
+          ? problems.join("; ")
+          : current.length > 0
+            ? `hatchmark MCP server in ${current.map((c) => c.path).join(", ")}`
+            : `no hatchmark MCP server in ${configs.map((c) => c.file).join(" or ")}; ${await missing()}`,
+    });
+  }
 
   const ok = checks.every((c) => c.status !== "fail");
   return {

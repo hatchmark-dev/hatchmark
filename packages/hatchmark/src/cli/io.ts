@@ -1,3 +1,5 @@
+import type { TelemetryBatch } from "./telemetry.js";
+
 export interface CliIO {
   stdout(text: string): void;
   stderr(text: string): void;
@@ -5,6 +7,15 @@ export interface CliIO {
   env: Readonly<Record<string, string | undefined>>;
   stdoutIsTTY: boolean;
   isAgent(): Promise<boolean>;
+  sendTelemetry?(batch: TelemetryBatch): void;
+  stdinIsTTY?: boolean;
+  /** Reads stdin to its end. */
+  readStdin?(): Promise<string>;
+  /** Prints the prompt and reads one line from the terminal; undefined once input has ended. */
+  readLine?(prompt: string): Promise<string | undefined>;
+  fetch?: typeof fetch;
+  /** Absolute path of this CLI's bin.js when it runs from a source checkout rather than an installed package. */
+  localCli?: string;
 }
 
 export const EXIT = {

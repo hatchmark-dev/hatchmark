@@ -1,4 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { themeFor } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
@@ -8,15 +9,18 @@ import type {
   RangeSpec,
   ResolvedGrain,
 } from "../spec/index.js";
-import type { HeightPreset } from "../spec/layout.js";
+import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import { plainNumbers, proseText, textMetrics, textReferences } from "../spec/text.js";
 import { FIT_LAYOUT, tableFits } from "../spec/text-fit.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   blockId,
   grainKey,
+  groupLayouts,
+  leafBlocks,
   mapValues,
   PIE_DEFAULT_LIMIT,
+  type PlacedBlock,
   resolveGrain,
 } from "../spec/units.js";
 import {
@@ -26,6 +30,9 @@ import {
   type BlockData,
   type BlockTarget,
   type CategoryAxis,
+  type CohortCell,
+  type CohortData,
+  type CohortRow,
   DASHBOARD_DATA_VERSION,
   type DashboardData,
   type DateSpan,
@@ -58,10 +65,13 @@ import {
   type TextValue,
   type TimeAxis,
   type Value,
+  type WaterfallData,
 } from "./dashboard-data.js";
-import { formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
+import { decimalNumber } from "./decimal.js";
+import type { SourceHorizon } from "./horizons.js";
+import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
 import { classOf, mapScale } from "./map-scale.js";
-import { segmentValues, selectValues } from "./params.js";
+import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
   AmongKey,
@@ -92,6 +102,9 @@ import {
 
 const DAY_NS = 86_400_000_000_000n;
 
+/** The most cohorts a grid draws; past it the latest are kept (HM5070). */
+export const MAX_COHORTS = 36;
+
 type Key = string | number | boolean | null;
 
 /** An Other row's folded keys whose exact value needs the metric's SQL over their rows. */
@@ -112,6 +125,7 @@ interface IndexedQuery {
   raw: Map<string, AmongKey[][]>;
   nonFinite: Set<string>;
   merged: Set<string>;
+  floats: Set<string>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -158,7 +172,21 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     raw,
     nonFinite,
     merged,
+    floats: new Set(result.floats),
   };
+}
+
+function exactDecimal(value: number): { unscaled: bigint; scale: number } | undefined {
+  if (Number.isSafeInteger(value)) return { unscaled: BigInt(value), scale: 0 };
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
+  if (parts === null) return undefined;
+  const [, sign = "", whole = "", fraction = "", exponent = "0"] = parts;
+  if ((whole + fraction).replace(/^0+/, "").replace(/0+$/, "").length > 15) return undefined;
+  const scale = fraction.length - Number(exponent);
+  const unscaled = BigInt(`${sign}${whole}${fraction}`);
+  return scale >= 0
+    ? { unscaled, scale }
+    : { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -231,6 +259,26 @@ const atMidnight = (wall: string) => wall.endsWith("T00:00:00.000000");
 
 const dayEnding = (wall: string) =>
   atMidnight(wall) ? wall.slice(0, 10) : nextDay(wall.slice(0, 10));
+
+function asOfTime(
+  context: ExecutionContext,
+  plan: Pick<QueryPlan, "horizons" | "timezone">,
+): string | undefined {
+  if (context.asOfInstant === undefined) return undefined;
+  let through = parseInstant(context.asOfInstant);
+  let newest: bigint | undefined;
+  const votes = (h: SourceHorizon) =>
+    plan.horizons.some((p) => p.votes && p.source === h.source && p.column === h.column);
+  for (const h of (context.horizons ?? []).filter(votes)) {
+    const at = parseInstant(h.through);
+    if (newest === undefined || at > newest) newest = at;
+  }
+  if (newest !== undefined && newest < through) through = newest;
+  const wall = formatWall(toLocal(through, plan.timezone));
+  return !atMidnight(wall) && wall.slice(0, 10) === context.asOf
+    ? formatInstant(through)
+    : undefined;
+}
 
 function span(bounds: WindowBounds | undefined, timezone: string): DateSpan | undefined {
   if (bounds?.kind !== "bounded") return undefined;
@@ -1200,7 +1248,7 @@ class Assembler {
    * HM5054 for a plain number in a text block that equals, at the precision written, the value or
    * previous value of a metric a KPI or text block on the page shows.
    */
-  literalNumbers(specs: readonly Block[], blocks: readonly BlockData[]): void {
+  literalNumbers(specs: readonly PlacedBlock[], blocks: readonly BlockData[]): void {
     const shown = blocks.flatMap((b): { metric: string; value: Value }[] =>
       b.type === "kpi"
         ? [
@@ -1218,8 +1266,8 @@ class Assembler {
           : [],
     );
     const file = this.project.dashboards.get(this.plan.dashboard);
-    specs.forEach((block, index) => {
-      if (block.type !== "text") return;
+    for (const { block, pointer: at } of specs) {
+      if (block.type !== "text") continue;
       for (const part of proseText(block.markdown, () => "")) {
         for (const literal of plainNumbers(part)) {
           const same = shown.find(
@@ -1229,7 +1277,7 @@ class Assembler {
               Math.round(s.value / literal.step) === Math.round(literal.value / literal.step),
           );
           if (same === undefined) continue;
-          const pointer = `/blocks/${index}/markdown`;
+          const pointer = `${at}/markdown`;
           this.diagnostics.push({
             code: "HM5054",
             severity: "warning",
@@ -1240,12 +1288,17 @@ class Assembler {
           });
         }
       }
-    });
+    }
   }
 
-  tableFits(blocks: readonly BlockData[], split: ReadonlySet<string>): void {
+  tableFits(
+    blocks: readonly BlockData[],
+    split: ReadonlySet<string>,
+    groups: readonly GroupLayout[],
+  ): void {
     const file = this.project.dashboards.get(this.plan.dashboard);
-    for (const fit of tableFits(blocks, split)) {
+    const theme = themeFor(this.project.config.spec?.theme ?? "west-coast");
+    for (const fit of tableFits(blocks, split, groups, theme)) {
       const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);
       if (at === undefined) continue;
       const pointer = `${at.pointer}/markdown`;
@@ -1652,6 +1705,83 @@ class Assembler {
     };
   }
 
+  private waterfallGap(
+    terms: [number, MeasureExpression | undefined][],
+    balance: number,
+  ): number | undefined {
+    const exact = terms.map(([value, expression]) => {
+      if (expression !== undefined) {
+        if (expression.op !== "ref") return undefined;
+        const indexed = this.queries.get(expression.queryId);
+        const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
+        if (measure?.combine.op !== "identity" || indexed?.floats.has(measure.combine.component)) {
+          return undefined;
+        }
+      }
+      return exactDecimal(value);
+    });
+    if (exact.every((e) => e !== undefined)) {
+      const scale = Math.max(...exact.map((e) => e.scale));
+      const gap = exact.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n);
+      return gap === 0n ? undefined : decimalNumber(gap, scale);
+    }
+    const gap = terms.reduce((sum, [value]) => sum + value, 0);
+    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), 0);
+    return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
+  }
+
+  waterfall(block: Block & { type: "waterfall" }, plan: BlockPlan, common: Common): WaterfallData {
+    const closingExpression = plan.measures[block.metric];
+    const openingExpression = plan.previous?.[block.metric];
+    const bounds = this.bounds(closingExpression);
+    const emptyWindow = this.empty(closingExpression);
+    const read = (expression: MeasureExpression | undefined) =>
+      emptyWindow || this.empty(expression) ? null : this.evaluate(expression, 0, []);
+    const opening = bounds?.kind === "unbounded" ? 0 : read(openingExpression);
+    const closing = read(closingExpression);
+    const steps = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const moved = steps.reduce((sum, s) => sum + (s.value ?? 0), 0);
+    const unexplained =
+      opening === null || closing === null
+        ? undefined
+        : this.waterfallGap(
+            [
+              [closing, closingExpression],
+              [-opening, bounds?.kind === "unbounded" ? undefined : openingExpression],
+              ...steps.map((s, i): [number, MeasureExpression | undefined] => [
+                -(s.value ?? 0),
+                plan.measures[block.steps[i] as string],
+              ]),
+            ],
+            Math.max(Math.abs(opening), Math.abs(closing)),
+          );
+    if (unexplained !== undefined && opening !== null && closing !== null) {
+      const file = this.project.dashboards.get(this.plan.dashboard);
+      const pointer = `${plan.pointer}/steps`;
+      const plain = (v: number) => String(Number(v.toPrecision(12)));
+      this.diagnostics.push({
+        code: "HM4092",
+        severity: "warning",
+        message: `block "${plan.blockId}": "${block.metric}" moves by ${plain(closing - opening)} from the start of the period to its end, but its steps add up to ${plain(moved)}; the chart draws the other ${plain(unexplained)} as "Unexplained"`,
+        ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+        help: "add a step for the change the steps miss, or align the filters and sources of the metric and its steps",
+        docs: docsCommand("HM4092"),
+      });
+    }
+    const window = span(bounds, this.context.timezone);
+    return {
+      ...common,
+      type: "waterfall",
+      metric: block.metric,
+      opening,
+      steps,
+      closing,
+      ...(unexplained === undefined ? {} : { unexplained }),
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
+  }
+
   barList(block: Block & { type: "bar_list" }, plan: BlockPlan, common: Common): BarListData {
     const expression = plan.measures[block.metric];
     const order = block.order ?? "desc";
@@ -1713,6 +1843,7 @@ class Assembler {
       type: "map",
       geo: block.geo,
       ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
+      ...(block.shape === "symbols" ? { shape: "symbols" } : {}),
       metric: first.metric,
       column: block.region,
       pair: block.pair ?? "bars",
@@ -2108,6 +2239,114 @@ class Assembler {
     };
   }
 
+  cohort(block: Block & { type: "cohort" }, plan: BlockPlan, common: Common): CohortData {
+    const expression = plan.measures[block.metric];
+    const query = expression && this.queries.get(refs(expression)[0] ?? "")?.query;
+    const dimension = query?.dimensions.find((d) => d.kind === "cohort");
+    const component = query?.measures.find((m) => m.metric === block.metric)?.components[0];
+    const grain =
+      dimension?.kind === "cohort"
+        ? dimension.grain
+        : resolveGrain(block.grain ?? "month", this.plan.anchors);
+    const base = {
+      ...common,
+      type: "cohort" as const,
+      metric: block.metric,
+      entity: dimension?.kind === "cohort" ? dimension.entity : (block.entity ?? ""),
+      grain: grain.unit,
+      measure:
+        component?.aggregate === "count_distinct" &&
+        dimension?.kind === "cohort" &&
+        component.column === dimension.entity
+          ? ("active" as const)
+          : ("value" as const),
+    };
+    const empty = this.empty(expression);
+    if (expression === undefined || empty !== undefined) {
+      return { ...base, cohorts: [], average: [], ...(empty ? { empty } : {}) };
+    }
+    const axis = this.timeAxis([expression], grain);
+    const opens = parseInstant(axis.window.startAt ?? axis.window.start);
+    const closes = parseInstant(axis.window.endAt ?? axis.window.end);
+    const buckets = axis.buckets.filter((b) => parseInstant(b) >= opens);
+    const ended = (bucket: string): CohortCell["partial"] => {
+      const start = parseInstant(bucket);
+      const end = parseInstant(bucketEnd(bucket, grain));
+      if (closes >= end) return undefined;
+      return {
+        elapsed: Number(((closes - start) * 1_000_000n) / (end - start)) / 1e6,
+        through: formatWall(closes).slice(0, 19),
+      };
+    };
+    const all: CohortRow[] = buckets.flatMap((start, i) => {
+      const later = buckets.slice(i);
+      const cut = this.cut({ values: later.map(() => 0) }, expression, later, grain);
+      const partial = new Map((cut.partial ?? []).map((p) => [p.index, p]));
+      const reached = cut.values.filter((v) => v !== null).length;
+      const read = later
+        .slice(0, reached)
+        .map((bucket) => this.evaluate(expression, 0, [start, bucket]));
+      if (read[0] === null || read[0] === undefined) return [];
+      const first = read[0];
+      const cells = read.map((raw, k): CohortCell => {
+        const value = raw ?? 0;
+        const p = partial.get(k);
+        const bucket = later[k] as string;
+        const cutoff = p
+          ? { elapsed: p.elapsed, ...(p.through ? { through: p.through } : {}) }
+          : ended(bucket);
+        const period = { start: bucket.slice(0, 10), end: bucketEnd(bucket, grain).slice(0, 10) };
+        return {
+          value,
+          share: divide(value, first),
+          ...(cutoff ? { partial: { ...cutoff, period } } : {}),
+        };
+      });
+      return [{ start, cells }];
+    });
+    const omitted = Math.max(0, all.length - MAX_COHORTS);
+    const cohorts = all.slice(omitted);
+    if (omitted > 0) {
+      const file = this.project.dashboards.get(this.plan.dashboard);
+      this.diagnostics.push({
+        code: "HM5070",
+        severity: "warning",
+        message: `block "${plan.blockId}" has ${all.length} cohorts; the latest ${MAX_COHORTS} are drawn and ${omitted} left out`,
+        ...(file
+          ? { file: file.file, pointer: plan.pointer, ...file.document.locationOf(plan.pointer) }
+          : {}),
+        help: "use a coarser grain, such as month instead of week, or a shorter dashboard period",
+        docs: docsCommand("HM5070"),
+      });
+    }
+    const longest = Math.max(0, ...cohorts.map((c) => c.cells.length));
+    const average: CohortCell[] = [];
+    for (let k = 0; k < longest; k++) {
+      const complete = cohorts.filter((c) => {
+        const cell = c.cells[k];
+        return cell !== undefined && cell.partial === undefined && cell.value !== null;
+      });
+      if (complete.length === 0) break;
+      const value = complete.reduce((s, c) => s + (c.cells[k]?.value ?? 0), 0);
+      const whole = complete.reduce((s, c) => s + (c.cells[0]?.value ?? 0), 0);
+      average.push({ value, share: divide(value, whole) });
+    }
+    return {
+      ...base,
+      cohorts,
+      average,
+      ...(omitted > 0 ? { omitted } : {}),
+      window:
+        buckets[0] !== undefined && buckets[0] !== axis.buckets[0]
+          ? {
+              start: buckets[0],
+              end: axis.window.end,
+              ...(axis.window.endAt ? { endAt: axis.window.endAt } : {}),
+            }
+          : axis.window,
+    };
+  }
+
   private scatterColors(points: ScatterPoint[]): {
     colors: ScatterColor[];
     points: ScatterPoint[];
@@ -2217,7 +2456,7 @@ function floatSumNoise(sum: Value, parts: Value[]): boolean {
   return Math.abs(sum) <= values.length * Number.EPSILON * magnitude;
 }
 const GRAIN_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4 } as const;
-const MAX_SCATTER_POINTS = 500;
+const MAX_SCATTER_POINTS = 5000;
 const SCATTER_COLORS = 8;
 
 const UNIT_LABELS = { day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year" };
@@ -2308,6 +2547,27 @@ function segmentFilter(
   };
 }
 
+function selectFilters(
+  filters: DashboardFilter[] | undefined,
+  plan: QueryPlan,
+  context: ExecutionContext,
+): { selectFilters: NonNullable<DashboardData["selectFilters"]> } | Record<string, never> {
+  const shown = plan.params.flatMap((param) => {
+    if (param.kind !== "select" || param.sources.length === 0) return [];
+    const filter = filters?.find((f) => f.type === "select" && f.id === param.id);
+    const values = selectValues({ ...param, source: "" }, context.bindings);
+    return [
+      {
+        id: param.id,
+        label: filter?.label ?? columnLabel(param.column),
+        multiple: param.multiple,
+        selected: [...new Set(values.map((v) => optionKey(v, param.geo)))],
+      },
+    ];
+  });
+  return shown.length === 0 ? {} : { selectFilters: shown };
+}
+
 function columnLabel(column: string): string {
   const text = column.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -2325,7 +2585,8 @@ export function assembleWith(
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
 ): { data?: DashboardData; diagnostics: Diagnostic[]; others?: OtherRequest[] } {
-  const spec = project.dashboards.get(plan.dashboard)?.spec;
+  const file = project.dashboards.get(plan.dashboard);
+  const spec = file?.spec;
   const config = project.config.spec;
   if (spec === undefined || config === undefined) return { diagnostics: [] };
   const assembler = new Assembler(
@@ -2338,9 +2599,9 @@ export function assembleWith(
   const period = assembler.dashboardPeriod();
   const blocks: BlockData[] = [];
   const shown = new Set<string>();
+  const leaves = leafBlocks(spec.blocks);
   for (const blockPlan of plan.blocks) {
-    const at = spec.blocks.findIndex((b, i) => blockId(b, i) === blockPlan.blockId);
-    const block = spec.blocks[at];
+    const block = leaves.find((p) => blockId(p.block, p.index) === blockPlan.blockId)?.block;
     if (block === undefined) continue;
     const common: Common = {
       id: blockPlan.blockId,
@@ -2377,18 +2638,29 @@ export function assembleWith(
       shown.add(block.x).add(block.y);
       if (block.size !== undefined) shown.add(block.size);
       blocks.push(assembler.scatter(block, blockPlan, common));
+    } else if (block.type === "cohort") {
+      shown.add(block.metric);
+      blocks.push(assembler.cohort(block, blockPlan, common));
     } else if (block.type === "text") {
       for (const m of textMetrics(block.markdown)) shown.add(m);
       blocks.push(assembler.text(block, blockPlan, common));
+    } else if (block.type === "waterfall") {
+      shown.add(block.metric);
+      for (const m of block.steps) shown.add(m);
+      blocks.push(assembler.waterfall(block, blockPlan, common));
     }
   }
 
-  assembler.literalNumbers(spec.blocks, blocks);
+  assembler.literalNumbers(leaves, blocks);
+  const layoutGroups = groupLayouts(spec.blocks);
   assembler.tableFits(
     blocks,
     new Set(
-      spec.blocks.flatMap((b, i) => ("split" in b && b.split !== undefined ? [blockId(b, i)] : [])),
+      leaves.flatMap(({ block: b, index: i }) =>
+        "split" in b && b.split !== undefined ? [blockId(b, i)] : [],
+      ),
     ),
+    layoutGroups,
   );
 
   const metrics: Record<string, MetricInfo> = {};
@@ -2419,6 +2691,7 @@ export function assembleWith(
           resolveRange(period.range, period.compare, context.asOf, plan.anchors),
           context.timezone,
         );
+  const through = asOfTime(context, plan);
   const data: DashboardData = {
     version: DASHBOARD_DATA_VERSION,
     name: plan.dashboard,
@@ -2426,6 +2699,7 @@ export function assembleWith(
     ...(spec.description === undefined ? {} : { description: spec.description }),
     project: config.name,
     asOf: context.asOf,
+    ...(through === undefined ? {} : { asOfTime: through }),
     horizons: context.horizons ?? [],
     period: {
       range: period.range,
@@ -2440,11 +2714,25 @@ export function assembleWith(
     ...grainFilter(spec.filters, plan),
     ...periodFilter(spec.filters, plan, context, period.range),
     ...segmentFilter(plan, context),
+    ...selectFilters(spec.filters, plan, context),
     metrics,
     blocks,
+    ...(layoutGroups.length > 0 ? { layoutGroups } : {}),
+    ...(file?.report === undefined
+      ? {}
+      : { report: { breaks: pageBreaks(file.report.breaks, leaves) } }),
   };
   const others = [...assembler.requests.values()];
   return { data, diagnostics: assembler.diagnostics, ...(others.length > 0 ? { others } : {}) };
+}
+
+function pageBreaks(breaks: readonly number[], leaves: readonly PlacedBlock[]): string[] {
+  return breaks.flatMap((top) => {
+    const first = leaves.find(
+      ({ pointer }) => pointer === `/blocks/${top}` || pointer.startsWith(`/blocks/${top}/`),
+    );
+    return first === undefined ? [] : [blockId(first.block, first.index)];
+  });
 }
 
 function groupLabels(block: Block & { type: "line" | "area" | "bar" }): { groups?: SeriesGroup[] } {

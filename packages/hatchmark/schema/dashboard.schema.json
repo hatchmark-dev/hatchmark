@@ -237,10 +237,11 @@
               "description": "Filters every block whose metric table has this column."
             },
             "multiple": {
+              "description": "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
               "type": "boolean"
             },
             "default": {
-              "description": "Default: no filter (all).",
+              "description": "The value the page shows first. Default: no filter (all).",
               "anyOf": [
                 {
                   "type": [
@@ -465,6 +466,15 @@
         },
         {
           "$ref": "#/$defs/TextBlock"
+        },
+        {
+          "$ref": "#/$defs/CohortBlock"
+        },
+        {
+          "$ref": "#/$defs/WaterfallBlock"
+        },
+        {
+          "$ref": "#/$defs/GroupBlock"
         }
       ]
     },
@@ -1269,10 +1279,10 @@
           "minLength": 1
         },
         "limit": {
-          "description": "Points kept, largest first (by size, else by y). Default: every category, up to 500.",
+          "description": "Points kept, largest first (by size, else by y). Default: every category, up to 5,000.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 500
+          "maximum": 5000
         }
       },
       "required": [
@@ -1335,11 +1345,12 @@
           }
         },
         "shape": {
-          "description": "\"regions\" (default): the real boundaries. \"tiles\": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only.",
+          "description": "\"regions\" (default): the real boundaries. \"tiles\": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only. \"symbols\": the boundaries with a circle on each region whose area is the value, which suits totals such as revenue or orders.",
           "type": "string",
           "enum": [
             "regions",
-            "tiles"
+            "tiles",
+            "symbols"
           ]
         },
         "tile": {
@@ -1375,7 +1386,7 @@
         "region"
       ],
       "additionalProperties": false,
-      "description": "A filled (choropleth) map of one metric by region, or of several metrics the card switches between.",
+      "description": "A filled (choropleth) or proportional symbol map of one metric by region, or of several metrics the card switches between.",
       "oneOf": [
         {
           "required": [
@@ -1464,6 +1475,271 @@
       ],
       "additionalProperties": false,
       "description": "Prose with live metric values."
+    },
+    "CohortBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "cohort"
+        },
+        "metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "An aggregate metric with a time column: count_distinct of the entity (such as active customers) shows the share of each cohort still active; a sum or count (such as revenue) shows each period's value as a share of the cohort's first period."
+        },
+        "entity": {
+          "description": "Column that identifies who is followed, such as customer_id. Each entity joins the cohort of the first period it has a row in. Defaults to the metric's column when the metric is a count_distinct.",
+          "type": "string",
+          "minLength": 1
+        },
+        "grain": {
+          "description": "Period of the cohorts and of the columns after them, such as \"week\" or \"quarter\". Default month.",
+          "$ref": "#/$defs/Grain"
+        }
+      },
+      "required": [
+        "type",
+        "metric"
+      ],
+      "additionalProperties": false,
+      "description": "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts are the whole periods of the dashboard's period.range in which someone first appears (a period filter does not move the grid), and periods the data does not fully cover are marked."
+    },
+    "WaterfallBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "waterfall"
+        },
+        "height": {
+          "description": "Card height: \"compact\", \"default\" or \"tall\". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.",
+          "type": "string",
+          "enum": [
+            "compact",
+            "default",
+            "tall"
+          ]
+        },
+        "metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "A point-in-time metric that adds up, such as ARR read from a daily snapshot table with over_time: last: the first bar is its value at the start of the period, the last its value at the end, both computed from the data."
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "A metric name, the file name under metrics/."
+          },
+          "description": "Flow metrics over the period that move the metric, in order, such as [new_arr, expansion_arr, contraction_arr, churned_arr]. Each is drawn with the sign its value has, so a loss is a metric whose value is negative, such as a SQL metric -sum(amount) with additive: true over a churn amount stored as positive. At most 10."
+        }
+      },
+      "required": [
+        "type",
+        "metric",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "How a metric got from its value at the start of the period to its value at the end, one bar per change."
+    },
+    "GroupBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "group"
+        },
+        "title": {
+          "description": "Card title, for a group drawn as a card.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "direction": {
+          "description": "\"row\" (default): the blocks sit side by side and share the width in proportion to their span. \"column\": the blocks stack, such as a rail of KPIs beside a map. On phones a row stacks, and KPIs in a column become a two-up strip.",
+          "type": "string",
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "card": {
+          "description": "true (default): one card holds the blocks, divided by hairlines. false: each block keeps its own card and the group only arranges them.",
+          "type": "boolean"
+        },
+        "blocks": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/KpiBlock"
+              },
+              {
+                "$ref": "#/$defs/LineBlock"
+              },
+              {
+                "$ref": "#/$defs/AreaBlock"
+              },
+              {
+                "$ref": "#/$defs/BarBlock"
+              },
+              {
+                "$ref": "#/$defs/PieBlock"
+              },
+              {
+                "$ref": "#/$defs/DonutBlock"
+              },
+              {
+                "$ref": "#/$defs/BarListBlock"
+              },
+              {
+                "$ref": "#/$defs/TableBlock"
+              },
+              {
+                "$ref": "#/$defs/ScatterBlock"
+              },
+              {
+                "$ref": "#/$defs/MapBlock"
+              },
+              {
+                "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/CohortBlock"
+              },
+              {
+                "$ref": "#/$defs/WaterfallBlock"
+              },
+              {
+                "$ref": "#/$defs/NestedGroupBlock"
+              }
+            ]
+          },
+          "description": "The blocks in the group, at least 2. Consecutive KPIs form one strip that follows the group's direction."
+        }
+      },
+      "required": [
+        "type",
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "description": "Blocks laid out together in one grid cell, in a row or a column. The group is as tall as the tallest card in its grid row."
+    },
+    "NestedGroupBlock": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "group"
+        },
+        "span": {
+          "description": "Share of the outer row group's width, relative to the other blocks' spans.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "direction": {
+          "description": "\"row\" (default): the blocks sit side by side and share the width in proportion to their span. \"column\": the blocks stack, such as a rail of KPIs beside a map. On phones a row stacks, and KPIs in a column become a two-up strip.",
+          "type": "string",
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "blocks": {
+          "minItems": 2,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/KpiBlock"
+              },
+              {
+                "$ref": "#/$defs/LineBlock"
+              },
+              {
+                "$ref": "#/$defs/AreaBlock"
+              },
+              {
+                "$ref": "#/$defs/BarBlock"
+              },
+              {
+                "$ref": "#/$defs/PieBlock"
+              },
+              {
+                "$ref": "#/$defs/DonutBlock"
+              },
+              {
+                "$ref": "#/$defs/BarListBlock"
+              },
+              {
+                "$ref": "#/$defs/TableBlock"
+              },
+              {
+                "$ref": "#/$defs/ScatterBlock"
+              },
+              {
+                "$ref": "#/$defs/MapBlock"
+              },
+              {
+                "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/CohortBlock"
+              },
+              {
+                "$ref": "#/$defs/WaterfallBlock"
+              }
+            ]
+          },
+          "description": "The blocks in the group, at least 2. Consecutive KPIs form one strip that follows the group's direction. A group inside a group holds no further groups."
+        }
+      },
+      "required": [
+        "type",
+        "blocks"
+      ],
+      "additionalProperties": false,
+      "description": "A group inside a group, such as a row of KPIs under a headline figure."
     }
   }
 }

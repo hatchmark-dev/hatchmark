@@ -11,7 +11,7 @@ import {
   scalar,
   schemaRef,
 } from "./common.js";
-import { HEIGHT_PRESETS } from "./layout.js";
+import { type GroupDirection, HEIGHT_PRESETS } from "./layout.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   GEOGRAPHIES,
@@ -412,9 +412,9 @@ const scatterBlock = z
       description:
         "Column that colours the points, such as region: one colour per value with a key. Up to 8 colours; past that the values with the fewest points share one grey Other.",
     }),
-    limit: z.number().int().min(1).max(500).optional().meta({
+    limit: z.number().int().min(1).max(5000).optional().meta({
       description:
-        "Points kept, largest first (by size, else by y). Default: every category, up to 500.",
+        "Points kept, largest first (by size, else by y). Default: every category, up to 5,000.",
     }),
   })
   .meta({ id: "ScatterBlock" });
@@ -528,9 +528,9 @@ const mapBlock = z
       .meta({
         description: `Metrics the card switches between, such as [payment_volume, auth_rate, chargeback_rate], at most ${MAP_MAX_VALUES}. Each one is drawn with its own scale, key and ranked list; the first is shown first. Use either value or values.`,
       }),
-    shape: z.enum(["regions", "tiles"]).optional().meta({
+    shape: z.enum(["regions", "tiles", "symbols"]).optional().meta({
       description:
-        '"regions" (default): the real boundaries. "tiles": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only.',
+        '"regions" (default): the real boundaries. "tiles": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only. "symbols": the boundaries with a circle on each region whose area is the value, which suits totals such as revenue or orders.',
     }),
     tile: z.enum(["square", "hex"]).optional().meta({
       description:
@@ -582,8 +582,77 @@ const mapBlock = z
   .meta({
     id: "MapBlock",
     description:
-      "A filled (choropleth) map of one metric by region, or of several metrics the card switches between.",
+      "A filled (choropleth) or proportional symbol map of one metric by region, or of several metrics the card switches between.",
     oneOf: [{ required: ["value"] }, { required: ["values"] }],
+  });
+
+/** Aggregates a cohort grid follows per entity: each adds a cohort's rows over a period. */
+export const COHORT_AGGREGATES: ReadonlySet<string> = new Set(["sum", "count", "count_distinct"]);
+
+const cohortBlock = z
+  .strictObject({
+    ...blockCommon,
+    type: z.literal("cohort"),
+    metric: metricName.meta({
+      description:
+        "An aggregate metric with a time column: count_distinct of the entity (such as active customers) shows the share of each cohort still active; a sum or count (such as revenue) shows each period's value as a share of the cohort's first period.",
+    }),
+    entity: columnName.optional().meta({
+      description:
+        "Column that identifies who is followed, such as customer_id. Each entity joins the cohort of the first period it has a row in. Defaults to the metric's column when the metric is a count_distinct.",
+    }),
+    grain: grainSchema.optional().meta({
+      description:
+        'Period of the cohorts and of the columns after them, such as "week" or "quarter". Default month.',
+    }),
+  })
+  .meta({
+    id: "CohortBlock",
+    description:
+      "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts are the whole periods of the dashboard's period.range in which someone first appears (a period filter does not move the grid), and periods the data does not fully cover are marked.",
+  });
+
+/** At most this many steps: past it the bars get too thin to label. */
+export const WATERFALL_MAX_STEPS = 10;
+
+const waterfallBlock = z
+  .strictObject({
+    ...blockCommon,
+    type: z.literal("waterfall"),
+    height,
+    metric: metricName.meta({
+      description:
+        "A point-in-time metric that adds up, such as ARR read from a daily snapshot table with over_time: last: the first bar is its value at the start of the period, the last its value at the end, both computed from the data.",
+    }),
+    steps: z
+      .array(metricName)
+      .min(1)
+      .max(WATERFALL_MAX_STEPS)
+      .meta({
+        description: `Flow metrics over the period that move the metric, in order, such as [new_arr, expansion_arr, contraction_arr, churned_arr]. Each is drawn with the sign its value has, so a loss is a metric whose value is negative, such as a SQL metric -sum(amount) with additive: true over a churn amount stored as positive. At most ${WATERFALL_MAX_STEPS}.`,
+      }),
+  })
+  .superRefine((b, ctx) => {
+    b.steps.forEach((step, i) => {
+      if (step === b.metric) {
+        ctx.addIssue(
+          customIssue(
+            "HM3007",
+            ["steps", i],
+            `"${step}" is the metric the waterfall bridges; steps are the changes that move it`,
+          ),
+        );
+      } else if (b.steps.indexOf(step) !== i) {
+        ctx.addIssue(
+          customIssue("HM3007", ["steps", i], `steps lists "${step}" twice; list each metric once`),
+        );
+      }
+    });
+  })
+  .meta({
+    id: "WaterfallBlock",
+    description:
+      "How a metric got from its value at the start of the period to its value at the end, one bar per change.",
   });
 
 const textBlock = z
@@ -601,23 +670,110 @@ const textBlock = z
   })
   .meta({ id: "TextBlock", description: "Prose with live metric values." });
 
+const leafBlocksSchemas = [
+  kpiBlock,
+  lineBlock,
+  areaBlock,
+  barBlock,
+  pieBlock,
+  donutBlock,
+  barListBlock,
+  tableBlock,
+  scatterBlock,
+  mapBlock,
+  textBlock,
+  cohortBlock,
+  waterfallBlock,
+] as const;
+
+export const GROUP_DIRECTIONS = ["row", "column"] as const satisfies readonly GroupDirection[];
+
+const groupDirection = z.enum(GROUP_DIRECTIONS).optional().meta({
+  description:
+    '"row" (default): the blocks sit side by side and share the width in proportion to their span. "column": the blocks stack, such as a rail of KPIs beside a map. On phones a row stacks, and KPIs in a column become a two-up strip.',
+});
+
+function groupRules(
+  g: { direction?: GroupDirection | undefined; blocks: readonly { type: string }[] },
+  ctx: z.RefinementCtx,
+): void {
+  if ((g.direction ?? "row") !== "column") return;
+  g.blocks.forEach((b, i) => {
+    if (b.type !== "table") return;
+    ctx.addIssue(
+      customIssue(
+        "HM3007",
+        ["blocks", i],
+        "a column group stacks its blocks in one narrow column, too narrow for a table; move the table out of the group, or set direction: row",
+      ),
+    );
+  });
+}
+
+const groupBlocksDescription =
+  "The blocks in the group, at least 2. Consecutive KPIs form one strip that follows the group's direction.";
+
+const nestedGroupBlock = z
+  .strictObject({
+    type: z.literal("group"),
+    span: blockCommon.span.meta({
+      description: "Share of the outer row group's width, relative to the other blocks' spans.",
+    }),
+    direction: groupDirection,
+    blocks: z
+      .array(z.discriminatedUnion("type", leafBlocksSchemas))
+      .min(2)
+      .meta({
+        description: `${groupBlocksDescription} A group inside a group holds no further groups.`,
+      }),
+  })
+  .superRefine(groupRules)
+  .meta({
+    id: "NestedGroupBlock",
+    description: "A group inside a group, such as a row of KPIs under a headline figure.",
+  });
+
+const groupBlock = z
+  .strictObject({
+    type: z.literal("group"),
+    title: z.string().optional().meta({ description: "Card title, for a group drawn as a card." }),
+    span: blockCommon.span,
+    direction: groupDirection,
+    card: z.boolean().optional().meta({
+      description:
+        "true (default): one card holds the blocks, divided by hairlines. false: each block keeps its own card and the group only arranges them.",
+    }),
+    blocks: z
+      .array(z.discriminatedUnion("type", [...leafBlocksSchemas, nestedGroupBlock]))
+      .min(2)
+      .meta({ description: groupBlocksDescription }),
+  })
+  .superRefine((g, ctx) => {
+    groupRules(g, ctx);
+    if (g.card === false && g.title !== undefined) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["title"],
+          'a group with card: false draws no card to hold a title; remove "title", or remove card: false',
+        ),
+      );
+    }
+  })
+  .meta({
+    id: "GroupBlock",
+    description:
+      "Blocks laid out together in one grid cell, in a row or a column. The group is as tall as the tallest card in its grid row.",
+  });
+
 export const blockSchema = z
-  .discriminatedUnion("type", [
-    kpiBlock,
-    lineBlock,
-    areaBlock,
-    barBlock,
-    pieBlock,
-    donutBlock,
-    barListBlock,
-    tableBlock,
-    scatterBlock,
-    mapBlock,
-    textBlock,
-  ])
+  .discriminatedUnion("type", [...leafBlocksSchemas, groupBlock])
   .meta({ id: "Block" });
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block["type"];
+export type GroupBlock = Extract<Block, { type: "group" }>;
+export type NestedGroupBlock = z.infer<typeof nestedGroupBlock>;
+export type LeafBlock = Exclude<Block, { type: "group" }>;
 
 export const dashboardFilterSchema = z
   .discriminatedUnion("type", [
@@ -628,11 +784,14 @@ export const dashboardFilterSchema = z
       column: columnName.meta({
         description: "Filters every block whose metric table has this column.",
       }),
-      multiple: z.boolean().optional(),
+      multiple: z.boolean().optional().meta({
+        description:
+          "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
+      }),
       default: z
         .union([scalar, z.array(scalar)])
         .optional()
-        .meta({ description: "Default: no filter (all)." }),
+        .meta({ description: "The value the page shows first. Default: no filter (all)." }),
     }),
     z.strictObject({
       type: z.literal("period"),
@@ -713,11 +872,27 @@ export const dashboardSchema = z
   .meta({ title: "Hatchmark dashboard (dashboards/<name>.yaml)" });
 export type Dashboard = z.infer<typeof dashboardSchema>;
 
+const reportPdfSchema = z
+  .strictObject({
+    paper: z.enum(["letter", "a4"]).optional(),
+    landscape: z.boolean().optional(),
+  })
+  .meta({ description: "How hatchmark render prints the report when no option overrides it." });
+export type ReportPdf = z.infer<typeof reportPdfSchema>;
+
+/** The frontmatter of a Markdown report in reports/, with its blocks read from the body. */
+export const reportSchema = dashboardSchema.omit({ $schema: true, filters: true }).extend({
+  pdf: reportPdfSchema.optional(),
+});
+
 export {
   blockId,
   GEOGRAPHIES,
   type GeographyId,
+  groupLayouts,
+  leafBlocks,
   MAP_DEFAULT_CLASSES,
   MAP_MAX_VALUES,
   mapValues,
+  type PlacedBlock,
 } from "./units.js";

@@ -70,25 +70,30 @@ Windows are calendar dates in the project time zone; [numbers.md](numbers.md#tim
 
 ## Blocks
 
-| `type`         | Shows                                                            | Docs                                             |
-| -------------- | ---------------------------------------------------------------- | ------------------------------------------------ |
-| `kpi`          | One metric with its change. Consecutive KPIs share one strip.    | [components/kpi.md](components/kpi.md)           |
-| `line`, `area` | Metrics over time.                                               | [components/line.md](components/line.md)         |
-| `bar`          | Metrics by category (`by`) or time bucket (`grain`).             | [components/bar.md](components/bar.md)           |
-| `table`        | Metrics by one to three columns, with a total row.               | [components/table.md](components/table.md)       |
-| `scatter`      | Two metrics per category as points, optionally sized by a third. | [components/scatter.md](components/scatter.md)   |
-| `map`          | Metrics per US state or country, with a ranked bar list.         | [components/map.md](components/map.md)           |
-| `bar_list`     | One metric by category as a ranked list with a bar on each row.  | [components/bar-list.md](components/bar-list.md) |
-| `text`         | Notes or a headline sentence with live metric values.            | [components/text.md](components/text.md)         |
+| `type`         | Shows                                                                 | Docs                                               |
+| -------------- | --------------------------------------------------------------------- | -------------------------------------------------- |
+| `kpi`          | One metric with its change. Consecutive KPIs share one strip.         | [components/kpi.md](components/kpi.md)             |
+| `line`, `area` | Metrics over time.                                                    | [components/line.md](components/line.md)           |
+| `bar`          | Metrics by category (`by`) or time bucket (`grain`).                  | [components/bar.md](components/bar.md)             |
+| `table`        | Metrics by one to three columns, with a total row.                    | [components/table.md](components/table.md)         |
+| `scatter`      | Two metrics per category as points, optionally sized by a third.      | [components/scatter.md](components/scatter.md)     |
+| `map`          | Metrics per US state or country, with a ranked bar list.              | [components/map.md](components/map.md)             |
+| `group`        | Blocks in a row or a column inside one grid cell, in one card or not. | [components/layout.md](components/layout.md)       |
+| `bar_list`     | One metric by category as a ranked list with a bar on each row.       | [components/bar-list.md](components/bar-list.md)   |
+| `cohort`       | Entities grouped by their first period, with the share kept after.    | [components/cohort.md](components/cohort.md)       |
+| `text`         | Notes or a headline sentence with live metric values.                 | [components/text.md](components/text.md)           |
+| `waterfall`    | A balance at the start of the period, the changes, and the end.       | [components/waterfall.md](components/waterfall.md) |
 
 Fields every block takes:
 
-| Field    | Meaning                                                                                                                                                                                                                                                                       |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`     | Optional stable id, lowercase snake_case. Defaults to `<type>_<index>`.                                                                                                                                                                                                       |
-| `title`  | Optional card title. State the finding ("Revenue reached a record in October"); the subtitle Hatchmark adds says what is measured.                                                                                                                                            |
-| `span`   | Width in the 12-column grid, 1–12. Default 3 for `kpi` (four to a row) and 12 for the rest. Line, area, bar and scatter charts and bar lists take at least 3 columns; a smaller span gets warning HM2024 and is drawn 3 wide. Below 1024 px every block takes the full width. |
-| `height` | Optional card height: `compact`, `default` (when unset) or `tall`. Every block type but `text` and `bar_list` takes it. See [Heights](#heights).                                                                                                                              |
+| Field    | Meaning                                                                                                                                                                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`     | Optional stable id, lowercase snake_case. Defaults to `<type>_<index>`.                                                                                                                                                                                                                     |
+| `title`  | Optional card title. State the finding ("Revenue reached a record in October"); the subtitle Hatchmark adds says what is measured.                                                                                                                                                          |
+| `span`   | Width in the 12-column grid, 1–12. Default 3 for `kpi` (four to a row) and 12 for the rest. Line, area, bar and scatter charts, bar lists and cohort grids take at least 3 columns; a smaller span gets warning HM2024 and is drawn 3 wide. Below 1024 px every block takes the full width. |
+| `height` | Optional card height: `compact`, `default` (when unset) or `tall`. Every block type but `text`, `bar_list` and `cohort` takes it. See [Heights](#heights).                                                                                                                                  |
+
+A `group` takes `title` and `span` but no `id` or `height`: its blocks keep their own.
 
 Metric names in blocks are metric file names (see [metrics.md](metrics.md)); columns in `by` and
 `split` are source columns. `line`, `area` and `bar` blocks with several series take `groups` to colour
@@ -119,16 +124,17 @@ every preset.
 | `kpi`                                     | The figure and sparkline size. See [components/kpi.md](components/kpi.md).                                                                                                                  |
 | `table`                                   | The rows shown before the table scrolls inside its card. See [components/table.md](components/table.md#long-tables).                                                                        |
 
-In the Default theme a chart is 200, 280 or 400 px tall on desktop (`compact`, `default`, `tall`)
+In the West Coast theme a chart is 200, 280 or 400 px tall on desktop (`compact`, `default`, `tall`)
 and 180, 230 or 320 px on phones; [theme.md](theme.md#block-heights) lists every value.
 
 Cards side by side end level. On screens 1024 px and wider, the charts in one grid row are drawn at
 the tallest preset among them, and a KPI strip at the tallest preset of its KPIs, so a compact
-chart is never drawn beside a tall one. A card set lower gets warning HM2028. Below 1024 px cards
+chart is never drawn beside a tall one. A group is as tall as its row, and the charts of a row
+group count among the row's charts ([components/layout.md](components/layout.md)). A card set lower gets warning HM2028. Below 1024 px cards
 stack, and every card, each KPI included, keeps its own preset. Tables keep their own height in any row.
 
-A pixel value or another string is an error that lists the presets. `height` on a `text` or
-`bar_list` block is an error with a safe fix that removes it, and on a table with
+A pixel value or another string is an error that lists the presets. `height` on a `text`,
+`bar_list` or `cohort` block is an error with a safe fix that removes it, and on a table with
 `overflow: page` it is warning HM2031 (see [diagnostics.md](diagnostics.md#card-height)).
 
 ## Filters
@@ -186,7 +192,9 @@ the page bigger. Above 3 MB, build warns (`HM5002`) and names what weighs the mo
 
 The chosen period and grain are kept in the page's URL query under each filter's `id`
 (`?period=last_7_days`, `?period=2026-03-01..2026-05-15` with the last day included, `?grain=week`;
-a filter at its default is left out), so a reload or a shared link opens the same view.
+a filter at its default is left out), so a reload or a shared link opens the same view. Links
+between a project's pages carry these choices to every page with the same filter
+([build.md](build.md#output)).
 
 A `segment` filter draws one toggle button per segment in the page header (a segment is a named row
 filter in `segments/<name>.yaml`: a `label` and a list of `filters`). A reader turns any of them on or off; the segments
@@ -206,7 +214,37 @@ on the page is exact. The combinations count toward the page weight warning (`HM
 combination is kept in the URL under the filter's `id` (`?segments=paid_marketing,americas`,
 `?segments=` for none when the default has some on).
 
-**This version does not draw `select` controls yet:** the built page shows the data at each
-`select` filter's `default`, and does not say so on the page. A `select` filter with a `default`
-therefore filters the whole page (only the default's rows); leave `default` out to show all rows. A
-dashboard has at most one `period` filter (`HM3007`).
+A `select` filter draws a button in the page header that names the filter and the values the page
+shows, such as "Region West", or "Region All" for every row. It keeps the rows whose `column` equals
+the chosen value, in every block whose sources have that column. `label` defaults to the column
+name. The button opens a list of "All" and every value the column holds in those sources, over all
+rows: numbers in ascending order, text in the project locale's order. Rows whose value is null or
+empty text show under "All" only. A `default` no row holds is still listed, with no rows. Lists of 9
+values or more open with a search field. The list works with the keyboard (arrow keys, Home, End,
+typing a value's first letters, Enter or Space to choose, Escape to close) and with screen readers,
+which read it as a list box.
+
+When a `map` block reads its regions from the filter's column, every spelling of a region is one
+choice under the region's name: `CA`, `ca` and `California` are listed once as "California" and
+choosing it keeps all three, as the map does. A `default` of `CA` opens on "California". Values that
+name no region are listed as they are.
+
+With `multiple: true`, the list has a checkbox per value and the reader picks any set of them.
+"All" and every value checked are the same choice: choosing "All" checks every value, checking the
+last unchecked value checks "All", and unchecking a value leaves the others checked. Either way the
+page shows every row, including rows with no value, and the URL is the same. The last checked value
+stays checked. `default` may then be a list; a list of every value opens on "All".
+
+The built page stays static and every number on it is exact: build runs the dashboard once for
+"All" and once for each value (for each set of values with `multiple: true`), for every combination
+of segments and with each combination's period presets, the same way a build with that value as
+`default` would. Each combination is a full run of the dashboard, so past 16 combinations build
+warns with the count (`HM4026`, such as "builds 64 states"), and past 256 it stops with `HM4025`.
+Both count each filter's choices and name the fixes: a column with fewer values, a single select
+instead of `multiple: true`, or a split page. A multiple select of n values has 2^n - 1 choices, so
+it holds at most 8 values. The combinations count toward the page weight warning (`HM5002`).
+
+The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
+`?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a
+value). The button states the values the page shows without scripts and in print. A dashboard has
+at most one `period` filter (`HM3007`).

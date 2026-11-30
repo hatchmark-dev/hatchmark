@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
-import tokens from "../../src/render/themes/default.json" with { type: "json" };
+import eastCoast from "../../src/render/themes/east-coast.json" with { type: "json" };
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
+import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
 
 type Rgb = [number, number, number];
 type Matrix = [Rgb, Rgb, Rgb];
@@ -159,7 +160,7 @@ const within = (n: number): [number, number][] =>
 const adjacent = (n: number): [number, number][] =>
   Array.from({ length: n - 1 }, (_, i) => [i, i + 1] as [number, number]);
 
-type Tokens = typeof tokens;
+type Tokens = Omit<typeof tokens, "changelog" | "finalized">;
 const defaultTokens = tokens;
 const MODES = ["light", "dark"] as const;
 const PALETTES = Object.values(palettes.palettes);
@@ -186,7 +187,8 @@ const withPalette = (p: (typeof PALETTES)[number]): Tokens => ({
 });
 
 const THEMES: [string, Tokens][] = [
-  ["Default theme", tokens],
+  ["West Coast theme", tokens],
+  ["East Coast theme", eastCoast],
   ...PALETTES.map((p): [string, Tokens] => [`${p.name} palette`, withPalette(p)]),
 ];
 const CASES = THEMES.flatMap(([label, t]) => MODES.map((mode) => [label, mode, t] as const));
@@ -448,7 +450,7 @@ const floorOf = (pairs: Pairs) => Math.min(...Object.values(pairs).map((p) => p.
 
 describe.each(
   CASES.map(([label, mode, t]) => [
-    label === "Default theme" ? "Map class" : `${label} map class`,
+    label === "West Coast theme" ? "Map class" : `${label} map class`,
     mode,
     t,
   ]) as [string, Mode, Tokens][],

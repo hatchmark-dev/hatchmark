@@ -15,11 +15,12 @@ import {
   sampleOrdersCsv,
 } from "../sample.js";
 import { usageError } from "../usage.js";
+import { MCP_CONFIGS, planMcpConfigs, writeMcpConfigs } from "./mcp-config.js";
 import {
   commitSkillInstall,
   discardSkillInstall,
   planSkillInstall,
-  type StagedSkills,
+  type SkillAgent,
   skillLocations,
   stageSkillInstall,
 } from "./skills.js";
@@ -27,8 +28,8 @@ import {
 export const initHelp: CommandHelp = {
   name: "init",
   summary:
-    "Create a project: hatchmark.yaml with every setting written out, sample US data, and an AGENTS.md block.",
-  usage: "hatchmark init [dir] [--template sample|minimal] [--name <name>] [--skills] [--force]",
+    "Create a project: hatchmark.yaml with every setting written out, sample US data, an AGENTS.md block, the agent skill, the MCP client config, and a compose.yaml for hatchmark serve.",
+  usage: "hatchmark init [dir] [--template sample|minimal] [--name <name>] [--force]",
   options: [
     {
       flag: "[dir]",
@@ -40,11 +41,6 @@ export const initHelp: CommandHelp = {
         "sample (default): orders data, four metrics and a dashboard. minimal: config only.",
     },
     { flag: "--name <name>", description: "Project name. Default: the directory name." },
-    {
-      flag: "--skills",
-      description:
-        "Also install the Hatchmark agent skill for every supported agent, as hatchmark skills install does.",
-    },
     { flag: "--force", description: "Overwrite files init writes if they already exist." },
   ],
   example: {
@@ -54,7 +50,39 @@ export const initHelp: CommandHelp = {
 };
 
 const TEMPLATES = ["sample", "minimal"] as const;
-const GITIGNORE = ["dist/", ".hatchmark/"];
+const GITIGNORE = ["dist/", ".hatchmark/", "hatchmark.env"];
+const COMPOSE_FILES = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
+const ENV_EXAMPLE = "hatchmark.env.example";
+
+function composeYaml(timezone: string): string {
+  return [
+    "services:",
+    "  hatchmark:",
+    `    image: ghcr.io/hatchmark-dev/hatchmark:${VERSION}`,
+    `    command: [serve, --host, 0.0.0.0, --port, "8080", --at, "06:00", --tz, ${timezone}]`,
+    "    restart: unless-stopped",
+    '    ports: ["8080:8080"]',
+    "    env_file: hatchmark.env",
+    "    volumes:",
+    "      - .:/project:ro",
+    "      - hatchmark-data:/data",
+    "volumes:",
+    "  hatchmark-data:",
+    "",
+  ].join("\n");
+}
+
+const ENV_EXAMPLE_TEXT = [
+  "# Copy this file to hatchmark.env and fill in the values; compose.yaml passes them to the container.",
+  "# Never commit hatchmark.env: it holds connection strings and keys. init lists it in .gitignore.",
+  "",
+  "# Add a line for each environment variable your sources in hatchmark.yaml name, for example:",
+  "# SHOP_DATABASE_URL=postgresql://hatchmark_reader:replace-me@db.internal:5432/shop",
+  "",
+  "# Optional: serve POSTs JSON here when the data turns late (production.md#webhook).",
+  "# HATCHMARK_WEBHOOK_URL=https://hooks.example.com/hatchmark",
+  "",
+].join("\n");
 
 function specYaml({ $schema, ...spec }: Record<string, unknown>): string {
   const document = new Document(spec, { aliasDuplicateObjects: false });
@@ -109,7 +137,7 @@ function markerLines(text: string): { starts: number[]; ends: number[]; stray: n
 export async function init(
   ctx: CommandContext,
   positionals: string[],
-  flags: { template?: string; name?: string; force?: boolean; skills?: boolean },
+  flags: { template?: string; name?: string; force?: boolean },
 ): Promise<CommandResult> {
   const [dir, ...rest] = positionals;
   if (rest.length > 0)
@@ -128,7 +156,8 @@ export async function init(
   const name = flags.name ?? path.basename(requested);
   const withData = template === "sample";
 
-  const owned = new Map<string, string>([[CONFIG_FILE, specYaml(sampleConfig(name, withData))]]);
+  const config = sampleConfig(name, withData);
+  const owned = new Map<string, string>([[CONFIG_FILE, specYaml(config)]]);
   if (withData) {
     owned.set("data/orders.csv", sampleOrdersCsv());
     for (const [metric, spec] of Object.entries(SAMPLE_METRICS))
@@ -170,13 +199,18 @@ export async function init(
     );
   }
 
-  const skillPlans = flags.skills
-    ? await planSkillInstall(
-        skillLocations(target, undefined, undefined, ["project"]),
-        flags.force === true,
-      )
-    : [];
+  const skillPlans = await planSkillInstall(
+    skillLocations(target, undefined, undefined, ["project"]),
+    flags.force === true,
+  );
   if (!Array.isArray(skillPlans)) return skillPlans;
+  const mcpPlans = await planMcpConfigs(
+    target,
+    Object.keys(MCP_CONFIGS) as SkillAgent[],
+    flags.force === true,
+    ctx.io.localCli,
+  );
+  if (!Array.isArray(mcpPlans)) return mcpPlans;
 
   const block = agentsBlock(VERSION);
   const agents = await readOptional(path.join(target, "AGENTS.md"));
@@ -213,12 +247,8 @@ export async function init(
     }
   }
 
-  let staged: StagedSkills | undefined;
-  if (Array.isArray(skillPlans) && skillPlans.length > 0) {
-    const result = await stageSkillInstall(skillPlans);
-    if (!("staged" in result)) return result;
-    staged = result;
-  }
+  const staged = await stageSkillInstall(skillPlans);
+  if (!("staged" in staged)) return staged;
 
   const created: string[] = [];
   const updated: string[] = [];
@@ -251,6 +281,22 @@ export async function init(
       );
     }
 
+    const writeOnce = async (file: string, text: string, others: string[] = []): Promise<void> => {
+      const present: string[] = [];
+      for (const candidate of [file, ...others])
+        if ((await lstatEntry(path.join(target, candidate))) !== "missing") present.push(candidate);
+      if (present.length === 0) return write(file, text);
+      if (present.join() === file && (await readOptional(path.join(target, file))) === text) {
+        unchanged.push(file);
+        return;
+      }
+      notes.push(
+        `${present.join(", ")} already ${present.length === 1 ? "exists" : "exist"}; init never overwrites ${file}, so it left ${present.length === 1 ? "it" : "them"} as ${present.length === 1 ? "it is" : "they are"}`,
+      );
+    };
+    await writeOnce("compose.yaml", composeYaml(config.timezone), COMPOSE_FILES.slice(1));
+    await writeOnce(ENV_EXAMPLE, ENV_EXAMPLE_TEXT);
+
     const gitignore = (await readOptional(path.join(target, ".gitignore"))) ?? "";
     const lines = gitignore.split(/\r?\n/);
     const missing = GITIGNORE.filter((entry) => !lines.includes(entry));
@@ -261,33 +307,36 @@ export async function init(
       );
     }
   } catch (error) {
-    if (staged !== undefined) await discardSkillInstall(staged);
+    await discardSkillInstall(staged);
     throw error;
   }
-  if (staged !== undefined) {
-    const committed = await commitSkillInstall(staged);
-    if ("problem" in committed) {
-      const failed = usageError(
-        "HM0010",
-        `init wrote the project in ${target}, but could not install the agent skill; the skill directories are as they were`,
-        {
-          expected: [committed.problem],
-          help: "fix the path, then run hatchmark skills install to add the skill",
-        },
-      );
-      const written = [
-        ...created.map((f) => `  created    ${f}`),
-        ...updated.map((f) => `  updated    ${f}`),
-        ...unchanged.map((f) => `  unchanged  ${f}`),
-      ];
-      return {
-        exitCode: failed.exitCode,
-        json: { ...(failed.json as object), root: target, created, updated, unchanged, skills: [] },
-        human: [failed.human, "", `Project files in ${target}:`, ...written].join("\n"),
-      };
-    }
-    notes.push(...committed.warnings);
+  const partial = (message: string, problem: string): CommandResult => {
+    const failed = usageError("HM0010", `init wrote the project in ${target}, but ${message}`, {
+      expected: [problem],
+      help: "fix the path, then run hatchmark skills install",
+    });
+    const written = [
+      ...created.map((f) => `  created    ${f}`),
+      ...updated.map((f) => `  updated    ${f}`),
+      ...unchanged.map((f) => `  unchanged  ${f}`),
+    ];
+    return {
+      exitCode: failed.exitCode,
+      json: { ...(failed.json as object), root: target, created, updated, unchanged, skills: [] },
+      human: [failed.human, "", `Project files in ${target}:`, ...written].join("\n"),
+    };
+  };
+  const committed = await commitSkillInstall(staged);
+  if ("problem" in committed) {
+    return partial(
+      "could not install the agent skill; the skill directories are as they were",
+      committed.problem,
+    );
   }
+  notes.push(...committed.warnings);
+  const unwritten = await writeMcpConfigs(mcpPlans);
+  if (unwritten !== undefined) return partial("could not write the MCP client config", unwritten);
+  const mcp = mcpPlans.map(({ agent, path, status }) => ({ agent, path, status }));
   const skills = skillPlans.map(({ location, status }) => ({
     agent: location.agent,
     scope: location.scope,
@@ -305,6 +354,9 @@ export async function init(
     ...skills.map(
       (s) => `  ${s.status.padEnd(9)}  ${path.relative(target, s.path)}/ (${s.agent} skill)`,
     ),
+    ...mcp.map(
+      (m) => `  ${m.status.padEnd(9)}  ${path.relative(target, m.path)} (${m.agent} MCP config)`,
+    ),
     ...notes.map((n) => `note: ${n}`),
     "",
     `Next: ${next.join("; ")}`,
@@ -320,7 +372,8 @@ export async function init(
       updated,
       unchanged,
       notes,
-      ...(flags.skills ? { skills } : {}),
+      skills,
+      mcp,
       next,
     },
     human,

@@ -1,0 +1,15 @@
+{
+  "map-us-diverging": "e4c423da09b9ad70cbcf05ff574978eb830ac879e412f5e397f82716b7a040a6",
+  "map-us-linear-alone": "9fd7089d25e41f914f70018c71f66671ca039ceaf960e9eff03787c308046c44",
+  "map-us-narrow": "95bc812a8257208eccb76c54a7c780b511722aadc2041bab9550220c3efabcf5",
+  "map-us-rate": "64060e41e29e81b5672887bcde01903316af6954267af4c75dcf7609f09c444a",
+  "map-us-sum": "65c9a15ecae7b674114741b5c44cffeb4029f5a45e8c00e89ac146604e3167ff",
+  "map-us-tiles-hex": "b97aec8d77cbebddee2835e541fec8b05ce3f7d5859c2e5737f3b99a9f269b5c",
+  "map-us-tiles-narrow": "ae0bbd5ce5448bd4c58f6d83f7f2f4f21fcc979510a4236d9a8d91b278495ab7",
+  "map-us-tiles-square": "3449559915c39143e8889a5288b2fae4e7023b05af3abc68d135b221f186ca26",
+  "map-world-diverging": "e99ee138e349cb014f0ae49d3cbbe5632976311b50bb488147b2f6fb37569546",
+  "map-world-empty": "5df72a7a5a76f2a001f146214182bb7ad3a80506275be5f75067670e90303ce0",
+  "map-world-rate": "a44c46afcceed98441775dc8f90bfb9ad161708e6e06471febb0eba7241dc4c7",
+  "map-world-switch-narrow": "e853c85bce2b11b7a421947c2b1b341ec06f66dc9219850e8d7bceb313f68bbc",
+  "map-world-switch": "914985903b544537375da3899125f1f0bff39e41d98b52f026a9fde1e052403c"
+}

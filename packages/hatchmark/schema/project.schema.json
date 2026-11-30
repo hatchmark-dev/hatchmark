@@ -53,14 +53,6 @@
       "type": "string",
       "description": "Time zone that dates are bucketed in."
     },
-    "weekStart": {
-      "description": "Older spelling of anchors.week (\"monday\" or \"sunday\"); use anchors instead.",
-      "type": "string",
-      "enum": [
-        "monday",
-        "sunday"
-      ]
-    },
     "anchors": {
       "description": "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
       "type": "object",
@@ -84,8 +76,11 @@
     },
     "theme": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*$",
-      "description": "Theme id."
+      "enum": [
+        "west-coast",
+        "east-coast"
+      ],
+      "description": "Theme: type, colour, spacing and chart styling. One of west-coast, east-coast."
     },
     "palette": {
       "description": "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, berry, fern. Default default.",
@@ -114,7 +109,7 @@
     },
     "telemetry": {
       "type": "boolean",
-      "description": "Send anonymous usage data. Off unless set true."
+      "description": "Allow anonymous usage data from this project. false turns it off for everyone who runs Hatchmark here; true leaves it to each person's own setting."
     },
     "sources": {
       "type": "object",
@@ -126,6 +121,38 @@
         "$ref": "#/$defs/Source"
       },
       "description": "Tables by name. Metrics refer to these names in their table field."
+    },
+    "query": {
+      "description": "What metric queries (hatchmark query and agent tools) may read. Dashboards are not affected.",
+      "type": "object",
+      "properties": {
+        "columns": {
+          "description": "Columns of each source that metric queries may group and filter by, beyond the ones the project already shows (every column a dashboard groups, splits, maps or filters by, and every column a segment or a metric filters on). \"all\" opens every column of the source.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "all"
+              },
+              {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "A column name in the source data."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -280,6 +307,32 @@
             "storage": {
               "type": "object",
               "properties": {
+                "credentials": {
+                  "description": "S3 or Azure: \"ambient\" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.",
+                  "type": "string",
+                  "const": "ambient"
+                },
+                "chain": {
+                  "description": "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "web_identity",
+                      "container",
+                      "instance",
+                      "workload_identity",
+                      "managed_identity"
+                    ]
+                  }
+                },
+                "account": {
+                  "description": "Azure with credentials: ambient: the storage account name.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{3,24}$"
+                },
                 "key_id_env": {
                   "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
                   "type": "string",
@@ -319,7 +372,7 @@
                 }
               },
               "additionalProperties": false,
-              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient."
             },
             "max_age": {
               "anyOf": [
@@ -506,6 +559,32 @@
             "storage": {
               "type": "object",
               "properties": {
+                "credentials": {
+                  "description": "S3 or Azure: \"ambient\" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.",
+                  "type": "string",
+                  "const": "ambient"
+                },
+                "chain": {
+                  "description": "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "web_identity",
+                      "container",
+                      "instance",
+                      "workload_identity",
+                      "managed_identity"
+                    ]
+                  }
+                },
+                "account": {
+                  "description": "Azure with credentials: ambient: the storage account name.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{3,24}$"
+                },
                 "key_id_env": {
                   "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
                   "type": "string",
@@ -545,7 +624,7 @@
                 }
               },
               "additionalProperties": false,
-              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient."
             },
             "max_age": {
               "anyOf": [
@@ -722,6 +801,32 @@
             "storage": {
               "type": "object",
               "properties": {
+                "credentials": {
+                  "description": "S3 or Azure: \"ambient\" uses the credentials the machine provides, such as an instance or task role, instead of variables named here.",
+                  "type": "string",
+                  "const": "ambient"
+                },
+                "chain": {
+                  "description": "With credentials: ambient, where to look, in order. S3: env, web_identity, container, instance (default web_identity, container, instance). Azure: env, workload_identity, managed_identity (default workload_identity, managed_identity).",
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "env",
+                      "web_identity",
+                      "container",
+                      "instance",
+                      "workload_identity",
+                      "managed_identity"
+                    ]
+                  }
+                },
+                "account": {
+                  "description": "Azure with credentials: ambient: the storage account name.",
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{3,24}$"
+                },
                 "key_id_env": {
                   "description": "S3 or GCS: the environment variable that holds the access key id (HMAC key for GCS).",
                   "type": "string",
@@ -761,7 +866,7 @@
                 }
               },
               "additionalProperties": false,
-              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves."
+              "description": "How to reach a cloud storage path: the names of the environment variables that hold its credentials, never the credentials themselves, or credentials: ambient."
             },
             "max_age": {
               "anyOf": [
@@ -1625,6 +1730,201 @@
           ],
           "additionalProperties": false,
           "description": "A table or query in a Microsoft SQL Server or Azure SQL database."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "bigquery"
+            },
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "The environment variable that holds the credential: a path to a service account key, external account or authorized user JSON file, that JSON itself, or an OAuth access token, such as BIGQUERY_CREDENTIALS."
+            },
+            "table": {
+              "description": "The table or view to read, as dataset.table in project. Set table or query.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]+\\.[^.`\"'\\\\\\s]+$"
+            },
+            "query": {
+              "description": "A GoogleSQL SELECT that BigQuery runs; name tables as dataset.table or project.dataset.table. Set table or query.",
+              "type": "string",
+              "minLength": 1
+            },
+            "max_age": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "minutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 527040
+                    }
+                  },
+                  "required": [
+                    "minutes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hours": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8784
+                    }
+                  },
+                  "required": [
+                    "hours"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "days": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 366
+                    }
+                  },
+                  "required": [
+                    "days"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "Reuse the local copy of the rows while it is younger than this. Default: build fetches the rows on every run, and dev once per session."
+            },
+            "tests": {
+              "description": "Row-count checks that hatchmark test runs against the data.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SourceTest"
+              }
+            },
+            "snapshot": {
+              "description": "The source is a full snapshot per value of this date column; metrics on it must not sum over time.",
+              "type": "string",
+              "minLength": 1
+            },
+            "freshness": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Use the latest value of this column instead."
+                    }
+                  },
+                  "required": [
+                    "column"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "lag": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "days": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 366
+                            }
+                          },
+                          "required": [
+                            "days"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "hours": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 8784
+                            }
+                          },
+                          "required": [
+                            "hours"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "lag"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "through": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "as_of"
+                        },
+                        {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        }
+                      ],
+                      "description": "\"as_of\": complete whenever the build runs; a date: complete through it."
+                    }
+                  },
+                  "required": [
+                    "through"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "How complete the source is. Default: through its latest timestamp, or through the whole latest date of a date column."
+            },
+            "timezone": {
+              "description": "Time zone of timestamps without an offset. Default UTC.",
+              "type": "string"
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9.:-]*[a-z0-9]$",
+              "description": "The Google Cloud project that runs the queries and holds the table's dataset."
+            },
+            "location": {
+              "description": "Where the queries run: the dataset's location. Default \"US\".",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]+$"
+            },
+            "read": {
+              "description": "How much of the source the local copy holds. \"window\": only the columns the project reads (default). \"copy\": every column, so editing metrics never refetches.",
+              "type": "string",
+              "enum": [
+                "window",
+                "copy"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "env",
+            "project"
+          ],
+          "additionalProperties": false,
+          "description": "A table, view or query in Google BigQuery."
         },
         {
           "type": "object",

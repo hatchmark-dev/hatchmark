@@ -11,6 +11,7 @@ import {
   isRemoteSource,
   type RemoteSource,
 } from "../spec/index.js";
+import { installExtension, networkSettings } from "./network.js";
 import { createRemoteStore } from "./remote.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
@@ -33,7 +34,11 @@ export type DatabaseCode =
   | "HM2047"
   | "HM2048"
   | "HM2049"
-  | "HM2051";
+  | "HM2051"
+  | "HM2053"
+  | "HM2054"
+  | "HM2055"
+  | "HM2056";
 
 /** A failure to reach or read a database, with its diagnostic code and a redacted message. */
 export class DatabaseError extends Error {
@@ -260,6 +265,7 @@ export function singleStatement(
 ): string | undefined | null {
   const mysql = type === "mysql";
   const pg = type === "postgres";
+  const bq = type === "bigquery";
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -282,7 +288,7 @@ export function singleStatement(
     }
     if (
       (c === "-" && next === "-" && (!mysql || /\s|^$/.test(query[i + 2] ?? ""))) ||
-      (mysql && c === "#")
+      ((mysql || bq) && c === "#")
     ) {
       const newline = query.slice(i).search(mysql ? /\n/ : /[\r\n]/);
       i = newline === -1 ? query.length : i + newline + 1;
@@ -295,7 +301,7 @@ export function singleStatement(
       let depth = 1;
       i += 2;
       while (i < query.length && depth > 0) {
-        if (!mysql && query.startsWith("/*", i)) {
+        if (!mysql && !bq && query.startsWith("/*", i)) {
           depth++;
           i += 2;
         } else if (query.startsWith("*/", i)) {
@@ -313,14 +319,19 @@ export function singleStatement(
       i++;
       continue;
     }
-    if (c === "'")
+    if (bq && (c === "'" || c === '"') && query.startsWith(c.repeat(3), i)) {
+      i += 3;
+      while (i < query.length && !query.startsWith(c.repeat(3), i)) i += query[i] === "\\" ? 2 : 1;
+      i = Math.min(query.length, i + 3);
+    } else if (c === "'")
       quoted(
         "'",
         (mysql && backslashEscapes) ||
+          bq ||
           (pg && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
       );
-    else if (c === '"') quoted('"', mysql && backslashEscapes);
-    else if (mysql && c === "`") quoted("`", false);
+    else if (c === '"') quoted('"', (mysql && backslashEscapes) || bq);
+    else if ((mysql || bq) && c === "`") quoted("`", bq);
     else if (type === "sqlserver" && c === "[") quoted("]", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
       const close = query.indexOf(tag[0], i + tag[0].length);
@@ -485,6 +496,62 @@ interface Relation {
   statement?: string;
   schema?: string;
   table?: string;
+  declared?: Map<string, { type: string; collation: string | null }>;
+}
+
+const googleString = (text: string) =>
+  `'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll("\n", "\\n")}'`;
+
+const googleName = (name: string) => `\`${name.replaceAll("\\", "\\\\").replaceAll("`", "\\`")}\``;
+
+async function bigqueryRelation(
+  connection: DuckDBConnection,
+  name: string,
+  source: Extract<DatabaseSource, { type: "bigquery" }>,
+): Promise<Relation> {
+  if (source.query !== undefined) {
+    const statement = oneStatement(name, source, source.query, true);
+    return { sql: `bigquery_query('hm_db', ${stringLiteral(statement)})`, statement };
+  }
+  const written = source.table ?? "";
+  const dot = written.indexOf(".");
+  const schema = written.slice(0, dot);
+  const table = written.slice(dot + 1);
+  const dataset = `${googleName(source.project)}.${googleName(schema)}`;
+  const inner = `SELECT t.table_type, c.column_name, c.data_type, c.collation_name FROM ${dataset}.INFORMATION_SCHEMA.TABLES AS t LEFT JOIN ${dataset}.INFORMATION_SCHEMA.COLUMNS AS c ON c.table_name = t.table_name WHERE t.table_name = ${googleString(table)} ORDER BY c.ordinal_position`;
+  let rows: DuckDBValue[][];
+  try {
+    rows = (
+      await connection.runAndReadAll(
+        `SELECT * FROM bigquery_query('hm_db', ${stringLiteral(inner)})`,
+      )
+    ).getRows();
+  } catch (error) {
+    if (/Not found: Dataset|BigQuery Permission Denied/.test(message(error))) {
+      throw missingTable(name, written);
+    }
+    throw error;
+  }
+  if (rows.length === 0) throw missingTable(name, written);
+  const declared = new Map<string, { type: string; collation: string | null }>();
+  for (const row of rows) {
+    if (typeof row[1] !== "string") continue;
+    const collation =
+      typeof row[3] === "string" && row[3] !== "NULL" && row[3] !== "" ? row[3] : null;
+    declared.set(row[1], { type: String(row[2]).toUpperCase(), collation });
+  }
+  const base = String(rows[0]?.[0]) === "BASE TABLE";
+  const statement = base ? undefined : `SELECT * FROM ${dataset}.${googleName(table)}`;
+  return {
+    sql:
+      statement === undefined
+        ? `hm_db.${quote(schema)}.${quote(table)}`
+        : `bigquery_query('hm_db', ${stringLiteral(statement)})`,
+    ...(statement !== undefined ? { statement } : {}),
+    schema,
+    table,
+    declared,
+  };
 }
 
 const missingTable = (name: string, table: string) =>
@@ -499,6 +566,7 @@ async function relationOf(
   name: string,
   source: DatabaseSource,
 ): Promise<Relation> {
+  if (source.type === "bigquery") return bigqueryRelation(connection, name, source);
   if (source.query !== undefined) {
     if (source.type === "sqlserver") {
       const statement = oneStatement(name, source, source.query, false);
@@ -561,7 +629,7 @@ async function relationOf(
 }
 
 function catalogQuery(source: DatabaseSource, relation: Relation): string | undefined {
-  if (relation.table === undefined) return undefined;
+  if (relation.table === undefined || source.type === "bigquery") return undefined;
   const table = stringLiteral(relation.table);
   const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
   if (source.type === "postgres") {
@@ -577,7 +645,7 @@ function catalogQuery(source: DatabaseSource, relation: Relation): string | unde
 }
 
 function primaryKeyQuery(source: DatabaseSource, relation: Relation): string | undefined {
-  if (relation.table === undefined) return undefined;
+  if (relation.table === undefined || source.type === "bigquery") return undefined;
   const table = stringLiteral(relation.table);
   const schema = relation.schema !== undefined ? stringLiteral(relation.schema) : undefined;
   if (source.type === "postgres") {
@@ -593,10 +661,166 @@ function primaryKeyQuery(source: DatabaseSource, relation: Relation): string | u
 }
 
 const CONNECTION_EXAMPLES: Record<DatabaseSource["type"], string> = {
-  postgres: "postgresql://user:password@host:5432/db",
-  mysql: "host=db.example.com user=reader password=... database=shop",
-  sqlserver: "Server=db.example.com,1433;Database=shop;User Id=reader;Password=...;Encrypt=yes",
+  postgres: "the connection string, such as postgresql://user:password@host:5432/db",
+  mysql:
+    "the connection string, such as host=db.example.com user=reader password=... database=shop",
+  sqlserver:
+    "the connection string, such as Server=db.example.com,1433;Database=shop;User Id=reader;Password=...;Encrypt=yes",
+  bigquery: "the path of a service account key file, such as /etc/hatchmark/bigquery.json",
 };
+
+interface Credential {
+  secretParams: string;
+  hidden: string[];
+}
+
+/**
+ * The BigQuery credential in a source's variable: a credential JSON, the path of a file holding
+ * one, or an OAuth access token. Only this credential is used: the DuckDB secret is named on
+ * ATTACH, so the extension never looks for Application Default Credentials.
+ */
+async function bigqueryCredential(
+  name: string,
+  variable: string,
+  value: string,
+): Promise<Credential> {
+  const text = value
+    .trim()
+    .replace(/^(['"])([\s\S]*)\1$/, "$2")
+    .trim();
+  const refuse = (detail: string, help: string): never => {
+    throw new DatabaseError(
+      "HM2041",
+      `the BigQuery credential in ${variable} for database source "${name}" ${detail}`,
+      help,
+    );
+  };
+  const KINDS =
+    "a service account key, an external account (workload identity federation) or an authorized user file";
+  const forms = `set ${variable} to the absolute path of ${KINDS}, to its JSON, or to an OAuth access token`;
+  if (text === "") refuse("is empty", forms);
+  let json = text;
+  if (!text.startsWith("{")) {
+    if (/[\r\n]|-----BEGIN/.test(text)) {
+      refuse("is neither JSON, a file path nor an access token", forms);
+    }
+    if (!/[\\/]/.test(text) && !/\.json$/i.test(text)) {
+      return { secretParams: `ACCESS_TOKEN ${stringLiteral(text)}`, hidden: [text] };
+    }
+    const file = await readFile(text, "utf8").catch(() => undefined);
+    if (file === undefined) {
+      refuse("names a file that cannot be read", forms);
+    }
+    json = (file as string).trim();
+  }
+  let parsed: Record<string, unknown> = {};
+  try {
+    const value = JSON.parse(json) as unknown;
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      parsed = value as Record<string, unknown>;
+    }
+  } catch {
+    refuse("is not valid JSON", `use ${KINDS} as Google Cloud writes it`);
+  }
+  const secrets = [
+    parsed.private_key,
+    parsed.private_key_id,
+    parsed.refresh_token,
+    parsed.client_secret,
+    JSON.stringify((parsed.credential_source as { headers?: unknown } | undefined)?.headers ?? ""),
+  ].filter((v): v is string => typeof v === "string" && v.length >= 4);
+  const pieces = secrets.flatMap((s) => s.split(/\r?\n|\\n|[{}":,]/)).filter((p) => p.length >= 16);
+  const hidden = [value, json, ...secrets, ...pieces];
+  const field = (key: string) => (typeof parsed[key] === "string" ? (parsed[key] as string) : "");
+  const needs = (kind: string, keys: string[]) => {
+    const missing = keys.filter((k) =>
+      k === "credential_source"
+        ? typeof parsed[k] !== "object" || parsed[k] === null
+        : field(k) === "",
+    );
+    if (missing.length > 0) {
+      refuse(
+        `is a ${kind} credential without ${missing.join(", ")}`,
+        `use ${KINDS} as Google Cloud writes it`,
+      );
+    }
+  };
+  if (parsed.type === "service_account") needs("service_account", ["private_key", "client_email"]);
+  if (parsed.type === "external_account") {
+    needs("external_account", ["audience", "subject_token_type", "token_url", "credential_source"]);
+  }
+  if (parsed.type === "authorized_user") {
+    needs("authorized_user", ["refresh_token", "client_id", "client_secret"]);
+  }
+  switch (parsed.type) {
+    case "service_account":
+      return { secretParams: `SERVICE_ACCOUNT_JSON ${stringLiteral(json)}`, hidden };
+    case "external_account":
+      return { secretParams: `EXTERNAL_ACCOUNT_JSON ${stringLiteral(json)}`, hidden };
+    case "authorized_user":
+      return {
+        secretParams: [
+          `REFRESH_TOKEN ${stringLiteral(field("refresh_token"))}`,
+          `CLIENT_ID ${stringLiteral(field("client_id"))}`,
+          `CLIENT_SECRET ${stringLiteral(field("client_secret"))}`,
+          ...(field("token_uri") !== "" ? [`TOKEN_URI ${stringLiteral(field("token_uri"))}`] : []),
+        ].join(", "),
+        hidden,
+      };
+    default:
+      return refuse("has a type that Hatchmark does not read", `use ${KINDS}`);
+  }
+}
+
+function bigqueryReason(text: string): string {
+  const details = /Error details from BigQuery API:\s*([\s\S]*?)(?:\n\s*\n|$)/.exec(text)?.[1];
+  const reason = (details ?? text.split(/\n\s*\n/)[0] ?? text)
+    .replace(/^(Binder|IO|Permission|Catalog|Invalid Input) Error: /, "")
+    .replace(/^BigQuery read-only query validation failed: /, "")
+    .replace(/^(Permanent error, with a last message of|Error in non-idempotent operation:) /, "")
+    .trim();
+  return reason.replace(/\s*\n\s*/g, " ");
+}
+
+function bigqueryFailure(
+  name: string,
+  source: Extract<DatabaseSource, { type: "bigquery" }>,
+  text: string,
+  fail: (code: DatabaseCode, text: string, help?: string) => never,
+): void {
+  const reason = bigqueryReason(text);
+  if (/BigQuery Authentication Failed|ProjectId must be non-empty/.test(text)) {
+    fail(
+      "HM2041",
+      `BigQuery refused the credential in ${source.env} for source "${name}": ${reason}`,
+      "an access token lasts about an hour; set the variable to a key or credential file for builds that run unattended",
+    );
+  }
+  if (/BigQuery Permission Denied|Access Denied|billingNotEnabled/.test(text)) {
+    fail(
+      "HM2041",
+      `BigQuery refused access for source "${name}" in project ${source.project}: ${reason}`,
+      "give the credential's account BigQuery Job User and Read Session User on the project and Data Viewer on the datasets it reads",
+    );
+  }
+  if (/Only SELECT queries are allowed/.test(text)) {
+    fail(
+      "HM2015",
+      `the query of database source "${name}" is not a SELECT: ${reason}`,
+      "keep one SELECT in query; Hatchmark reads BigQuery read-only",
+    );
+  }
+  if (
+    source.query !== undefined &&
+    /read-only query validation failed|Not found:|Syntax error/.test(text)
+  ) {
+    fail(
+      "HM2051",
+      `the query of database source "${name}" fails in BigQuery: ${reason}`,
+      `run the query in BigQuery to fix it; tables without a project are read from ${source.project}`,
+    );
+  }
+}
 
 const TEXT_TYPES = /^(UUID|JSON|TIME|TIME WITH TIME ZONE|TIMETZ|BIT|ENUM\(.*\))$/;
 
@@ -617,7 +841,7 @@ async function withDatabase<T>(
     throw new DatabaseError(
       "HM2040",
       `the environment variable ${source.env} for database source "${name}" is not set`,
-      `set ${source.env} to the connection string, such as ${CONNECTION_EXAMPLES[source.type]}`,
+      `set ${source.env} to ${CONNECTION_EXAMPLES[source.type]}`,
     );
   }
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
@@ -634,29 +858,61 @@ async function withDatabase<T>(
       "percent-encode them in the password: @ as %40 and / as %2F",
     );
   }
+  const credential =
+    source.type === "bigquery" ? await bigqueryCredential(name, source.env, secret) : undefined;
+  const clean = (text: string) => {
+    let out = redact(text, secret);
+    for (const hidden of credential?.hidden ?? []) {
+      if (hidden.length >= 4) out = out.split(hidden).join("***");
+    }
+    return out;
+  };
   const fail = (code: DatabaseCode, text: string, help?: string): never => {
-    throw new DatabaseError(code, redact(text, secret).trim(), help);
+    throw new DatabaseError(code, clean(text).trim(), help);
   };
   clearAmbientVariables();
+  const network = networkSettings(env);
   const extension = source.type === "sqlserver" ? "mssql" : source.type;
-  const instance = await DuckDBInstance.create(":memory:");
+  const community = source.type === "sqlserver" || source.type === "bigquery";
+  const instance = await DuckDBInstance.create(
+    ":memory:",
+    source.type === "bigquery" ? { allow_persistent_secrets: "false" } : undefined,
+  );
   const connection = await instance.connect();
   try {
     await connection.run("SET TimeZone = 'UTC'");
     try {
-      await connection.run(
-        `INSTALL ${extension}${source.type === "sqlserver" ? " FROM community" : ""}`,
-      );
-      await connection.run(`LOAD ${extension}`);
+      await installExtension(connection, extension, network, community);
     } catch (error) {
       fail(
         "HM2044",
         `cannot load DuckDB's ${extension} extension for source "${name}": ${message(error)}`,
-        `DuckDB downloads the ${extension} extension once from ${source.type === "sqlserver" ? "community-extensions.duckdb.org" : "extensions.duckdb.org"}; let this machine reach it`,
+        `DuckDB downloads the ${extension} extension once from ${community ? "community-extensions.duckdb.org" : "extensions.duckdb.org"}; let this machine reach it`,
       );
     }
     if (source.type === "sqlserver") await connection.run("SET mssql_remote_pushdown = false");
     if (source.type === "mysql") await connection.run("SET mysql_session_time_zone = '+00:00'");
+    if (source.type === "bigquery") {
+      await connection.run("SET bq_experimental_filter_pushdown = false");
+      if (source.location !== undefined) {
+        await connection.run(`SET bq_default_location = ${stringLiteral(source.location)}`);
+      }
+      try {
+        await connection.run(
+          `CREATE SECRET hm_bq (TYPE bigquery, SCOPE ${stringLiteral(`bq://${source.project}`)}, ${credential?.secretParams})`,
+        );
+      } catch (error) {
+        fail(
+          "HM2041",
+          `the BigQuery credential in ${source.env} for database source "${name}" is refused: ${message(error)}`,
+          "use a service account key, an external account or an authorized user file as Google Cloud writes it, or an OAuth access token",
+        );
+      }
+    }
+    const attach =
+      source.type === "bigquery"
+        ? `ATTACH ${stringLiteral(`project=${source.project}`)} AS hm_db (TYPE bigquery, READ_ONLY, SECRET hm_bq)`
+        : `ATTACH ${stringLiteral(namedOnly(source.type, secret))} AS hm_db (TYPE ${extension}, READ_ONLY)`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -665,13 +921,15 @@ async function withDatabase<T>(
       }, CONNECT_TIMEOUT_MS);
     });
     try {
-      await Promise.race([
-        connection.run(
-          `ATTACH ${stringLiteral(namedOnly(source.type, secret))} AS hm_db (TYPE ${extension}, READ_ONLY)`,
-        ),
-        timeout,
-      ]);
+      await Promise.race([connection.run(attach), timeout]);
     } catch (error) {
+      if (source.type === "bigquery") {
+        fail(
+          "HM2041",
+          `cannot connect to BigQuery project ${source.project} for source "${name}" (${source.env}): ${message(error)}`,
+          "check the credential in the variable, that its account may run jobs in the project, and that this machine can reach googleapis.com",
+        );
+      }
       fail(
         "HM2041",
         `cannot connect to the ${source.type} database of source "${name}" (${source.env}): ${message(error)}`,
@@ -685,11 +943,12 @@ async function withDatabase<T>(
       return await use(connection);
     } catch (error) {
       if (error instanceof DatabaseError)
-        throw new DatabaseError(error.code, redact(error.message, secret), error.help);
+        throw new DatabaseError(error.code, clean(error.message), error.help);
       const text = message(error);
       if (source.table !== undefined && /^Catalog Error: Table with name/.test(text)) {
         throw missingTable(name, source.table);
       }
+      if (source.type === "bigquery") bigqueryFailure(name, source, text, fail);
       return fail("HM2015", `database source "${name}": ${text}`);
     } finally {
       if (source.type === "sqlserver") await connection.run("ROLLBACK").catch(() => undefined);
@@ -748,6 +1007,7 @@ async function describeRemote(
     relation = { ...relation, sql: `mssql_scan('hm_db', ${stringLiteral(inner)})` };
   }
   const remote = new Map<string, string>();
+  for (const [column, { type }] of relation.declared ?? []) remote.set(column, type.toLowerCase());
   const catalog = catalogQuery(source, relation);
   if (catalog !== undefined) {
     for (const row of (await connection.runAndReadAll(catalog)).getRows()) {
@@ -787,13 +1047,24 @@ async function describeRemote(
           : `cast it in the source's query, such as SELECT ${name}::numeric(38,38) AS ${name}, or to a float`,
       );
     }
+    if (source.type === "bigquery" && /^(bignumeric|bigdecimal)\b/.test(declared ?? "")) {
+      throw new DatabaseError(
+        "HM2043",
+        `${at} is a BigQuery BIGNUMERIC, with more than the 38 digits DuckDB keeps`,
+        `read the table with query: and cast the column, such as SELECT CAST(${name} AS NUMERIC) AS ${name}, or to FLOAT64`,
+      );
+    }
     if (declared === '"char"' || resultTypes.get(name) === '"char"') chars.push(name);
     if (
       source.type === "sqlserver" &&
       (/^n?char$/.test(declared ?? "") || /^n?char\(/.test(serverTypes.get(name) ?? ""))
     )
       padded.push(name);
-    if (TEXT_TYPES.test(type) || /^MSSQL_N?VARCHAR\(\d+\)$/.test(type)) {
+    if (
+      TEXT_TYPES.test(type) ||
+      /^MSSQL_N?VARCHAR\(\d+\)$/.test(type) ||
+      /^GEOMETRY\b/.test(type)
+    ) {
       if (type.startsWith("MSSQL_")) texts.push(name);
       columns.push({ name, type: "VARCHAR" });
       select.push(`CAST(${column} AS VARCHAR) AS ${column}`);
@@ -803,13 +1074,31 @@ async function describeRemote(
     } else if (decimal !== null && scale > width) {
       columns.push({ name, type: `DECIMAL(${scale},${scale})` });
       select.push(`CAST(${column} AS DECIMAL(${scale},${scale})) AS ${column}`);
-    } else if (source.type === "mysql" && declared === "timestamp" && type === "TIMESTAMP") {
+    } else if (
+      (source.type === "mysql" || source.type === "bigquery") &&
+      declared === "timestamp" &&
+      type === "TIMESTAMP"
+    ) {
       columns.push({ name, type: "TIMESTAMP WITH TIME ZONE" });
       select.push(`timezone('UTC', ${column}) AS ${column}`);
+    } else if (
+      source.type === "bigquery" &&
+      declared === "datetime" &&
+      type === "TIMESTAMP" &&
+      (source.timezone ?? "UTC") !== "UTC"
+    ) {
+      columns.push({ name, type: "TIMESTAMP WITH TIME ZONE" });
+      select.push(`${googleInstant(column, source.timezone ?? "UTC")} AS ${column}`);
     } else {
       if (source.type === "mysql" && source.query !== undefined && type === "TIMESTAMP")
         ambiguous.push(name);
-      if (source.type !== "postgres" && type === "VARCHAR") texts.push(name);
+      if (source.type === "bigquery" && relation.declared === undefined && type === "TIMESTAMP")
+        ambiguous.push(name);
+      const collated =
+        source.type !== "bigquery" ||
+        relation.statement !== undefined ||
+        (relation.declared?.get(name)?.collation ?? null) !== null;
+      if (source.type !== "postgres" && type === "VARCHAR" && collated) texts.push(name);
       columns.push({ name, type });
       select.push(column);
     }
@@ -868,13 +1157,31 @@ function checkChars(name: string, source: DatabaseSource, chars: readonly string
   );
 }
 
+/**
+ * GoogleSQL's TIMESTAMP(datetime, zone): a repeated wall-clock time takes the earliest instant and a
+ * skipped one the offset before the change, where DuckDB's timezone() takes the later offset. Offset
+ * changes span at most a day, so the offsets 3 and 25 hours earlier find the one before the change.
+ */
+export function googleInstant(column: string, zone: string): string {
+  const tz = stringLiteral(zone);
+  const local = (instant: string) => `timezone(${tz}, ${instant})`;
+  const at = (hours: number) =>
+    `(${local(`${column} - INTERVAL ${hours} HOUR`)} + INTERVAL ${hours} HOUR)`;
+  const exists = (wall: string) => `${local(local(wall))} = ${wall}`;
+  const earlier = [3, 25].map((h) => `CASE WHEN ${local(at(h))} = ${column} THEN ${at(h)} END`);
+  return `CASE WHEN ${exists(column)} THEN least(${local(column)}, ${earlier.join(", ")}) WHEN ${exists(`${column} - INTERVAL 3 HOUR`)} THEN ${at(3)} ELSE ${at(25)} END`;
+}
+
 function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[]): void {
   const column = ambiguous[0];
   if (column === undefined || (source.timezone ?? "UTC") === "UTC") return;
+  const bigquery = source.type === "bigquery";
   throw new DatabaseError(
     "HM2045",
-    `column "${column}" of database source "${name}" is a MySQL DATETIME or TIMESTAMP, and a query does not say which, so Hatchmark cannot tell a ${source.timezone} wall-clock time from an instant`,
-    `read it with table:, which knows the column type, or convert it to UTC in the query, such as CONVERT_TZ(${column}, '${source.timezone}', '+00:00') for a DATETIME, and remove timezone from the source`,
+    `column "${column}" of database source "${name}" is a ${bigquery ? "BigQuery" : "MySQL"} DATETIME or TIMESTAMP, and a query does not say which, so Hatchmark cannot tell a ${source.timezone} wall-clock time from an instant`,
+    bigquery
+      ? `read it with table:, which knows the column type, or convert it to a UTC DATETIME in the query, such as DATETIME(TIMESTAMP(${column}, '${source.timezone}')) for a DATETIME or DATETIME(${column}) for a TIMESTAMP, and remove timezone from the source`
+      : `read it with table:, which knows the column type, or convert it to UTC in the query, such as CONVERT_TZ(${column}, '${source.timezone}', '+00:00') for a DATETIME, and remove timezone from the source`,
   );
 }
 
@@ -893,6 +1200,17 @@ interface Dialect {
 }
 
 const DIALECTS: Record<Collating, Dialect> = {
+  bigquery: {
+    engine: "BigQuery",
+    quote: googleName,
+    column: googleName,
+    text: googleString,
+    bytes: (sql) => `CAST(${sql} AS BYTES)`,
+    same: (a, b) => `(CASE WHEN ${a} THEN 1 ELSE 0 END) = (CASE WHEN ${b} THEN 1 ELSE 0 END)`,
+    scan: "bigquery_query",
+    count: "STRING",
+    sensitive: "SELECT COLLATE(region, '') AS region",
+  },
   mysql: {
     engine: "MySQL",
     quote: backtick,

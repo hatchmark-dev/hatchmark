@@ -12,6 +12,7 @@ import type {
 } from "../src/compiler/dashboard-data.js";
 import { HEIGHT_PRESETS, type HeightPreset } from "../src/spec/layout.js";
 import { BAR_LISTS } from "./bar-lists.js";
+import { COHORTS } from "./cohorts.js";
 import {
   CHANNELS,
   COUNTRIES,
@@ -49,6 +50,7 @@ import {
 } from "./grains.js";
 import { MAPS } from "./maps.js";
 import { SCATTER_COLORS } from "./scatter-colors.js";
+import { SCATTER_COUNTIES } from "./scatter-counties.js";
 import {
   TABLE_GROUP_CAMPAIGNS,
   TABLE_GROUP_CITIES,
@@ -71,6 +73,7 @@ import {
 } from "./tables.js";
 import { TARGETS } from "./targets.js";
 import { TEXTS } from "./text.js";
+import { WATERFALLS } from "./waterfalls.js";
 
 export interface GalleryVariant {
   component:
@@ -80,12 +83,14 @@ export interface GalleryVariant {
     | "stacked"
     | "pie"
     | "bar-list"
+    | "cohort"
     | "scatter"
     | "table"
     | "groups"
     | "height"
     | "map"
-    | "text";
+    | "text"
+    | "waterfall";
   variant: string;
   title: string;
   data: DashboardData;
@@ -1858,14 +1863,17 @@ export const GALLERY: GalleryVariant[] = [
   ...INCOMPLETE_BARS,
   ...PIES,
   ...BAR_LISTS,
+  ...COHORTS,
   ...SCATTER,
   ...SCATTER_COLORS,
+  ...SCATTER_COUNTIES,
   ...TABLES,
   ...GROUPS,
   ...HEIGHTS,
   ...MAPS,
   ...TARGETS,
   ...TEXTS,
+  ...WATERFALLS,
 ];
 
 export type { KpiData };

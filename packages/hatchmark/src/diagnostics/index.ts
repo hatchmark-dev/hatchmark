@@ -1,4 +1,10 @@
-export { CODES, type DiagnosticCode, docsCommand, isDiagnosticCode } from "./codes.js";
+export {
+  CODES,
+  type DiagnosticCode,
+  docsCommand,
+  isDiagnosticCode,
+  isUnsupportedFeature,
+} from "./codes.js";
 export {
   type Applicability,
   compareDiagnostics,
@@ -22,4 +28,4 @@ export {
   type SpecNode,
   type SpecSyntaxError,
 } from "./yaml.js";
-export { parseYamlFile } from "./yaml-diagnostics.js";
+export { parseYamlFile, syntaxDiagnostics } from "./yaml-diagnostics.js";

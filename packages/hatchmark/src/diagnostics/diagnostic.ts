@@ -62,6 +62,8 @@ export interface Diagnostic {
   fix?: Fix;
   /** Command that prints the long explanation of the code. */
   docs: string;
+  /** For a feature Hatchmark does not offer: the hatchmark suggest command that asks for it. */
+  suggest?: string;
 }
 
 export const DIAGNOSTICS_FORMAT_VERSION = "1";
@@ -93,7 +95,7 @@ export function compareDiagnostics(a: Diagnostic, b: Diagnostic): number {
   return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
 }
 
-const URL_PASSWORD = /(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g;
+const URL_PASSWORD = /\b(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g;
 const KEYWORD_PASSWORD = /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|[^\s"]+)/gi;
 
 /**

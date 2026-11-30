@@ -223,8 +223,8 @@ async function writeProject(): Promise<string> {
       locale: "en-US",
       currency: "USD",
       timezone: TZ,
-      weekStart: "sunday",
-      theme: "default",
+      anchors: { week: "sunday" },
+      theme: "west-coast",
       telemetry: false,
       sources: {
         orders: { type: "csv", path: "data/orders.csv" },

@@ -5,6 +5,7 @@ import type {
   ScatterData,
   ScatterPoint,
   Value,
+  WaterfallData,
 } from "../compiler/dashboard-data.js";
 import { barCategories } from "./bar.js";
 import {
@@ -31,6 +32,7 @@ import {
   targetRuntime,
 } from "./target.js";
 import { type SeriesPaint, seriesPaints } from "./theme.js";
+import { waterfallBars, waterfallEmptyText, waterfallText } from "./waterfall.js";
 
 type ChartBlock = LineData | BarData;
 
@@ -121,9 +123,10 @@ const full = (ctx: RenderContext, metric: string, v: Value | undefined) =>
   formatValue(v ?? null, metricOf(ctx, metric), ctx.data.locale, "full");
 
 export function describeChart(
-  input: ChartBlock | PieData | ScatterData,
+  input: ChartBlock | PieData | ScatterData | WaterfallData,
   ctx: RenderContext,
 ): string {
+  if (input.type === "waterfall") return describeWaterfall(input, ctx);
   if (isPie(input)) return describePie(input, ctx);
   if (input.type === "scatter") return describeScatter(input, ctx);
   const block = input;
@@ -221,10 +224,11 @@ const share = (ctx: RenderContext, v: Value | undefined) =>
   formatValue(v ?? null, SHARE, ctx.data.locale, "full");
 
 export function chartTable(
-  input: ChartBlock | PieData | ScatterData,
+  input: ChartBlock | PieData | ScatterData | WaterfallData,
   ctx: RenderContext,
   caption: string,
 ): string {
+  if (input.type === "waterfall") return waterfallTable(input, ctx, caption);
   if (isPie(input)) return pieTable(input, ctx, caption);
   if (input.type === "scatter") return scatterTable(input, ctx, caption);
   const block = input;
@@ -380,9 +384,10 @@ export interface ChartRuntimeData {
 }
 
 export function chartRuntimeData(
-  input: ChartBlock | PieData | ScatterData,
+  input: ChartBlock | PieData | ScatterData | WaterfallData,
   ctx: RenderContext,
 ): ChartRuntimeData {
+  if (input.type === "waterfall") return waterfallRuntimeData(input, ctx);
   if (isPie(input)) return pieRuntimeData(input, ctx);
   if (input.type === "scatter") return scatterRuntimeData(input, ctx);
   const block = input;
@@ -461,6 +466,67 @@ function goalRows(block: ChartBlock, ctx: RenderContext): { targets?: TargetRunt
   const n = positions(block, ctx).length;
   const targets = targetRuntime(chartTargets(block, ctx), n, ctx);
   return targets === undefined ? {} : { targets };
+}
+
+function describeWaterfall(block: WaterfallData, ctx: RenderContext): string {
+  const metric = metricOf(ctx, block.metric);
+  const bars = waterfallBars(block, ctx);
+  if (bars.length === 0) {
+    return `Waterfall chart of ${metric.label}: ${waterfallEmptyText(block, ctx).toLowerCase()}.`;
+  }
+  if (bars.length === 1) {
+    return `Waterfall chart of ${metric.label}: ${waterfallEmptyText(block, ctx).toLowerCase()}; it is ${full(ctx, block.metric, bars[0]?.value)} at the end.`;
+  }
+  const [first, ...rest] = bars;
+  const last = rest.pop();
+  const steps = rest.map((b) => `${b.label} ${waterfallText(b, block, ctx, "full")}`).join(", ");
+  return [
+    `Waterfall chart of ${metric.label} from ${full(ctx, block.metric, first?.value)} at the start to ${full(ctx, block.metric, last?.value)} at the end.`,
+    `${steps}.`,
+  ].join(" ");
+}
+
+function waterfallTable(block: WaterfallData, ctx: RenderContext, caption: string): string {
+  const metric = metricOf(ctx, block.metric);
+  const lang = langAttr(ctx.data.locale);
+  const rows = waterfallBars(block, ctx)
+    .map(
+      (b) =>
+        `<tr><th scope="row">${esc(b.heading)}</th><td${lang}>${esc(waterfallText(b, block, ctx, "full"))}</td><td${lang}>${esc(full(ctx, block.metric, b.to))}</td></tr>`,
+    )
+    .join("");
+  return `<div class="hm-sr"><table><caption>${esc(caption)}</caption><thead><tr><th scope="col">Bar</th><th scope="col">Value</th><th scope="col">${esc(metric.label)} after</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function waterfallRuntimeData(block: WaterfallData, ctx: RenderContext): ChartRuntimeData {
+  const metric = metricOf(ctx, block.metric);
+  const bars = waterfallBars(block, ctx);
+  const locale = ctx.data.locale;
+  const level = bars.map((b) => b.to);
+  const changes = bars.map((b) => (b.kind === "opening" || b.kind === "closing" ? null : b.value));
+  return {
+    kind: "bar",
+    swatch: "square",
+    headers: bars.map((b) => b.heading),
+    series: [
+      {
+        label: metric.label,
+        color: 1,
+        v: level,
+        text: level.map((v) => full(ctx, block.metric, v)),
+        short: level.map((v) => formatValue(v, metric, locale, "compact")),
+      },
+      {
+        label: "Change",
+        color: 0,
+        v: changes,
+        text: bars.map((b, i) => (changes[i] === null ? "" : waterfallText(b, block, ctx, "full"))),
+        short: bars.map((b, i) =>
+          changes[i] === null ? "" : waterfallText(b, block, ctx, "compact"),
+        ),
+      },
+    ],
+  };
 }
 
 function describePie(block: PieData, ctx: RenderContext): string {

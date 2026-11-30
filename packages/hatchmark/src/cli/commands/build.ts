@@ -24,6 +24,9 @@ import {
   runPeriodData,
   runSegmentData,
   type SegmentData,
+  stateBindings,
+  stateKey,
+  symbolSizeDiagnostics,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -38,10 +41,11 @@ import {
 import {
   FONT_FILES,
   type PageAssets,
-  paletteTheme,
+  pageLinks,
   renderDashboardPage,
   renderIndexPage,
   type Theme,
+  themeFor,
 } from "../../render/index.js";
 import {
   checkReferences,
@@ -84,6 +88,7 @@ export const buildHelp: CommandHelp = {
 
 const ASSET_DIR = "_hatchmark";
 const MANIFEST = `${ASSET_DIR}/manifest.json`;
+const STATUS = `${ASSET_DIR}/status.json`;
 
 export interface BuildDeps {
   createExecutor(options: {
@@ -108,7 +113,7 @@ function hashedName(file: string, content: Uint8Array): string {
   return `${file.slice(0, -ext.length)}.${hash}${ext}`;
 }
 
-async function readAsset(relative: string): Promise<Uint8Array> {
+export async function readAsset(relative: string): Promise<Uint8Array> {
   try {
     const root = await packageRoot(path.dirname(fileURLToPath(import.meta.url)));
     return await readFile(path.join(root, "assets", relative));
@@ -229,7 +234,7 @@ function isOwnPath(file: string): boolean {
 
 export async function build(
   ctx: CommandContext,
-  flags: { out?: string; cache?: boolean },
+  flags: { out?: string; cache?: boolean; freshness?: boolean },
   deps: BuildDeps = defaultDeps,
 ): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env });
@@ -274,19 +279,26 @@ export async function build(
         : Object.keys(usedGeographies(p.data.blocks)),
     ) as GeographyId[],
   );
+  const look = pageLook(project);
   const assets = await bundledAssets(
     pages.some((p) => p.periods !== undefined || p.segments !== undefined),
     [...redrawn],
+    flags.freshness === true,
+    look.theme.font.display !== undefined,
   );
   const files = new Map<string, Uint8Array | string>(assets.files);
   const { assetsFrom } = assets;
   const sources = sourceNames(config);
-  const look = pageLook(project);
+  const links = pageLinks(
+    pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
+  );
   for (const { data, periods, segments } of pages) {
     const html = renderDashboardPage(data, {
       assets: assetsFrom("../"),
       ...look,
+      ...(links ? { pages: links } : {}),
       sources,
+      ...(flags.freshness ? { status: `../${STATUS}` } : {}),
       geographies: usedGeographies(data.blocks),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
@@ -305,17 +317,171 @@ export async function build(
           title: p.title,
           ...(p.description === undefined ? {} : { description: p.description }),
         })),
-        { assets: assetsFrom(""), ...look },
+        {
+          assets: assetsFrom(""),
+          ...look,
+          ...(flags.freshness ? { status: STATUS } : {}),
+          ...(links ? { pages: links } : {}),
+        },
       ),
     );
   }
 
+  const generation = flags.freshness ? stampGeneration(files) : undefined;
+  const refused = await writeOutput(ctx.root, outDir, files);
+  if (refused !== undefined) return refused;
+
+  const report = createReport(diagnostics);
+  const maps = pages.flatMap(({ data: p }) => matchReports(p));
+  const relative = path.relative(ctx.root, outDir);
+  const outLabel = relative.startsWith("..") ? outDir : relative.split(path.sep).join("/") || ".";
+  const written = pages.map(({ data: p }) => ({
+    dashboard: p.name,
+    path: `${outLabel}/${p.name}/index.html`,
+  }));
+  const json = {
+    ...report,
+    out_dir: outLabel,
+    pages: written,
+    ...(pages.length > 1 ? { index: `${outLabel}/index.html` } : {}),
+    files: files.size,
+    ...(generation !== undefined ? { build: generation } : {}),
+    ...(cache !== undefined ? { cache } : {}),
+    ...(maps.length > 0 ? { maps } : {}),
+  };
+  const warnings = report.warning_count > 0 ? `${renderHuman(report, { color: ctx.color })}\n` : "";
+  const human =
+    ctx.quiet && report.warning_count === 0
+      ? ""
+      : `${warnings}Built ${pages.length} dashboard${pages.length === 1 ? "" : "s"} into ${outLabel}/\n${written.map((p) => `  ${p.path}`).join("\n")}${cache === undefined ? "" : `\n${cacheLine(cache)}`}`;
+  return { exitCode: EXIT.ok, json, human };
+}
+
+export interface BuildStatus {
+  updatedAt: Date | undefined;
+  staleAt: Date | undefined;
+  lastRun: { at: Date; ok: boolean };
+  build?: string;
+}
+
+export function statusJson(status: BuildStatus): string {
+  return `${JSON.stringify(
+    {
+      format_version: "1",
+      updated_at: status.updatedAt?.toISOString() ?? null,
+      stale_at: status.staleAt?.toISOString() ?? null,
+      last_run: { at: status.lastRun.at.toISOString(), ok: status.lastRun.ok },
+      build: status.build ?? null,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+const UNSTAMPED = 'data-hm-build=""';
+
+function stampGeneration(files: Map<string, Uint8Array | string>): string {
+  const pages = [...files]
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && entry[0].endsWith(".html"),
+    )
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const hash = createHash("sha256");
+  for (const [file, html] of pages) hash.update(file).update("\0").update(html).update("\0");
+  const generation = hash.digest("hex").slice(0, 12);
+  for (const [file, html] of pages)
+    files.set(file, html.replace(UNSTAMPED, `data-hm-build="${generation}"`));
+  return generation;
+}
+
+function writeOrder(file: string): number {
+  if (file === MANIFEST) return 4;
+  if (file === "index.html") return 3;
+  if (file === STATUS) return 1;
+  return file.startsWith(`${ASSET_DIR}/`) ? 0 : 2;
+}
+
+export async function writeOutput(
+  root: string,
+  outDir: string,
+  built: ReadonlyMap<string, Uint8Array | string>,
+): Promise<CommandResult | undefined> {
+  const files = new Map(built);
+  files.delete(MANIFEST);
   const owned = [...files.keys()].sort();
   files.set(MANIFEST, `${JSON.stringify({ format_version: "1", files: owned }, null, 2)}\n`);
-  const checked = await checkOutDir(ctx.root, outDir, new Set(files.keys()));
+  const checked = await checkOutDir(root, outDir, new Set(files.keys()));
   if ("refused" in checked) return usageError("HM0004", checked.refused);
-  const refuse = (unsafe: string) =>
-    usageError("HM0004", `${path.relative(ctx.root, outDir) || outDir}/${unsafe}`);
+  const label = path.relative(root, outDir) || outDir;
+  const refuse = (unsafe: string) => usageError("HM0004", `${label}/${unsafe}`);
+  const failed = (error: unknown, state: string) => ({
+    ...usageError(
+      "HM0004",
+      `could not write ${label}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}; ${state}`,
+      { help: "make the directory and everything in it writable, then run the build again" },
+    ),
+    exitCode: EXIT.environment,
+  });
+  const ordered = [...files].sort(
+    ([a], [b]) => writeOrder(a) - writeOrder(b) || (a < b ? -1 : a > b ? 1 : 0),
+  );
+  const staged: { from: string; to: string }[] = [];
+  const discard = () => Promise.all(staged.map((s) => rm(s.from, { force: true })));
+  try {
+    for (const [file, content] of ordered) {
+      const target = path.join(outDir, ...file.split("/"));
+      await mkdir(path.dirname(target), { recursive: true });
+      const unsafe = await unsafeTarget(outDir, file);
+      if (unsafe !== undefined) {
+        await discard();
+        return refuse(unsafe);
+      }
+      const fresh = await openFresh(target);
+      if (fresh === undefined) {
+        await discard();
+        return refuse(
+          `${file}: every temporary name tried next to it already exists; remove the stray *.tmp files or choose another --out`,
+        );
+      }
+      staged.push({ from: fresh.path, to: target });
+      try {
+        await fresh.handle.writeFile(content);
+      } finally {
+        await fresh.handle.close();
+      }
+    }
+  } catch (error) {
+    await discard();
+    return failed(error, "none of its files changed");
+  }
+  const claimed = `${JSON.stringify({ format_version: "1", files: [...new Set([...checked.previous, ...owned])].sort() }, null, 2)}\n`;
+  const manifest = path.join(outDir, ...MANIFEST.split("/"));
+  const claim = await openFresh(manifest).catch(() => undefined);
+  try {
+    if (claim === undefined) throw new Error("no free temporary name for the manifest");
+    try {
+      await claim.handle.writeFile(claimed);
+    } finally {
+      await claim.handle.close();
+    }
+    await rename(claim.path, manifest);
+  } catch (error) {
+    if (claim !== undefined) await rm(claim.path, { force: true });
+    await discard();
+    return failed(error, "none of its files changed");
+  }
+  for (const [i, { from, to }] of staged.entries()) {
+    try {
+      await rename(from, to);
+    } catch (error) {
+      await Promise.all(staged.slice(i).map((s) => rm(s.from, { force: true })));
+      return failed(
+        error,
+        "files are replaced in place, so it now mixes this build and the previous one until a build succeeds; the next build takes over every file either one wrote",
+      );
+    }
+  }
   for (const file of checked.previous) {
     if (files.has(file)) continue;
     const unsafe = await unsafeTarget(outDir, file);
@@ -336,51 +502,25 @@ export async function build(
         break;
     }
   }
-  for (const [file, content] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const target = path.join(outDir, ...file.split("/"));
-    await mkdir(path.dirname(target), { recursive: true });
-    const unsafe = await unsafeTarget(outDir, file);
-    if (unsafe !== undefined) return refuse(unsafe);
-    const fresh = await openFresh(target);
-    if (fresh === undefined) {
-      return refuse(
-        `${file}: every temporary name tried next to it already exists; remove the stray *.tmp files or choose another --out`,
-      );
-    }
-    try {
-      await fresh.handle.writeFile(content);
-      await fresh.handle.close();
-      await rename(fresh.path, target);
-    } catch (error) {
-      await fresh.handle.close().catch(() => {});
-      await rm(fresh.path, { force: true });
-      throw error;
-    }
-  }
+  return undefined;
+}
 
-  const report = createReport(diagnostics);
-  const maps = pages.flatMap(({ data: p }) => matchReports(p));
-  const relative = path.relative(ctx.root, outDir);
-  const outLabel = relative.startsWith("..") ? outDir : relative.split(path.sep).join("/") || ".";
-  const written = pages.map(({ data: p }) => ({
-    dashboard: p.name,
-    path: `${outLabel}/${p.name}/index.html`,
-  }));
-  const json = {
-    ...report,
-    out_dir: outLabel,
-    pages: written,
-    ...(pages.length > 1 ? { index: `${outLabel}/index.html` } : {}),
-    files: files.size,
-    ...(cache !== undefined ? { cache } : {}),
-    ...(maps.length > 0 ? { maps } : {}),
-  };
-  const warnings = report.warning_count > 0 ? `${renderHuman(report, { color: ctx.color })}\n` : "";
-  const human =
-    ctx.quiet && report.warning_count === 0
-      ? ""
-      : `${warnings}Built ${pages.length} dashboard${pages.length === 1 ? "" : "s"} into ${outLabel}/\n${written.map((p) => `  ${p.path}`).join("\n")}${cache === undefined ? "" : `\n${cacheLine(cache)}`}`;
-  return { exitCode: EXIT.ok, json, human };
+export async function replaceStatus(root: string, outDir: string, status: string): Promise<void> {
+  const checked = await checkOutDir(root, outDir, new Set());
+  if ("refused" in checked || !checked.previous.includes(STATUS)) return;
+  if ((await unsafeTarget(outDir, STATUS)) !== undefined) return;
+  const target = path.join(outDir, ...STATUS.split("/"));
+  const fresh = await openFresh(target);
+  if (fresh === undefined) return;
+  try {
+    await fresh.handle.writeFile(status);
+    await fresh.handle.close();
+    await rename(fresh.path, target);
+  } catch (error) {
+    await fresh.handle.close().catch(() => {});
+    await rm(fresh.path, { force: true });
+    throw error;
+  }
 }
 
 function cacheLine(cache: CacheStats): string {
@@ -393,6 +533,8 @@ function cacheLine(cache: CacheStats): string {
 export async function bundledAssets(
   withPeriods = false,
   geographies: GeographyId[] = [],
+  withFreshness = false,
+  withDisplayFont = false,
 ): Promise<{
   files: Map<string, Uint8Array>;
   assetsFrom(prefix: string): PageAssets;
@@ -400,6 +542,7 @@ export async function bundledAssets(
   const files = new Map<string, Uint8Array>();
   const fonts: Record<string, string> = {};
   for (const font of FONT_FILES) {
+    if (font.face === "display" && !withDisplayFont) continue;
     const content = await readAsset(`fonts/${font.file}`);
     const name = hashedName(font.file, content);
     files.set(`${ASSET_DIR}/${name}`, content);
@@ -415,6 +558,12 @@ export async function bundledAssets(
     periodsName = hashedName("hatchmark-periods.js", engine);
     files.set(`${ASSET_DIR}/${periodsName}`, engine);
   }
+  let freshnessName: string | undefined;
+  if (withFreshness) {
+    const script = await readAsset("runtime/hatchmark-freshness.js");
+    freshnessName = hashedName("hatchmark-freshness.js", script);
+    files.set(`${ASSET_DIR}/${freshnessName}`, script);
+  }
   const geo: Partial<Record<GeographyId, string>> = {};
   for (const id of [...geographies].sort()) {
     const content = new TextEncoder().encode(geographyScript(GEOGRAPHY_DATA[id]));
@@ -427,6 +576,7 @@ export async function bundledAssets(
     assetsFrom: (prefix) => ({
       runtime: `${prefix}${ASSET_DIR}/${runtimeName}`,
       ...(periodsName ? { periods: `${prefix}${ASSET_DIR}/${periodsName}` } : {}),
+      ...(freshnessName ? { freshness: `${prefix}${ASSET_DIR}/${freshnessName}` } : {}),
       ...(Object.keys(geo).length > 0
         ? {
             geo: Object.fromEntries(
@@ -441,9 +591,10 @@ export async function bundledAssets(
   };
 }
 
-/** The palette and logo a project's pages are drawn with. */
+/** The theme, palette and logo a project's pages are drawn with. */
 export function pageLook(project: Project): { theme: Theme; logo?: string } {
-  const theme = paletteTheme(project.config.spec?.palette ?? "default");
+  const spec = project.config.spec;
+  const theme = themeFor(spec?.theme ?? "west-coast", spec?.palette ?? "default");
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 
@@ -465,28 +616,49 @@ export async function periodPage(
   project: Project,
   name: string,
   executor: DashboardExecutor,
-  data: DashboardData,
+  built: DashboardData,
   now: Date,
 ): Promise<{ page: Page; diagnostics: Diagnostic[] }> {
   const withSpan = (d: DashboardData, p: PeriodData | undefined) => {
     const span = p?.custom?.span;
     return span && d.periodFilter ? { ...d, periodFilter: { ...d.periodFilter, custom: span } } : d;
   };
-  const segments = await runSegmentData(project, name, executor, data, now);
-  const id = segments.data?.filter ?? "";
-  const all = data.periodFilter === undefined ? undefined : segments.data?.states[""];
-  const widest =
-    all === undefined
+  const segments = await runSegmentData(project, name, executor, built, now);
+  const data = segments.page ?? built;
+  const states = segments.data;
+  const all =
+    data.periodFilter === undefined || states === undefined
       ? undefined
-      : await runPeriodData(project, name, executor, all.data, now, { [id]: [] });
+      : states.states[
+          stateKey(
+            (states.selects ?? []).map(() => []),
+            "",
+          )
+        ];
+  const widest =
+    all === undefined || states === undefined
+      ? undefined
+      : await runPeriodData(project, name, executor, all.data, now, stateBindings(states, all));
   const spanStart = widest?.data?.custom?.span.start;
+  const shown =
+    segments.page === undefined || states === undefined
+      ? undefined
+      : Object.values(states.states).find((state) => state.data === data);
   const periods =
     widest !== undefined && all?.data === data
       ? widest
-      : await runPeriodData(project, name, executor, data, now, {}, spanStart);
+      : await runPeriodData(
+          project,
+          name,
+          executor,
+          data,
+          now,
+          states && shown ? stateBindings(states, shown) : {},
+          spanStart,
+        );
   const diagnostics = [...periods.diagnostics, ...segments.diagnostics];
-  if (segments.data !== undefined && all !== undefined) {
-    for (const state of Object.values(segments.data.states)) {
+  if (states !== undefined && all !== undefined) {
+    for (const state of Object.values(states.states)) {
       const own =
         state.data === data
           ? periods
@@ -498,7 +670,7 @@ export async function periodPage(
                 executor,
                 state.data,
                 now,
-                { [id]: state.selected },
+                stateBindings(states, state),
                 spanStart,
               );
       diagnostics.push(...(state.data === data ? [] : own.diagnostics));
@@ -508,6 +680,16 @@ export async function periodPage(
       }
     }
   }
+  const views = [
+    data,
+    built,
+    ...Object.values(periods.data?.presets ?? {}),
+    ...Object.values(states?.states ?? {}).flatMap((state) => [
+      state.data,
+      ...Object.values(state.periods?.presets ?? {}),
+    ]),
+  ];
+  diagnostics.push(...symbolSizeDiagnostics(project, name, views));
   return {
     page: {
       data: withSpan(data, periods.data),

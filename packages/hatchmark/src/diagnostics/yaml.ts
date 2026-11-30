@@ -25,7 +25,8 @@ export interface SpecMember {
   value: SpecNode;
 }
 
-export type ScalarStyle = "plain" | "single" | "double" | "literal" | "folded";
+/** "raw" marks a string whose value is exactly the source text between start and end. */
+export type ScalarStyle = "plain" | "single" | "double" | "literal" | "folded" | "raw";
 
 export type SpecNode =
   | (NodeBase & { kind: "object"; flow: boolean; members: SpecMember[] })
@@ -393,15 +394,26 @@ export class SpecDocument {
   private readonly lineStarts: number[] = [0];
   private readonly astral: number[] = [];
 
+  /**
+   * Parses text as YAML, or, given parsed, takes its tree and value as they are: nodes whose
+   * offsets point into text, such as the blocks of a Markdown report.
+   */
   constructor(
     readonly file: string,
     readonly text: string,
+    parsed?: { root: SpecNode | undefined; value: unknown },
   ) {
-    const builder = new Builder(text);
-    const built = builder.parse();
-    this.root = built?.node;
-    this.value = built?.value;
-    this.errors = builder.errors;
+    if (parsed !== undefined) {
+      this.root = parsed.root;
+      this.value = parsed.value;
+      this.errors = [];
+    } else {
+      const builder = new Builder(text);
+      const built = builder.parse();
+      this.root = built?.node;
+      this.value = built?.value;
+      this.errors = builder.errors;
+    }
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
       if (code === 10) this.lineStarts.push(i + 1);
@@ -511,7 +523,7 @@ export class SpecDocument {
   ): number {
     const text = this.text;
     const raw = text.slice(node.start, node.end);
-    if (node.style === "plain" && !/[\r\n]/.test(raw))
+    if (node.style === "raw" || (node.style === "plain" && !/[\r\n]/.test(raw)))
       return Math.min(node.start + index, node.end);
     if (node.style === "literal" && !/^\|[+-]?[1-9]/.test(raw)) {
       const header = text.slice(node.start).search(/\r\n|\r|\n/);

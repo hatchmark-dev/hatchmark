@@ -344,11 +344,11 @@ it("distinguishes an untimed axis from the dated cutoff even for an all_time das
 });
 
 it("the documented explicit limit keeps the highest y values and clears HM5022", async () => {
-  const rows510 = Array.from(
-    { length: 510 },
+  const rows5010 = Array.from(
+    { length: 5010 },
     (_, i) => `2026-11-01T15:00:00Z,M${i},${i},1,5,paid,Web,US\n`,
   ).join("");
-  const sales = `${rows510}2026-11-04T19:03:00Z,Partial,999,2,99,paid,Web,US\n`;
+  const sales = `${rows5010}2026-11-04T19:03:00Z,Partial,99999,2,99,paid,Web,US\n`;
   const { b, data, diagnostics, query, raw } = await check(
     { sales },
     {
@@ -361,12 +361,12 @@ it("the documented explicit limit keeps the highest y values and clears HM5022",
     SELECT market AS key, sum(units) AS x, sum(amount) AS y FROM ${raw("sales")}
     WHERE "at" >= TIMESTAMPTZ '2026-11-01 04:00:00+00' AND "at" < TIMESTAMPTZ '2026-11-04 19:03:00.000001+00'
     GROUP BY market ORDER BY y DESC, market`);
-  expect(rows[0]).toEqual({ key: "Partial", x: 2, y: 999 });
+  expect(rows[0]).toEqual({ key: "Partial", x: 2, y: 99999 });
   const fixed = data?.blocks[1] as ScatterData;
-  expect(b.points.map(({ label: _, ...p }) => p)).toEqual(rows.slice(0, 500));
+  expect(b.points.map(({ label: _, ...p }) => p)).toEqual(rows.slice(0, 5000));
   expect(b.omittedCategories).toBe(11);
   expect(fixed.points.map(({ label: _, ...p }) => p)).toEqual(rows.slice(0, 20));
-  expect(fixed.omittedCategories).toBe(491);
+  expect(fixed.omittedCategories).toBe(4991);
   expect(diagnostics.filter((d) => d.code === "HM5022").map((d) => d.pointer)).toEqual([
     "/blocks/0/by",
   ]);

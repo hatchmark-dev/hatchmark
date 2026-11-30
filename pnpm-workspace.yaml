@@ -1,6 +1,5 @@
 packages:
   - packages/*
-  - site
   - bench
 allowBuilds:
   esbuild: false

@@ -8,6 +8,7 @@ import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import { packageRoot } from "../package-root.js";
 import { usageError } from "../usage.js";
+import { planMcpConfigs, writeMcpConfigs } from "./mcp-config.js";
 
 export const skillsHelp: CommandHelp = {
   name: "skills",
@@ -19,7 +20,7 @@ export const skillsHelp: CommandHelp = {
     {
       flag: "install",
       description:
-        "Copy the skill bundled with this version into each agent's skills directory, or refresh an unchanged older copy.",
+        "Copy the skill bundled with this version into each agent's skills directory, or refresh an unchanged older copy. At project scope it also adds the hatchmark server to each agent's MCP client config: .mcp.json (claude) and .codex/config.toml (codex).",
     },
     {
       flag: "status",
@@ -39,7 +40,7 @@ export const skillsHelp: CommandHelp = {
     {
       flag: "--force",
       description:
-        "Replace a copy that was changed since it was installed, or a hatchmark skill directory that Hatchmark did not write.",
+        "Replace a copy that was changed since it was installed, a hatchmark skill directory that Hatchmark did not write, or a hatchmark MCP server entry that Hatchmark did not write.",
     },
   ],
   example: {
@@ -475,10 +476,24 @@ export async function skills(
     flags.force === true,
   );
   if (!Array.isArray(plans)) return plans;
+  const mcpPlans =
+    scope === "project"
+      ? await planMcpConfigs(ctx.root, agents, flags.force === true, ctx.io.localCli)
+      : [];
+  if (!Array.isArray(mcpPlans)) return mcpPlans;
   const staged = await stageSkillInstall(plans);
   if (!("staged" in staged)) return staged;
   const committed = await commitSkillInstall(staged);
   if ("problem" in committed) return refuse([committed.problem]);
+  const unwritten = await writeMcpConfigs(mcpPlans);
+  if (unwritten !== undefined) {
+    return usageError(
+      "HM0010",
+      `the agent skill is installed, but the MCP client config could not be written`,
+      { expected: [unwritten], help: "fix the path, then run hatchmark skills install again" },
+    );
+  }
+  const mcp = mcpPlans.map(({ agent, path, status }) => ({ agent, path, status }));
   const list = plans.map(({ location, status }) => ({
     agent: location.agent,
     scope: location.scope,
@@ -492,11 +507,13 @@ export async function skills(
       ok: true,
       version: VERSION,
       skills: list,
+      mcp,
       warnings: committed.warnings,
     },
     human: [
       `Hatchmark agent skill ${VERSION}:`,
       ...list.map((s) => `  ${s.status.padEnd(9)}  ${s.path}  (${s.agent}, ${s.scope})`),
+      ...mcp.map((m) => `  ${m.status.padEnd(9)}  ${m.path}  (${m.agent} MCP config)`),
       ...committed.warnings.map((w) => `warning: ${w}`),
     ].join("\n"),
   };

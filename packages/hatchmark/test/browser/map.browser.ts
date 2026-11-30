@@ -39,7 +39,11 @@ async function open(
     hasTouch: touch,
     isMobile: touch,
   });
-  const styles = pageStyles({ runtime: "", fonts: {} }, DEFAULT_THEME, { maps: true, tiles: true });
+  const styles = pageStyles({ runtime: "", fonts: {} }, DEFAULT_THEME, {
+    maps: true,
+    tiles: true,
+    symbols: true,
+  });
   await page.setContent(
     `<!doctype html><html><head><style>${styles}</style></head><body>${renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks))}</body></html>`,
   );
@@ -261,6 +265,104 @@ describe("map in a browser", () => {
       await page.close();
     },
   );
+});
+
+describe("symbol map in a browser", () => {
+  it("links hovering a circle to its tooltip, region outline, circle and bar list row", async () => {
+    const page = await open("map-us-symbols", 1440);
+    const tx = await box(page, '.hm-map-symbols [data-hm-r="TX"] >> visible=true');
+    await page.mouse.move(tx.x + tx.width / 2, tx.y + tx.height / 2);
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("Texas");
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("TX");
+    expect(await page.locator(".hm-hover path").count()).toBe(2);
+    expect(
+      await page.locator(".hm-map-symbols .hm-sym.hm-on >> visible=true").getAttribute("data-hm-r"),
+    ).toBe("TX");
+    await page.mouse.move(2, 2);
+    expect(await page.locator(".hm-sym.hm-on").count()).toBe(0);
+    await page.close();
+  });
+
+  it("draws larger circles first, so the smaller of two overlapping circles takes the pointer", async () => {
+    const page = await open("map-us-symbols", 1440);
+    const circles = await page.evaluate(() =>
+      [...document.querySelectorAll<SVGCircleElement>(".hm-map-symbols .hm-sym")]
+        .map((c) => ({
+          id: c.getAttribute("data-hm-r") ?? "",
+          r: c.r.baseVal.value,
+          box: c.getBoundingClientRect(),
+        }))
+        .filter((c) => c.box.width > 0)
+        .map(({ id, r, box }) => ({ id, r, x: box.x + box.width / 2, y: box.y + box.height / 2 })),
+    );
+    expect(circles.length).toBeGreaterThan(40);
+    expect(circles.map((c) => c.r)).toEqual(circles.map((c) => c.r).sort((a, b) => b - a));
+    const covered = circles.find((big, i) =>
+      circles.slice(i + 1).some((small) => Math.hypot(small.x - big.x, small.y - big.y) < big.r),
+    );
+    expect(covered).toBeDefined();
+    const small = circles.find(
+      (c, i) =>
+        i > circles.indexOf(covered as (typeof circles)[number]) &&
+        Math.hypot(c.x - (covered?.x ?? 0), c.y - (covered?.y ?? 0)) < (covered?.r ?? 0),
+    ) as (typeof circles)[number];
+    await page.mouse.move(small.x, small.y);
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe(small.id);
+    await page.close();
+  });
+
+  it("keeps the key's circles the size of the map's at any phone width", async () => {
+    const two =
+      (a: number, b: number) =>
+      (m: MapData): MapData => ({
+        ...m,
+        regions: [
+          { id: "CA", value: a, rank: 1 },
+          { id: "TX", value: b, rank: 2 },
+        ],
+      });
+    for (const width of [1440, 390, 330, 290]) {
+      const page = await open("map-us-symbols", width, false, two(1_000_000, 250_000));
+      const map = await box(page, '.hm-map-symbols [data-hm-r="CA"] >> visible=true');
+      const key = await box(page, ".hm-map-key circle >> visible=true >> nth=0");
+      expect(Math.abs(map.width - key.width), String(width)).toBeLessThan(1);
+      const labels = page.locator(".hm-map-keylabels >> visible=true").locator("span");
+      expect(await labels.allTextContents()).toEqual(["$1M", "$200K", "$50K"]);
+      for (const size of await labels.evaluateAll((els) =>
+        els.map((e) => e.getBoundingClientRect().height),
+      ))
+        expect(size, String(width)).toBeGreaterThanOrEqual(12);
+      expect(
+        await labels.evaluateAll((els) => els.map((e) => getComputedStyle(e).fontSize)),
+      ).toEqual(["12px", "12px", "12px"]);
+      await page.close();
+    }
+  });
+
+  it("labels a sub-dollar key with the values its circles stand for", async () => {
+    const page = await open("map-us-symbols", 1440, false, (m) => ({
+      ...m,
+      regions: [
+        { id: "CA", value: 0.5, rank: 1 },
+        { id: "TX", value: 0.125, rank: 2 },
+      ],
+    }));
+    expect(
+      await page.locator(".hm-map-keylabels >> visible=true").locator("span").allTextContents(),
+    ).toEqual(["$0.5", "$0.1", "$0.02"]);
+    await page.close();
+  });
+
+  it("opens the tooltip on a tap at 390 px, with a key that fits the card", async () => {
+    const page = await open("map-us-symbols", 390, true);
+    const ca = await box(page, '.hm-map-symbols [data-hm-r="CA"] >> visible=true');
+    await page.touchscreen.tap(ca.x + ca.width / 2, ca.y + ca.height / 2);
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("California");
+    const key = await box(page, ".hm-map-keyset >> visible=true");
+    const card = await box(page, ".hm-map");
+    expect(key.x + key.width).toBeLessThanOrEqual(card.x + card.width);
+    await page.close();
+  });
 });
 
 describe("map that switches values in a browser", () => {

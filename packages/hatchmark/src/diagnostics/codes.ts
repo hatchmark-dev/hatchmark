@@ -54,12 +54,22 @@ export const CODES = {
   HM0010: {
     title: "cannot install the agent skill",
     explanation:
-      "hatchmark skills install, or hatchmark init --skills, wrote nothing because a skill directory it writes cannot be written safely. A path on the way, such as .claude or .claude/skills, or an entry inside the hatchmark skill directory is a symlink, a FIFO or something else that is not a regular file or directory (Hatchmark never reads or writes through one, even with --force); a path cannot be read or written (EACCES, EPERM, EROFS or ENOSPC); the installed copy was changed since it was installed (a file differs from the SHA-256 in its .hatchmark-skill.json, or was added or deleted); or a hatchmark skill directory exists that Hatchmark did not write (it has no .hatchmark-skill.json). The diagnostic lists the paths. Move, fix or remove them, pass --force to replace a changed copy or one Hatchmark did not write, or choose another --agent or --scope. With --scope user, HOME must be set.",
+      "hatchmark skills install, or hatchmark init, wrote nothing because a skill directory it writes cannot be written safely. A path on the way, such as .claude or .claude/skills, or an entry inside the hatchmark skill directory is a symlink, a FIFO or something else that is not a regular file or directory (Hatchmark never reads or writes through one, even with --force); a path cannot be read or written (EACCES, EPERM, EROFS or ENOSPC); the installed copy was changed since it was installed (a file differs from the SHA-256 in its .hatchmark-skill.json, or was added or deleted); or a hatchmark skill directory exists that Hatchmark did not write (it has no .hatchmark-skill.json). The diagnostic lists the paths. Move, fix or remove them, pass --force to replace a changed copy or one Hatchmark did not write, or choose another --agent or --scope. With --scope user, HOME must be set.",
   },
   HM0011: {
     title: "no browser to render with",
     explanation:
       "hatchmark render draws the built page in a Chromium-based browser so the PNG matches what readers see, and found none it could start. It looks for the executable in HATCHMARK_BROWSER, then Playwright's Chromium headless shell, then an installed Chrome or Edge. Install Chrome, set HATCHMARK_BROWSER to a Chrome or Chromium executable, or rerun with --install-browser to download the Chromium headless shell once into Playwright's browser cache.",
+  },
+  HM0012: {
+    title: "suggestion not delivered",
+    explanation:
+      "hatchmark suggest did not get the suggestion accepted by Hatchmark's suggestion endpoint. The suggestion was not sent when the connection failed before the request went out: the network is down or blocks api.hatchmark.dev. Rejected by the service, with the status, when it answered anything other than 201: unavailable (5xx), a redirect (never followed) or too many suggestions from this network recently (the help line says when to try again); run the same command again later. Delivery is unconfirmed when there was no answer within 10 seconds or the connection dropped after the request went out: the suggestion may have arrived, and sending it again may deliver it twice; the JSON result then has sent: null. Hatchmark never queues a suggestion or resends it later. A suggestion typed at the prompt is saved as a draft that hatchmark suggest --from <path> sends.",
+  },
+  HM1010: {
+    title: "report structure",
+    explanation:
+      "A report in reports/<name>.md is YAML frontmatter between two --- lines, then Markdown prose and ```hatchmark fences. Each fence holds exactly one dashboard block as a YAML mapping, and ends with a ``` line. The frontmatter or a fence is not closed, the frontmatter is not a mapping, or a fence is empty or holds something other than one block. Close it, or write one block such as type: line with metrics and a grain.",
   },
   HM1001: {
     title: "file cannot be read",
@@ -172,6 +182,7 @@ export const CODES = {
   },
   HM2016: {
     title: "glob characters in a source path",
+    unsupported: true,
     explanation:
       "A source path in hatchmark.yaml contains *, ? or [. DuckDB reads such a path as a glob pattern, so it could read several files, or other files than the one named, even when a file with exactly that name exists. Hatchmark reads one file per source and does not escape these characters, so rename the file. The fix suggests a name with _ in their place, and it is unsafe because the file itself must be renamed too. Sources that read several files will come later as an explicit field, not as a pattern in path.",
   },
@@ -187,6 +198,7 @@ export const CODES = {
   },
   HM2019: {
     title: "lookup of a lookup",
+    unsupported: true,
     explanation:
       "A lookup source's from or lookup table is itself a lookup source. Lookups join file sources only, one level deep: point from at the base file source and list every table to join in one lookup source.",
   },
@@ -213,7 +225,7 @@ export const CODES = {
   HM2024: {
     title: "chart narrower than 3 columns",
     explanation:
-      'A line, area, bar, pie, donut, scatter, map or bar_list block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
+      'A line, area, bar, pie, donut, scatter, map, bar_list, cohort or waterfall block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
   },
   HM2026: {
     title: "table grows with the page in a shared row",
@@ -257,6 +269,7 @@ export const CODES = {
   },
   HM2033: {
     title: "tile map of a geography without tiles",
+    unsupported: true,
     explanation:
       'shape: "tiles" draws one equal tile per region, laid out roughly as the regions lie. Hatchmark has a tile layout for us-states only: 50 states, DC and Puerto Rico. A world map has too many countries of too many sizes for one readable grid, so world-countries draws its boundaries; remove shape or set geo: us-states.',
   },
@@ -264,6 +277,16 @@ export const CODES = {
     title: "tile set on a map that draws boundaries",
     explanation:
       'tile chooses the tile of shape: "tiles" (square or hex). On a map that draws its boundaries it has no effect. Add shape: tiles, or remove tile.',
+  },
+  HM2036: {
+    title: "scale set on a symbol map",
+    explanation:
+      'scale sets how a filled map splits its values into colour classes. shape: "symbols" sizes a circle by each value instead, with no classes, so the scale has no effect. Remove scale, or remove shape to colour the regions by class.',
+  },
+  HM2035: {
+    title: "row group too narrow for its blocks",
+    explanation:
+      'A group with direction: row gives each block a share of its width in proportion to "span". A chart needs at least 3 grid columns and a KPI its tile; when a share falls below that at 1440 px, the row is drawn as a column there, one block above the other. Widen the group, widen the narrow block inside it, or set direction: column to say what the page will show. Narrower pages may stack a row that fits at 1440 px.',
   },
   HM2040: {
     title: "database credentials not set",
@@ -273,7 +296,7 @@ export const CODES = {
   HM2041: {
     title: "database cannot be reached",
     explanation:
-      "Connecting to a postgres or mysql source failed: the host or port is wrong or not reachable from this machine, the database refused the user or password, the database name is wrong, it did not answer within 30 seconds, or a URL password has an unencoded @ or / (write them as %40 and %2F). Hatchmark uses only the password in that variable: PGPASSWORD, ~/.pgpass, a PostgreSQL service file and MYSQL_PWD are ignored, so a connection string without a password connects only where the database needs none. The message carries the driver's reason with every password replaced by ***. Check the connection string in the variable the source's env names, and that a firewall or VPN lets this machine reach the database.",
+      "Connecting to a postgres or mysql source failed: the host or port is wrong or not reachable from this machine, the database refused the user or password, the database name is wrong, it did not answer within 30 seconds, or a URL password has an unencoded @ or / (write them as %40 and %2F). Hatchmark uses only the password in that variable: PGPASSWORD, ~/.pgpass, a PostgreSQL service file and MYSQL_PWD are ignored, so a connection string without a password connects only where the database needs none. The message carries the driver's reason with every password replaced by ***. Check the connection string in the variable the source's env names, and that a firewall or VPN lets this machine reach the database. For a bigquery source, the variable holds a credential file path, its JSON or an access token: it could not be read or parsed, BigQuery refused it (an access token expires after about an hour), or its account lacks BigQuery Job User and Read Session User on the project or Data Viewer on the dataset. GOOGLE_APPLICATION_CREDENTIALS, gcloud's default credentials and the metadata server are never used.",
   },
   HM2042: {
     title: "table not in database",
@@ -288,22 +311,22 @@ export const CODES = {
   HM2044: {
     title: "database extension cannot be loaded",
     explanation:
-      "Hatchmark reads postgres, mysql and sqlite sources with DuckDB's postgres, mysql and sqlite extensions, which DuckDB downloads from extensions.duckdb.org the first time and keeps in ~/.duckdb/extensions. The download or the load failed, usually because the machine is offline or a proxy blocks the host. Let the machine reach extensions.duckdb.org once, or copy the extension files for this DuckDB version and platform into ~/.duckdb/extensions.",
+      "Hatchmark reads postgres, mysql and sqlite sources with DuckDB's postgres, mysql and sqlite extensions, and sqlserver and bigquery sources with the community mssql and bigquery extensions, which DuckDB downloads from extensions.duckdb.org or community-extensions.duckdb.org the first time and keeps in ~/.duckdb/extensions. Cloud storage sources use the httpfs and azure extensions the same way. The download or the load failed, usually because the machine is offline or a proxy blocks the host. Let the machine reach extensions.duckdb.org once, set http_proxy to the proxy that reaches it, or copy the extension files for this DuckDB version and platform into ~/.duckdb/extensions.",
   },
   HM2045: {
-    title: "MySQL date-time in a query is ambiguous",
+    title: "date-time in a database query is ambiguous",
     explanation:
-      "A mysql source with a query and a timezone returns a date-time column. MySQL's DATETIME holds a wall-clock time and its TIMESTAMP an instant, but DuckDB's mysql extension reads both from a query as the same type, so Hatchmark cannot tell whether to read the value in the source's timezone or as UTC, and a wrong guess moves rows across day and month boundaries. Read the column with table:, where Hatchmark knows its type from the catalog, or convert it to UTC in the query, such as CONVERT_TZ(created_at, 'America/New_York', '+00:00') for a DATETIME, and remove timezone from the source. Without timezone, both types read the same and the query is fine.",
+      "A mysql or bigquery source with a query and a timezone returns a date-time column. DATETIME holds a wall-clock time and TIMESTAMP an instant, but DuckDB's mysql and bigquery extensions read both from a query as the same type, so Hatchmark cannot tell whether to read the value in the source's timezone or as UTC, and a wrong guess moves rows across day and month boundaries. Read the column with table:, where Hatchmark knows its type from the catalog, or convert it to UTC in the query, such as CONVERT_TZ(created_at, 'America/New_York', '+00:00') for a MySQL DATETIME or DATETIME(TIMESTAMP(created_at, 'America/New_York')) for a BigQuery one, and remove timezone from the source. Without timezone, both types read the same and the query is fine.",
   },
   HM2046: {
     title: "text values collide under MySQL's collation",
     explanation:
-      "A text column of a mysql source has values that MySQL treats as equal under the column's collation but whose bytes differ: 'West' and 'west', 'Wést' and 'West', or 'a' and 'a ' under a PAD SPACE collation. MySQL's default utf8mb4_0900_ai_ci ignores case and accents. Hatchmark groups, counts and filters the copied rows by their bytes, so it would show more groups, a higher distinct count and smaller filtered totals than MySQL's own SQL. build stops instead of showing different numbers. Normalize the column in the source's query, such as SELECT LOWER(region) AS region, or make it case- and accent-sensitive, such as SELECT region COLLATE utf8mb4_0900_as_cs AS region (a binary collation such as utf8mb4_bin reaches DuckDB as BLOB). check reads no rows, so only commands that copy the rows report it.",
+      "A text column of a mysql source has values that MySQL treats as equal under the column's collation but whose bytes differ: 'West' and 'west', 'Wést' and 'West', or 'a' and 'a ' under a PAD SPACE collation. MySQL's default utf8mb4_0900_ai_ci ignores case and accents. Hatchmark groups, counts and filters the copied rows by their bytes, so it would show more groups, a higher distinct count and smaller filtered totals than MySQL's own SQL. build stops instead of showing different numbers. SQL Server's default collations and a BigQuery column with a collation such as 'und:ci' ignore case in the same way. Normalize the column in the source's query, such as SELECT LOWER(region) AS region, or make it case- and accent-sensitive, such as SELECT region COLLATE utf8mb4_0900_as_cs AS region (a binary collation such as utf8mb4_bin reaches DuckDB as BLOB). check reads no rows, so only commands that copy the rows report it.",
   },
   HM2047: {
     title: "cloud storage credential variable not set",
     explanation:
-      "A csv, parquet or json source with a cloud storage path names the environment variables that hold its credentials in storage: key_id_env and secret_env for S3 and GCS, connection_string_env for Azure. One of them is not set or is empty. Hatchmark reads credentials only from the variables a source names, never from AWS, Google or Azure variables or files it finds on the machine. Set the variable, for example in .env.",
+      "A csv, parquet or json source with a cloud storage path names the environment variables that hold its credentials in storage: key_id_env and secret_env for S3 and GCS, connection_string_env for Azure. One of them is not set or is empty. Hatchmark reads credentials only from the variables a source names, and from the machine's own identity only when storage sets credentials: ambient. Set the variable, for example in .env.",
   },
   HM2048: {
     title: "cloud storage refused access or found nothing",
@@ -325,6 +348,31 @@ export const CODES = {
     explanation:
       "The database refused the query of a database source, so Hatchmark could not read its columns. The message carries the database's own error. A SQL Server query is read as SELECT * FROM (<query>) AS hm_q, with any WITH clause kept in front: it must be one SELECT that names every column, and it cannot end in ORDER BY without TOP or OFFSET. Run the query in the database to fix it.",
   },
+  HM2052: {
+    title: "column not open to queries",
+    explanation:
+      "A metric query (hatchmark query, or an agent's query tool) groups, filters or sorts by a column the project doesn't show. Queries reach only the columns a dashboard block groups, splits, maps or colours by, the columns a dashboard select, a segment or a metric filters on, and the columns query.columns in hatchmark.yaml adds per source (or \"all\" for every column of a source). This keeps columns such as emails out of answers unless the project opens them. The expected list names the columns the query can use.",
+  },
+  HM2053: {
+    title: "no ambient cloud credentials",
+    explanation:
+      "A source with storage.credentials: ambient reads the credentials this machine provides, trying the sources of storage.chain in order: for S3 env (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY), web_identity (AWS_WEB_IDENTITY_TOKEN_FILE and AWS_ROLE_ARN, as on EKS with IAM roles for service accounts), container (an ECS task role or EKS Pod Identity) and instance (the EC2 instance role through IMDSv2); for Azure env (a service principal in AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET), workload_identity (AKS workload identity) and managed_identity. None of them offered credentials, or one whose settings are present failed: the message names each source and why. A source that fails stops the chain, so a broken identity never falls back to another one. Run where the identity exists, fix it, or list another source in storage.chain.",
+  },
+  HM2054: {
+    title: "ambient credentials forbidden on this machine",
+    explanation:
+      "HATCHMARK_NO_AMBIENT_CREDENTIALS is set, so no source may read the credentials of the machine it runs on, and a source with storage.credentials: ambient cannot be read. It lets whoever builds another person's project keep that project from using the machine's roles. check warns and build stops. Name the credential variables in storage, or unset HATCHMARK_NO_AMBIENT_CREDENTIALS where the project is trusted.",
+  },
+  HM2055: {
+    title: "cloud credentials expired during the download",
+    explanation:
+      "The temporary credentials of a source with storage.credentials: ambient expired before its objects were downloaded. Hatchmark gets them once per source and run, and does not renew them midway. Run the command again for fresh credentials. When a download takes longer than the credentials last, raise the role's maximum session duration, or set max_age so fewer runs download.",
+  },
+  HM2056: {
+    title: "proxy or certificate settings do not work",
+    explanation:
+      "HTTPS_PROXY sends cloud storage and ambient credential requests to https:// hosts through an HTTP proxy, http_proxy does the same for http:// hosts and DuckDB extension downloads, NO_PROXY lists hosts reached directly (comma-separated host names, .domain suffixes, host:port, or *), and HATCHMARK_CA_FILE names a PEM bundle that replaces the system's trusted roots. They are read as curl reads them: https_proxy before HTTPS_PROXY, no_proxy before NO_PROXY, and http_proxy only in lower case. One of them failed: a proxy variable that a request needed is not an http:// URL, the proxy could not be reached, asked for authentication (407) or refused to CONNECT to the store, the bundle cannot be read, or a certificate did not verify against it. A proxy that inspects TLS needs its root certificate in the bundle.",
+  },
   HM2060: {
     title: "brand logo not found",
     explanation:
@@ -334,6 +382,16 @@ export const CODES = {
     title: "brand logo is not a usable SVG",
     explanation:
       "brand.logo must be a well-formed XML document whose root is the svg element in the SVG namespace (xmlns='http://www.w3.org/2000/svg'), of at most 64 KiB, because it is inlined into every page. It is drawn as an image 20 px tall, so scripts and external references inside it never run or load. Export the logo as an optimised SVG, such as with SVGO.",
+  },
+  HM2070: {
+    title: "cohort metric cannot be followed per entity",
+    explanation:
+      "A cohort block groups entities by the first period they have a row in and shows, for every later period, the metric over that cohort's rows as a share of its first period. That needs an aggregate metric with a time column that adds rows over each period: count_distinct of the entity (active customers, so the share is the share of the cohort still active), sum (revenue, so the share is revenue kept or grown against the first period) or count (orders). Ratios, formulas, SQL metrics, averages, medians, minimums, maximums and point-in-time metrics (over_time other than sum, active, trailing) have no such share. Pick or add a metric of that shape, such as a count_distinct of customer_id on the orders table.",
+  },
+  HM2071: {
+    title: "cohort block names no entity",
+    explanation:
+      "A cohort block follows entities, such as customers or accounts, from the first period they appear in. With a count_distinct metric the entity defaults to the column it counts; a sum or count metric names no one, so the block needs entity: <column>, such as entity: customer_id for revenue retention by customer.",
   },
   HM3001: {
     title: "missing required property",
@@ -397,6 +455,7 @@ export const CODES = {
   },
   HM4002: {
     title: "block type not built yet",
+    unsupported: true,
     explanation:
       "The block's type is valid in the spec, but this version of Hatchmark does not build it yet, so the dashboard is built without it and it does not appear on the page. Keep the block and it will appear once its type is built.",
   },
@@ -455,6 +514,16 @@ export const CODES = {
     explanation:
       "Apart from to-date ranges, which read through the horizon itself, a KPI, table or category chart reads whole days ending at the last complete day of its data. Its window has begun, but no day of it is complete yet, such as a last complete unit or an explicit range whose first day isn't complete, so it shows no value rather than 0. It fills in once a day is complete. Set period.asOf to an earlier date to show a complete day instead.",
   },
+  HM4025: {
+    title: "too many filter combinations",
+    explanation:
+      'A built page computes every combination of its select and segment filters ahead, so each choice a reader makes shows exact numbers without a server: "All" and each value of a select filter, every set of values of a multiple one, times every combination of segments. It builds at most 256 combinations; past that the build is too slow and the page too heavy. The message counts each filter\'s choices. Filter on a column with fewer values, drop multiple: true (a multiple select of n values has 2^n choices), or move the filter to a dashboard with fewer filters.',
+  },
+  HM4026: {
+    title: "many filter combinations",
+    explanation:
+      'A built page computes every combination of its select and segment filters ahead, and each combination is a full run of the dashboard with its own period presets. Past 16 combinations, build warns with the count, such as "builds 64 states": the build takes that many times longer and the page carries that many copies of its data. A multiple select of 6 values alone has 64 sets. Filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters. Past 256 combinations build stops (HM4025).',
+  },
   HM4014: {
     title: "partial bucket shown as complete",
     explanation:
@@ -492,6 +561,7 @@ export const CODES = {
   },
   HM4023: {
     title: "metric primitive not evaluated yet",
+    unsupported: true,
     explanation:
       "check validates the metric-layer primitives of RFC 0001 (formula, per_entity, lookup sources, in_table filters on a lookup source, value, entity, active, trailing, scale, a sql metric on a snapshot table, and the freshness and timezone source options), but the planner does not evaluate them yet. A block that shows such a metric is left out of the build with this warning rather than computed as a plain sum, which would show a wrong number. The block appears once the planner evaluates the primitive. A target whose table is a lookup source is not evaluated yet either: the block keeps its numbers and shows no target, with this warning at its target.",
   },
@@ -508,7 +578,7 @@ export const CODES = {
   HM4040: {
     title: "default business definition",
     explanation:
-      "Informational. The file relies on a default for a choice that differs between companies: where weeks, quarters and years start, whether a time series starts at the start of its first bucket (edges), how buckets the data does not fully cover are shown (incomplete), which source horizon a dashboard ends at (period asOf), how complete a source is through its newest date (freshness), whether an interval ending exactly at a bucket end still counts in that bucket, which instant gives an entity its group, how a flow target splits at a finer grain (prorate), how a point-in-time target moves between its values (path), or what over_time avg averages (the snapshots present in each period). The note names the default and the option that changes it. Setting the option explicitly, even to its default value, silences the note; over_time avg has no option yet, since calendar-day averaging is not available, so its note stays. Human output folds these notes into one line per file; hatchmark check --explain-defaults prints them all, and the JSON report always lists them.",
+      "Informational. The file relies on a default for a choice that differs between companies: where weeks, quarters and years start, whether a time series starts at the start of its first bucket (edges), how buckets the data does not fully cover are shown (incomplete), which source horizon a dashboard ends at (period asOf), how complete a source is through its newest date (freshness), whether an interval ending exactly at a bucket end still counts in that bucket, which instant gives an entity its group, how a flow target splits at a finer grain (prorate), how a point-in-time target moves between its values (path), or what over_time avg averages (the snapshots present in each period). The note names the default and the option that changes it. Setting the option explicitly, even to its default value, silences the note; over_time avg has no option yet, since calendar-day averaging is not available, so its note stays. Human output folds these notes into one line per file; the JSON report lists them all.",
   },
   HM4060: {
     title: "stacked metrics do not add up",
@@ -555,6 +625,21 @@ export const CODES = {
     explanation:
       "A text reference such as {{revenue.change_pct}} compares with the dashboard's period.compare. A kpi block of the same metric that sets its own compare shows a different previous value and change, so the page states two changes for one metric. Drop compare from the KPI so both use the page's comparison, or say in the text which comparison it uses.",
   },
+  HM5060: {
+    title: "table wider than the printed page",
+    explanation:
+      "hatchmark render prints a PDF at the paper's width. A table that does not fit is shrunk to as little as 80% of its size; this table is wider even then, so the PDF leaves out the columns that do not fit, whole, and names them under the table. Print with --landscape, show fewer metrics or columns in the table, or shorten its labels.",
+  },
+  HM5061: {
+    title: "block taller than a printed page",
+    explanation:
+      "hatchmark render keeps every card on one page of the PDF. This block is taller than a page, so the browser splits it across two pages. Give the block a smaller height, such as height: compact, or split it into two blocks. A table card on its own is exempt: it splits between rows, repeats its column headings on every page and prints its total once, at the end. A group that holds a table is not exempt.",
+  },
+  HM5070: {
+    title: "too many cohorts",
+    explanation:
+      "A cohort grid draws at most 36 cohorts: past that each row is too thin to read and the page gets heavy. The dashboard period holds more periods at the block's grain (a year of weeks has 52), so Hatchmark kept the latest 36 and left the older ones out; the warning says how many, and the card says so too. The numbers of the cohorts shown are unaffected. Use a coarser grain, such as month instead of week, or a shorter dashboard period.",
+  },
   HM5010: {
     title: "too many slices",
     explanation:
@@ -585,8 +670,24 @@ export const CODES = {
     explanation:
       'A scatter block with "color" draws one point per combination of its "by" and "color" values, each computed from its own rows. When a category has rows under more than one colour value, such as a country listed under two regions, it becomes several points with the same label, and each shows only part of the category. Colour by a column with one value per category, such as a region for a country, clean the data so each category has one colour value, or plot by a finer column.',
   },
+  HM4090: {
+    title: "waterfall metric cannot bridge",
+    explanation:
+      "A waterfall draws its metric at the start of the period, one bar per step on a running total, and the metric at the end. That needs a metric with a value at an instant (point-in-time, such as ARR, a balance or open subscriptions) and steps that are changes over the period (flows, such as new or churned ARR summed from a table of changes). Every bar also adds to or takes from the running total, so the metric and each step must add up across rows: sums and counts. An average, a median, a distinct count, a ratio or a min or max over time does not, so the bars would not lead from the start to the end. The ends must also be the balance at each boundary: a snapshot table read with over_time first or avg gives the first or average snapshot of the period instead, so read it with over_time last. Bridge a point-in-time sum or count, and give it flow steps built from the same rows.",
+  },
+  HM4091: {
+    title: "waterfall steps in different units",
+    explanation:
+      "A waterfall adds each step to the running total of its metric, which only means something when they share one unit: one currency, or plain numbers. Bridge with steps in the metric's own unit, such as new, expansion, contraction and churned ARR in dollars for ARR in dollars.",
+  },
+  HM4092: {
+    title: "waterfall steps do not explain the change",
+    explanation:
+      'A waterfall reads its metric at the start and the end of the period from the data, and its steps over the period, and the start plus the steps does not equal the end. Hatchmark never adjusts a number to close the gap: it draws the difference as its own "Unexplained" bar and states it in this warning. The steps miss a kind of change (such as reactivations or price changes), count something twice, or read rows the metric does not (different filters, a source that is less complete, rows that change after the fact). Add the missing step, or align the filters of the metric and its steps.',
+  },
   HM4041: {
     title: "metric needs a preset",
+    unsupported: true,
     explanation:
       'Informational. A period filter offers custom ranges, which a static page computes in the browser by adding up day-grain aggregates. Distinct counts, medians, SQL metrics not declared additive, and additive SQL metrics that give a nonzero value over no rows (such as coalesce(sum(amount), 99)) or whose value over no rows could not be computed cannot be added up that way, so for a custom range the page shows them as "—" and says to pick a preset; every preset is computed exactly at build time. Live custom ranges come with hatchmark serve. Set custom: false on the filter to offer presets only.',
   },
@@ -612,8 +713,9 @@ export const CODES = {
   },
   HM5040: {
     title: "sum or count on a filled map",
+    unsupported: true,
     explanation:
-      "A map block colours each region by its value. A sum or a count (revenue, orders, customers) is largest where the most people or customers are, so the map mostly repeats a population map: California, Texas and New York, or the United States, China and India, come out darkest whatever the business does. Map a rate instead: a ratio metric such as revenue per customer, orders per store or conversion rate, which compares regions of any size. The paired bar list still shows the totals. Bubble maps, which suit totals, are not available yet.",
+      "A map block colours each region by its value. A sum or a count (revenue, orders, customers) is largest where the most people or customers are, so the map mostly repeats a population map: California, Texas and New York, or the United States, China and India, come out darkest whatever the business does. Map a rate instead: a ratio metric such as revenue per customer, orders per store or conversion rate, which compares regions of any size. The paired bar list still shows the totals. To show the totals themselves, set shape: symbols, which draws a circle on each region with its area proportional to the value, so a large total reads as a large circle rather than a dark region.",
   },
   HM5041: {
     title: "rows that match no map region",
@@ -630,10 +732,20 @@ export const CODES = {
     explanation:
       'Some values in the map block\'s "region" column name real regions that the map does not draw: on us-states, Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (Puerto Rico is drawn as an inset); on world-countries, Antarctica and countries too small for the boundary scale, such as Singapore, Malta or Bahrain. Their rows are left out of the map, the bar list and the totals, and the match report lists them as not drawn. Show them in a table or a bar chart beside the map, or filter them out on purpose.',
   },
+  HM5044: {
+    title: "symbol map of a metric that does not add up",
+    explanation:
+      'shape: "symbols" draws a circle on each region whose area is proportional to the value, so a reader compares circles as amounts: twice the area, twice as much. That reading holds for a sum or a count (revenue, orders, customers), which add up across regions. A ratio, average, distinct count or median does not add up, so a large circle for a small country with a high rate reads as a large amount. Colour the regions by the metric instead (remove shape), or size the symbols by a sum or count.',
+  },
+  HM5045: {
+    title: "negative symbol sizes",
+    explanation:
+      "A symbol map sizes each region's circle by its value, and an area cannot be negative. Regions whose value is negative get no circle in the views where it is negative: hatchmark build checks every view the page carries (each period preset and each select or segment choice), hatchmark check the default view. The tooltip, the bar list and the screen-reader table still show the real number, and the region is not counted in the key's largest value. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove shape: symbols to colour the regions by the signed value.",
+  },
   HM5022: {
     title: "too many scatter points",
     explanation:
-      'A scatter block draws at most 500 points: past that the dots merge into a blot and the page gets heavy. The block has more points (one per "by" value, or per "by" and "color" pair when "color" is set), so Hatchmark kept the 500 largest (by size, else by y) and left the rest out; the warning says how many. Set "limit" to keep fewer on purpose (no warning then), filter the dashboard, or plot a coarser column, such as country instead of city.',
+      'A scatter block draws at most 5,000 points: past that the dots merge into a blot and the page gets heavy. The block has more points (one per "by" value, or per "by" and "color" pair when "color" is set), so Hatchmark kept the 5,000 largest (by size, else by y) and left the rest out; the warning says how many. Set "limit" to keep fewer on purpose (no warning then), filter the dashboard, or plot a coarser column, such as country instead of city.',
   },
   HM5002: {
     title: "page over the size budget",
@@ -660,12 +772,17 @@ export const CODES = {
     explanation:
       "Hatchmark hit a bug, not a problem in your files. The details are on stderr; please open an issue at https://github.com/hatchmark-dev/hatchmark/issues with them.",
   },
-} as const satisfies Record<string, { title: string; explanation: string }>;
+} as const satisfies Record<string, { title: string; explanation: string; unsupported?: true }>;
 
 export type DiagnosticCode = keyof typeof CODES;
 
 export function docsCommand(code: DiagnosticCode): string {
   return `hatchmark explain ${code}`;
+}
+
+/** True for codes that describe a feature Hatchmark does not offer, not yet or by design. */
+export function isUnsupportedFeature(code: DiagnosticCode): boolean {
+  return "unsupported" in CODES[code];
 }
 
 export function isDiagnosticCode(value: string): value is DiagnosticCode {

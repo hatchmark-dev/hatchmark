@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type Browser, chromium, type Frame, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renderSite } from "../../src/page.js";
 
@@ -21,14 +21,16 @@ let origin: string;
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "hatchmark-preview-shell-"));
+  const entries = [
+    tall("alpha"),
+    tall("pie"),
+    tall("pie", "donut"),
+    { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
+    tall("omega"),
+  ];
   const site = renderSite({
-    entries: [
-      tall("alpha"),
-      tall("pie"),
-      tall("pie", "donut"),
-      { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
-      tall("omega"),
-    ],
+    entries,
+    themes: [{ name: "east-coast", label: "East Coast", entries, head: "" }],
     head: "",
     build: { pr: 12, sha: "1a5224b64c0ffee0000000000000000000000000" },
   });
@@ -195,6 +197,14 @@ describe("preview shell links", () => {
         "Date range picker",
         "Picker variants",
         "Segment filter",
+        "Select filter",
+        "Linked pages",
+        "KPI rail",
+        "Headline card",
+        "Group variants",
+        "Stale data banner",
+        "Failed refresh banner",
+        "Newer data banner",
       ]);
     await page.close();
   });
@@ -281,6 +291,35 @@ describe("preview shell links", () => {
 });
 
 describe("gallery pages opened on their own", () => {
+  it("switches the gallery's theme and keeps it in the link and through the redirect", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(`${origin}/#/pie/donut?theme=dark&width=desktop`);
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    await page.getByRole("combobox", { name: "Theme" }).selectOption("east-coast");
+    await expect.poll(() => shown(page)).toBe("/east-coast/components/pie/#pie--donut");
+    expect(hash(page)).toEqual({
+      route: "pie/donut",
+      theme: "dark",
+      width: "desktop",
+      look: "east-coast",
+    });
+    expect(await gallery(page).locator("html").getAttribute("data-theme")).toBe("dark");
+
+    await page.getByRole("link", { name: "omega", exact: true }).click();
+    await expect.poll(() => shown(page)).toBe("/east-coast/components/omega/");
+    expect(hash(page).look).toBe("east-coast");
+
+    await page.goto(`${origin}/east-coast/components/pie/#pie--plain`);
+    await page.waitForURL((url) => url.pathname === "/" && url.hash.startsWith("#/"));
+    await expect.poll(() => shown(page)).toBe("/east-coast/components/pie/#pie--plain");
+    expect(hash(page)).toMatchObject({ route: "pie/plain", look: "east-coast" });
+
+    await page.getByRole("combobox", { name: "Theme" }).selectOption("");
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--plain");
+    expect(hash(page).look).toBeUndefined();
+    await page.close();
+  });
+
   it("sends a component page to the shell at the same entry", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const navigations = countNavigations(page);
@@ -334,6 +373,52 @@ describe("gallery pages opened on their own", () => {
     await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin#pie--donut");
     await page.close();
   });
+
+  for (const engine of ["chromium", "webkit"] as const) {
+    it(`opens index links in a new tab at the current shell address in ${engine}`, async () => {
+      const instance = engine === "chromium" ? browser : await webkit.launch();
+      const context = await instance.newContext();
+      const page = await context.newPage();
+      await page.goto(`${origin}/?scroll=thin#/?theme=dark&width=mobile`);
+      await expect.poll(() => shown(page)).toBe("/components/?scroll=thin");
+      const link = gallery(page).getByRole("link", { name: "pie donut" });
+      const opened = async (open: () => Promise<void>) => {
+        const next = context.waitForEvent("page");
+        await open();
+        const tab = await next;
+        if (tab.url() === "about:blank") await tab.waitForURL(/#/);
+        const url = tab.url();
+        await tab.close();
+        return url;
+      };
+
+      const contextMenuKey = engine === "chromium" && process.platform === "darwin";
+      const modifiers = contextMenuKey
+        ? (["Meta", "Shift"] as const)
+        : (["Meta", "Control", "Shift"] as const);
+      for (const modifier of modifiers) {
+        expect(await opened(() => link.click({ modifiers: [modifier] })), modifier).toBe(
+          `${origin}/?scroll=thin#/pie/donut?theme=dark&width=mobile`,
+        );
+      }
+      expect(await shown(page)).toBe("/components/?scroll=thin");
+      expect(hash(page).route).toBe("");
+
+      await page.getByRole("button", { name: "Dark theme" }).click();
+      await page.getByRole("button", { name: "Desktop" }).click();
+      expect(await opened(() => link.click({ button: "middle" }))).toBe(
+        `${origin}/?scroll=thin#/pie/donut?theme=light&width=desktop`,
+      );
+      expect(context.pages()).toHaveLength(1);
+
+      await link.click({ modifiers: ["Alt"] });
+      await expect.poll(() => shown(page)).toBe("/components/pie/?scroll=thin#pie--donut");
+      expect(hash(page).route).toBe("pie/donut");
+      expect(context.pages()).toHaveLength(1);
+      await context.close();
+      if (instance !== browser) await instance.close();
+    });
+  }
 
   it("keeps the theme an embed link asks for when it is opened on its own", async () => {
     const page = await browser.newPage({ colorScheme: "light" });

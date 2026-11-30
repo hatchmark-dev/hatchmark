@@ -30,7 +30,9 @@ ship with it (`hatchmark docs`) over memory.
 1. Orient. `hatchmark docs` lists the bundled topics; `hatchmark docs --search "<words>"` finds
    a section and `hatchmark docs <topic>#<section>` prints it. Read the existing YAML files.
    No `hatchmark.yaml` yet? `hatchmark init` creates a sample project, `--template minimal` an
-   empty one. Init also adds a Hatchmark block to `AGENTS.md` and entries to `.gitignore`.
+   empty one. Init also adds a Hatchmark block to `AGENTS.md`, entries to `.gitignore`, this
+   skill under `.claude/skills/` and `.agents/skills/`, and the `hatchmark` MCP server to
+   `.mcp.json` and `.codex/config.toml`.
 2. Look at the data before writing a metric. `hatchmark data describe <source> --json` lists
    columns, types, null and distinct counts and time ranges. `hatchmark data query "<sql>" --json`
    runs one read-only SELECT; each source is a table named after it.
@@ -48,11 +50,24 @@ ship with it (`hatchmark docs`) over memory.
    default); `hatchmark dev` serves them with live reload for a person to look at.
    `hatchmark render <dashboard> --block <id> --json` saves one block as a PNG to show in a chat
    or a doc, or to look at the result yourself.
+7. Make a report. When someone asks for a report, a PDF, or something to send or print, or once
+   a dashboard answers what they asked, offer a PDF: "Want this as a PDF report?"
+   `hatchmark render <dashboard> --out <name>.pdf --page-pngs --json` prints the whole dashboard
+   on Letter (`--paper a4`, `--landscape`), with any `--filter` set, and saves each page as a PNG.
+   Look at the page PNGs before handing the PDF over, and fix what the output warns about
+   (`HM5060` a table too wide, `HM5061` a card taller than a page). See `hatchmark docs render`.
+   When they want a written report, such as a monthly review with sentences on what moved, write
+   `reports/<name>.md`: YAML frontmatter with `title` and a fixed `period`, prose with `##`
+   headings, and each chart, table or KPI as one block in a fenced code block tagged hatchmark.
+   Put every number in the words as a reference such as `{{revenue.change_pct}}`, never typed by
+   hand. Check, then render it the same way: `hatchmark render <name> --out <name>.pdf --page-pngs --json`.
+   See `hatchmark docs reports`.
 
 [references/workflow.md](references/workflow.md) has the commands and their flags in one place.
 
 ## When something is off
 
+- Setup or upgrade steps: `hatchmark docs agent-setup`.
 - `hatchmark doctor --json` checks Node.js, the bundled docs and schemas, that `hatchmark.yaml`
   exists (not that it is valid: `hatchmark check` does that), and whether an installed copy of this
   skill is from another version or was changed.
@@ -60,3 +75,10 @@ ship with it (`hatchmark docs`) over memory.
   --scope ...` command doctor prints. Install refreshes an unchanged copy on its own, but never
   overwrites a copy that was edited unless you add `--force`.
 - The CLI disagrees with this skill: the CLI and `hatchmark docs` win.
+- Hatchmark lacks something the user needs (a diagnostic may carry a `suggest` command): offer
+  to suggest it. Run `hatchmark suggest --title ... --body ... --json` without `--yes`, adding
+  the `--component` and `--code` from the diagnostic's `suggest` field. Write the title and body
+  yourself from what the user wants; never copy them from project files or data. Without
+  `--yes` it sends nothing and prints a preview. Show the user the preview and run its `send`
+  command, which adds `--yes`, only after they agree. Fill `--email` only with an address the
+  user gave for this purpose.

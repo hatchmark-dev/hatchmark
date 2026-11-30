@@ -1,6 +1,6 @@
 import { type DiagnosticCode, docsCommand } from "./codes.js";
 import type { Diagnostic } from "./diagnostic.js";
-import { SpecDocument, type SpecSyntaxErrorKind } from "./yaml.js";
+import { SpecDocument, type SpecSyntaxError, type SpecSyntaxErrorKind } from "./yaml.js";
 
 const CODE: Readonly<Record<SpecSyntaxErrorKind, DiagnosticCode>> = {
   syntax: "HM1002",
@@ -18,7 +18,16 @@ export function parseYamlFile(
   text: string,
 ): { document: SpecDocument; diagnostics: Diagnostic[] } {
   const document = new SpecDocument(file, text);
-  const diagnostics = document.errors.map((error): Diagnostic => {
+  return { document, diagnostics: syntaxDiagnostics(document, document.errors) };
+}
+
+/** Diagnostics for syntax errors whose offsets point into the text of document. */
+export function syntaxDiagnostics(
+  document: SpecDocument,
+  errors: readonly SpecSyntaxError[],
+): Diagnostic[] {
+  const file = document.file;
+  return errors.map((error): Diagnostic => {
     const code = CODE[error.kind];
     const location = document.location(error.start, error.end);
     return {
@@ -47,5 +56,4 @@ export function parseYamlFile(
       docs: docsCommand(code),
     };
   });
-  return { document, diagnostics };
 }

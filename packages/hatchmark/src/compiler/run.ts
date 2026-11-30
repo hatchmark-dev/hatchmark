@@ -2,6 +2,8 @@ import { type Diagnostic, docsCommand, isDiagnosticCode } from "../diagnostics/i
 import {
   blockId,
   checkReferences,
+  type GeographyId,
+  leafBlocks,
   type Metric,
   type Project,
   parseDiagnostics,
@@ -92,6 +94,10 @@ const DATA_CODES = new Set([
   "HM2048",
   "HM2049",
   "HM2051",
+  "HM2053",
+  "HM2054",
+  "HM2055",
+  "HM2056",
 ]);
 
 /**
@@ -147,7 +153,10 @@ export async function executionContext(
   plan: QueryPlan,
   executor: DashboardExecutor,
   now?: Date,
+  voting?: ReadonlySet<string>,
 ): Promise<{ context?: ExecutionContext; diagnostics: Diagnostic[] }> {
+  const votes = (h: PlannedHorizon) =>
+    h.votes && (voting === undefined || voting.has(horizonKey(h)));
   const config = project.config;
   const tz = plan.timezone;
   const atSource = (source: string) => {
@@ -213,14 +222,14 @@ export async function executionContext(
   let fixedAsOf: string | undefined;
   const asOfRule = plan.period.asOf;
   if (asOfRule === "latest_data" || asOfRule === "latest_common_data") {
-    const voting = plan.horizons
-      .filter((h) => h.votes)
+    const voted = plan.horizons
+      .filter(votes)
       .map((h) => measured.get(h))
       .filter((v): v is bigint => v !== undefined)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const picked = asOfRule === "latest_data" ? voting[voting.length - 1] : voting[0];
+    const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
     if (picked === undefined) {
-      const empty = plan.horizons.filter((h) => h.votes && h.column !== undefined);
+      const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {
         diagnostics: [
           {
@@ -391,7 +400,9 @@ export async function executionContext(
   const local = (text: string) =>
     text.endsWith("Z") ? toLocal(parseInstant(text), tz) : parseInstant(text);
   for (const block of plan.blocks) {
-    const spec = file?.spec?.blocks.find((b, i) => blockId(b, i) === block.blockId);
+    const spec = leafBlocks(file?.spec?.blocks ?? []).find(
+      (p) => blockId(p.block, p.index) === block.blockId,
+    )?.block;
     if (spec === undefined || !("incomplete" in spec) || spec.incomplete !== "show") continue;
     const grain = block.grain ?? (spec.grain && resolveGrain(spec.grain, plan.anchors));
     const readings = block.grains ?? (grain ? [{ grain, measures: block.measures }] : []);
@@ -455,8 +466,9 @@ export async function runDashboard(
   executor: DashboardExecutor,
   now?: Date,
   bindings: ParamBindings = {},
+  options: RunOptions = {},
 ): Promise<{ data?: DashboardData; diagnostics: Diagnostic[] }> {
-  const [run] = await runDashboardBindings(project, dashboard, executor, [bindings], now);
+  const [run] = await runDashboardBindings(project, dashboard, executor, [bindings], now, options);
   return run ?? { diagnostics: [] };
 }
 
@@ -466,19 +478,57 @@ export async function runDashboard(
  * are worked out once; each query runs once for every set through the executor's executeMany when
  * it has one, and sets that give a query the same window and select values share its run.
  */
+export interface RunOptions {
+  /**
+   * The horizons that decide a latest_data or latest_common_data as-of, such as another plan's
+   * voting horizons. They are measured even when no block of this plan reads them; the plan's own
+   * horizons are measured as usual and don't vote. Every voting horizon of the plan votes when absent.
+   */
+  voting?: readonly PlannedHorizon[];
+  /** The geography each select filter matches region aliases with, by filter id (PlanOptions). */
+  geographies?: Readonly<Record<string, GeographyId>>;
+}
+
+const horizonKey = (h: { source: string; column?: string | undefined }) =>
+  JSON.stringify([h.source, h.column ?? ""]);
+
+function withHorizons(plan: QueryPlan, extra: readonly PlannedHorizon[]): QueryPlan {
+  const byKey = new Map(plan.horizons.map((h) => [horizonKey(h), h]));
+  for (const h of extra) if (!byKey.has(horizonKey(h))) byKey.set(horizonKey(h), h);
+  return {
+    ...plan,
+    horizons: [...byKey.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, h]) => h),
+  };
+}
+
 export async function runDashboardBindings(
   project: Project,
   dashboard: string,
   executor: DashboardExecutor,
   bindingsList: ParamBindings[],
   now?: Date,
+  options: RunOptions = {},
 ): Promise<{ data?: DashboardData; diagnostics: Diagnostic[] }[]> {
   const errors = blockingErrors(project, dashboard);
   if (errors.length > 0) return bindingsList.map(() => ({ diagnostics: errors }));
-  const { plan, diagnostics } = planDashboard(project, dashboard);
-  if (plan === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const planned = planDashboard(
+    project,
+    dashboard,
+    options.geographies === undefined ? {} : { geographies: options.geographies },
+  );
+  const { diagnostics } = planned;
+  if (planned.plan === undefined) return bindingsList.map(() => ({ diagnostics }));
+  const plan = withHorizons(planned.plan, options.voting ?? []);
 
-  const resolved = await executionContext(project, plan, executor, now);
+  const resolved = await executionContext(
+    project,
+    plan,
+    executor,
+    now,
+    options.voting === undefined ? undefined : new Set(options.voting.map(horizonKey)),
+  );
   diagnostics.push(...resolved.diagnostics);
   const base = resolved.context;
   if (base === undefined) return bindingsList.map(() => ({ diagnostics }));
@@ -840,7 +890,7 @@ async function runQuery(
 
 function checkedDates(query: PlannedQuery, result: QueryResult): QueryResult {
   query.dimensions.forEach((dimension, i) => {
-    if (dimension.kind !== "time") return;
+    if (dimension.kind !== "time" && dimension.kind !== "cohort") return;
     const bad = result.rows.find(
       (row) =>
         row[i] !== null &&
