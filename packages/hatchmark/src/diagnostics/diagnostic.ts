@@ -93,7 +93,7 @@ export function compareDiagnostics(a: Diagnostic, b: Diagnostic): number {
   return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
 }
 
-const URL_PASSWORD = /(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g;
+const URL_PASSWORD = /\b(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g;
 const KEYWORD_PASSWORD = /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|[^\s"]+)/gi;
 
 /**

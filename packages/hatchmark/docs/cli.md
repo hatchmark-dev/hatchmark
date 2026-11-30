@@ -267,11 +267,16 @@ read-only and has four tools, listed in this order:
 - Each call reads the project's files again, so an edit shows up on the next call. Calls run one at a
   time, open sources read-only and reuse `.hatchmark/cache/` like `build`.
 - Each result carries its JSON in `structuredContent`, matching the tool's output schema, and a
-  short text for the model: at most 50 lines and 2,000 characters, with control and
-  direction-override characters from the data replaced by spaces.
-- A result over 60,000 characters is refused with `HM0002` and a fix (fewer rows, metrics or groups).
-- Errors come back as the diagnostic report the CLI prints, with `isError` set. Questions reach
-  only the columns described in [query](#query), and diagnostics follow the same rules.
+  short text for the model: at most 50 lines and 2,000 characters, a closing notice included. In
+  the text, every value, label and title stays on one line, cut to 200 characters, with control,
+  direction-override and line or paragraph separator characters replaced by spaces.
+- A whole result, text included, over 60,000 characters is refused with `HM0002` and a fix (fewer
+  rows, metrics or groups).
+- `query_metric` checks a question as `hatchmark query --query` does, so a malformed one gets the same
+  `HM3001` to `HM3007` codes.
+- Errors come back as the diagnostic report the CLI prints, with `isError` set, under the same text
+  and size caps. Questions reach only the columns described in [query](#query), and diagnostics
+  follow the same rules.
 - With no project at `--cwd`, the server still starts and every tool returns the fix.
 
 To connect Claude Code:

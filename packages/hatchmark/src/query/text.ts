@@ -10,7 +10,7 @@ const EMPTY = {
   no_data: "no data",
 } as const;
 
-const UNSAFE = /[\p{Cc}\p{Cf}]/gu;
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 /** Project and data text made safe to interpolate: no control or format characters, at most {@link ANSWER_TEXT_MAX_CELL} code points. */
 function safe(text: string): string {
