@@ -132,6 +132,9 @@ an offline host, install Chrome or Chromium from your own package source and set
 
 - Header with the project name, dashboard title, the period ("Nov 2025 – Oct 2026 compared with
   Nov 2024 – Oct 2025 · USD"), the description, and the data date. Footer with the source files.
+  The period names the currencies of the amounts the page shows, each once in the order first
+  shown (`· GBP, EUR`). A page without amounts, such as one with only counts and percentages,
+  ends at the period. A text reference to `.change_pct` is a percentage, not an amount.
 - Consecutive `kpi` blocks form one KPI strip. Other blocks are cards in a 12-column grid, as
   wide as their `span`. Line, area and bar charts are at least 3 columns wide (HM2024 warns when
   `span` is smaller); a card that no longer fits beside the cards before it starts the next row.
