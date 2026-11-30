@@ -288,11 +288,6 @@ export const CODES = {
     explanation:
       'shape: "symbols" draws one circle per region. A county map has 3,222 regions, so the circles cover each other and the page grows to several megabytes. Colour the counties instead by removing shape (a rate, ratio or average reads well), or set geo: us-states for a circle per state.',
   },
-  HM2038: {
-    title: "split_order names a value the chart does not draw",
-    explanation:
-      'split_order lists split values in the order a chart stacks, draws and keys them, each as the chart labels it (null is "(empty)"). Split values come from the data, so build warns when a listed value has no rows under the dashboard\'s filters in any period up to the as-of, which usually means a typo. The value is skipped and the others keep their order.',
-  },
   HM2035: {
     title: "row group too narrow for its blocks",
     explanation:

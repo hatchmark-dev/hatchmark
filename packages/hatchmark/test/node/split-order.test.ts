@@ -117,17 +117,7 @@ describe("stacked series order", { timeout: 60_000 }, () => {
       true,
       true,
     ]);
-    expect(
-      built.diagnostics
-        .filter((d) => d.code === "HM2038")
-        .map((d) => [d.severity, d.pointer, d.message]),
-    ).toEqual([
-      [
-        "warning",
-        "/blocks/5/split_order/1",
-        'split_order names "Nowhere", which "region" has no rows for',
-      ],
-    ]);
+    expect(built.diagnostics.filter((d) => d.pointer?.includes("split_order"))).toEqual([]);
   });
 
   it("keeps the split_order in tooltips, and sorts by value without it", () => {
