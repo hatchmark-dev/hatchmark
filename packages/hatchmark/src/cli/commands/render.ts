@@ -637,9 +637,15 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
   for (const wrap of document.querySelectorAll(".hm-table-wrap")) {
     const table = wrap.querySelector("table");
     if (!table || wrap.scrollWidth <= wrap.clientWidth + 1) continue;
-    const zoom = Math.max(minZoom, Math.floor((wrap.clientWidth / wrap.scrollWidth) * 1000) / 1000);
+    const room = wrap.getBoundingClientRect();
+    const need = table.getBoundingClientRect().width;
+    let zoom = Math.max(minZoom, Math.floor((room.width / need) * 1000) / 1000);
     table.style.zoom = String(zoom);
-    const right = wrap.getBoundingClientRect().right + 0.5;
+    while (zoom > minZoom && table.getBoundingClientRect().width > room.width + 1) {
+      zoom = Math.max(minZoom, Math.round((zoom - 0.005) * 1000) / 1000);
+      table.style.zoom = String(zoom);
+    }
+    const right = room.right + 1;
     const cells = [...table.rows].flatMap((row) => [...row.cells]);
     const cut = cells.filter((cell) => cell.getBoundingClientRect().right > right);
     const heads = table.tHead?.rows[table.tHead.rows.length - 1]?.cells ?? [];
@@ -658,7 +664,10 @@ const FIT_SCRIPT = `((pageHeight, minZoom, note) => {
   for (const item of document.querySelectorAll(kept)) {
     const height = item.getBoundingClientRect().height;
     if (height <= pageHeight) continue;
-    if (!item.matches(".hm-group-card") && item.querySelector(".hm-table-wrap")) continue;
+    if (!item.matches(".hm-group-card") && item.querySelector(".hm-table-wrap")) {
+      item.style.breakInside = "auto";
+      continue;
+    }
     const labelled = item.querySelector("[aria-labelledby]") ?? item;
     tall.push({ block: labelled ? idOf(labelled) : "", height: Math.round(height) });
   }

@@ -912,7 +912,7 @@ function printStyles(light: string): string {
     `:root[data-theme],:root:not([data-theme]){color-scheme:light;${light};--hm-shadow:none}`,
     `*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:none}.hm-page{padding:0}`,
     `.hm-header,.hm-card,.hm-strip,.hm-group-card,.hm-kpi,.hm-table tr{break-inside:avoid}.hm-root h2{break-after:avoid}`,
-    `.hm-tip,.hm-hover{display:none!important}.hm-card:has(.hm-table-wrap):not(.hm-group-card){break-inside:auto}.hm-table-wrap{overflow:visible}.hm-table thead .hm-sort{display:contents}`,
+    `.hm-tip,.hm-hover{display:none!important}.hm-table-wrap{overflow:visible}.hm-table thead .hm-sort{display:contents}`,
     `.hm-table tr>:first-child,.hm-table thead th,.hm-tall tfoot th,.hm-tall tfoot td{position:static}.hm-table tfoot{display:table-row-group}.hm-tall thead th{border-bottom:1px solid var(--hm-border-strong);box-shadow:none}.hm-tall tfoot th,.hm-tall tfoot td{border-top:1px solid var(--hm-border-strong);box-shadow:none}`,
     `.hm-header{flex-direction:column;align-items:stretch;gap:8px}.hm-header-side{display:block;text-align:left;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-header-side>*{display:inline}.hm-header-side button{display:contents}.hm-header-side *{white-space:normal}.hm-header-side>:not(:last-child)::after{content:"\\00A0\\00B7\\00A0\\200B";color:var(--hm-text-subtle)}`,
     `.hm-period-panel,.hm-period-icon,.hm-chip-box,.hm-caret,.hm-seg button:not([aria-checked=true]),.hm-chip:not([aria-pressed=true]){display:none!important}`,

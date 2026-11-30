@@ -378,6 +378,14 @@ describe("hatchmark render to PDF", () => {
     expect(pages.at(-1)).toContain("Total");
   });
 
+  it("moves a table that fits on a page to the next page whole", async () => {
+    const out = path.join(root, "pdf", "sales-a4-landscape.pdf");
+    expect((await cli(["sales", "--out", out, "--paper", "a4", "--landscape"])).code).toBe(0);
+    const pages = (await pdfText(out)).pageBodies.filter((page) => /Country\s+Revenue/.test(page));
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toContain("Total");
+  });
+
   it("keeps the page number on one line under a long title", async () => {
     const out = path.join(root, "pdf", "titled.pdf");
     expect((await cli(["titled", "--out", out])).code).toBe(0);
