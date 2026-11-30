@@ -494,6 +494,7 @@ function seriesReading(
   ctx: Context,
   block: Block & { type: "line" | "area" | "bar" },
   grain: ResolvedGrain | undefined,
+  facet?: string,
 ): Reading {
   if (
     block.type === "bar" &&
@@ -519,6 +520,10 @@ function seriesReading(
     block.type === "bar" || (block.type === "area" && Boolean(block.stack)) || targeted;
   const sets = block.split === undefined ? [[0]] : perPosition ? [[0, 1], [0], [1]] : [[0, 1], [1]];
   if (targeted && grain === undefined) sets.push([]);
+  if (facet !== undefined) {
+    const at = axes.push({ kind: "column", column: facet }) - 1;
+    sets.splice(0, sets.length, ...sets.map((s) => [...s, at]), [at]);
+  }
   return planReading(
     ctx,
     block.metrics,
@@ -621,6 +626,7 @@ function planBlockAt(
     rowsOf?: Record<string, string[]>;
     grain?: ResolvedGrain;
     grains?: { grain: ResolvedGrain; reading: Reading }[];
+    facet?: { column: string; reading: Reading };
   } = (() => {
     switch (block.type) {
       case "kpi": {
@@ -663,13 +669,27 @@ function planBlockAt(
                   true,
                 ),
               };
+        const faceted = (grain: ResolvedGrain | undefined) =>
+          block.facet === undefined
+            ? {}
+            : {
+                facet: {
+                  column: block.facet,
+                  reading: seriesReading(ctx, block, grain, block.facet),
+                },
+              };
         if (block.grain === undefined) {
-          return { measures: seriesReading(ctx, block, undefined), ...domain };
+          return {
+            measures: seriesReading(ctx, block, undefined),
+            ...domain,
+            ...faceted(undefined),
+          };
         }
         const grain = shownGrain(ctx, block.grain, block.grains);
         return {
           measures: seriesReading(ctx, block, grain),
           ...domain,
+          ...faceted(grain),
           ...(block.grains === undefined ? {} : { grain }),
           ...(block.grains === undefined
             ? {}
@@ -815,6 +835,7 @@ function planBlockAt(
     readings.domain,
     readings.report,
     ...(readings.grains ?? []).map((g) => g.reading),
+    readings.facet?.reading,
     ...(target?.query ? [{ queries: [target.query] }] : []),
   ].flatMap((r) => (r ? r.queries : []));
   const queries = [...new Map(all.map((q) => [q.id, q])).values()];
@@ -839,6 +860,15 @@ function planBlockAt(
         : {}),
       ...(readings.grain ? { grain: readings.grain } : {}),
       ...(target?.planned ? { targets: { [target.metric]: target.planned } } : {}),
+      ...(readings.facet
+        ? {
+            facet: {
+              column: readings.facet.column,
+              queryIds: readings.facet.reading.queries.map((q) => q.id),
+              measures: readings.facet.reading.measures,
+            },
+          }
+        : {}),
       ...(readings.grains
         ? {
             grains: readings.grains.map(({ grain, reading }) => ({

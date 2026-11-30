@@ -101,6 +101,48 @@ export function plottedValues(block: LineData): Value[][] {
   return stackBands(block).upper;
 }
 
+function panelHead(
+  block: LineData,
+  ctx: RenderContext,
+  width: number,
+  live: { head: string; value: number | undefined } | undefined,
+): string[] {
+  const style = { size: CAPTION } as const;
+  const title = ctx.panel?.title ?? "";
+  const valueWidth = live?.value;
+  const heads = live
+    ? block.axis.buckets.map((_, i) => textWidth(readoutHead(block, i, ctx), style))
+    : [];
+  const own = width - (valueWidth === undefined ? 0 : valueWidth + 6);
+  const dated = live !== undefined && ctx.panel?.dated === true;
+  const shown = truncateEnd(title, dated ? own - 12 - Math.max(0, ...heads) : own, GROUP_STYLE);
+  const last = Math.max(...block.series.map((s) => lastDefined(s.values)));
+  return [
+    svgText(ctx.paint, 0, LABEL_LINE / 2, shown, {
+      ...GROUP_STYLE,
+      color: "text",
+      ...(shown === title ? {} : { title }),
+    }),
+    valueWidth === undefined
+      ? ""
+      : svgText(
+          ctx.paint,
+          textWidth(shown, GROUP_STYLE) + 6,
+          LABEL_LINE / 2,
+          last >= 0 ? readoutValue(block, 0, last, ctx) : "",
+          { ...style, color: "textMuted", className: "hm-rv hm-rv-0", lang: ctx.data.locale },
+        ),
+    live === undefined || !dated
+      ? ""
+      : svgText(ctx.paint, width, LABEL_LINE / 2, live.head, {
+          ...style,
+          anchor: "end",
+          color: "textSubtle",
+          className: "hm-rh",
+        }),
+  ];
+}
+
 export function renderLine(
   block: LineData,
   ctx: RenderContext,
@@ -123,7 +165,9 @@ export function renderLine(
   const goals = chartTargets(block, ctx);
   const seriesValues = plotted.flat().filter(isNumber);
   const empty = seriesValues.length === 0;
-  const values = empty ? seriesValues : [...seriesValues, ...targetExtent(goals)];
+  const values = empty
+    ? seriesValues
+    : [...seriesValues, ...targetExtent(goals), ...(ctx.panel?.extent ?? [])];
   const key = goals && !empty ? targetKey(ctx, goals, size.width, "line") : { svg: "", height: 0 };
 
   const nameStyle = { size: CAPTION, weight: 500 } as const;
@@ -152,6 +196,7 @@ export function renderLine(
   const left = empty ? 0 : provisional.labelWidth + 8;
   const direct =
     !empty &&
+    ctx.panel === undefined &&
     series.length <= MAX_DIRECT_SERIES &&
     size.width - left - directWidth >= DIRECT_LABEL_MIN_PLOT;
 
@@ -172,16 +217,25 @@ export function renderLine(
     const valueWidth = series.map((s, k) =>
       Math.max(0, ...s.values.map((_, i) => textWidth(readoutValue(block, k, i, ctx), style))),
     );
-    const parts = [
-      svgText(paint, 0, LABEL_LINE / 2, last >= 0 ? readoutHead(block, last, ctx) : "", {
-        ...style,
-        color: "textSubtle",
-        className: "hm-rh",
-      }),
-    ];
+    const head = last >= 0 ? readoutHead(block, last, ctx) : "";
+    const parts = ctx.panel
+      ? panelHead(
+          block,
+          ctx,
+          size.width,
+          series.length === 1 ? { head, value: valueWidth[0] } : undefined,
+        )
+      : [
+          svgText(paint, 0, LABEL_LINE / 2, head, {
+            ...style,
+            color: "textSubtle",
+            className: "hm-rh",
+          }),
+        ];
+    const inline = ctx.panel !== undefined;
     let x = 0;
     let row = 1;
-    if (partial.size > 0) {
+    if (partial.size > 0 && !inline) {
       const cy = LEGEND_ROW + LABEL_LINE / 2;
       const swatch = series.some((_, k) => hatchedAt(k, last)) && Boolean(lines?.status);
       if (flowPartial) {
@@ -199,6 +253,7 @@ export function renderLine(
       row = 2;
     }
     series.forEach((s, k) => {
+      if (inline) return;
       const width = LEGEND_NAME_X + textWidth(s.label, style) + 6 + (valueWidth[k] as number);
       const fullHeading = groupHeading(block, k);
       const heading =
@@ -296,7 +351,7 @@ export function renderLine(
         dx += width + LEGEND_GAP;
       }
     });
-    legendHeight = row * LEGEND_ROW + LABEL_LINE;
+    legendHeight = (inline ? row - 1 : row) * LEGEND_ROW + LABEL_LINE;
     readout = `<g class="hm-readout"${key.height > 0 ? ` transform="translate(0,${key.height})"` : ""}>${parts.join("")}</g>`;
   }
 
@@ -514,7 +569,7 @@ export function renderLine(
       x: `${r(x(0))},${r(x(n - 1))},${n}`,
       y: `${d0},${d1},${r(plotBottom)},${r(top)}`,
       plot: `${r(plotLeft)},${r(top)},${r(plotRight)},${r(plotBottom)}`,
-      ...(direct ? {} : { readout: 1 }),
+      ...(direct || (ctx.panel !== undefined && series.length > 1) ? {} : { readout: 1 }),
     },
     parts.join(""),
     standalone,

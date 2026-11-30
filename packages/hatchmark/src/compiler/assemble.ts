@@ -16,6 +16,7 @@ import { fitTier, tableFits } from "../spec/text-fit.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   blockId,
+  FACET_PANELS,
   grainKey,
   groupLayouts,
   leafBlocks,
@@ -38,6 +39,8 @@ import {
   type DashboardData,
   type DateSpan,
   type EmptyWindow,
+  type Facet,
+  type FacetPanel,
   type GrainOption,
   type KpiData,
   type KpiTarget,
@@ -834,10 +837,17 @@ class Assembler {
     };
   }
 
-  other(plan: BlockPlan, metric: string, rows: readonly Key[][], field = "other"): Value {
+  other(
+    plan: BlockPlan,
+    metric: string,
+    rows: readonly Key[][],
+    field = "other",
+    expression = plan.measures[metric],
+    set = 0,
+  ): Value {
     this.folded.set(plan.blockId, (this.folded.get(plan.blockId) ?? new Set()).add(metric));
     this.unfolded.clear();
-    const value = this.fold(plan.measures[metric], 0, rows);
+    const value = this.fold(expression, set, rows);
     if (this.unfolded.size === 0) return value;
     const pointer = `${plan.pointer}/${field}`;
     const message = `the Other row cannot be computed for "${metric}": its SQL gives a value over no rows, so Other needs the SQL over the folded rows, which could not run`;
@@ -1571,12 +1581,132 @@ class Assembler {
     };
   }
 
+  /**
+   * A faceted chart's panels: the facet values largest first by the first metric over the window,
+   * at most FACET_PANELS, the rest folded into one Other panel recomputed from their rows when every
+   * metric can be, else left out and counted. Each panel repeats the block's series at the block's
+   * positions from the facet reading, whose grouping sets are the block's with the facet appended.
+   */
+  facet(
+    block: Block & { type: "line" | "area" | "bar" },
+    plan: BlockPlan,
+    data: LineData | BarData,
+  ): Facet | undefined {
+    const reading = plan.facet;
+    if (reading === undefined || data.axis.kind === "whole") return undefined;
+    const measures = reading.measures;
+    const [first = ""] = block.metrics;
+    const query = this.queries.get(
+      refs(measures[first] ?? { op: "ref", queryId: "", metric: "" })[0] ?? "",
+    )?.query;
+    if (query === undefined) return undefined;
+    const dims = query.dimensions.length - 1;
+    const alone = query.groupingSets.length - 1;
+    const blank = (): Key[] => Array.from({ length: dims }, () => null);
+    const expressions = block.metrics.map((m) => measures[m]);
+    const found = this.keys(expressions, alone).map((keys) => keys[dims] ?? null);
+    const values = [...new Map(found.map((v) => [JSON.stringify(v), v])).values()]
+      .map((value) => ({
+        value,
+        total: this.evaluate(measures[first], alone, [...blank(), value]),
+      }))
+      .sort(
+        (x, y) =>
+          compareValues(x.total, y.total, "desc") || compareKey(x.value, y.value, this.compareText),
+      )
+      .map(({ value }) => value);
+    const leaves = (e: MeasureExpression | undefined): { queryId: string; metric: string }[] =>
+      e === undefined
+        ? []
+        : e.op === "ref"
+          ? [e]
+          : [...leaves(e.numerator), ...leaves(e.denominator)];
+    const foldable = expressions.every((e) =>
+      leaves(e).every(({ queryId, metric }) =>
+        (
+          this.queries.get(queryId)?.query.measures.find((m) => m.metric === metric)?.components ??
+          []
+        ).every((c) => c.reaggregate !== "none"),
+      ),
+    );
+    const cut = values.length > FACET_PANELS ? FACET_PANELS - 1 : values.length;
+    const rest = values.slice(cut);
+    const groups: Key[][] = [
+      ...values.slice(0, cut).map((v) => [v]),
+      ...(rest.length > 0 && foldable ? [rest] : []),
+    ];
+    const positions: Key[] = data.axis.kind === "time" ? data.axis.buckets : data.axis.categories;
+    const time = data.axis.kind === "time" ? data.axis : undefined;
+    const grain =
+      plan.grain ?? (block.grain ? resolveGrain(block.grain, this.plan.anchors) : undefined);
+    const clip = time && block.edges === "clip" ? time.window.start : undefined;
+    const split = block.split !== undefined;
+    const stack = block.type === "line" ? undefined : block.stack;
+    const parts = split && Boolean(stack);
+    const mode = block.incomplete ?? "mark";
+    const panels = groups.map((group): FacetPanel => {
+      const folded = group.length > 1;
+      const at = (metric: string, set: number, keys: Key[], whole = false): Value => {
+        const expression = measures[metric];
+        return folded
+          ? this.other(
+              plan,
+              metric,
+              group.map((v) => [...keys, v]),
+              "facet",
+              expression,
+              set,
+            )
+          : this.evaluate(expression, set, [...keys, group[0] ?? null], whole ? false : parts);
+      };
+      const hidden = new Set<number>();
+      const series = data.series.map((s): Series => {
+        const { partial: _, share: __, target: ___, ...rest } = s;
+        const values = positions.map((p) =>
+          at(s.metric, 0, split ? [p, s.splitValue ?? null] : [p]),
+        );
+        if (time === undefined || grain === undefined) return { ...rest, values };
+        const marked = this.cut({ ...rest, values }, measures[s.metric], time.buckets, grain, clip);
+        if (mode === "mark") return marked;
+        const { partial, ...plain } = marked;
+        if (mode === "show") return plain;
+        const gone = new Set((partial ?? []).map((p) => p.index));
+        for (const i of gone) hidden.add(i);
+        return { ...plain, values: plain.values.map((v, i) => (gone.has(i) ? null : v)) };
+      });
+      const stacked = this.stacked(
+        data.percent ? "percent" : stack,
+        series,
+        split ? (i) => at(first, 1, [positions[i] ?? null, null], true) : undefined,
+        plan,
+      );
+      const shown =
+        time === undefined || grain === undefined
+          ? stacked
+          : this.cutTotals(stacked, expressions, time.buckets, grain, [...hidden]);
+      return {
+        ...(folded
+          ? { label: `Other (${group.length} more)`, other: group.length }
+          : { key: group[0] ?? null, label: group[0] === null ? "(empty)" : String(group[0]) }),
+        series: shown.series,
+        ...(shown.extra.totals === undefined ? {} : { totals: shown.extra.totals }),
+      };
+    });
+    return {
+      column: reading.column,
+      panels,
+      ...(rest.length > 0 && !foldable ? { omitted: rest.length } : {}),
+    };
+  }
+
   series<T extends LineData | BarData>(
     block: Block & { type: "line" | "area" | "bar" },
     plan: BlockPlan,
     build: (block: Block & { type: "line" | "area" | "bar" }, plan: BlockPlan) => T,
   ): T {
-    const data = build(block, plan);
+    const built = build(block, plan);
+    const facet = this.facet(block, plan, built);
+    const data = facet === undefined ? built : { ...built, facet };
     const variants = (plan.grains ?? []).map((g) => {
       const { axis, series, totals, target } = build(
         { ...block, grain: g.grain },

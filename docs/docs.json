@@ -85,6 +85,7 @@
           "components/bar",
           "components/stacked",
           "components/groups",
+          "components/facet",
           "components/pie",
           "components/bar-list",
           "components/scatter",

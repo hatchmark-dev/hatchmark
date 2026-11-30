@@ -23,6 +23,12 @@ export interface RenderContext {
   geographies?: Geographies;
   /** The layout tiers blocks are drawn for; LAYOUTS unless the page has the navigation sidebar. */
   layouts?: readonly LayoutTier[];
+  /**
+   * Set while drawing one panel of a faceted chart: its title, drawn in place of the key; the
+   * values of every panel, which the value axis spans so all panels share one scale; and whether
+   * the panels are wide enough to name the period the readout shows.
+   */
+  panel?: { title: string; extent: readonly number[]; dated: boolean };
 }
 
 export type Geographies = Partial<Record<GeographyId, Geography>>;

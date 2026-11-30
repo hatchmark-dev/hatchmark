@@ -40,6 +40,7 @@ import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, metricOf, type RenderContext } from "./chart.js";
 import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
+import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { kpiFigure, renderKpi } from "./kpi.js";
 import { renderLine } from "./line.js";
@@ -528,7 +529,9 @@ function card(
   const body =
     block.type === "table"
       ? renderTable(block, ctx, alone, subtitle !== "") + tableStyle(block, ctx, alone)
-      : chartBody(block, ctx, title, rowHeight, slot);
+      : (block.type === "line" || block.type === "area" || block.type === "bar") && isFaceted(block)
+        ? facetBody(block, ctx, title, rowHeight, slot.outerWidths)
+        : chartBody(block, ctx, title, rowHeight, slot);
   if (block.type === "table") {
     const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download ${esc(title)} as CSV" hidden>Download CSV</button>`;
     return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
@@ -927,6 +930,7 @@ export interface PageFeatures {
   pages?: boolean;
   /** The page sits beside the navigation sidebar, so it uses NAV_LAYOUTS. */
   nav?: boolean;
+  facets?: boolean;
 }
 
 export function pageStyles(
@@ -948,6 +952,7 @@ export function pageStyles(
     freshness = false,
     pages = false,
     nav = false,
+    facets = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -1070,6 +1075,7 @@ export function pageStyles(
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
     ...(cohorts ? [cohortStyles(theme)] : []),
+    ...(facets ? [facetStyles()] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -1333,6 +1339,9 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
       nav: options.nav !== undefined,
+      facets: data.blocks.some(
+        (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && isFaceted(b),
+      ),
     })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,

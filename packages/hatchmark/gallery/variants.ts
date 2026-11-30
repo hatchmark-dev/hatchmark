@@ -13,6 +13,7 @@ import type {
 import { HEIGHT_PRESETS, type HeightPreset } from "../src/spec/layout.js";
 import { BAR_LISTS } from "./bar-lists.js";
 import { COHORTS } from "./cohorts.js";
+import { FACETS } from "./facets.js";
 import {
   CHANNELS,
   COUNTRIES,
@@ -87,6 +88,7 @@ export interface GalleryVariant {
     | "scatter"
     | "table"
     | "groups"
+    | "facet"
     | "height"
     | "map"
     | "text"
@@ -1869,6 +1871,7 @@ export const GALLERY: GalleryVariant[] = [
   ...SCATTER_COUNTIES,
   ...TABLES,
   ...GROUPS,
+  ...FACETS,
   ...HEIGHTS,
   ...MAPS,
   ...TARGETS,

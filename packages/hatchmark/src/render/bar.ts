@@ -176,6 +176,18 @@ export function barRowHeight(
   return Math.max(rows.barRow, Math.min(rows.barRowMax, Math.floor(chartHeight / n)));
 }
 
+function seriesKey(paint: Paint, block: BarData, ctx: RenderContext, width: number) {
+  const title = ctx.panel?.title;
+  if (title === undefined) return drawKey(paint, keyItems(block, ctx.theme), width);
+  const shown = truncateEnd(title, width, GROUP_STYLE);
+  const text = svgText(paint, 0, LABEL_LINE / 2, shown, {
+    ...GROUP_STYLE,
+    color: "text",
+    ...(shown === title ? {} : { title }),
+  });
+  return { svg: `<g class="hm-key">${text}</g>`, height: KEY_ROW };
+}
+
 function goalKey(block: BarData, ctx: RenderContext, width: number, empty: boolean) {
   const goals = chartTargets(block, ctx);
   const key = goals && !empty ? targetKey(ctx, goals, width, "tick") : { svg: "", height: 0 };
@@ -200,7 +212,7 @@ export function barHeight(
 ): number {
   if (block.axis.kind === "whole") return wholeLayout(block, ctx, width).height;
   const key =
-    drawKey(cssLessPaint, keyItems(block, ctx.theme), width).height +
+    seriesKey(cssLessPaint, block, ctx, width).height +
     goalKey(block, ctx, width, !hasValues(block)).key.height;
   if (block.orientation === "vertical") return chartHeight + Math.max(0, key - KEY_ROW);
   const names = barCategories(block, ctx.data.locale);
@@ -243,7 +255,10 @@ export function renderBar(
     const far = neg ? Math.min(end, ...reach) : Math.max(end, ...reach);
     return { far, pad: far === end ? 0 : goalPad };
   };
-  const ends = [...ext.flat().flat(), ...(empty ? [] : targetExtent(goals))];
+  const ends = [
+    ...ext.flat().flat(),
+    ...(empty ? [] : [...targetExtent(goals), ...(ctx.panel?.extent ?? [])]),
+  ];
   const totals = labelValues(block, stacked);
   const totalText = totals?.map((v) =>
     isNumber(v) ? formatValue(v, metric, locale, "compact") : "",
@@ -251,14 +266,14 @@ export function renderBar(
   const paints = seriesPaints(ctx.theme, series, block.groups?.length);
   const strokeOf = (k: number) => (paints[k] as SeriesPaint).stroke;
   const fillOf = (k: number) => (paints[k] as SeriesPaint).fill;
-  const seriesKey = drawKey(paint, keyItems(block, ctx.theme), size.width);
+  const ownKey = seriesKey(paint, block, ctx, size.width);
   const key = {
-    height: goalRow.height + seriesKey.height,
+    height: goalRow.height + ownKey.height,
     svg:
       goalRow.svg +
-      (goalRow.height > 0 && seriesKey.svg
-        ? `<g transform="translate(0,${goalRow.height})">${seriesKey.svg}</g>`
-        : seriesKey.svg),
+      (goalRow.height > 0 && ownKey.svg
+        ? `<g transform="translate(0,${goalRow.height})">${ownKey.svg}</g>`
+        : ownKey.svg),
   };
   const parts: string[] = [key.svg];
   const label = block.title ?? series.map((s) => s.label).join(", ");
@@ -300,7 +315,13 @@ export function renderBar(
         )
       : [totalText ?? []];
     const hasNegative = ends.some((v) => v < 0);
-    const textWidthMax = Math.max(0, ...valueTexts.flat().map((t) => textWidth(t, valueStyle)));
+    const panelTexts = (ctx.panel?.extent ?? []).map((v) =>
+      block.percent ? "" : formatValue(v, metric, locale, "compact"),
+    );
+    const textWidthMax = Math.max(
+      0,
+      ...[...valueTexts.flat(), ...panelTexts].map((t) => textWidth(t, valueStyle)),
+    );
     const plotRoom = size.width - labelWidth - 12;
     const labelRoom = (textWidthMax + VALUE_GAP) * (hasNegative ? 2 : 1);
     const showValues = plotRoom - labelRoom >= plotRoom / 2;
@@ -453,6 +474,7 @@ export function renderBar(
   const step = band.step();
   const showValues =
     !empty &&
+    ctx.panel === undefined &&
     totalText !== undefined &&
     n <= 24 &&
     totalText.every((t) => textWidth(t, valueStyle) <= step - 2);

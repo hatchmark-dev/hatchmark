@@ -19,6 +19,7 @@ describe("gallery entries", () => {
         "scatter",
         "table",
         "groups",
+        "facet",
         "height",
         "map",
         "text",

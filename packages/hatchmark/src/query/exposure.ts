@@ -13,7 +13,7 @@ import type { MetricQuery } from "./schema.js";
 /** Columns of one source that queries may group and filter by: names folded as column resolution folds them, or every column. */
 export type Exposed = ReadonlySet<string> | "all";
 
-const COLUMN_FIELDS = ["by", "split", "region", "color"] as const;
+const COLUMN_FIELDS = ["by", "split", "facet", "region", "color"] as const;
 
 const names = (value: unknown): string[] =>
   typeof value === "string"
@@ -23,8 +23,8 @@ const names = (value: unknown): string[] =>
       : [];
 
 /**
- * The columns a project shows, per source: every column a dashboard block groups, splits, maps or
- * colours by, every column a dashboard select, a segment or a metric filters on, and the columns
+ * The columns a project shows, per source: every column a dashboard block groups, splits, facets,
+ * maps or colours by, every column a dashboard select, a segment or a metric filters on, and the columns
  * query.columns in hatchmark.yaml adds. A query may group and filter only by these, so an agent
  * reaches no column the project's own pages don't already show.
  */

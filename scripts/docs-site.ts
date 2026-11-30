@@ -38,6 +38,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "The bar block shows a metric by category or by time bucket as vertical or horizontal bars, grouped or stacked, sorted and limited to the top categories.",
   },
+  "components/facet.md": {
+    sidebarTitle: "Small multiples",
+    description:
+      "The facet field repeats a line, area or bar chart once per value of a column, as a grid of panels on one shared scale, with the rest folded into an Other panel.",
+  },
   "components/groups.md": {
     description:
       "Series groups mark which series of a chart belong together, such as actual, target and forecast, so they share one hue and step through its lightness.",

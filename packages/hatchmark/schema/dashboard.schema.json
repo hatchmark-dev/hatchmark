@@ -617,6 +617,11 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
         },
+        "facet": {
+          "description": "Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to 9 panels; past that the 8 largest show and the rest share one Other panel.",
+          "type": "string",
+          "minLength": 1
+        },
         "type": {
           "type": "string",
           "const": "line"
@@ -746,6 +751,11 @@
           "description": "A target id from the targets of the block's metric (with several metrics, the first that defines it). The block's data then carries the target's values; see Targets in docs/metrics.md.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "facet": {
+          "description": "Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to 9 panels; past that the 8 largest show and the rest share one Other panel.",
+          "type": "string",
+          "minLength": 1
         },
         "type": {
           "type": "string",
@@ -891,6 +901,11 @@
           "description": "A target id from the targets of the block's metric (with several metrics, the first that defines it). The block's data then carries the target's values; see Targets in docs/metrics.md.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "facet": {
+          "description": "Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to 9 panels; past that the 8 largest show and the rest share one Other panel.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

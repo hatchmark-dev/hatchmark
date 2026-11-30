@@ -375,6 +375,16 @@ export interface BlockPlan {
   };
   /** The target the block names, by the metric it belongs to. */
   targets?: Record<string, PlannedTarget>;
+  /**
+   * A faceted chart's metrics with the facet column appended to its axes: the measures' grouping
+   * sets, each with the facet dimension last and in the same order, then the facet dimension alone
+   * (each value's total over the window, which orders the panels).
+   */
+  facet?: {
+    column: string;
+    queryIds: string[];
+    measures: Record<string, MeasureExpression>;
+  };
   /** One reading per grain a block switches between (its grains, in spec order), all built ahead. */
   grains?: {
     grain: ResolvedGrain;
