@@ -757,9 +757,7 @@ function remoteNote(block: MapData, geography: Geography, named: Map<string, str
   const remote = new Set(geography.regions.filter((g) => g.remote).map((g) => g.id));
   const names = block.regions.filter((g) => remote.has(g.id)).map((g) => named.get(g.id) ?? g.id);
   if (names.length === 0) return "";
-  const shown = names.slice(0, 3);
-  const more = names.length - shown.length;
-  return `<p class="hm-map-note">Not drawn, outside the frame: ${esc(shown.join(", "))}${more > 0 ? ` and ${more} more` : ""}.</p>`;
+  return `<p class="hm-map-note">Not drawn, outside the frame: ${esc(names.join(", "))}.</p>`;
 }
 
 function barList(

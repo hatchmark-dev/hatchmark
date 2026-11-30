@@ -95,6 +95,10 @@ describe("countries drawn as dots on a focused map", () => {
     expect(html).not.toMatch(/class="hm-dot" data-hm-r="BVT"/);
     expect(html).toContain("Not drawn, outside the frame: Bouvet Island.");
     expect(html).not.toMatch(/Outside [^<]*Bouvet/);
+    const oceania = /Not drawn, outside the frame: ([^<]*)\./.exec(
+      render(variant("map-oceania")),
+    )?.[1];
+    expect(oceania?.split(", ")).toHaveLength(17);
   });
 });
 

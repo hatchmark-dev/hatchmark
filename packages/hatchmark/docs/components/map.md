@@ -125,10 +125,11 @@ South-eastern Asia or Malta in the EU, is drawn as a dot at its location, like o
 A dot far from the rest of the focus would stretch the frame across empty ocean, so it is left out
 of the drawing: one more than about 1,000 km, and more than 15% of the box's longer side, outside
 the box around the focus's other countries, or outside a preset's own frame. Bouvet Island in
-`latin-america-and-the-caribbean`, Svalbard in `europe` and the Pacific islands east of the date
-line in `oceania` are such dots: the map is centred on Greenwich, so it can't frame the whole
-Pacific in one piece. The country keeps its value, rank, share, bar list row and place in the
-total, and a note under the map names it ("Not drawn, outside the frame: Bouvet Island.").
+`latin-america-and-the-caribbean`, Svalbard in `europe`, and Heard Island and the islands of
+Micronesia and Polynesia in `oceania` are such dots; the map is centred on Greenwich, so it can't
+frame the whole Pacific in one piece. The country keeps its value, rank, share, bar list row and
+place in the total, and a note under the map names every such country ("Not drawn, outside the
+frame: Bouvet Island.").
 
 The frame fits each country's main body and each dot it draws, so overseas parts such as French Guiana, Alaska or
 Svalbard do not stretch it. Presets that hold a very large country have a frame of their own:

@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
@@ -18,11 +18,12 @@ function variant(name: string) {
 }
 
 let browser: Browser;
+let safari: Browser;
 beforeAll(async () => {
-  browser = await chromium.launch();
+  [browser, safari] = await Promise.all([chromium.launch(), webkit.launch()]);
 });
 afterAll(async () => {
-  await browser.close();
+  await Promise.all([browser.close(), safari.close()]);
 });
 
 async function open(
@@ -30,16 +31,17 @@ async function open(
   width: number,
   touch = false,
   edit: (block: MapData) => MapData = (block) => block,
+  engine: Browser = browser,
 ): Promise<Page> {
   const original = variant(name);
   const data: DashboardData = {
     ...original,
     blocks: original.blocks.map((b) => (b.type === "map" ? edit(b) : b)),
   };
-  const page = await browser.newPage({
+  const page = await engine.newPage({
     viewport: { width, height: 1000 },
     hasTouch: touch,
-    isMobile: touch,
+    isMobile: touch && engine === browser,
   });
   const styles = pageStyles({ runtime: "", fonts: {} }, DEFAULT_THEME, {
     maps: true,
@@ -181,9 +183,20 @@ describe("map in a browser", () => {
     await page.close();
   });
 
-  for (const width of [1440, 390])
-    it(`keeps a dot 8 px with a 24 px tap target at ${width} px`, async () => {
-      const page = await open("map-southeast-asia", width, true);
+  for (const [engine, width] of [
+    ["chromium", 1440],
+    ["chromium", 390],
+    ["webkit", 1440],
+    ["webkit", 390],
+  ] as const)
+    it(`keeps a dot 8 px with a 24 px tap target in ${engine} at ${width} px`, async () => {
+      const page = await open(
+        "map-southeast-asia",
+        width,
+        true,
+        undefined,
+        engine === "webkit" ? safari : browser,
+      );
       const sgp = (await shownDots(page)).find((d) => d.id === "SGP");
       if (sgp === undefined) throw new Error("no SGP dot");
       const marks = await page.evaluate(() =>
@@ -193,16 +206,56 @@ describe("map in a browser", () => {
       );
       expect(marks.map(([w]) => w)).toEqual(["24", expect.any(String), "8"]);
       expect(marks.every(([, v]) => v === "non-scaling-stroke")).toBe(true);
-      await page.touchscreen.tap(sgp.x, sgp.y + 14);
-      expect(
-        await page.evaluate(() =>
-          document.querySelector(".hm-map-list li.hm-on")?.getAttribute("data-hm-r"),
-        ),
-      ).not.toBe("SGP");
-      await page.touchscreen.tap(sgp.x + 11, sgp.y);
+      for (const away of [14, 24, 40]) {
+        await page.touchscreen.tap(sgp.x, sgp.y + away);
+        expect(
+          await page.evaluate(() =>
+            document.querySelector(".hm-map-list li.hm-on")?.getAttribute("data-hm-r"),
+          ),
+          `${away} px away`,
+        ).not.toBe("SGP");
+      }
+      const at = (await shownDots(page)).find((d) => d.id === "SGP") ?? sgp;
+      await page.touchscreen.tap(at.x + 11, at.y);
+      expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("SGP");
       expect(await page.locator(".hm-tip-h").textContent()).toBe("Singapore");
       await page.close();
     });
+
+  it("anchors the keyboard tooltip on the visible dot, and on the row for a country not drawn", async () => {
+    const tipAt = (page: Page) =>
+      page.evaluate(() => {
+        const tip = document.querySelector<HTMLElement>(".hm-tip");
+        return tip === null || tip.style.display === "none"
+          ? null
+          : { left: tip.style.left, top: tip.style.top };
+      });
+    const step = async (page: Page, id: string) => {
+      await page.locator("svg[data-hm-kind=map] >> visible=true").focus();
+      for (let i = 0; i < 80; i++) {
+        await page.keyboard.press("ArrowDown");
+        if ((await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")) === id) return;
+      }
+      throw new Error(`never reached ${id}`);
+    };
+    const sea = await open("map-southeast-asia", 390);
+    await step(sea, "SGP");
+    expect(await sea.locator(".hm-tip-h").textContent()).toBe("Singapore");
+    expect(await tipAt(sea)).not.toEqual({ left: "0px", top: "0px" });
+    await sea.close();
+    const latam = await open("map-latin-america", 1440);
+    await step(latam, "VEN");
+    const atVenezuela = await tipAt(latam);
+    await step(latam, "BVT");
+    const atBouvet = await tipAt(latam);
+    expect(atBouvet === null || atBouvet.top !== atVenezuela?.top).toBe(true);
+    if (atBouvet !== null)
+      expect(await latam.locator(".hm-tip-h").textContent()).toBe("Bouvet Island");
+    expect(await latam.locator(".hm-map .hm-sr[aria-live]").textContent()).toContain(
+      "Bouvet Island",
+    );
+    await latam.close();
+  });
 
   it("gives a pointer between two close dots to the nearer one", async () => {
     const page = await open("map-latin-america", 1440);
