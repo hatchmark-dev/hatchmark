@@ -104,11 +104,11 @@ async function selectChoices(
   dashboard: string,
   executor: DashboardExecutor,
   base: DashboardData,
-): Promise<{ selects: SelectChoices[]; diagnostics: Diagnostic[] }> {
+): Promise<{ selects: SelectChoices[]; mixed: string[]; diagnostics: Diagnostic[] }> {
   const shown = base.selectFilters ?? [];
-  if (shown.length === 0) return { selects: [], diagnostics: [] };
+  if (shown.length === 0) return { selects: [], mixed: [], diagnostics: [] };
   const { plan, diagnostics } = planDashboard(project, dashboard);
-  if (plan === undefined) return { selects: [], diagnostics };
+  if (plan === undefined) return { selects: [], mixed: [], diagnostics };
   const context: ExecutionContext = {
     asOf: base.asOf,
     timezone: base.timezone,
@@ -117,10 +117,12 @@ async function selectChoices(
   };
   const compare = compareOptions(base.locale);
   const selects: SelectChoices[] = [];
+  const mixed: string[] = [];
   for (const filter of shown) {
     const param = plan.params.find((p) => p.kind === "select" && p.id === filter.id);
     if (param?.kind !== "select") continue;
     const options = new Map<string, SelectOption>();
+    const types = new Set<string>(param.default.map((value) => typeof value));
     const add = (value: unknown) => {
       if (
         typeof value === "string"
@@ -131,6 +133,7 @@ async function selectChoices(
       ) {
         return;
       }
+      types.add(typeof value);
       const key = optionKey(value as SelectValue, param.geo);
       if (options.has(key)) return;
       options.set(key, { key, value: key === String(value) ? (value as SelectValue) : key });
@@ -153,6 +156,7 @@ async function selectChoices(
       } catch (error) {
         return {
           selects: [],
+          mixed: [],
           diagnostics: [
             dataFailure(
               `reading the values of filter "${filter.id}" from source "${source}" failed: `,
@@ -166,13 +170,14 @@ async function selectChoices(
       const key = optionKey(value, param.geo);
       if (!options.has(key)) options.set(key, { key, value });
     }
+    if (types.size > 1) mixed.push(filter.id);
     selects.push({
       id: filter.id,
       multiple: param.multiple,
       options: [...options.values()].sort(compare),
     });
   }
-  return { selects, diagnostics: [] };
+  return { selects, mixed, diagnostics: [] };
 }
 
 function subsets<T>(items: readonly T[]): T[][] {
@@ -208,13 +213,14 @@ export async function runSegmentData(
   if (segment === undefined && (base.selectFilters ?? []).length === 0) return { diagnostics: [] };
   const choices = await selectChoices(project, dashboard, executor, base);
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
-  const { selects } = choices;
+  const { selects, mixed } = choices;
   const order = segment?.segments ?? [];
   const { plan } = planDashboard(project, dashboard);
   const combined = selects
     .filter(
       (s) =>
         s.multiple &&
+        !mixed.includes(s.id) &&
         plan?.queries.every(
           (q) =>
             !q.params.some((p) => p.kind === "select" && p.id === s.id) ||

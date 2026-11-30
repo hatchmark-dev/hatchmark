@@ -230,3 +230,41 @@ it("counts the first hour of a repeated midnight in a preset that ends at the se
   expect(kpi(data.states[stateKey([[]], "")]?.data)).toBe(want);
   expect(kpi(combined(data, ["A", "B"]))).toBe(want);
 });
+
+it("builds every set when the select reads numbers in one source and text in another", async () => {
+  const numeric =
+    "(VALUES (DATE '2026-06-01',1,10),(DATE '2026-06-02',2,20),(DATE '2026-06-03',3,40)) d(t,category,amount)";
+  const text =
+    "(VALUES (DATE '2026-06-01','01',60),(DATE '2026-06-02','02',80),(DATE '2026-06-03','03',100)) d(t,category,amount)";
+  const state = await build({
+    files: {},
+    sources: {
+      events: { type: "parquet", path: "events.parquet" },
+      labels: { type: "parquet", path: "labels.parquet" },
+    },
+    metrics: { total: SUM, other: { ...SUM, table: "labels" } },
+    dashboards: { d: dashboard([MULTI], [TOTAL, { ...TOTAL, id: "other", metric: "other" }]) },
+    before: async (root) => {
+      const oracle = await Oracle.open();
+      try {
+        await oracle.run(
+          `COPY (SELECT * FROM ${numeric}) TO '${root}/events.parquet' (FORMAT PARQUET)`,
+        );
+        await oracle.run(
+          `COPY (SELECT * FROM ${text}) TO '${root}/labels.parquet' (FORMAT PARQUET)`,
+        );
+      } finally {
+        oracle.close();
+      }
+    },
+  });
+  const data = await state("d");
+  expect(data.combine).toBeUndefined();
+  const set = data.states[stateKey([["01", "02"]], "")]?.data;
+  expect(kpi(set)).toBe(
+    await sql(`SELECT sum(amount) AS total FROM ${numeric} WHERE category IN ('01','02')`),
+  );
+  expect(kpi(set, "other")).toBe(
+    await sql(`SELECT sum(amount) AS total FROM ${text} WHERE category IN ('01','02')`),
+  );
+});

@@ -10,6 +10,7 @@ import {
   loadEngine,
   mountPeriod,
   type PeriodView,
+  writeBareParam,
   writeParam,
   writeParams,
 } from "./period-control.js";
@@ -650,11 +651,14 @@ function mountStates(params: URLSearchParams): void {
   (group ?? document.querySelector(".hm-header-side") ?? document.body).append(live);
   let initialSegments = "";
   const initialSelects = new Map<string, string[]>();
+  const hasEmpty = (id: string) =>
+    parsed.selects?.find((s) => s.id === id)?.options.some((o) => o.key === "") === true;
   const writeSelect = (select: SelectHandle) => {
     const chosen = select.keys();
     const initial = initialSelects.get(select.id) ?? [];
     const same = chosen.length === initial.length && chosen.every((k, i) => k === initial[i]);
-    writeParams(select.id, same ? undefined : chosen.length === 0 ? [""] : chosen);
+    if (!same && chosen.length === 0 && hasEmpty(select.id)) writeBareParam(select.id);
+    else writeParams(select.id, same ? undefined : chosen.length === 0 ? [""] : chosen);
   };
   const show = async (announce: string | undefined) => {
     const chosen = key();
@@ -726,10 +730,14 @@ function mountStates(params: URLSearchParams): void {
       writeParam(segmentId, undefined);
     }
   }
+  const bare = location.search.slice(1).split("&");
   for (const select of selects) {
     const wanted = params.getAll(select.id);
     if (wanted.length === 0) continue;
-    const keys = wanted.length === 1 && wanted[0] === "" ? [] : wanted;
+    const all =
+      bare.includes(encodeURIComponent(select.id)) ||
+      (wanted.length === 1 && wanted[0] === "" && !hasEmpty(select.id));
+    const keys = all ? [] : wanted;
     if (select.set(keys)) requestedAny = true;
     else writeParams(select.id, undefined);
   }

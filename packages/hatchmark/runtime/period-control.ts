@@ -63,6 +63,19 @@ export function writeParams(name: string, values: readonly string[] | undefined)
   }
 }
 
+/** Sets a query parameter with no value (`?name`), which reads apart from `?name=`. */
+export function writeBareParam(name: string): void {
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete(name);
+    const key = encodeURIComponent(name);
+    url.search = url.search === "" ? key : `${url.search}&${key}`;
+    history.replaceState(history.state, "", url);
+  } catch {
+    // file:// pages in some browsers refuse replaceState; the choice still applies.
+  }
+}
+
 let engine: Promise<Engine> | undefined;
 
 function loadScript(src: string): Promise<void> {

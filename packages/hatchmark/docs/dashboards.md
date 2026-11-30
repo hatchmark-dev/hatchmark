@@ -250,10 +250,10 @@ values gives them, in every preset and custom range, and charts and tables rank 
 cannot be added up across values, so they show "—" with "Pick one value to see this" for a set; All,
 each single value and a `default` set, which build runs too, still show them. The day-grain totals grow with the values times the groups
 each chart shows, and they count toward the page weight warning (`HM5002`), which says when they
-are the largest part. A multiple select whose filter reaches a query with no time column cannot be
-added up; it builds every set of values instead (2^n choices with "All", so at most 8 values).
+are the largest part. A multiple select whose filter reaches a query with no time column, or that
+reads numbers in one source and text in another, cannot be added up; it builds every set of values instead (2^n choices with "All", so at most 8 values).
 
 The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
 `?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a
-value). The button states the values the page shows without scripts and in print. A dashboard has
+value, or `?region` when empty text is one of the values, so `?region=` can stand for it). The button states the values the page shows without scripts and in print. A dashboard has
 at most one `period` filter (`HM3007`).

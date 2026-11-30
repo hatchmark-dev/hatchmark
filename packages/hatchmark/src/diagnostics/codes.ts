@@ -517,7 +517,7 @@ export const CODES = {
   HM4025: {
     title: "too many filter combinations",
     explanation:
-      'A built page computes every combination of its select and segment filters ahead, so each choice a reader makes shows exact numbers without a server: "All" and each value of a select filter (a multiple select adds up its other sets of values in the browser), times every combination of segments. It builds at most 256 combinations; past that the build is too slow and the page too heavy. The message counts each filter\'s choices. Filter on a column with fewer values, or move the filter to a dashboard with fewer filters. A multiple select whose filter reaches a query with no time column cannot add up its sets, so it builds every set (2^n choices with All); drop multiple: true there.',
+      'A built page computes every combination of its select and segment filters ahead, so each choice a reader makes shows exact numbers without a server: "All" and each value of a select filter (a multiple select adds up its other sets of values in the browser), times every combination of segments. It builds at most 256 combinations; past that the build is too slow and the page too heavy. The message counts each filter\'s choices. Filter on a column with fewer values, or move the filter to a dashboard with fewer filters. A multiple select whose filter reaches a query with no time column, or reads numbers in one source and text in another, cannot add up its sets, so it builds every set (2^n choices with All); drop multiple: true there.',
   },
   HM4026: {
     title: "many filter combinations",
