@@ -12,6 +12,7 @@ import {
   sendInBackground,
   TELEMETRY_NOTICE,
   type TelemetryBatch,
+  withStateLock,
 } from "../../src/cli/telemetry.js";
 import { VERSION } from "../../src/version.js";
 
@@ -372,6 +373,36 @@ describe("telemetry state", () => {
     expect(after.queue.length).toBeLessThanOrEqual(7);
     await Promise.all(Array.from({ length: 8 }, () => cli(["version"])));
     expect(sent).toHaveLength(1);
+  });
+
+  it.each([
+    ["a free lock", false],
+    ["a stale lock", true],
+  ])("lets one holder at a time take %s when takers overlap", async (_, stale) => {
+    const { stateFile } = await setup();
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(path.dirname(stateFile), { recursive: true });
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    let holders = 0;
+    let most = 0;
+    let ran = 0;
+    for (let round = 0; round < 25; round++) {
+      if (stale) await writeFile(`${stateFile}.lock`, String(Date.now() - 60_000));
+      await Promise.all(
+        Array.from({ length: 16 }, async () => {
+          await pause(Math.random() * 3);
+          await withStateLock(stateFile, false, async () => {
+            holders++;
+            ran++;
+            most = Math.max(most, holders);
+            await pause(Math.random() * 2);
+            holders--;
+          });
+        }),
+      );
+    }
+    expect(ran).toBeGreaterThanOrEqual(25);
+    expect(most).toBe(1);
   });
 
   it("keeps telemetry off when disable overlaps running commands", async () => {

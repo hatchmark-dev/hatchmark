@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
@@ -140,13 +140,43 @@ export async function writeState(file: string, state: StoredState): Promise<void
   await rename(temp, file);
 }
 
-async function lockAge(lock: string): Promise<number> {
+async function lockTakenAt(lock: string): Promise<number | undefined> {
   try {
     const takenAt = Number(await readFile(lock, "utf8"));
-    if (takenAt > 0) return Date.now() - takenAt;
-    return Date.now() - (await stat(lock)).mtimeMs;
-  } catch {
-    return Number.POSITIVE_INFINITY;
+    return takenAt > 0 ? takenAt : (await stat(lock)).mtimeMs;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function takeLock(lock: string): Promise<boolean> {
+  const written = `${lock}.${randomUUID()}`;
+  await writeFile(written, String(Date.now()), { mode: 0o600 });
+  try {
+    await link(written, lock);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  } finally {
+    await rm(written, { force: true });
+  }
+}
+
+async function breakStaleLock(lock: string, staleTakenAt: number): Promise<void> {
+  const breaker = `${lock}.break`;
+  if (!(await takeLock(breaker))) {
+    const takenAt = await lockTakenAt(breaker);
+    if (takenAt !== undefined && Date.now() - takenAt > LOCK_STALE_MS) {
+      await rm(breaker, { force: true });
+    }
+    return;
+  }
+  try {
+    if ((await lockTakenAt(lock)) === staleTakenAt) await rm(lock, { force: true });
+  } finally {
+    await rm(breaker, { force: true });
   }
 }
 
@@ -164,21 +194,15 @@ export async function withStateLock<T>(
   await mkdir(path.dirname(file), { recursive: true });
   for (let attempt = 0; ; attempt++) {
     if (attempt > 20) return undefined;
-    try {
-      const handle = await open(lock, "wx");
-      await handle.writeFile(String(Date.now()));
-      await handle.close();
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const age = await lockAge(lock);
-      if (age > LOCK_STALE_MS) {
-        await rm(lock, { force: true });
-        continue;
-      }
-      if (!wait) return undefined;
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    if (await takeLock(lock)) break;
+    const takenAt = await lockTakenAt(lock);
+    if (takenAt === undefined) continue;
+    if (Date.now() - takenAt > LOCK_STALE_MS) {
+      await breakStaleLock(lock, takenAt);
+      continue;
     }
+    if (!wait) return undefined;
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
   try {
     return await fn();
