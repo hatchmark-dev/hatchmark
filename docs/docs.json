@@ -86,6 +86,7 @@
           "components/map",
           "components/cohort",
           "components/text",
+          "components/waterfall",
           "components/layout"
         ]
       },

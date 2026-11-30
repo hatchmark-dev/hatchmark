@@ -6,7 +6,7 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [project.md](project.md): `hatchmark.yaml` and data sources, and what to do after `init --template minimal`.
 - [metrics.md](metrics.md): `metrics/<name>.yaml`: aggregate, ratio and SQL metrics, filters, formats.
 - [dashboards.md](dashboards.md): `dashboards/<name>.yaml`: period, blocks, span, filters.
-- [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [cohort](components/cohort.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)) and [text](components/text.md).
+- [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [cohort](components/cohort.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)), [text](components/text.md) and [waterfall](components/waterfall.md).
 - [reports.md](reports.md): `reports/<name>.md`: a written report in Markdown, with blocks and numbers from the same metrics.
 - [build.md](build.md): `hatchmark build` and the pages it writes.
 - [production.md](production.md): `hatchmark serve` in Docker next to your database: scheduled rebuilds, health checks, failure alerts.

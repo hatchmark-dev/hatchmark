@@ -612,6 +612,49 @@ const cohortBlock = z
       "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts are the whole periods of the dashboard's period.range in which someone first appears (a period filter does not move the grid), and periods the data does not fully cover are marked.",
   });
 
+/** At most this many steps: past it the bars get too thin to label. */
+export const WATERFALL_MAX_STEPS = 10;
+
+const waterfallBlock = z
+  .strictObject({
+    ...blockCommon,
+    type: z.literal("waterfall"),
+    height,
+    metric: metricName.meta({
+      description:
+        "A point-in-time metric that adds up, such as ARR read from a daily snapshot table with over_time: last: the first bar is its value at the start of the period, the last its value at the end, both computed from the data.",
+    }),
+    steps: z
+      .array(metricName)
+      .min(1)
+      .max(WATERFALL_MAX_STEPS)
+      .meta({
+        description: `Flow metrics over the period that move the metric, in order, such as [new_arr, expansion_arr, contraction_arr, churned_arr]. Each is drawn with the sign its value has, so a loss is a metric whose value is negative, such as a SQL metric -sum(amount) with additive: true over a churn amount stored as positive. At most ${WATERFALL_MAX_STEPS}.`,
+      }),
+  })
+  .superRefine((b, ctx) => {
+    b.steps.forEach((step, i) => {
+      if (step === b.metric) {
+        ctx.addIssue(
+          customIssue(
+            "HM3007",
+            ["steps", i],
+            `"${step}" is the metric the waterfall bridges; steps are the changes that move it`,
+          ),
+        );
+      } else if (b.steps.indexOf(step) !== i) {
+        ctx.addIssue(
+          customIssue("HM3007", ["steps", i], `steps lists "${step}" twice; list each metric once`),
+        );
+      }
+    });
+  })
+  .meta({
+    id: "WaterfallBlock",
+    description:
+      "How a metric got from its value at the start of the period to its value at the end, one bar per change.",
+  });
+
 const textBlock = z
   .strictObject({
     ...blockCommon,
@@ -640,6 +683,7 @@ const leafBlocksSchemas = [
   mapBlock,
   textBlock,
   cohortBlock,
+  waterfallBlock,
 ] as const;
 
 export const GROUP_DIRECTIONS = ["row", "column"] as const satisfies readonly GroupDirection[];

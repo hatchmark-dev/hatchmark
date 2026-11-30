@@ -92,6 +92,7 @@ describe("spec schemas", () => {
         "map",
         "text",
         "cohort",
+        "waterfall",
         "group",
       ],
       fix: { text: "line", applicability: "unsafe" },

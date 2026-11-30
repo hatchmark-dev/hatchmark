@@ -12,6 +12,7 @@ import type {
   PieData,
   ScatterData,
   TableData,
+  WaterfallData,
 } from "../compiler/dashboard-data.js";
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
@@ -54,6 +55,7 @@ import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, selectControl, selectStyles } from "./select.js";
 import { esc, scriptJson } from "./svg.js";
+import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 
 export { scriptJson };
 
@@ -197,11 +199,24 @@ function metricLabels(ctx: RenderContext, names: string[]): string {
 }
 
 export function blockHeading(
-  block: LineData | BarData | PieData | TableData | ScatterData,
+  block: LineData | BarData | PieData | TableData | ScatterData | WaterfallData,
   ctx: RenderContext,
 ): { title: string; subtitle: string } {
   const locale = ctx.data.locale;
   if (block.type === "scatter") return scatterHeading(block, ctx);
+  if (block.type === "waterfall") {
+    const what = `${metricLabels(ctx, [block.metric])} from start to end`;
+    const span = block.window
+      ? formatSpan(block.window, locale)
+      : block.empty
+        ? undefined
+        : "all time";
+    const subtitle = [block.title ? what : undefined, span].filter(Boolean).join(", ");
+    return {
+      title: block.title ?? what,
+      subtitle: subtitle.charAt(0).toUpperCase() + subtitle.slice(1),
+    };
+  }
   if (isPie(block)) {
     const what = `${metricLabels(ctx, [block.metric])} by ${humanize(block.column)}`;
     const window = block.window ?? ctx.data.period.current;
@@ -294,7 +309,7 @@ export function cardWidth(layout: Layout, span: number, theme: Theme = DEFAULT_T
 }
 
 function chartBody(
-  block: LineData | BarData | PieData | ScatterData,
+  block: LineData | BarData | PieData | ScatterData | WaterfallData,
   ctx: RenderContext,
   label: string,
   rowHeight: HeightPreset,
@@ -312,7 +327,9 @@ function chartBody(
         ? barHeight(block, ctx, width, base, sizes)
         : isPie(block)
           ? pieHeight(block, ctx, width, base, sizes.pie)
-          : base;
+          : block.type === "waterfall"
+            ? waterfallHeight(block, ctx, width, base, sizes.barRow)
+            : base;
     const key = `${width}x${height}x${base}`;
     const found = variants.get(key);
     if (found) {
@@ -327,7 +344,9 @@ function chartBody(
           ? renderPie(block, ctx, size, undefined, sizes.pie)
           : block.type === "scatter"
             ? renderScatter(block, ctx, size)
-            : renderLine(block, ctx, size);
+            : block.type === "waterfall"
+              ? renderWaterfall(block, ctx, size, undefined, sizes.barRow)
+              : renderLine(block, ctx, size);
     variants.set(key, {
       svg: svg.replace("<svg ", `<svg tabindex="0" aria-describedby="hm-${esc(block.id)}-d" `),
       layouts: [index],
@@ -464,7 +483,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
 }
 
 function card(
-  block: LineData | BarData | PieData | TableData | ScatterData,
+  block: LineData | BarData | PieData | TableData | ScatterData | WaterfallData,
   ctx: RenderContext,
   alone: boolean,
   rowHeight: HeightPreset,
@@ -1253,7 +1272,7 @@ export function renderIndexPage(
 }
 
 export function renderChartSvg(
-  block: LineData | BarData | PieData | ScatterData,
+  block: LineData | BarData | PieData | ScatterData | WaterfallData,
   data: DashboardData,
   options: { width: number; height?: number; device?: Device; mode?: Mode; theme?: Theme },
 ): string {
@@ -1285,5 +1304,14 @@ export function renderChartSvg(
     );
   }
   if (block.type === "scatter") return renderScatter(block, ctx, size, standalone);
+  if (block.type === "waterfall") {
+    return renderWaterfall(
+      block,
+      ctx,
+      { ...size, height: waterfallHeight(block, ctx, size.width, base, sizes.barRow) },
+      standalone,
+      sizes.barRow,
+    );
+  }
   return renderLine(block, ctx, size, standalone);
 }

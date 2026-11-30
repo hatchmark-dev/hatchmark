@@ -64,7 +64,9 @@ import {
   type TextValue,
   type TimeAxis,
   type Value,
+  type WaterfallData,
 } from "./dashboard-data.js";
+import { decimalNumber } from "./decimal.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
 import { classOf, mapScale } from "./map-scale.js";
@@ -122,6 +124,7 @@ interface IndexedQuery {
   raw: Map<string, AmongKey[][]>;
   nonFinite: Set<string>;
   merged: Set<string>;
+  floats: Set<string>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -168,7 +171,21 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     raw,
     nonFinite,
     merged,
+    floats: new Set(result.floats),
   };
+}
+
+function exactDecimal(value: number): { unscaled: bigint; scale: number } | undefined {
+  if (Number.isSafeInteger(value)) return { unscaled: BigInt(value), scale: 0 };
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
+  if (parts === null) return undefined;
+  const [, sign = "", whole = "", fraction = "", exponent = "0"] = parts;
+  if ((whole + fraction).replace(/^0+/, "").replace(/0+$/, "").length > 15) return undefined;
+  const scale = fraction.length - Number(exponent);
+  const unscaled = BigInt(`${sign}${whole}${fraction}`);
+  return scale >= 0
+    ? { unscaled, scale }
+    : { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -1686,6 +1703,83 @@ class Assembler {
     };
   }
 
+  private waterfallGap(
+    terms: [number, MeasureExpression | undefined][],
+    balance: number,
+  ): number | undefined {
+    const exact = terms.map(([value, expression]) => {
+      if (expression !== undefined) {
+        if (expression.op !== "ref") return undefined;
+        const indexed = this.queries.get(expression.queryId);
+        const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
+        if (measure?.combine.op !== "identity" || indexed?.floats.has(measure.combine.component)) {
+          return undefined;
+        }
+      }
+      return exactDecimal(value);
+    });
+    if (exact.every((e) => e !== undefined)) {
+      const scale = Math.max(...exact.map((e) => e.scale));
+      const gap = exact.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n);
+      return gap === 0n ? undefined : decimalNumber(gap, scale);
+    }
+    const gap = terms.reduce((sum, [value]) => sum + value, 0);
+    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), 0);
+    return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
+  }
+
+  waterfall(block: Block & { type: "waterfall" }, plan: BlockPlan, common: Common): WaterfallData {
+    const closingExpression = plan.measures[block.metric];
+    const openingExpression = plan.previous?.[block.metric];
+    const bounds = this.bounds(closingExpression);
+    const emptyWindow = this.empty(closingExpression);
+    const read = (expression: MeasureExpression | undefined) =>
+      emptyWindow || this.empty(expression) ? null : this.evaluate(expression, 0, []);
+    const opening = bounds?.kind === "unbounded" ? 0 : read(openingExpression);
+    const closing = read(closingExpression);
+    const steps = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const moved = steps.reduce((sum, s) => sum + (s.value ?? 0), 0);
+    const unexplained =
+      opening === null || closing === null
+        ? undefined
+        : this.waterfallGap(
+            [
+              [closing, closingExpression],
+              [-opening, bounds?.kind === "unbounded" ? undefined : openingExpression],
+              ...steps.map((s, i): [number, MeasureExpression | undefined] => [
+                -(s.value ?? 0),
+                plan.measures[block.steps[i] as string],
+              ]),
+            ],
+            Math.max(Math.abs(opening), Math.abs(closing)),
+          );
+    if (unexplained !== undefined && opening !== null && closing !== null) {
+      const file = this.project.dashboards.get(this.plan.dashboard);
+      const pointer = `${plan.pointer}/steps`;
+      const plain = (v: number) => String(Number(v.toPrecision(12)));
+      this.diagnostics.push({
+        code: "HM4092",
+        severity: "warning",
+        message: `block "${plan.blockId}": "${block.metric}" moves by ${plain(closing - opening)} from the start of the period to its end, but its steps add up to ${plain(moved)}; the chart draws the other ${plain(unexplained)} as "Unexplained"`,
+        ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+        help: "add a step for the change the steps miss, or align the filters and sources of the metric and its steps",
+        docs: docsCommand("HM4092"),
+      });
+    }
+    const window = span(bounds, this.context.timezone);
+    return {
+      ...common,
+      type: "waterfall",
+      metric: block.metric,
+      opening,
+      steps,
+      closing,
+      ...(unexplained === undefined ? {} : { unexplained }),
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
+  }
+
   barList(block: Block & { type: "bar_list" }, plan: BlockPlan, common: Common): BarListData {
     const expression = plan.measures[block.metric];
     const order = block.order ?? "desc";
@@ -2548,6 +2642,10 @@ export function assembleWith(
     } else if (block.type === "text") {
       for (const m of textMetrics(block.markdown)) shown.add(m);
       blocks.push(assembler.text(block, blockPlan, common));
+    } else if (block.type === "waterfall") {
+      shown.add(block.metric);
+      for (const m of block.steps) shown.add(m);
+      blocks.push(assembler.waterfall(block, blockPlan, common));
     }
   }
 

@@ -471,6 +471,9 @@
           "$ref": "#/$defs/CohortBlock"
         },
         {
+          "$ref": "#/$defs/WaterfallBlock"
+        },
+        {
           "$ref": "#/$defs/GroupBlock"
         }
       ]
@@ -1517,6 +1520,62 @@
       "additionalProperties": false,
       "description": "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts are the whole periods of the dashboard's period.range in which someone first appears (a period filter does not move the grid), and periods the data does not fully cover are marked."
     },
+    "WaterfallBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "waterfall"
+        },
+        "height": {
+          "description": "Card height: \"compact\", \"default\" or \"tall\". The theme sets the pixels for desktop and phone; there are no pixel heights. Charts side by side in a grid row are drawn at the tallest preset among them.",
+          "type": "string",
+          "enum": [
+            "compact",
+            "default",
+            "tall"
+          ]
+        },
+        "metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "A point-in-time metric that adds up, such as ARR read from a daily snapshot table with over_time: last: the first bar is its value at the start of the period, the last its value at the end, both computed from the data."
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "A metric name, the file name under metrics/."
+          },
+          "description": "Flow metrics over the period that move the metric, in order, such as [new_arr, expansion_arr, contraction_arr, churned_arr]. Each is drawn with the sign its value has, so a loss is a metric whose value is negative, such as a SQL metric -sum(amount) with additive: true over a churn amount stored as positive. At most 10."
+        }
+      },
+      "required": [
+        "type",
+        "metric",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "How a metric got from its value at the start of the period to its value at the end, one bar per change."
+    },
     "GroupBlock": {
       "type": "object",
       "properties": {
@@ -1586,6 +1645,9 @@
               },
               {
                 "$ref": "#/$defs/CohortBlock"
+              },
+              {
+                "$ref": "#/$defs/WaterfallBlock"
               },
               {
                 "$ref": "#/$defs/NestedGroupBlock"
@@ -1663,6 +1725,9 @@
               },
               {
                 "$ref": "#/$defs/CohortBlock"
+              },
+              {
+                "$ref": "#/$defs/WaterfallBlock"
               }
             ]
           },

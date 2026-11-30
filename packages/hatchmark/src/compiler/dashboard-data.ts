@@ -379,6 +379,37 @@ export interface BarListData extends BlockCommon {
   empty?: EmptyWindow;
 }
 
+/** One step of a waterfall: a flow metric over the block's window. */
+export interface WaterfallStep {
+  metric: string;
+  value: Value;
+}
+
+/**
+ * A waterfall: its metric at the start of the window (opening), each step over the window, and the
+ * metric at the end (closing). opening and closing are read from the data, never derived from the
+ * steps; when they and the steps disagree, unexplained holds closing - opening - the steps' sum
+ * (a step without a value counts as 0) and the renderer draws it as its own bar.
+ */
+export interface WaterfallData extends BlockCommon {
+  type: "waterfall";
+  metric: string;
+  /**
+   * The metric over the window just before the block's own (PlannedWindow.shift "opening"): its
+   * value when the window starts. 0 for all_time, which starts before the first row; null when
+   * the data holds no value then.
+   */
+  opening: Value;
+  steps: WaterfallStep[];
+  /** The metric over the block's window: its value when the window ends. */
+  closing: Value;
+  unexplained?: number;
+  /** The window the steps cover: opening is at its start, closing at its end. */
+  window?: DateSpan;
+  /** Set when the window is empty: opening, closing and every step are then null. */
+  empty?: EmptyWindow;
+}
+
 export interface TableRow {
   /**
    * One value per by column, in order. null is a real group (shown as "(empty)"). A subtotal row
@@ -696,7 +727,8 @@ export type BlockData =
   | TableData
   | ScatterData
   | MapData
-  | TextData;
+  | TextData
+  | WaterfallData;
 
 /** One preset of a period filter. */
 export interface PeriodOption {

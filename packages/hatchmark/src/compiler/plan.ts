@@ -146,8 +146,11 @@ export interface PlannedWindow {
    * previous unit) and shifts rolling ranges (last N days, last 12 months) back by their own
    * length. "previous_year" and {shift} move the span by whole units. resolveRange() in windows.ts is
    * the executable definition; KPI and text comparisons use it with each block's compare override.
+   * "opening" reads the window that ends where the range's own window starts, as many days long, so
+   * a point-in-time metric over it is its value when the range starts (a waterfall's first bar);
+   * all_time has none.
    */
-  shift: Comparison;
+  shift: Comparison | "opening";
   /** The metric's time column that places rows in the window. Absent only for "all_time". */
   column?: string;
   /**
@@ -336,7 +339,10 @@ export interface BlockPlan {
   queryIds: string[];
   /** Every metric the block shows, by name, resolved to query results. */
   measures: Record<string, MeasureExpression>;
-  /** A KPI's metric over the comparison window, when the block compares. */
+  /**
+   * A KPI's metric over the comparison window, when the block compares; a waterfall's metric over
+   * the opening window (PlannedWindow.shift), its value when the period starts.
+   */
   previous?: Record<string, MeasureExpression>;
   /** A KPI's metric by month over the current window, when the block asks for a sparkline. */
   sparkline?: Record<string, MeasureExpression>;
@@ -463,9 +469,9 @@ export interface QueryResult {
   large?: { metric: string; maxAbs: number }[];
   /** Measure columns of a floating SQL type, which the executor keeps to 15 significant digits. */
   floats?: string[];
-  /** Measure columns of a DECIMAL SQL type, by name, with the number of digits after the point. */
+  /** Measure columns of an integer or DECIMAL SQL type, by name, with the number of digits after the point (0 for an integer). */
   decimals?: Record<string, number>;
-  /** Each DECIMAL measure column's cells as unscaled integers (value × 10^scale) in text, aligned with rows. */
+  /** Each integer or DECIMAL measure column's cells as unscaled integers (value × 10^scale) in text, aligned with rows. */
   scaled?: Record<string, (string | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a

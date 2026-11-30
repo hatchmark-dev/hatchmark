@@ -59,9 +59,9 @@ export interface DayCube {
   empty?: Record<string, number | null>;
   /** Components of a floating SQL type (QueryResult.floats). */
   floats?: string[];
-  /** Components of a DECIMAL SQL type, with their scale (QueryResult.decimals). */
+  /** Components of an integer or DECIMAL SQL type, with their scale (QueryResult.decimals). */
   decimals?: Record<string, number>;
-  /** Each DECIMAL component's values as unscaled integers in text, aligned with days. */
+  /** Each integer or DECIMAL component's values as unscaled integers in text, aligned with days. */
   scaled?: Record<string, (string | null)[]>;
 }
 
@@ -240,6 +240,7 @@ export function cubeResult(
     rows,
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(cube.empty === undefined ? {} : { empty: cube.empty }),
+    ...(cube.floats ? { floats: cube.floats } : {}),
   };
 }
 
@@ -404,14 +405,26 @@ function snapshotCubeResult(
     ],
     rows,
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
+    ...(cube.floats ? { floats: cube.floats } : {}),
   };
 }
 
-// DuckDB adds DECIMAL values exactly, so day sums of one add their unscaled integers.
+// DuckDB adds integer and DECIMAL values exactly, so day sums of one add them as integers.
 function exactSum(cube: DayCube, c: MeasureComponent, rows: number[]): number | undefined {
   const scale = cube.decimals?.[c.id];
   const unscaled = cube.scaled?.[c.id];
-  if (scale === undefined || unscaled === undefined) return undefined;
+  if (scale === undefined || unscaled === undefined) {
+    if (cube.floats?.includes(c.id)) return undefined;
+    const values = cube.values[c.id] ?? [];
+    let total: bigint | undefined;
+    for (const i of rows) {
+      const v = values[i] ?? null;
+      if (v === null) continue;
+      if (!Number.isSafeInteger(v)) return undefined;
+      total = (total ?? 0n) + BigInt(v);
+    }
+    return total === undefined ? undefined : Number(total);
+  }
   let total: bigint | undefined;
   for (const i of rows) {
     const v = unscaled[i];
