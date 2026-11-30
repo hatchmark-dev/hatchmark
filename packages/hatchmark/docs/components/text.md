@@ -65,7 +65,10 @@ by category belong in a table block, and HTML would not follow the theme. Anythi
   is an error (HM2011), and so is one on a metric with no time column (HM2005).
 - **No value** prints a dash: no data in the period, no previous value, or a previous value of zero
   for `change_pct`. On a custom date range, a metric that cannot be added up from days (a distinct
-  count, a median) prints a dash too, and the card says to pick a preset.
+  count, a median) prints a dash too, and the card says to pick a preset. On a set of two or more
+  values of a multiple select, a metric that cannot be added up across them prints a dash, and the
+  card says so, such as "Can't add up customers across countries. Pick one." (see
+  [dashboards.md](../dashboards.md#filters)).
 - An unknown metric (HM2003) or field (HM2007) is an error.
 
 ## Fitting the page
