@@ -17,7 +17,7 @@ import { type ChartSize, metricOf, type RenderContext } from "./chart.js";
 import { type ChartRuntimeData, chartRuntimeData } from "./describe.js";
 import { formatValue } from "./format.js";
 import { kpiDelta, renderKpi, stripPeriod } from "./kpi.js";
-import { renderLine } from "./line.js";
+import { lineHeight, renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
 import { renderTable } from "./table.js";
@@ -1242,7 +1242,8 @@ export function blockDrawList(
   if (block.type === "text") return textDrawList(block, ctx);
   const sizes = theme.height[block.height ?? "default"][device];
   if (block.type === "line" || block.type === "area") {
-    return chartDrawList(block, ctx, { width: options.width, height: sizes.chart });
+    const height = lineHeight(block, ctx, options.width, sizes.chart);
+    return chartDrawList(block, ctx, { width: options.width, height });
   }
   if (block.type === "bar" && !("slices" in block)) {
     const phone = device === "phone";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { BarData, DashboardData } from "../../src/compiler/dashboard-data.js";
 import { blockDrawList, type ChartDrawList } from "../../src/render/draw.js";
-import { breakLines, textWidth } from "../../src/render/measure.js";
+import { breakLines, textWidth, wrapWhole } from "../../src/render/measure.js";
 import { renderChartSvg } from "../../src/render/page.js";
 
 const variant = (name: string) => GALLERY.find((g) => g.variant === name)?.data as DashboardData;
@@ -191,5 +191,52 @@ describe("notices keep every character", () => {
       expect(notice.replaceAll(" ", ""), `${width}`).toContain(label);
       expect(notice.replaceAll(" ", "")).toContain("itwouldsplitthetarget'sbuckets");
     }
+  });
+});
+
+describe("round-three invariants", () => {
+  it("grows a line chart for a long notice instead of squeezing its plot", () => {
+    const data = variant("target-hidden");
+    const block = data.blocks[0] as Parameters<typeof renderChartSvg>[0] & { target: object };
+    const label = Array.from({ length: 40 }, (_, i) => `Regional-plan-${i}`).join(" ");
+    for (const device of ["phone", "desktop"] as const) {
+      const svg = renderChartSvg(
+        { ...block, target: { ...block.target, label } } as typeof block,
+        data,
+        { width: 320, device },
+      );
+      const [, height] = /viewBox="0 0 [\d.]+ ([\d.]+)"/.exec(svg) ?? [];
+      const plot = (/data-hm-plot="([^"]+)"/.exec(svg)?.[1] ?? "").split(",").map(Number);
+      const base = renderChartSvg(block, data, { width: 320, device });
+      const basePlot = (/data-hm-plot="([^"]+)"/.exec(base)?.[1] ?? "").split(",").map(Number);
+      expect((plot[3] as number) - (plot[1] as number), device).toBeCloseTo(
+        (basePlot[3] as number) - (basePlot[1] as number),
+        0,
+      );
+      const ys = [...svg.matchAll(/<text [^>]*y="([\d.]+)"/g)].map((m) => Number(m[1]));
+      for (const y of ys) expect(y, device).toBeLessThanOrEqual(Number(height));
+    }
+  });
+
+  it("reserves value room only on the label line that carries the value", () => {
+    const width = 320;
+    const labels = [
+      "Enterprise accounts managed through regional partner networks",
+      "Small business accounts in the Pacific Northwest region",
+      "Europe",
+      "Asia-Pacific",
+    ];
+    const block = withCategories(labels, [866, 535, 313, 129]);
+    const shown = texts(phone(block, width));
+    const value = Math.max(...["$866", "$535", "$313", "$129"].map((t) => textWidth(t, style)));
+    let checked = 0;
+    for (const label of labels) {
+      const lines = wrapWhole(label, width, style);
+      const last = lines.at(-1) ?? "";
+      if (textWidth(last, style) + value + 12 > width) continue;
+      checked += lines.length > 1 ? 1 : 0;
+      for (const line of lines) expect(shown, label).toContain(line);
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });

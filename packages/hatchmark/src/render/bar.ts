@@ -291,7 +291,11 @@ function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   );
   const valueWidth = Math.max(0, ...(values ?? []).map((t) => textWidth(t, CATEGORY_STYLE)));
   const nameWidth = width - (valueWidth > 0 ? valueWidth + 12 : 0);
-  const wrapped = names.map((t) => wrapWhole(t, nameWidth, CATEGORY_STYLE));
+  const wrapped = names.map((t) => {
+    const lines = wrapWhole(t, width, CATEGORY_STYLE);
+    const last = lines.at(-1) ?? "";
+    return [...lines.slice(0, -1), ...wrapWhole(last, nameWidth, CATEGORY_STYLE)];
+  });
   const nameLines = Math.max(1, ...wrapped.map((lines) => lines.length));
   const grouped = block.series.length > 1 && !block.stack && !block.percent;
   const bars = grouped

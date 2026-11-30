@@ -47,7 +47,7 @@ import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { kpiFigure, renderKpi, stripPeriod } from "./kpi.js";
-import { renderLine } from "./line.js";
+import { lineHeight, renderLine } from "./line.js";
 import {
   countryDotStyles,
   denseMapPhoneStyles,
@@ -396,7 +396,9 @@ function chartBody(
           ? pieHeight(block, ctx, width, base, sizes.pie)
           : block.type === "waterfall"
             ? waterfallHeight(block, ctx, width, base, sizes.barRow)
-            : base;
+            : block.type === "scatter"
+              ? base
+              : lineHeight(block, ctx, width, base);
     const key = `${width}x${height}x${base}${layout.mobile ? "p" : ""}`;
     const found = variants.get(key);
     if (found) {
@@ -1673,5 +1675,10 @@ export function renderChartSvg(
       sizes.barRow,
     );
   }
-  return renderLine(block, ctx, size, standalone);
+  return renderLine(
+    block,
+    ctx,
+    { ...size, height: lineHeight(block, ctx, size.width, base) },
+    standalone,
+  );
 }
