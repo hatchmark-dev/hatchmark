@@ -586,7 +586,7 @@ export async function serve(
           ),
         );
   const files = createHandler(view);
-  const handler: ReturnType<typeof createHandler> = (req, res) =>
+  const handler: ReturnType<typeof createHandler> = async (req, res) =>
     mcp !== undefined && new URL(req.url ?? "/", "http://localhost").pathname === MCP_PATH
       ? mcp.handle(req, res)
       : files(req, res);

@@ -160,16 +160,18 @@ transport. It stays off until you give it tokens. Put one named token per person
 `HATCHMARK_MCP_TOKENS`, comma separated:
 
 ```sh
-HATCHMARK_MCP_TOKENS=kim=<64 hex characters>,lee=<64 hex characters>
+HATCHMARK_MCP_TOKENS=alice=<64 hex characters>,ci=<64 hex characters>
 ```
 
-Generate each token with `openssl rand -hex 32`; serve refuses a token shorter than 32 characters,
-a name used twice, and a token shared by two names. A request needs `Authorization: Bearer <token>`;
+Generate each token with `openssl rand -hex 32`; serve refuses a token shorter than 32 characters
+or with characters a bearer token can't carry (only letters, digits and `- . _ ~ + /`, with `=` at
+the end), a name used twice, and a token shared by two names. A request needs `Authorization: Bearer <token>`;
 any other gets 401. serve logs one `mcp` line per request with the token's name, never the token,
 so the log shows who asked. Browser requests from any origin but localhost get 403.
 
-Queries run in the container, against the sources, read-only and one at a time, with the same
-result limits as `hatchmark mcp`. To connect Claude Code:
+Hatchmark MCP only reads and never changes data: each tool is marked read-only and non-destructive
+for the client. Queries run in the container, against the sources, read-only and one at a time,
+with the same result limits as `hatchmark mcp`. To connect Claude Code:
 
 ```sh
 claude mcp add --transport http hatchmark https://bi.example.com/mcp \
@@ -177,7 +179,7 @@ claude mcp add --transport http hatchmark https://bi.example.com/mcp \
 ```
 
 **Rotating a token.** Tokens are read at start. Add the new one under a new name, such as
-`kim2=<new>`, restart, move the client to it, then remove `kim=<old>` and restart again. Removing a
+`alice2=<new>`, restart, move the client to it, then remove `alice=<old>` and restart again. Removing a
 name revokes its token at the next restart; nothing else changes.
 
 **Behind a sign-in proxy.** A sign-in proxy such as Cloudflare Access or oauth2-proxy can't sign in
@@ -205,7 +207,7 @@ volumes:
 For agents over MCP, add the tokens to `hatchmark.env`:
 
 ```sh
-HATCHMARK_MCP_TOKENS=kim=<token>,lee=<token>
+HATCHMARK_MCP_TOKENS=alice=<token>,ci=<token>
 ```
 
 ## Kubernetes

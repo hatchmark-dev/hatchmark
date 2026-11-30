@@ -12,7 +12,8 @@ import { createHatchmarkServer, type McpHost } from "../mcp/index.js";
 export const MCP_PATH = "/mcp";
 export const MCP_TOKENS_ENV = "HATCHMARK_MCP_TOKENS";
 const MIN_TOKEN_LENGTH = 32;
-const TOKEN_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+const TOKEN_NAME = /^[A-Za-z0-9_.-]{1,31}$/;
+const B64TOKEN = /^[A-Za-z0-9\-._~+/]+=*$/;
 
 export interface McpToken {
   name: string;
@@ -31,20 +32,23 @@ export function parseMcpTokens(text: string | undefined): McpToken[] | string {
     const name = eq === -1 ? "" : item.slice(0, eq).trim();
     const token = eq === -1 ? "" : item.slice(eq + 1).trim();
     if (!TOKEN_NAME.test(name))
-      return `entry ${index + 1} must be name=token, with a name of letters, digits, dots, dashes or underscores, such as kim=<token>`;
+      return `entry ${index + 1} must be name=token, with a name of up to 31 letters, digits, dots, dashes or underscores, such as alice=<token>`;
+    if (!B64TOKEN.test(token))
+      return `entry ${index + 1}'s token may use only letters, digits and - . _ ~ + / (with = only at the end), as a bearer token must; separate entries with commas`;
     if (token.length < MIN_TOKEN_LENGTH)
-      return `the token named "${name}" is shorter than ${MIN_TOKEN_LENGTH} characters; generate one with openssl rand -hex 32`;
-    if (tokens.some((t) => t.name === name)) return `the name "${name}" is used twice`;
+      return `entry ${index + 1}'s token is shorter than ${MIN_TOKEN_LENGTH} characters; generate one with openssl rand -hex 32`;
+    if (tokens.some((t) => t.name === name))
+      return `entry ${index + 1} reuses the name of an earlier entry`;
     const hashed = digest(token);
     if (tokens.some((t) => timingSafeEqual(t.digest, hashed)))
-      return `the token named "${name}" is the same as another name's token`;
+      return `entry ${index + 1}'s token is the same as an earlier entry's`;
     tokens.push({ name, digest: hashed });
   }
   return tokens;
 }
 
 function bearerName(header: string | undefined, tokens: readonly McpToken[]): string | undefined {
-  const match = /^Bearer[ \t]+(\S+)[ \t]*$/i.exec(header ?? "");
+  const match = /^Bearer[ \t]+([A-Za-z0-9\-._~+/]+=*)[ \t]*$/i.exec(header ?? "");
   if (match === null) return undefined;
   const hashed = digest(match[1] as string);
   let found: string | undefined;
@@ -52,7 +56,7 @@ function bearerName(header: string | undefined, tokens: readonly McpToken[]): st
   return found;
 }
 
-function webRequest(req: IncomingMessage): Request {
+function webRequest(req: IncomingMessage, signal: AbortSignal): Request {
   const headers = new Headers();
   for (let i = 0; i + 1 < req.rawHeaders.length; i += 2)
     headers.append(req.rawHeaders[i] as string, req.rawHeaders[i + 1] as string);
@@ -61,6 +65,7 @@ function webRequest(req: IncomingMessage): Request {
   return new Request(new URL(req.url ?? MCP_PATH, "http://localhost"), {
     method,
     headers,
+    signal,
     ...(body === undefined ? {} : { body: body as ReadableStream, duplex: "half" }),
   } as RequestInit);
 }
@@ -95,8 +100,22 @@ export function createMcpHttp(
   return {
     async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const method = req.method ?? "GET";
-      const request = webRequest(req);
-      const rejected = originValidationResponse(request, origins);
+      const closed = new AbortController();
+      res.once("close", () => {
+        if (!res.writableFinished) closed.abort();
+      });
+      const request = webRequest(req, closed.signal);
+      const rejected =
+        req.headers.origin === ""
+          ? Response.json(
+              {
+                jsonrpc: "2.0",
+                id: null,
+                error: { code: -32000, message: "Forbidden: empty Origin header" },
+              },
+              { status: 403 },
+            )
+          : originValidationResponse(request, origins);
       if (rejected !== undefined) {
         log({ token: null, method, status: rejected.status });
         return sendResponse(rejected, res);

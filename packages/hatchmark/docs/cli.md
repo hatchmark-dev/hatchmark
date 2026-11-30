@@ -269,6 +269,9 @@ read-only and has four tools, listed in this order:
 | `query_metric`    | The answer `hatchmark query --query` gives for the same JSON: values, a series or rows with their formatted text, as-of date and definitions.                       |
 | `list_dashboards` | Every dashboard with its period, filters and blocks, and the metrics each block shows. Reads files only.                                                            |
 
+- Hatchmark MCP only reads: no tool changes data, sources or project files. Each tool tells the
+  client so with the hints `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`
+  and `openWorldHint: false`, over stdio and over HTTP alike.
 - Every tool takes an optional `project`: the project's name. Any other name is refused.
 - Each call reads the project's files again, so an edit shows up on the next call. Calls run one at a
   time, open sources read-only and reuse `.hatchmark/cache/` like `build`.
@@ -625,7 +628,7 @@ update time and banner that read serve's `/_hatchmark/status.json`. Besides the 
 `/readyz`, `/status` and `/_hatchmark/status.json`; see
 [production.md](production.md#health-checks). `HATCHMARK_WEBHOOK_URL` turns on the
 [webhook](production.md#webhook). With `HATCHMARK_MCP_TOKENS` set to named tokens
-(`kim=<token>,lee=<token>`), serve also answers MCP at `/mcp` for clients that send one of them as
+(`alice=<token>,ci=<token>`), serve also answers MCP at `/mcp` for clients that send one of them as
 a bearer token; see [production.md](production.md#agents-over-mcp).
 
 Output: one JSON line per event in JSON mode (`listening` (with the MCP token names, or `null`), then `build` after each build, `mcp` per MCP request
