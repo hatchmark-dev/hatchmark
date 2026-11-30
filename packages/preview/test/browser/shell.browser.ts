@@ -247,6 +247,7 @@ describe("preview shell links", () => {
         "Picker variants",
         "Segment filter",
         "Select filter",
+        "Numbers in titles",
         "Linked pages",
         "Navigation",
         "KPI rail",
