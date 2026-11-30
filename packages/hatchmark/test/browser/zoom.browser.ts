@@ -505,3 +505,57 @@ describe("zoom across reloads, resets and failed loads", () => {
     await page.close();
   });
 });
+
+describe("zoom links with a preset period and a renderer that recovers", () => {
+  const settledZoom = (page: Page) =>
+    page.waitForFunction(() => !document.querySelector("main")?.hasAttribute("aria-busy"));
+
+  it("keeps a zoom a non-default preset can show and drops one it cannot", async () => {
+    const { page, errors } = await open("explorer");
+    const presets = await page
+      .locator("[data-hm-preset]")
+      .evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset.hmPreset ?? ""));
+    const month = presets.find((p) => p.includes("30"));
+    if (!month) throw new Error(`no 30 day preset in ${presets.join(" ")}`);
+    const period = `?period=${encodeURIComponent(month)}`;
+    await page.goto(`${file("explorer")}${period}&zoom.revenue_by_region=2026-10-11..2026-10-24`);
+    await zoomed(page, "revenue_by_region", true);
+    await settledZoom(page);
+    expect(query(page).get("zoom.revenue_by_region")).toBe("2026-10-11..2026-10-24");
+    expect((await readings(page, "revenue_by_region")).size).toBe(2);
+    await page.goto(`${file("explorer")}${period}&zoom.revenue_by_region=2026-03-01..2026-04-30`);
+    await page.waitForFunction(
+      () => !new URL(location.href).searchParams.has("zoom.revenue_by_region"),
+    );
+    expect(await card(page, "revenue_by_region").locator(".hm-zoom-reset").count()).toBe(0);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("brushes the shown months once the renderer loads after failing on the URL zoom", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    let fail = true;
+    await page.route(/hatchmark-periods/, (route) => (fail ? route.abort() : route.continue()));
+    const failed = page.waitForEvent("requestfailed", {
+      predicate: (r) => /hatchmark-periods/.test(r.url()),
+    });
+    await page.goto(`${file("trends")}?zoom.revenue_by_region=2026-02-01..2026-07-31`);
+    await failed;
+    const before = [...(await readings(page, "revenue_by_region")).keys()];
+    expect(before).toHaveLength(12);
+    fail = false;
+    await shownSvg(page, "revenue_by_region").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () =>
+        new URL(location.href).searchParams.get("zoom.revenue_by_region") !==
+        "2026-02-01..2026-07-31",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    expect([...(await readings(page, "revenue_by_region")).keys()]).toEqual(before.slice(0, 3));
+    await page.close();
+  });
+});
