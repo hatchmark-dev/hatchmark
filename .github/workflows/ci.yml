@@ -39,14 +39,15 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
 
-  test:
-    name: test (node ${{ matrix.node }})
+  test-node-22:
+    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node: ["22", "lts/*"]
-    steps:
+        node: ["22"]
+        shard: [1, 2, 3, 4]
+    steps: &test-shard-steps
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
@@ -54,7 +55,37 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      - run: pnpm test --shard=${{ matrix.shard }}/4
+
+  test-node-lts:
+    name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["lts/*"]
+        shard: [1, 2, 3, 4]
+    steps: *test-shard-steps
+
+  test-22:
+    name: test (node 22)
+    needs: test-node-22
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test-node-22.result }}
+
+  test-lts:
+    name: test (node lts/*)
+    needs: test-node-lts
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test-node-lts.result }}
 
   databases:
     runs-on: ubuntu-latest
