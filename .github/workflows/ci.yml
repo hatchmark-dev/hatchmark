@@ -58,7 +58,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Run the vitest shard
         id: vitest
-        if: matrix.shard != 2
         run: pnpm test --shard=${{ matrix.shard }}/4
       - name: Record that the shard passed
         if: steps.vitest.outcome == 'success'
