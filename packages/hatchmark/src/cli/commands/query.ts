@@ -195,14 +195,8 @@ async function queryInput(
     }
     try {
       return { input: JSON.parse(text) as unknown };
-    } catch (error) {
-      return fail(
-        "HM0002",
-        `--query is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
-        {
-          help: HELP,
-        },
-      );
+    } catch {
+      return fail("HM0002", "--query is not valid JSON", { help: HELP });
     }
   }
   if (metrics.length === 0) {

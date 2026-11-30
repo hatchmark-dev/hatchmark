@@ -99,6 +99,17 @@ export function exposedOf(
   return [...out].sort();
 }
 
+/**
+ * The columns a source offers to queries: its known columns, or for a source whose schema the host
+ * couldn't read, the columns the project names for it, since no other column can be checked.
+ */
+function columnsOf(project: Project, exposed: Map<string, Exposed>, source: string): string[] {
+  const known = project.columns.get(source);
+  if (known !== undefined) return [...known];
+  const set = exposed.get(source);
+  return set === undefined || set === "all" ? [] : [...set];
+}
+
 function accepts(
   project: Project,
   exposed: Map<string, Exposed>,
@@ -108,14 +119,16 @@ function accepts(
   return (
     sources.length > 0 &&
     sources.every(
-      (s) => isExposed(exposed, s, column) && hasColumn(project.columns.get(s), column) !== false,
+      (s) =>
+        isExposed(exposed, s, column) && hasColumn(columnsOf(project, exposed, s), column) === true,
     )
   );
 }
 
 /**
  * The known columns that queries of metrics reading these sources may group, filter and sort by:
- * exactly the columns unexposedColumns accepts, which every source has and opens.
+ * exactly the columns unexposedColumns accepts, which every source has, or names when its schema is
+ * unknown, and opens.
  */
 export function queryableColumns(
   project: Project,
@@ -125,7 +138,7 @@ export function queryableColumns(
   const list = [...new Set(sources)].sort();
   const seen = new Map<string, string>();
   for (const source of list) {
-    for (const column of project.columns.get(source) ?? []) {
+    for (const column of columnsOf(project, exposed, source)) {
       if (!seen.has(foldColumn(column))) seen.set(foldColumn(column), column);
     }
   }

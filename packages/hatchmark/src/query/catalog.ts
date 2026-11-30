@@ -3,7 +3,7 @@ import {
   blockId,
   blockMetricNames,
   DEFAULT_PERIOD,
-  type Expr,
+  exprRefs,
   type Filter,
   type Format,
   groupAdditive,
@@ -163,33 +163,6 @@ export function listMetrics(project: Project, options: { search?: string } = {})
   };
 }
 
-/** A formula rebuilt from its parse, or undefined when it names anything but known metrics. */
-function exprText(expr: Expr, known: ReadonlySet<string>): string | undefined {
-  switch (expr.kind) {
-    case "number":
-      return String(expr.value);
-    case "ref":
-      return known.has(expr.name) ? expr.name : undefined;
-    case "unary": {
-      const arg = exprText(expr.arg, known);
-      return arg === undefined ? undefined : `${expr.op === "-" ? "-" : "not "}${arg}`;
-    }
-    case "binary": {
-      const left = exprText(expr.left, known);
-      const right = exprText(expr.right, known);
-      return left === undefined || right === undefined
-        ? undefined
-        : `(${left} ${expr.op} ${right})`;
-    }
-    case "call": {
-      const args = expr.args.map((a) => exprText(a, known));
-      return args.some((a) => a === undefined) ? undefined : `${expr.fn}(${args.join(", ")})`;
-    }
-    default:
-      return undefined;
-  }
-}
-
 const span = (duration: Record<string, number | undefined>) =>
   Object.entries(duration)
     .filter(([, n]) => n !== undefined)
@@ -247,8 +220,7 @@ export function metricSummary(metric: Metric, known: ReadonlySet<string> = new S
         metric.trailing !== undefined
           ? `; each point sums the trailing ${span(metric.trailing)}`
           : "";
-      const scale = metric.scale !== undefined ? `, times ${metric.scale}` : "";
-      return `${what} over ${metric.table}${where(metric.filters, metric.segments)}${time}${over}${trailing}${scale}.`;
+      return `${what} over ${metric.table}${where(metric.filters, metric.segments)}${time}${over}${trailing}.`;
     }
     case "ratio":
       return `${metric.numerator} divided by ${metric.denominator}.`;
@@ -256,9 +228,10 @@ export function metricSummary(metric: Metric, known: ReadonlySet<string> = new S
       return `A SQL expression over ${metric.table}${where(metric.filters, metric.segments)}${placed(metric.time)}.`;
     case "formula": {
       const parsed = parseExpr(metric.expr, "formula");
-      const shown = parsed.ok ? exprText(parsed.expr, known) : undefined;
-      if (shown === undefined) return "A formula over other metrics.";
-      return `Formula ${parsed.ok && parsed.expr.kind === "binary" ? shown.slice(1, -1) : shown}.`;
+      const reads = parsed.ok ? [...new Set(exprRefs(parsed.expr).map((r) => r.name))].sort() : [];
+      return reads.length > 0 && reads.every((name) => known.has(name))
+        ? `A formula over ${reads.join(" and ")}.`
+        : "A formula over other metrics.";
     }
     case "per_entity":
       return `${metric.aggregate === "count" ? "Count of" : "Sum over"} ${metric.key} entities of ${metric.of}${metric.where !== undefined ? " that meet a condition" : ""}, compared with ${span(metric.prior)} earlier.`;

@@ -1,7 +1,13 @@
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import { columnValues, createDuckDbExecutor, openDataSession } from "../../src/node/index.js";
+import {
+  columnValues,
+  createDuckDbExecutor,
+  nodeProjectHost,
+  openDataSession,
+} from "../../src/node/index.js";
 import {
   answerQuery,
   type ColumnValues,
@@ -9,7 +15,7 @@ import {
   listDashboards,
   parseMetricQuery,
 } from "../../src/query/index.js";
-import type { Project, ProjectConfig } from "../../src/spec/index.js";
+import { loadProject, type Project, type ProjectConfig } from "../../src/spec/index.js";
 import { loadAt, Oracle, removeProjects, writeProject } from "./fixture.js";
 
 const range = { start: "2026-03-01", end: "2026-04-01" };
@@ -43,7 +49,9 @@ beforeAll(async () => {
         timezone: "UTC",
         theme: "default",
         telemetry: false,
-        query: { columns: { orders: ["region", "shared_code"], signups: ["region"] } },
+        query: {
+          columns: { orders: ["region", "shared_code"], signups: ["region"], ledger: ["tier"] },
+        },
         sources: {
           orders: { type: "csv", path: "data/orders.csv" },
           signups: { type: "csv", path: "data/signups.csv" },
@@ -67,6 +75,7 @@ beforeAll(async () => {
         time: "d",
       }),
       "metrics/ledger_rows.yaml": aggregate("ledger", { aggregate: "count" }),
+      "metrics/ledger_count.yaml": aggregate("ledger", { aggregate: "count", time: "d" }),
       "metrics/signup_count.yaml": aggregate("signups", { aggregate: "count", time: "d" }),
       "metrics/float_net.yaml": aggregate("ledger", {
         aggregate: "sum",
@@ -94,8 +103,10 @@ beforeAll(async () => {
       },
     })
   ).root;
-  await oracle.run("CREATE TABLE ledger(d DATE, internal_float DOUBLE)");
-  await oracle.run("INSERT INTO ledger VALUES ('2026-03-01', 8.125e17), ('2026-03-02', -8.125e17)");
+  await oracle.run("CREATE TABLE ledger(d DATE, internal_float DOUBLE, tier VARCHAR)");
+  await oracle.run(
+    "INSERT INTO ledger VALUES ('2026-03-01', 8.125e17, 'gold'), ('2026-03-02', -8.125e17, 'silver')",
+  );
   await oracle.run(`COPY ledger TO '${join(root, "data/ledger.parquet")}' (FORMAT parquet)`);
   await oracle.run(
     `COPY (SELECT DATE '2026-03-01' AS d, NULL::DATE AS private_watermark) TO '${join(root, "data/watermark.parquet")}' (FORMAT parquet)`,
@@ -121,9 +132,9 @@ async function ask(metric: string) {
   return answerQuery(project, parsed.query, executor);
 }
 
-async function cliQuery(metric: string): Promise<string> {
+async function cliQuery(...args: string[]): Promise<string> {
   let stdout = "";
-  await cli(["query", metric, "--cwd", root, "--json"], {
+  await cli(["query", ...args, "--cwd", root, "--json"], {
     cwd: root,
     env: {},
     stdout: (t) => {
@@ -155,30 +166,43 @@ describe("everything the query and catalog paths return passes one output filter
   });
 
   it("summarises a formula only from known metric names", async () => {
-    const odd = await describeMetric(
-      (
-        await loadAt(
-          (
-            await writeProject({
-              "hatchmark.yaml": {
-                version: 1,
-                name: "Odd formula",
-                sources: { orders: { type: "csv", path: "data/orders.csv" } },
-              },
-              "data/orders.csv": "d,internal_amount\n2026-03-01,10\n",
-              "metrics/total.yaml": aggregate("orders", { aggregate: "count", time: "d" }),
-              "metrics/odd_formula.yaml": {
-                ...common,
-                type: "formula",
-                expr: "total + internal_amount",
-              },
-            })
-          ).root,
-        )
-      ).project,
-      "odd_formula",
-    );
+    const formulas = (
+      await loadAt(
+        (
+          await writeProject({
+            "hatchmark.yaml": {
+              version: 1,
+              name: "Odd formula",
+              sources: { orders: { type: "csv", path: "data/orders.csv" } },
+            },
+            "data/orders.csv": "d,internal_amount\n2026-03-01,10\n",
+            "metrics/total.yaml": aggregate("orders", { aggregate: "count", time: "d" }),
+            "metrics/odd_formula.yaml": {
+              ...common,
+              type: "formula",
+              expr: "total + internal_amount",
+            },
+            "metrics/calculated.yaml": {
+              ...common,
+              type: "formula",
+              expr: "coalesce(total, 0) * 271828.125 - -total",
+            },
+            "metrics/scaled.yaml": aggregate("orders", {
+              aggregate: "sum",
+              column: "internal_amount",
+              time: "d",
+              scale: 314159.5,
+            }),
+          })
+        ).root,
+      )
+    ).project;
+    const odd = await describeMetric(formulas, "odd_formula");
     expect(odd.description?.definition.summary).toBe("A formula over other metrics.");
+    const calculated = await describeMetric(formulas, "calculated");
+    expect(calculated.description?.definition.summary).toBe("A formula over total.");
+    const scaled = await describeMetric(formulas, "scaled");
+    expect(JSON.stringify([calculated, scaled])).not.toMatch(/271828|314159|coalesce|\*/);
   });
 
   it("advertises and samples for a ratio only columns every source holds and opens", async () => {
@@ -191,5 +215,53 @@ describe("everything the query and catalog paths return passes one output filter
     expect(pages.static_note?.filters).toEqual([]);
     expect(pages.static_metric?.filters).toEqual([]);
     expect(JSON.stringify(listDashboards(project))).not.toMatch(/boss@vip|unbound_field|email/);
+  });
+
+  it("keeps a question file's contents out of a JSON parse error", async () => {
+    await writeFile(join(root, "question.txt"), "SELECT 2718", "utf8");
+    const shown = await cliQuery("--query", "@question.txt");
+    expect(shown).toContain("HM0002");
+    expect(shown).not.toContain("2718");
+  });
+
+  it("advertises exactly the columns the gate accepts when the host can't read a schema", async () => {
+    const bare = (
+      await writeProject({
+        "hatchmark.yaml": {
+          ...config,
+          name: "Unknown schema",
+          query: { columns: { ledger: ["tier"] } },
+          sources: { ledger: { type: "parquet", path: "data/ledger.parquet" } },
+        },
+        "metrics/ledger_count.yaml": aggregate("ledger", { aggregate: "count", time: "d" }),
+      })
+    ).root;
+    await mkdir(join(bare, "data"), { recursive: true });
+    await oracle.run(`COPY ledger TO '${join(bare, "data/ledger.parquet")}' (FORMAT parquet)`);
+    const { columns: _columns, ...host } = nodeProjectHost(bare, {});
+    const unknown = (await loadProject(host)).project;
+    if (unknown === undefined) throw new Error("project failed to load");
+    expect(unknown.columns.has("ledger")).toBe(false);
+    const spec = unknown.config.spec;
+    if (spec === undefined) throw new Error("invalid hatchmark.yaml");
+    const described = await describeMetric(unknown, "ledger_count", (source, columns, limit) =>
+      columnValues(() => openDataSession({ root: bare, config: spec }))(source, columns, limit),
+    );
+    expect(described.description?.columns.map((c) => [c.name, c.values])).toEqual([
+      ["tier", ["gold", "silver"]],
+    ]);
+    const bareExecutor = await createDuckDbExecutor({ root: bare, config: spec });
+    const by = (column: string) => {
+      const parsed = parseMetricQuery({ metrics: ["ledger_count"], by: [column], range });
+      if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+      return answerQuery(unknown, parsed.query, bareExecutor);
+    };
+    try {
+      expect((await by("tier")).answer).toBeDefined();
+      const hidden = await by("internal_float");
+      expect(hidden.diagnostics.map((d) => d.code)).toEqual(["HM2052"]);
+    } finally {
+      await bareExecutor.close();
+    }
   });
 });

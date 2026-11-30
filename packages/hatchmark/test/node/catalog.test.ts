@@ -335,8 +335,8 @@ describe("metricSummary", () => {
     expect(
       summary({ type: "sql", table: "orders", sql: "sum(a) - sum(b)", additive: true, time: "d" }),
     ).toBe("A SQL expression over orders, placed in time by d.");
-    expect(summary({ type: "formula", expr: "revenue - refunds" })).toBe(
-      "Formula revenue - refunds.",
+    expect(summary({ type: "formula", expr: "coalesce(revenue, 0) * 0.6 - -refunds" })).toBe(
+      "A formula over refunds and revenue.",
     );
     expect(
       summary({ type: "per_entity", of: "revenue", key: "customer", prior: { months: 12 } }),
