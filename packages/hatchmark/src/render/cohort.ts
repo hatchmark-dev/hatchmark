@@ -53,11 +53,18 @@ export function cohortScale(shares: readonly number[]): MapScale {
   let breaks: number[] = [];
   for (let n = MAX_CLASSES; n >= 2 && lo < hi; n--) {
     const step = tickStep(lo, hi, n);
+    if (!(step > 0) || !Number.isFinite(step)) break;
+    const base = Math.floor(lo / step);
     breaks = [];
-    for (let b = Math.floor(lo / step) * step + step; b < hi; b += step)
-      breaks.push(Number(b.toFixed(10)));
+    for (let i = 1; i <= MAX_CLASSES; i++) {
+      const b = Number(((base + i) * step).toPrecision(12));
+      if (b >= hi) break;
+      breaks.push(b);
+    }
     if (breaks.length < MAX_CLASSES) break;
   }
+  const representable = breaks.every((b, i) => b > (i === 0 ? lo : (breaks[i - 1] as number)));
+  if (breaks.length >= MAX_CLASSES || !representable) breaks = [];
   return { type: "linear", classes: breaks.length + 1, breaks, domain: [lo, hi] };
 }
 
@@ -75,10 +82,22 @@ const daysBetween = (a: string, b: string) =>
 const nextDate = (day: string) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
 
+function shortSpan(start: string, last: string, asOf: string, locale: string): string {
+  const day = (d: string) => new Date(`${d}T00:00:00Z`);
+  const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" });
+  const year = last.slice(0, 4) === asOf.slice(0, 4) ? "" : `, ${last.slice(0, 4)}`;
+  if (start === last) return `${date.format(day(start))}${year}`;
+  if (start.slice(0, 7) === last.slice(0, 7))
+    return `${month.format(day(start))} ${Number(start.slice(8))}\u2013${Number(last.slice(8))}${year}`;
+  return `${date.format(day(start))} \u2013 ${date.format(day(last))}${year}`;
+}
+
 function progressText(
   partial: NonNullable<CohortCell["partial"]>,
   grain: CohortData["grain"],
   locale: string,
+  asOf: string,
 ): string {
   const { through, period } = partial;
   if (through === undefined || period === undefined) return "in progress";
@@ -88,7 +107,8 @@ function progressText(
   const days = daysBetween(period.start, covered);
   const total = daysBetween(period.start, period.end);
   if (days <= 0) return "in progress";
-  return `${formatSpan({ start: period.start, end: covered }, locale)} \u00b7 in progress (${days} of ${total} days)`;
+  const last = new Date(Date.parse(`${covered}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
+  return `${shortSpan(period.start, last, asOf, locale)} \u00b7 in progress (${days} of ${total} days)`;
 }
 
 function throughText(through: string, locale: string): string {
@@ -145,7 +165,9 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
       block.measure === "active"
         ? `${exact(c.value)} of ${exact(base)} ${lowerFirst(metric.label)}`
         : `${exact(c.value)} against ${exact(base)} in the first ${block.grain}`;
-    const note = c.partial ? progressText(c.partial, block.grain, locale) : undefined;
+    const note = c.partial
+      ? progressText(c.partial, block.grain, locale, ctx.data.asOf)
+      : undefined;
     const share = c.share === null ? "\u2014" : percent(c.share, locale, 1);
     const attrs = [
       `tabindex="${tabindex}"`,
@@ -163,7 +185,7 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
     ...Array.from(
       { length: columns },
       (_, k) =>
-        `<th scope="col" class="hm-co-h${k === 0 ? " hm-co-h0" : ""}"><span class="hm-co-hl">${esc(unit)} </span>${k}</th>`,
+        `<th scope="col" class="hm-co-h"><span class="${k === 0 ? "hm-co-hl" : "hm-sr"}">${esc(unit)} </span>${k}</th>`,
     ),
     "</tr>",
   ].join("");
@@ -220,7 +242,7 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
   ].join("");
   return [
     '<div class="hm-co" data-hm-cohort>',
-    `<div class="hm-co-ro" aria-hidden="true"><span class="hm-co-ro-p">Tap a cell for its numbers</span></div>`,
+    '<div class="hm-co-ro" aria-hidden="true"></div>',
     `<div class="hm-co-wrap hm-table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}">`,
     `<table class="hm-co-t"><caption class="hm-sr">${esc(caption)}</caption><thead>${head}</thead><tbody>${body}</tbody>${foot}</table>`,
     "</div>",
@@ -255,10 +277,10 @@ export function cohortStyles(theme: Theme): string {
     `.hm-co-sx .hm-co-t .hm-co-k{box-shadow:${edge}}.hm-co-sx .hm-co-t thead .hm-co-k{box-shadow:${edge},${rule}}`,
     `.hm-co-c{min-width:44px;text-align:right;background:var(--hm-card-alt);color:var(--hm-text);cursor:default}.hm-co-c.hm-co-0{background:var(--hm-card)}.hm-co-c:hover,.hm-co-c.hm-on,.hm-co-c:focus-visible{outline:2px solid var(--hm-text);outline-offset:0}.hm-co-x{min-width:44px}`,
     `.hm-co-c.hm-co-p{background-color:var(--hm-card-alt);background-image:${hatch(4, "color-mix(in srgb,var(--hm-text-subtle) calc(var(--hm-partial-region) * 100%),transparent)")};color:var(--hm-text-muted)}`,
-    `.hm-co-t tfoot th,.hm-co-t tfoot td{font-weight:600;box-shadow:inset 0 1px 0 var(--hm-border-strong)}.hm-co-sx .hm-co-t tfoot .hm-co-k{box-shadow:${edge},inset 0 1px 0 var(--hm-border-strong)}.hm-co-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-co-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}`,
+    `.hm-co-t tfoot th,.hm-co-t tfoot td{position:sticky;bottom:0;z-index:2;font-weight:600;box-shadow:inset 0 1px 0 var(--hm-border-strong)}.hm-co-t tfoot th,.hm-co-t tfoot td:not(.hm-co-c),.hm-co-t tfoot .hm-co-0{background:var(--hm-card)}.hm-co-t tfoot .hm-co-k{z-index:3}.hm-co-sx .hm-co-t tfoot .hm-co-k{box-shadow:${edge},inset 0 1px 0 var(--hm-border-strong)}.hm-co-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-co-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}`,
     `.hm-co-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-co-legend:empty{display:none}.hm-co-scale{display:inline-flex;padding:0 16px 18px 0}.hm-co-lb{position:relative;width:44px;height:10px}.hm-co-lb i{position:absolute;top:14px;right:0;transform:translateX(50%);font-style:normal;white-space:nowrap}.hm-co-ip{display:inline-flex;align-items:center;gap:6px}.hm-co-sw{width:10px;height:10px;box-sizing:border-box;color:var(--hm-text-subtle);border:1px solid currentColor;background:${hatch(3, "color-mix(in srgb,currentColor 75%,transparent)")},color-mix(in srgb,currentColor 10%,transparent)}`,
-    `.hm-co-ro{display:none}.hm-co-ro-p{color:var(--hm-text-subtle);font-size:12px;line-height:16px}.hm-co-ro.hm-on .hm-co-ro-p{display:none}.hm-co-ro .hm-tip{position:static;display:flex;width:100%;max-width:none;padding:0;border:0;background:none;box-shadow:none}`,
-    `@container hm-co (max-width:520px){.hm-co-ro{display:flex;flex-direction:column;justify-content:center;min-height:72px;padding:0 0 4px}.hm-co-t .hm-co-n{display:none}.hm-co-s{display:block;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-co-t tbody th,.hm-co-t tbody td{height:34px}.hm-co-c,.hm-co-x{min-width:38px;padding:0 4px}.hm-co-h:not(.hm-co-h0) .hm-co-hl{display:none}.hm-co-t .hm-co-k{box-shadow:${edge};padding-right:8px}.hm-co-t thead .hm-co-k{box-shadow:${edge},${rule}}.hm-co-t tfoot .hm-co-k{box-shadow:${edge},inset 0 1px 0 var(--hm-border-strong)}}`,
+    `.hm-co-ro{display:none}.hm-co-ro .hm-tip{position:static;display:flex;width:100%;max-width:none;padding:0;border:0;background:none;box-shadow:none}`,
+    `@container hm-co (max-width:520px){.hm-co-ro{display:flex;flex-direction:column;justify-content:center;min-height:72px;padding:0 0 4px}.hm-co-t .hm-co-n{display:none}.hm-co-s{display:block;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-co-t tbody th,.hm-co-t tbody td{height:34px}.hm-co-c,.hm-co-x{min-width:38px;padding:0 4px}.hm-co-t .hm-co-k{box-shadow:${edge};padding-right:8px}.hm-co-t thead .hm-co-k{box-shadow:${edge},${rule}}.hm-co-t tfoot .hm-co-k{box-shadow:${edge},inset 0 1px 0 var(--hm-border-strong)}}`,
     `@media (pointer:coarse){.hm-co-c,.hm-co-x{min-width:44px}.hm-co-t tbody th,.hm-co-t tbody td,.hm-co-t tfoot th,.hm-co-t tfoot td{height:44px}}`,
     `@media print{.hm-co-wrap{overflow:visible;max-height:none}.hm-co-c:hover{outline:none}.hm-co-ro{display:none!important}}`,
   ].join("\n");
