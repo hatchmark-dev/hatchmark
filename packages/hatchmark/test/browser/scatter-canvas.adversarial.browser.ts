@@ -183,7 +183,8 @@ async function differing(
           let d = 0;
           for (let c = 0; c < 3; c++)
             d = Math.max(d, Math.abs((x.data[i + c] ?? 0) - (y.data[i + c] ?? 0)));
-          spread[d > 96 ? 2 : d > 48 ? 1 : 0]++;
+          const bucket = d > 96 ? 2 : d > 48 ? 1 : 0;
+          spread[bucket] = (spread[bucket] ?? 0) + 1;
         }
       }
       return { share: off / (width * height), spread, size: [width, height] };
