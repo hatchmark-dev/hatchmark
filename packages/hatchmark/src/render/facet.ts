@@ -1,5 +1,5 @@
 import type { BarData, Facet, LineData, Value } from "../compiler/dashboard-data.js";
-import { type HeightPreset, LAYOUTS } from "../spec/layout.js";
+import { type HeightPreset, LAYOUTS, type LayoutTier } from "../spec/layout.js";
 import { barHeight, barMarks, drawKey, renderBar } from "./bar.js";
 import { isNumber, type RenderContext, seriesName } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
@@ -87,7 +87,7 @@ export function facetBody(
   const keys: { svg: string; layouts: number[] }[] = [];
   const variants = panels.map(() => new Map<string, { svg: string; layouts: number[] }>());
   const paints = seriesPaints(theme, block.series, block.groups?.length);
-  LAYOUTS.forEach((layout, index) => {
+  (ctx.layouts ?? LAYOUTS).forEach((layout, index) => {
     const width = (outerWidths[index] ?? 0) - 2 * theme.density.cardPadding - 2;
     const minimum = horizontal ? 260 : layout.mobile ? 130 : 200;
     const cols = columns(panels.length, width, minimum);
@@ -212,18 +212,20 @@ export function facetBody(
   ].join("");
 }
 
-export function facetStyles(): string {
-  const rules = LAYOUTS.map((layout, i) => {
-    const upper = LAYOUTS[i - 1];
-    const query = [
-      ...(layout.min > 0 ? [`(min-width:${layout.min}px)`] : []),
-      ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
-    ].join(" and ");
-    const cols = Array.from(
-      { length: MAX_COLUMNS },
-      (_, c) => `.hm-fg${i}-${c + 1}{grid-template-columns:repeat(${c + 1},minmax(0,1fr))}`,
-    ).join("");
-    return `@container hm ${query}{${cols}}`;
-  }).join("");
+export function facetStyles(ladder: readonly LayoutTier[]): string {
+  const rules = ladder
+    .map((layout, i) => {
+      const upper = ladder[i - 1];
+      const query = [
+        ...(layout.min > 0 ? [`(min-width:${layout.min}px)`] : []),
+        ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
+      ].join(" and ");
+      const cols = Array.from(
+        { length: MAX_COLUMNS },
+        (_, c) => `.hm-fg${i}-${c + 1}{grid-template-columns:repeat(${c + 1},minmax(0,1fr))}`,
+      ).join("");
+      return `@container hm ${query}{${cols}}`;
+    })
+    .join("");
   return `.hm-facet{display:flex;flex-direction:column;gap:12px}.hm-facets{display:grid;gap:${PANEL_ROW_GAP}px ${PANEL_GAP}px}.hm-facet-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-facet-status{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-facet-status i{width:12px;height:8px;flex:none;background:repeating-linear-gradient(135deg,var(--hm-text-subtle) 0 1px,transparent 1px 3px),var(--hm-card-alt)}${rules}`;
 }

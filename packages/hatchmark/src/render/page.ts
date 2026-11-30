@@ -1075,7 +1075,7 @@ export function pageStyles(
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
     ...(cohorts ? [cohortStyles(theme)] : []),
-    ...(facets ? [facetStyles()] : []),
+    ...(facets ? [facetStyles(ladder)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
