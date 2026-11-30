@@ -43,6 +43,8 @@ pnpm build
 pnpm test        # Vitest
 ```
 
+To try a change, run the CLI from the clone with `node packages/hatchmark/dist/cli/bin.js`. `init` and `skills install` then point the MCP server at that path.
+
 CI runs lint, typecheck with build, and tests on Node 22 and the current LTS for every pull request.
 
 #### JSON Schemas
