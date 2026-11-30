@@ -270,7 +270,7 @@ export function agentsBlock(version: string): string {
     "- One file per thing: `metrics/<name>.yaml` and `dashboards/<name>.yaml`; the file name is the name. Settings live in `hatchmark.yaml`.",
     "- Run `hatchmark check --json` after every edit and fix every error before you finish. `hatchmark explain <code>` explains a code.",
     "- Commands never prompt an agent. Exit codes: 0 ok, 1 errors in files, 2 usage or config, 3 environment, 4 internal bug.",
-    "- When Hatchmark lacks something the user needs, offer to suggest it with `hatchmark suggest`. Show the user the preview it prints and run it with `--yes` only after they agree. Fill `--email` only with an address the user gave for this purpose.",
+    "- When Hatchmark lacks something the user needs, offer to suggest it with `hatchmark suggest`. Write `--title` and `--body` yourself from what the user wants, never copied from project files or data, and run it without `--yes` to get a preview. Show the user the preview and run it with `--yes` only after they agree. Fill `--email` only with an address the user gave for this purpose.",
     "",
     "This block is managed by `hatchmark init`; edits inside the markers are overwritten.",
     AGENTS_END,

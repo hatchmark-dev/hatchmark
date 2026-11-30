@@ -179,6 +179,21 @@ function sendCommand(payload: SuggestPayload, endpoint: Endpoint): string {
   ].join(" ");
 }
 
+/** The command that suggests the features behind these diagnostics, before --title and --body; --component only when every diagnostic has the same block type. */
+export function suggestHint(
+  found: readonly { code: string; component?: string | undefined }[],
+): string {
+  const components = new Set(
+    found.map((f) => (f.component !== undefined && COMPONENT.test(f.component) ? f.component : "")),
+  );
+  const codes = [...new Set(found.map((f) => f.code))].sort().slice(0, MAX_CODES);
+  return [
+    "hatchmark suggest",
+    ...(components.size === 1 && !components.has("") ? [`--component ${[...components][0]}`] : []),
+    ...codes.map((code) => `--code ${code}`),
+  ].join(" ");
+}
+
 function usage(code: "HM0002" | "HM0003", messages: string[], help?: string): CommandResult {
   const report = createReport(
     messages.map(
@@ -295,6 +310,17 @@ function resolveEndpoint(env: CommandContext["io"]["env"]): Endpoint | undefined
 function isCI(env: CommandContext["io"]["env"]): boolean {
   const value = env.CI?.trim().toLowerCase();
   return value !== undefined && value !== "" && value !== "0" && value !== "false";
+}
+
+/** True when hatchmark suggest would ask a person for missing fields and confirmation. */
+export async function asksInTerminal(ctx: CommandContext): Promise<boolean> {
+  return (
+    ctx.mode === "human" &&
+    ctx.io.stdinIsTTY === true &&
+    ctx.io.stdoutIsTTY &&
+    !isCI(ctx.io.env) &&
+    !(await ctx.io.isAgent())
+  );
 }
 
 type Sent =
@@ -585,13 +611,7 @@ export async function suggest(
   if (problems.length > 0) return usage("HM0002", problems, "run hatchmark suggest --help");
 
   const url = endpoint.url;
-  const interactive =
-    ctx.mode === "human" &&
-    ctx.io.stdinIsTTY === true &&
-    ctx.io.stdoutIsTTY &&
-    flags.body !== "-" &&
-    !isCI(ctx.io.env) &&
-    !(await ctx.io.isAgent());
+  const interactive = flags.body !== "-" && (await asksInTerminal(ctx));
   if (!interactive) {
     const missing = [
       ...(draft.title === undefined ? ["--title"] : []),

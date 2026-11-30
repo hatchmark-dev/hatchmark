@@ -19,6 +19,11 @@ Full reference: `hatchmark docs diagnostics`. One code: `hatchmark explain <code
 - A diagnostic's `help` and `expected` say what would be valid. A `fix` replaces a range with
   text; apply fixes from the end of a file backwards, or run check again after each edit,
   because ranges refer to the text that was checked.
+- A diagnostic with a `suggest` field describes a feature Hatchmark does not offer. If the user
+  needs it, offer to suggest it: add `--title` and `--body`, written from what the user wants
+  and never copied from project files or data, to that command and run it without `--yes`. It
+  sends nothing and prints a preview to show the user; run its `send` command only after they
+  agree.
 - Exit 4 is a Hatchmark bug: report it with the output.
 
 YAML rules that trip agents up are in `hatchmark docs diagnostics#yaml-syntax`: spaces not tabs,

@@ -182,6 +182,7 @@ export const CODES = {
   },
   HM2016: {
     title: "glob characters in a source path",
+    unsupported: true,
     explanation:
       "A source path in hatchmark.yaml contains *, ? or [. DuckDB reads such a path as a glob pattern, so it could read several files, or other files than the one named, even when a file with exactly that name exists. Hatchmark reads one file per source and does not escape these characters, so rename the file. The fix suggests a name with _ in their place, and it is unsafe because the file itself must be renamed too. Sources that read several files will come later as an explicit field, not as a pattern in path.",
   },
@@ -197,6 +198,7 @@ export const CODES = {
   },
   HM2019: {
     title: "lookup of a lookup",
+    unsupported: true,
     explanation:
       "A lookup source's from or lookup table is itself a lookup source. Lookups join file sources only, one level deep: point from at the base file source and list every table to join in one lookup source.",
   },
@@ -267,6 +269,7 @@ export const CODES = {
   },
   HM2033: {
     title: "tile map of a geography without tiles",
+    unsupported: true,
     explanation:
       'shape: "tiles" draws one equal tile per region, laid out roughly as the regions lie. Hatchmark has a tile layout for us-states only: 50 states, DC and Puerto Rico. A world map has too many countries of too many sizes for one readable grid, so world-countries draws its boundaries; remove shape or set geo: us-states.',
   },
@@ -437,6 +440,7 @@ export const CODES = {
   },
   HM4002: {
     title: "block type not built yet",
+    unsupported: true,
     explanation:
       "The block's type is valid in the spec, but this version of Hatchmark does not build it yet, so the dashboard is built without it and it does not appear on the page. Keep the block and it will appear once its type is built.",
   },
@@ -542,6 +546,7 @@ export const CODES = {
   },
   HM4023: {
     title: "metric primitive not evaluated yet",
+    unsupported: true,
     explanation:
       "check validates the metric-layer primitives of RFC 0001 (formula, per_entity, lookup sources, in_table filters on a lookup source, value, entity, active, trailing, scale, a sql metric on a snapshot table, and the freshness and timezone source options), but the planner does not evaluate them yet. A block that shows such a metric is left out of the build with this warning rather than computed as a plain sum, which would show a wrong number. The block appears once the planner evaluates the primitive. A target whose table is a lookup source is not evaluated yet either: the block keeps its numbers and shows no target, with this warning at its target.",
   },
@@ -647,6 +652,7 @@ export const CODES = {
   },
   HM4041: {
     title: "metric needs a preset",
+    unsupported: true,
     explanation:
       'Informational. A period filter offers custom ranges, which a static page computes in the browser by adding up day-grain aggregates. Distinct counts, medians, SQL metrics not declared additive, and additive SQL metrics that give a nonzero value over no rows (such as coalesce(sum(amount), 99)) or whose value over no rows could not be computed cannot be added up that way, so for a custom range the page shows them as "—" and says to pick a preset; every preset is computed exactly at build time. Live custom ranges come with hatchmark serve. Set custom: false on the filter to offer presets only.',
   },
@@ -672,6 +678,7 @@ export const CODES = {
   },
   HM5040: {
     title: "sum or count on a filled map",
+    unsupported: true,
     explanation:
       "A map block colours each region by its value. A sum or a count (revenue, orders, customers) is largest where the most people or customers are, so the map mostly repeats a population map: California, Texas and New York, or the United States, China and India, come out darkest whatever the business does. Map a rate instead: a ratio metric such as revenue per customer, orders per store or conversion rate, which compares regions of any size. The paired bar list still shows the totals. Bubble maps, which suit totals, are not available yet.",
   },
@@ -720,12 +727,17 @@ export const CODES = {
     explanation:
       "Hatchmark hit a bug, not a problem in your files. The details are on stderr; please open an issue at https://github.com/hatchmark-dev/hatchmark/issues with them.",
   },
-} as const satisfies Record<string, { title: string; explanation: string }>;
+} as const satisfies Record<string, { title: string; explanation: string; unsupported?: true }>;
 
 export type DiagnosticCode = keyof typeof CODES;
 
 export function docsCommand(code: DiagnosticCode): string {
   return `hatchmark explain ${code}`;
+}
+
+/** True for codes that describe a feature Hatchmark does not offer, not yet or by design. */
+export function isUnsupportedFeature(code: DiagnosticCode): boolean {
+  return "unsupported" in CODES[code];
 }
 
 export function isDiagnosticCode(value: string): value is DiagnosticCode {

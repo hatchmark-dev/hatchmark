@@ -524,6 +524,13 @@ It never follows a redirect.
 Every field is checked before anything is shown or sent, with the same rules as the service (exit 2,
 `HM0002`), and so is the size of the whole request: at most 16384 bytes of UTF-8 JSON.
 
+`hatchmark check` points here: a diagnostic about a feature Hatchmark does not offer carries a
+`suggest` field with the start of the command (`--component` and `--code`), and human output ends
+with one `Missing something? Suggest it: ...` line (see [diagnostics.md](diagnostics.md)). An
+agent adds `--title` and `--body`, written from what the user wants and never copied from project
+files or data, and runs it without `--yes` to get the preview. A person can run the line as it
+is: the command asks for what is missing and sends only after they answer `y` to `Send? [y/N]`.
+
 A failed send prints a diagnostic report with `sent: false`, or `sent: null` when the request may
 have arrived without an answer:
 
