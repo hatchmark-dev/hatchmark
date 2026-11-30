@@ -502,6 +502,8 @@ export interface QueryResult {
   others?: {
     /** The query's grouping set the rows read; 0 when absent. */
     set?: number;
+    /** The dates [start, end) the rows were read over, when narrower than the query's window. */
+    window?: { start: string; end: string };
     rows: (string | number | boolean | null)[][];
     values: Record<string, number | null>;
   }[];

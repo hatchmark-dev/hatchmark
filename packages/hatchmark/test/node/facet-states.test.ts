@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BarData, DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
@@ -231,6 +231,18 @@ export const BLOCKS = [
     facet: "country",
   },
   { type: "bar", id: "b_cat_rate", metrics: ["refund_rate"], by: "channel", facet: "country" },
+  { type: "bar", id: "b_cat_lim", metrics: ["revenue"], by: "channel", limit: 2, facet: "country" },
+  {
+    type: "bar",
+    id: "b_cat_split",
+    metrics: ["revenue"],
+    by: "channel",
+    split: "status",
+    facet: "country",
+  },
+  line("b_time_split_hide", ["refund_rate"], { type: "bar", split: "channel", incomplete: "hide" }),
+  line("l_med_hide", ["med"], { incomplete: "hide" }),
+  line("l_spread_hide", ["spread"], { incomplete: "hide" }),
 ];
 
 const DASH = {
@@ -288,12 +300,10 @@ beforeAll(async () => {
   report = built.report;
   html = await readFile(path.join(root, "dist", "attack", "index.html"), "utf8").catch(() => "");
   seg = embedded<SegmentData>(html, "data-hm-segments");
-  const out = process.env.HAT283_OUT;
-  if (out) await writeFile(out, html);
 });
 afterAll(async () => {
   oracle.close();
-  if (!process.env.HAT283_KEEP) await removeProjects();
+  await removeProjects();
 });
 
 const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
@@ -353,8 +363,12 @@ async function checkBlock(
   const metrics = spec.metrics as string[];
   const first = metrics[0] ?? "";
   const col = (spec.facet as string) ?? "country";
+  const shownCats =
+    block.axis.kind === "category" && spec.limit !== undefined
+      ? ` AND ${inKeys(spec.by as string, block.axis.categories)}`
+      : "";
   const totals = await oracle.rows(
-    `SELECT ${col} AS k, ${SQL[first]} AS v FROM orders WHERE ${where} GROUP BY 1`,
+    `SELECT ${col} AS k, ${SQL[first]} AS v FROM orders WHERE ${where}${shownCats} GROUP BY 1`,
   );
   const order = totals
     .map((r) => ({ k: (r.k ?? null) as Key, v: r.v === null ? null : Number(r.v) }))

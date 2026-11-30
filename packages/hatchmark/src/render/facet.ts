@@ -1,6 +1,6 @@
 import type { BarData, Facet, LineData, Value } from "../compiler/dashboard-data.js";
 import { type HeightPreset, LAYOUTS } from "../spec/layout.js";
-import { barHeight, drawKey, renderBar } from "./bar.js";
+import { barHeight, barMarks, drawKey, renderBar } from "./bar.js";
 import { isNumber, type RenderContext, seriesName } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { renderLine, stackBands } from "./line.js";
@@ -81,6 +81,7 @@ export function facetBody(
   const { theme } = ctx;
   const panels = block.facet.panels.map((_, k) => panelBlock(block, k, title));
   const extent = panels.flatMap(drawn).filter(isNumber);
+  const marks = panels.flatMap((p) => (p.type === "bar" ? barMarks(p) : []));
   const horizontal = block.type === "bar" && block.orientation === "horizontal";
   const grid: string[] = [];
   const keys: { svg: string; layouts: number[] }[] = [];
@@ -121,6 +122,7 @@ export function facetBody(
           extent,
           dated: k === 0 && panelWidth >= DATED_WIDTH,
           labels,
+          marks,
         },
       };
       const trim = labels.axis ? 0 : AXIS_BAND;

@@ -67,6 +67,15 @@ function drawnValues(block: BarData, s: BarData["series"][number]): Value[] {
   return block.percent && s.share ? s.share : s.values;
 }
 
+/** The numbers a bar chart writes beside its bars: each bar's value, or each stack's total. */
+export function barMarks(block: BarData): number[] {
+  const stacked = (block.series.length > 1 && block.stack) || block.percent === true;
+  const grouped = block.series.length > 1 && !stacked;
+  return (
+    grouped ? block.series.flatMap((s) => s.values) : (labelValues(block, stacked) ?? [])
+  ).filter(isNumber);
+}
+
 function labelValues(block: BarData, stacked: boolean): Value[] | undefined {
   if (block.totals && (stacked || block.percent)) return block.totals;
   if (block.series.length === 1) return block.series[0]?.values;
@@ -326,7 +335,7 @@ export function renderBar(
         )
       : [totalText ?? []];
     const hasNegative = ends.some((v) => v < 0);
-    const panelTexts = (ctx.panel?.extent ?? []).map((v) =>
+    const panelTexts = [...(ctx.panel?.extent ?? []), ...(ctx.panel?.marks ?? [])].map((v) =>
       block.percent ? "" : formatValue(v, metric, locale, "compact"),
     );
     const textWidthMax = Math.max(

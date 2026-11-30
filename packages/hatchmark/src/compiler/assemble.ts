@@ -117,8 +117,16 @@ export interface OtherRequest {
   /** The grouping set the rows read: a real null split and a subtotal's placeholder share tuples. */
   set: number;
   rows: readonly Key[][];
+  /** A narrower window to read them over: the buckets a chart shows when it hides the last one. */
+  window?: Scope;
   /** The folded rows' dimension values as the data holds them, non-finite DOUBLEs included. */
   among: AmongKey[][];
+}
+
+/** The dates [start, end) a chart draws, when it hides its incomplete last bucket. */
+interface Scope {
+  start: string;
+  end: string;
 }
 
 interface IndexedQuery {
@@ -168,7 +176,10 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
   const others = new Map(
-    (result.others ?? []).map((o) => [JSON.stringify([o.set ?? 0, o.rows]), o.values]),
+    (result.others ?? []).map((o) => [
+      JSON.stringify([o.set ?? 0, o.rows, o.window ?? null]),
+      o.values,
+    ]),
   );
   return {
     query,
@@ -345,7 +356,7 @@ class Assembler {
     parts = false,
     tuples: readonly Key[][] = [],
     set = 0,
-    request = false,
+    request?: { window?: Scope },
   ): Value {
     const indexed = this.queries.get(queryId);
     const measure = indexed?.query.measures.find((m) => m.metric === metric);
@@ -366,11 +377,12 @@ class Assembler {
         return typeof raw === "number" ? raw : null;
       });
       if (!fold) return values[0] ?? null;
-      if (reaggregate === "none" && !request) return null;
+      if (reaggregate === "none" && request === undefined) return null;
       const filled = keys.map((key) => !indexed.rows.has(key));
       if (filled.every(Boolean)) return values[0] ?? null;
       const exactly = (): Value => {
-        const exact = indexed.others.get(JSON.stringify([set, tuples]));
+        const window = request?.window;
+        const exact = indexed.others.get(JSON.stringify([set, tuples, window ?? null]));
         if (exact !== undefined) return exact[id] ?? null;
         const among = [
           ...new Map(
@@ -379,16 +391,17 @@ class Assembler {
               .map((row) => [JSON.stringify(row), row]),
           ).values(),
         ];
-        this.requests.set(JSON.stringify([queryId, set, tuples]), {
+        this.requests.set(JSON.stringify([queryId, set, tuples, window ?? null]), {
           queryId,
           set,
           rows: tuples,
           among,
+          ...(window === undefined ? {} : { window }),
         });
         this.unfolded.add(metric);
         return null;
       };
-      if (reaggregate === "none") return exactly();
+      if (request !== undefined || reaggregate === "none") return exactly();
       if (
         (known && empty !== 0) ||
         keys.some(
@@ -412,7 +425,7 @@ class Assembler {
     expression: MeasureExpression | undefined,
     set: number,
     rows: readonly Key[][],
-    exact = false,
+    exact?: { window?: Scope },
   ): Value {
     if (expression === undefined) return null;
     if (expression.op === "ref") {
@@ -1631,16 +1644,34 @@ class Assembler {
     const blank = (): Key[] => Array.from({ length: dims }, () => null);
     const expressions = block.metrics.map((m) => measures[m]);
     const found = this.keys(expressions, alone).map((keys) => keys[dims] ?? null);
-    const shown =
-      data.axis.kind === "time" && (block.incomplete ?? "mark") === "hide"
-        ? new Set<Key>(data.axis.buckets)
+    const drawn = new Set(
+      (data.axis.kind === "time" ? data.axis.buckets : data.axis.categories).map((p) =>
+        JSON.stringify(p),
+      ),
+    );
+    const rowsAll = this.keys([measures[first]], 0);
+    const detail = rowsAll.filter((k) => drawn.has(JSON.stringify(k[0] ?? null)));
+    const hides = data.axis.kind === "time" && (block.incomplete ?? "mark") === "hide";
+    const last = data.axis.kind === "time" ? data.axis.buckets.at(-1) : undefined;
+    const bounds = this.bounds(measures[first]);
+    const unit =
+      plan.grain ?? (block.grain ? resolveGrain(block.grain, this.plan.anchors) : undefined);
+    const window =
+      hides && last !== undefined && unit !== undefined && bounds?.kind === "bounded"
+        ? { start: bounds.start.slice(0, 10), end: bucketEnd(last, unit) }
         : undefined;
-    const detail = shown && this.keys([measures[first]], 0).filter((k) => shown.has(k[0] ?? null));
+    const narrowed = hides || detail.length < rowsAll.length;
     const over = (value: Key): Value => {
-      if (detail === undefined) return this.evaluate(measures[first], alone, [...blank(), value]);
+      const total = this.evaluate(measures[first], alone, [...blank(), value]);
+      if (!narrowed) return total;
       const id = JSON.stringify(value);
       const rows = detail.filter((k) => JSON.stringify(k[dims] ?? null) === id);
-      return rows.length === 0 ? null : this.fold(measures[first], 0, rows, true);
+      if (rows.length === 0) return null;
+      return (
+        this.fold(measures[first], 0, rows, window === undefined ? {} : { window }) ??
+        this.fold(measures[first], 0, rows) ??
+        total
+      );
     };
     const values = [...new Map(found.map((v) => [JSON.stringify(v), v])).values()]
       .map((value) => ({ value, total: over(value) }))
@@ -1671,8 +1702,7 @@ class Assembler {
     ];
     const positions: Key[] = data.axis.kind === "time" ? data.axis.buckets : data.axis.categories;
     const time = data.axis.kind === "time" ? data.axis : undefined;
-    const grain =
-      plan.grain ?? (block.grain ? resolveGrain(block.grain, this.plan.anchors) : undefined);
+    const grain = unit;
     const clip = time && block.edges === "clip" ? time.window.start : undefined;
     const split = block.split !== undefined;
     const stack = block.type === "line" ? undefined : block.stack;
