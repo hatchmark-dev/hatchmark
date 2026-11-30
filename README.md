@@ -24,7 +24,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.jpg">
-    <img alt="A Hatchmark dashboard for a freight network: on-time rate against target, shipments in transit and exceptions, the hubs under target, and late shipments on a US map" src="assets/readme/hero-light.jpg">
+    <img alt="A Hatchmark dashboard for a cloud software company: annual recurring revenue by plan, revenue against target, net revenue retention, churn and new ARR, with plan and region filters" src="assets/readme/hero-light.jpg">
   </picture>
 </p>
 
