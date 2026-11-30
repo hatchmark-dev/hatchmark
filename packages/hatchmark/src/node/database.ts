@@ -314,18 +314,18 @@ export function singleStatement(
       i++;
       continue;
     }
-    const raw = bq && /(^|[^\w])[bB]?[rR][bB]?$/.test(query.slice(Math.max(0, i - 3), i));
     if (bq && (c === "'" || c === '"') && query.startsWith(c.repeat(3), i)) {
-      const close = query.indexOf(c.repeat(3), i + 3);
-      i = close === -1 ? query.length : close + 3;
+      i += 3;
+      while (i < query.length && !query.startsWith(c.repeat(3), i)) i += query[i] === "\\" ? 2 : 1;
+      i = Math.min(query.length, i + 3);
     } else if (c === "'")
       quoted(
         "'",
         (mysql && backslashEscapes) ||
-          (bq && !raw) ||
+          bq ||
           (pg && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
       );
-    else if (c === '"') quoted('"', (mysql && backslashEscapes) || (bq && !raw));
+    else if (c === '"') quoted('"', (mysql && backslashEscapes) || bq);
     else if ((mysql || bq) && c === "`") quoted("`", bq);
     else if (type === "sqlserver" && c === "[") quoted("]", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
@@ -679,7 +679,10 @@ async function bigqueryCredential(
   variable: string,
   value: string,
 ): Promise<Credential> {
-  const text = value.trim();
+  const text = value
+    .trim()
+    .replace(/^(['"])([\s\S]*)\1$/, "$2")
+    .trim();
   const refuse = (detail: string, help: string): never => {
     throw new DatabaseError(
       "HM2041",
@@ -689,17 +692,19 @@ async function bigqueryCredential(
   };
   const KINDS =
     "a service account key, an external account (workload identity federation) or an authorized user file";
+  const forms = `set ${variable} to the absolute path of ${KINDS}, to its JSON, or to an OAuth access token`;
+  if (text === "") refuse("is empty", forms);
   let json = text;
   if (!text.startsWith("{")) {
+    if (/[\r\n]|-----BEGIN/.test(text)) {
+      refuse("is neither JSON, a file path nor an access token", forms);
+    }
     if (!/[\\/]/.test(text) && !/\.json$/i.test(text)) {
       return { secretParams: `ACCESS_TOKEN ${stringLiteral(text)}`, hidden: [text] };
     }
     const file = await readFile(text, "utf8").catch(() => undefined);
     if (file === undefined) {
-      refuse(
-        `names a file that cannot be read: ${text}`,
-        `set ${variable} to the absolute path of ${KINDS}, to its JSON, or to an OAuth access token`,
-      );
+      refuse("names a file that cannot be read", forms);
     }
     json = (file as string).trim();
   }
@@ -722,6 +727,26 @@ async function bigqueryCredential(
   const pieces = secrets.flatMap((s) => s.split(/\r?\n|\\n|[{}":,]/)).filter((p) => p.length >= 16);
   const hidden = [value, json, ...secrets, ...pieces];
   const field = (key: string) => (typeof parsed[key] === "string" ? (parsed[key] as string) : "");
+  const needs = (kind: string, keys: string[]) => {
+    const missing = keys.filter((k) =>
+      k === "credential_source"
+        ? typeof parsed[k] !== "object" || parsed[k] === null
+        : field(k) === "",
+    );
+    if (missing.length > 0) {
+      refuse(
+        `is a ${kind} credential without ${missing.join(", ")}`,
+        `use ${KINDS} as Google Cloud writes it`,
+      );
+    }
+  };
+  if (parsed.type === "service_account") needs("service_account", ["private_key", "client_email"]);
+  if (parsed.type === "external_account") {
+    needs("external_account", ["audience", "subject_token_type", "token_url", "credential_source"]);
+  }
+  if (parsed.type === "authorized_user") {
+    needs("authorized_user", ["refresh_token", "client_id", "client_secret"]);
+  }
   switch (parsed.type) {
     case "service_account":
       return { secretParams: `SERVICE_ACCOUNT_JSON ${stringLiteral(json)}`, hidden };
@@ -738,10 +763,7 @@ async function bigqueryCredential(
         hidden,
       };
     default:
-      return refuse(
-        `has type ${JSON.stringify(typeof parsed.type === "string" ? parsed.type : null)}, which Hatchmark does not read`,
-        `use ${KINDS}`,
-      );
+      return refuse("has a type that Hatchmark does not read", `use ${KINDS}`);
   }
 }
 
@@ -762,7 +784,7 @@ function bigqueryFailure(
   fail: (code: DatabaseCode, text: string, help?: string) => never,
 ): void {
   const reason = bigqueryReason(text);
-  if (/BigQuery Authentication Failed/.test(text)) {
+  if (/BigQuery Authentication Failed|ProjectId must be non-empty/.test(text)) {
     fail(
       "HM2041",
       `BigQuery refused the credential in ${source.env} for source "${name}": ${reason}`,
@@ -835,7 +857,9 @@ async function withDatabase<T>(
     source.type === "bigquery" ? await bigqueryCredential(name, source.env, secret) : undefined;
   const clean = (text: string) => {
     let out = redact(text, secret);
-    for (const hidden of credential?.hidden ?? []) out = out.split(hidden).join("***");
+    for (const hidden of credential?.hidden ?? []) {
+      if (hidden.length >= 4) out = out.split(hidden).join("***");
+    }
     return out;
   };
   const fail = (code: DatabaseCode, text: string, help?: string): never => {
@@ -1052,6 +1076,14 @@ async function describeRemote(
     ) {
       columns.push({ name, type: "TIMESTAMP WITH TIME ZONE" });
       select.push(`timezone('UTC', ${column}) AS ${column}`);
+    } else if (
+      source.type === "bigquery" &&
+      declared === "datetime" &&
+      type === "TIMESTAMP" &&
+      (source.timezone ?? "UTC") !== "UTC"
+    ) {
+      columns.push({ name, type: "TIMESTAMP WITH TIME ZONE" });
+      select.push(`${googleInstant(column, source.timezone ?? "UTC")} AS ${column}`);
     } else {
       if (source.type === "mysql" && source.query !== undefined && type === "TIMESTAMP")
         ambiguous.push(name);
@@ -1059,8 +1091,8 @@ async function describeRemote(
         ambiguous.push(name);
       const collated =
         source.type !== "bigquery" ||
-        relation.declared === undefined ||
-        (relation.declared.get(name)?.collation ?? null) !== null;
+        relation.statement !== undefined ||
+        (relation.declared?.get(name)?.collation ?? null) !== null;
       if (source.type !== "postgres" && type === "VARCHAR" && collated) texts.push(name);
       columns.push({ name, type });
       select.push(column);
@@ -1118,6 +1150,17 @@ function checkChars(name: string, source: DatabaseSource, chars: readonly string
       ? `cast it in the query, such as SELECT ${column}::text AS ${column}`
       : `read the table with query: and cast the column, such as SELECT ${column}::text AS ${column}, … FROM ${source.table}`,
   );
+}
+
+/**
+ * GoogleSQL's TIMESTAMP(datetime, zone): a repeated wall-clock time takes the earlier instant and a
+ * skipped one the offset before the change, where DuckDB's timezone() takes the later offset.
+ */
+function googleInstant(column: string, zone: string): string {
+  const tz = stringLiteral(zone);
+  const duck = `timezone(${tz}, ${column})`;
+  const before = `(timezone(${tz}, ${column} - INTERVAL 3 HOUR) + INTERVAL 3 HOUR)`;
+  return `CASE WHEN timezone(${tz}, ${duck}) <> ${column} OR (timezone(${tz}, ${before}) = ${column} AND ${before} < ${duck}) THEN ${before} ELSE ${duck} END`;
 }
 
 function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[]): void {

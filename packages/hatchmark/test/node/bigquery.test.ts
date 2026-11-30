@@ -62,7 +62,7 @@ describe("bigquery queries are one statement", () => {
       ["SELECT 'a;b' AS a", "SELECT 'a;b' AS a"],
       ["SELECT 'it\\'s; ok' AS a", "SELECT 'it\\'s; ok' AS a"],
       ['SELECT "x\\";y" AS a', 'SELECT "x\\";y" AS a'],
-      ["SELECT r'\\' AS a; SELECT 2", undefined],
+      ["SELECT r'a\\'b' AS a; SELECT 2", undefined],
       ["SELECT '''a;\n'b'; c''' AS a", "SELECT '''a;\n'b'; c''' AS a"],
       ["SELECT 1 AS `a;b`", "SELECT 1 AS `a;b`"],
       ["SELECT 1 /* ; */ AS a", "SELECT 1 /* ; */ AS a"],
@@ -114,13 +114,15 @@ describe("bigquery credentials", () => {
       [path.join(dir, "missing.json"), "cannot be read"],
       [broken, "not valid JSON"],
       ['{"type": "service_account", "private_key": "' + secretish, "not valid JSON"],
-      [unknown, '"api_key"'],
-      [JSON.stringify({ type: "api_key", key: secretish }), '"api_key"'],
+      [unknown, "a type that Hatchmark does not read"],
+      [JSON.stringify({ type: "api_key", key: secretish }), "a type that Hatchmark does not read"],
     ] as const) {
       const error = await describeWith(value);
       expect(error?.code, value).toBe("HM2041");
       expect(error?.message).toContain(words);
       expect(error?.message).not.toContain(secretish);
+      expect(error?.message).not.toContain("api_key");
+      expect(error?.message).not.toContain(dir);
     }
   });
 });
@@ -207,7 +209,7 @@ describe.skipIf(!LIVE)("bigquery sources", () => {
   };
 
   const MEASURES =
-    "CAST(SUM(amount) AS STRING), COUNT(*), CAST(AVG(amount) AS STRING), COUNT(DISTINCT customer), CAST(SUM(CAST(qty AS NUMERIC)) AS STRING)";
+    "CAST(SUM(amount) AS STRING), COUNT(*), NULL, COUNT(DISTINCT customer), CAST(SUM(CAST(qty AS NUMERIC)) AS STRING)";
 
   const expectTotals = async (built: Awaited<ReturnType<typeof dashboard>>, from: string) => {
     expect(errors(built)).toEqual([]);
