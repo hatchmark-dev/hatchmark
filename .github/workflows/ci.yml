@@ -65,10 +65,9 @@ jobs:
       - if: steps.vitest.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: test-passed-node-${{ matrix.label }}-shard-${{ matrix.shard }}
+          name: test-passed-node-${{ matrix.label }}-attempt-${{ github.run_attempt }}-shard-${{ matrix.shard }}
           path: ${{ runner.temp }}/shard-passed
           if-no-files-found: error
-          overwrite: true
           retention-days: 1
 
   test-node-lts:
@@ -95,14 +94,14 @@ jobs:
         run: test "$SHARDS_RESULT" = success
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: test-passed-node-${{ env.LABEL }}-shard-*
+          pattern: test-passed-node-${{ env.LABEL }}-attempt-${{ github.run_attempt }}-shard-*
           path: ${{ runner.temp }}/passed
-      - name: Require a pass record from every shard
+      - name: Require a pass record from every shard in this attempt
         run: |
           failed=0
           for shard in 1 2 3 4; do
-            if [ ! -f "$RUNNER_TEMP/passed/test-passed-node-$LABEL-shard-$shard/shard-passed" ]; then
-              echo "::error::shard $shard/4 has no pass record"
+            if [ ! -f "$RUNNER_TEMP/passed/test-passed-node-$LABEL-attempt-$GITHUB_RUN_ATTEMPT-shard-$shard/shard-passed" ]; then
+              echo "::error::shard $shard/4 has no pass record from attempt $GITHUB_RUN_ATTEMPT"
               failed=1
             fi
           done
