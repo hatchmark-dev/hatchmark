@@ -264,15 +264,20 @@ matches no object, stops the build with `HM2048`; objects that change while they
 with `HM2049`. `check` does not contact the store, so it does not check the columns of a cloud
 storage source; `build` does.
 
-Requests reach only the configured endpoint: for S3 and GCS the `endpoint` (and the bucket's
-virtual host under it), for Azure the connection string's `BlobEndpoint` or its account's blob host.
-Each command sends them through a proxy that Hatchmark runs on `127.0.0.1`, which forwards to that
-host and port only. A redirect to another host fails with `HM2015` and names the host. A
-virtual-host URL names the bucket in its host, so a redirect to another bucket fails the same way.
-With path-style URLs over plain HTTP (`use_ssl: false`) the proxy checks the bucket in the path
-and refuses an encoded `/` or `\` in it;
-over HTTPS the path is encrypted, so the proxy checks only the host and port. Proxy variables in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` and their
-lower-case forms) are ignored for cloud storage sources.
+Hatchmark sends storage requests through a proxy on `127.0.0.1` that forwards only to the
+source's allowed host and port. For S3 and GCS, `url_style: vhost` uses the bucket's virtual
+host under the endpoint (the S3 default), and `url_style: path` uses the endpoint itself
+(the GCS default). Azure uses the connection string's `BlobEndpoint` or, if it is unset or
+empty, the account's blob host. A nonempty `BlobEndpoint` must be a valid `http://` or
+`https://` URL; a missing scheme, for example, gives `HM2015`.
+
+A redirect to another host or port fails with `HM2015` and names the destination. With
+virtual-host URLs, another bucket has a different host, so the same rule applies. With
+path-style S3 or GCS over plain HTTP (`use_ssl: false`), the proxy also checks the bucket
+in the path and rejects encoded `/` or `\` in the path. A refused path gives `HM2015` and
+names the path. For path-style HTTPS and for Azure, the proxy checks only the host and port.
+Proxy variables in the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
+and their lower-case forms) are ignored for cloud storage sources.
 
 The tests run against S3-compatible, GCS-compatible and Azure emulators, not the hosted services.
 
@@ -300,7 +305,7 @@ sources:
 | Option    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `env`     | Required. The name of the environment variable that holds the connection string. The connection string never goes in `hatchmark.yaml`; `env` takes only a variable name.                                                                                                                                                                                                                                                                                                           |
-| `table`   | A table or view, as `name` or `schema.name`, matched exactly as written. Without a schema: the first schema on the connection's search path that has it in PostgreSQL, the connection's database in MySQL.                                                                                                                                                                                                                                                                         |
+| `table`   | A table or view, as `name` or `schema.name`. Without a schema, PostgreSQL uses the first match on the connection's search path, MySQL uses the connection's database, and SQL Server looks first in the database user's default schema, then in `dbo`. Use the table or view name as it appears in the database.                                                                                                                                                                   |
 | `query`   | Instead of `table`: a query that returns rows, such as a `SELECT`, that the database runs in its own SQL dialect. Use it to cast columns, filter rows or join tables before Hatchmark reads them. One statement: a final `;` and comments around it are fine; a second statement, or a MySQL or MariaDB executable comment or hint (`/*!`, `/*M!`, `/*+`), fails with `HM2015`.                                                                                                    |
 | `max_age` | `{ minutes: n }`, `{ hours: n }` or `{ days: n }`: reuse the local copy of the rows while it is younger than this. Without it, `build` fetches the rows on every run and `dev` once per session.                                                                                                                                                                                                                                                                                   |
 | `read`    | `window` (default): the copy holds only the columns the project's dashboards read; for a `table` source, unused wide columns never leave the database, while a `query` source still sends its whole result, of which only those columns are kept. `copy`: every column, so adding a metric on another column does not fetch again. `aggregate` (PostgreSQL only): queries run in the database where they can; see [Running queries in PostgreSQL](#running-queries-in-postgresql). |
