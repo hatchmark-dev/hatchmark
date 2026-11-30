@@ -871,13 +871,24 @@
     },
     "symbols": {
       "shape": "hollow circle",
-      "stroke": "c1 1.25px",
+      "stroke": {
+        "color": "c1",
+        "width": 1.25
+      },
       "fillOpacity": 0.08,
       "scale": "sqrt",
       "maxRadius": {
         "desktop": 26,
         "mobile": 16
       },
+      "minRadius": 2,
+      "dot": 1.5,
+      "halo": {
+        "color": "card",
+        "width": 1
+      },
+      "key": "up to three nested circles for one set of round values, bottom-aligned, only the outer one filled, value labels to the right; a dot for values under the smallest radius; a count of regions with no circle (zero or negative)",
+      "smallRegions": "no leader labels; the circle marks the region",
       "labels": "top 5 (desktop) or 3 (mobile), name + value, collision avoidance: right, left, upper-right, upper-left, above, below, else skip"
     },
     "projection": {
