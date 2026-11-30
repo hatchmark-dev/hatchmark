@@ -62,6 +62,36 @@ describe("scatter marks on a canvas", () => {
     expect(renderDashboardPage(variant.data, options)).toContain('<div class="hm-layers"');
   });
 
+  it("drops the edge and fades dense marks, keeping full fill on marks that touch nothing", () => {
+    const layered = renderScatter(block, ctx, size);
+    expect(attr(layered, "edge")).toBe("none");
+    const fill = Number(attr(layered, "fill"));
+    expect(fill).toBeGreaterThanOrEqual(0.35);
+    expect(fill).toBeLessThan(0.7);
+    const pts = (attr(layered, "pts") ?? "").split(",").map((p) => p.split(" ").map(Number));
+    const gap = (k: number, j: number) => {
+      const [x = 0, y = 0, r = 0] = pts[k] ?? [];
+      const [ox = 0, oy = 0, or = 0] = pts[j] ?? [];
+      return Math.hypot(ox - x, oy - y) - r - or;
+    };
+    const nearest = pts.map((_, k) =>
+      Math.min(...pts.map((__, j) => (j === k ? Number.POSITIVE_INFINITY : gap(k, j)))),
+    );
+    const solo = new Set((attr(layered, "solo") ?? "").split(" ").map(Number));
+    expect(solo.size).toBeGreaterThan(0);
+    nearest.forEach((d, k) => {
+      if (solo.has(k)) expect(d, `point ${k}`).toBeGreaterThan(-0.2);
+      else expect(d, `point ${k}`).toBeLessThan(0.2);
+    });
+  });
+
+  it("keeps the edge and full fill when marks cover little of the plot", () => {
+    const roomy = renderScatter(block, ctx, { width: 9000, height: 6000 });
+    expect(attr(roomy, "edge")).toBe("card");
+    expect(attr(roomy, "fill")).toBe("0.7");
+    expect(attr(roomy, "solo")).toBe("");
+  });
+
   it("a standalone SVG always draws circles", () => {
     const svg = renderScatter(block, ctx, size, standalone);
     expect(svg).not.toContain("<canvas");

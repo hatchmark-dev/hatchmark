@@ -12,6 +12,8 @@ export function scatterPoints(svg: Element): number[][] {
 }
 
 const PRINT_SCALE = 4;
+const MARK_FILL = 0.7;
+const LARGE_EDGE_RADIUS = 6;
 const canvases = new Map<HTMLCanvasElement, (number | undefined)[]>();
 const drawnRatio = new WeakMap<HTMLCanvasElement, number>();
 let printing = false;
@@ -45,19 +47,37 @@ function draw(canvas: HTMLCanvasElement, colors: (number | undefined)[]): void {
     }
     return value;
   };
+  const dense = Number(svg.getAttribute("data-hm-fill") ?? MARK_FILL);
+  const solo = new Set(
+    (svg.getAttribute("data-hm-solo") ?? "").split(" ").filter(Boolean).map(Number),
+  );
+  const edges = svg.getAttribute("data-hm-edge") ?? "card";
   const order = scatterPoints(svg)
-    .map(([cx = 0, cy = 0, radius = 0, z = 0], k) => ({ cx, cy, radius, z, slot: colors[k] ?? 1 }))
+    .map(([cx = 0, cy = 0, radius = 0, z = 0], k) => ({
+      cx,
+      cy,
+      radius,
+      z,
+      slot: colors[k] ?? 1,
+      alpha: solo.has(k) ? MARK_FILL : dense,
+    }))
     .sort((a, b) => a.z - b.z);
-  g.lineWidth = 1;
   g.strokeStyle = edge;
   for (const p of order) {
     g.beginPath();
     g.arc(p.cx, p.cy, p.radius, 0, 2 * Math.PI);
-    g.globalAlpha = 0.7;
+    g.globalAlpha = p.alpha;
     g.fillStyle = fill(p.slot);
     g.fill();
-    g.globalAlpha = 1;
-    g.stroke();
+    if (edges === "card") {
+      g.globalAlpha = 1;
+      g.lineWidth = 1;
+      g.stroke();
+    } else if (edges === "large" && p.radius >= LARGE_EDGE_RADIUS) {
+      g.globalAlpha = 0.6;
+      g.lineWidth = 0.5;
+      g.stroke();
+    }
   }
 }
 

@@ -73,6 +73,7 @@ export const SCATTER_COUNTIES: GalleryVariant[] = [
     {
       type: "scatter",
       id: "scatter_counties_sized",
+      title: "Most of the largest counties lose people to moves",
       span: 6,
       x: "natural_change",
       y: "net_migration",
