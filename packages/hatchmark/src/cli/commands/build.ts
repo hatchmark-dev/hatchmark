@@ -26,6 +26,7 @@ import {
   type SegmentData,
   stateBindings,
   stateKey,
+  symbolSizeDiagnostics,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -675,6 +676,16 @@ export async function periodPage(
       }
     }
   }
+  const views = [
+    data,
+    built,
+    ...Object.values(periods.data?.presets ?? {}),
+    ...Object.values(states?.states ?? {}).flatMap((state) => [
+      state.data,
+      ...Object.values(state.periods?.presets ?? {}),
+    ]),
+  ];
+  diagnostics.push(...symbolSizeDiagnostics(project, name, views));
   return {
     page: {
       data: withSpan(data, periods.data),

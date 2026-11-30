@@ -31,6 +31,7 @@ export function galleryHead(base: string): string {
       groups: true,
       maps: true,
       tiles: true,
+      symbols: true,
       targets: true,
       text: true,
       barLists: true,

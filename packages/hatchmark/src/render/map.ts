@@ -1,4 +1,4 @@
-import type { MapData, MapRegion, MapScale } from "../compiler/dashboard-data.js";
+import type { MapData, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
 import type { Geography } from "../geo/types.js";
 import type { Format } from "../spec/index.js";
 import { rankedListStyles, rankedRow } from "./bar-list.js";
@@ -22,6 +22,9 @@ const MAX_HEIGHT = 520;
 const LEADER_SWATCH = 8;
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
+const SYMBOL_NARROW = 400;
+const SYMBOL_LABEL_GAP = 4;
+const SYMBOL_KEY_GAP = 8;
 
 /**
  * The fill of each class, lowest first. Sequential scales take the theme's ramp for their number
@@ -64,6 +67,80 @@ export function regionColor(
   return region?.class === undefined ? undefined : colors[region.class];
 }
 
+/**
+ * The fill of a region: on a symbol map, land for a region with a value (its circle carries the
+ * value) and undefined for no data; otherwise its class colour.
+ */
+function regionFill(
+  block: MapData,
+  region: MapRegion | undefined,
+  colors: MapColor[],
+): MapColor | undefined {
+  if (block.shape !== "symbols") return regionColor(region, colors);
+  return block.regions.length === 0 || isNumber(region?.value) ? "land" : undefined;
+}
+
+/** The largest positive region value: the value a symbol of the largest radius stands for. */
+export function symbolPeak(block: MapData): number {
+  return Math.max(0, ...block.regions.map((g) => (isNumber(g.value) && g.value > 0 ? g.value : 0)));
+}
+
+/**
+ * The radius in px of a value's symbol on a map drawn mapWidth px wide: its area proportional to
+ * the value, the peak at the theme's largest radius. Zero, negative and missing values, and values
+ * whose circle would be under the theme's smallest radius, get no symbol (0).
+ */
+export function symbolRadius(
+  value: Value,
+  peak: number,
+  theme: Theme,
+  mapWidth: number,
+  format: Format,
+): number {
+  if (!isNumber(value) || value <= 0 || peak <= 0) return 0;
+  if (value < symbolDotLimit(peak, theme, mapWidth, format)) return 0;
+  const { maxRadius } = theme.map.symbol;
+  return maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"] * Math.sqrt(value / peak);
+}
+
+/**
+ * The value under which a region gets a dot instead of a circle: the value whose circle has the
+ * theme's minimum radius, rounded up to two significant digits and to at least the format's
+ * smallest step, so the key can name it exactly and no circle is drawn under the minimum.
+ */
+export function symbolDotLimit(
+  peak: number,
+  theme: Theme,
+  mapWidth: number,
+  format: Format,
+): number {
+  const { maxRadius, minRadius } = theme.map.symbol;
+  if (!(peak > 0) || !Number.isFinite(peak)) return 0;
+  const raw = peak * (minRadius / maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"]) ** 2;
+  if (!(raw > 0)) return formatStep(format);
+  const near = Number(raw.toPrecision(2));
+  const up =
+    near >= raw ? near : Number((near + 10 ** (Math.floor(Math.log10(near)) - 1)).toPrecision(2));
+  return Math.max(up, formatStep(format));
+}
+
+function formatStep(format: Format): number {
+  if (format.type === "percent")
+    return Number((10 ** -(format.decimals ?? 1) / 100).toPrecision(1));
+  return Number((10 ** -(format.decimals ?? 2)).toPrecision(1));
+}
+
+/** The values the symbol key shows: round numbers near the peak, a quarter and a sixteenth of it. */
+export function symbolKeyValues(peak: number): number[] {
+  if (!(peak > 0) || !Number.isFinite(peak)) return [];
+  const nice = (v: number) => {
+    const p = 10 ** Math.floor(Math.log10(v));
+    const m = v / p;
+    return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p;
+  };
+  return [...new Set([peak, peak / 4, peak / 16].map(nice))];
+}
+
 /** Where the map and its list go at a card width. */
 export function mapLayout(block: MapData, width: number) {
   const side = block.pair === "bars" && width >= MAP_SIDE_MIN;
@@ -88,7 +165,7 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
   const filled: string[] = [];
   const open: string[] = [];
   for (const g of geography.regions) {
-    const fill = regionColor(byId.get(g.id), colors);
+    const fill = regionFill(block, byId.get(g.id), colors);
     const id = `hm-${esc(block.id)}-${esc(g.id)}`;
     if (fill)
       filled.push(
@@ -129,8 +206,9 @@ export function mapLayers(
   const colors = classColors(block.scale);
   const hatch = `hm-nd-${esc(block.id)}-${variant}`;
   const box = `viewBox="0 0 ${geography.width} ${geography.height}" aria-hidden="true"`;
+  const symbols = block.shape === "symbols";
   const holes = geography.regions
-    .filter((g) => regionColor(byId.get(g.id), colors) === undefined)
+    .filter((g) => regionFill(block, byId.get(g.id), colors) === undefined)
     .map((g) => `<use href="#hm-${esc(block.id)}-${esc(g.id)}"/>`);
   const under =
     holes.length === 0
@@ -142,7 +220,7 @@ export function mapLayers(
     .sort((a, b) => a - b);
   const pitch = Math.min(...rows.slice(1).map((y, i) => y - (rows[i] as number))) * s;
   const labels = geography.regions.flatMap((g) => {
-    if (g.leader === undefined || pitch < leader.size) return [];
+    if (symbols || g.leader === undefined || pitch < leader.size) return [];
     const fill = regionColor(byId.get(g.id), colors);
     const sw = u(LEADER_SWATCH);
     const { x, y } = g.leader;
@@ -162,10 +240,112 @@ export function mapLayers(
           s,
           box,
         )
-      : labels.length === 0
-        ? ""
-        : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`;
+      : symbols
+        ? `<svg class="hm-map-layer hm-map-symbols" ${box}>${symbolMarks(block, ctx, geography, width)}</svg>`
+        : labels.length === 0
+          ? ""
+          : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`;
   return { under, over };
+}
+
+/**
+ * A symbol map's circles at one map width, largest first so smaller ones sit on top, each at its
+ * region's label point; then name and value labels for the largest few, each placed in the first
+ * free spot around its circle (right, left, upper right, upper left, above, below) or left out.
+ */
+function symbolMarks(
+  block: MapData,
+  ctx: RenderContext,
+  geography: Geography,
+  width: number,
+): string {
+  const { paint, theme } = ctx;
+  const s = mapScaleAt(geography, width);
+  const u = (px: number) => Math.round((px / s) * 1e3) / 1e3;
+  const peak = symbolPeak(block);
+  const { format } = metricOf(ctx, block.metric);
+  const at = new Map(geography.regions.map((g) => [g.id, g]));
+  const { symbol } = theme.map;
+  const drawn = block.regions
+    .flatMap((g) => {
+      const region = at.get(g.id);
+      if (region === undefined || !isNumber(g.value) || g.value <= 0) return [];
+      const radius = symbolRadius(g.value, peak, theme, width, format);
+      return [
+        {
+          g,
+          x: region.label[0] * s,
+          y: region.label[1] * s,
+          radius: radius === 0 ? symbol.dot : radius,
+          dot: radius === 0,
+          name: region.name,
+        },
+      ];
+    })
+    .sort((a, b) => b.radius - a.radius || (a.g.id < b.g.id ? -1 : 1));
+  if (drawn.length === 0) return "";
+  const placed = drawn.filter((p) => !p.dot);
+  const circles = drawn.map((p) => {
+    const geom = `cx="${r(p.x / s)}" cy="${r(p.y / s)}" r="${u(p.radius)}"`;
+    if (p.dot)
+      return `<circle ${geom} data-hm-r="${esc(p.g.id)}"${paint.attrs("c1", undefined, "hm-sym hm-sym-dot")}/>`;
+    return `<circle ${geom}${paint.attrs("none", "card")} stroke-width="${symbol.stroke + 2 * symbol.halo}" vector-effect="non-scaling-stroke"/><circle ${geom} data-hm-r="${esc(p.g.id)}"${paint.attrs("c1", "c1", "hm-sym")} fill-opacity="${symbol.fillOpacity}" stroke-width="${symbol.stroke}" vector-effect="non-scaling-stroke"/>`;
+  });
+  const frames = geography.insets.map((f) => ({
+    x: f.x * s,
+    y: f.y * s,
+    w: f.width * s,
+    h: f.height * s,
+  }));
+  const crosses = (b: { x: number; y: number; w: number; h: number }) =>
+    frames.some((f) => {
+      const overlaps = b.x < f.x + f.w && f.x < b.x + b.w && b.y < f.y + f.h && f.y < b.y + b.h;
+      const inside = b.x >= f.x && b.y >= f.y && b.x + b.w <= f.x + f.w && b.y + b.h <= f.y + f.h;
+      return overlaps && !inside;
+    });
+  const size = theme.leader.size;
+  const height = size + 4;
+  const bounds = { width: geography.width * s, height: geography.height * s };
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  const free = (b: { x: number; y: number; w: number; h: number }) =>
+    b.x >= 0 &&
+    b.y >= 0 &&
+    b.x + b.w <= bounds.width &&
+    b.y + b.h <= bounds.height &&
+    boxes.every(
+      (o) => b.x >= o.x + o.w || o.x >= b.x + b.w || b.y >= o.y + o.h || o.y >= b.y + b.h,
+    ) &&
+    !crosses(b) &&
+    drawn.every(
+      (c) =>
+        Math.hypot(
+          c.x - Math.max(b.x, Math.min(c.x, b.x + b.w)),
+          c.y - Math.max(b.y, Math.min(c.y, b.y + b.h)),
+        ) >= c.radius,
+    );
+  const labels = placed.slice(0, width < SYMBOL_NARROW ? 3 : 5).flatMap((p) => {
+    const value = regionTexts(block, ctx, p.g).short;
+    const w =
+      textWidth(p.name, { size, weight: 500 }) + SYMBOL_LABEL_GAP + textWidth(value, { size });
+    const gap = SYMBOL_LABEL_GAP;
+    const d = p.radius * Math.SQRT1_2;
+    const spot = [
+      { x: p.x + p.radius + gap, y: p.y - height / 2 },
+      { x: p.x - p.radius - gap - w, y: p.y - height / 2 },
+      { x: p.x + d + gap, y: p.y - d - height },
+      { x: p.x - d - gap - w, y: p.y - d - height },
+      { x: p.x - w / 2, y: p.y - p.radius - gap - height },
+      { x: p.x - w / 2, y: p.y + p.radius + gap },
+    ]
+      .map((c) => ({ ...c, w, h: height }))
+      .find(free);
+    if (spot === undefined) return [];
+    boxes.push(spot);
+    return [
+      `<text x="${u(spot.x)}" y="${u(spot.y + height / 2)}" dy="0.35em" font-size="${u(size)}" stroke-width="${u(3)}" stroke-linejoin="round" paint-order="stroke"${paint.attrs("text", "card", "hm-sym-label")}${langAttr(ctx.data.locale)}><tspan font-weight="500">${esc(p.name)}</tspan><tspan dx="${u(SYMBOL_LABEL_GAP)}"${paint.attrs("textMuted")}>${esc(value)}</tspan></text>`,
+    ];
+  });
+  return circles.join("") + labels.join("");
 }
 
 function tileLabels(
@@ -259,6 +439,14 @@ export function mapStyles(theme: Theme): string {
   ].join("");
 }
 
+/**
+ * Symbol map styles, only on pages with a symbol map: circles take the pointer over the regions, a
+ * selected circle thickens, and the plot is a size container so the key scales with the map.
+ */
+export function symbolStyles(): string {
+  return `.hm-map-symbols .hm-sym{pointer-events:auto;cursor:default}.hm-map-symbols .hm-sym.hm-on{stroke-width:2.5px}.hm-map-sized{container-type:inline-size}.hm-map-sized>.hm-map-legend{margin-bottom:12px}.hm-map-key{display:block;height:auto}.hm-map-keys{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px}.hm-map-keyset{display:flex;align-items:stretch;padding-top:4px}.hm-map-keylabels{position:relative;flex:none}.hm-map-keylabels span{position:absolute;left:4px;transform:translateY(-50%);font-size:${CAPTION}px;line-height:14px;color:var(--hm-text-muted);white-space:nowrap}`;
+}
+
 /** The card heading of a map: its title (else what it measures by region) and the window. */
 export function mapHeading(
   block: MapData,
@@ -325,9 +513,92 @@ function legend(block: MapData, ctx: RenderContext, frame = legendFrame(block, c
   });
   const svgWidth = width + 2 * pad;
   const classes = `<svg class="hm-map-classes" width="${svgWidth}" height="${height}" viewBox="0 0 ${svgWidth} ${height}" aria-hidden="true">${boxes.join("")}${ticks.join("")}</svg>`;
+  return `<div class="hm-map-legend" aria-hidden="true">${classes}${noDataKey(block, ctx)}</div>`;
+}
+
+function noDataKey(block: MapData, ctx: RenderContext): string {
   const id = `hm-nd-${esc(block.id)}-lg`;
-  const none = `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><defs>${noDataPattern(ctx, id, 1)}</defs><rect x="0.5" y="0.5" width="13" height="13" fill="url(#${id})"${paint.attrs(undefined, "borderStrong")}/></svg>No data</span>`;
-  return `<div class="hm-map-legend" aria-hidden="true">${classes}${none}</div>`;
+  return `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><defs>${noDataPattern(ctx, id, 1)}</defs><rect x="0.5" y="0.5" width="13" height="13" fill="url(#${id})"${ctx.paint.attrs(undefined, "borderStrong")}/></svg>No data</span>`;
+}
+
+/**
+ * A symbol map's key at one map width: nested circles for round values near the peak, a quarter
+ * and a sixteenth of it, bottom-aligned, each with a leader to its value. A value whose label would
+ * crowd the one above it, or whose circle is too small to draw, is left out.
+ */
+function symbolKey(
+  block: MapData,
+  ctx: RenderContext,
+  geography: Geography,
+  mapWidth: number,
+): string {
+  const { paint, theme } = ctx;
+  const metric = metricOf(ctx, block.metric);
+  const peak = symbolPeak(block);
+  const style = { size: CAPTION } as const;
+  const top = CAPTION / 2;
+  const keys = symbolKeyValues(peak).flatMap((v) => {
+    const radius = symbolRadius(v, peak, theme, mapWidth, metric.format);
+    return radius === 0
+      ? []
+      : [{ radius, label: symbolKeyLabel(v, metric.format, ctx.data.locale) }];
+  });
+  const { symbol } = theme.map;
+  const under = symbolDotLimit(peak, theme, mapWidth, metric.format);
+  const small = block.regions.some((g) => isNumber(g.value) && g.value > 0 && g.value < under);
+  const dot = small
+    ? `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="${symbol.dot}"${paint.attrs("c1")}/></svg>Under ${esc(symbolKeyLabel(under, metric.format, ctx.data.locale))}</span>`
+    : "";
+  const first = keys[0];
+  if (first === undefined) return dot ? `<div class="hm-map-keys">${dot}</div>` : "";
+  const base = top + 2 * first.radius;
+  const cx = first.radius + 1;
+  const lineEnd = 2 * first.radius + 2 + SYMBOL_KEY_GAP;
+  const pitch = CAPTION + 2;
+  const ys: number[] = [];
+  for (const k of keys) ys.push(Math.max(base - 2 * k.radius, (ys.at(-1) ?? -pitch) + pitch));
+  const width = Math.ceil(lineEnd + 1);
+  const labelWidth = Math.ceil(4 + Math.max(...keys.map((k) => textWidth(k.label, style))) + 1);
+  const height = Math.ceil(Math.max(base, (ys.at(-1) ?? 0) + CAPTION / 2) + 1);
+  const marks = keys.map((k, i) => {
+    const y = base - 2 * k.radius;
+    const at = ys[i] as number;
+    const fill =
+      i === 0
+        ? `${paint.attrs("c1", "c1")} fill-opacity="${symbol.fillOpacity}"`
+        : paint.attrs("none", "c1");
+    return `<circle cx="${r(cx)}" cy="${r(base - k.radius)}" r="${r(k.radius)}"${fill} stroke-width="${symbol.stroke}"/><path d="M${r(cx)},${r(y)}L${r(lineEnd - 4)},${r(at)}H${r(lineEnd)}"${paint.attrs("none", "textSubtle")} stroke-width="${theme.leader.lineWidth}"/>`;
+  });
+  const labels = keys.map(
+    (k, i) => `<span style="top:${r(((ys[i] as number) / height) * 100)}%">${esc(k.label)}</span>`,
+  );
+  const frame = Math.floor((geography.width * MAX_HEIGHT) / geography.height);
+  const scale =
+    Math.round((width / (mapScaleAt(geography, mapWidth) * geography.width)) * 1e6) / 1e6;
+  const svg = `<div class="hm-map-keyset"><svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg><span class="hm-map-keylabels" style="width:${labelWidth}px"${langAttr(ctx.data.locale)}>${labels.join("")}</span></div>`;
+  return `<div class="hm-map-keys">${svg}${dot}</div>`;
+}
+
+/**
+ * A key value of at most three significant digits as text, exactly: just enough decimals to show
+ * it, and compact from a thousand units up. Key values are never under the format's smallest step,
+ * so the decimals stay within the 20 Intl allows.
+ */
+export function symbolKeyLabel(value: number, format: Format, locale: string): string {
+  const shown = format.type === "percent" ? value * 100 : value;
+  if (!(shown > 0) || !Number.isFinite(shown))
+    return formatValue(value, { format }, locale, "compact");
+  const mantissa = Number(shown.toPrecision(3)).toExponential().split("e")[0] ?? "";
+  const digits = mantissa.replace(/\D/g, "").length;
+  const decimals = Math.max(0, digits - 1 - Math.floor(Math.log10(shown) + 1e-9));
+  if (decimals === 0 && (format.type === "percent" || shown >= 1000 || Number.isInteger(shown)))
+    return formatValue(value, { format }, locale, "compact");
+  return formatValue(
+    value,
+    { format: { ...format, decimals: Math.min(decimals, 20) } as Format },
+    locale,
+    "full",
+  );
 }
 
 function matchNote(block: MapData, ctx: RenderContext): string {
@@ -344,10 +615,11 @@ function matchNote(block: MapData, ctx: RenderContext): string {
 
 function barList(block: MapData, ctx: RenderContext, names: Map<string, string>): string {
   const colors = classColors(block.scale);
+  const symbols = block.shape === "symbols";
   const peak = Math.max(0, ...block.regions.map((g) => Math.abs(g.value ?? 0)));
   const lang = langAttr(ctx.data.locale);
   const rows = block.regions.map((g) => {
-    const color = regionColor(g, colors);
+    const color = symbols ? (isNumber(g.value) ? "f1" : undefined) : regionColor(g, colors);
     const share = peak === 0 || !isNumber(g.value) ? 0 : (Math.abs(g.value) / peak) * 100;
     return rankedRow(
       {
@@ -356,7 +628,9 @@ function barList(block: MapData, ctx: RenderContext, names: Map<string, string>)
         name: names.get(g.id) ?? g.id,
         value: regionTexts(block, ctx, g).short,
         missing: !isNumber(g.value),
-        ...(color ? { bar: { color: `hm-bg-${color}`, width: share } } : {}),
+        ...(color
+          ? { bar: { color: symbols ? `hm-b-${color}` : `hm-bg-${color}`, width: share } }
+          : {}),
       },
       lang,
     );
@@ -439,7 +713,10 @@ export function mapBody(
     return `<p class="hm-map-note">The ${esc(block.geo)} boundaries are not loaded on this page.</p>`;
   }
   const names = new Map(geography.regions.map((g) => [g.id, g.name]));
-  const variants = new Map<number, { under: string; over: string; layouts: number[] }>();
+  const variants = new Map<
+    number,
+    { under: string; over: string; key: string; layouts: number[] }
+  >();
   const side: number[] = [];
   widths.forEach((width, index) => {
     const layout = mapLayout(block, width);
@@ -452,9 +729,24 @@ export function mapBody(
     }
     variants.set(s, {
       ...mapLayers(block, ctx, geography, layout.mapWidth, String(index)),
+      key: block.shape === "symbols" ? symbolKey(block, ctx, geography, layout.mapWidth) : "",
       layouts: [index],
     });
   });
+  const keys = [...variants.values()]
+    .filter((v) => v.key !== "")
+    .map((v) => `<div class="hm-v ${v.layouts.map((l) => `hm-l${l}`).join(" ")}">${v.key}</div>`)
+    .join("");
+  const symbols = block.shape === "symbols";
+  const unsized = block.regions.filter((g) => isNumber(g.value) && g.value <= 0).length;
+  const none =
+    unsized === 0
+      ? ""
+      : `<span class="hm-map-none">No circle: zero or negative (${unsized})</span>`;
+  const key =
+    symbols && block.regions.length > 0
+      ? `<div class="hm-map-legend" aria-hidden="true">${keys}${none}${noDataKey(block, ctx)}</div>`
+      : "";
   const layer = (part: "under" | "over") =>
     [...variants.values()]
       .filter((v) => v[part] !== "")
@@ -475,8 +767,8 @@ export function mapBody(
   return [
     `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}">`,
     `<script type="application/json">${scriptJson(runtimeData(block, ctx, names))}</script>`,
-    legend(block, ctx, frame),
-    `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot">${tiles ? empty + plot : plot + empty}</div>`,
+    symbols ? "" : legend(block, ctx, frame),
+    `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot${symbols ? " hm-map-sized" : ""}">${key}${tiles ? empty + plot : plot + empty}</div>`,
     list || note
       ? `<div class="hm-map-side"><div class="hm-map-side-in">${list}${note}</div></div>`
       : "",

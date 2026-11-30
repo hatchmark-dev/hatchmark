@@ -85,10 +85,16 @@ export function attachMap(figure: HTMLElement): void {
     tip.style.top = `${Math.max(0, Math.min(frame.height - tip.offsetHeight, py + 14))}px`;
   };
 
+  const symbols = (id: string) =>
+    figure.querySelectorAll(`.hm-map-symbols [data-hm-r="${CSS.escape(id)}"]`);
   const select = (id: string | undefined, scroll: boolean) => {
     if (id === current) return;
-    if (current !== undefined) rows.get(current)?.classList.remove("hm-on");
+    if (current !== undefined) {
+      rows.get(current)?.classList.remove("hm-on");
+      for (const circle of symbols(current)) circle.classList.remove("hm-on");
+    }
     current = id;
+    if (id !== undefined) for (const circle of symbols(id)) circle.classList.add("hm-on");
     for (const svg of figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind=map]"))
       outline(svg, id);
     if (id === undefined) {

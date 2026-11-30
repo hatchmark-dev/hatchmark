@@ -1747,6 +1747,7 @@ class Assembler {
       type: "map",
       geo: block.geo,
       ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
+      ...(block.shape === "symbols" ? { shape: "symbols" } : {}),
       metric: first.metric,
       column: block.region,
       pair: block.pair ?? "bars",

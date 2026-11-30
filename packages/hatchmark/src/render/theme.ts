@@ -101,8 +101,19 @@ export interface Theme {
   noData: { spacing: number; strokeWidth: number; opacity: Record<Mode, number> };
   /** Leader lines to labels for regions too small to label in place, in px. */
   leader: { size: number; lineWidth: number; dot: number; gap: number };
-  /** Region borders and inset frames, in px at any scale. */
-  map: { regionStroke: number; insetStroke: number };
+  /** Region borders and inset frames, in px at any scale; symbol circles in px. */
+  map: {
+    regionStroke: number;
+    insetStroke: number;
+    symbol: {
+      stroke: number;
+      fillOpacity: number;
+      maxRadius: { desktop: number; mobile: number };
+      minRadius: number;
+      dot: number;
+      halo: number;
+    };
+  };
   density: Density;
   height: Record<HeightPreset, Record<Device, BlockHeight>>;
   radius: { card: number; control: number; tooltip: number; bar: number };
@@ -207,6 +218,14 @@ export const DEFAULT_THEME: Theme = {
   map: {
     regionStroke: defaultTokens.map.regionStroke.width,
     insetStroke: defaultTokens.map.inset.width,
+    symbol: {
+      stroke: defaultTokens.map.symbols.stroke.width,
+      fillOpacity: defaultTokens.map.symbols.fillOpacity,
+      maxRadius: defaultTokens.map.symbols.maxRadius,
+      minRadius: defaultTokens.map.symbols.minRadius,
+      dot: defaultTokens.map.symbols.dot,
+      halo: defaultTokens.map.symbols.halo.width,
+    },
   },
   density: defaultTokens.density.compact,
   height: {

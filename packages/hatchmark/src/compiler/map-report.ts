@@ -185,3 +185,63 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
   }
   return out;
 }
+
+/**
+ * HM5045 for each symbol map metric that is negative in some region in any of the views a page
+ * carries (the landing view first, then every period preset and every select or segment state):
+ * those regions get no circle in that view. One warning per metric names the regions, lowest value
+ * first, and says when some are negative only outside the landing view.
+ */
+export function symbolSizeDiagnostics(
+  project: Project,
+  name: string,
+  views: readonly DashboardData[],
+): Diagnostic[] {
+  const file = project.dashboards.get(name);
+  const spec = file?.spec;
+  if (file === undefined || spec === undefined) return [];
+  const lowest = new Map<
+    string,
+    { geo: MapData["geo"]; metric: string; regions: Map<string, number>; elsewhere: boolean }
+  >();
+  for (const [at, data] of views.entries())
+    for (const block of data.blocks) {
+      if (block.type !== "map" || block.shape !== "symbols") continue;
+      (block.values ?? [block]).forEach((reading, i) => {
+        const key = JSON.stringify([block.id, block.values === undefined ? null : i]);
+        const found = lowest.get(key) ?? {
+          geo: block.geo,
+          metric: reading.metric,
+          regions: new Map(),
+          elsewhere: false,
+        };
+        for (const g of reading.regions)
+          if (g.value !== null && g.value < 0) {
+            if (at > 0 && !found.regions.has(g.id)) found.elsewhere = true;
+            found.regions.set(g.id, Math.min(g.value, found.regions.get(g.id) ?? 0));
+          }
+        lowest.set(key, found);
+      });
+    }
+  return [...lowest].flatMap(([key, { geo, metric, regions, elsewhere }]) => {
+    if (regions.size === 0) return [];
+    const [id, index] = JSON.parse(key) as [string, number | null];
+    const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === id);
+    if (placed === undefined) return [];
+    const pointer = `${placed.pointer}/${index === null ? "value" : `values/${index}`}`;
+    const negative = [...regions].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1));
+    const shown = negative.slice(0, 5).map(([g]) => regionName(geo, g) ?? g);
+    return [
+      {
+        code: "HM5045",
+        severity: "warning",
+        message: `map "${id}" sizes symbols by "${metric}", which is negative in ${plural(negative.length, "region")}${elsewhere ? " in at least one period or filter choice" : ""}: ${shown.join(", ")}${negative.length > 5 ? `, and ${negative.length - 5} more` : ""}; they get no circle there`,
+        file: file.file,
+        pointer,
+        ...file.document.locationOf(pointer),
+        help: "size by a metric that is zero or more, or remove shape: symbols to colour the regions by the signed value",
+        docs: docsCommand("HM5045"),
+      } satisfies Diagnostic,
+    ];
+  });
+}

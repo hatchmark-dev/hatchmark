@@ -1342,11 +1342,12 @@
           }
         },
         "shape": {
-          "description": "\"regions\" (default): the real boundaries. \"tiles\": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only.",
+          "description": "\"regions\" (default): the real boundaries. \"tiles\": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only. \"symbols\": the boundaries with a circle on each region whose area is the value, which suits totals such as revenue or orders.",
           "type": "string",
           "enum": [
             "regions",
-            "tiles"
+            "tiles",
+            "symbols"
           ]
         },
         "tile": {
@@ -1382,7 +1383,7 @@
         "region"
       ],
       "additionalProperties": false,
-      "description": "A filled (choropleth) map of one metric by region, or of several metrics the card switches between.",
+      "description": "A filled (choropleth) or proportional symbol map of one metric by region, or of several metrics the card switches between.",
       "oneOf": [
         {
           "required": [

@@ -44,6 +44,7 @@ import {
   mapHeading,
   mapStyles,
   sharedLegendFrame,
+  symbolStyles,
 } from "./map.js";
 import { textWidth } from "./measure.js";
 import { timeOf } from "./partial.js";
@@ -829,6 +830,7 @@ export interface PageFeatures {
   selects?: boolean;
   maps?: boolean;
   tiles?: boolean;
+  symbols?: boolean;
   targets?: boolean;
   text?: boolean;
   barLists?: boolean;
@@ -848,6 +850,7 @@ export function pageStyles(
     selects = false,
     maps = false,
     tiles = false,
+    symbols = false,
     targets = false,
     text = false,
     barLists = false,
@@ -967,6 +970,7 @@ export function pageStyles(
     ...(segments ? [segmentStyles(theme)] : []),
     ...(selects ? [selectStyles(theme)] : []),
     ...(tiles ? [tileStyles(theme)] : []),
+    ...(symbols ? [symbolStyles()] : []),
     ...(targets ? [targetStyles(theme)] : []),
     ...(text ? [textStyles()] : []),
     ...(report ? [reportStyles(theme)] : []),
@@ -1191,6 +1195,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       selects: (data.selectFilters?.length ?? 0) > 0,
       maps: data.blocks.some((b) => b.type === "map"),
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
+      symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),
       targets: usesTargets(data),
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
