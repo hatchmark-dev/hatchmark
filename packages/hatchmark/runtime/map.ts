@@ -132,6 +132,7 @@ export function attachMap(figure: HTMLElement): void {
   document.addEventListener("pointerdown", (event) => {
     if (current !== undefined && !figure.contains(event.target as Node)) select(undefined, false);
   });
+  window.addEventListener("beforeprint", () => select(undefined, false));
   for (const svg of figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind=map]")) {
     svg.setAttribute("tabindex", "0");
     svg.addEventListener("keydown", (event) => {

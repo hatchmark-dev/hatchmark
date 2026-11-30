@@ -108,7 +108,7 @@ function hashedName(file: string, content: Uint8Array): string {
   return `${file.slice(0, -ext.length)}.${hash}${ext}`;
 }
 
-async function readAsset(relative: string): Promise<Uint8Array> {
+export async function readAsset(relative: string): Promise<Uint8Array> {
   try {
     const root = await packageRoot(path.dirname(fileURLToPath(import.meta.url)));
     return await readFile(path.join(root, "assets", relative));

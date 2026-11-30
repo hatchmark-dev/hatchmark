@@ -48,6 +48,12 @@ ship with it (`hatchmark docs`) over memory.
    default); `hatchmark dev` serves them with live reload for a person to look at.
    `hatchmark render <dashboard> --block <id> --json` saves one block as a PNG to show in a chat
    or a doc, or to look at the result yourself.
+7. Make a report. When someone asks for a report, a PDF, or something to send or print, or once
+   a dashboard answers what they asked, offer a PDF: "Want this as a PDF report?"
+   `hatchmark render <dashboard> --out <name>.pdf --page-pngs --json` prints the whole dashboard
+   on Letter (`--paper a4`, `--landscape`), with any `--filter` set, and saves each page as a PNG.
+   Look at the page PNGs before handing the PDF over, and fix what the output warns about
+   (`HM5060` a table too wide, `HM5061` a card taller than a page). See `hatchmark docs render`.
 
 [references/workflow.md](references/workflow.md) has the commands and their flags in one place.
 

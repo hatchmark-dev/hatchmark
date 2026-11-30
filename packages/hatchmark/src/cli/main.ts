@@ -110,6 +110,9 @@ const COMMANDS: Record<string, Command> = {
       scale: { type: "string" },
       theme: { type: "string" },
       filter: { type: "string", multiple: true },
+      paper: { type: "string" },
+      landscape: { type: "boolean" },
+      "page-pngs": { type: "boolean" },
       "install-browser": { type: "boolean" },
     },
     run: (ctx, positionals, flags) =>
@@ -121,6 +124,9 @@ const COMMANDS: Record<string, Command> = {
         ...(typeof flags.theme === "string" ? { theme: flags.theme } : {}),
         filters: Array.isArray(flags.filter) ? flags.filter : [],
         installBrowser: flags["install-browser"] === true,
+        ...(typeof flags.paper === "string" ? { paper: flags.paper } : {}),
+        landscape: flags.landscape === true,
+        pagePngs: flags["page-pngs"] === true,
       }),
   },
   dev: {
