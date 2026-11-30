@@ -207,7 +207,7 @@ const common = {
   label: z.string().min(1).meta({ description: "Human name, such as Net revenue." }),
   description: z.string().optional().meta({
     description:
-      "Plain text: what is counted and what is left out, such as Paid order amounts in USD, before refunds. Shown as the KPI card's tooltip and returned to agents over MCP.",
+      "One sentence of plain text: what is counted and what is left out, such as Paid order amounts in USD, before refunds. Shown as the KPI card's tooltip and returned to agents over MCP.",
   }),
   format: formatSchema,
   better: z

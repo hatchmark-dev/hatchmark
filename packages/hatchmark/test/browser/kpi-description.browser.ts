@@ -37,42 +37,104 @@ afterAll(async () => {
 
 const text = "Refunded orders as a share of placed orders.";
 const tip = (page: Page) => page.locator("#hm-refund_rate-about");
-const mark = (page: Page) => page.getByRole("button", { name: "About Refund rate" });
+const about = (page: Page, name = "Refund rate") => page.getByRole("button", { name, exact: true });
+
+async function overlapsFigures(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const desc = [...document.querySelectorAll<HTMLElement>(".hm-kpi-desc")].find(
+      (d) => getComputedStyle(d).display !== "none",
+    );
+    if (!desc) return ["no open description"];
+    const a = desc.getBoundingClientRect();
+    return [...document.querySelectorAll(".hm-strip .hm-kpi-figure > *")]
+      .filter((figure) => {
+        const b = figure.getBoundingClientRect();
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      })
+      .map((figure) => figure.textContent ?? "");
+  });
+}
 
 describe("a KPI card with a metric description", () => {
-  it("describes its info button with the description and hides it until asked", async () => {
+  it("makes the label the trigger and opens the description above it on hover", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(url);
-    expect(await mark(page).getAttribute("aria-describedby")).toBe("hm-refund_rate-about");
+    expect(await about(page).getAttribute("aria-describedby")).toBe("hm-refund_rate-about");
     expect(await tip(page).textContent()).toBe(text);
     expect(await tip(page).isVisible()).toBe(false);
-    await mark(page).hover();
+    await about(page).hover();
     expect(await tip(page).isVisible()).toBe(true);
-    const strip = await page.locator(".hm-strip").first().boundingBox();
+    const label = await about(page).boundingBox();
     const box = await tip(page).boundingBox();
-    expect(box && strip && box.y >= strip.y && box.x + box.width <= 1280).toBe(true);
+    expect(box && label && box.y + box.height <= label.y && box.x + box.width <= 1280).toBe(true);
+    expect(await overlapsFigures(page)).toEqual([]);
     await page.mouse.move(0, 0);
-    expect(await tip(page).isVisible()).toBe(false);
-    await mark(page).focus();
-    expect(await tip(page).isVisible()).toBe(true);
-    await page.keyboard.press("Escape");
     expect(await tip(page).isVisible()).toBe(false);
     await page.close();
   });
 
-  it("opens on tap on a phone, stays on screen, and closes on a tap elsewhere", async () => {
+  it("opens on keyboard focus, closes on Escape and when the page scrolls", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 600 } });
+    await page.goto(url);
+    await about(page).focus();
+    expect(await tip(page).isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    expect(await tip(page).isVisible()).toBe(false);
+    await about(page).blur();
+    await about(page).focus();
+    expect(await tip(page).isVisible()).toBe(true);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => tip(page).isVisible()).toBe(false);
+    await page.close();
+  });
+
+  it("expands inline on a phone tap without covering any figure", async () => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 800 },
       hasTouch: true,
     });
     const page = await context.newPage();
     await page.goto(url);
-    await mark(page).tap();
+    for (const name of ["Revenue", "Orders", "Refund rate", "Average order value"]) {
+      await about(page, name).tap();
+      expect(await about(page, name).getAttribute("aria-expanded"), name).toBe("true");
+      expect(await overlapsFigures(page), name).toEqual([]);
+    }
+    expect(await page.locator(".hm-about-open").count()).toBe(1);
+    await about(page).tap();
     expect(await tip(page).isVisible()).toBe(true);
-    const box = await tip(page).boundingBox();
-    expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+    expect(await tip(page).evaluate((d) => getComputedStyle(d).position)).toBe("static");
+    await about(page).tap();
+    expect(await tip(page).isVisible()).toBe(false);
+    expect(await about(page).getAttribute("aria-expanded")).toBe("false");
+    await about(page).tap();
     await page.locator("h1").tap();
     expect(await tip(page).isVisible()).toBe(false);
+    await context.close();
+  });
+
+  it("keeps one tap working after part of the page is mounted again", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 800 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await about(page).tap();
+    await page.locator("h1").tap();
+    await page.evaluate(() => {
+      const first = document.querySelector(".hm-kpi") as HTMLElement;
+      const next = first.cloneNode(true) as HTMLElement;
+      first.replaceWith(next);
+      (window as unknown as { hatchmark: { mount(root: ParentNode): void } }).hatchmark.mount(next);
+      (window as unknown as { hatchmark: { mount(root: ParentNode): void } }).hatchmark.mount(
+        document,
+      );
+    });
+    await about(page).tap();
+    expect(await tip(page).isVisible()).toBe(true);
+    await about(page, "Revenue").tap();
+    expect(await page.locator("#hm-revenue-about").isVisible()).toBe(true);
     await context.close();
   });
 });

@@ -160,7 +160,7 @@ const KPIS: GalleryVariant[] = [
     const strip = one(
       "kpi",
       "kpi-description",
-      "Strip whose metrics have descriptions: hover, focus or tap the ring after a label",
+      "Strip whose metrics have descriptions",
       ...SALES.blocks.slice(0, 4),
     );
     const described: Record<string, string> = {
