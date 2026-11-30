@@ -57,10 +57,12 @@ dist/
   Chromium browsers render it ahead. Once a page is idle, Chromium browsers also fetch up to ten
   navigation links in view (on a phone, once the Pages menu opens), unless the reader saves data or
   is on a 2G connection. On pages that `hatchmark serve` rebuilds in place, pointing at or
-  focusing a link first checks the build, and a page fetched ahead from an earlier build is dropped. In browsers with cross-document View
+  focusing a link first checks the build, and Chromium drops any page it fetched ahead from an
+  earlier build. On other hosts, a tab left open across a redeploy can show a page it fetched ahead
+  from the previous build until the reader reloads. In browsers with cross-document View
   Transitions the change fades instead of flashing, unless the reader's system asks for reduced
-  motion. Both need the pages to be served over HTTP(S); opened
-  from disk, the links still work as plain links.
+  motion. Both need the pages to be served over HTTP(S); opened from disk, the links still work as
+  plain links.
 - The output is byte-identical for identical input: the page shows what the data runs through
   ("Data through Oct 31, 2026", with the time when the data ends partway through that day, such as
   "6:54 PM EDT"), never the build time. Pin `period.asOf` to a date if the
