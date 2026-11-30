@@ -40,6 +40,11 @@ describe("spec schemas", () => {
     });
   });
 
+  it("accept a project without a currency", () => {
+    const { currency: _, ...rest } = CONFIG;
+    expect(diagnose("project", rest)).toEqual([]);
+  });
+
   it("validate locale, currency, time zone and paths", () => {
     const bad = {
       ...CONFIG,

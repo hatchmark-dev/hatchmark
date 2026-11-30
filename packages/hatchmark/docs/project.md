@@ -1,9 +1,9 @@
 # Project file (hatchmark.yaml)
 
 `hatchmark.yaml` sits at the project root and holds the settings and the data sources. Every field
-except `$schema` is required, so a reader sees what will happen without knowing defaults;
-`hatchmark check` reports a missing field with a fix that adds the default. Print the full JSON
-Schema with `hatchmark schema project`.
+except `$schema` and those marked optional is required, so a reader sees what will happen without
+knowing defaults; `hatchmark check` reports a missing field with a fix that adds the default. Print
+the full JSON Schema with `hatchmark schema project`.
 
 ```yaml
 # yaml-language-server: $schema=./node_modules/hatchmark/schema/project.schema.json
@@ -35,7 +35,7 @@ sources:
 | `dashboardsDir` | Directory of `<name>.yaml` dashboard files. See [dashboards.md](dashboards.md).      |
 | `outDir`        | Where `hatchmark build` writes the site. See [build.md](build.md).                   |
 | `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale). |
-| `currency`      | ISO 4217 code used by currency metrics that do not set their own, such as `USD`.     |
+| `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.           |
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.      |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts. |
 | `theme`         | `west-coast` or `east-coast`. See [theme.md](theme.md).                              |

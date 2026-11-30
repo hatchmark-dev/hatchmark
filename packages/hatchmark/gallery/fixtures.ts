@@ -97,12 +97,6 @@ export const METRICS: Record<string, MetricInfo> = {
     format: usd,
     better: "up",
   },
-  operating_margin: {
-    name: "operating_margin",
-    label: "Operating margin",
-    format: { type: "currency", currency: "EUR" },
-    better: "up",
-  },
   returns: { name: "returns", label: "Returns", format: { type: "number" }, better: "down" },
   sessions: { name: "sessions", label: "Sessions", format: { type: "number" }, better: "neutral" },
 };

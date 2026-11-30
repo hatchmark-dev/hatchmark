@@ -45,6 +45,25 @@ describe("dashboard page", () => {
     expect(page.match(/role="img" aria-label=/g)?.length).toBeGreaterThan(2);
   });
 
+  it("names the currency in the caption only when the page shows money", () => {
+    const caption = (data: typeof SALES) =>
+      renderDashboardPage(data, { assets: ASSETS }).match(/data-hm-caption>([^<]*)</)?.[1];
+    expect(caption(SALES)).toMatch(/ \u00B7 USD$/);
+
+    const plain = structuredClone(SALES);
+    for (const m of Object.values(plain.metrics)) {
+      if (m.format.type === "currency") m.format = { type: "number" };
+    }
+    expect(caption(plain)).not.toContain("\u00B7");
+    expect(caption(plain)).not.toContain("USD");
+
+    const euros = structuredClone(SALES);
+    for (const m of Object.values(euros.metrics)) {
+      if (m.format.type === "currency") m.format = { ...m.format, currency: "EUR" };
+    }
+    expect(caption(euros)).toMatch(/ \u00B7 EUR$/);
+  });
+
   it("escapes text from the data", () => {
     const evil = structuredClone(SALES);
     evil.title = '<img src=x onerror="alert(1)">';

@@ -95,3 +95,39 @@ describe("the edges note names the window the engine compiles (HM4040)", () => {
     },
   );
 });
+
+describe("a project without a currency", () => {
+  it("shows currency metrics in USD unless the metric sets its own", async () => {
+    const { currency: _, ...defaults } = PROJECT_DEFAULTS;
+    const amount = {
+      type: "aggregate",
+      table: "orders",
+      aggregate: "sum",
+      column: "v",
+      time: "at",
+    };
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...defaults,
+        name: "Defaults",
+        sources: { orders: { type: "csv", path: "orders.csv" } },
+      },
+      "orders.csv": `at,v\n${DAYS.map((d) => `${d},1`).join("\n")}\n`,
+      "metrics/revenue.yaml": metric(amount, { type: "currency" }),
+      "metrics/euros.yaml": metric(amount, { type: "currency", currency: "EUR" }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-11-27", range: "last_30_days", compare: "none" },
+        blocks: [
+          { type: "kpi", id: "r", metric: "revenue" },
+          { type: "kpi", id: "e", metric: "euros" },
+        ],
+      },
+    });
+    expect(fixture.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const { data } = await run(fixture.root, fixture.project, "d");
+    expect(data?.currency).toBe("USD");
+    expect(data?.metrics.revenue?.format).toEqual({ type: "currency", currency: "USD" });
+    expect(data?.metrics.euros?.format).toEqual({ type: "currency", currency: "EUR" });
+  });
+});

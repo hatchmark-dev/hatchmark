@@ -48,7 +48,12 @@ export function periodCaption(data: DashboardData): string {
   const period = data.period.current
     ? `${formatSpan(data.period.current, locale)}${data.period.previous ? ` compared with ${formatSpan(data.period.previous, locale)}` : ""}`
     : "All time";
-  return `${period} \u00B7 ${data.currency}`;
+  const currencies = new Set(
+    Object.values(data.metrics).flatMap((m) =>
+      m.format.type === "currency" && m.format.currency !== undefined ? [m.format.currency] : [],
+    ),
+  );
+  return currencies.size === 0 ? period : `${period} \u00B7 ${[...currencies].join(", ")}`;
 }
 
 const ICON =
