@@ -63,27 +63,42 @@ interface Curve {
  * Cohort rows the way the assembler shapes them: each cohort followed to the last bucket, whose
  * cells are partial when elapsed is below 1, with every share against the first bucket.
  */
-function rows(buckets: string[], curve: Curve, elapsed: number, through: string): CohortRow[] {
+function after(start: string, grain: "week" | "month" | "quarter"): string {
+  const d = new Date(`${start}T00:00:00Z`);
+  if (grain === "week") d.setUTCDate(d.getUTCDate() + 7);
+  else d.setUTCMonth(d.getUTCMonth() + (grain === "month" ? 1 : 3));
+  return d.toISOString().slice(0, 10);
+}
+
+function rows(
+  buckets: string[],
+  curve: Curve,
+  elapsed: number,
+  through: string,
+  grain: "week" | "month" | "quarter",
+): CohortRow[] {
   const rand = random(curve.seed);
+  const last = buckets.at(-1) ?? "";
+  const period = { start: last, end: after(last, grain) };
   return buckets.map((start, i) => {
     const size = curve.size[0] + rand() * (curve.size[1] - curve.size[0]);
     const first = curve.money ? Math.round(size * 100) / 100 : Math.round(size);
     const left = buckets.length - i;
     const cells: CohortCell[] = Array.from({ length: left }, (_, k) => {
-      const last = k === left - 1 && elapsed < 1;
+      const cut = k === left - 1 && elapsed < 1;
       const keep =
         k === 0
           ? 1
           : (curve.floor + (1 - curve.floor) * Math.exp(-curve.decay * k)) *
             (1 + (curve.drift ?? 0) * k) *
             (1 + (rand() - 0.5) * (curve.noise ?? 0.06));
-      const scale = last ? 0.55 + 0.45 * elapsed : 1;
+      const scale = cut ? 0.55 + 0.45 * elapsed : 1;
       const raw = size * keep * scale;
       const value = curve.money ? Math.round(raw * 100) / 100 : Math.round(raw);
       return {
         value,
         share: first === 0 ? null : value / first,
-        ...(last ? { partial: { elapsed, through } } : {}),
+        ...(cut ? { partial: { elapsed, through, period } } : {}),
       };
     });
     if (cells[0]) cells[0] = { ...cells[0], value: first, share: 1 };
@@ -118,6 +133,7 @@ function grid(
     curve,
     options.elapsed ?? 1,
     options.through ?? `${options.end}T00:00:00`,
+    grain,
   );
   return {
     type: "cohort",

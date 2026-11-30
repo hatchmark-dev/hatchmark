@@ -279,6 +279,12 @@ export function queryId(query: Omit<PlannedQuery, "id">): string {
   return `q_${sha256Hex(canonicalJson(query)).slice(0, 16)}`;
 }
 
+function cohortFilters(component: MeasureComponent | undefined): MeasureComponent["filters"] {
+  if (component === undefined) return [];
+  if (component.column === undefined) return component.filters;
+  return [...component.filters, { column: component.column, op: "not_null" }];
+}
+
 function planReading(
   ctx: Context,
   names: string[],
@@ -371,7 +377,7 @@ function planReading(
               column: group.time ?? "",
               entity: axis.entity,
               grain: axis.grain,
-              filters: measures[0]?.components[0]?.filters ?? [],
+              filters: cohortFilters(measures[0]?.components[0]),
             }
           : axis,
     );
@@ -781,6 +787,8 @@ function planBlockAt(
             ],
             [[0, 1]],
             "none",
+            false,
+            "clip",
           ),
         };
       }

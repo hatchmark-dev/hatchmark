@@ -643,8 +643,11 @@ export interface CohortCell {
   value: Value;
   /** value divided by the cohort's first period; null when that is zero or has no value. */
   share: Value;
-  /** Set when the data does not cover the whole period: the share of it read, and the last instant read. */
-  partial?: { elapsed: number; through?: string };
+  /**
+   * Set when the data does not cover the whole period: the share of it read, the last instant read,
+   * and the period's dates.
+   */
+  partial?: { elapsed: number; through?: string; period?: DateSpan };
 }
 
 /** The entities whose first row falls in one period, followed through every later period read. */

@@ -9,9 +9,13 @@ export function attachCohort(grid: HTMLElement): void {
   let tip: HTMLDivElement | undefined;
   let current: HTMLElement | undefined;
 
+  const readout = grid.querySelector<HTMLElement>(".hm-co-ro");
+  const pinned = () => readout !== null && getComputedStyle(readout).display !== "none";
+
   const hide = () => {
     current?.classList.remove("hm-on");
     current = undefined;
+    readout?.classList.remove("hm-on");
     if (tip) tip.style.display = "none";
   };
 
@@ -32,11 +36,25 @@ export function attachCohort(grid: HTMLElement): void {
       value.textContent = cell.dataset.hmV ?? "";
       row.append(name, value);
       tip.replaceChildren(line("hm-tip-h", cell.dataset.hmH ?? ""), row);
-      for (const extra of [cell.dataset.hmN, cell.dataset.hmP])
-        if (extra) tip.append(line("hm-tip-s", extra));
+      if (cell.dataset.hmN) tip.append(line("hm-tip-s", cell.dataset.hmN));
+      if (cell.dataset.hmP) {
+        const progress = line("hm-tip-s", cell.dataset.hmP);
+        const swatch = document.createElement("i");
+        swatch.className = "hm-tip-hatch";
+        progress.prepend(swatch);
+        tip.append(progress);
+      }
       tip.style.display = "flex";
     }
     if (!tip) return;
+    const host = pinned() ? readout : grid;
+    if (host && tip.parentElement !== host) host.appendChild(tip);
+    readout?.classList.toggle("hm-on", host === readout);
+    if (host === readout) {
+      tip.style.left = "";
+      tip.style.top = "";
+      return;
+    }
     const frame = grid.getBoundingClientRect();
     const px = x - frame.left;
     const py = y - frame.top;
@@ -63,7 +81,63 @@ export function attachCohort(grid: HTMLElement): void {
   grid.addEventListener("pointerleave", (event) => {
     if (event.pointerType !== "touch") hide();
   });
-  grid.querySelector(".hm-co-wrap")?.addEventListener("scroll", hide, { passive: true });
+  const showAt = (cell: HTMLElement) => {
+    const box = cell.getBoundingClientRect();
+    show(cell, box.left + box.width / 2, box.bottom - 10);
+  };
+  const focusable = (cell: Element | null | undefined): cell is HTMLElement =>
+    cell instanceof HTMLElement && cell.matches("td[data-hm-h]");
+  grid.addEventListener("focusin", (event) => {
+    const cell = cellOf(event);
+    if (cell === undefined) return;
+    for (const other of grid.querySelectorAll<HTMLElement>("td[data-hm-h][tabindex='0']"))
+      if (other !== cell) other.tabIndex = -1;
+    cell.tabIndex = 0;
+    showAt(cell);
+  });
+  grid.addEventListener("focusout", (event) => {
+    if (!grid.contains(event.relatedTarget as Node | null)) hide();
+  });
+  grid.addEventListener("keydown", (event) => {
+    const cell = cellOf(event);
+    if (cell === undefined) return;
+    if (event.key === "Escape") {
+      hide();
+      return;
+    }
+    const { cellIndex } = cell as HTMLTableCellElement;
+    const row = cell.parentElement as HTMLTableRowElement;
+    const rows = [...(cell.closest("table")?.rows ?? [])];
+    const at = rows.indexOf(row);
+    const target = (r: HTMLTableRowElement | undefined, index: number) => {
+      for (let i = Math.min(index, (r?.cells.length ?? 0) - 1); i >= 0; i--)
+        if (focusable(r?.cells[i])) return r?.cells[i] as HTMLElement;
+      return undefined;
+    };
+    const next =
+      event.key === "ArrowRight"
+        ? row.cells[cellIndex + 1]
+        : event.key === "ArrowLeft"
+          ? row.cells[cellIndex - 1]
+          : event.key === "ArrowDown"
+            ? target(rows[at + 1], cellIndex)
+            : event.key === "ArrowUp"
+              ? target(rows[at - 1], cellIndex)
+              : undefined;
+    if (event.key.startsWith("Arrow")) event.preventDefault();
+    if (focusable(next)) next.focus();
+  });
+  grid.querySelector(".hm-co-wrap")?.addEventListener(
+    "scroll",
+    (event) => {
+      const wrap = event.currentTarget as HTMLElement;
+      wrap.classList.toggle("hm-co-sx", wrap.scrollLeft > 0);
+      if (current !== undefined && (current === document.activeElement || pinned()))
+        showAt(current);
+      else hide();
+    },
+    { passive: true },
+  );
   document.addEventListener("pointerdown", (event) => {
     if (current !== undefined && !grid.contains(event.target as Node)) hide();
   });

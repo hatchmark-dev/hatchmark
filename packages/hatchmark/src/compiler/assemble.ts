@@ -2148,8 +2148,19 @@ class Assembler {
       return { ...base, cohorts: [], average: [], ...(empty ? { empty } : {}) };
     }
     const axis = this.timeAxis([expression], grain);
-    const { buckets } = axis;
-    const all: CohortRow[] = buckets.map((start, i) => {
+    const opens = parseInstant(axis.window.startAt ?? axis.window.start);
+    const closes = parseInstant(axis.window.endAt ?? axis.window.end);
+    const buckets = axis.buckets.filter((b) => parseInstant(b) >= opens);
+    const ended = (bucket: string): CohortCell["partial"] => {
+      const start = parseInstant(bucket);
+      const end = parseInstant(bucketEnd(bucket, grain));
+      if (closes >= end) return undefined;
+      return {
+        elapsed: Number(((closes - start) * 1_000_000n) / (end - start)) / 1e6,
+        through: formatWall(closes).slice(0, 19),
+      };
+    };
+    const all: CohortRow[] = buckets.flatMap((start, i) => {
       const later = buckets.slice(i);
       const cut = this.cut({ values: later.map(() => 0) }, expression, later, grain);
       const partial = new Map((cut.partial ?? []).map((p) => [p.index, p]));
@@ -2157,19 +2168,23 @@ class Assembler {
       const read = later
         .slice(0, reached)
         .map((bucket) => this.evaluate(expression, 0, [start, bucket]));
-      const first = read[0] ?? 0;
+      if (read[0] === null || read[0] === undefined) return [];
+      const first = read[0];
       const cells = read.map((raw, k): CohortCell => {
         const value = raw ?? 0;
         const p = partial.get(k);
+        const bucket = later[k] as string;
+        const cutoff = p
+          ? { elapsed: p.elapsed, ...(p.through ? { through: p.through } : {}) }
+          : ended(bucket);
+        const period = { start: bucket.slice(0, 10), end: bucketEnd(bucket, grain).slice(0, 10) };
         return {
           value,
           share: divide(value, first),
-          ...(p
-            ? { partial: { elapsed: p.elapsed, ...(p.through ? { through: p.through } : {}) } }
-            : {}),
+          ...(cutoff ? { partial: { ...cutoff, period } } : {}),
         };
       });
-      return { start, cells };
+      return [{ start, cells }];
     });
     const omitted = Math.max(0, all.length - MAX_COHORTS);
     const cohorts = all.slice(omitted);
@@ -2203,7 +2218,14 @@ class Assembler {
       cohorts,
       average,
       ...(omitted > 0 ? { omitted } : {}),
-      window: axis.window,
+      window:
+        buckets[0] !== undefined && buckets[0] !== axis.buckets[0]
+          ? {
+              start: buckets[0],
+              end: axis.window.end,
+              ...(axis.window.endAt ? { endAt: axis.window.endAt } : {}),
+            }
+          : axis.window,
     };
   }
 

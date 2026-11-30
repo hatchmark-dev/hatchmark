@@ -609,7 +609,7 @@ const cohortBlock = z
   .meta({
     id: "CohortBlock",
     description:
-      "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts that start in the dashboard period are shown, and periods the data does not fully cover are marked.",
+      "A retention grid: entities grouped by the first period they appear in, with the share each cohort keeps in every later period. Cohorts are the whole periods of the dashboard's period.range in which someone first appears (a period filter does not move the grid), and periods the data does not fully cover are marked.",
   });
 
 const textBlock = z

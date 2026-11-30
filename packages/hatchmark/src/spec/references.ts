@@ -1498,7 +1498,9 @@ function checkCohort(
       {
         label:
           metric.type === "aggregate"
-            ? ownTimeNature(metric) === "flow"
+            ? metric.time === undefined
+              ? "a metric with no time column"
+              : ownTimeNature(metric) === "flow"
               ? `${metric.aggregate} does not add up over a cohort's rows`
               : "a point-in-time metric"
             : `a ${metric.type} metric`,

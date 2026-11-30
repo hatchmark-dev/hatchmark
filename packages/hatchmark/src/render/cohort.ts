@@ -1,11 +1,14 @@
-import type { CohortCell, CohortData } from "../compiler/dashboard-data.js";
+import { tickStep } from "d3-array";
+import type { CohortCell, CohortData, MapScale } from "../compiler/dashboard-data.js";
+import { classOf } from "../compiler/map-scale.js";
 import { lowerFirst, metricOf, type RenderContext } from "./chart.js";
 import { formatBucket, formatDate, formatSpan, formatValue } from "./format.js";
+import { classColors } from "./map.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";
-import { cssVar, MAP_COLORS, type MapColor, type Mode, onMapColor, type Theme } from "./theme.js";
+import { cssVar, MAP_COLORS, type Mode, onMapColor, type Theme } from "./theme.js";
 
-const SHADES = 7;
+const MAX_CLASSES = 5;
 
 const count = (n: number, ctx: RenderContext) => new Intl.NumberFormat(ctx.data.locale).format(n);
 
@@ -39,18 +42,53 @@ export function cohortHeading(
 }
 
 /**
- * The class of a share on the sequential ramp, 1 to 7 from the lowest to the highest share after
- * the first period; undefined leaves it unshaded.
+ * The classes of the shares after the first period: at most 5, between round breaks a nice step
+ * apart from the lowest to the highest share.
  */
-export function cohortShade(
-  share: number | null,
-  range: readonly [number, number],
-): MapColor | undefined {
-  if (share === null || !Number.isFinite(share)) return undefined;
-  const [lo, hi] = range;
-  const at = hi > lo ? (share - lo) / (hi - lo) : 0.5;
-  const k = Math.min(SHADES, Math.max(1, Math.floor(at * SHADES) + 1));
-  return `seq${SHADES}-${k}` as MapColor;
+export function cohortScale(shares: readonly number[]): MapScale {
+  const sorted = shares.filter(Number.isFinite).sort((a, b) => a - b);
+  const lo = sorted[0];
+  const hi = sorted.at(-1);
+  if (lo === undefined || hi === undefined) return { type: "linear", classes: 1, breaks: [] };
+  let breaks: number[] = [];
+  for (let n = MAX_CLASSES; n >= 2 && lo < hi; n--) {
+    const step = tickStep(lo, hi, n);
+    breaks = [];
+    for (let b = Math.floor(lo / step) * step + step; b < hi; b += step)
+      breaks.push(Number(b.toFixed(10)));
+    if (breaks.length < MAX_CLASSES) break;
+  }
+  return { type: "linear", classes: breaks.length + 1, breaks, domain: [lo, hi] };
+}
+
+function breakTexts(breaks: readonly number[], locale: string): string[] {
+  for (let digits = 0; digits < 4; digits++) {
+    const texts = breaks.map((b) => percent(b, locale, digits));
+    if (texts.every((t, i) => i === 0 || t !== texts[i - 1])) return texts;
+  }
+  return breaks.map((b) => percent(b, locale, 4));
+}
+
+const DAY_MS = 86_400_000;
+const daysBetween = (a: string, b: string) =>
+  Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+const nextDate = (day: string) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
+
+function progressText(
+  partial: NonNullable<CohortCell["partial"]>,
+  grain: CohortData["grain"],
+  locale: string,
+): string {
+  const { through, period } = partial;
+  if (through === undefined || period === undefined) return "in progress";
+  if (grain === "day") return `${throughText(through, locale)} \u00b7 in progress`;
+  const day = through.slice(0, 10);
+  const covered = through.slice(11, 19) === "00:00:00" ? day : nextDate(day);
+  const days = daysBetween(period.start, covered);
+  const total = daysBetween(period.start, period.end);
+  if (days <= 0) return "in progress";
+  return `${formatSpan({ start: period.start, end: covered }, locale)} \u00b7 in progress (${days} of ${total} days)`;
 }
 
 function throughText(through: string, locale: string): string {
@@ -74,41 +112,50 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
     return `<div class="hm-co"><p class="hm-co-empty">${esc(why)}</p></div>`;
   }
   const columns = Math.max(...block.cohorts.map((c) => c.cells.length));
-  const later = block.cohorts.flatMap((c) =>
-    c.cells
-      .slice(1)
-      .flatMap((x) => (x.share === null || !Number.isFinite(x.share) ? [] : [x.share])),
+  const scale = cohortScale(
+    block.cohorts.flatMap((c) =>
+      c.cells
+        .slice(1)
+        .flatMap((x) =>
+          x.partial || x.share === null || !Number.isFinite(x.share) ? [] : [x.share],
+        ),
+    ),
   );
-  const range: [number, number] =
-    later.length === 0 ? [0, 1] : [Math.min(...later), Math.max(...later)];
+  const colors = classColors(scale);
   const short = (v: number | null) => formatValue(v, metric, locale, "compact");
   const exact = (v: number | null) => formatValue(v, metric, locale, "full");
   const period = (k: number) => (k === 0 ? `first ${block.grain}` : `${unit} ${k}`);
-  const cell = (c: CohortCell | undefined, head: string, base: number | null): string => {
+  let roving = 0;
+  const cell = (
+    c: CohortCell | undefined,
+    k: number,
+    head: string,
+    base: number | null,
+  ): string => {
     if (c === undefined) return '<td class="hm-co-x"></td>';
-    const color = cohortShade(c.share, range);
+    const tabindex = roving++ === 0 ? 0 : -1;
+    const shaded = k > 0 && !c.partial && c.share !== null && Number.isFinite(c.share);
     const classes = [
       "hm-co-c",
-      ...(color ? [`hm-co-${color}`] : []),
+      ...(k === 0 ? ["hm-co-0"] : []),
+      ...(shaded ? [`hm-co-${colors[classOf(c.share as number, scale.breaks)]}`] : []),
       ...(c.partial ? ["hm-co-p"] : []),
     ];
     const detail =
       block.measure === "active"
         ? `${exact(c.value)} of ${exact(base)} ${lowerFirst(metric.label)}`
         : `${exact(c.value)} against ${exact(base)} in the first ${block.grain}`;
-    const note = c.partial
-      ? c.partial.through
-        ? `Partial ${block.grain}: data through ${throughText(c.partial.through, locale)}`
-        : `Partial ${block.grain}`
-      : undefined;
+    const note = c.partial ? progressText(c.partial, block.grain, locale) : undefined;
+    const share = c.share === null ? "\u2014" : percent(c.share, locale, 1);
     const attrs = [
+      `tabindex="${tabindex}"`,
       `data-hm-h="${esc(head)}"`,
-      `data-hm-v="${esc(c.share === null ? "\u2014" : percent(c.share, locale, 1))}"`,
+      `data-hm-v="${esc(share)}"`,
       `data-hm-n="${esc(detail)}"`,
       ...(note ? [`data-hm-p="${esc(note)}"`] : []),
     ];
     const text = c.share === null ? "\u2014" : percent(c.share, locale, 0);
-    const hidden = note ? `<span class="hm-sr">, ${esc(note)}</span>` : "";
+    const hidden = `<span class="hm-sr">, ${esc([share, detail, ...(note ? [note] : [])].join(", "))}</span>`;
     return `<td class="${classes.join(" ")}" ${attrs.join(" ")}${lang}>${esc(text)}${hidden}</td>`;
   };
   const head = [
@@ -116,7 +163,7 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
     ...Array.from(
       { length: columns },
       (_, k) =>
-        `<th scope="col" class="hm-co-h"><span class="hm-co-hl">${esc(unit)} </span>${k}</th>`,
+        `<th scope="col" class="hm-co-h${k === 0 ? " hm-co-h0" : ""}"><span class="hm-co-hl">${esc(unit)} </span>${k}</th>`,
     ),
     "</tr>",
   ].join("");
@@ -125,7 +172,7 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
       const size = row.cells[0]?.value ?? null;
       const name = formatBucket(row.start, block.grain, locale);
       const cells = Array.from({ length: columns }, (_, k) =>
-        cell(row.cells[k], `${name} cohort, ${period(k)}`, size),
+        cell(row.cells[k], k, `${name} cohort, ${period(k)}`, size),
       );
       return `<tr><th scope="row" class="hm-co-k"><span class="hm-co-l">${esc(name)}</span><span class="hm-co-s"${lang}>${esc(short(size))}</span></th><td class="hm-co-n"${lang}>${esc(short(size))}</td>${cells.join("")}</tr>`;
     })
@@ -140,6 +187,7 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
     const of = `${count(rows.length, ctx)} ${rows.length === 1 ? "cohort" : "cohorts"}`;
     return cell(
       { value: avg.value, share: avg.share },
+      k,
       `Weighted average of ${of}, ${period(k)}`,
       whole,
     );
@@ -156,13 +204,27 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
       ? `Share of each cohort counted in ${label} in each ${block.grain} after its first.`
       : `Each ${block.grain}'s ${label} as a share of the cohort's first ${block.grain}.`,
     ...(block.average.length >= 2 ? ["The weighted average counts complete periods only."] : []),
-    ...(partial ? [`Hatched cells are ${block.grain}s the data does not fully cover yet.`] : []),
   ].join(" ");
+  const labels = breakTexts(scale.breaks, locale);
+  const boxes = colors
+    .map((color, i) => {
+      const edge = labels[i] === undefined ? "" : `<i${lang}>${esc(labels[i] as string)}</i>`;
+      return `<span class="hm-co-lb hm-co-${color}">${edge}</span>`;
+    })
+    .join("");
+  const legend = [
+    '<div class="hm-co-legend" aria-hidden="true">',
+    scale.breaks.length > 0 ? `<span class="hm-co-scale">${boxes}</span>` : "",
+    partial ? '<span class="hm-co-ip"><i class="hm-co-sw"></i>In progress</span>' : "",
+    "</div>",
+  ].join("");
   return [
     '<div class="hm-co" data-hm-cohort>',
+    `<div class="hm-co-ro" aria-hidden="true"><span class="hm-co-ro-p">Tap a cell for its numbers</span></div>`,
     `<div class="hm-co-wrap hm-table-wrap" tabindex="0" role="region" aria-label="${esc(caption)}">`,
     `<table class="hm-co-t"><caption class="hm-sr">${esc(caption)}</caption><thead>${head}</thead><tbody>${body}</tbody>${foot}</table>`,
     "</div>",
+    legend,
     `<p class="hm-co-note"${lang}>${esc(note)}</p>`,
     "</div>",
   ].join("");
@@ -170,24 +232,34 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
 
 /** Cohort grid styles: cells shaded from the theme's sequential ramp with ink picked per mode, a sticky cohort column, and on a narrow card the size folded under the cohort name. */
 export function cohortStyles(theme: Theme): string {
-  const keys = MAP_COLORS.filter((k) => k.startsWith(`seq${SHADES}-`));
+  const keys = MAP_COLORS.filter((k) => k.startsWith("seq"));
   const ink = (mode: Mode) =>
     keys.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
-  const radius = Math.min(theme.radius.control, 3);
+  const hatch = (spacing: number, ink: string) =>
+    `repeating-linear-gradient(135deg,${ink} 0 1px,transparent 1px ${spacing}px)`;
+  const rule = "inset 0 -1px 0 var(--hm-border-strong)";
+  const edge = "inset -1px 0 0 var(--hm-border)";
   return [
     `:root{${ink("light")}}`,
     `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${ink("dark")}}}`,
     `:root[data-theme=dark]{${ink("dark")}}`,
     keys
-      .map((k) => `.hm-co-c.hm-co-${k}{background-color:var(${cssVar(k)});color:var(--hm-on-${k})}`)
+      .map(
+        (k) =>
+          `.hm-co-c.hm-co-${k}{background-color:var(${cssVar(k)});color:var(--hm-on-${k})}.hm-co-lb.hm-co-${k}{background-color:var(${cssVar(k)})}`,
+      )
       .join(""),
-    `.hm-cohort-card{container:hm-co/inline-size}.hm-co{position:relative;display:flex;flex-direction:column;gap:8px}.hm-co-wrap{position:relative;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}`,
-    `.hm-co-t{border-collapse:separate;border-spacing:2px;font-size:12px;line-height:16px}.hm-co-t th,.hm-co-t td{height:28px;padding:0 6px;white-space:nowrap;font-weight:400}.hm-co-t thead th{height:24px;color:var(--hm-text-muted);font-weight:500;vertical-align:bottom;text-align:center}`,
-    `.hm-co-t .hm-co-k{position:sticky;left:0;z-index:1;background:var(--hm-card);text-align:left;padding:0 12px 0 0;color:var(--hm-text)}.hm-co-t thead .hm-co-k{color:var(--hm-text-muted)}.hm-co-s{display:none}.hm-co-t .hm-co-n{text-align:right;color:var(--hm-text-muted);padding-right:10px}`,
-    `.hm-co-c{min-width:44px;text-align:center;border-radius:${radius}px;background:var(--hm-card-alt);color:var(--hm-text);cursor:default}.hm-co-c:hover,.hm-co-c.hm-on{box-shadow:inset 0 0 0 2px var(--hm-text)}.hm-co-x{min-width:44px}`,
-    `.hm-co-p{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,currentColor 30%,transparent) 0 1px,transparent 1px 4px);font-style:italic}`,
-    `.hm-co-t tfoot th,.hm-co-t tfoot td{font-weight:600}.hm-co-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-co-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}`,
-    `@container hm-co (max-width:520px){.hm-co-t .hm-co-n{display:none}.hm-co-s{display:block;font-size:11px;line-height:14px;color:var(--hm-text-muted)}.hm-co-t tbody th,.hm-co-t tbody td{height:34px}.hm-co-c,.hm-co-x{min-width:38px;padding:0 4px}.hm-co-hl{display:none}.hm-co-t .hm-co-k{box-shadow:inset -1px 0 0 var(--hm-border);padding-right:8px}}`,
-    `@media print{.hm-co-wrap{overflow:visible}.hm-co-c:hover{box-shadow:none}}`,
+    `.hm-cohort-card{container:hm-co/inline-size}.hm-co{position:relative;display:flex;flex-direction:column;gap:8px}.hm-co-wrap{position:relative;overflow:auto;max-height:min(560px,75vh);scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}`,
+    `.hm-co-t{border-collapse:separate;border-spacing:2px;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}.hm-co-t th,.hm-co-t td{height:28px;padding:0 6px;white-space:nowrap;font-weight:400}.hm-co-t thead th{position:sticky;top:0;z-index:2;height:24px;background:var(--hm-card);box-shadow:${rule};color:var(--hm-text-muted);font-weight:500;vertical-align:bottom;text-align:right}`,
+    `.hm-co-t .hm-co-k{position:sticky;left:0;z-index:1;background:var(--hm-card);text-align:left;padding:0 12px 0 0;color:var(--hm-text)}.hm-co-t thead .hm-co-k{z-index:3;color:var(--hm-text-muted);text-align:left}.hm-co-s{display:none}.hm-co-t .hm-co-n{text-align:right;color:var(--hm-text-muted);padding-right:10px}`,
+    `.hm-co-sx .hm-co-t .hm-co-k{box-shadow:${edge}}.hm-co-sx .hm-co-t thead .hm-co-k{box-shadow:${edge},${rule}}`,
+    `.hm-co-c{min-width:44px;text-align:right;background:var(--hm-card-alt);color:var(--hm-text);cursor:default}.hm-co-c.hm-co-0{background:var(--hm-card)}.hm-co-c:hover,.hm-co-c.hm-on,.hm-co-c:focus-visible{outline:2px solid var(--hm-text);outline-offset:0}.hm-co-x{min-width:44px}`,
+    `.hm-co-c.hm-co-p{background-color:var(--hm-card-alt);background-image:${hatch(4, "color-mix(in srgb,var(--hm-text-subtle) calc(var(--hm-partial-region) * 100%),transparent)")};color:var(--hm-text-muted)}`,
+    `.hm-co-t tfoot th,.hm-co-t tfoot td{font-weight:600;box-shadow:inset 0 1px 0 var(--hm-border-strong)}.hm-co-sx .hm-co-t tfoot .hm-co-k{box-shadow:${edge},inset 0 1px 0 var(--hm-border-strong)}.hm-co-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-co-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}`,
+    `.hm-co-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-co-legend:empty{display:none}.hm-co-scale{display:inline-flex;padding:0 16px 18px 0}.hm-co-lb{position:relative;width:44px;height:10px}.hm-co-lb i{position:absolute;top:14px;right:0;transform:translateX(50%);font-style:normal;white-space:nowrap}.hm-co-ip{display:inline-flex;align-items:center;gap:6px}.hm-co-sw{width:10px;height:10px;box-sizing:border-box;color:var(--hm-text-subtle);border:1px solid currentColor;background:${hatch(3, "color-mix(in srgb,currentColor 75%,transparent)")},color-mix(in srgb,currentColor 10%,transparent)}`,
+    `.hm-co-ro{display:none}.hm-co-ro-p{color:var(--hm-text-subtle);font-size:12px;line-height:16px}.hm-co-ro.hm-on .hm-co-ro-p{display:none}.hm-co-ro .hm-tip{position:static;display:flex;width:100%;max-width:none;padding:0;border:0;background:none;box-shadow:none}`,
+    `@container hm-co (max-width:520px){.hm-co-ro{display:flex;flex-direction:column;justify-content:center;min-height:72px;padding:0 0 4px}.hm-co-t .hm-co-n{display:none}.hm-co-s{display:block;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-co-t tbody th,.hm-co-t tbody td{height:34px}.hm-co-c,.hm-co-x{min-width:38px;padding:0 4px}.hm-co-h:not(.hm-co-h0) .hm-co-hl{display:none}.hm-co-t .hm-co-k{box-shadow:${edge};padding-right:8px}.hm-co-t thead .hm-co-k{box-shadow:${edge},${rule}}.hm-co-t tfoot .hm-co-k{box-shadow:${edge},inset 0 1px 0 var(--hm-border-strong)}}`,
+    `@media (pointer:coarse){.hm-co-c,.hm-co-x{min-width:44px}.hm-co-t tbody th,.hm-co-t tbody td,.hm-co-t tfoot th,.hm-co-t tfoot td{height:44px}}`,
+    `@media print{.hm-co-wrap{overflow:visible;max-height:none}.hm-co-c:hover{outline:none}.hm-co-ro{display:none!important}}`,
   ].join("\n");
 }

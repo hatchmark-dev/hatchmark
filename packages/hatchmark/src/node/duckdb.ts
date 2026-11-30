@@ -122,6 +122,7 @@ export function textUse(query: PlannedQuery): TextUse {
   const filters: Filter[] = [];
   for (const d of query.dimensions) {
     if (d.kind === "column") grouped.push(d.column);
+    if (d.kind === "cohort") grouped.push(d.entity);
     if (d.kind === "time") filters.push(...(d.filters ?? []));
   }
   for (const c of query.measures.flatMap((m) => m.components)) {

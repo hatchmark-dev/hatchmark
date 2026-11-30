@@ -172,11 +172,11 @@ async function oracleGrid(
   return grid;
 }
 
-function matches(b: CohortData, grid: Grid, buckets: string[]): void {
+function matches(b: CohortData, grid: Grid, buckets: string[], axis = buckets): void {
   expect(b.cohorts.map((c) => c.start)).toEqual(buckets);
-  b.cohorts.forEach((row, i) => {
+  b.cohorts.forEach((row) => {
     const expected = grid.get(row.start) ?? new Map<string, number>();
-    const later = buckets.slice(i);
+    const later = axis.slice(axis.indexOf(row.start));
     expect(row.cells.length).toBe(later.length);
     const first = expected.get(row.start) ?? 0;
     row.cells.forEach((cell, k) => {
@@ -188,7 +188,7 @@ function matches(b: CohortData, grid: Grid, buckets: string[]): void {
   for (let k = 0; k < b.average.length; k++) {
     const rows = b.cohorts.filter((c) => c.cells[k] && !c.cells[k]?.partial);
     const sum = rows.reduce(
-      (s, c) => s + (grid.get(c.start)?.get(buckets[buckets.indexOf(c.start) + k] as string) ?? 0),
+      (s, c) => s + (grid.get(c.start)?.get(axis[axis.indexOf(c.start) + k] as string) ?? 0),
       0,
     );
     const whole = rows.reduce((s, c) => s + (grid.get(c.start)?.get(c.start) ?? 0), 0);
@@ -289,7 +289,10 @@ describe("cohort blocks against a SQL oracle", () => {
     const filtered = await run(project.root, project.project, "filtered");
     const b = block(filtered.data, "logos");
     const where = "country = 'United States' AND plan = 'Enterprise'";
-    matches(b, await oracleGrid("count(DISTINCT c)", "month", PAID, where), MONTHS);
+    const grid = await oracleGrid("count(DISTINCT c)", "month", PAID, where);
+    const entered = MONTHS.filter((m) => grid.has(m));
+    expect(entered.length).toBeLessThan(MONTHS.length);
+    matches(b, grid, entered, MONTHS);
   });
 
   it("is not moved by the period filter", async () => {
@@ -349,5 +352,114 @@ describe("cohort block checks", () => {
       ["HM2071", "/blocks/2"],
       ["HM2018", "/blocks/3/entity"],
     ]);
+  });
+});
+
+describe("cohort window edges against a SQL oracle", () => {
+  const EDGE_CSV = [
+    "entity,d,region,segment,status",
+    "before,2026-03-01T12:00:00Z,US,team,paid",
+    "before,2026-03-19T12:00:00Z,US,team,paid",
+    "before,2026-04-03T12:00:00Z,US,team,paid",
+    "mixed,2026-02-01T12:00:00Z,CA,team,paid",
+    "mixed,2026-02-02T12:00:00Z,US,other,paid",
+    "mixed,2026-02-03T12:00:00Z,US,team,unpaid",
+    "mixed,2026-03-31T23:30:00-04:00,US,team,paid",
+    "mixed,2026-04-11T12:00:00Z,US,team,paid",
+    "second,2026-03-22T12:00:00Z,US,team,paid",
+    "third,2026-04-03T12:00:00Z,US,team,paid",
+    "third,2026-04-26T12:00:00Z,US,team,paid",
+    "fourth,2026-04-09T12:00:00Z,US,team,paid",
+    "fourth,2026-04-14T12:00:00Z,US,team,paid",
+    ",2026-04-03T12:00:00Z,US,team,paid",
+    "third,,US,team,paid",
+    "future,2026-06-16T12:00:00Z,US,team,paid",
+    "",
+  ].join("\n");
+  const RANGE = { start: "2026-03-15", end: "2026-04-15" };
+  const period = { asOf: "2026-06-15", range: RANGE, compare: "none" };
+  const filters = [
+    { type: "select", id: "region", column: "region", default: "US" },
+    { type: "segment", id: "seg", segments: ["team"], default: ["team"] },
+  ];
+  const cohort = { id: "co", type: "cohort", metric: "active" };
+  let edges: Awaited<ReturnType<typeof writeProject>>;
+  let file: string;
+
+  beforeAll(async () => {
+    edges = await writeProject({
+      "hatchmark.yaml": { ...CONFIG, sources: { e: { type: "csv", path: "data/e.csv" } } },
+      "data/e.csv": EDGE_CSV,
+      "metrics/active.yaml": metric({
+        label: "Active accounts",
+        type: "aggregate",
+        aggregate: "count_distinct",
+        table: "e",
+        time: "d",
+        column: "entity",
+        filters: [{ column: "status", op: "eq", value: "paid" }],
+      }),
+      "segments/team.yaml": {
+        label: "Team",
+        filters: [{ column: "segment", op: "eq", value: "team" }],
+      },
+      "dashboards/range.yaml": { title: "Range", period, filters, blocks: [cohort] },
+      "dashboards/none.yaml": {
+        title: "None",
+        period: { ...period, range: "last_12_months" },
+        filters: [{ ...filters[0], default: "XX" }],
+        blocks: [{ ...cohort, grain: "week" }],
+      },
+      "dashboards/lagging.yaml": {
+        title: "Lagging",
+        period: { ...period, asOf: "2028-12-01", range: { last: 36, unit: "month" } },
+        blocks: [{ ...cohort, grain: "week" }],
+      },
+    });
+    file = path.join(edges.root, "data/e.csv");
+  });
+
+  const firsts = (where: string, unit: string) =>
+    `WITH eligible AS (
+       SELECT entity, (d AT TIME ZONE '${NY}') AS t FROM read_csv('${file}')
+       WHERE status = 'paid' AND entity IS NOT NULL AND d IS NOT NULL AND ${where}
+     ), firsts AS (SELECT entity, min(t) AS first FROM eligible GROUP BY entity)
+     SELECT entity, t, first, strftime(CAST(date_trunc('${unit}', first) AS DATE), '%Y-%m-%d') AS cohort,
+            strftime(CAST(date_trunc('${unit}', t) AS DATE), '%Y-%m-%d') AS b
+     FROM eligible JOIN firsts USING (entity)`;
+
+  it("keeps out entities first seen before an explicit range and marks the bucket it ends inside", async () => {
+    const result = await run(edges.root, edges.project, "range");
+    expect(result.diagnostics.filter((d) => d.severity !== "note")).toEqual([]);
+    const b = block(result.data, "co");
+    const expected = await oracle.rows(
+      `SELECT cohort, b, CAST(count(DISTINCT entity) AS DOUBLE) AS n FROM (${firsts("region = 'US' AND segment = 'team'", "month")})
+       WHERE CAST(date_trunc('month', first) AS DATE) >= DATE '${RANGE.start}' AND first < TIMESTAMP '${RANGE.end}'
+         AND t >= TIMESTAMP '${RANGE.start}' AND t < TIMESTAMP '${RANGE.end}'
+       GROUP BY ALL ORDER BY 1, 2`,
+    );
+    expect(b.cohorts.map((c) => c.start)).toEqual([...new Set(expected.map((r) => r.cohort))]);
+    expect(b.cohorts.flatMap((c) => c.cells.map((x) => x.value))).toEqual(expected.map((r) => r.n));
+    const april = b.cohorts[0]?.cells[0];
+    expect(april?.partial?.through).toBe(`${RANGE.end}T00:00:00`);
+    expect(b.average).toEqual([]);
+  });
+
+  it("shows a select that matches no rows as empty, without HM5070", async () => {
+    const result = await run(edges.root, edges.project, "none");
+    const b = block(result.data, "co");
+    expect(b.cohorts).toEqual([]);
+    expect(result.diagnostics.map((d) => d.code)).not.toContain("HM5070");
+  });
+
+  it("draws only weeks someone entered when the source lags the as-of date", async () => {
+    const result = await run(edges.root, edges.project, "lagging");
+    const b = block(result.data, "co");
+    const expected = await oracle.rows(
+      `SELECT DISTINCT cohort FROM (${firsts("TRUE", "week")}) ORDER BY 1`,
+    );
+    expect(b.cohorts.map((c) => c.start)).toEqual(expected.map((r) => r.cohort));
+    expect(result.diagnostics.map((d) => d.code)).not.toContain("HM5070");
+    for (const c of b.cohorts) expect(c.cells[0]?.value).toBeGreaterThan(0);
   });
 });

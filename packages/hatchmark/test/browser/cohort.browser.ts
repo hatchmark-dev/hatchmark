@@ -1,4 +1,7 @@
 /// <reference lib="dom" />
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
@@ -76,5 +79,47 @@ describe("cohort grid", () => {
     expect(after?.x).toBeGreaterThanOrEqual(edge);
     expect(after?.x).toBeLessThanOrEqual(before?.x ?? 0);
     await tab.close();
+  });
+
+  it("gives screen readers and keyboard users the exact share and count", async () => {
+    const data = GALLERY.find(
+      (g) => g.component === "cohort" && g.variant === "cohort-monthly",
+    )?.data;
+    if (data === undefined) throw new Error("gallery variant cohort-monthly missing");
+    const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-cohort-"));
+    try {
+      await cp(
+        new URL("../../assets/runtime/hatchmark.js", import.meta.url),
+        path.join(dir, "hatchmark.js"),
+      );
+      const file = path.join(dir, "index.html");
+      await writeFile(
+        file,
+        renderDashboardPage(data, { assets: { runtime: "hatchmark.js", fonts: {} } }),
+      );
+      const tab = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      await tab.goto(`file://${file}`);
+      const cell = tab.locator(".hm-co-wrap").first().locator("tbody td.hm-co-c").nth(1);
+      const tip = await cell.getAttribute("data-hm-n");
+      expect(tip).toMatch(/ of /);
+      expect(await cell.evaluate((td) => td.textContent)).toContain(tip);
+      expect(await cell.evaluate((td) => td.textContent)).toContain(
+        await cell.getAttribute("data-hm-v"),
+      );
+      await tab.locator(".hm-co-wrap").first().focus();
+      await tab.keyboard.press("Tab");
+      const first = tab.locator(".hm-co-wrap").first().locator("tbody td.hm-co-c").first();
+      expect(await first.evaluate((td) => td === document.activeElement)).toBe(true);
+      await tab.keyboard.press("ArrowRight");
+      expect(await cell.evaluate((td) => td === document.activeElement)).toBe(true);
+      const shown = tab.locator(".hm-co .hm-tip").first();
+      await expect.poll(() => shown.evaluate((t) => getComputedStyle(t).display)).toBe("flex");
+      expect(await shown.innerText()).toContain(tip);
+      await tab.keyboard.press("Escape");
+      expect(await shown.evaluate((t) => getComputedStyle(t).display)).toBe("none");
+      await tab.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
