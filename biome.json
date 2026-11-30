@@ -12,6 +12,7 @@
       "!assets/brand",
       "!packages/hatchmark/schema",
       "!packages/hatchmark/test/fixtures/global-sales",
+      "!packages/hatchmark/src/geo/us-counties.ts",
       "!packages/hatchmark/src/geo/us-states.ts",
       "!packages/hatchmark/src/geo/world-codes.ts",
       "!packages/hatchmark/src/geo/world-countries.ts",

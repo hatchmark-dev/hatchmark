@@ -25,15 +25,25 @@ const TILE_LABEL_SHARE = 0.5;
 const SYMBOL_NARROW = 400;
 const SYMBOL_LABEL_GAP = 4;
 const SYMBOL_KEY_GAP = 8;
+const DENSE_REGIONS = 500;
+const DENSE_LIST_ROWS = 10;
+const DENSE_LIST_MIN_POPULATION = 20_000;
+
+const NOUNS: Record<MapData["geo"], { one: string; many: string; column: string }> = {
+  "us-states": { one: "state", many: "US states", column: "State" },
+  "us-counties": { one: "county", many: "US counties", column: "County" },
+  "world-countries": { one: "country", many: "countries", column: "Country" },
+};
 
 /**
  * The fill of each class, lowest first. Sequential scales take the theme's ramp for their number
  * of classes (a scale whose breaks collapsed below 3 classes takes the ends or the middle of the
  * 3-class ramp). Diverging scales take the diverging ramp with arms as long as the longer side of
  * the midpoint, each side's classes aligned to the arm's inner end, and the neutral for a class
- * that straddles the midpoint.
+ * that straddles the midpoint. For a metric where lower is better the diverging ramp is mirrored,
+ * so the side below the midpoint takes the good colour.
  */
-export function classColors(scale: MapScale): MapColor[] {
+export function classColors(scale: MapScale, lowerIsBetter = false): MapColor[] {
   const n = scale.breaks.length + 1;
   const mid = scale.midpoint;
   if (mid === undefined) {
@@ -55,8 +65,12 @@ export function classColors(scale: MapScale): MapColor[] {
   let a = 0;
   return side.map((s) => {
     const index = s < 0 ? arm - below + 1 + b++ : s > 0 ? arm + neutral + 1 + a++ : arm + 1;
-    return `div${count}-${index}` as MapColor;
+    return `div${count}-${lowerIsBetter ? count + 1 - index : index}` as MapColor;
   });
+}
+
+function mapColors(block: MapData, ctx: RenderContext): MapColor[] {
+  return classColors(block.scale, metricOf(ctx, block.metric).better === "down");
 }
 
 /** The fill of a region: its class colour, or undefined for no data. */
@@ -160,8 +174,11 @@ function mapScaleAt(geography: Geography, width: number): number {
 export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geography): string {
   const { paint } = ctx;
   const byId = new Map(block.regions.map((g) => [g.id, g]));
-  const colors = classColors(block.scale);
-  const stroke = ` stroke-width="${ctx.theme.map.regionStroke}" vector-effect="non-scaling-stroke"`;
+  const colors = mapColors(block, ctx);
+  const dense = geography.regions.length > DENSE_REGIONS;
+  const width = dense ? ctx.theme.map.denseRegionStroke.desktop : ctx.theme.map.regionStroke;
+  const noDataWidth = dense ? ctx.theme.map.denseRegionStroke.noData : width;
+  const stroke = ` vector-effect="non-scaling-stroke"`;
   const filled: string[] = [];
   const open: string[] = [];
   for (const g of geography.regions) {
@@ -180,10 +197,12 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
     (f) =>
       `<rect x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}"${paint.attrs("none", "borderStrong")} stroke-width="${ctx.theme.map.insetStroke}" vector-effect="non-scaling-stroke"/>`,
   );
-  const label =
-    block.title ??
-    `${metricOf(ctx, block.metric).label} by ${block.geo === "us-states" ? "state" : "country"}`;
-  return `<svg class="hm-map-svg" viewBox="0 0 ${geography.width} ${geography.height}" role="img" aria-label="${esc(label)}" aria-describedby="hm-${esc(block.id)}-d" data-hm-kind="map"><g class="hm-regions" stroke-linejoin="round">${filled.join("")}<g fill="none" pointer-events="all">${open.join("")}</g></g>${frames.join("")}<g class="hm-hover"/></svg>`;
+  const outlines =
+    geography.outlines === undefined
+      ? ""
+      : `<path d="${geography.outlines}"${paint.attrs("none", "card", "hm-parent")} stroke-width="${ctx.theme.map.parentStroke.desktop}" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+  const label = block.title ?? `${metricOf(ctx, block.metric).label} by ${NOUNS[block.geo].one}`;
+  return `<svg class="hm-map-svg${dense ? " hm-dense" : ""}" viewBox="0 0 ${geography.width} ${geography.height}" role="img" aria-label="${esc(label)}" aria-describedby="hm-${esc(block.id)}-d" data-hm-kind="map"><g class="hm-regions" stroke-linejoin="round" stroke-width="${width}">${filled.join("")}<g fill="none" pointer-events="all"><g id="hm-${esc(block.id)}-nd" stroke-width="${noDataWidth}">${open.join("")}</g></g></g>${outlines}${frames.join("")}<g class="hm-hover"/></svg>`;
 }
 
 /**
@@ -203,17 +222,16 @@ export function mapLayers(
   const s = mapScaleAt(geography, width);
   const u = (px: number) => Math.round((px / s) * 1e3) / 1e3;
   const byId = new Map(block.regions.map((g) => [g.id, g]));
-  const colors = classColors(block.scale);
+  const colors = mapColors(block, ctx);
   const hatch = `hm-nd-${esc(block.id)}-${variant}`;
   const box = `viewBox="0 0 ${geography.width} ${geography.height}" aria-hidden="true"`;
   const symbols = block.shape === "symbols";
-  const holes = geography.regions
-    .filter((g) => regionFill(block, byId.get(g.id), colors) === undefined)
-    .map((g) => `<use href="#hm-${esc(block.id)}-${esc(g.id)}"/>`);
-  const under =
-    holes.length === 0
-      ? ""
-      : `<svg class="hm-map-layer" ${box}><defs>${noDataPattern(ctx, hatch, s)}</defs><g fill="url(#${hatch})">${holes.join("")}</g></svg>`;
+  const holes = geography.regions.some(
+    (g) => regionFill(block, byId.get(g.id), colors) === undefined,
+  );
+  const under = holes
+    ? `<svg class="hm-map-layer" ${box}><defs>${noDataPattern(ctx, hatch, s)}</defs><g fill="url(#${hatch})"><use href="#hm-${esc(block.id)}-nd"/></g></svg>`
+    : "";
   const { leader } = ctx.theme;
   const rows = geography.regions
     .flatMap((g) => (g.leader === undefined ? [] : [g.leader.y]))
@@ -426,6 +444,10 @@ export function breakLabels(block: MapData, ctx: RenderContext): string[] {
  * sits under the map and scrolls past 320 px. A hovered region gets a card-coloured halo and a
  * text-coloured outline above every other region; its row gets the outline on its bar.
  */
+export function denseMapPhoneStyles(theme: Theme): string {
+  return `.hm-dense .hm-regions{stroke-width:${theme.map.denseRegionStroke.phone}px}.hm-dense .hm-parent{stroke-width:${theme.map.parentStroke.phone}px}`;
+}
+
 export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
@@ -452,7 +474,7 @@ export function mapHeading(
   block: MapData,
   ctx: RenderContext,
 ): { title: string; subtitle: string } {
-  const what = `${metricOf(ctx, block.metric).label} by ${block.geo === "us-states" ? "state" : "country"}`;
+  const what = `${metricOf(ctx, block.metric).label} by ${NOUNS[block.geo].one}`;
   const window = block.window ?? ctx.data.period.current;
   const span = window ? formatSpan(window, ctx.data.locale) : "";
   return {
@@ -480,7 +502,7 @@ export function legendFrame(block: MapData, ctx: RenderContext): LegendFrame {
     Math.max(SWATCH_MIN, ...labels.map((l) => Math.ceil(textWidth(l, style)) + 8)),
   );
   const pad = Math.ceil(Math.max(0, ...labels.map((l) => textWidth(l, style))) / 2);
-  return { swatch, pad, width: classColors(block.scale).length * swatch };
+  return { swatch, pad, width: mapColors(block, ctx).length * swatch };
 }
 
 /** One frame that holds every frame given, so legends switched in place keep their position. */
@@ -495,7 +517,7 @@ export function sharedLegendFrame(frames: LegendFrame[]): LegendFrame {
 
 function legend(block: MapData, ctx: RenderContext, frame = legendFrame(block, ctx)): string {
   const { paint } = ctx;
-  const colors = classColors(block.scale);
+  const colors = mapColors(block, ctx);
   const labels = breakLabels(block, ctx);
   const style = { size: CAPTION } as const;
   const { swatch, pad, width } = frame;
@@ -613,12 +635,25 @@ function matchNote(block: MapData, ctx: RenderContext): string {
   return `<p class="hm-map-note">Not on the map: ${rows === 1 ? "1 row" : `${rows.toLocaleString("en-US")} rows`} with ${esc(names.join(", "))}${more > 0 ? ` and ${more} more` : ""}.</p>`;
 }
 
-function barList(block: MapData, ctx: RenderContext, names: Map<string, string>): string {
-  const colors = classColors(block.scale);
+function barList(
+  block: MapData,
+  ctx: RenderContext,
+  names: Map<string, string>,
+  geography: Geography,
+): string {
+  const dense = geography.regions.length > DENSE_REGIONS;
+  const population = new Map(geography.regions.map((g) => [g.id, g.population]));
+  const populous = block.regions.filter(
+    (g) => (population.get(g.id) ?? 0) >= DENSE_LIST_MIN_POPULATION,
+  );
+  const based = dense && !block.additive && populous.length > 0;
+  const pool = based ? populous : block.regions;
+  const colors = mapColors(block, ctx);
   const symbols = block.shape === "symbols";
   const peak = Math.max(0, ...block.regions.map((g) => Math.abs(g.value ?? 0)));
   const lang = langAttr(ctx.data.locale);
-  const rows = block.regions.map((g) => {
+  const shown = dense ? pool.slice(0, DENSE_LIST_ROWS) : block.regions;
+  const rows = shown.map((g) => {
     const color = symbols ? (isNumber(g.value) ? "f1" : undefined) : regionColor(g, colors);
     const share = peak === 0 || !isNumber(g.value) ? 0 : (Math.abs(g.value) / peak) * 100;
     return rankedRow(
@@ -635,7 +670,10 @@ function barList(block: MapData, ctx: RenderContext, names: Map<string, string>)
       lang,
     );
   });
-  return `<ol class="hm-map-list" aria-label="${esc(metricOf(ctx, block.metric).label)}, ranked">${rows.join("")}</ol>`;
+  const list = `<ol class="hm-map-list" aria-label="${esc(metricOf(ctx, block.metric).label)}, ranked">${rows.join("")}</ol>`;
+  if (shown.length === block.regions.length) return list;
+  const base = based ? ` with ${DENSE_LIST_MIN_POPULATION.toLocaleString("en-US")}+ people` : "";
+  return `${list}<p class="hm-map-note">Highest ${shown.length} of ${pool.length.toLocaleString("en-US")} ${NOUNS[block.geo].many.replace(/^US /, "")}${base}</p>`;
 }
 
 /** One sentence for screen readers: what the map shows and its top and bottom regions. */
@@ -646,7 +684,7 @@ export function describeMap(
 ): string {
   const metric = metricOf(ctx, block.metric);
   const ranked = block.regions.filter((g) => isNumber(g.value));
-  const kind = block.geo === "us-states" ? "US states" : "countries";
+  const kind = NOUNS[block.geo].many;
   if (ranked.length === 0) return `Map of ${kind}: no ${lowerFirst(metric.label)} in this period.`;
   const first = ranked[0] as MapRegion;
   const last = ranked.at(-1) as MapRegion;
@@ -659,16 +697,23 @@ function mapTable(
   ctx: RenderContext,
   caption: string,
   names: Map<string, string>,
+  noData: string[],
 ): string {
   const lang = langAttr(ctx.data.locale);
   const metric = metricOf(ctx, block.metric);
   const shares = block.additive && block.regions.some((g) => g.share !== undefined);
-  const head = `<tr><th scope="col">${block.geo === "us-states" ? "State" : "Country"}</th><th scope="col">${esc(metric.label)}</th><th scope="col">Rank</th>${shares ? '<th scope="col">Share of total</th>' : ""}</tr>`;
+  const head = `<tr><th scope="col">${NOUNS[block.geo].column}</th><th scope="col">${esc(metric.label)}</th><th scope="col">Rank</th>${shares ? '<th scope="col">Share of total</th>' : ""}</tr>`;
   const rows = block.regions
     .map((g) => {
       const t = regionTexts(block, ctx, g);
       return `<tr><th scope="row">${esc(names.get(g.id) ?? g.id)}</th><td${lang}>${esc(t.value)}</td><td>${esc(t.rank)}</td>${shares ? `<td${lang}>${esc(t.share)}</td>` : ""}</tr>`;
     })
+    .concat(
+      noData.map(
+        (id) =>
+          `<tr><th scope="row">${esc(names.get(id) ?? id)}</th><td>No data</td><td></td>${shares ? "<td></td>" : ""}</tr>`,
+      ),
+    )
     .join("");
   const total = block.additive
     ? `<tfoot><tr><th scope="row">Total</th><td${lang}>${esc(formatValue(block.total, metric, ctx.data.locale, "full"))}</td><td></td>${shares ? "<td></td>" : ""}</tr></tfoot>`
@@ -676,7 +721,12 @@ function mapTable(
   return `<div class="hm-sr"><table><caption>${esc(caption)}</caption><thead>${head}</thead><tbody>${rows}</tbody>${total}</table></div>`;
 }
 
-function runtimeData(block: MapData, ctx: RenderContext, names: Map<string, string>) {
+function runtimeData(
+  block: MapData,
+  ctx: RenderContext,
+  names: Map<string, string>,
+  noData: string[],
+) {
   const regions: Record<string, { n: string; v?: string; k?: string; s?: string }> = {};
   for (const [id, n] of names) regions[id] = { n };
   for (const g of block.regions) {
@@ -692,7 +742,7 @@ function runtimeData(block: MapData, ctx: RenderContext, names: Map<string, stri
     label: metricOf(ctx, block.metric).label,
     regions,
     none: "No data",
-    order: block.regions.map((g) => g.id),
+    order: [...block.regions.map((g) => g.id), ...noData],
   };
 }
 
@@ -713,6 +763,9 @@ export function mapBody(
     return `<p class="hm-map-note">The ${esc(block.geo)} boundaries are not loaded on this page.</p>`;
   }
   const names = new Map(geography.regions.map((g) => [g.id, g.name]));
+  const dense = geography.regions.length > DENSE_REGIONS;
+  const withRows = new Set(block.regions.map((g) => g.id));
+  const noData = dense ? geography.regions.flatMap((g) => (withRows.has(g.id) ? [] : [g.id])) : [];
   const variants = new Map<
     number,
     { under: string; over: string; key: string; layouts: number[] }
@@ -761,12 +814,12 @@ export function mapBody(
     block.regions.length === 0
       ? `<p class="hm-map-empty"${tiles ? ' style="position:static;margin-bottom:12px"' : ""}>${block.empty === "no_complete_day" ? "No complete day yet" : `No ${esc(lowerFirst(metricOf(ctx, block.metric).label))} in this period`}</p>`
       : "";
-  const list = block.pair === "bars" ? barList(block, ctx, names) : "";
+  const list = block.pair === "bars" ? barList(block, ctx, names, geography) : "";
   const note = matchNote(block, ctx);
   const sideClass = side.map((i) => ` hm-ms${i}`).join("");
   return [
     `<figure class="hm-chart hm-map" data-hm-map="${esc(block.id)}">`,
-    `<script type="application/json">${scriptJson(runtimeData(block, ctx, names))}</script>`,
+    `<script type="application/json">${scriptJson(runtimeData(block, ctx, names, noData))}</script>`,
     symbols ? "" : legend(block, ctx, frame),
     `<div class="hm-map-body${block.pair === "bars" ? sideClass : ""}"><div class="hm-map-plot${symbols ? " hm-map-sized" : ""}">${key}${tiles ? empty + plot : plot + empty}</div>`,
     list || note
@@ -774,7 +827,7 @@ export function mapBody(
       : "",
     "</div>",
     `<figcaption class="hm-sr" id="hm-${esc(block.id)}-d">${esc(describeMap(block, ctx, names))}</figcaption>`,
-    mapTable(block, ctx, caption, names),
+    mapTable(block, ctx, caption, names, noData),
     "</figure>",
   ].join("");
 }

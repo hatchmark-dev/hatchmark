@@ -105,7 +105,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "geo.md": {
     description:
-      "The built-in us-states and world-countries geographies behind Hatchmark maps: boundary sources, region ids, projections, disputed areas and row matching.",
+      "The built-in us-states, us-counties and world-countries geographies behind Hatchmark maps: boundary sources, region ids, projections, disputed areas and row matching.",
   },
   "metrics.md": {
     sidebarTitle: "Metrics",

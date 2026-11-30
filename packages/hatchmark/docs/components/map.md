@@ -1,7 +1,7 @@
 # Map
 
-A filled (choropleth) map, or a proportional symbol map: one metric per US state or per country,
-with a ranked bar list of the same values beside it.
+A filled (choropleth) map, or a proportional symbol map: one metric per US state, US county or
+country, with a ranked bar list of the same values beside it.
 
 ```yaml
 type: map
@@ -11,17 +11,17 @@ region: state
 value: revenue_per_customer
 ```
 
-| Field     | Meaning                                                                                                                                                                                                                                                     |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `geo`     | `us-states` (50 states, DC and Puerto Rico) or `world-countries`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn.                                                                                                           |
-| `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing.                                                                     |
-| `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040), so show it with `shape: symbols`.                                                                                        |
-| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                                                                                         |
-| `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below. `symbols` draws the boundaries with a circle on each region sized by the value. See "Symbols" below. |
-| `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                                                                                                 |
-| `scale`   | Optional. How values become colour classes; see below. Not used with `shape: symbols` (HM2036).                                                                                                                                                             |
-| `pair`    | Optional. `bars` (default) adds a ranked bar list of the same values, beside the map on wide cards and under it on narrow ones. `none` draws the map alone.                                                                                                 |
-| `missing` | Optional. `hatch` (default): regions without a value are drawn crosshatched on the land colour.                                                                                                                                                             |
+| Field     | Meaning                                                                                                                                                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `geo`     | `us-states` (50 states, DC and Puerto Rico), `us-counties` (every county of the 50 states, DC and Puerto Rico) or `world-countries`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn.                                                                       |
+| `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing. Counties match by 5-digit FIPS code or by name with their state, such as `Los Angeles County, CA`. |
+| `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040), so show it with `shape: symbols`.                                                                                                                       |
+| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                                                                                                                        |
+| `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below. `symbols` draws the boundaries with a circle on each region sized by the value. See "Symbols" below.                                |
+| `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                                                                                                                                |
+| `scale`   | Optional. How values become colour classes; see below. Not used with `shape: symbols` (HM2036).                                                                                                                                                                                            |
+| `pair`    | Optional. `bars` (default) adds a ranked bar list of the same values, beside the map on wide cards and under it on narrow ones. `none` draws the map alone.                                                                                                                                |
+| `missing` | Optional. `hatch` (default): regions without a value are drawn crosshatched on the land colour.                                                                                                                                                                                            |
 
 Every region is computed once, from all rows whose value names it, as a table computes a row: a
 ratio such as revenue per customer divides the region's revenue by its distinct customers, so rows
@@ -132,6 +132,38 @@ With `values`, each metric is sized on its own: the largest value of each gets t
 and the key follows the chosen metric. The circles are not comparable across metrics, which differ
 in unit anyway. When the period or a filter changes, the largest value of the new view sets the
 scale, so compare sizes within one view, and values with the tooltip or the bar list.
+## US counties
+
+`geo: us-counties` draws all 3,222 counties and county equivalents of the 50 states, DC and Puerto
+Rico (parishes, boroughs, census areas, independent cities, Connecticut's planning regions and
+Puerto Rico's municipios) in the same frame as the state map, with Alaska, Hawaii and Puerto Rico
+in insets and the state lines drawn over the counties.
+
+```yaml
+type: map
+title: Unemployment rate by county
+geo: us-counties
+region: county_fips
+value: unemployment_rate
+```
+
+The region column holds a 5-digit FIPS code (`06037`; an integer column that dropped the leading
+zero, `6037`, matches too) or a name with its state: `Los Angeles County, CA`, `Los Angeles, CA`
+and `Los Angeles County, California` are the same county, and `St.` also matches `Saint`. A
+county name alone never matches, because most names repeat across states (there are 30 Washington
+Counties), and a name that is both a county and an independent city of one state, such as
+`Fairfax, VA`, is ambiguous; use the code or the full name (`Fairfax County, VA`, `Fairfax city, VA`).
+Counties retired since 2010 that data from older years still carries, such as Connecticut's eight
+counties, are reported as not drawn, so the warning names them instead of calling them typos.
+
+On a map of more than 500 regions the borders are thinner and the bar list shows the ten highest
+counties, followed by how many have a value. When the metric is not additive, such as a rate or an
+average, the list ranks only counties of 20,000 or more people (Census Bureau estimates for July 1,
+2024), so a handful of tiny counties can't fill it; the map, tooltip and table still rank every
+county. The tooltip and the screen-reader table cover every
+county: those with a value in rank order, then those without one as "No data", and the arrow keys
+step through them in the same order. A county map adds about 210 KB (gzipped) to its page,
+and only pages that draw one carry the county boundaries.
 
 ## Scale
 

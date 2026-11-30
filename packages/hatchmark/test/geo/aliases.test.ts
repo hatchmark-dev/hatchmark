@@ -10,11 +10,16 @@ import {
 } from "../../src/geo/aliases.js";
 import { US_STATE_ENTRIES } from "../../src/geo/aliases-us.js";
 import { WORLD_ALIASES } from "../../src/geo/aliases-world.js";
+import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { US_STATES } from "../../src/geo/us-states.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
 import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 
-const GEOGRAPHIES = { "us-states": US_STATES, "world-countries": WORLD_COUNTRIES } as const;
+const GEOGRAPHIES = {
+  "us-states": US_STATES,
+  "us-counties": US_COUNTIES,
+  "world-countries": WORLD_COUNTRIES,
+} as const;
 
 const idOf = (geo: GeoId, raw: string | number) => {
   const m = matchRegion(geo, raw);
@@ -92,7 +97,7 @@ describe("normalizeRegionKey", () => {
   });
 });
 
-describe.each(["us-states", "world-countries"] as const)("aliases of %s", (geo) => {
+describe.each(["us-states", "us-counties", "world-countries"] as const)("aliases of %s", (geo) => {
   const geography = GEOGRAPHIES[geo];
 
   it("reach every drawn region by its id and its name", () => {
@@ -217,6 +222,76 @@ describe("us-states aliases", () => {
       suggestions: ["NY"],
     });
     expect(matchRegion("us-states", "Atlantis")).toEqual({ kind: "unmatched", suggestions: [] });
+  });
+});
+
+describe("us-counties aliases", () => {
+  it.each([
+    ["06037", "06037"],
+    ["6037", "06037"],
+    [6037, "06037"],
+    ["06037.0", "06037"],
+    ["Los Angeles County, CA", "06037"],
+    ["los angeles county ca", "06037"],
+    ["Los Angeles, CA", "06037"],
+    ["Los Angeles County, California", "06037"],
+    ["Cook County, Illinois", "17031"],
+    ["St. Louis County, MO", "29189"],
+    ["Saint Louis County, MO", "29189"],
+    ["St. Louis city, MO", "29510"],
+    ["Ste. Genevieve County, MO", "29186"],
+    ["Sainte Genevieve, MO", "29186"],
+    ["Doña Ana County, NM", "35013"],
+    ["Dona Ana, NM", "35013"],
+    ["Orleans Parish, LA", "22071"],
+    ["Anchorage Municipality, AK", "02020"],
+    ["Mayagüez Municipio, PR", "72097"],
+    ["District of Columbia, DC", "11001"],
+    ["Capitol Planning Region, CT", "09110"],
+    ["Kusilvak Census Area, AK", "02158"],
+    ["Fairfax County, VA", "51059"],
+    ["Fairfax city, VA", "51600"],
+  ])("matches %j to %s", (raw, id) => {
+    expect(idOf("us-counties", raw)).toBe(id);
+  });
+
+  it("draws every county and county equivalent of the 50 states, DC and Puerto Rico", () => {
+    expect(US_COUNTIES.regions).toHaveLength(3222);
+    expect(US_COUNTIES.regions.every((r) => /^[0-9]{5}$/.test(r.id))).toBe(true);
+    const states = new Set(US_COUNTIES.regions.map((r) => r.name.slice(-2)));
+    expect(states.size).toBe(52);
+    expect([...states].filter((s) => !US_STATE_ENTRIES.some((e) => e.usps === s))).toEqual([]);
+  });
+
+  it("reports counties retired since 2010 as not drawn, not unmatched", () => {
+    for (const raw of ["09001", "Fairfield County, CT", "02261", "46113", "Shannon County, SD"])
+      expect(matchRegion("us-counties", raw).kind, raw).toBe("not_drawn");
+  });
+
+  it("keeps a name shared by a county and a city of one state ambiguous", () => {
+    expect(matchRegion("us-counties", "Fairfax, VA")).toEqual({
+      kind: "ambiguous",
+      candidates: ["51059", "51600"],
+    });
+    expect(matchRegion("us-counties", "Baltimore, MD")).toEqual({
+      kind: "ambiguous",
+      candidates: ["24005", "24510"],
+    });
+  });
+
+  it("never matches a county name without its state, or a state code", () => {
+    for (const raw of ["Los Angeles County", "Washington County", "Los Angeles", "CA", "06", "6"])
+      expect(matchRegion("us-counties", raw).kind, raw).toBe("unmatched");
+  });
+
+  it("suggests the closest county in the same state for a typo", () => {
+    const typo = (raw: string) => {
+      const m = matchRegion("us-counties", raw);
+      return m.kind === "unmatched" ? m.suggestions[0] : m.kind;
+    };
+    expect(typo("Los Angelos County, CA")).toBe("06037");
+    expect(typo("Cook Couny, IL")).toBe("17031");
+    expect(typo("Los Angelos County")).toBeUndefined();
   });
 });
 

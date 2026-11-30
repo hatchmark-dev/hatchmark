@@ -2,10 +2,11 @@
   "$schema": "hatchmark-tokens/0.2",
   "id": "east-coast",
   "name": "East Coast",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "final",
   "finalized": "2026-11-30: IBM Plex Serif for the page title, card titles and KPI figures; a rule over each block in place of the card",
   "changelog": {
+    "1.1.0": "Dense map tokens, as in West Coast 1.9.0: map.regionStroke.dense (card, 0.25px on desktop, none on a phone and none on no-data regions) for maps of more than 500 regions such as US counties, and map.parentStroke (card, 1.25px on desktop and 0.75px on a phone) for the state lines over a county map.",
     "1.0.0": "West Coast with IBM Plex Serif for the page title (28/36, 24/30 on phone), card titles (16/22, 600) and KPI figures; no card surface (the page takes the card colour); a 1px text-colour rule over each block; rows 28px apart (24px on phone) and columns 24px apart; KPI cells divided by hairlines on desktop."
   },
   "license": "Apache-2.0",
@@ -927,7 +928,23 @@
     },
     "regionStroke": {
       "color": "card",
-      "width": 0.75
+      "width": 0.75,
+      "dense": {
+        "color": "card",
+        "width": {
+          "desktop": 0.25,
+          "mobile": 0
+        },
+        "noData": 0,
+        "when": "more than 500 regions"
+      }
+    },
+    "parentStroke": {
+      "color": "card",
+      "width": {
+        "desktop": 1.25,
+        "mobile": 0.75
+      }
     },
     "hover": {
       "halo": {

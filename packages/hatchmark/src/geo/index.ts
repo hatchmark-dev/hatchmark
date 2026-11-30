@@ -1,5 +1,6 @@
 import type { GeographyId } from "../spec/units.js";
 import type { Geography } from "./types.js";
+import { US_COUNTIES } from "./us-counties.js";
 import { US_STATES } from "./us-states.js";
 import { WORLD_COUNTRIES } from "./world-countries.js";
 
@@ -10,6 +11,7 @@ export { type TileShape, tileGeography } from "./us-tiles.js";
 /** Every geography's boundaries, by id. */
 export const GEOGRAPHY_DATA: Record<GeographyId, Geography> = {
   "us-states": US_STATES,
+  "us-counties": US_COUNTIES,
   "world-countries": WORLD_COUNTRIES,
 };
 

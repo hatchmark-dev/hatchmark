@@ -68,7 +68,7 @@ export function rangeKey(range: RangeSpec): string {
   return `last_complete_${range.last_complete}`;
 }
 
-export const GEOGRAPHIES = ["us-states", "world-countries"] as const;
+export const GEOGRAPHIES = ["us-states", "us-counties", "world-countries"] as const;
 export type GeographyId = (typeof GEOGRAPHIES)[number];
 export const MAP_SCALE_TYPES = ["quantile", "threshold", "linear"] as const;
 export const MAP_MIN_CLASSES = 3;

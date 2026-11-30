@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
+import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
+import { tileGeography } from "../../src/geo/us-tiles.js";
 import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
-import { breakLabels } from "../../src/render/map.js";
+import { breakLabels, classColors, renderMapSvg } from "../../src/render/map.js";
 
 const variant = GALLERY.find((v) => v.variant === "map-us-rate");
 if (variant === undefined) throw new Error("map-us-rate gallery variant missing");
@@ -59,4 +61,80 @@ describe("map legend", () => {
         expect(labels[i], `${breaks.join(", ")}`).not.toBe(labels[i - 1]);
     }
   });
+});
+
+const mapVariants = GALLERY.flatMap((v) => {
+  const b = v.data.blocks[0];
+  return b?.type === "map" ? [{ variant: v.variant, block: b as MapData, data: v.data }] : [];
+});
+const geographyOf = (b: MapData) =>
+  b.shape === "tiles" ? tileGeography(b.tile ?? "square") : GEOGRAPHY_DATA[b.geo];
+const svgOf = (v: (typeof mapVariants)[number], metrics = v.data.metrics) =>
+  renderMapSvg(v.block, { ...ctx, data: { ...v.data, metrics } }, geographyOf(v.block));
+const fills = (svg: string) =>
+  new Map(
+    [...svg.matchAll(/<path id="[^"]*" d="[^"]*" data-hm-r="([^"]+)"([^>]*)>/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+  );
+
+describe("map strokes", () => {
+  it.each(mapVariants.map((v) => [v.variant, v] as const))(
+    "gives every element one class attribute, so no paint class is dropped (%s)",
+    (_, v) => {
+      const doubled = [...svgOf(v).matchAll(/<[a-z]+\b[^>]*>/g)]
+        .map((m) => m[0])
+        .filter((tag) => (tag.match(/\sclass="/g) ?? []).length > 1);
+      expect(doubled).toEqual([]);
+    },
+  );
+
+  it("paints the state lines of a county map with the card stroke", () => {
+    const v = mapVariants.find((m) => m.variant === "map-us-counties-rate");
+    if (v === undefined) throw new Error("map-us-counties-rate gallery variant missing");
+    const parent = /<path [^>]*\bhm-parent\b[^>]*>/.exec(svgOf(v))?.[0] ?? "";
+    expect(parent).toMatch(/\sclass="[^"]*\bhm-s-card\b[^"]*"/);
+  });
+
+  it.each(mapVariants.map((v) => [v.variant, v] as const))(
+    "gives the no-data group the stroke width of the regions around it (%s)",
+    (_, v) => {
+      const svg = svgOf(v);
+      const nd = new RegExp(`<g id="hm-${v.block.id}-nd" stroke-width="([^"]+)">`).exec(svg)?.[1];
+      const dense = geographyOf(v.block).regions.length > 500;
+      expect(Number(nd)).toBe(
+        dense ? DEFAULT_THEME.map.denseRegionStroke.noData : DEFAULT_THEME.map.regionStroke,
+      );
+    },
+  );
+});
+
+describe("diverging ramp", () => {
+  it("mirrors the ramp when lower is better", () => {
+    const scale = { ...block.scale, breaks: [-0.01, -0.003, 0.003, 0.01], midpoint: 0 };
+    expect(classColors(scale)).toEqual(["div5-1", "div5-2", "div5-3", "div5-4", "div5-5"]);
+    expect(classColors(scale, true)).toEqual(["div5-5", "div5-4", "div5-3", "div5-2", "div5-1"]);
+  });
+
+  it.each(["map-us-diverging", "map-world-diverging", "map-us-counties-diverging"])(
+    "paints the lowest region of a lower-is-better metric like the highest of a higher-is-better one (%s)",
+    (name) => {
+      const v = mapVariants.find((m) => m.variant === name);
+      if (v === undefined) throw new Error(`${name} gallery variant missing`);
+      const metric = v.data.metrics[v.block.metric];
+      if (metric === undefined) throw new Error(`${name} metric missing`);
+      const as = (better: "up" | "down") =>
+        fills(svgOf(v, { ...v.data.metrics, [v.block.metric]: { ...metric, better } }));
+      const valued = v.block.regions.filter((r) => typeof r.value === "number");
+      const sorted = [...valued].sort((a, b) => (a.value as number) - (b.value as number));
+      const low = sorted[0]?.id as string;
+      const high = sorted.at(-1)?.id as string;
+      const up = as("up");
+      const down = as("down");
+      expect(up.get(low)).not.toBe(up.get(high));
+      expect(down.get(low)).toBe(up.get(high));
+      expect(down.get(high)).toBe(up.get(low));
+    },
+  );
 });

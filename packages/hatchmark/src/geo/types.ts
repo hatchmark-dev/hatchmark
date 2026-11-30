@@ -1,6 +1,6 @@
 /** One drawable region of a geography, pre-projected into the geography's viewBox. */
 export interface GeoRegion {
-  /** us-states: USPS code ("CA"); world-countries: ISO 3166-1 alpha-3 ("USA"), or the Natural Earth ADM0_A3 code for regions without one (KOS, CYN, SOL). */
+  /** us-states: USPS code ("CA"); us-counties: 5-digit FIPS code ("06037"); world-countries: ISO 3166-1 alpha-3 ("USA"), or the Natural Earth ADM0_A3 code for regions without one (KOS, CYN, SOL). */
   id: string;
   /** English display name. */
   name: string;
@@ -8,6 +8,8 @@ export interface GeoRegion {
   d: string;
   /** A point inside the region's largest polygon, for a label or a leader-line anchor. */
   label: [number, number];
+  /** Resident population, where the geography carries it (us-counties: the Census Bureau estimate for July 1, 2024). */
+  population?: number;
   /** Projected area in viewBox units squared. */
   area: number;
   /** The inset frame the region is drawn in, when it is not drawn on the main map. */
@@ -27,7 +29,7 @@ export interface GeoInset {
 
 /** A set of regions drawn together in one viewBox. */
 export interface Geography {
-  id: "us-states" | "world-countries";
+  id: "us-states" | "us-counties" | "world-countries";
   version: string;
   source: string;
   projection: string;
@@ -40,4 +42,6 @@ export interface Geography {
   notDrawn: { id: string; name: string }[];
   /** "inside": every region is large enough to carry its id as a label at its label point. */
   labels?: "inside";
+  /** SVG path data, open lines in viewBox units: the borders between groups of regions, such as the state lines of us-counties. */
+  outlines?: string;
 }

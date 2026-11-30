@@ -92,6 +92,40 @@ export const US_STATE_ENTRIES: readonly UsStateEntry[] = [
 
 export const US_NOT_DRAWN: readonly string[] = ["AS", "GU", "MP", "VI"];
 
+const US_COUNTY_KINDS_LONGEST_FIRST = [
+  "City and Borough",
+  "Planning Region",
+  "Census Area",
+  "Municipality",
+  "Municipio",
+  "Borough",
+  "County",
+  "Parish",
+  "city",
+];
+
+/** A county's name without its kind: "Los Angeles County" → "Los Angeles", "Carson City" stays. */
+export function countyShortName(full: string): string {
+  const kind = US_COUNTY_KINDS_LONGEST_FIRST.find((k) => full.endsWith(` ${k}`));
+  return kind === undefined ? full : full.slice(0, -kind.length - 1);
+}
+
+/** County FIPS codes retired since 2010, which data from older vintages still uses. */
+export const US_RETIRED_COUNTIES: readonly { fips: string; name: string }[] = [
+  { fips: "02261", name: "Valdez-Cordova Census Area, AK" },
+  { fips: "02270", name: "Wade Hampton Census Area, AK" },
+  { fips: "09001", name: "Fairfield County, CT" },
+  { fips: "09003", name: "Hartford County, CT" },
+  { fips: "09005", name: "Litchfield County, CT" },
+  { fips: "09007", name: "Middlesex County, CT" },
+  { fips: "09009", name: "New Haven County, CT" },
+  { fips: "09011", name: "New London County, CT" },
+  { fips: "09013", name: "Tolland County, CT" },
+  { fips: "09015", name: "Windham County, CT" },
+  { fips: "46113", name: "Shannon County, SD" },
+  { fips: "51515", name: "Bedford city, VA" },
+];
+
 export const US_AMBIGUOUS: Readonly<Record<string, readonly string[]>> = {
   Carolina: ["NC", "SC"],
   Dakota: ["ND", "SD"],
