@@ -44,9 +44,12 @@ facet: region
 - Every panel shares the block's axis: the same time buckets, or the same categories, chosen and
   ordered for the whole chart (`sort` and `limit` apply to the whole chart, not per panel).
 - One value scale spans every panel, Other included, so equal heights mean equal values.
-- Each panel names its value and, for one series, its latest value; on wider panels also the
-  period. Hovering or tapping a panel shows that panel's values; with several series a tooltip
-  lists them.
+- Each panel names its value and, for one series, its latest value. Only the first panel in each
+  row labels the value axis, and only the lowest panel in each column labels the time or category
+  axis. An in-progress last period is named once, under the card's subtitle.
+- Hovering or tapping a panel moves every panel to that period: each panel's header shows its
+  value there, and the first panel names the period. With several series, the hovered panel's
+  tooltip lists them.
 - The grid fits the card: up to 4 columns on wide cards, 2 on phones, and a single column for
   horizontal bars on narrow cards. Panels fill rows evenly, such as 2 + 2 rather than 3 + 1.
 - The card's data table lists every panel's values, and screen readers get one description of the

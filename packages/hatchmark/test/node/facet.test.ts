@@ -370,6 +370,6 @@ describe("faceted charts against SQL", () => {
     const html = renderFragment(data);
     expect(html.match(/data-hm-chart="revenue-\d+"/g)).toHaveLength(9);
     expect(html).toContain("Other (4 more)");
-    expect(html).toContain("4 more values not shown");
+    expect(html).toContain("4 more countries not shown");
   });
 });

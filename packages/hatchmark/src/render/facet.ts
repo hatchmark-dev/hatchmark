@@ -4,6 +4,7 @@ import { barHeight, drawKey, renderBar } from "./bar.js";
 import { isNumber, type RenderContext, seriesName } from "./chart.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { renderLine, stackBands } from "./line.js";
+import { bucketLines } from "./partial.js";
 import { esc, scriptJson } from "./svg.js";
 import { seriesPaints } from "./theme.js";
 
@@ -14,6 +15,13 @@ const PANEL_GAP = 24;
 const PANEL_ROW_GAP = 20;
 const MAX_COLUMNS = 4;
 const DATED_WIDTH = 240;
+const AXIS_BAND = 16;
+
+function plural(noun: string): string {
+  if (/[^aeiou]y$/.test(noun)) return `${noun.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/.test(noun)) return `${noun}es`;
+  return `${noun}s`;
+}
 
 export function isFaceted(block: LineData | BarData): block is Faceted {
   return block.facet !== undefined && block.facet.panels.length > 0;
@@ -102,17 +110,25 @@ export function facetBody(
       else keys.push({ svg, layouts: [index] });
     }
     panels.forEach((panel, k) => {
+      const labels = {
+        value: k % cols === 0,
+        axis: horizontal || k + cols >= panels.length,
+      };
       const panelCtx = {
         ...ctx,
         panel: {
           title: block.facet.panels[k]?.label ?? "",
           extent,
-          dated: panelWidth >= DATED_WIDTH,
+          dated: k === 0 && panelWidth >= DATED_WIDTH,
+          labels,
         },
       };
+      const trim = labels.axis ? 0 : AXIS_BAND;
       const height =
-        panel.type === "bar" ? barHeight(panel, panelCtx, panelWidth, base, sizes) : base;
-      const key = `${panelWidth}x${height}`;
+        panel.type === "bar"
+          ? barHeight(panel, panelCtx, panelWidth, base, sizes) - trim
+          : base - trim;
+      const key = `${panelWidth}x${height}:${labels.value}`;
       const seen = variants[k]?.get(key);
       if (seen) {
         seen.layouts.push(index);
@@ -169,13 +185,24 @@ export function facetBody(
   } as LineData | BarData;
   const column = block.facet.column.replaceAll("_", " ");
   const more = omitted ? ` ${omitted} more not shown.` : "";
+  const marked = panels.find((p) => p.series.some((s) => (s.partial ?? []).length > 0));
+  const at = Math.max(
+    -1,
+    ...(marked?.series ?? []).flatMap((s) => (s.partial ?? []).map((p) => p.index)),
+  );
+  const lines = marked && at >= 0 ? bucketLines(marked, at, ctx) : undefined;
+  const progress = lines?.note?.startsWith("in progress") === true;
+  const status = lines?.status
+    ? `<p class="hm-facet-status">${progress ? "<i></i>" : ""}${esc(progress ? `${lines.date}, in progress` : lines.line)}</p>`
+    : "";
   const described = `${describeChart(block, ctx)} Repeated for each ${column}: ${block.facet.panels.map((p) => p.label).join(", ")}.${more}`;
   return [
     `<div class="hm-facet" role="group" aria-describedby="hm-${esc(block.id)}-d">`,
+    status,
     ...keys.map(layered),
     `<div class="hm-facets ${grid.join(" ")}">${figures.join("")}</div>`,
     omitted
-      ? `<p class="hm-facet-note">${esc(`${omitted} more ${omitted === 1 ? "value" : "values"} not shown`)}</p>`
+      ? `<p class="hm-facet-note">${esc(`${omitted} more ${omitted === 1 ? column : plural(column)} not shown`)}</p>`
       : "",
     `<p class="hm-sr" id="hm-${esc(block.id)}-d">${esc(described)}</p>`,
     chartTable(table, ctx, title),
@@ -196,5 +223,5 @@ export function facetStyles(): string {
     ).join("");
     return `@container hm ${query}{${cols}}`;
   }).join("");
-  return `.hm-facet{display:flex;flex-direction:column;gap:12px}.hm-facets{display:grid;gap:${PANEL_ROW_GAP}px ${PANEL_GAP}px}.hm-facet-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}${rules}`;
+  return `.hm-facet{display:flex;flex-direction:column;gap:12px}.hm-facets{display:grid;gap:${PANEL_ROW_GAP}px ${PANEL_GAP}px}.hm-facet-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-facet-status{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;line-height:16px;color:var(--hm-text-muted)}.hm-facet-status i{width:12px;height:8px;flex:none;background:repeating-linear-gradient(135deg,var(--hm-text-subtle) 0 1px,transparent 1px 3px),var(--hm-card-alt)}${rules}`;
 }

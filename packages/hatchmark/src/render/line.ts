@@ -105,16 +105,16 @@ function panelHead(
   block: LineData,
   ctx: RenderContext,
   width: number,
-  live: { head: string; value: number | undefined } | undefined,
+  live: { value: number | undefined } | undefined,
 ): string[] {
   const style = { size: CAPTION } as const;
   const title = ctx.panel?.title ?? "";
   const valueWidth = live?.value;
-  const heads = live
+  const dated = live !== undefined && ctx.panel?.dated === true;
+  const heads = dated
     ? block.axis.buckets.map((_, i) => textWidth(readoutHead(block, i, ctx), style))
     : [];
   const own = width - (valueWidth === undefined ? 0 : valueWidth + 6);
-  const dated = live !== undefined && ctx.panel?.dated === true;
   const shown = truncateEnd(title, dated ? own - 12 - Math.max(0, ...heads) : own, GROUP_STYLE);
   const last = Math.max(...block.series.map((s) => lastDefined(s.values)));
   return [
@@ -132,14 +132,14 @@ function panelHead(
           last >= 0 ? readoutValue(block, 0, last, ctx) : "",
           { ...style, color: "textMuted", className: "hm-rv hm-rv-0", lang: ctx.data.locale },
         ),
-    live === undefined || !dated
-      ? ""
-      : svgText(ctx.paint, width, LABEL_LINE / 2, live.head, {
+    dated
+      ? svgText(ctx.paint, width, LABEL_LINE / 2, "", {
           ...style,
           anchor: "end",
           color: "textSubtle",
-          className: "hm-rh",
-        }),
+          className: "hm-rh hm-rh-live",
+        })
+      : "",
   ];
 }
 
@@ -189,12 +189,14 @@ export function renderLine(
       ),
     ) + 8;
 
-  const bottomBand = 24;
+  const valueLabels = ctx.panel?.labels.value !== false;
+  const axisLabels = ctx.panel?.labels.axis !== false;
+  const bottomBand = axisLabels ? 24 : 8;
   const top0 = 8;
   const valueAxis = (height: number) =>
     block.percent ? shareAxis(values, height, locale) : yAxis(values, height, metric, locale);
   const provisional = valueAxis(size.height - top0 - bottomBand - key.height);
-  const left = blank ? 0 : provisional.labelWidth + 8;
+  const left = blank || !valueLabels ? 0 : provisional.labelWidth + 8;
   const direct =
     !empty &&
     ctx.panel === undefined &&
@@ -218,16 +220,15 @@ export function renderLine(
     const valueWidth = series.map((s, k) =>
       Math.max(0, ...s.values.map((_, i) => textWidth(readoutValue(block, k, i, ctx), style))),
     );
-    const head = last >= 0 ? readoutHead(block, last, ctx) : "";
     const parts = ctx.panel
       ? panelHead(
           block,
           ctx,
           size.width,
-          series.length === 1 ? { head, value: valueWidth[0] } : undefined,
+          series.length === 1 ? { value: valueWidth[0] } : undefined,
         )
       : [
-          svgText(paint, 0, LABEL_LINE / 2, head, {
+          svgText(paint, 0, LABEL_LINE / 2, last >= 0 ? readoutHead(block, last, ctx) : "", {
             ...style,
             color: "textSubtle",
             className: "hm-rh",
@@ -369,7 +370,7 @@ export function renderLine(
   });
   const centres = direct ? stackLabels(targets, LABEL_LINE, 2, 0, plotBottom + 4) : [];
   const moved = centres.some((c, k) => Math.abs(c - (targets[k] as number)) > 0.5);
-  const plotLeft = blank ? 0 : axis.labelWidth + 8;
+  const plotLeft = blank || !valueLabels ? 0 : axis.labelWidth + 8;
   const plotRight = size.width - (direct ? directWidth + (moved ? 6 : 0) : 4);
   const plotWidth = plotRight - plotLeft;
   const step = n > 1 ? plotWidth / (n - 1) : 0;
@@ -438,7 +439,7 @@ export function renderLine(
   parts.push(
     blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
-      : drawYAxis(paint, axis, y, plotLeft, plotRight),
+      : drawYAxis(paint, axis, y, plotLeft, plotRight, valueLabels),
   );
 
   const stacked = block.type === "area" && block.stack === true;
@@ -464,6 +465,7 @@ export function renderLine(
   }
   const drawnTracks = empty ? [] : (goals?.tracks ?? []).filter((t) => t.drawn);
   const goalLine = ctx.theme.target.line;
+  const ceiling = stacked && block.percent === true ? series.length - 1 : -1;
   for (let k = series.length - 1; k >= 0; k--) {
     const vals = plotted[k] as Value[];
     const path = d3line<Value>()
@@ -471,7 +473,7 @@ export function renderLine(
       .x((_, i) => x(i))
       .y((v) => y(v as number))
       .digits(1)(vals);
-    if (path) {
+    if (path && k !== ceiling) {
       parts.push(
         `<path d="${path}"${paint.attrs("none", strokeOf(k))}${dashOf(k)} stroke-width="${LINE_WIDTH}" stroke-linejoin="round" stroke-linecap="round"/>`,
       );
@@ -481,6 +483,13 @@ export function renderLine(
         parts.push(`<circle cx="${r(x(i))}" cy="${r(y(v))}" r="2"${paint.attrs(strokeOf(k))}/>`);
       }
     });
+    const start = vals.findIndex(isNumber);
+    const begun = vals[start];
+    if (ctx.panel && start > 0 && isNumber(begun) && isNumber(vals[start + 1])) {
+      parts.push(
+        `<circle cx="${r(x(start))}" cy="${r(y(begun))}" r="3.5"${paint.attrs(strokeOf(k))}/>`,
+      );
+    }
     for (const { index } of series[k]?.partial ?? []) {
       const v = vals[index];
       if (isNumber(v)) parts.push(hollowPoint(ctx, strokeOf(k), x(index), y(v)));
@@ -513,7 +522,7 @@ export function renderLine(
     });
   }
   parts.push(
-    ...timeLabels(block.axis, x, locale, 0, size.width).map((label) =>
+    ...(axisLabels ? timeLabels(block.axis, x, locale, 0, size.width) : []).map((label) =>
       svgText(paint, label.x, plotBottom + 16, label.text, {
         size: CAPTION,
         anchor: "middle",

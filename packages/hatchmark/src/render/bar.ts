@@ -152,10 +152,13 @@ const NAME_STYLE = { size: BODY };
 const NAME_LINES = 2;
 const NAME_LINE = 17;
 
-function rowNames(names: string[], width: number) {
-  const column = Math.min(width * 0.4, Math.max(0, ...names.map((t) => textWidth(t, NAME_STYLE))));
-  return { column, wrapped: names.map((t) => wrapLines(t, column, NAME_STYLE, NAME_LINES)) };
+function rowNames(names: string[], width: number, style: { size: number } = NAME_STYLE) {
+  const column = Math.min(width * 0.4, Math.max(0, ...names.map((t) => textWidth(t, style))));
+  return { column, wrapped: names.map((t) => wrapLines(t, column, style, NAME_LINES)) };
 }
+
+const nameStyle = (ctx: RenderContext) => (ctx.panel ? { size: CAPTION } : NAME_STYLE);
+const nameLine = (ctx: RenderContext) => (ctx.panel ? LABEL_LINE : NAME_LINE);
 
 export interface BarRows {
   barRow: number;
@@ -216,11 +219,11 @@ export function barHeight(
     goalKey(block, ctx, width, !hasValues(block)).key.height;
   if (block.orientation === "vertical") return chartHeight + Math.max(0, key - KEY_ROW);
   const names = barCategories(block, ctx.data.locale);
-  const wraps = rowNames(names, width).wrapped.some((w) => w.lines.length > 1);
+  const wraps = rowNames(names, width, nameStyle(ctx)).wrapped.some((w) => w.lines.length > 1);
   const row = barRowHeight(block, ctx, chartHeight, rows);
   return (
     key +
-    Math.max(1, names.length) * (wraps ? Math.max(row, NAME_LINES * NAME_LINE + 6) : row) +
+    Math.max(1, names.length) * (wraps ? Math.max(row, NAME_LINES * nameLine(ctx) + 6) : row) +
     (block.percent ? SHARE_AXIS_BAND : 0)
   );
 }
@@ -308,9 +311,15 @@ export function renderBar(
     const top = key.height;
     const band = block.percent ? SHARE_AXIS_BAND : 0;
     const rowH = (size.height - top - band) / Math.max(1, n);
-    const { column: labelWidth, wrapped } = rowNames(names, size.width);
+    const named = ctx.panel?.labels.value !== false;
+    const fitted = rowNames(names, size.width, nameStyle(ctx));
+    const nameBand = named ? fitted.column + 12 : 0;
+    const wrapped = fitted.wrapped;
     const grouped = multi && !stacked;
-    const valueStyle = { size: grouped ? CAPTION : BODY, weight: 500 } as const;
+    const valueStyle = {
+      size: grouped || ctx.panel ? CAPTION : BODY,
+      weight: ctx.panel ? 400 : 500,
+    } as const;
     const valueTexts = grouped
       ? series.map((s) =>
           s.values.map((v) => (isNumber(v) ? formatValue(v, metric, locale, "compact") : "")),
@@ -324,11 +333,11 @@ export function renderBar(
       0,
       ...[...valueTexts.flat(), ...panelTexts].map((t) => textWidth(t, valueStyle)),
     );
-    const plotRoom = size.width - labelWidth - 12;
+    const plotRoom = size.width - nameBand;
     const labelRoom = (textWidthMax + VALUE_GAP) * (hasNegative ? 2 : 1);
     const showValues = plotRoom - labelRoom >= plotRoom / 2;
     const valueWidth = showValues ? textWidthMax : 0;
-    const barLeft = labelWidth + 12 + (hasNegative && showValues ? valueWidth + VALUE_GAP : 0);
+    const barLeft = nameBand + (hasNegative && showValues ? valueWidth + VALUE_GAP : 0);
     const barRight = size.width - (showValues ? valueWidth + VALUE_GAP : 0);
     const shares =
       block.percent && !blank
@@ -354,10 +363,10 @@ export function renderBar(
     names.forEach((name, i) => {
       const cy = top + i * rowH + rowH / 2;
       const { lines, cut } = wrapped[i] as { lines: string[]; cut: boolean };
-      lines.forEach((line, j) => {
+      (named ? lines : []).forEach((line, j) => {
         parts.push(
-          svgText(paint, 0, cy + (j - (lines.length - 1) / 2) * NAME_LINE, line, {
-            ...NAME_STYLE,
+          svgText(paint, 0, cy + (j - (lines.length - 1) / 2) * nameLine(ctx), line, {
+            ...nameStyle(ctx),
             color: "textMuted",
             ...(cut ? { title: name } : {}),
           }),
@@ -413,7 +422,7 @@ export function renderBar(
               {
                 ...valueStyle,
                 anchor: neg ? "end" : "start",
-                color: partial.some((p) => p.has(i)) ? "textMuted" : "text",
+                color: ctx.panel || partial.some((p) => p.has(i)) ? "textMuted" : "text",
                 lang: locale,
               },
             ),
@@ -461,11 +470,13 @@ export function renderBar(
     );
   }
 
-  const bottomBand = 24;
+  const valueLabels = ctx.panel?.labels.value !== false;
+  const axisLabels = ctx.panel?.labels.axis !== false;
+  const bottomBand = axisLabels ? 24 : 8;
   const valueStyle = { size: CAPTION } as const;
   const provisionalTop = key.height + 8;
   const axis0 = valueAxis(size.height - provisionalTop - bottomBand);
-  const plotLeft = blank ? 0 : axis0.labelWidth + 8;
+  const plotLeft = blank || !valueLabels ? 0 : axis0.labelWidth + 8;
   const plotRight = size.width;
   const band = scaleBand<number>()
     .domain(names.map((_, i) => i))
@@ -489,7 +500,7 @@ export function renderBar(
   parts.push(
     blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
-      : drawYAxis(paint, axis, y, plotLeft, plotRight),
+      : drawYAxis(paint, axis, y, plotLeft, plotRight, valueLabels),
   );
   const inner = scaleBand<number>()
     .domain(series.map((_, k) => k))
@@ -552,7 +563,7 @@ export function renderBar(
     );
   }
   const centre = (i: number) => (band(i) as number) + bw / 2;
-  if (block.axis.kind === "time") {
+  if (axisLabels && block.axis.kind === "time") {
     parts.push(
       ...timeLabels(block.axis, centre, locale, 0, size.width).map((l) =>
         svgText(paint, l.x, plotBottom + 16, l.text, {
@@ -563,7 +574,7 @@ export function renderBar(
         }),
       ),
     );
-  } else {
+  } else if (axisLabels) {
     const tick = { size: CAPTION };
     const fitted = names.map((t) => truncateEnd(t, step - 4, tick));
     const readable = fitted.every((t, i) => t === names[i] || Array.from(t).length >= 4);

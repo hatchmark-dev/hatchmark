@@ -81,23 +81,22 @@ function folded(
 ): LineData {
   const shown = COUNTRIES.slice(0, 8);
   const rest = COUNTRIES.length - shown.length;
+  const marked = (values: Value[]): Series => ({
+    ...seriesOf(metric, LABELS[metric] ?? metric, values),
+    ...(options.partial
+      ? { partial: [{ index: 11, elapsed: 0.84, days: 26, through: "2026-10-26T23:59:59" }] }
+      : {}),
+  });
   const panels: FacetPanel[] = shown.map((c, k) => ({
     key: c.name,
     label: c.name,
-    series: [
-      {
-        ...seriesOf(metric, LABELS[metric] ?? metric, values[k] ?? []),
-        ...(options.partial
-          ? { partial: [{ index: 11, elapsed: 0.84, days: 26, through: "2026-10-26T23:59:59" }] }
-          : {}),
-      },
-    ],
+    series: [marked(values[k] ?? [])],
   }));
   if (!options.omit) {
     panels.push({
       label: `Other (${rest} more)`,
       other: rest,
-      series: [seriesOf(metric, LABELS[metric] ?? metric, options.other ?? sum(values.slice(8)))],
+      series: [marked(options.other ?? sum(values.slice(8)))],
     });
   }
   const facet: Facet = { column: "country", panels, ...(options.omit ? { omitted: rest } : {}) };
@@ -107,7 +106,7 @@ function folded(
     title,
     span: options.span ?? 12,
     axis,
-    series: [seriesOf(metric, LABELS[metric] ?? metric, sum(values))],
+    series: [marked(sum(values))],
     facet,
   };
 }
@@ -295,9 +294,15 @@ export const FACETS: GalleryVariant[] = [
   one(
     "facet-line-partial",
     "Last month in progress: hatched in every panel",
-    folded("revenue_partial", "Revenue by month, by country", "revenue", countryRevenue, {
-      partial: true,
-    }),
+    folded(
+      "revenue_partial",
+      "October is still in progress in every market",
+      "revenue",
+      countryRevenue,
+      {
+        partial: true,
+      },
+    ),
   ),
   one(
     "facet-rate",
