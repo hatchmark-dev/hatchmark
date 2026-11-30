@@ -57,6 +57,9 @@ describe("select filter build", () => {
     };
     const hit = report.diagnostics.find((d) => d.code === "HM4025");
     expect(hit?.message).toContain('"customer" 20 values (1048576 choices)');
+    expect(hit?.message).toContain(
+      "filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters",
+    );
     expect(hit?.pointer).toBe("/filters/0");
   });
 

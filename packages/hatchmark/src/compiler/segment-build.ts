@@ -205,9 +205,9 @@ export async function runSegmentData(
         {
           code: "HM4025",
           severity: "error",
-          message: `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES}: ${[...counts, ...(order.length > 0 ? [`${2 ** order.length} segment combinations`] : [])].join(", ")}`,
+          message: `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES} (${[...counts, ...(order.length > 0 ? [`${2 ** order.length} segment combinations`] : [])].join(", ")}); filter on a column with fewer values, use a single select instead of multiple: true, or split the page into dashboards with fewer filters`,
           ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
-          help: "filter on a column with fewer values, drop multiple: true, or move the filter to a dashboard with fewer filters",
+          help: "a page computes every combination ahead so each choice is exact: a single select of n values has n + 1 choices, a multiple one 2^n, and the filters multiply",
           docs: docsCommand("HM4025"),
         },
       ],
