@@ -38,7 +38,9 @@ facet: region
   panels, so a rate or an average in Other is the rate or average over those rows.
 - A metric that cannot be recomputed from groups (a distinct count, a median, a SQL metric that is
   not additive) gets no Other panel: the 8 largest values show and the card says how many more
-  were left out.
+  were left out. A custom date range can't build such a metric from daily totals, so its panels
+  show no values and fall back to the order of the values themselves, not largest first. Pick a
+  preset to rank them.
 - Every panel shares the block's axis: the same time buckets, or the same categories, chosen and
   ordered for the whole chart (`sort` and `limit` apply to the whole chart, not per panel).
 - One value scale spans every panel, Other included, so equal heights mean equal values.

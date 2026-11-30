@@ -121,11 +121,26 @@ const DASHBOARDS = {
       },
     ],
   },
+  hidden: {
+    title: "Hidden",
+    period: { ...PERIOD, asOf: "2026-06-15" },
+    blocks: [
+      {
+        type: "line",
+        id: "revenue",
+        metrics: ["revenue"],
+        grain: "month",
+        incomplete: "hide",
+        facet: "country",
+      },
+    ],
+  },
 };
 
 let oracle: Oracle;
 let written: Awaited<ReturnType<typeof writeProject>>;
 let data: DashboardData;
+let hidden: DashboardData;
 let diagnostics: { code: string; severity: string }[];
 
 function block<T>(id: string, from: DashboardData = data): T {
@@ -214,6 +229,9 @@ beforeAll(async () => {
   if (result.data === undefined) throw new Error("no data");
   data = result.data;
   diagnostics = result.diagnostics;
+  const trimmed = await run(written.root, written.project, "hidden");
+  if (trimmed.data === undefined) throw new Error("no data");
+  hidden = trimmed.data;
 });
 afterAll(async () => {
   oracle.close();
@@ -233,6 +251,14 @@ describe("faceted charts against SQL", () => {
     expect(line.facet?.panels.at(-1)?.label).toBe("Other (4 more)");
     expect(line.facet?.panels.some((p) => p.key === null && p.label === "(empty)")).toBe(true);
     expect(await panelMismatches(line, "SUM(amount)")).toEqual([]);
+  });
+
+  it("ranks and folds a hidden incomplete bucket's chart over the buckets it keeps", async () => {
+    const line = block<LineData>("revenue", hidden);
+    expect(line.axis.buckets.at(-1)).toBe("2026-05-01");
+    expect(
+      await panelMismatches(line, "SUM(amount)", "ordered_at < TIMESTAMPTZ '2026-06-01'"),
+    ).toEqual([]);
   });
 
   it("recomputes a ratio from rows in every panel and in Other", async () => {

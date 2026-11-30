@@ -136,15 +136,36 @@ export function facetBody(
   );
   const omitted = block.facet.omitted;
   const { totals: _, ...whole } = block;
+  const groups = block.groups ?? [];
+  const metric = block.series[0]?.metric ?? "";
   const table = {
     ...whole,
-    series: block.facet.panels.flatMap((p) =>
-      p.series.map((s) => ({
+    ...(block.groups === undefined
+      ? {}
+      : {
+          groups: block.facet.panels.flatMap((p) =>
+            groups.map((g) => ({ ...g, label: `${p.label} \u00B7 ${g.label}` })),
+          ),
+        }),
+    series: block.facet.panels.flatMap((p, k) => [
+      ...p.series.map((s) => ({
         ...s,
         key: `${p.label}\u0000${s.key}`,
-        label: block.series.length > 1 ? `${p.label} \u00B7 ${s.label}` : p.label,
+        ...(s.group === undefined
+          ? { label: block.series.length > 1 ? `${p.label} \u00B7 ${s.label}` : p.label }
+          : { group: { ...s.group, index: k * groups.length + s.group.index } }),
       })),
-    ),
+      ...(p.totals === undefined
+        ? []
+        : [
+            {
+              key: `${p.label}\u0000total`,
+              label: `${p.label} \u00B7 Total`,
+              metric,
+              values: p.totals,
+            },
+          ]),
+    ]),
   } as LineData | BarData;
   const column = block.facet.column.replaceAll("_", " ");
   const more = omitted ? ` ${omitted} more not shown.` : "";

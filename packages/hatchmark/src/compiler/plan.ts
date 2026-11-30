@@ -500,6 +500,8 @@ export interface QueryResult {
    * rows whose SQL metrics cannot be added up from their groups.
    */
   others?: {
+    /** The query's grouping set the rows read; 0 when absent. */
+    set?: number;
     rows: (string | number | boolean | null)[][];
     values: Record<string, number | null>;
   }[];

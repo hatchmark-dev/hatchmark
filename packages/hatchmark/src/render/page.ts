@@ -1340,7 +1340,8 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       pages: options.pages !== undefined,
       nav: options.nav !== undefined,
       facets: data.blocks.some(
-        (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && isFaceted(b),
+        (b) =>
+          (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
       ),
     })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
     body,

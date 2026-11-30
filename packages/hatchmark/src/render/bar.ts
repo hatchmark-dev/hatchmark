@@ -246,6 +246,7 @@ export function renderBar(
     block.percent ? shareAxis(ends, height, locale) : yAxis(ends, height, metric, locale);
   const ext = extents(block, stacked);
   const empty = !hasValues(block);
+  const blank = empty && ctx.panel === undefined;
   const { goals, key: goalRow } = goalKey(block, ctx, size.width, empty);
   const goalPad = Math.max(
     ctx.theme.target.tick.width / 2 + ctx.theme.target.tick.haloWidth,
@@ -257,7 +258,8 @@ export function renderBar(
   };
   const ends = [
     ...ext.flat().flat(),
-    ...(empty ? [] : [...targetExtent(goals), ...(ctx.panel?.extent ?? [])]),
+    ...(empty ? [] : targetExtent(goals)),
+    ...(ctx.panel?.extent ?? []),
   ];
   const totals = labelValues(block, stacked);
   const totalText = totals?.map((v) =>
@@ -329,7 +331,7 @@ export function renderBar(
     const barLeft = labelWidth + 12 + (hasNegative && showValues ? valueWidth + VALUE_GAP : 0);
     const barRight = size.width - (showValues ? valueWidth + VALUE_GAP : 0);
     const shares =
-      block.percent && !empty
+      block.percent && !blank
         ? shareAxis(ends, barRight - barLeft, locale, SHARE_QUARTERS_WIDTH)
         : undefined;
     const [lo, hi] = shares?.domain ?? [Math.min(0, ...ends), Math.max(0, ...ends)];
@@ -463,7 +465,7 @@ export function renderBar(
   const valueStyle = { size: CAPTION } as const;
   const provisionalTop = key.height + 8;
   const axis0 = valueAxis(size.height - provisionalTop - bottomBand);
-  const plotLeft = empty ? 0 : axis0.labelWidth + 8;
+  const plotLeft = blank ? 0 : axis0.labelWidth + 8;
   const plotRight = size.width;
   const band = scaleBand<number>()
     .domain(names.map((_, i) => i))
@@ -485,7 +487,7 @@ export function renderBar(
   const y = (v: number) => plotBottom - fraction(v, d0, d1) * (plotBottom - top);
   parts.push(defs(plotLeft, top));
   parts.push(
-    empty
+    blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
       : drawYAxis(paint, axis, y, plotLeft, plotRight),
   );

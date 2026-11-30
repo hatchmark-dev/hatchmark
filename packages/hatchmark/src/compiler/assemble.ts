@@ -114,6 +114,8 @@ type Key = string | number | boolean | null;
 /** An Other row's folded keys whose exact value needs the metric's SQL over their rows. */
 export interface OtherRequest {
   queryId: string;
+  /** The grouping set the rows read: a real null split and a subtotal's placeholder share tuples. */
+  set: number;
   rows: readonly Key[][];
   /** The folded rows' dimension values as the data holds them, non-finite DOUBLEs included. */
   among: AmongKey[][];
@@ -165,7 +167,9 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     raw.set(key, [...(raw.get(key) ?? []), held]);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
-  const others = new Map((result.others ?? []).map((o) => [JSON.stringify(o.rows), o.values]));
+  const others = new Map(
+    (result.others ?? []).map((o) => [JSON.stringify([o.set ?? 0, o.rows]), o.values]),
+  );
   return {
     query,
     rows,
@@ -340,6 +344,7 @@ class Assembler {
     fold: boolean,
     parts = false,
     tuples: readonly Key[][] = [],
+    set = 0,
   ): Value {
     const indexed = this.queries.get(queryId);
     const measure = indexed?.query.measures.find((m) => m.metric === metric);
@@ -364,7 +369,7 @@ class Assembler {
       const filled = keys.map((key) => !indexed.rows.has(key));
       if (filled.every(Boolean)) return values[0] ?? null;
       const exactly = (): Value => {
-        const exact = indexed.others.get(JSON.stringify(tuples));
+        const exact = indexed.others.get(JSON.stringify([set, tuples]));
         if (exact !== undefined) return exact[id] ?? null;
         const among = [
           ...new Map(
@@ -373,7 +378,12 @@ class Assembler {
               .map((row) => [JSON.stringify(row), row]),
           ).values(),
         ];
-        this.requests.set(JSON.stringify([queryId, tuples]), { queryId, rows: tuples, among });
+        this.requests.set(JSON.stringify([queryId, set, tuples]), {
+          queryId,
+          set,
+          rows: tuples,
+          among,
+        });
         this.unfolded.add(metric);
         return null;
       };
@@ -400,7 +410,7 @@ class Assembler {
     if (expression === undefined) return null;
     if (expression.op === "ref") {
       const keys = rows.map((k) => rowKey(set, k));
-      return this.measureOver(expression.queryId, expression.metric, keys, true, false, rows);
+      return this.measureOver(expression.queryId, expression.metric, keys, true, false, rows, set);
     }
     return divide(
       this.fold(expression.numerator, set, rows),
@@ -1605,11 +1615,20 @@ class Assembler {
     const blank = (): Key[] => Array.from({ length: dims }, () => null);
     const expressions = block.metrics.map((m) => measures[m]);
     const found = this.keys(expressions, alone).map((keys) => keys[dims] ?? null);
+    const kept =
+      data.axis.kind === "time" && (block.incomplete ?? "mark") === "hide"
+        ? data.axis.buckets
+        : undefined;
+    const over = (value: Key): Value =>
+      (kept &&
+        this.fold(
+          measures[first],
+          block.split === undefined ? 0 : 1,
+          kept.map((p) => (block.split === undefined ? [p, value] : [p, null, value])),
+        )) ??
+      this.evaluate(measures[first], alone, [...blank(), value]);
     const values = [...new Map(found.map((v) => [JSON.stringify(v), v])).values()]
-      .map((value) => ({
-        value,
-        total: this.evaluate(measures[first], alone, [...blank(), value]),
-      }))
+      .map((value) => ({ value, total: over(value) }))
       .sort(
         (x, y) =>
           compareValues(x.total, y.total, "desc") || compareKey(x.value, y.value, this.compareText),

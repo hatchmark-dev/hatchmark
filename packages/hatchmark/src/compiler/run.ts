@@ -614,11 +614,11 @@ async function foldExactly(
   requests: readonly OtherRequest[],
   context: ExecutionContext,
 ): Promise<void> {
-  for (const { queryId: id, rows, among } of requests) {
+  for (const { queryId: id, set: index, rows, among } of requests) {
     const query = plan.queries.find((q) => q.id === id);
     const result = results.get(id);
     if (query === undefined || result === undefined) continue;
-    const set = query.groupingSets[0] ?? [];
+    const set = query.groupingSets[index] ?? [];
     const { id: _, orderBy: __, limit: ___, ...rest } = query;
     const shape = {
       ...rest,
@@ -646,7 +646,10 @@ async function foldExactly(
           return [c.id, typeof value === "number" ? value : null];
         }),
     );
-    results.set(id, { ...result, others: [...(result.others ?? []), { rows: [...rows], values }] });
+    results.set(id, {
+      ...result,
+      others: [...(result.others ?? []), { set: index, rows: [...rows], values }],
+    });
   }
 }
 

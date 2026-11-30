@@ -165,7 +165,8 @@ export function renderLine(
   const goals = chartTargets(block, ctx);
   const seriesValues = plotted.flat().filter(isNumber);
   const empty = seriesValues.length === 0;
-  const values = empty
+  const blank = empty && ctx.panel === undefined;
+  const values = blank
     ? seriesValues
     : [...seriesValues, ...targetExtent(goals), ...(ctx.panel?.extent ?? [])];
   const key = goals && !empty ? targetKey(ctx, goals, size.width, "line") : { svg: "", height: 0 };
@@ -193,7 +194,7 @@ export function renderLine(
   const valueAxis = (height: number) =>
     block.percent ? shareAxis(values, height, locale) : yAxis(values, height, metric, locale);
   const provisional = valueAxis(size.height - top0 - bottomBand - key.height);
-  const left = empty ? 0 : provisional.labelWidth + 8;
+  const left = blank ? 0 : provisional.labelWidth + 8;
   const direct =
     !empty &&
     ctx.panel === undefined &&
@@ -210,7 +211,7 @@ export function renderLine(
   const hidden = (show: boolean) => (show ? "" : ' visibility="hidden"');
   let readout = "";
   let legendHeight = 0;
-  if (!direct && !empty && series.length > 0) {
+  if (!direct && !blank && series.length > 0) {
     const last = Math.max(...lastIndex);
     const lines = last >= 0 ? bucketLines(block, last, ctx, partial) : undefined;
     const style = { size: CAPTION } as const;
@@ -368,7 +369,7 @@ export function renderLine(
   });
   const centres = direct ? stackLabels(targets, LABEL_LINE, 2, 0, plotBottom + 4) : [];
   const moved = centres.some((c, k) => Math.abs(c - (targets[k] as number)) > 0.5);
-  const plotLeft = empty ? 0 : axis.labelWidth + 8;
+  const plotLeft = blank ? 0 : axis.labelWidth + 8;
   const plotRight = size.width - (direct ? directWidth + (moved ? 6 : 0) : 4);
   const plotWidth = plotRight - plotLeft;
   const step = n > 1 ? plotWidth / (n - 1) : 0;
@@ -435,7 +436,7 @@ export function renderLine(
     );
   }
   parts.push(
-    empty
+    blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
       : drawYAxis(paint, axis, y, plotLeft, plotRight),
   );
