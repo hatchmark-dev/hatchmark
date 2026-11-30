@@ -1,11 +1,33 @@
 import type { ReadEdge } from "../spec/index.js";
 import type { DashboardData, KpiData } from "./dashboard-data.js";
-import { formatWall, toLocal } from "./instants.js";
+import { DAY_NS, formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { ExecutionContext, MeasureExpression, PlannedQuery, QueryPlan } from "./plan.js";
 import { boundInstant, queryBounds } from "./windows.js";
 
 const queryIds = (e: MeasureExpression): string[] =>
   e.op === "ref" ? [e.queryId] : [...queryIds(e.numerator), ...queryIds(e.denominator)];
+
+const ordered = new WeakMap<readonly string[], readonly string[]>();
+
+const inOrder = (markers: readonly string[]): readonly string[] => {
+  const known = ordered.get(markers);
+  if (known !== undefined) return known;
+  const sorted = [...markers].sort();
+  ordered.set(markers, sorted);
+  return sorted;
+};
+
+/** The last index whose item passes a test that holds for a prefix of the items, else -1. */
+function lastWhere<T>(items: readonly T[], test: (item: T) => boolean): number {
+  let low = -1;
+  let high = items.length;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (test(items[middle] as T)) low = middle;
+    else high = middle;
+  }
+  return low;
+}
 
 /**
  * Each point-in-time KPI with the local day its current and previous values are read at (KpiData
@@ -25,22 +47,50 @@ export function withReadDays(
 ): DashboardData {
   const { timezone } = context;
   const queries = new Map(plan.queries.map((q) => [q.id, q]));
-  const localDay = (ns: bigint) => formatWall(toLocal(ns, timezone)).slice(0, 10);
+  const localDay = (ns: bigint) => {
+    const day = formatWall(toLocal(ns, timezone)).slice(0, 10);
+    const midnight = parseInstant(day);
+    return ns < fromLocal(midnight, timezone) ? formatWall(midnight - DAY_NS).slice(0, 10) : day;
+  };
+  const dayOf = (marker: string) =>
+    marker.endsWith("Z") ? localDay(parseInstant(marker)) : marker;
+  const reads = new Map<string, string | undefined>();
   const readOf = (query: PlannedQuery, edge: ReadEdge): string | undefined => {
+    const key = `${edge} ${query.id}`;
+    if (reads.has(key)) return reads.get(key);
     const bounds = queryBounds(query, context);
-    if (bounds === undefined) return undefined;
-    const lo = bounds.kind === "bounded" ? boundInstant(bounds.start, timezone) : undefined;
-    const hi = bounds.end === undefined ? undefined : boundInstant(bounds.end, timezone);
-    if (query.evaluation === undefined) {
-      if (edge === "start") return lo === undefined ? undefined : localDay(lo);
-      return hi === undefined ? undefined : localDay(hi - 1n);
+    let read: string | undefined;
+    if (bounds !== undefined) {
+      const start = bounds.kind === "bounded" ? bounds.start : undefined;
+      const end = bounds.end;
+      if (query.evaluation === undefined) {
+        if (edge === "start") {
+          read = start === undefined ? undefined : localDay(boundInstant(start, timezone));
+        } else {
+          read = end === undefined ? undefined : localDay(boundInstant(end, timezone) - 1n);
+        }
+      } else {
+        const after = (marker: string) =>
+          start === undefined ||
+          (start.endsWith("Z")
+            ? boundInstant(marker, timezone) >= boundInstant(start, timezone)
+            : dayOf(marker) >= start);
+        const before = (marker: string) =>
+          end === undefined ||
+          (end.endsWith("Z")
+            ? boundInstant(marker, timezone) < boundInstant(end, timezone)
+            : dayOf(marker) < end);
+        const markers = snapshots(query);
+        const sorted = markers === undefined ? [] : inOrder(markers);
+        const picked =
+          edge === "end"
+            ? sorted[lastWhere(sorted, before)]
+            : sorted[lastWhere(sorted, (m) => !after(m)) + 1];
+        read = picked !== undefined && after(picked) && before(picked) ? dayOf(picked) : undefined;
+      }
     }
-    const inside = (snapshots(query) ?? [])
-      .map((marker) => boundInstant(marker, timezone))
-      .filter((at) => (lo === undefined || at >= lo) && (hi === undefined || at < hi))
-      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const picked = edge === "end" ? inside.at(-1) : inside[0];
-    return picked === undefined ? undefined : localDay(picked);
+    reads.set(key, read);
+    return read;
   };
   const readAt = (expression: MeasureExpression | undefined, edge: ReadEdge) => {
     if (expression === undefined) return undefined;
