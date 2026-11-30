@@ -8,9 +8,9 @@ import { nodeProjectHost, projectPath } from "../../src/node/index.js";
 import {
   colorValue,
   DEFAULT_THEME,
-  paletteTheme,
   renderDashboardPage,
   renderIndexPage,
+  themeFor,
 } from "../../src/render/index.js";
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 import {
@@ -55,7 +55,7 @@ describe("palette", () => {
   });
 
   it("swaps series, groups, map classes and the accent, and keeps every other token", () => {
-    const theme = paletteTheme("iris");
+    const theme = themeFor("default", "iris");
     const tokens = palettes.palettes.iris;
     for (const mode of ["light", "dark"] as const) {
       expect(colorValue(theme, mode, "c1")).toBe(tokens.data[mode].categorical[0]);
@@ -72,11 +72,14 @@ describe("palette", () => {
     expect(theme.font).toEqual(DEFAULT_THEME.font);
     expect(theme.radius).toEqual(DEFAULT_THEME.radius);
     expect(theme.density).toEqual(DEFAULT_THEME.density);
-    expect(paletteTheme("default")).toBe(DEFAULT_THEME);
+    expect(themeFor("default", "default")).toBe(DEFAULT_THEME);
   });
 
   it("paints the page with the palette and names it in the footer", () => {
-    const html = renderDashboardPage(SALES, { assets: ASSETS, theme: paletteTheme("berry") });
+    const html = renderDashboardPage(SALES, {
+      assets: ASSETS,
+      theme: themeFor("default", "berry"),
+    });
     expect(html).toContain(`--hm-c1:${palettes.palettes.berry.data.light.categorical[0]}`);
     expect(html).toContain(`--hm-accent:${palettes.palettes.berry.color.light.accent}`);
     expect(html).toContain("Hatchmark \u00B7 Default theme, Berry palette");

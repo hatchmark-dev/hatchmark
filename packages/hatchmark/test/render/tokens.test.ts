@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import tokens from "../../src/render/themes/default.json" with { type: "json" };
+import editorial from "../../src/render/themes/editorial.json" with { type: "json" };
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 
 type Rgb = [number, number, number];
@@ -159,7 +160,7 @@ const within = (n: number): [number, number][] =>
 const adjacent = (n: number): [number, number][] =>
   Array.from({ length: n - 1 }, (_, i) => [i, i + 1] as [number, number]);
 
-type Tokens = typeof tokens;
+type Tokens = Omit<typeof tokens, "changelog" | "finalized">;
 const defaultTokens = tokens;
 const MODES = ["light", "dark"] as const;
 const PALETTES = Object.values(palettes.palettes);
@@ -187,6 +188,7 @@ const withPalette = (p: (typeof PALETTES)[number]): Tokens => ({
 
 const THEMES: [string, Tokens][] = [
   ["Default theme", tokens],
+  ["Editorial theme", editorial],
   ...PALETTES.map((p): [string, Tokens] => [`${p.name} palette`, withPalette(p)]),
 ];
 const CASES = THEMES.flatMap(([label, t]) => MODES.map((mode) => [label, mode, t] as const));

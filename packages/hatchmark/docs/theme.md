@@ -1,6 +1,22 @@
 # Theme
 
-Every dashboard renders with the Default theme. Its tokens live in [src/render/themes/default.json](../src/render/themes/default.json), and the renderer reads them through `src/render/theme.ts`. Light and dark follow the viewer's system setting; `?theme=light` or `?theme=dark` on a page forces one.
+`theme` in hatchmark.yaml picks the theme every dashboard in the project renders with: `default` or
+`editorial`. A theme sets type, colour, spacing and chart styling, each in light and dark. Their tokens live in
+[src/render/themes/default.json](../src/render/themes/default.json) and
+[src/render/themes/editorial.json](../src/render/themes/editorial.json), and the renderer reads them
+through `src/render/theme.ts`. Light and dark follow the viewer's system setting; `?theme=light` or
+`?theme=dark` on a page forces one.
+
+```yaml
+theme: editorial
+```
+
+## Type
+
+`type` in the tokens file sets the size, line height and weight of each role in the page chrome:
+`caption` (axis labels, legends, notes), `label` (buttons, column headings, tooltip headings), `body`
+(table cells, tooltip rows), `title` (card titles) and `page` (the dashboard title). Every component
+reads its text styles from these roles, so a theme changes them in one place.
 
 ## Series colours
 
@@ -34,7 +50,7 @@ Categorical colours are adapted from the FT's g-chartcolour.
 `palette` in hatchmark.yaml picks one of the curated palettes in the table below (`default` unless set). A palette sets the series strokes
 and fills, the group families, the sequential map classes and the accent (the selected day in the
 date picker, primary buttons and the header square). Type, radius, density, the good and bad
-colours, greys, the diverging ramp and every other token stay on Default.
+colours, greys, the diverging ramp and every other token stay the theme's.
 
 ```yaml
 palette: fern

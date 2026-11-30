@@ -38,7 +38,7 @@ sources:
 | `currency`      | ISO 4217 code used by currency metrics that do not set their own, such as `USD`.     |
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.      |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts. |
-| `theme`         | `default`.                                                                           |
+| `theme`         | `default` or `editorial`. See [theme.md](theme.md).                                  |
 | `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](theme.md#palettes).   |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.      |
 | `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).    |

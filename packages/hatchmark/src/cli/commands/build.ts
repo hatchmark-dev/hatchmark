@@ -42,10 +42,10 @@ import {
   FONT_FILES,
   type PageAssets,
   pageLinks,
-  paletteTheme,
   renderDashboardPage,
   renderIndexPage,
   type Theme,
+  themeFor,
 } from "../../render/index.js";
 import {
   checkReferences,
@@ -588,9 +588,10 @@ export async function bundledAssets(
   };
 }
 
-/** The palette and logo a project's pages are drawn with. */
+/** The theme, palette and logo a project's pages are drawn with. */
 export function pageLook(project: Project): { theme: Theme; logo?: string } {
-  const theme = paletteTheme(project.config.spec?.palette ?? "default");
+  const spec = project.config.spec;
+  const theme = themeFor(spec?.theme ?? "default", spec?.palette ?? "default");
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 

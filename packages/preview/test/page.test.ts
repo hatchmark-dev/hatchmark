@@ -93,6 +93,32 @@ describe("preview site", () => {
     ).toThrow(/preview page/);
   });
 
+  it("writes the gallery again under each other theme and offers a theme select", () => {
+    const site = renderSite({
+      ...empty,
+      entries: [kpi("plain")],
+      themes: [
+        { name: "editorial", entries: [kpi("plain", "Editorial plain")], head: "<style>e</style>" },
+      ],
+    });
+    expect([...site.keys()]).toEqual([
+      "index.html",
+      "components/index.html",
+      "components/kpi/index.html",
+      "editorial/components/index.html",
+      "editorial/components/kpi/index.html",
+      "404.html",
+    ]);
+    expect(site.get("editorial/components/kpi/index.html")).toContain("Editorial plain");
+    expect(site.get("editorial/components/kpi/index.html")).toContain("<style>e</style>");
+    expect(site.get("components/kpi/index.html")).not.toContain("<style>e</style>");
+    const shell = site.get("index.html") ?? "";
+    expect(shell).toContain('<select id="look" aria-label="Theme" hidden>');
+    expect(shell).toContain('<option value="editorial">Editorial theme</option>');
+    expect(shell).toContain('const LOOKS = ["editorial"];');
+    expect(renderSite(empty).get("index.html")).toContain("const LOOKS = [];");
+  });
+
   it("frames the gallery and offers the theme, width and locale controls", () => {
     const shell = renderSite(empty).get("index.html") ?? "";
     expect(shell).toContain('<iframe id="frame" title="Preview" src="components/">');

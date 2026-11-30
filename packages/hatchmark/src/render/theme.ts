@@ -1,7 +1,11 @@
 import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
 import defaultTokens from "./themes/default.json" with { type: "json" };
+import editorialTokens from "./themes/editorial.json" with { type: "json" };
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
+
+export const THEME_NAMES = ["default", "editorial"] as const;
+export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const CHROME_COLORS = [
   "page",
@@ -83,11 +87,22 @@ export interface BlockHeight {
   barRowMax: number;
 }
 
+export interface TypeStyle {
+  size: number;
+  lineHeight: number;
+  weight: number;
+}
+
+/** Type roles of the page chrome: captions, labels, body text, card titles and the page title. */
+export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle>;
+
 export interface Theme {
-  id: string;
+  id: ThemeName;
+  name: string;
   version: string;
   palette: PaletteName;
   font: { family: string; fallback: string };
+  type: TypeScale;
   color: Record<Mode, Record<ChromeColor | "land", string>>;
   categorical: Record<Mode, string[]>;
   categoricalFill?: Record<Mode, string[]>;
@@ -176,120 +191,154 @@ function groupTheme(tokens: GroupTokens | undefined): GroupTheme | undefined {
   };
 }
 
-export const DEFAULT_THEME: Theme = {
-  id: defaultTokens.id,
-  version: defaultTokens.version,
-  palette: "default",
-  font: { family: defaultTokens.font.sans.family, fallback: defaultTokens.font.sans.fallback },
-  color: defaultTokens.color,
-  categorical: {
-    light: defaultTokens.data.light.categorical,
-    dark: defaultTokens.data.dark.categorical,
-  },
-  categoricalFill: {
-    light: defaultTokens.data.light.categoricalFill,
-    dark: defaultTokens.data.dark.categoricalFill,
-  },
-  ...optionalGroups(groupTheme(defaultTokens.data.groups)),
-  mapClasses: {
-    light: {
-      sequential: defaultTokens.data.light.sequentialClasses,
-      diverging: defaultTokens.data.light.divergingClasses,
+type ThemeTokens = Omit<typeof defaultTokens, "changelog" | "finalized" | "checks">;
+
+function typeStyle({ size, lineHeight, weight }: TypeStyle): TypeStyle {
+  return { size, lineHeight, weight };
+}
+
+function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
+  return {
+    id,
+    name: tokens.name,
+    version: tokens.version,
+    palette: "default",
+    font: { family: tokens.font.sans.family, fallback: tokens.font.sans.fallback },
+    type: {
+      caption: typeStyle(tokens.type.caption),
+      label: typeStyle(tokens.type.label),
+      body: typeStyle(tokens.type.body),
+      title: typeStyle(tokens.type.title),
+      page: typeStyle(tokens.type.page),
     },
-    dark: {
-      sequential: defaultTokens.data.dark.sequentialClasses,
-      diverging: defaultTokens.data.dark.divergingClasses,
+    color: tokens.color,
+    categorical: {
+      light: tokens.data.light.categorical,
+      dark: tokens.data.dark.categorical,
     },
-  },
-  noData: {
-    spacing: defaultTokens.map.noData.light.spacing,
-    strokeWidth: defaultTokens.map.noData.light.strokeWidth,
-    opacity: {
-      light: defaultTokens.map.noData.light.opacity,
-      dark: defaultTokens.map.noData.dark.opacity,
+    categoricalFill: {
+      light: tokens.data.light.categoricalFill,
+      dark: tokens.data.dark.categoricalFill,
     },
-  },
-  leader: {
-    size: defaultTokens.map.leader.size,
-    lineWidth: defaultTokens.map.leader.lineWidth,
-    dot: defaultTokens.map.leader.dot,
-    gap: defaultTokens.map.leader.gap,
-  },
-  map: {
-    regionStroke: defaultTokens.map.regionStroke.width,
-    insetStroke: defaultTokens.map.inset.width,
-    symbol: {
-      stroke: defaultTokens.map.symbols.stroke.width,
-      fillOpacity: defaultTokens.map.symbols.fillOpacity,
-      maxRadius: defaultTokens.map.symbols.maxRadius,
-      minRadius: defaultTokens.map.symbols.minRadius,
-      dot: defaultTokens.map.symbols.dot,
-      halo: defaultTokens.map.symbols.halo.width,
+    ...optionalGroups(groupTheme(tokens.data.groups)),
+    mapClasses: {
+      light: {
+        sequential: tokens.data.light.sequentialClasses,
+        diverging: tokens.data.light.divergingClasses,
+      },
+      dark: {
+        sequential: tokens.data.dark.sequentialClasses,
+        diverging: tokens.data.dark.divergingClasses,
+      },
     },
-  },
-  density: defaultTokens.density.compact,
-  height: {
-    compact: defaultTokens.blockHeight.compact,
-    default: defaultTokens.blockHeight.default,
-    tall: defaultTokens.blockHeight.tall,
-  },
-  radius: defaultTokens.radius,
-  partial: {
-    spacing: defaultTokens.chart.partial.region.pattern.spacing,
-    regionOpacity: defaultTokens.chart.partial.region.opacity,
-    areaHatchOpacity: defaultTokens.chart.partial.area.patternOpacity.light,
-    barTint: defaultTokens.chart.partial.bar.tint.opacity,
-    barHatchOpacity: defaultTokens.chart.partial.bar.patternOpacity.light,
-    barHatchMin: 6,
-    pointRadius: defaultTokens.chart.partial.point.radius,
-    pointRing: defaultTokens.chart.partial.point.ring,
-  },
-  target: {
-    line: {
-      color: defaultTokens.chart.target.line.color as ChromeColor,
-      width: defaultTokens.chart.target.line.width,
-      dash: defaultTokens.chart.target.line.dash,
+    noData: {
+      spacing: tokens.map.noData.light.spacing,
+      strokeWidth: tokens.map.noData.light.strokeWidth,
+      opacity: {
+        light: tokens.map.noData.light.opacity,
+        dark: tokens.map.noData.dark.opacity,
+      },
     },
-    tick: {
-      color: defaultTokens.chart.target.tick.color as ChromeColor,
-      width: defaultTokens.chart.target.tick.width,
-      overhang: defaultTokens.chart.target.tick.overhang,
-      halo: defaultTokens.chart.target.tick.halo as ChromeColor,
-      haloWidth: defaultTokens.chart.target.tick.haloWidth,
+    leader: {
+      size: tokens.map.leader.size,
+      lineWidth: tokens.map.leader.lineWidth,
+      dot: tokens.map.leader.dot,
+      gap: tokens.map.leader.gap,
     },
-    pace: {
-      size: defaultTokens.chart.target.pace.size,
-      ring: defaultTokens.chart.target.pace.ring,
+    map: {
+      regionStroke: tokens.map.regionStroke.width,
+      insetStroke: tokens.map.inset.width,
+      symbol: {
+        stroke: tokens.map.symbols.stroke.width,
+        fillOpacity: tokens.map.symbols.fillOpacity,
+        maxRadius: tokens.map.symbols.maxRadius,
+        minRadius: tokens.map.symbols.minRadius,
+        dot: tokens.map.symbols.dot,
+        halo: tokens.map.symbols.halo.width,
+      },
     },
-    meterHeight: defaultTokens.chart.target.meter.height,
-  },
+    density: tokens.density.compact,
+    height: {
+      compact: tokens.blockHeight.compact,
+      default: tokens.blockHeight.default,
+      tall: tokens.blockHeight.tall,
+    },
+    radius: tokens.radius,
+    partial: {
+      spacing: tokens.chart.partial.region.pattern.spacing,
+      regionOpacity: tokens.chart.partial.region.opacity,
+      areaHatchOpacity: tokens.chart.partial.area.patternOpacity.light,
+      barTint: tokens.chart.partial.bar.tint.opacity,
+      barHatchOpacity: tokens.chart.partial.bar.patternOpacity.light,
+      barHatchMin: 6,
+      pointRadius: tokens.chart.partial.point.radius,
+      pointRing: tokens.chart.partial.point.ring,
+    },
+    target: {
+      line: {
+        color: tokens.chart.target.line.color as ChromeColor,
+        width: tokens.chart.target.line.width,
+        dash: tokens.chart.target.line.dash,
+      },
+      tick: {
+        color: tokens.chart.target.tick.color as ChromeColor,
+        width: tokens.chart.target.tick.width,
+        overhang: tokens.chart.target.tick.overhang,
+        halo: tokens.chart.target.tick.halo as ChromeColor,
+        haloWidth: tokens.chart.target.tick.haloWidth,
+      },
+      pace: {
+        size: tokens.chart.target.pace.size,
+        ring: tokens.chart.target.pace.ring,
+      },
+      meterHeight: tokens.chart.target.meter.height,
+    },
+  };
+}
+
+const THEMES: Record<ThemeName, Theme> = {
+  default: tokenTheme("default", defaultTokens),
+  editorial: tokenTheme("editorial", editorialTokens),
 };
 
+export const DEFAULT_THEME: Theme = THEMES.default;
+
 /**
- * The Default theme with one of the curated palettes: its series strokes and fills, group families,
- * sequential map classes and the accent. Type, radius, density and every other colour stay Default.
+ * A theme with one of the curated palettes: its series strokes and fills, group families,
+ * sequential map classes and the accent. Type, radius, density and every other colour stay the theme's.
  */
-export function paletteTheme(name: PaletteName): Theme {
-  if (name === "default") return DEFAULT_THEME;
-  const p = paletteTokens.palettes[name];
+export function themeFor(name: ThemeName, palette: PaletteName = "default"): Theme {
+  const base = THEMES[name];
+  if (palette === "default") return base;
+  const p = paletteTokens.palettes[palette];
   const color = (mode: Mode) => ({
-    ...DEFAULT_THEME.color[mode],
+    ...base.color[mode],
     accent: p.color[mode].accent,
     accentContrast: p.color[mode].accentContrast,
   });
   const classes = (mode: Mode) => ({
-    ...DEFAULT_THEME.mapClasses[mode],
+    ...base.mapClasses[mode],
     sequential: p.data[mode].sequentialClasses,
   });
   return {
-    ...DEFAULT_THEME,
-    palette: name,
+    ...base,
+    palette,
     color: { light: color("light"), dark: color("dark") },
     categorical: { light: p.data.light.categorical, dark: p.data.dark.categorical },
     categoricalFill: { light: p.data.light.categoricalFill, dark: p.data.dark.categoricalFill },
     ...optionalGroups(groupTheme(p.data.groups)),
     mapClasses: { light: classes("light"), dark: classes("dark") },
   };
+}
+
+/** Font size and line height of a type role, as CSS declarations. */
+export function sizeCss(style: TypeStyle): string {
+  return `font-size:${style.size}px;line-height:${style.lineHeight}px`;
+}
+
+/** Font size, line height and weight of a type role, as CSS declarations. */
+export function typeCss(style: TypeStyle): string {
+  return `${sizeCss(style)};font-weight:${style.weight}`;
 }
 
 function optionalGroups(groups: GroupTheme | undefined): { groups?: GroupTheme } {

@@ -44,6 +44,12 @@
       "weight": 400,
       "use": "ticks, axis labels, legends, captions, table headers, annotation notes"
     },
+    "label": {
+      "size": 12,
+      "lineHeight": 16,
+      "weight": 500,
+      "use": "buttons, column headings, tooltip headings, selected options"
+    },
     "body": {
       "size": 13,
       "lineHeight": 18,
