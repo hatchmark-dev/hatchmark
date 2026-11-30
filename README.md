@@ -137,7 +137,7 @@ More: [Harbor Hotels](https://components.hatchmark.dev/examples/harbor-hotels/po
 
 ## Connect your data
 
-Postgres, MySQL and MariaDB, SQL Server (preview), SQLite, DuckDB, BigQuery, and Parquet, CSV or JSON files. Hatchmark only reads your data and never writes to it. For a database, connect it with a [user that may only read](https://hatchmark.dev/docs/reference/sources#database-sources). See [Connect your data](https://hatchmark.dev/docs/guides/connect-your-data).
+Postgres, MySQL and MariaDB, SQL Server (preview), SQLite, DuckDB, BigQuery, and Parquet, CSV or JSON files. Hatchmark itself only reads your data and never writes to it. For a database, connect it with a [user that may only read](https://hatchmark.dev/docs/reference/sources#database-sources). See [Connect your data](https://hatchmark.dev/docs/guides/connect-your-data).
 
 ## Publish
 
