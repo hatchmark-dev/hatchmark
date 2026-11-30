@@ -18,6 +18,7 @@ import {
 } from "./period-data.js";
 import { rangeKey } from "./periods.js";
 import type {
+  ExecutionContext,
   MeasureComponent,
   MeasureExpression,
   ParamBindings,
@@ -38,6 +39,79 @@ import {
   runDashboardBindings,
 } from "./run.js";
 import { nextDay, queryBounds } from "./windows.js";
+
+/**
+ * Runs each task with an executor whose queries wait until every running task waits on one, then
+ * run together through executeMany, query by query, so the cubes of several pages read each source
+ * once per query. A batch holds its queries in task order, so it is the same every build.
+ */
+async function batched<T>(
+  executor: DashboardExecutor,
+  tasks: readonly ((executor: DashboardExecutor) => Promise<T>)[],
+): Promise<T[]> {
+  const many = executor.executeMany?.bind(executor);
+  if (many === undefined) return Promise.all(tasks.map((task) => task(executor)));
+  type Call = {
+    task: number;
+    query: PlannedQuery;
+    context: ExecutionContext;
+    resolve: (result: QueryResult) => void;
+    reject: (error: unknown) => void;
+  };
+  let active = tasks.length;
+  let waiting: Call[] = [];
+  const flush = async (calls: Call[]) => {
+    const groups = new Map<string, Call[]>();
+    for (const call of calls.sort((a, b) => a.task - b.task))
+      groups.set(call.query.id, [...(groups.get(call.query.id) ?? []), call]);
+    const settled: (() => void)[] = [];
+    for (const group of groups.values()) {
+      const [first] = group;
+      if (first === undefined) continue;
+      const results =
+        group.length > 1
+          ? await many(
+              first.query,
+              group.map((call) => call.context),
+            ).catch(() => undefined)
+          : undefined;
+      for (const [i, call] of group.entries()) {
+        const result = results?.[i];
+        if (result !== undefined) {
+          settled.push(() => call.resolve(result));
+          continue;
+        }
+        await executor.execute(call.query, call.context).then(
+          (one) => settled.push(() => call.resolve(one)),
+          (error) => settled.push(() => call.reject(error)),
+        );
+      }
+    }
+    for (const settle of settled) settle();
+  };
+  const check = () => {
+    if (active === 0 || waiting.length < active) return;
+    const calls = waiting;
+    waiting = [];
+    void flush(calls);
+  };
+  const shared = (task: number): DashboardExecutor => ({
+    horizon: (column) => executor.horizon(column),
+    execute: (query, context) =>
+      new Promise((resolve, reject) => {
+        waiting.push({ task, query, context, resolve, reject });
+        check();
+      }),
+  });
+  return Promise.all(
+    tasks.map((task, at) =>
+      task(shared(at)).finally(() => {
+        active--;
+        check();
+      }),
+    ),
+  );
+}
 
 function keyedParams(query: PlannedQuery, keyed: readonly string[]) {
   return query.params.flatMap((p) => (p.kind === "select" && keyed.includes(p.id) ? [p] : []));
@@ -447,7 +521,18 @@ export async function runPeriodDataMany(
       : await runDashboardBindings(project, dashboard, executor, bindingsList, now);
   let next = 0;
   const out: { data?: PeriodData; diagnostics: Diagnostic[] }[] = [];
-  for (const [i, { base, bindings }] of pages.entries()) {
+  const cubesOf =
+    filter.custom === false
+      ? pages.map(() => undefined)
+      : await batched(
+          executor,
+          pages.map(
+            ({ base, bindings }) =>
+              (shared: DashboardExecutor) =>
+                runCubeData(project, dashboard, shared, base, now, bindings, spanStart),
+          ),
+        );
+  for (const [i, { base }] of pages.entries()) {
     const keys = [...(pending[i]?.keys() ?? [])];
     const ran = new Map(keys.map((key, k) => [key, presetRuns[next + k]]));
     next += keys.length;
@@ -470,11 +555,11 @@ export async function runPeriodDataMany(
       continue;
     }
     const data: PeriodData = { version: PERIOD_DATA_VERSION, filter: filter.id, presets };
-    if (filter.custom === false) {
+    const cubes = cubesOf[i];
+    if (cubes === undefined) {
       out.push({ data, diagnostics });
       continue;
     }
-    const cubes = await runCubeData(project, dashboard, executor, base, now, bindings, spanStart);
     if (cubes.failed) {
       out.push({ diagnostics: cubes.diagnostics });
       continue;

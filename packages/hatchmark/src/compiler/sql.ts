@@ -569,7 +569,22 @@ function builtQuery(
   const fanRef = fanParam === undefined ? undefined : free("hm_tag");
   let relation = source.relation;
   let keys = "";
-  if (fan !== undefined && fanParam !== undefined && fanRef !== undefined) {
+  const fanValues =
+    fan === undefined || fanParam === undefined
+      ? []
+      : fan.contexts.map((at) => selectValues(fanParam, at.bindings));
+  const cased =
+    fanParam?.geos === undefined &&
+    fanValues.every((values) => values.length === 1) &&
+    new Set(fanValues.map((values) => canonicalJson(values))).size === fanValues.length;
+  if (fan !== undefined && fanParam !== undefined && fanRef !== undefined && cased) {
+    const param = fanParam;
+    const cases = fan.contexts.map(
+      (at, i) => `WHEN ${anyEqual(source, param.column, fanValues[i] ?? [], at, sql)} THEN ${i}`,
+    );
+    dims.push(`, CASE ${cases.join(" ")} END AS ${fanRef}`);
+    where.push(`${fanRef} IS NOT NULL`);
+  } else if (fan !== undefined && fanParam !== undefined && fanRef !== undefined) {
     const param = fanParam;
     const named = quote(column(source, param.column).name);
     const geos = param.geos ?? [];
