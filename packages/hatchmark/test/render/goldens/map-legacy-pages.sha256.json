@@ -1,15 +1,15 @@
 {
-  "map-us-diverging": "04a8394b2b018a37dc105bd0240f82b3beaec9a002dc9f1575912bfe0cbc632d",
-  "map-us-linear-alone": "78090989cef720e8887b87d056e2d62816f6140f25144acf3354a5394d3b72dd",
-  "map-us-narrow": "f7e3aec4b52d1541785f5ae5bed5a5d403893a8fab4e5abe43c34dad4c234bdb",
-  "map-us-rate": "61603921d79d5401df49fda0c69b620b1affa1145d283a4da11e6e8dd93cf0c3",
-  "map-us-sum": "3f2b92a53362fc4744c0211a307424d4cdc0df01f487ce727e94c11a14ea121b",
-  "map-us-tiles-hex": "01289a33aaef4b0b8ba9ca965fab4eede2884e9328fac708e3c164d7cf548d42",
-  "map-us-tiles-narrow": "dd4980e0fe82aa4071e21e93b6c4715e2120ec222d21c70897d221278c561dd4",
-  "map-us-tiles-square": "74d0f7bb1c52d8cac2e78f126dfb9088569cf183991d5a827bdb73b55af6425f",
-  "map-world-diverging": "b807c3fb0b2dc76cc07149d9af91914e16507871d5ee8f3b4d5feb022baf9233",
-  "map-world-empty": "a6eb7ffb248208a1d2ca3c04005c936b91be45a6574d68fc2d03524c5b9c11c6",
-  "map-world-rate": "9ce16fbabce7a40fea1bad5b59efd31a919427a98fe548c4d4042ee7a14b34b1",
-  "map-world-switch-narrow": "05100b0bde59b041fe40bd75d6d794990bb299e58c316aabe8371635311e3bfb",
-  "map-world-switch": "71c72859aafc85864184f924f02a2aa7765c52ab14022cffc0e2d73a6f04b51a"
+  "map-us-diverging": "73abeb7e1803ce1ccce2b283504b3b9a55d8eb0168b3711e1108ff9723f55c70",
+  "map-us-linear-alone": "3757fbf5a89abae04fbc628974ecb1f58c0b55437bec34a6d26c7053d252038e",
+  "map-us-narrow": "a491a77faecac3ab94051b0952db7147e084a7f966e8dc2c2ab9dca1fb5f668d",
+  "map-us-rate": "f63f107ffee3ea57ba0ed6df2c97772b6693e2869a472df035f795ada9f67add",
+  "map-us-sum": "a49723ba9d5600118d9465788d5b94da439dd367d7b0765dabb18e8880a2a9ea",
+  "map-us-tiles-hex": "0c4e5896f7793d3f05e6ce50beac5be6f9e94546cc82173ede108d56503db91a",
+  "map-us-tiles-narrow": "e6ad7e742e948b07ec87408d0db075eb163f553afff973491d2e52f47ba151c9",
+  "map-us-tiles-square": "33161da57dc1cb68087148bb2f3789b88a6a2bb77acb3e8d01805d12c701f797",
+  "map-world-diverging": "d28297e3577898bc4fd8739f418890abe6a0ee6646fc39314be92d290b1dc586",
+  "map-world-empty": "596aa84bbb58795eeae467cb2042e0e29ee5672ed4ddc94a1dc924a9b8a3d2f0",
+  "map-world-rate": "0b90308039625cd37f386d9a82ebb4c00dad016fe9c89b65bf94ff5a5fedd7f5",
+  "map-world-switch-narrow": "cc68c5656481b2cffa18f5eabfa1b861f70e26f9c7c238f1382a777cab54eb58",
+  "map-world-switch": "7b037dd82b116baf3906d59b72e9466e8373b21ea925436936b796b67c9285c6"
 }
