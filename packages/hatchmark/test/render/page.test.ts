@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY, SALES } from "../../gallery/variants.js";
-import { renderDashboardPage, renderFragment } from "../../src/render/index.js";
+import {
+  type PageLink,
+  pageLinks,
+  renderDashboardPage,
+  renderFragment,
+  renderIndexPage,
+} from "../../src/render/index.js";
+import type { DashboardFilter } from "../../src/spec/dashboard.js";
 
 const ASSETS = { runtime: "../_hatchmark/hatchmark.js", fonts: {} };
 
@@ -47,5 +54,98 @@ describe("dashboard page", () => {
     const page = renderDashboardPage(evil, { assets: ASSETS });
     expect(page).not.toContain("<img src=x");
     expect(page).not.toContain("</script><b>");
+  });
+});
+
+describe("links between pages", () => {
+  const REGION: DashboardFilter = { type: "select", id: "region", column: "region" };
+  const PERIOD: DashboardFilter = {
+    type: "period",
+    id: "period",
+    options: ["last_30_days", "last_12_months"],
+    default: "last_12_months",
+  };
+  const links = (current: string): PageLink[] => {
+    const all = pageLinks([
+      { name: current, spec: { filters: [PERIOD, REGION] } },
+      { name: "same", spec: { filters: [REGION, PERIOD] } },
+      {
+        name: "other",
+        spec: {
+          filters: [
+            { type: "select", id: "region", column: "country" },
+            { type: "grain", id: "period", options: ["week", "month"], default: "month" },
+          ],
+        },
+      },
+      { name: "plain", spec: {} },
+      { name: "broken" },
+    ]);
+    if (all === undefined) throw new Error("no links");
+    return all;
+  };
+  const embedded = (html: string) => {
+    const tag = html.match(
+      /<script type="application\/json" data-hm-pages data-hm-base="([^"]*)">(.*?)<\/script>/,
+    );
+    return { root: tag?.[1], keep: JSON.parse(tag?.[2] ?? "null") };
+  };
+
+  it("lists every valid dashboard in name order, and none for a single dashboard", () => {
+    expect(links("sales").map((l) => l.name)).toEqual(["other", "plain", "sales", "same"]);
+    expect(pageLinks([{ name: "sales", spec: {} }])).toBeUndefined();
+  });
+
+  it("tells the runtime which filters each page shares, with the same type, id and column", () => {
+    const page = renderDashboardPage(SALES, { assets: ASSETS, pages: links(SALES.name) });
+    expect(embedded(page)).toEqual({
+      root: "../",
+      keep: {
+        other: [],
+        plain: [],
+        same: ["region", "period"],
+        [SALES.name]: ["period", "region"],
+      },
+    });
+  });
+
+  it("prefetches with speculation rules and opts into cross-document view transitions", () => {
+    const page = renderDashboardPage(SALES, { assets: ASSETS, pages: links(SALES.name) });
+    const rules = page.match(/<script type="speculationrules">(.*?)<\/script>/)?.[1];
+    expect(JSON.parse(rules ?? "null")).toEqual({
+      prefetch: [{ where: { selector_matches: "a[data-hm-page]" }, eagerness: "moderate" }],
+    });
+    expect(page).toContain("@view-transition{navigation:auto}");
+    expect(page).toContain(
+      "@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}",
+    );
+  });
+
+  it("leaves the page markup and a single dashboard's page as they were", () => {
+    const single = renderDashboardPage(SALES, { assets: ASSETS });
+    expect(single).not.toMatch(/speculationrules|view-transition|data-hm-page/);
+    const linked = renderDashboardPage(SALES, { assets: ASSETS, pages: links(SALES.name) });
+    const body = (html: string) =>
+      html
+        .slice(html.indexOf("<body>"))
+        .replace(/<script type="application\/json" data-hm-pages[^>]*>.*?<\/script>/, "");
+    expect(body(linked)).toBe(body(single));
+  });
+
+  it("gives the index the same links from its own folder", () => {
+    const index = renderIndexPage(
+      "Acme",
+      [
+        { name: "same", title: "Same filters" },
+        { name: "sales", title: "Sales" },
+      ],
+      { assets: { runtime: "_hatchmark/hatchmark.js", fonts: {} }, pages: links("sales") },
+    );
+    expect(embedded(index)).toEqual({
+      root: "./",
+      keep: { other: [], plain: [], sales: [], same: [] },
+    });
+    expect(index).toContain('<h2><a href="./sales/">Sales</a></h2>');
+    expect(index).toContain('<script type="speculationrules">');
   });
 });

@@ -117,6 +117,20 @@ describe("hatchmark build", () => {
     const index = await readFile(path.join(root, "public/site/index.html"), "utf8");
     expect(index).toContain('href="./marketing/"');
     expect(index).toContain('href="./sales/"');
+    const sales = await readFile(path.join(root, "public/site/sales/index.html"), "utf8");
+    expect(sales).toMatch(
+      /<script type="application\/json" data-hm-pages data-hm-base="\.\.\/">\{"marketing":\[[^\]]*\],"sales":\[[^\]]*\]\}<\/script>/,
+    );
+    expect(sales).toContain('<script type="speculationrules">');
+    expect(index).toContain('data-hm-pages data-hm-base="./">');
+  });
+
+  it("links no pages for a single dashboard", async () => {
+    const root = await project();
+    await build(ctx(root), {}, deps);
+    const sales = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+    expect(sales).not.toContain("data-hm-pages");
+    expect(sales).not.toContain("speculationrules");
   });
 
   it("refuses to replace a directory it did not write, or the project itself", async () => {

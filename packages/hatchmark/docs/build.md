@@ -42,6 +42,15 @@ dist/
 - Every URL in the output is relative, so `dist/` works on any static host, under any sub-path
   (`https://example.com/reports/`), and opened straight from disk.
 - Asset names carry a content hash, so they can be cached forever.
+- With more than one dashboard, a link from one page to another (the index's cards, or a relative
+  link in a `text` block such as `[Markets](../markets/)`) keeps the reader's choice for each
+  filter the target page also has, with the same `type` and `id` (and, for `select`, the same
+  `column`). A period and region picked on one page open the next page on the same view; filters
+  the target lacks are left behind, and a value written into the link itself
+  (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and in
+  browsers with cross-document View Transitions the change fades instead of flashing, unless the
+  reader's system asks for reduced motion. Both need the pages to be served over HTTP(S); opened
+  from disk, the links still work as plain links.
 - The output is byte-identical for identical input: the page shows what the data runs through
   ("Data through Oct 31, 2026", with the time when the data ends partway through that day, such as
   "6:54 PM EDT"), never the build time. Pin `period.asOf` to a date if the

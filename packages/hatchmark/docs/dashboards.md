@@ -190,7 +190,9 @@ the page bigger. Above 3 MB, build warns (`HM5002`) and names what weighs the mo
 
 The chosen period and grain are kept in the page's URL query under each filter's `id`
 (`?period=last_7_days`, `?period=2026-03-01..2026-05-15` with the last day included, `?grain=week`;
-a filter at its default is left out), so a reload or a shared link opens the same view.
+a filter at its default is left out), so a reload or a shared link opens the same view. Links
+between a project's pages carry these choices to every page with the same filter
+([build.md](build.md#output)).
 
 A `segment` filter draws one toggle button per segment in the page header (a segment is a named row
 filter in `segments/<name>.yaml`: a `label` and a list of `filters`). A reader turns any of them on or off; the segments

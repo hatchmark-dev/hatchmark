@@ -40,6 +40,7 @@ import {
 import {
   FONT_FILES,
   type PageAssets,
+  pageLinks,
   paletteTheme,
   renderDashboardPage,
   renderIndexPage,
@@ -286,10 +287,14 @@ export async function build(
   const { assetsFrom } = assets;
   const sources = sourceNames(config);
   const look = pageLook(project);
+  const links = pageLinks(
+    pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
+  );
   for (const { data, periods, segments } of pages) {
     const html = renderDashboardPage(data, {
       assets: assetsFrom("../"),
       ...look,
+      ...(links ? { pages: links } : {}),
       sources,
       ...(flags.freshness ? { status: `../${STATUS}` } : {}),
       geographies: usedGeographies(data.blocks),
@@ -310,7 +315,12 @@ export async function build(
           title: p.title,
           ...(p.description === undefined ? {} : { description: p.description }),
         })),
-        { assets: assetsFrom(""), ...look, ...(flags.freshness ? { status: STATUS } : {}) },
+        {
+          assets: assetsFrom(""),
+          ...look,
+          ...(flags.freshness ? { status: STATUS } : {}),
+          ...(links ? { pages: links } : {}),
+        },
       ),
     );
   }
