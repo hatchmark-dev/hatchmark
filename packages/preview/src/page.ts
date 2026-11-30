@@ -630,6 +630,8 @@ figcaption { display: flex; gap: 8px; align-items: baseline; margin-bottom: 8px;
 .index ul { list-style: none; padding: 0; margin: 0 0 32px; columns: 2 320px; column-gap: 32px; }
 .index li { break-inside: avoid; padding: 2px 0; }
 @media (hover: none) { .copy { opacity: 1; } }
+[data-width="mobile"] { scrollbar-width: none; }
+[data-width="mobile"]::-webkit-scrollbar { display: none; }
 [data-width="mobile"] main { padding-inline: 0; }
 [data-width="mobile"] :is(main > :not(section), main > section > :not(figure), .entry > figcaption) { margin-inline: 16px; }
 [data-width="mobile"] .tile { border-inline: 0; border-radius: 0; padding-inline: 0; }

@@ -124,26 +124,36 @@ describe("preview shell links", () => {
     await page.close();
   });
 
-  it("gives a block the full 390 CSS px in the phone frame and keeps the desktop tile", async () => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    const widths = () =>
-      gallery(page)
-        .locator("#pie--donut .tile")
-        .evaluate((tile) => ({
-          viewport: window.innerWidth,
-          content: (tile.firstElementChild as HTMLElement).getBoundingClientRect().width,
-          padding: getComputedStyle(tile).paddingLeft,
-        }));
-    await page.goto(`${origin}/#/pie/donut?theme=light&width=mobile`);
-    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
-    expect(await widths()).toEqual({ viewport: 390, content: 390, padding: "0px" });
+  for (const scrollbars of ["overlay", "classic"] as const) {
+    it(`gives a block the full 390 CSS px in the phone frame and keeps the desktop tile with ${scrollbars} scrollbars`, async () => {
+      const own =
+        scrollbars === "classic"
+          ? await chromium.launch({
+              ignoreDefaultArgs: ["--hide-scrollbars"],
+              args: ["--disable-features=OverlayScrollbar"],
+            })
+          : undefined;
+      const page = await (own ?? browser).newPage({ viewport: { width: 1280, height: 800 } });
+      const widths = () =>
+        gallery(page)
+          .locator("#pie--donut .tile")
+          .evaluate((tile) => ({
+            viewport: document.documentElement.clientWidth,
+            content: (tile.firstElementChild as HTMLElement).getBoundingClientRect().width,
+            padding: getComputedStyle(tile).paddingLeft,
+          }));
+      await page.goto(`${origin}/#/pie/donut?theme=light&width=mobile`);
+      await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+      expect(await widths()).toEqual({ viewport: 390, content: 390, padding: "0px" });
 
-    await page.getByRole("button", { name: "Desktop" }).click();
-    const desktop = await widths();
-    expect(desktop.padding).toBe("16px");
-    expect(desktop.content).toBe(Math.min(desktop.viewport, 1120) - 2 * 16 - 2 * 17);
-    await page.close();
-  });
+      await page.getByRole("button", { name: "Desktop" }).click();
+      const desktop = await widths();
+      expect(desktop.padding).toBe("16px");
+      expect(desktop.content).toBe(Math.min(desktop.viewport, 1120) - 2 * 16 - 2 * 17);
+      await page.close();
+      await own?.close();
+    });
+  }
 
   it("keeps the phone frame at 390 CSS px and the desktop tile just above the drawer width", async () => {
     for (const outer of [641, 647, 800]) {
