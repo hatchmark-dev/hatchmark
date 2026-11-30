@@ -54,7 +54,7 @@ export function funnelNotes(
   const worstStep = funnelWorstStep(block);
   return block.steps.map((s, i) => {
     if (!isNumber(s.fromPrevious)) return { text: "", worst: false };
-    const previous = lowerFirst(metricOf(ctx, block.steps[i - 1]?.metric ?? "").label);
+    const previous = metricOf(ctx, block.steps[i - 1]?.metric ?? "").label;
     const worst = i === worstStep;
     const lost = 1 - s.fromPrevious;
     const lostText = lost > 0 && lost < 0.005 ? `<${share(0.01, ctx, 0)}` : share(lost, ctx, 0);
@@ -66,7 +66,7 @@ export function funnelNotes(
 /** The share of the first step that reaches the last, with three steps or more. */
 export function funnelOverall(block: FunnelData, ctx: RenderContext): string {
   if (block.steps.length < 3 || !isNumber(block.overall)) return "";
-  const first = lowerFirst(metricOf(ctx, block.steps[0]?.metric ?? "").label);
+  const first = metricOf(ctx, block.steps[0]?.metric ?? "").label;
   return `${share(block.overall, ctx)} of ${first} overall`;
 }
 
@@ -89,7 +89,7 @@ export function renderFunnel(block: FunnelData, ctx: RenderContext): string {
   const withheld = block.withheld
     ? withheldText(
         block.withheld.singleOnly,
-        block.withheld.metrics.map((m) => lowerFirst(metricOf(ctx, m).label)),
+        block.withheld.metrics.map((m) => metricOf(ctx, m).label),
       )
     : "";
   if (block.steps.every((s) => s.value === null)) {
@@ -117,11 +117,11 @@ export function renderFunnel(block: FunnelData, ctx: RenderContext): string {
 export function funnelStyles(theme: Theme): string {
   return [
     ".hm-funnel{display:flex;flex-direction:column;gap:12px}.hm-funnel-card .hm-card-head :is(h2,p){overflow-wrap:anywhere}",
-    ".hm-funnel ol{display:flex;flex-direction:column;gap:12px;list-style:none;margin:0;padding:0}",
+    ".hm-funnel ol{display:flex;flex-direction:column;gap:6px;list-style:none;margin:0;padding:0}",
     `.hm-funnel li{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:4px;${sizeCss(theme.type.body)}}`,
     ".hm-fn-n{font-weight:500;color:var(--hm-text);overflow-wrap:anywhere}.hm-fn-v{font-weight:500;color:var(--hm-text);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.hm-fn-v.hm-null{color:var(--hm-text-subtle)}",
     ".hm-fn-bar{grid-column:1/-1;height:13px;border-radius:2px;background:var(--hm-grid);overflow:hidden}.hm-fn-bar i{display:block;height:100%;min-width:1px}",
-    `.hm-fn-note,.hm-fn-total{grid-column:1/-1;margin:0;min-height:1lh;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:anywhere}.hm-fn-worst{color:var(--hm-bad)}`,
+    `.hm-fn-note,.hm-fn-total{grid-column:1/-1;margin:0;min-height:1lh;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:anywhere}.hm-fn-worst{color:var(--hm-bad)}.hm-funnel .hm-fn-total{margin-top:8px}`,
     ".hm-fn-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}",
   ].join("");
 }

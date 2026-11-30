@@ -20,7 +20,7 @@ Blocks also take the usual `id`, `title` and `span`. The card grows with its row
 Each step is an aggregate or SQL metric with a time column that counts something: a sum, a count or
 a distinct count. A step can come from any table: a column per step, or one table of events with a
 `filters` entry per step, such as `count_distinct` of `session_id` where `event = 'add_to_cart'`.
-Label each metric with a plural noun ("Product viewers", "Carts"): the rows read "23.6% of product
+Label each metric with a plural noun ("Product viewers", "Carts"): the rows read "23.6% of Product
 viewers".
 
 ## What the numbers are
