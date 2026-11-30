@@ -27,7 +27,8 @@ export interface McpSession {
 
 /** What the server needs from its host: a session per tool call, closed when the call ends. */
 export interface McpHost {
-  session<T>(use: (session: McpSession) => Promise<T>): Promise<T>;
+  /** Waits its turn, then runs `use`; a call whose signal aborts while waiting is dropped unrun. */
+  session<T>(use: (session: McpSession) => Promise<T>, signal?: AbortSignal): Promise<T>;
 }
 
 export const MCP_MAX_RESULT = 60_000;
@@ -209,6 +210,7 @@ function success<T extends object>(structured: T, text: (shown: T) => string): T
 
 async function withProject(
   host: McpHost,
+  signal: AbortSignal,
   name: string | undefined,
   use: (session: McpSession & { project: Project }) => Promise<ToolResult>,
 ): Promise<ToolResult> {
@@ -239,7 +241,7 @@ async function withProject(
       ]);
     }
     return use({ ...session, project: loaded });
-  });
+  }, signal);
 }
 
 /**
@@ -267,8 +269,8 @@ export function createHatchmarkServer(host: McpHost): McpServer {
       outputSchema: metricListSchema,
       annotations: ANNOTATIONS,
     },
-    async (args) =>
-      withProject(host, args.project, async ({ project: p }) => {
+    async (args, ctx) =>
+      withProject(host, ctx.mcpReq.signal, args.project, async ({ project: p }) => {
         const list = listMetrics(p, args.search === undefined ? {} : { search: args.search });
         return success(
           list,
@@ -298,8 +300,8 @@ export function createHatchmarkServer(host: McpHost): McpServer {
       outputSchema: metricDescriptionSchema,
       annotations: ANNOTATIONS,
     },
-    async (args) =>
-      withProject(host, args.project, async (session) => {
+    async (args, ctx) =>
+      withProject(host, ctx.mcpReq.signal, args.project, async (session) => {
         const { description, diagnostics } = await describeMetric(
           session.project,
           args.metric,
@@ -333,7 +335,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
       outputSchema: answerSchema,
       annotations: ANNOTATIONS,
     },
-    async (args) => {
+    async (args, ctx) => {
       const { project: name, ...input } = (args ?? {}) as Record<string, unknown>;
       if (name !== undefined && typeof name !== "string") {
         return failure([
@@ -343,7 +345,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
       const parsed = parseMetricQuery(input);
       const query = parsed.query;
       if (query === undefined) return failure(parsed.diagnostics);
-      return withProject(host, name, async (session) => {
+      return withProject(host, ctx.mcpReq.signal, name, async (session) => {
         const { answer, diagnostics } = await session.answer(query);
         if (answer === undefined || diagnostics.some((d) => d.severity === "error")) {
           return failure(diagnostics);
@@ -363,8 +365,8 @@ export function createHatchmarkServer(host: McpHost): McpServer {
       outputSchema: dashboardListSchema,
       annotations: ANNOTATIONS,
     },
-    async (args) =>
-      withProject(host, args.project, async ({ project: p }) => {
+    async (args, ctx) =>
+      withProject(host, ctx.mcpReq.signal, args.project, async ({ project: p }) => {
         const list = listDashboards(p);
         return success(
           list,

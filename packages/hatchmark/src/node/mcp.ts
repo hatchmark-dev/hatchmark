@@ -58,8 +58,11 @@ export function nodeMcpHost(
     }
   };
   return {
-    session<T>(use: (session: McpSession) => Promise<T>): Promise<T> {
-      const next = queue.then(() => run(use));
+    session<T>(use: (session: McpSession) => Promise<T>, signal?: AbortSignal): Promise<T> {
+      const next = queue.then(() => {
+        signal?.throwIfAborted();
+        return run(use);
+      });
       queue = next.catch(() => undefined);
       return next;
     },

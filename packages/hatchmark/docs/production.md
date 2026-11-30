@@ -152,6 +152,41 @@ network, or put it behind the access control you already use: a VPN such as Tail
 proxy such as Cloudflare Access or oauth2-proxy in front of it. If you'd rather not run that
 yourself, use the hosted version of Hatchmark.
 
+## Agents over MCP
+
+serve can also answer AI agents, such as Claude Code or Codex, on the same port at `/mcp`: the same
+four read-only tools as `hatchmark mcp` (see [cli.md](cli.md#mcp)), over MCP's Streamable HTTP
+transport. It stays off until you give it tokens. Put one named token per person or agent in
+`HATCHMARK_MCP_TOKENS`, comma separated:
+
+```sh
+HATCHMARK_MCP_TOKENS=alice=<64 hex characters>,ci=<64 hex characters>
+```
+
+Generate each token with `openssl rand -hex 32`; serve refuses a token shorter than 32 characters
+or with characters a bearer token can't carry (only letters, digits and `- . _ ~ + /`, with `=` at
+the end), a name used twice, and a token shared by two names. A request needs `Authorization: Bearer <token>`;
+any other gets 401. serve logs one `mcp` line per request with the token's name, never the token,
+so the log shows who asked. Browser requests from any origin but localhost get 403.
+
+Hatchmark MCP only reads and never changes data: each tool is marked read-only and non-destructive
+for the client. Queries run in the container, against the sources, read-only and one at a time,
+with the same result limits as `hatchmark mcp`. To connect Claude Code:
+
+```sh
+claude mcp add --transport http hatchmark https://bi.example.com/mcp \
+  --header "Authorization: Bearer $HATCHMARK_TOKEN"
+```
+
+**Rotating a token.** Tokens are read at start. Add the new one under a new name, such as
+`alice2=<new>`, restart, move the client to it, then remove `alice=<old>` and restart again. Removing a
+name revokes its token at the next restart; nothing else changes.
+
+**Behind a sign-in proxy.** A sign-in proxy such as Cloudflare Access or oauth2-proxy can't sign in
+an agent, so exempt `/mcp` from it and let the token protect that path. With oauth2-proxy, that's
+`--skip-auth-route=^/mcp$`. In Cloudflare Access, add a Bypass policy for the `/mcp` path, and keep
+`/mcp` on HTTPS.
+
 ## Docker Compose
 
 `hatchmark init` writes this `compose.yaml` into the project, with the image pinned to the version that
@@ -179,6 +214,12 @@ services:
       - hatchmark-data:/data
 volumes:
   hatchmark-data:
+```
+
+For agents over MCP, add the tokens to `hatchmark.env`:
+
+```sh
+HATCHMARK_MCP_TOKENS=alice=<token>,ci=<token>
 ```
 
 ## Kubernetes
