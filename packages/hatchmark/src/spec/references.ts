@@ -167,6 +167,18 @@ export function metricHasTime(name: string, metrics: ReadonlyMap<string, Metric>
   return nature === "flow" || nature === "point";
 }
 
+function readsPerEntity(name: string, metrics: ReadonlyMap<string, Metric>): boolean {
+  const of = metrics.get(name);
+  return (
+    of?.type === "aggregate" &&
+    (of.aggregate === "sum" || of.aggregate === "count") &&
+    timeNature(name, metrics) === "point" &&
+    of.over_time !== "avg" &&
+    of.over_time !== "min" &&
+    of.over_time !== "max"
+  );
+}
+
 function untimedSources(
   name: string,
   metrics: ReadonlyMap<string, Metric>,
@@ -177,7 +189,11 @@ function untimedSources(
   if (metric.type === "aggregate" || metric.type === "sql") {
     return metricHasTime(name, metrics) ? [] : [name];
   }
-  if (metric.type === "per_entity") return metricHasTime(metric.of, metrics) ? [] : undefined;
+  if (metric.type === "per_entity") {
+    return !reaches(metric.of, name, metrics) && readsPerEntity(metric.of, metrics)
+      ? []
+      : undefined;
+  }
   if (metric.type === "formula" && !parseExpr(metric.expr, "formula").ok) return undefined;
   const next = new Set(seen).add(name);
   const sources: string[] = [];
@@ -767,14 +783,7 @@ function checkMetrics(project: Project, out: Diagnostic[]): void {
     } else {
       const of = metrics.get(metric.of);
       if (of !== undefined) {
-        if (
-          of.type !== "aggregate" ||
-          (of.aggregate !== "sum" && of.aggregate !== "count") ||
-          timeNature(metric.of, metrics) !== "point" ||
-          of.over_time === "avg" ||
-          of.over_time === "min" ||
-          of.over_time === "max"
-        ) {
+        if (!readsPerEntity(metric.of, metrics)) {
           r.report(
             "HM4008",
             "/of",
@@ -789,7 +798,7 @@ function checkMetrics(project: Project, out: Diagnostic[]): void {
               help: "point at an aggregate metric with sum or count and over_time last or first, active or trailing",
             },
           );
-        } else {
+        } else if (of.type === "aggregate") {
           checkColumns(r, project, of.table, [{ pointer: "/key", column: metric.key }]);
         }
       }

@@ -155,6 +155,45 @@ describe("checkReferences", () => {
         { type: "kpi", metric: "share" },
       ),
     ).toEqual([]);
+    const timedDistinct = {
+      ...(METRICS.merchants as object),
+      time: "created_at",
+      over_time: "last",
+    };
+    expect(
+      help(
+        {
+          share: ratio("each", "plain"),
+          each: { ...perEntity, of: "timed" },
+          timed: timedDistinct,
+          plain: METRICS.merchants,
+        },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([]);
+    expect(
+      help(
+        {
+          share: ratio("each", "merchants"),
+          each: { ...perEntity, of: "back" },
+          back: formula("each + 1"),
+        },
+        { type: "line", metrics: ["share"], grain: "month" },
+      ),
+    ).toEqual([]);
+    expect(
+      help(
+        {
+          share: ratio("each", "plain"),
+          each: { ...perEntity, of: "stock" },
+          stock: { ...timedDistinct, aggregate: "count" },
+          plain: METRICS.merchants,
+        },
+        { type: "kpi", metric: "share" },
+      ),
+    ).toEqual([
+      ["/blocks/0/metric", 'add "time" to metrics/plain.yaml, or set compare: none on this block'],
+    ]);
     expect(help({ seven: formula("7") }, { type: "kpi", metric: "seven" })).toEqual([
       [
         "/blocks/0/metric",
