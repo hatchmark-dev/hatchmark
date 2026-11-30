@@ -8,7 +8,13 @@ import {
   createDuckDbExecutor,
   nodeProjectHost,
 } from "../../node/index.js";
-import { answerQuery, answerText, parseMetricQuery, queryDashboard } from "../../query/index.js";
+import {
+  answerQuery,
+  answerText,
+  outboundDiagnostics,
+  parseMetricQuery,
+  queryDashboard,
+} from "../../query/index.js";
 import { loadProject, parseDiagnostics } from "../../spec/index.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
@@ -189,14 +195,8 @@ async function queryInput(
     }
     try {
       return { input: JSON.parse(text) as unknown };
-    } catch (error) {
-      return fail(
-        "HM0002",
-        `--query is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
-        {
-          help: HELP,
-        },
-      );
+    } catch {
+      return fail("HM0002", "--query is not valid JSON", { help: HELP });
     }
   }
   if (metrics.length === 0) {
@@ -280,10 +280,9 @@ export async function query(
   );
   if (project === undefined || project.config.spec === undefined) {
     await databases.close();
-    const report = createReport([
-      ...loaded,
-      ...(project === undefined ? [] : parseDiagnostics(project)),
-    ]);
+    const report = createReport(
+      outboundDiagnostics([...loaded, ...(project === undefined ? [] : parseDiagnostics(project))]),
+    );
     return { exitCode: EXIT.usage, json: report, human: renderHuman(report, { color: ctx.color }) };
   }
   const config = project.config.spec;

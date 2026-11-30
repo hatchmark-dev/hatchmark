@@ -2455,7 +2455,7 @@ function ledeAllowed(index: number): boolean {
   return index === 0;
 }
 
-function blockMetricNames(block: LeafBlock): string[] {
+export function blockMetricNames(block: LeafBlock): string[] {
   return block.type === "text"
     ? textMetrics(block.markdown)
     : blockMetricRefs(block).map((r) => r.name);

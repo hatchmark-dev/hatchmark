@@ -199,6 +199,11 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   `--by`, gives `HM3007` with a JSON Pointer to the field.
 - Queries group, filter and sort only by the columns the project shows, plus those `query.columns`
   opens (see [project.md](project.md#metric-queries)); any other column gives `HM2052`.
+- Errors and warnings about the query itself (an unknown metric, a bad field, a column the project
+  doesn't show) keep their message. Every other diagnostic, such as a source the database can't read
+  (`HM2015`) or a warning about the data, gives only its code and title, because its full text can
+  quote data values, expressions, or columns the project doesn't open to queries. `hatchmark build`
+  and `hatchmark check` print the details.
 - `--quiet` prints nothing for an answer without warnings.
 
 Human output is a few lines built only from the formatted text: one line per value with its

@@ -6,11 +6,14 @@ import { issuesToDiagnostics } from "../spec/zod-diagnostics.js";
 import { type QueryAnswer, toAnswer } from "./answer.js";
 import { QUERY_DASHBOARD, QUERY_DASHBOARD_FILE, queryDashboard } from "./dashboard.js";
 import { exposedColumns, isExposed } from "./exposure.js";
+import { outboundDiagnostics } from "./outbound.js";
 import { type MetricQuery, metricQuerySchema } from "./schema.js";
 
 export * from "./answer.js";
+export * from "./catalog.js";
 export * from "./dashboard.js";
 export * from "./exposure.js";
+export * from "./outbound.js";
 export * from "./schema.js";
 export * from "./text.js";
 
@@ -40,10 +43,23 @@ export function parseMetricQuery(input: unknown): {
 /**
  * Answers a query through the dashboard numbers path: the query becomes a one-block dashboard,
  * which runs exactly as build runs a dashboard (checks, plan, as-of from the source horizons,
- * executor, assembly). Diagnostics of the query's own dashboard lose their file location, since
- * that file exists only in memory.
+ * executor, assembly). Every diagnostic passes outboundDiagnostics.
  */
 export async function answerQuery(
+  project: Project,
+  query: MetricQuery,
+  executor: DashboardExecutor,
+  now?: Date,
+): Promise<{ answer?: QueryAnswer; diagnostics: Diagnostic[] }> {
+  const { answer, diagnostics } = await answerUnfiltered(project, query, executor, now);
+  return {
+    ...(answer !== undefined ? { answer } : {}),
+    diagnostics: outboundDiagnostics(diagnostics),
+  };
+}
+
+/** Diagnostics of the query's own dashboard lose their file location: that file is only in memory. */
+async function answerUnfiltered(
   project: Project,
   query: MetricQuery,
   executor: DashboardExecutor,

@@ -145,12 +145,12 @@ describe("queries reach only the columns the project shows", () => {
     expect(errors(result).map(([code]) => code)).toEqual(["HM2052"]);
   });
 
-  it("lists only shown columns when a filter column is missing from a metric's source", async () => {
+  it("refuses a filter column one source of a ratio lacks, listing only shown columns", async () => {
     const result = await ask({
       metrics: ["per_signup"],
       filters: [{ column: "channel", op: "eq", value: "Direct" }],
     });
-    expect(errors(result)).toEqual([["HM2018", undefined, ["region"]]]);
+    expect(errors(result)).toEqual([["HM2052", "/filters/0/column", ["region"]]]);
   });
 
   it("opens columns that query.columns lists, or every column with all", async () => {
