@@ -4,6 +4,7 @@ import type {
   BlockData,
   CohortData,
   DashboardData,
+  DateSpan,
   GrainOption,
   GrainSwitch,
   KpiData,
@@ -279,7 +280,10 @@ export function blockHeading(
     span = formatSpan(block.axis.window, locale);
   } else {
     by = humanize(block.axis.column);
-    span = ctx.data.period.current ? formatSpan(ctx.data.period.current, locale) : undefined;
+    const period = ctx.data.period.current;
+    span =
+      (block.type === "bar" ? readSpan(block.window, block.through, locale) : undefined) ??
+      (period ? formatSpan(period, locale) : undefined);
   }
   const what = `${measured} by ${by}`;
   const extra =
@@ -295,15 +299,19 @@ export function blockHeading(
 
 function tableSpan(block: TableData, ctx: RenderContext): string | undefined {
   if (block.empty) return undefined;
-  const locale = ctx.data.locale;
-  if (block.window?.endAt !== undefined) {
-    return `${formatSpan(block.window, locale)}, through ${timeOf(block.window.endAt, locale)}`;
+  return readSpan(block.window, block.through, ctx.data.locale) ?? "all time";
+}
+
+function readSpan(
+  window: DateSpan | undefined,
+  through: string | undefined,
+  locale: string,
+): string | undefined {
+  if (window?.endAt !== undefined) {
+    return `${formatSpan(window, locale)}, through ${timeOf(window.endAt, locale)}`;
   }
-  return block.window
-    ? formatSpan(block.window, locale)
-    : block.through
-      ? `through ${formatDate(block.through, locale)}`
-      : "all time";
+  if (window) return formatSpan(window, locale);
+  return through ? `through ${formatDate(through, locale)}` : undefined;
 }
 
 function scatterHeading(

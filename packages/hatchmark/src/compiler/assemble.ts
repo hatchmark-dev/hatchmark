@@ -99,6 +99,7 @@ import {
   measureHorizon,
   NAMED,
   nextDay,
+  previousDay,
   queryBounds,
   resolveRange,
   timeBuckets,
@@ -471,6 +472,22 @@ class Assembler {
   bounds(expression: MeasureExpression | undefined): WindowBounds | undefined {
     const query = expression && this.queries.get(refs(expression)[0] ?? "")?.query;
     return query && queryBounds(query, this.context);
+  }
+
+  read(
+    expression: MeasureExpression | undefined,
+  ): { window: DateSpan } | { through: string } | Record<string, never> {
+    const bounds = this.bounds(expression);
+    if (bounds?.kind === "bounded") {
+      const window = span(bounds, this.context.timezone);
+      return window === undefined || bounds.start === bounds.end ? {} : { window };
+    }
+    const end = bounds?.end;
+    const before =
+      end === undefined
+        ? undefined
+        : span({ kind: "bounded", start: end, end }, this.context.timezone)?.end;
+    return before === undefined ? {} : { through: previousDay(before) };
   }
 
   empty(expression: MeasureExpression | undefined): EmptyWindow | undefined {
@@ -1577,6 +1594,7 @@ class Assembler {
           : [this.evaluate(plan.measures[first], 1, [null])],
         percent: true,
         ...(rest.length > 0 ? { otherParts: rest.length } : {}),
+        ...this.read(plan.measures[first]),
       };
     }
     const column = block.by;
@@ -1622,6 +1640,7 @@ class Assembler {
       ...extra,
       ...(omitted > 0 ? { omittedCategories: omitted } : {}),
       ...(targeted.target ? { target: targeted.target } : {}),
+      ...this.read(plan.measures[first]),
     };
   }
 

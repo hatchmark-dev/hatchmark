@@ -355,6 +355,13 @@ export interface BarData extends BlockCommon, StackTotals {
   target?: BlockTarget;
   /** Present when the block sets facet. */
   facet?: Facet;
+  /** With a category or whole axis: the window the first metric reads, ended at its horizon. */
+  window?: DateSpan;
+  /**
+   * With a category or whole axis, set instead of window when the period has no start (all time):
+   * the last day, inclusive, that the first metric reads.
+   */
+  through?: string;
 }
 
 /** One slice of a pie or donut. */
