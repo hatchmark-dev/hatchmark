@@ -84,6 +84,9 @@ split: decline_reason
   with the period above it, both updating as you hover.
 - Hover, tap or the arrow keys show a tooltip with every series' value and share of the total, and
   the total below them. Screen readers get the same numbers in a hidden table with a Total column.
+- Stacked areas and vertical stacked bars over time zoom like [line charts](line.md): drag across
+  them, or hold Shift with the arrow keys and press Enter. Each zoomed bucket keeps the shares and
+  total it had in the whole chart, and Reset zoom shows every bucket again.
 - The plot keeps its height; a longer key makes the card taller.
 - On narrow cards a stacked area's key shows each value with its share in a 100% stack (`$866K 47%`)
   and the period with the total (`Oct 2026 · Total $1.84M`).

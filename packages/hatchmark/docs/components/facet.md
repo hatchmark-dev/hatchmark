@@ -51,6 +51,9 @@ facet: region
 - Hovering or tapping a panel moves every panel to that period: each panel's header shows its
   value there, and the first panel names the period. With several series, the hovered panel's
   tooltip lists them.
+- A faceted line, area or vertical time-bar chart zooms like [line charts](line.md): a drag or
+  Shift+arrow selection on any panel zooms every panel to the same buckets, on one value scale
+  redrawn over the zoomed values, and each panel's latest value becomes the zoomed range's last.
 - The grid fits the card: up to 4 columns on wide cards, 2 on phones, and a single column for
   horizontal bars on narrow cards. Panels fill rows evenly, such as 2 + 2 rather than 3 + 1.
 - The card's data table lists every panel's values, and screen readers get one description of the
