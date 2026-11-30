@@ -27,7 +27,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "cli.md": {
     sidebarTitle: "CLI",
     description:
-      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain, skills and suggest, plus output modes, global options and exit codes.",
+      "Every hatchmark command and its options: init, check, data, build, render, dev, docs, schema, explain, mcp, skills, suggest and telemetry, plus output modes, global options and exit codes.",
   },
   "components/bar.md": {
     description:
