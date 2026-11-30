@@ -49,11 +49,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "components/facet.md": {
     sidebarTitle: "Small multiples",
     description:
-      "facet repeats a line, area or bar chart once per value of a column, as a grid of small panels on one shared scale.",
+      "facet repeats a line, area or bar chart once per value of a column, as a grid of small panels on one shared scale, so the panels compare at a glance.",
   },
   "components/groups.md": {
     description:
-      "groups marks which series of a chart belong together, such as actual, target and forecast, so they share one hue.",
+      "groups marks which series of a chart belong together, such as actual, target and forecast. A group's series share one hue and step through its lightness, in the order you list them.",
   },
   "components/bar-list.md": {
     sidebarTitle: "Bar list",
@@ -61,7 +61,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "components/cohort.md": {
     description:
-      "Follows who you won and how many stay: entities grouped by the period they first appear in, with the share still active after.",
+      "Follows who you won and how many stay: entities grouped by the period they first appear in, with the share of each group still active in every period after.",
   },
   "components/kpi.md": {
     description: "A headline number with its change against the previous period.",
@@ -72,11 +72,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "components/layout.md": {
     sidebarTitle: "Group",
     description:
-      "Lays out blocks together in one grid cell, in a row or a column, in one card or as separate cards.",
+      "Lays out blocks together in one grid cell, in a row or a column, in one card or as separate cards. Use it for a rail of KPIs beside a map, or a headline card.",
   },
   "components/map.md": {
     description:
-      "One metric per region, as a filled map or as circles, with a ranked bar list of the same values beside it.",
+      "One metric per region, as a filled map or as circles, with a ranked bar list of the same values beside it. Regions are US states, US counties, countries, or the divisions of nine countries.",
   },
   "components/pie.md": {
     description: "How one total splits into a few parts. A donut states the total in its centre.",
@@ -93,11 +93,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "components/waterfall.md": {
     sidebarTitle: "Waterfall",
     description:
-      "How a balance got from its start to its end, one bar per change, with both ends read from the data.",
+      "How a balance got from its start to its end: ARR at the start of the year, the new, expansion, contraction and churned ARR that moved it, and ARR at the end.",
   },
   "components/text.md": {
     description:
-      "Notes or a headline sentence between the charts, with numbers from the same queries as the rest of the page.",
+      "Notes or a headline sentence between the charts. Its numbers come from the same queries as the rest of the page, so the prose and the charts never disagree.",
   },
   "components/table.md": {
     description:
@@ -207,7 +207,8 @@ function load(source: string, route: string): Doc {
   );
   const body = lines.slice(1);
   const lead = body.join("\n").replace(/^\n+/, "").split("\n\n")[0] ?? "";
-  const repeatsDescription = lead.replace(/\s+/g, " ").trim() === meta.description;
+  const repeatsDescription =
+    lead.replace(/\s+/g, " ").replace(/`/g, "").trim() === meta.description;
   return {
     source,
     route,
