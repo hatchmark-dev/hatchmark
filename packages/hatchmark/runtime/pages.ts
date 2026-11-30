@@ -109,10 +109,11 @@ export function linkPages(): void {
     attributeFilter: ["href", "download"],
   });
   sync();
-  if (ruled && document.querySelector('head > script[type="speculationrules"]')) warmNav();
+  if (ruled && document.querySelector(PAGE_RULES)) warmNav();
 }
 
 const WARM_LIMIT = 10;
+const PAGE_RULES = 'script[type="speculationrules"]:not([data-hm-warm])';
 
 function warmNav(): void {
   const connection = (
@@ -125,10 +126,11 @@ function warmNav(): void {
     const batch = [...new Set(urls)]
       .filter((url) => !warmed.has(url))
       .slice(0, WARM_LIMIT - warmed.size);
-    if (batch.length === 0) return;
+    if (batch.length === 0 || !document.querySelector(PAGE_RULES)) return;
     for (const url of batch) warmed.add(url);
     const rules = document.createElement("script");
     rules.type = "speculationrules";
+    rules.dataset.hmWarm = "";
     rules.textContent = JSON.stringify({ prefetch: [{ urls: batch, eagerness: "immediate" }] });
     document.head.append(rules);
   };

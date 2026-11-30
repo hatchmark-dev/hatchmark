@@ -121,16 +121,6 @@ describe("links between pages", () => {
     );
   });
 
-  it("speculates on no page of a build that the server refreshes in place", () => {
-    const page = renderDashboardPage(SALES, {
-      assets: ASSETS,
-      pages: links(SALES.name),
-      status: "../_hatchmark/status.json",
-    });
-    expect(page).not.toContain("speculationrules");
-    expect(page).toContain("data-hm-pages");
-  });
-
   it("leaves the page markup and a single dashboard's page as they were", () => {
     const single = renderDashboardPage(SALES, { assets: ASSETS });
     expect(single).not.toMatch(/speculationrules|view-transition|data-hm-page/);

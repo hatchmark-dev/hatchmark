@@ -1,5 +1,6 @@
 const ONE_MINUTE = 60_000;
 const RECHECK = 5 * ONE_MINUTE;
+const INTENT_GAP = 2000;
 
 interface BuildStatus {
   updated_at: string | null;
@@ -73,6 +74,11 @@ export function mountFreshness(): void {
       .then((r) => (r.ok ? (r.json() as Promise<BuildStatus>) : undefined))
       .catch(() => undefined);
     if (status === undefined) return;
+    if (!isSameBuild(status, page)) {
+      for (const rules of document.querySelectorAll('script[type="speculationrules"]')) {
+        rules.remove();
+      }
+    }
     if (updated && status.updated_at !== null && isSameBuild(status, page)) {
       updated.textContent = ` \u00B7 Updated ${when(status.updated_at, updated.dataset.hmLocale)}`;
       updated.title = status.updated_at;
@@ -94,4 +100,14 @@ export function mountFreshness(): void {
   };
   void check();
   setInterval(() => void check(), RECHECK);
+  let intent = 0;
+  const recheck = (event: Event) => {
+    if (!(event.target as Element | null)?.closest?.("a[data-hm-page]")) return;
+    if (Date.now() - intent < INTENT_GAP) return;
+    intent = Date.now();
+    void check();
+  };
+  for (const type of ["pointerover", "focusin", "touchstart"]) {
+    document.addEventListener(type, recheck, { passive: true });
+  }
 }
