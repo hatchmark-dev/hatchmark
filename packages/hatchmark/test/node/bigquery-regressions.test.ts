@@ -169,6 +169,57 @@ describe.skipIf(!LIVE)("bigquery numbers at the edges", () => {
     }
   });
 
+  it.each([
+    [
+      "Pacific/Kwajalein",
+      ["1969-09-30 01:00:00", "1969-09-30 13:00:00", "1969-09-30 23:59:59", "1969-10-01 01:00:00"],
+    ],
+    ["Pacific/Apia", ["2011-12-29 23:00:00", "2011-12-30 12:00:00", "2011-12-31 00:30:00"]],
+    ["Australia/Lord_Howe", ["2025-04-06 01:45:00", "2025-10-05 02:15:00"]],
+  ])(
+    "places %s DATETIMEs at the instants BigQuery gives, across a long or half-hour offset change",
+    async (zone, values) => {
+      const table = await sandbox.table(
+        `zone_${zone.replace(/\W/g, "_").toLowerCase()}`,
+        `SELECT dt, 1 AS amount FROM UNNEST([${values.map((v) => `DATETIME '${v}'`).join(", ")}]) AS dt`,
+      );
+      const instants = (
+        await sandbox.query(
+          `SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', TIMESTAMP_ADD(TIMESTAMP(dt, '${zone}'), INTERVAL 1 SECOND)) FROM \`${PROJECT}.${table}\` ORDER BY 1`,
+        )
+      ).map((r) => String(r[0]));
+      const counts = (
+        await sandbox.query(
+          `SELECT ${instants.map((c) => `COUNTIF(TIMESTAMP(dt, '${zone}') < TIMESTAMP '${c.replace("T", " ").replace("Z", "+00")}')`).join(", ")} FROM \`${PROJECT}.${table}\``,
+        )
+      )[0]?.map(Number);
+      const metrics = Object.fromEntries(
+        instants.map((c, i) => [
+          `before_${i}`,
+          metric({
+            type: "aggregate",
+            table: "sales",
+            aggregate: "count",
+            time: "dt",
+            filters: [{ column: "dt", op: "lt", value: c }],
+          }),
+        ]),
+      );
+      const blocks = instants.map((_, i) => ({ type: "kpi", id: `k${i}`, metric: `before_${i}` }));
+      const built = await dashboard(
+        await project(
+          { table, timezone: zone },
+          metrics,
+          { d: { title: "D", period: ALL_TIME, blocks } },
+          "UTC",
+        ),
+        "d",
+      );
+      expect(errors(built)).toEqual([]);
+      expect(instants.map((_, i) => kpi(built, `k${i}`))).toEqual(counts);
+    },
+  );
+
   it("checks the text of a view over a collated column, which INFORMATION_SCHEMA may not mark", async () => {
     const folded = await sandbox.table(
       "view_fold",

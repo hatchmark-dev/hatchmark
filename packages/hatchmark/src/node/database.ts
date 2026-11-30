@@ -1153,14 +1153,18 @@ function checkChars(name: string, source: DatabaseSource, chars: readonly string
 }
 
 /**
- * GoogleSQL's TIMESTAMP(datetime, zone): a repeated wall-clock time takes the earlier instant and a
- * skipped one the offset before the change, where DuckDB's timezone() takes the later offset.
+ * GoogleSQL's TIMESTAMP(datetime, zone): a repeated wall-clock time takes the earliest instant and a
+ * skipped one the offset before the change, where DuckDB's timezone() takes the later offset. Offset
+ * changes span at most a day, so the offsets 3 and 25 hours earlier find the one before the change.
  */
-function googleInstant(column: string, zone: string): string {
+export function googleInstant(column: string, zone: string): string {
   const tz = stringLiteral(zone);
-  const duck = `timezone(${tz}, ${column})`;
-  const before = `(timezone(${tz}, ${column} - INTERVAL 3 HOUR) + INTERVAL 3 HOUR)`;
-  return `CASE WHEN timezone(${tz}, ${duck}) <> ${column} OR (timezone(${tz}, ${before}) = ${column} AND ${before} < ${duck}) THEN ${before} ELSE ${duck} END`;
+  const local = (instant: string) => `timezone(${tz}, ${instant})`;
+  const at = (hours: number) =>
+    `(${local(`${column} - INTERVAL ${hours} HOUR`)} + INTERVAL ${hours} HOUR)`;
+  const exists = (wall: string) => `${local(local(wall))} = ${wall}`;
+  const earlier = [3, 25].map((h) => `CASE WHEN ${local(at(h))} = ${column} THEN ${at(h)} END`);
+  return `CASE WHEN ${exists(column)} THEN least(${local(column)}, ${earlier.join(", ")}) WHEN ${exists(`${column} - INTERVAL 3 HOUR`)} THEN ${at(3)} ELSE ${at(25)} END`;
 }
 
 function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[]): void {
