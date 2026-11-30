@@ -71,7 +71,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "components/map.md": {
     description:
-      "The map block fills US states or countries by one metric in colour classes, with a ranked bar list of the same values beside it and forgiving region matching.",
+      "The map block fills US states and counties, countries, or a country's provinces and regions by one metric, with a ranked bar list and forgiving region matching.",
   },
   "components/pie.md": {
     description:
