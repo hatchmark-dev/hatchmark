@@ -258,7 +258,7 @@ export async function startDevServer(
       geographies,
       ...(hasNav() ? { layouts: NAV_LAYOUTS } : {}),
     });
-    const grid = `<main class="hm-grid">${items.map((i) => i.html).join("")}</main>`;
+    const grid = items.map((i) => i.html).join("");
     const at = html.indexOf(grid);
     const cut = at < 0 ? html : `${html.slice(0, at)}${html.slice(at + grid.length)}`;
     const open = '<script type="application/json" data-hm-periods>';
