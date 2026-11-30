@@ -196,7 +196,7 @@ export function renderLine(
   const valueAxis = (height: number) =>
     block.percent ? shareAxis(values, height, locale) : yAxis(values, height, metric, locale);
   const provisional = valueAxis(size.height - top0 - bottomBand - key.height);
-  const left = blank || !valueLabels ? 0 : provisional.labelWidth + 8;
+  const left = blank ? 0 : provisional.labelWidth + 8;
   const direct =
     !empty &&
     ctx.panel === undefined &&
@@ -370,7 +370,7 @@ export function renderLine(
   });
   const centres = direct ? stackLabels(targets, LABEL_LINE, 2, 0, plotBottom + 4) : [];
   const moved = centres.some((c, k) => Math.abs(c - (targets[k] as number)) > 0.5);
-  const plotLeft = blank || !valueLabels ? 0 : axis.labelWidth + 8;
+  const plotLeft = blank ? 0 : axis.labelWidth + 8;
   const plotRight = size.width - (direct ? directWidth + (moved ? 6 : 0) : 4);
   const plotWidth = plotRight - plotLeft;
   const step = n > 1 ? plotWidth / (n - 1) : 0;

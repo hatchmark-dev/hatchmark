@@ -313,7 +313,7 @@ export function renderBar(
     const rowH = (size.height - top - band) / Math.max(1, n);
     const named = ctx.panel?.labels.value !== false;
     const fitted = rowNames(names, size.width, nameStyle(ctx));
-    const nameBand = named ? fitted.column + 12 : 0;
+    const nameBand = fitted.column + 12;
     const wrapped = fitted.wrapped;
     const grouped = multi && !stacked;
     const valueStyle = {
@@ -476,7 +476,7 @@ export function renderBar(
   const valueStyle = { size: CAPTION } as const;
   const provisionalTop = key.height + 8;
   const axis0 = valueAxis(size.height - provisionalTop - bottomBand);
-  const plotLeft = blank || !valueLabels ? 0 : axis0.labelWidth + 8;
+  const plotLeft = blank ? 0 : axis0.labelWidth + 8;
   const plotRight = size.width;
   const band = scaleBand<number>()
     .domain(names.map((_, i) => i))

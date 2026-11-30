@@ -345,6 +345,7 @@ class Assembler {
     parts = false,
     tuples: readonly Key[][] = [],
     set = 0,
+    request = false,
   ): Value {
     const indexed = this.queries.get(queryId);
     const measure = indexed?.query.measures.find((m) => m.metric === metric);
@@ -365,7 +366,7 @@ class Assembler {
         return typeof raw === "number" ? raw : null;
       });
       if (!fold) return values[0] ?? null;
-      if (reaggregate === "none") return null;
+      if (reaggregate === "none" && !request) return null;
       const filled = keys.map((key) => !indexed.rows.has(key));
       if (filled.every(Boolean)) return values[0] ?? null;
       const exactly = (): Value => {
@@ -387,6 +388,7 @@ class Assembler {
         this.unfolded.add(metric);
         return null;
       };
+      if (reaggregate === "none") return exactly();
       if (
         (known && empty !== 0) ||
         keys.some(
@@ -406,15 +408,29 @@ class Assembler {
       : divide(component(combine.numerator), component(combine.denominator));
   }
 
-  fold(expression: MeasureExpression | undefined, set: number, rows: readonly Key[][]): Value {
+  fold(
+    expression: MeasureExpression | undefined,
+    set: number,
+    rows: readonly Key[][],
+    exact = false,
+  ): Value {
     if (expression === undefined) return null;
     if (expression.op === "ref") {
       const keys = rows.map((k) => rowKey(set, k));
-      return this.measureOver(expression.queryId, expression.metric, keys, true, false, rows, set);
+      return this.measureOver(
+        expression.queryId,
+        expression.metric,
+        keys,
+        true,
+        false,
+        rows,
+        set,
+        exact,
+      );
     }
     return divide(
-      this.fold(expression.numerator, set, rows),
-      this.fold(expression.denominator, set, rows),
+      this.fold(expression.numerator, set, rows, exact),
+      this.fold(expression.denominator, set, rows, exact),
     );
   }
 
@@ -1615,18 +1631,17 @@ class Assembler {
     const blank = (): Key[] => Array.from({ length: dims }, () => null);
     const expressions = block.metrics.map((m) => measures[m]);
     const found = this.keys(expressions, alone).map((keys) => keys[dims] ?? null);
-    const kept =
+    const shown =
       data.axis.kind === "time" && (block.incomplete ?? "mark") === "hide"
-        ? data.axis.buckets
+        ? new Set<Key>(data.axis.buckets)
         : undefined;
-    const over = (value: Key): Value =>
-      (kept &&
-        this.fold(
-          measures[first],
-          block.split === undefined ? 0 : 1,
-          kept.map((p) => (block.split === undefined ? [p, value] : [p, null, value])),
-        )) ??
-      this.evaluate(measures[first], alone, [...blank(), value]);
+    const detail = shown && this.keys([measures[first]], 0).filter((k) => shown.has(k[0] ?? null));
+    const over = (value: Key): Value => {
+      if (detail === undefined) return this.evaluate(measures[first], alone, [...blank(), value]);
+      const id = JSON.stringify(value);
+      const rows = detail.filter((k) => JSON.stringify(k[dims] ?? null) === id);
+      return rows.length === 0 ? null : this.fold(measures[first], 0, rows, true);
+    };
     const values = [...new Map(found.map((v) => [JSON.stringify(v), v])).values()]
       .map((value) => ({ value, total: over(value) }))
       .sort(

@@ -83,7 +83,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   figure.append(live);
   let tip: HTMLDivElement | undefined;
   let overlay: SVGElement | undefined;
-  let current: { svg: SVGSVGElement; index: number } | undefined;
+  let current: { svg: SVGSVGElement; index: number; quiet: boolean } | undefined;
 
   const grid = figure.closest(".hm-facets");
   const sync = (index: number) => {
@@ -268,10 +268,14 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   };
 
   const show = (svg: SVGSVGElement, index: number, quiet = false) => {
-    if (current?.svg === svg && current.index === index) return;
+    if (current?.svg === svg && current.index === index && (quiet || !current.quiet)) {
+      if (quiet && tip) tip.style.display = "none";
+      current.quiet = quiet;
+      return;
+    }
     overlay?.remove();
     if (tip && quiet) tip.style.display = "none";
-    current = { svg, index };
+    current = { svg, index, quiet };
     if (!quiet) sync(index);
     const [left = 0, top = 0, right = 0, bottom = 0] = numbers(svg, "plot");
     if (chart.kind === "scatter") {
@@ -485,7 +489,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
         : []),
     ].join(", ");
   });
-  figure.addEventListener("focusout", () => hide());
+  figure.addEventListener("focusout", (event) => {
+    if (!grid?.contains(event.relatedTarget as Node | null)) hide();
+  });
   document.addEventListener("pointerdown", (event) => {
     if (current && !(grid ?? figure).contains(event.target as Node)) hide(true);
   });
