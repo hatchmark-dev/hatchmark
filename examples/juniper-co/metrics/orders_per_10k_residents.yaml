@@ -8,5 +8,5 @@ additive: false
 time: date
 format:
   type: number
-  decimals: 1
+  decimals: 2
 better: up

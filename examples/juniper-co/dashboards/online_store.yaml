@@ -71,9 +71,6 @@ blocks:
         geo: us-states
         region: state
         value: orders_per_10k_residents
-        scale:
-          type: threshold
-          breaks: [1.5, 2, 2.5, 3]
         pair: none
       - type: bar_list
         id: top_states
