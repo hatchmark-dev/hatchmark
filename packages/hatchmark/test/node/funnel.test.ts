@@ -372,3 +372,36 @@ describe("funnel blocks against a SQL oracle", () => {
     expectMatches(block(custom), await oracleFunnel("2026-02-10", "2026-04-20", STEPS));
   });
 });
+
+it("names the lagging step when steps use different time columns of one table", async () => {
+  const common = { type: "aggregate", table: "events", aggregate: "count" };
+  const period = {
+    asOf: "2026-06-30",
+    range: { start: "2026-06-10", end: "2026-06-29" },
+    compare: "none",
+  };
+  const setup = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "Funnel",
+      timezone: "UTC",
+      sources: { events: { type: "csv", path: "data/events.csv" } },
+    },
+    "data/events.csv":
+      "session_day,order_day\n2026-06-10,2026-06-01\n2026-06-15,2026-06-02\n2026-06-25,2026-06-03\n",
+    "metrics/sessions.yaml": metric({ ...common, label: "Sessions", time: "session_day" }),
+    "metrics/orders.yaml": metric({ ...common, label: "Orders", time: "order_day" }),
+    "dashboards/funnel.yaml": {
+      title: "Funnel",
+      period,
+      blocks: [{ type: "funnel", steps: ["sessions", "orders"] }],
+    },
+  });
+  expect(checkReferences(setup.project)).toEqual([]);
+  const result = await run(setup.root, setup.project, "funnel", { threads: 1 });
+  expect(result.data?.blocks[0]).toMatchObject({
+    type: "funnel",
+    empty: "no_data",
+    lagging: "orders",
+  });
+});

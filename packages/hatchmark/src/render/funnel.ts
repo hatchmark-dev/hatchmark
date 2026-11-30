@@ -56,7 +56,9 @@ export function funnelNotes(
     if (!isNumber(s.fromPrevious)) return { text: "", worst: false };
     const previous = lowerFirst(metricOf(ctx, block.steps[i - 1]?.metric ?? "").label);
     const worst = i === worstStep;
-    const drop = worst ? ` \u00B7 ${share(1 - s.fromPrevious, ctx, 0)} drop off here` : "";
+    const lost = 1 - s.fromPrevious;
+    const lostText = lost > 0 && lost < 0.005 ? `<${share(0.01, ctx, 0)}` : share(lost, ctx, 0);
+    const drop = worst ? ` \u00B7 ${lostText} drop off here` : "";
     return { text: `${share(s.fromPrevious, ctx)} of ${previous}${drop}`, worst };
   });
 }

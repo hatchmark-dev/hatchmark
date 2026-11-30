@@ -40,6 +40,19 @@ describe("funnel rendering", () => {
     expect(html).toContain('style="width:100%"');
   });
 
+  it("writes a real loss that rounds to zero as under 1%", () => {
+    const { block, ctx } = variant("funnel-checkout");
+    const steps = block.steps.slice(0, 3).map((s, i) => ({
+      ...s,
+      value: [1000, 999, 995][i] ?? null,
+      ...(i === 0 ? {} : { fromPrevious: [1, 999 / 1000, 995 / 999][i] ?? null }),
+    }));
+    expect(funnelNotes({ ...block, steps, overall: 0.995 }, ctx)[2]).toEqual({
+      text: "99.6% of product viewers \u00B7 <1% drop off here",
+      worst: true,
+    });
+  });
+
   it("has nothing to compare with two steps, and no overall share that repeats the step's", () => {
     const { block, ctx } = variant("funnel-two-steps");
     expect(funnelWorstStep(block)).toBeUndefined();

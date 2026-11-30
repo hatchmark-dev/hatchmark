@@ -2071,14 +2071,17 @@ class Assembler {
     const window = span(this.bounds(first), this.context.timezone);
     const horizons = block.steps.map((metric) => {
       const expression = plan.measures[metric];
-      const sources = new Set(
-        (expression ? refs(expression) : []).map((id) => this.queries.get(id)?.query.source),
-      );
-      return (this.context.horizons ?? [])
-        .filter((h) => sources.has(h.source))
-        .map((h) => parseInstant(h.through))
+      const all = this.context.horizons ?? [];
+      return (expression ? refs(expression) : [])
+        .map((id) => {
+          const query = this.queries.get(id)?.query;
+          const h =
+            all.find((x) => x.source === query?.source && x.column === query.window.column) ??
+            all.find((x) => x.source === query?.source);
+          return h === undefined ? undefined : parseInstant(h.through);
+        })
         .reduce<bigint | undefined>(
-          (low, h) => (low === undefined || h < low ? h : low),
+          (low, h) => (h !== undefined && (low === undefined || h < low) ? h : low),
           undefined,
         );
     });
