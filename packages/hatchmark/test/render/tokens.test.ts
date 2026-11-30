@@ -484,7 +484,7 @@ describe.each(
     },
   );
 
-  test("the 7-step sequential ramp the classes are sampled from darkens (light) or lightens (dark), with steps at least as far apart as Default's and the top 3:1 on the card and page or cardAlt", () => {
+  test("the 7-step sequential ramp the classes are sampled from darkens (light) or lightens (dark), with steps at least as far apart as Bluebell's and the top 3:1 on the card and page or cardAlt", () => {
     const ramp = tokens.data[mode].sequential;
     expect(ramp).toHaveLength(7);
     const lightness = ramp.map((h) => oklab(linear(h))[0] as number);
@@ -505,7 +505,7 @@ describe.each(
     ).toBeGreaterThanOrEqual(MAP_FLOOR.topVsCard);
   });
 
-  test("7 sequential classes stay at least as far apart as Default's", () => {
+  test("7 sequential classes stay at least as far apart as Bluebell's", () => {
     const floor = floorOf(closest(defaultTokens.data[mode].sequentialClasses["7"], adjacent(7)));
     expect(
       floorOf(closest(tokens.data[mode].sequentialClasses["7"], adjacent(7))),
@@ -590,7 +590,7 @@ describe.each(PALETTES.flatMap((p) => MODES.map((mode) => [p.name, mode, p] as c
       expect(p.data.categoricalFillNames[0]).toBe(names[0]);
     });
 
-    test("slots 2 to 8 are Default colours, the same hue in light and dark", () => {
+    test("slots 2 to 8 are Bluebell colours, the same hue in light and dark", () => {
       const rest = names.slice(1);
       expect(new Set(rest).size).toBe(7);
       expect(names[0]).not.toBeOneOf(tokens.data.categoricalNames);

@@ -11,7 +11,7 @@ anchors:
   week: sunday
   year: 01-01
 theme: east-coast
-palette: default
+palette: bluebell
 brand:
   logo: assets/logo.svg
 telemetry: false

@@ -15,4 +15,4 @@ list, every source on one scale, and a table of the leading states. End with the
 
 The data is EIA's annual net generation by state and energy source (`generation`: date, state,
 source, mwh), one row per state, source and year from 2001 to 2025, each year dated December 31.
-Use our East Coast look with the default palette.
+Use our East Coast look with the Bluebell palette.

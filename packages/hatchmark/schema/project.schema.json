@@ -84,13 +84,14 @@
       "description": "Theme: type, colour, spacing and chart styling. One of west-coast, east-coast."
     },
     "palette": {
-      "description": "Colour palette: series colours, group families, map ramps and the accent. One of default, iris, berry, fern. Default default.",
+      "description": "Colour palette: series colours, group families, map ramps and the accent. One of bluebell, iris, berry, fern; \"default\" is another name for bluebell. Default bluebell.",
       "type": "string",
       "enum": [
-        "default",
+        "bluebell",
         "iris",
         "berry",
-        "fern"
+        "fern",
+        "default"
       ]
     },
     "brand": {
