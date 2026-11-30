@@ -2168,7 +2168,12 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
     const compared = new Set<string>();
     const page = dashboard.period?.compare ?? DEFAULT_PERIOD.compare;
-    const checkMetricReferences = (pointer: string, refs: TextReference[], compare = page) => {
+    const checkMetricReferences = (
+      pointer: string,
+      refs: TextReference[],
+      kpiCompare?: typeof page,
+    ) => {
+      const compare = kpiCompare ?? page;
       const node = file.document.locate(pointer)?.node;
       for (const { index, raw, name, field } of refs) {
         const range =
@@ -2205,7 +2210,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         }
         if (field === undefined || field === "value") continue;
         if (compare === "none") {
-          const own = compare !== page;
+          const own = kpiCompare !== undefined;
           r.report(
             "HM2011",
             pointer,
@@ -2254,7 +2259,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       checkMetricReferences(
         pointer,
         titleReferences(block.title),
-        block.type === "kpi" ? (block.compare ?? page) : page,
+        block.type === "kpi" ? block.compare : undefined,
       );
       if (titleUnclosed(block.title)) {
         r.report("HM2007", pointer, "the title opens a reference with {{ that does not close", {

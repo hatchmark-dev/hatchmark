@@ -114,15 +114,23 @@ export const CARD_TITLES: GalleryVariant[] = [
     titleValues: { revenue: comparison("revenue") },
     span: 12,
   }),
-  one(
-    "card-title-kpi-narrow",
-    "A KPI title with a long unbroken word wraps inside its tile",
-    {
-      ...(SALES_KPIS[0] as KpiData),
-      title: "WorldwideSalesConcentration{{revenue}}WorldwideSalesConcentration",
-      titleValues: { revenue: comparison("revenue") },
-      span: 3,
-    },
-    ...SALES_KPIS.slice(1).map((k) => ({ ...k, span: 3 })),
-  ),
+  (() => {
+    const narrow = one(
+      "card-title-kpi-narrow",
+      "A KPI title with a long unbroken word and a description wraps inside its tile",
+      {
+        ...(SALES_KPIS[0] as KpiData),
+        title: "WorldwideSalesConcentration{{revenue}}WorldwideSalesConcentration",
+        titleValues: { revenue: comparison("revenue") },
+        span: 3,
+      },
+      ...SALES_KPIS.slice(1).map((k) => ({ ...k, span: 3 })),
+    );
+    const revenue = narrow.data.metrics.revenue as MetricInfo;
+    const metrics = {
+      ...narrow.data.metrics,
+      revenue: { ...revenue, description: "Paid order amounts in USD, before refunds." },
+    };
+    return { ...narrow, data: { ...narrow.data, metrics } };
+  })(),
 ];

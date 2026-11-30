@@ -658,7 +658,7 @@ export const CODES = {
   HM5055: {
     title: "a reference compares differently from the KPI of the same metric",
     explanation:
-      "A reference such as {{revenue.change_pct}}, in a text block or a block title, compares with the dashboard's period.compare. A kpi block of the same metric that sets its own compare shows a different previous value and change, so the page states two changes for one metric. Drop compare from the KPI so both use the page's comparison, or say in the words which comparison they use.",
+      "A reference such as {{revenue.change_pct}}, in a text block or a block title, compares with the dashboard's period.compare, except in a KPI's own title, which compares with that KPI's compare when it sets one. A kpi block of the same metric that compares differently shows a different previous value and change, so the page states two changes for one metric. Give both the same comparison, or say in the words which comparison they use.",
   },
   HM5060: {
     title: "table wider than the printed page",
