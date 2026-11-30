@@ -64,7 +64,7 @@ import {
 } from "./dashboard-data.js";
 import { formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
 import { classOf, mapScale } from "./map-scale.js";
-import { segmentValues, selectValues } from "./params.js";
+import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {
   AmongKey,
@@ -2315,6 +2315,27 @@ function segmentFilter(
   };
 }
 
+function selectFilters(
+  filters: DashboardFilter[] | undefined,
+  plan: QueryPlan,
+  context: ExecutionContext,
+): { selectFilters: NonNullable<DashboardData["selectFilters"]> } | Record<string, never> {
+  const shown = plan.params.flatMap((param) => {
+    if (param.kind !== "select" || param.sources.length === 0) return [];
+    const filter = filters?.find((f) => f.type === "select" && f.id === param.id);
+    const values = selectValues({ ...param, source: "" }, context.bindings);
+    return [
+      {
+        id: param.id,
+        label: filter?.label ?? columnLabel(param.column),
+        multiple: param.multiple,
+        selected: [...new Set(values.map((v) => optionKey(v, param.geo)))],
+      },
+    ];
+  });
+  return shown.length === 0 ? {} : { selectFilters: shown };
+}
+
 function columnLabel(column: string): string {
   const text = column.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -2451,6 +2472,7 @@ export function assembleWith(
     ...grainFilter(spec.filters, plan),
     ...periodFilter(spec.filters, plan, context, period.range),
     ...segmentFilter(plan, context),
+    ...selectFilters(spec.filters, plan, context),
     metrics,
     blocks,
     ...(layoutGroups.length > 0 ? { layoutGroups } : {}),

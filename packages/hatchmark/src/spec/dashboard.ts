@@ -713,11 +713,14 @@ export const dashboardFilterSchema = z
       column: columnName.meta({
         description: "Filters every block whose metric table has this column.",
       }),
-      multiple: z.boolean().optional(),
+      multiple: z.boolean().optional().meta({
+        description:
+          "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
+      }),
       default: z
         .union([scalar, z.array(scalar)])
         .optional()
-        .meta({ description: "Default: no filter (all)." }),
+        .meta({ description: "The value the page shows first. Default: no filter (all)." }),
     }),
     z.strictObject({
       type: z.literal("period"),

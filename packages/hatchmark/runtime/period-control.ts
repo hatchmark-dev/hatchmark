@@ -45,6 +45,18 @@ export function writeParam(name: string, value: string | undefined): void {
   }
 }
 
+/** Sets a query parameter to one or more values (repeated), or removes it for undefined. */
+export function writeParams(name: string, values: readonly string[] | undefined): void {
+  try {
+    const url = new URL(location.href);
+    url.searchParams.delete(name);
+    for (const value of values ?? []) url.searchParams.append(name, value);
+    history.replaceState(history.state, "", url);
+  } catch {
+    // file:// pages in some browsers refuse replaceState; the choice still applies.
+  }
+}
+
 let engine: Promise<Engine> | undefined;
 
 function loadScript(src: string): Promise<void> {

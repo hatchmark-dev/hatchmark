@@ -17,6 +17,7 @@ import { layoutProject } from "./layouts.js";
 import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
 import { periodProject } from "./periods.js";
 import { segmentProject } from "./segments.js";
+import { selectProject } from "./selects.js";
 
 const PACKAGES = dirname(
   await packageRoot(dirname(fileURLToPath(import.meta.url)), "@hatchmark/preview"),
@@ -149,6 +150,12 @@ try {
   buildDashboards(segments, join(site, "segments"));
 } finally {
   rmSync(segments, { recursive: true, force: true });
+}
+const selects = selectProject(example);
+try {
+  buildDashboards(selects, join(site, "selects"));
+} finally {
+  rmSync(selects, { recursive: true, force: true });
 }
 console.log(
   `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, and in ${PREVIEW_PALETTES.length} palettes.`,

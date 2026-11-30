@@ -237,10 +237,11 @@
               "description": "Filters every block whose metric table has this column."
             },
             "multiple": {
+              "description": "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
               "type": "boolean"
             },
             "default": {
-              "description": "Default: no filter (all).",
+              "description": "The value the page shows first. Default: no filter (all).",
               "anyOf": [
                 {
                   "type": [

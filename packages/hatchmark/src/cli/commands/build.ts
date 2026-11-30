@@ -24,6 +24,8 @@ import {
   runPeriodData,
   runSegmentData,
   type SegmentData,
+  stateBindings,
+  stateKey,
 } from "../../compiler/index.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
@@ -473,20 +475,28 @@ export async function periodPage(
     return span && d.periodFilter ? { ...d, periodFilter: { ...d.periodFilter, custom: span } } : d;
   };
   const segments = await runSegmentData(project, name, executor, data, now);
-  const id = segments.data?.filter ?? "";
-  const all = data.periodFilter === undefined ? undefined : segments.data?.states[""];
-  const widest =
-    all === undefined
+  const states = segments.data;
+  const all =
+    data.periodFilter === undefined || states === undefined
       ? undefined
-      : await runPeriodData(project, name, executor, all.data, now, { [id]: [] });
+      : states.states[
+          stateKey(
+            (states.selects ?? []).map(() => []),
+            "",
+          )
+        ];
+  const widest =
+    all === undefined || states === undefined
+      ? undefined
+      : await runPeriodData(project, name, executor, all.data, now, stateBindings(states, all));
   const spanStart = widest?.data?.custom?.span.start;
   const periods =
     widest !== undefined && all?.data === data
       ? widest
       : await runPeriodData(project, name, executor, data, now, {}, spanStart);
   const diagnostics = [...periods.diagnostics, ...segments.diagnostics];
-  if (segments.data !== undefined && all !== undefined) {
-    for (const state of Object.values(segments.data.states)) {
+  if (states !== undefined && all !== undefined) {
+    for (const state of Object.values(states.states)) {
       const own =
         state.data === data
           ? periods
@@ -498,7 +508,7 @@ export async function periodPage(
                 executor,
                 state.data,
                 now,
-                { [id]: state.selected },
+                stateBindings(states, state),
                 spanStart,
               );
       diagnostics.push(...(state.data === data ? [] : own.diagnostics));

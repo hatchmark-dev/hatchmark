@@ -703,6 +703,12 @@ export interface DashboardData {
     options: { name: string; label: string }[];
     selected: string[];
   };
+  /**
+   * The dashboard's select filters that filter some source, in dashboard order, with the options
+   * this data shows: each a value as text, or the name of the map region it names when the filter
+   * matches regions. selected is empty for all rows.
+   */
+  selectFilters?: { id: string; label: string; multiple: boolean; selected: string[] }[];
   /** Every metric any block shows, by name. */
   metrics: Record<string, MetricInfo>;
   /** Blocks in spec order. Block types the engine cannot produce yet are omitted with a warning. */

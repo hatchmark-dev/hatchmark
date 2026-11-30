@@ -66,7 +66,7 @@ Each tool builds the dashboards the way its own documentation suggests. Apart fr
 settings in the table above, each keeps its default chart and query cache behaviour.
 
 - **Hatchmark:** metrics in YAML and one dashboard file per page. The region filter is a segment
-  toggle, because this version does not draw dropdowns yet.
+  toggle; these runs were measured before the select control was drawn.
 - **Evidence:** on the heavy page one SQL query per visual, and on the light page one query for the
   four KPIs and one for each other visual. Each query filters the orders table itself with
   `where region like '${inputs.region.value}'`, the pattern in Evidence's filters guide. The region

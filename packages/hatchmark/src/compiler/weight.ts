@@ -36,7 +36,9 @@ export function pageWeight(
   const parts = [
     ...(custom > 0 ? [`day-grain data for custom ranges ${megabytes(custom)}`] : []),
     ...(presets > 0 ? [`presets ${megabytes(presets)}`] : []),
-    ...(segmented > 0 ? [`segment combinations ${megabytes(segmented)}`] : []),
+    ...(segmented > 0
+      ? [`${segments?.selects ? "filter" : "segment"} combinations ${megabytes(segmented)}`]
+      : []),
     `charts and markup ${megabytes(Math.max(0, total - custom - presets - segmented))}`,
   ];
   return {

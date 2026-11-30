@@ -1,31 +1,54 @@
-import type { Diagnostic } from "../diagnostics/index.js";
+import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project } from "../spec/index.js";
 import type { DashboardData } from "./dashboard-data.js";
+import { optionKey, type SelectValue } from "./params.js";
 import type { PeriodData } from "./period-data.js";
-import { type DashboardExecutor, runDashboardBindings } from "./run.js";
+import type { ExecutionContext, ParamBindings, PlannedQuery } from "./plan.js";
+import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
+import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run.js";
 
 /**
- * What a static page embeds so its segment filter works without a server: the dashboard run once
- * per combination of segments, exactly as build runs it, so every number is the executor's. Each
- * state carries its own period data when the dashboard also has a period filter. Plain JSON,
- * deterministic for identical input.
+ * What a static page embeds so its segment and select filters work without a server: the
+ * dashboard run once per combination of their choices, exactly as build runs it, so every number
+ * is the executor's. Each state carries its own period data when the dashboard also has a period
+ * filter. Plain JSON, deterministic for identical input.
  */
 export const SEGMENT_DATA_VERSION = 1;
+
+/** One choice of a select filter: its key (also its text) and the value bound for it. */
+export interface SelectOption {
+  key: string;
+  value: SelectValue;
+}
+
+/** A select filter's choices: every value its column holds in the sources it filters. */
+export interface SelectChoices {
+  id: string;
+  multiple: boolean;
+  options: SelectOption[];
+}
 
 export interface SegmentState {
   /** The segments on, in the filter's order. */
   selected: string[];
+  /** The values bound to each select filter, by filter id; [] keeps every row. */
+  select?: Record<string, SelectValue[]>;
   data: DashboardData;
   periods?: PeriodData;
 }
 
 export interface SegmentData {
   version: typeof SEGMENT_DATA_VERSION;
-  /** The segment filter's id: its query parameter in the page URL. */
-  filter: string;
-  /** Every combination of segments, by segmentKey. */
+  /** The segment filter's id: its query parameter in the page URL. Absent without one. */
+  filter?: string;
+  /** The select filters' choices, in dashboard order. Absent without select filters. */
+  selects?: SelectChoices[];
+  /** Every combination, by stateKey. */
   states: Record<string, SegmentState>;
 }
+
+/** The most combinations a page embeds; more would make a page too slow to build and load. */
+export const MAX_FILTER_STATES = 256;
 
 /** A combination's key: the segments on, in the filter's order, joined by commas; "" for none. */
 export function segmentKey(selected: readonly string[], order: readonly string[]): string {
@@ -33,10 +56,124 @@ export function segmentKey(selected: readonly string[], order: readonly string[]
 }
 
 /**
- * Runs the dashboard for every combination of the segment filter's segments. base is the page's
- * own data, reused for the default combination. Undefined data when the dashboard has no segment
- * filter. Errors of any combination are returned; warnings of non-default combinations are left
- * out, since the page shows the default first.
+ * A combination's key in SegmentData.states: the segment key alone on a dashboard without select
+ * filters, else the JSON of each select filter's chosen keys (in option order) and the segment key.
+ */
+export function stateKey(selects: readonly (readonly string[])[], segments: string): string {
+  return selects.length === 0 ? segments : JSON.stringify([...selects, segments]);
+}
+
+const TYPE_ORDER = { boolean: 0, number: 1, string: 2 } as const;
+
+function compareOptions(locale: string): (a: SelectOption, b: SelectOption) => number {
+  const supported = Intl.Collator.supportedLocalesOf(locale).length > 0;
+  const text = new Intl.Collator(supported ? locale : "en-US", { numeric: true }).compare;
+  return (a, b) => {
+    const ta = typeof a.value;
+    const tb = typeof b.value;
+    if (ta !== tb) {
+      return TYPE_ORDER[ta as keyof typeof TYPE_ORDER] - TYPE_ORDER[tb as keyof typeof TYPE_ORDER];
+    }
+    if (ta === "string") return text(a.key, b.key) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    return Number(a.value) - Number(b.value);
+  };
+}
+
+/**
+ * The choices of each select filter the page shows: the distinct values of its column in every
+ * source it filters, over all rows, plus its default's values when no row holds them. Nulls and
+ * empty text are left out (they show under "All" only). Values naming one map region share an
+ * option bound to the region's name, which keeps every spelling of it.
+ */
+async function selectChoices(
+  project: Project,
+  dashboard: string,
+  executor: DashboardExecutor,
+  base: DashboardData,
+): Promise<{ selects: SelectChoices[]; diagnostics: Diagnostic[] }> {
+  const shown = base.selectFilters ?? [];
+  if (shown.length === 0) return { selects: [], diagnostics: [] };
+  const { plan, diagnostics } = planDashboard(project, dashboard);
+  if (plan === undefined) return { selects: [], diagnostics };
+  const context: ExecutionContext = {
+    asOf: base.asOf,
+    timezone: base.timezone,
+    anchors: base.anchors,
+    bindings: {},
+  };
+  const compare = compareOptions(base.locale);
+  const selects: SelectChoices[] = [];
+  for (const filter of shown) {
+    const param = plan.params.find((p) => p.kind === "select" && p.id === filter.id);
+    if (param?.kind !== "select") continue;
+    const options = new Map<string, SelectOption>();
+    const add = (value: unknown) => {
+      if (
+        typeof value === "string"
+          ? value === ""
+          : typeof value === "number"
+            ? !Number.isFinite(value)
+            : typeof value !== "boolean"
+      ) {
+        return;
+      }
+      const key = optionKey(value as SelectValue, param.geo);
+      if (options.has(key)) return;
+      options.set(key, { key, value: key === String(value) ? (value as SelectValue) : key });
+    };
+    for (const source of param.sources) {
+      const read = plan.queries.find((q) => q.source === source);
+      if (read === undefined) continue;
+      const shape: Omit<PlannedQuery, "id"> = {
+        source,
+        input: read.input,
+        measures: [ROWS_MEASURE],
+        dimensions: [{ kind: "column", column: param.column }],
+        groupingSets: [[0]],
+        window: { range: "all_time", shift: "none" },
+        params: [],
+      };
+      try {
+        const result = await executor.execute({ id: queryId(shape), ...shape }, context);
+        for (const row of result.rows) add(row[0]);
+      } catch (error) {
+        return {
+          selects: [],
+          diagnostics: [
+            dataFailure(
+              `reading the values of filter "${filter.id}" from source "${source}" failed: `,
+              error,
+            ),
+          ],
+        };
+      }
+    }
+    for (const value of param.default) {
+      const key = optionKey(value, param.geo);
+      if (!options.has(key)) options.set(key, { key, value });
+    }
+    selects.push({
+      id: filter.id,
+      multiple: param.multiple,
+      options: [...options.values()].sort(compare),
+    });
+  }
+  return { selects, diagnostics: [] };
+}
+
+function subsets<T>(items: readonly T[]): T[][] {
+  return Array.from({ length: 2 ** items.length }, (_, mask) =>
+    items.filter((_, i) => (mask & (1 << i)) !== 0),
+  );
+}
+
+/**
+ * Runs the dashboard for every combination of its segment filter's segments and its select
+ * filters' choices: "All" and each value for a single select, every set of values for a multiple
+ * one. base is the page's own data, reused for the combination it shows. Undefined data when the
+ * dashboard has neither filter. Errors of any combination are returned, and HM4025 when the
+ * combinations are more than MAX_FILTER_STATES; warnings of other combinations are left out, since
+ * the page shows base first.
  */
 export async function runSegmentData(
   project: Project,
@@ -45,38 +182,98 @@ export async function runSegmentData(
   base: DashboardData,
   now?: Date,
 ): Promise<{ data?: SegmentData; diagnostics: Diagnostic[] }> {
-  const filter = project.dashboards
-    .get(dashboard)
-    ?.spec?.filters?.find((f) => f.type === "segment");
-  if (filter === undefined || base.segmentFilter === undefined) return { diagnostics: [] };
-  const order = filter.segments;
-  const combinations = Array.from({ length: 2 ** order.length }, (_, mask) =>
-    order.filter((_, i) => (mask & (1 << i)) !== 0),
+  const file = project.dashboards.get(dashboard);
+  const filter = file?.spec?.filters?.find((f) => f.type === "segment");
+  const segment = filter !== undefined && base.segmentFilter !== undefined ? filter : undefined;
+  if (segment === undefined && (base.selectFilters ?? []).length === 0) return { diagnostics: [] };
+  const choices = await selectChoices(project, dashboard, executor, base);
+  if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
+  const { selects } = choices;
+  const order = segment?.segments ?? [];
+  const lists: SelectOption[][][] = selects.map((s) =>
+    s.multiple ? subsets(s.options) : [[], ...s.options.map((o) => [o])],
   );
-  const shown = segmentKey(base.segmentFilter.selected, order);
-  const pending = combinations.filter((c) => segmentKey(c, order) !== shown);
-  const runs = await runDashboardBindings(
-    project,
-    dashboard,
-    executor,
-    pending.map((selected) => ({ [filter.id]: selected })),
-    now,
-  );
+  const total = lists.reduce((n, list) => n * list.length, 2 ** order.length);
+  if (total > MAX_FILTER_STATES) {
+    const at = file?.spec?.filters?.findIndex((f) => f.type === "select") ?? -1;
+    const pointer = at >= 0 ? `/filters/${at}` : "";
+    const counts = selects.map(
+      (s, i) => `"${s.id}" ${s.options.length} values (${lists[i]?.length} choices)`,
+    );
+    return {
+      diagnostics: [
+        {
+          code: "HM4025",
+          severity: "error",
+          message: `dashboard "${dashboard}" would build ${total} filter combinations, more than ${MAX_FILTER_STATES}: ${[...counts, ...(order.length > 0 ? [`${2 ** order.length} segment combinations`] : [])].join(", ")}`,
+          ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+          help: "filter on a column with fewer values, drop multiple: true, or move the filter to a dashboard with fewer filters",
+          docs: docsCommand("HM4025"),
+        },
+      ],
+    };
+  }
+  type Combination = { select: SelectOption[][]; segments: string[] };
+  let combinations: Combination[] = subsets(order).map((segments) => ({ select: [], segments }));
+  for (const list of lists) {
+    combinations = combinations.flatMap((c) =>
+      list.map((chosen) => ({ select: [...c.select, chosen], segments: c.segments })),
+    );
+  }
+  const keyOf = (c: Combination) =>
+    stateKey(
+      c.select.map((chosen) => chosen.map((o) => o.key)),
+      segmentKey(c.segments, order),
+    );
+  const shownSelect = selects.map((s) => {
+    const on = base.selectFilters?.find((f) => f.id === s.id)?.selected ?? [];
+    return s.options.filter((o) => on.includes(o.key));
+  });
+  const shownSegments = base.segmentFilter?.selected ?? [];
+  const shown = keyOf({ select: shownSelect, segments: shownSegments });
+  const pending = combinations.filter((c) => keyOf(c) !== shown);
+  const bindings = (c: Combination): ParamBindings => ({
+    ...(segment ? { [segment.id]: c.segments } : {}),
+    ...Object.fromEntries(selects.map((s, i) => [s.id, (c.select[i] ?? []).map((o) => o.value)])),
+  });
+  const selectOf = (c: Combination) =>
+    selects.length === 0
+      ? {}
+      : {
+          select: Object.fromEntries(
+            selects.map((s, i) => [s.id, (c.select[i] ?? []).map((o) => o.value)]),
+          ),
+        };
+  const runs = await runDashboardBindings(project, dashboard, executor, pending.map(bindings), now);
   const diagnostics: Diagnostic[] = [];
   const states: Record<string, SegmentState> = {
-    [shown]: { selected: base.segmentFilter.selected, data: base },
+    [shown]: {
+      selected: shownSegments,
+      ...selectOf({ select: shownSelect, segments: shownSegments }),
+      data: base,
+    },
   };
-  pending.forEach((selected, i) => {
+  pending.forEach((c, i) => {
     const run = runs[i];
     diagnostics.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
-    if (run?.data) states[segmentKey(selected, order)] = { selected, data: run.data };
+    if (run?.data) states[keyOf(c)] = { selected: c.segments, ...selectOf(c), data: run.data };
   });
   if (diagnostics.length > 0) return { diagnostics };
   const sorted = Object.fromEntries(
     Object.entries(states).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
   return {
-    data: { version: SEGMENT_DATA_VERSION, filter: filter.id, states: sorted },
+    data: {
+      version: SEGMENT_DATA_VERSION,
+      ...(segment ? { filter: segment.id } : {}),
+      ...(selects.length > 0 ? { selects } : {}),
+      states: sorted,
+    },
     diagnostics,
   };
+}
+
+/** The filter values a combination binds, for running it again (its period presets). */
+export function stateBindings(data: SegmentData, state: SegmentState): ParamBindings {
+  return { ...(data.filter ? { [data.filter]: state.selected } : {}), ...(state.select ?? {}) };
 }

@@ -210,7 +210,32 @@ on the page is exact. The combinations count toward the page weight warning (`HM
 combination is kept in the URL under the filter's `id` (`?segments=paid_marketing,americas`,
 `?segments=` for none when the default has some on).
 
-**This version does not draw `select` controls yet:** the built page shows the data at each
-`select` filter's `default`, and does not say so on the page. A `select` filter with a `default`
-therefore filters the whole page (only the default's rows); leave `default` out to show all rows. A
-dashboard has at most one `period` filter (`HM3007`).
+A `select` filter draws a button in the page header that names the filter and the values the page
+shows, such as "Region West", or "Region All" for every row. It keeps the rows whose `column` equals
+the chosen value, in every block whose sources have that column. `label` defaults to the column
+name. The button opens a list of "All" and every value the column holds in those sources, over all
+rows: numbers in ascending order, text in the project locale's order. Rows whose value is null or
+empty text show under "All" only. A `default` no row holds is still listed, with no rows. Lists of 9
+values or more open with a search field. The list works with the keyboard (arrow keys, Home, End,
+typing a value's first letters, Enter or Space to choose, Escape to close) and with screen readers,
+which read it as a list box.
+
+When a `map` block reads its regions from the filter's column, every spelling of a region is one
+choice under the region's name: `CA`, `ca` and `California` are listed once as "California" and
+choosing it keeps all three, as the map does. A `default` of `CA` opens on "California". Values that
+name no region are listed as they are.
+
+With `multiple: true`, the list has a checkbox per value and the reader picks any set of them;
+"All" clears the set. `default` may then be a list.
+
+The built page stays static and every number on it is exact: build runs the dashboard once for
+"All" and once for each value (for each set of values with `multiple: true`), for every combination
+of segments and with each combination's period presets, the same way a build with that value as
+`default` would. A page builds at most 256 combinations; past that build stops with `HM4025`,
+which counts each filter's choices. A multiple select of n values has 2^n sets, so keep it to a few
+values. The combinations count toward the page weight warning (`HM5002`).
+
+The choice is kept in the page's URL query under the filter's `id` (`?region=West`;
+`?region=West&region=East` for a multiple select; `?region=` for "All" when the `default` has a
+value). The button states the values the page shows without scripts and in print. A dashboard has
+at most one `period` filter (`HM3007`).

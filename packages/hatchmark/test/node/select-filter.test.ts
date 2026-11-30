@@ -1,0 +1,144 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { SELECT_SEARCH_FROM, selectControl } from "../../src/render/select.js";
+import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
+
+vi.setConfig({ testTimeout: 120_000 });
+
+afterAll(removeProjects);
+
+const ROWS = [
+  "ordered_at,channel,customer,amount",
+  ...Array.from(
+    { length: 60 },
+    (_, i) =>
+      `2026-05-${String((i % 28) + 1).padStart(2, "0")}T12:00:00Z,${["Email", "Social", "Paid"][i % 3]},c${i % 20},${i + 1}`,
+  ),
+].join("\n");
+
+async function project(filters: unknown[]) {
+  const base = { type: "aggregate", table: "orders", time: "ordered_at" };
+  return writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "select",
+      timezone: "UTC",
+      sources: { orders: { type: "csv", path: "data/orders.csv" } },
+    },
+    "data/orders.csv": `${ROWS}\n`,
+    "metrics/revenue.yaml": metric({ ...base, aggregate: "sum", column: "amount" }),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+      filters,
+      blocks: [{ type: "kpi", id: "k", metric: "revenue" }],
+    },
+  });
+}
+
+const embedded = (html: string) =>
+  JSON.parse(
+    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+      "null",
+  ) as SegmentData | null;
+
+describe("select filter build", () => {
+  it("refuses more combinations than a page builds, naming each filter's choices", async () => {
+    const { root } = await project([
+      { type: "select", id: "customer", column: "customer", multiple: true },
+    ]);
+    const built = await buildProject(root);
+    expect(built.code).not.toBe(0);
+    const report = built.report as {
+      diagnostics: { code: string; message: string; pointer?: string }[];
+    };
+    const hit = report.diagnostics.find((d) => d.code === "HM4025");
+    expect(hit?.message).toContain('"customer" 20 values (1048576 choices)');
+    expect(hit?.pointer).toBe("/filters/0");
+  });
+
+  it("builds a single select over the same column, with All and each value", async () => {
+    const { root } = await project([{ type: "select", id: "customer", column: "customer" }]);
+    expect((await buildProject(root)).code).toBe(0);
+    const data = embedded(await readFile(path.join(root, "dist", "d", "index.html"), "utf8"));
+    expect(Object.keys(data?.states ?? {})).toHaveLength(21);
+    const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");
+    expect(html).toContain('class="hm-select-search"');
+  });
+
+  it("offers a default no row holds, showing no rows for it", async () => {
+    const { root } = await project([
+      { type: "select", id: "channel", column: "channel", default: "Print" },
+    ]);
+    expect((await buildProject(root)).code).toBe(0);
+    const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");
+    const data = embedded(html);
+    expect(data?.selects?.[0]?.options.map((o) => o.key)).toEqual([
+      "Email",
+      "Paid",
+      "Print",
+      "Social",
+    ]);
+    const shown = data?.states[stateKey([["Print"]], "")];
+    expect(shown?.data.blocks[0]).toMatchObject({ value: 0 });
+    expect(html).toContain("data-hm-select-value>Print</span>");
+  });
+
+  it("draws no control for a select on a column no source has", async () => {
+    const { root } = await project([
+      { type: "select", id: "tier", column: "tier", default: "gold" },
+    ]);
+    expect((await buildProject(root)).code).toBe(0);
+    const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");
+    expect(html).not.toContain("hm-select");
+    expect(embedded(html)).toBeNull();
+  });
+});
+
+describe("selectControl", () => {
+  const filter = { id: "region", label: "Region", multiple: false, selected: ["West"] };
+  const choices = (n: number) => ({
+    id: "region",
+    multiple: false,
+    options: Array.from({ length: n }, (_, i) => ({
+      key: i === 0 ? "West" : `R${i}`,
+      value: `R${i}`,
+    })),
+  });
+
+  it("opens with a search field only for long lists", () => {
+    expect(selectControl(filter, choices(SELECT_SEARCH_FROM - 1))).not.toContain(
+      "hm-select-search",
+    );
+    expect(selectControl(filter, choices(SELECT_SEARCH_FROM))).toContain("hm-select-search");
+  });
+
+  it("names the listbox and marks the chosen value", () => {
+    const html = selectControl(filter, choices(3));
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain('role="listbox" tabindex="-1" aria-label="Region"');
+    expect(html).toMatch(/aria-selected="true" data-hm-option="West"/);
+    expect(html).not.toContain("aria-multiselectable");
+    expect(selectControl({ ...filter, multiple: true }, choices(3))).toContain(
+      'aria-multiselectable="true"',
+    );
+  });
+
+  it("states the value without a list when the page has no choices", () => {
+    const html = selectControl({ ...filter, selected: [] }, undefined);
+    expect(html).toContain("data-hm-select-value>All</span>");
+    expect(html).not.toContain("<button");
+  });
+
+  it("escapes labels and keys", () => {
+    const html = selectControl(
+      { ...filter, label: "<b>", selected: ['"x"'] },
+      { id: "region", multiple: false, options: [{ key: '"x"', value: '"x"' }] },
+    );
+    expect(html).not.toContain("<b>");
+    expect(html).toContain("&quot;x&quot;");
+  });
+});
