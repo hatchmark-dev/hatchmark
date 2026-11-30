@@ -108,8 +108,9 @@ A metric query, from `hatchmark query` or an agent's query tool, may group, filt
 columns the project already shows: the columns a dashboard block groups, splits, maps or colours
 by, the columns a dashboard select, a segment or a metric filters on, and the columns
 `query.columns` in `hatchmark.yaml` adds per source (see
-[metric queries](project.md#metric-queries)). Any other column is error HM2052, and its
-`expected` list names the columns the query can use. This keeps columns such as emails out of
+[metric queries](project.md#metric-queries)). Every source the queried metrics read must have the
+column and open it, so a ratio over two sources can use only the columns both offer. Any other
+column is error HM2052, and its `expected` list names the columns the query can use. This keeps columns such as emails out of
 answers unless the project opens them. `check` and `build` never report it, because dashboards
 are not affected.
 

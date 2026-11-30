@@ -188,7 +188,7 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
 - `--where` keeps rows by one column: `region=West`, `channel=Direct,Partner` (any of),
   `region!=West`, `amount>=100`. Each value is passed as written, as a JSON string filter is, so on a number column it compares exactly, however many digits it has. `!=` keeps rows where
   the column is empty, as the `neq` filter does. The filters apply to every metric, so a column one
-  of the metrics' sources lacks gives `HM2018`.
+  of the metrics' sources lacks gives `HM2052`.
 - `--segment <name>` turns a segment on; `--dashboard <name>` starts from that dashboard's period,
   select defaults and default segments.
 - `--query <json|@file|->` takes the whole question as one JSON object instead: every range form
@@ -198,7 +198,9 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   options. A question that has no single answer, such as `--limit` on a series or `--compare` with
   `--by`, gives `HM3007` with a JSON Pointer to the field.
 - Queries group, filter and sort only by the columns the project shows, plus those `query.columns`
-  opens (see [project.md](project.md#metric-queries)); any other column gives `HM2052`.
+  opens (see [project.md](project.md#metric-queries)); any other column gives `HM2052`. Every source
+  the metrics read must have the column and open it, so a ratio over two sources can use only the
+  columns both offer.
 - Errors and warnings about the query itself (an unknown metric, a bad field, a column the project
   doesn't show) keep their message. Every other diagnostic, such as a source the database can't read
   (`HM2015`) or a warning about the data, gives only its code and title, because its full text can
