@@ -4,6 +4,7 @@ export const TEAM_FEATURES = [
   "Scheduled refreshes and live queries",
   "Caching we run for you",
   "Hosted MCP, so agents read the same numbers",
+  "An iOS app for your team",
 ];
 
 export const ENTERPRISE_FEATURES = [
