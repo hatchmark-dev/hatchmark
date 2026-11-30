@@ -56,10 +56,9 @@ dist/
   (`../markets/?region=EMEA`) wins. Pointing at or focusing a link prefetches the page, and
   Chromium browsers render it ahead. Once a page is idle, Chromium browsers also fetch up to ten
   navigation links in view (on a phone, once the Pages menu opens), unless the reader saves data or
-  is on a 2G connection. On pages that `hatchmark serve` rebuilds in place, pointing at or
-  focusing a link first checks the build, and Chromium drops any page it fetched ahead from an
-  earlier build. On other hosts, a tab left open across a redeploy can show a page it fetched ahead
-  from the previous build until the reader reloads. In browsers with cross-document View
+  is on a 2G connection. A tab left open across a rebuild or redeploy can show a page it fetched
+  ahead from the previous build until the reader reloads, or, on pages that `hatchmark serve`
+  rebuilds, until the page's next build check (every five minutes) drops what it fetched ahead. In browsers with cross-document View
   Transitions the change fades instead of flashing, unless the reader's system asks for reduced
   motion. Both need the pages to be served over HTTP(S); opened from disk, the links still work as
   plain links.

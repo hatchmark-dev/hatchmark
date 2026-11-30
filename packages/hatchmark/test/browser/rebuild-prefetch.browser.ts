@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -18,6 +18,7 @@ let browser: Browser;
 let server: Server;
 let origin: string;
 let root: string;
+let out: string;
 const builds: { dir: string; id: string }[] = [];
 let live = 0;
 let speculative: string[] = [];
@@ -51,7 +52,7 @@ beforeAll(async () => {
       trends: { title: "Sales trends", period: PERIOD, blocks: KPIS },
     },
   );
-  const out = await mkdtemp(path.join(tmpdir(), "hatchmark-rebuild-"));
+  out = await mkdtemp(path.join(tmpdir(), "hatchmark-rebuild-"));
   builds.push({ dir: path.join(out, "a"), id: await buildInto(path.join(out, "a")) });
   const file = path.join(root, "dashboards", "trends.yaml");
   const trends = fromYaml(await readFile(file, "utf8")) as Record<string, unknown>;
@@ -81,44 +82,46 @@ afterAll(async () => {
   await browser?.close();
   await new Promise((resolve) => server?.close(resolve));
   await removeProjects();
+  await rm(out, { recursive: true, force: true });
 });
 
 describe("pages fetched ahead on a server that rebuilds in place", () => {
-  for (const [how, go] of [
-    ["the keyboard", "keyboard"],
-    ["the pointer", "pointer"],
-  ] as const) {
-    it(`opens the latest build after a rebuild, reached with ${how}`, async () => {
-      live = 0;
-      speculative = [];
-      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-      await page.goto(`${origin}/orders/`);
-      await page.waitForFunction(() => "hatchmark" in window);
-      await expect.poll(() => speculative).toContain("/trends/");
-      live = 1;
-      const link = page.locator('.hm-nav-list a[href^="../trends/"]');
-      if (go === "keyboard") {
-        await link.focus();
-        await page.waitForTimeout(300);
-        await page.keyboard.press("Enter");
-      } else {
-        await link.hover();
-        await page.waitForTimeout(300);
-        await link.click();
-      }
-      await page.waitForURL(/\/trends\//);
-      expect(await page.locator(".hm-page h1").textContent()).toBe("Sales trends rebuilt");
-      await page.close();
-    });
-  }
-
-  it("keeps fetching ahead while the build is current", async () => {
+  it("drops them once the page's build check sees a new build, so the next page is the new one", async () => {
     live = 0;
+    speculative = [];
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.clock.install();
     await page.goto(`${origin}/orders/`);
     await page.waitForFunction(() => "hatchmark" in window);
-    await page.locator('.hm-nav-list a[href^="../trends/"]').hover();
-    await page.waitForTimeout(300);
+    await page.clock.runFor(2000);
+    await expect.poll(() => speculative).toContain("/trends/");
+    const rules = () => page.locator('script[type="speculationrules"]').count();
+    expect(await rules()).toBeGreaterThan(0);
+    live = 1;
+    await page.clock.runFor(5 * 60_000);
+    await expect.poll(rules).toBe(0);
+    await page.locator('.hm-nav-list a[href^="../trends/"]').focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/trends\//);
+    expect(await page.locator(".hm-page h1").textContent()).toBe("Sales trends rebuilt");
+    await page.close();
+  });
+
+  it("asks for the build only on its schedule, not when a reader points at a link", async () => {
+    live = 0;
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const checks: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/_hatchmark/status.json")) checks.push(r.url());
+    });
+    await page.goto(`${origin}/orders/`);
+    await page.waitForFunction(() => "hatchmark" in window);
+    await expect.poll(() => checks.length).toBe(1);
+    const link = page.locator('.hm-nav-list a[href^="../trends/"]');
+    await link.hover();
+    await link.focus();
+    await page.waitForTimeout(500);
+    expect(checks).toHaveLength(1);
     expect(await page.locator('script[type="speculationrules"]').count()).toBeGreaterThan(0);
     await page.close();
   });
