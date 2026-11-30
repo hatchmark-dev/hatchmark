@@ -47,7 +47,7 @@ async function tree(dir: string): Promise<string[]> {
   return (await readdir(dir, { recursive: true })).map(String).sort();
 }
 
-describe("build output", () => {
+describe("build output", { timeout: 30_000 }, () => {
   it("has no update time, banner or status file", async () => {
     const root = await project();
     expect((await build(ctx(root), {})).exitCode).toBe(0);

@@ -28,12 +28,20 @@ async function project(): Promise<string> {
   return root;
 }
 
-function context(root: string, env: Record<string, string> = {}) {
+function context(
+  root: string,
+  env: Record<string, string> = {},
+  onLine: (line: Record<string, unknown>) => void = () => {},
+) {
   const lines: Record<string, unknown>[] = [];
   const ctx: CommandContext = {
     io: {
       stdout: (t) => {
-        for (const line of t.split("\n").filter(Boolean)) lines.push(JSON.parse(line));
+        for (const text of t.split("\n").filter(Boolean)) {
+          const line = JSON.parse(text) as Record<string, unknown>;
+          lines.push(line);
+          onLine(line);
+        }
       },
       stderr: () => {},
       cwd: root,
@@ -66,21 +74,19 @@ async function serveOnce(
   check: (base: string) => Promise<void>,
   env: Record<string, string> = {},
 ) {
-  const { ctx, lines } = context(root, env);
+  let settled = () => {};
+  const firstBuild = new Promise<void>((r) => {
+    settled = r;
+  });
+  const { ctx, lines } = context(root, env, (line) => {
+    if (line.event === "build") settled();
+  });
   let stop = () => {};
   let base = "";
   const sent: WebhookPayload[] = [];
-  let built = () => {};
-  const firstBuild = new Promise<void>((r) => {
-    built = r;
-  });
   const deps: ServeDeps = {
     ...defaultServeDeps,
-    build: async ({ out, root: workspace }) => {
-      const result = await outcome(out, workspace);
-      setTimeout(built, 20);
-      return result;
-    },
+    build: ({ out, root: workspace }) => outcome(out, workspace),
     listen: async (handler, port, host) => {
       const server = await defaultServeDeps.listen(handler, port, host);
       base = server.url.replace(/\/$/, "");
