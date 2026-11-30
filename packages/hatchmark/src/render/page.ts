@@ -66,7 +66,7 @@ import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 export { scriptJson };
 
 import { renderTable, tableHeight } from "./table.js";
-import { MEASURE, renderText, textStyles } from "./text.js";
+import { MEASURE, REPORT_TYPE, renderText, textStyles } from "./text.js";
 import {
   type BlockHeight,
   COLOR_KEYS,
@@ -1100,7 +1100,7 @@ function reportStyles(theme: Theme): string {
   const above = Math.max(0, REPORT_HEADING_SPACE - theme.density.gap);
   return [
     `.hm-root:has(>.hm-report){max-width:768px;margin:0 auto}`,
-    `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:14px;line-height:22px}`,
+    `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:${REPORT_TYPE.size}px;line-height:${REPORT_TYPE.lineHeight}px}`,
     `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
     `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 ${REPORT_HEADING_GAP}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):last-child{margin-bottom:${REPORT_HEADING_GAP - theme.density.gap}px}.hm-sections>.hm-grid:first-child>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
     `.hm-sections{display:flex;flex-direction:column;gap:${theme.density.gap}px}@media print{.hm-sections>.hm-grid+.hm-grid{break-before:page}}`,

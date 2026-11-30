@@ -54,6 +54,8 @@ export const TEXT_TYPE = {
   note: { size: 13, lineHeight: 18 },
   lede: { size: 20, lineHeight: 28 },
 } as const;
+/** Prose on a report page, where text runs as the body rather than as a note in a card. */
+export const REPORT_TYPE = { size: 14, lineHeight: 22 } as const;
 export const MEASURE = 70;
 const PARAGRAPH_GAP = 8;
 const ITEM_GAP = 4;
@@ -197,6 +199,21 @@ export function referenceText(
     default:
       return undefined;
   }
+}
+
+export function withheldNote(
+  values: Record<string, TextValue>,
+  ctx: RenderContext,
+): string | undefined {
+  const waiting = Object.entries(values).filter(([, v]) => v.presetOnly === true);
+  if (waiting.length === 0) return undefined;
+  return withheldText(
+    waiting.find(([, v]) => v.singleOnly !== undefined)?.[1].singleOnly,
+    withheldLabels(
+      waiting.map(([name]) => name),
+      ctx,
+    ),
+  );
 }
 
 export function renderText(block: TextData, ctx: RenderContext): string {

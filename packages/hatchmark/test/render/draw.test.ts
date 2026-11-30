@@ -6,6 +6,7 @@ import type {
   KpiData,
   LineData,
   TableData,
+  TextData,
 } from "../../src/compiler/dashboard-data.js";
 import {
   blockDrawList,
@@ -16,11 +17,14 @@ import {
   DEFAULT_THEME,
   type DrawItem,
   dashboardDrawList,
+  drawNav,
   renderChartSvg,
   renderKpi,
   renderTable,
   type TableDrawList,
+  type TextDrawList,
 } from "../../src/render/index.js";
+import { REPORT_TYPE, renderText } from "../../src/render/text.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const WIDTH = 329;
@@ -576,7 +580,7 @@ describe("draw lists", () => {
       }
     }
     const kpi = doc.blocks[0];
-    expect(kpi?.status === "drawn" && kpi.list.type !== "table" && kpi.list.width).toBe(
+    expect(kpi?.status === "drawn" && kpi.list.type === "kpi" && kpi.list.width).toBe(
       Math.floor((WIDTH - DEFAULT_THEME.density.gap) / 2),
     );
   });
@@ -600,5 +604,171 @@ describe("draw lists", () => {
     );
     expect(onTrack).toMatchObject({ blockType: "kpi", status: "unsupported", reason: "target" });
     expect(onTrack).not.toHaveProperty("list");
+  });
+
+  const texts = blocksOf<TextData>("text");
+
+  it("covers the gallery's text blocks", () => {
+    expect(texts.length).toBeGreaterThan(3);
+  });
+
+  const runText = (runs: { text: string }[]) => squash(runs.map((r) => r.text).join(""));
+
+  for (const { name, block, data } of texts) {
+    it(`${name}/${block.id} reads every paragraph, heading and item the web text shows`, () => {
+      const list = blockDrawList(block, data, { width: WIDTH }) as TextDrawList;
+      const html = renderText(block, { data, theme: DEFAULT_THEME, paint: cssPaint });
+      const prose = first(parseXml(html), (e) => hasClass(e, "hm-prose")) as El;
+      const web = all(prose, (e) => ["p", "li", "h2", "h3"].includes(e.tag)).map((e) =>
+        squash(words(e)),
+      );
+      expect(
+        list.blocks.flatMap((b) => ("items" in b ? b.items.map(runText) : [runText(b.runs)])),
+      ).toEqual(web);
+      const note = first(parseXml(html), (e) => hasClass(e, "hm-text-preset"));
+      expect(list.note).toBe(note ? words(note) : undefined);
+    });
+  }
+
+  it("keeps bold, links, headings and list numbering in text runs", () => {
+    const data = GLOBAL_SALES as unknown as DashboardData;
+    const block: TextData = {
+      type: "text",
+      id: "notes",
+      span: 12,
+      style: "note",
+      values: {},
+      markdown:
+        "## Summary\n\nSales **grew** in [Europe](https://example.com/europe).\n\n3. third\n4. fourth",
+    } as TextData;
+    const list = blockDrawList(block, data, { width: WIDTH }) as TextDrawList;
+    expect(list).toMatchObject({ type: "text", style: "note", size: 13, lineHeight: 18 });
+    expect(list.blocks).toEqual([
+      { kind: "h", level: 2, runs: [{ text: "Summary" }] },
+      {
+        kind: "p",
+        runs: [
+          { text: "Sales " },
+          { text: "grew", strong: true },
+          { text: " in " },
+          { text: "Europe", href: "https://example.com/europe" },
+          { text: "." },
+        ],
+      },
+      { kind: "ol", start: 3, items: [[{ text: "third" }], [{ text: "fourth" }]] },
+    ]);
+    expect(
+      dashboardDrawList({ ...data, blocks: [block] }, { width: WIDTH }).blocks[0],
+    ).toMatchObject({
+      blockType: "text",
+      status: "drawn",
+      title: "",
+    });
+  });
+
+  it("matches the web note for withheld values", () => {
+    const data = GLOBAL_SALES as unknown as DashboardData;
+    const cases: [TextData["values"], string | undefined][] = [
+      [
+        { customers: { value: null, presetOnly: true, singleOnly: "countries" } },
+        "Can't add up customers across countries. Pick one.",
+      ],
+      [{ customers: { value: null, presetOnly: true } }, "Pick a preset to see Customers"],
+      [{}, undefined],
+    ];
+    for (const [values, expected] of cases) {
+      const block = {
+        type: "text",
+        id: "notes",
+        span: 12,
+        style: "note",
+        values,
+        markdown: "Customers: {{customers}}",
+      } as TextData;
+      const html = renderText(block, { data, theme: DEFAULT_THEME, paint: cssPaint });
+      const note = first(parseXml(html), (e) => hasClass(e, "hm-text-preset"));
+      const list = blockDrawList(block, data, { width: WIDTH }) as TextDrawList;
+      expect(note ? words(note) : undefined).toBe(expected);
+      expect(list.note).toBe(expected);
+    }
+  });
+
+  it("sizes report prose as the report page body", () => {
+    const data = { ...(GLOBAL_SALES as unknown as DashboardData), report: { breaks: [] } };
+    const block = {
+      type: "text",
+      id: "body",
+      span: 12,
+      style: "lede",
+      values: {},
+      markdown: "Body.",
+    } as TextData;
+    const list = blockDrawList(block, data, { width: WIDTH }) as TextDrawList;
+    expect(list).toMatchObject({ style: "lede", ...REPORT_TYPE });
+  });
+
+  it("orders pages by file name before resolving nav, as the web build does", () => {
+    const unordered = ["z", "a"].map((name) => ({ name, title: name, report: false }));
+    expect(drawNav(undefined, unordered)[0]?.pages.map((p) => p.name)).toEqual(["a", "z"]);
+    expect(drawNav([{ page: "z" }], unordered).flatMap((g) => g.pages.map((p) => p.name))).toEqual([
+      "z",
+      "a",
+    ]);
+  });
+
+  const pages = [
+    { name: "sales", title: "Sales", report: false },
+    { name: "trends", title: "Trends", report: false },
+    { name: "2026-10", title: "October 2026 report", report: true },
+  ];
+
+  it("lists every page in one group without nav", () => {
+    expect(drawNav(undefined, pages)).toEqual([
+      {
+        group: null,
+        pages: [
+          { name: "sales", title: "Sales", label: "Sales", kind: "dashboard" },
+          { name: "trends", title: "Trends", label: "Trends", kind: "dashboard" },
+          {
+            name: "2026-10",
+            title: "October 2026 report",
+            label: "October 2026 report",
+            kind: "report",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("follows nav's order, groups and labels, and puts left-out pages under Other", () => {
+    expect(
+      drawNav(
+        [
+          { page: "trends", label: "Overview" },
+          { group: "Finance", pages: ["2026-10"] },
+        ],
+        pages,
+      ),
+    ).toEqual([
+      {
+        group: null,
+        pages: [{ name: "trends", title: "Trends", label: "Overview", kind: "dashboard" }],
+      },
+      {
+        group: "Finance",
+        pages: [
+          {
+            name: "2026-10",
+            title: "October 2026 report",
+            label: "October 2026 report",
+            kind: "report",
+          },
+        ],
+      },
+      {
+        group: "Other",
+        pages: [{ name: "sales", title: "Sales", label: "Sales", kind: "dashboard" }],
+      },
+    ]);
   });
 });
