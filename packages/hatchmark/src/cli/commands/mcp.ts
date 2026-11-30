@@ -1,5 +1,5 @@
 import type { Readable, Writable } from "node:stream";
-import { nodeMcpHost, serveStdio } from "../../node/index.js";
+import { nodeMcpHost, serveMcp } from "../../node/index.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, EXIT, type PrintedResult } from "../io.js";
 
@@ -19,6 +19,6 @@ export async function mcp(
   ctx: CommandContext,
   streams: { stdin?: Readable; stdout?: Writable } = {},
 ): Promise<PrintedResult> {
-  await serveStdio(nodeMcpHost(ctx.root, ctx.io.env), streams.stdin, streams.stdout);
+  await serveMcp(nodeMcpHost(ctx.root, ctx.io.env), streams.stdin, streams.stdout);
   return { exitCode: EXIT.ok, printed: true };
 }

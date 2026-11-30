@@ -1,5 +1,5 @@
 import type { Readable, Writable } from "node:stream";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport, serveStdio } from "@modelcontextprotocol/server/stdio";
 import { projectColumns } from "../compiler/index.js";
 import { createHatchmarkServer, type McpHost, type McpSession } from "../mcp/index.js";
 import { answerQuery, queryDashboard } from "../query/index.js";
@@ -66,20 +66,18 @@ export function nodeMcpHost(
   };
 }
 
-/** Runs the MCP server over stdin and stdout until the client closes the connection. */
-export async function serveStdio(
-  host: McpHost,
-  stdin?: Readable,
-  stdout?: Writable,
-): Promise<void> {
-  const server = createHatchmarkServer(host);
-  const transport = new StdioServerTransport(stdin, stdout);
-  const closed = new Promise<void>((resolve) => {
-    transport.onclose = resolve;
+/**
+ * Runs the MCP server over stdin and stdout until stdin closes. The SDK's stdio entry negotiates the
+ * protocol revision, so 2026-07-28 clients and 2025-era clients that open with initialize both work.
+ */
+export async function serveMcp(host: McpHost, stdin?: Readable, stdout?: Writable): Promise<void> {
+  const input = stdin ?? process.stdin;
+  const ended = new Promise<void>((resolve) => {
+    input.once("end", resolve);
   });
-  (stdin ?? process.stdin).once("end", () => {
-    void transport.close();
+  const handle = serveStdio(() => createHatchmarkServer(host), {
+    transport: new StdioServerTransport(input, stdout),
   });
-  await server.connect(transport);
-  await closed;
+  await ended;
+  await handle.close();
 }
