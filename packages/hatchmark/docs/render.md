@@ -76,13 +76,14 @@ Printing changes how the page is laid out, not what it says:
   under the table names them, and render warns with `HM5060`.
 - **Controls become a sentence.** The period picker, grain switches and segment chips print under
   the title as text stating what is selected, such as
-  `Last 30 days (Oct 2 – 31, 2026) · Week · Data through Oct 31, 2026`. Long segment labels wrap
+  `Last 30 days (Oct 2 – 31, 2026) · Week · Data through Oct 31, 2026, 6:54 PM EDT`. Long segment labels wrap
   like any sentence. Filters apply as with PNGs. A tooltip or highlight left by the pointer is not
   printed.
 - **Light theme, white paper.** A PDF is always light; `--theme dark` is refused. The page's grey
   background is not printed; cards keep their borders.
-- **Footer.** Every page ends with the dashboard title, the date the data runs through, and the page
-  number, such as `Global sales · Data through Oct 31, 2026` and `2 / 3`.
+- **Footer.** Every page ends with the dashboard title, what the data runs through, and the page
+  number, such as `Global sales · Data through Oct 31, 2026, 6:54 PM EDT` and `2 / 3`. The time
+  shows only when the data ends partway through that day.
 
 Problems render cannot fix on its own are warnings in the output, and the PDF is still written:
 
