@@ -1027,6 +1027,7 @@ interface Admin1Spec {
   regionOf: (p: Props) => string | undefined;
   skip?: string[];
   drop?: Box[];
+  move?: { box: Box; to: string }[];
   insets?: { layout: "column" | "corner"; ids: string[] };
 }
 
@@ -1193,16 +1194,16 @@ const ADMIN1_SPECS: Admin1Spec[] = [
     country: "JPN",
     source: NE_ADMIN1,
     projection:
-      "Albers equal-area conic, standard parallels 33° and 43° N, centred on 137° E; Okinawa Island and its neighbours in a boxed inset",
+      "Albers equal-area conic, standard parallels 33° and 43° N, centred on 137° E; Okinawa Island and its neighbours in a boxed inset; the Daitō, Miyako and Yaeyama Islands omitted, and the Amami Islands drawn with Kagoshima",
     project: conic([33, 43], 137),
     regionOf: isoOf,
     drop: [
       [135, 20, 155, 31],
       [130.5, 24, 132, 27],
       [122, 23.5, 126.3, 26.2],
-      [128.38, 26.95, 130.1, 28.6],
-      [128, 27.6, 128.4, 28],
+      [128, 27.6, 128.29, 28],
     ],
+    move: [{ box: [128.3, 26.95, 130.2, 28.6], to: "JP-46" }],
     insets: { layout: "corner", ids: ["JP-47"] },
   },
 ];
@@ -1296,7 +1297,11 @@ function admin1Shapes(spec: Admin1Spec, ne: NaturalEarthAdmin1): Map<string, Sha
           ? (g.coordinates as Position[][][])
           : [];
     if (polygons.length === 0) throw new Error(`${spec.geo}: ${id} has a ${g.type}`);
-    parts.set(id, [...(parts.get(id) ?? []), ...polygons]);
+    for (const polygon of polygons) {
+      const centroid = ringCentroid(polygon[0] as Position[]);
+      const owner = spec.move?.find((m) => inBox(centroid, m.box))?.to ?? id;
+      parts.set(owner, [...(parts.get(owner) ?? []), polygon]);
+    }
   }
   const missing = [...known].filter((id) => !parts.has(id));
   if (missing.length > 0) throw new Error(`${spec.geo}: no boundaries for ${missing.join(",")}`);
@@ -1364,7 +1369,7 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
   } else if (spec.insets?.layout === "corner") {
     for (const id of ids) {
       const shape = shapes.get(id) as Shape;
-      const boxWidth = Math.round(width * 0.34);
+      const boxWidth = Math.round(width * 0.48);
       const probe = geoAzimuthalEqualArea()
         .rotate(geoCentroid(shape).map((v) => -v) as [number, number])
         .fitWidth(boxWidth - 2 * INSET_PAD, shape);
