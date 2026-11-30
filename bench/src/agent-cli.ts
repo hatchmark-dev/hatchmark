@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type Results, type RunRecord, report } from "./agent/results.ts";
-import { analyseSteps, claudeCodeTranscript, parseSteps } from "./agent/steps.ts";
+import { analyseSteps, claudeCodeTranscript, parseSteps, type Step } from "./agent/steps.ts";
 import { findTask, TASKS } from "./agent/tasks.ts";
 import { SETUP_ROWS, setupCsv, spawnRunner } from "./agent-setup.ts";
 
@@ -19,9 +19,12 @@ Commands:
 Options:
   --cli <bin.js>            Hatchmark CLI the agent runs and the grader uses (default this checkout's)
   --rows <n>                rows of orders.csv, the same for prepare and grade (default ${SETUP_ROWS})
-  --claude-code <file>      Claude Code stream-json transcript; gives steps, output tokens and cost
-  --steps <file>            steps as JSON lines (see README) from any other agent; without either,
-                            the log of the CLI that prepare wrote next to the directory
+  --claude-code <file>      Claude Code stream-json transcript; gives steps, output tokens, cost and
+                            duration
+  --steps <file>            steps as JSON lines (see README) from any other agent
+                            When prepare's CLI log next to the directory has entries, it is the
+                            source of every hatchmark command, and the transcript adds reads, edits,
+                            fetches and messages
   --forbid <regex>          also count a run as contaminated when a step's path, command or URL
                             matches; repeat for several
   --agent <name>            agent that ran, such as "Claude Code 2.1"
@@ -29,7 +32,7 @@ Options:
   --run <n>                 run number within the task
   --output-tokens <n>       output tokens, when the transcript does not give them
   --cost <usd>              cost in US dollars, when known
-  --wall-seconds <n>        wall time of the run in seconds, when known
+  --wall-seconds <n>        wall time of the run in seconds; overrides the transcript's duration
   --release <version>       release the results are for (default the CLI's version)
   --out <file>              results file to append to (default bench/.work/agent-results.json)`;
 
@@ -115,7 +118,7 @@ if (command === "tasks") {
   if (existsSync(dir) && readdirSync(dir).length > 0) fail(`${dir} is not empty`);
   if (task.id !== "setup" && existsSync(dir))
     fail(`${dir} must not exist: hatchmark init creates it`);
-  if (task.id === "setup") mkdirSync(dir, { recursive: true });
+  mkdirSync(task.id === "setup" ? dir : dirname(dir), { recursive: true });
   await task.prepare(dir, runner, setupCsv(rows));
   writeLoggedCli(dir);
   console.log(
@@ -139,11 +142,19 @@ if (command === "tasks") {
       ? claudeCodeTranscript(readFileSync(values["claude-code"], "utf8"))
       : values.steps !== undefined
         ? { steps: parseSteps(readFileSync(values.steps, "utf8")), usage: null }
-        : existsSync(cliLog(dir))
-          ? { steps: parseSteps(readFileSync(cliLog(dir), "utf8")), usage: null }
-          : { steps: [], usage: null };
+        : { steps: [], usage: null };
+  const logged = existsSync(cliLog(dir)) ? parseSteps(readFileSync(cliLog(dir), "utf8")) : [];
+  const steps: Step[] =
+    logged.length === 0
+      ? transcript.steps
+      : [
+          ...logged,
+          ...transcript.steps.map(
+            (s): Step => (s.kind === "command" ? { kind: "read", path: s.command } : s),
+          ),
+        ];
   const analysis = analyseSteps(
-    transcript.steps,
+    steps,
     [
       { from: `node ${loggedCli(dir)}`, to: "hatchmark" },
       { from: `node ${cli}`, to: "hatchmark" },
@@ -169,7 +180,7 @@ if (command === "tasks") {
       optional(values["output-tokens"]) ??
       fail("grade needs --output-tokens"),
     costUsd: optional(values.cost) ?? transcript.usage?.costUsd ?? null,
-    wallSeconds: optional(values["wall-seconds"]),
+    wallSeconds: optional(values["wall-seconds"]) ?? transcript.usage?.wallSeconds ?? null,
     checkRuns: analysis.checkRuns,
     firstCheckClean: analysis.firstCheckClean,
     lost: analysis.lost,

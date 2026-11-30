@@ -262,30 +262,31 @@ Every model passed all six tasks on the first try in each of its 18 runs. The me
 | Model             | First-try success | `check` runs | CLI errors | Wall time | Output tokens |
 | ----------------- | ----------------- | ------------ | ---------- | --------- | ------------- |
 | Claude Sonnet 5.5 | 18 of 18          | 1            | 0          | 26 s      | 1,653         |
-| Claude Opus 5.5   | 18 of 18          | 1            | 1          | 44 s      | 3,042         |
+| Claude Opus 5.5   | 18 of 18          | 1            | 0.5        | 44 s      | 3,042         |
 | GPT-6.2 Sol       | 18 of 18          | 1            | 0          | 1.1 min   | 1,455         |
 
 Three runs per task and model, 54 runs in all, at commit b1856e1 of the 0.1 release candidate, with a
-20,000-row orders dataset. The agent is a general-purpose coding agent with shell, file-editing and web tools, run with
-each model in turn; its system prompt is its own, not Claude Code's or Codex's. Every run's transcript
-was checked for reads of Hatchmark's source, tests or repository, and none had any. The raw results,
+20,000-row orders dataset. The agent is a general-purpose coding agent with shell, file and web tools, run with each model in
+turn; its system prompt is its own, not Claude Code's or Codex's. No step in any run's transcript
+named a path into Hatchmark's source, tests or docs, or a GitHub file page of the repository. The raw results,
 with each run's log of where the agent got lost, are in
 [`bench/results/agent-0.1.json`](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/results/agent-0.1.json).
 
 ### The tasks
 
-| Task          | What the agent is asked                                                                                                | Passes when                                                                         |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Setup         | follow [agent setup](../get-started/agent-setup.md) in a folder holding `orders.csv`, then build a weekly revenue page | a built weekly chart's metric equals paid revenue                                   |
-| Refund KPI    | add a refund-rate KPI (refunded orders over all orders) to an existing dashboard                                       | a KPI's metric equals refunded orders divided by all orders                         |
-| Channel bars  | add a bar chart of revenue by channel, largest first                                                                   | a bar chart by channel whose metric equals paid revenue for every channel           |
-| Country table | add a table of the 10 countries with the most revenue, with revenue, paid orders and paying customers                  | a 10-row table by country whose metrics equal those three numbers for every country |
-| Region filter | let readers filter the dashboard by region                                                                             | the dashboard has a select filter on `region`                                       |
-| Fix check     | fix a project with a wrong data path, a misspelt column and a misspelt metric                                          | the dashboard builds and its metrics still equal paid revenue and paid orders       |
+| Task          | What the agent is asked                                                                                                | Passes when                                                                               |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Setup         | follow [agent setup](../get-started/agent-setup.md) in a folder holding `orders.csv`, then build a weekly revenue page | a built weekly chart's metric equals paid revenue                                         |
+| Refund KPI    | add a refund-rate KPI (refunded orders over all orders) to an existing dashboard                                       | a KPI's metric equals refunded orders divided by all orders                               |
+| Channel bars  | add a bar chart of revenue by channel, largest first                                                                   | a bar chart showing every channel, sorted descending by paid revenue                      |
+| Country table | add a table of the 10 countries with the most revenue, with revenue, paid orders and paying customers                  | a table showing 10 countries, sorted descending by paid revenue, with those three numbers |
+| Region filter | let readers filter the dashboard by region                                                                             | the dashboard has a select filter on `region`                                             |
+| Fix check     | fix a project with a wrong data path, a misspelt column and a misspelt metric                                          | the dashboard builds and its metrics still equal paid revenue and paid orders             |
 
 Every run must also leave `hatchmark check` with no errors and `hatchmark build` writing the
 dashboard. Numbers are compared with values computed straight from the CSV by code that shares nothing
-with Hatchmark: money to the cent, counts exactly. In the setup task the agent stops to ask which data
+with Hatchmark: money to the cent, counts exactly, the refund rate within 10⁻⁹. The grader checks the
+rows each block shows, using its sort, order and limit, not just the metric's values. In the setup task the agent stops to ask which data
 to use, as the page tells it to, and gets one scripted reply: "Our warehouse export is orders.csv in
 this directory. Revenue is the amount of paid orders."
 
@@ -316,11 +317,13 @@ this directory. Revenue is the amount of paid orders."
 
 ### Agent benchmark caveats
 
-- **Six small tasks saturate.** Every model passed every task, so these results show that the common
-  path works and how much effort it takes, not where the models differ.
+- **A workflow check, not a model comparison.** Every model passed every task, so these results show
+  that the common path works and how much effort it takes. They don't rank the models.
 - **One agent harness.** Results with Claude Code, Codex or another agent may differ; `bench/` grades
   their transcripts the same way.
-- **Three runs per cell** is enough to catch a broken path, not to rank models closely.
+- **Three runs per cell** is enough to catch a broken path.
+- **Contamination detection sees only the transcript.** It flags steps that name the repository's
+  source, tests or docs paths, or its GitHub file pages; a read that names none of them would pass.
 
 ## Run it yourself
 

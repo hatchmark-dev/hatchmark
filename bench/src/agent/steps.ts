@@ -23,10 +23,12 @@ export interface StepAnalysis {
 export interface Usage {
   outputTokens: number;
   costUsd: number | null;
+  wallSeconds: number | null;
 }
 
 const CHECK = /(?:\bhatchmark|cli\/bin\.js)\s+check\b/;
 const LOOKUP = /(?:\bhatchmark|cli\/bin\.js)\s+(docs|explain|schema)\b([^|;&>]*)/;
+const HATCHMARK = /(?:\bhatchmark|cli\/bin\.js)\s+[a-z]/;
 const ERROR_CODE = /"code":\s*"(HM\d+)",\s*"severity":\s*"error"/g;
 const ERROR_COUNT = /"error_count":\s*(\d+)/;
 const SOURCE_PATH =
@@ -91,9 +93,10 @@ export function analyseSteps(
       return;
     }
     if (step.kind !== "command") return;
-    const lookup = LOOKUP.exec(step.command);
+    const command = redact(step.command, redactions);
+    const lookup = LOOKUP.exec(command);
     if (lookup !== null) add(index, "lookup", `${lookup[1]}${lookup[2] ?? ""}`);
-    if (CHECK.test(step.command)) {
+    if (CHECK.test(command)) {
       checkRuns += 1;
       const errors = Number(ERROR_COUNT.exec(step.output)?.[1] ?? (step.exitCode === 0 ? 0 : -1));
       if (firstCheckClean === null) firstCheckClean = errors === 0;
@@ -105,8 +108,8 @@ export function analyseSteps(
       }
       return;
     }
-    if (step.exitCode !== null && step.exitCode !== 0) {
-      add(index, "command-failed", `${step.command} → ${firstErrorLine(step.output)}`);
+    if (HATCHMARK.test(command) && step.exitCode !== null && step.exitCode !== 0) {
+      add(index, "command-failed", `${command} → ${firstErrorLine(step.output)}`);
     }
   });
   return { checkRuns, firstCheckClean, lost, contamination };
@@ -147,6 +150,7 @@ export function claudeCodeTranscript(jsonl: string): { steps: Step[]; usage: Usa
   const messageTokens = new Map<string, number>();
   let resultTokens = 0;
   let resultCost: number | null = null;
+  let resultMs: number | null = null;
   let sawResult = false;
   for (const event of events) {
     const blocks: Block[] = Array.isArray(event?.message?.content) ? event.message.content : [];
@@ -193,6 +197,7 @@ export function claudeCodeTranscript(jsonl: string): { steps: Step[]; usage: Usa
       resultTokens += Number(event.usage?.output_tokens ?? 0);
       if (typeof event.total_cost_usd === "number")
         resultCost = (resultCost ?? 0) + event.total_cost_usd;
+      if (typeof event.duration_ms === "number") resultMs = (resultMs ?? 0) + event.duration_ms;
     }
   }
   const summed = [...messageTokens.values()].reduce((a, b) => a + b, 0);
@@ -201,6 +206,7 @@ export function claudeCodeTranscript(jsonl: string): { steps: Step[]; usage: Usa
     usage: {
       outputTokens: sawResult && resultTokens > 0 ? resultTokens : summed,
       costUsd: resultCost,
+      wallSeconds: resultMs === null ? null : resultMs / 1000,
     },
   };
 }

@@ -31,8 +31,13 @@ const clean = (runs: readonly RunRecord[]) => runs.filter((r) => r.contamination
 const median = (runs: readonly RunRecord[], value: (run: RunRecord) => number | null) =>
   summarize(runs.map(value))?.median;
 
-const whole = (value: number | undefined) =>
-  value === undefined ? "–" : Math.round(value).toLocaleString("en-US");
+const roundedMedian = (runs: readonly RunRecord[], value: (run: RunRecord) => number | null) => {
+  const middle = median(runs, value);
+  return middle === undefined ? undefined : Math.round(middle);
+};
+
+const amount = (value: number | undefined) =>
+  value === undefined ? "–" : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
 
 const seconds = (value: number | undefined) =>
   value === undefined
@@ -50,10 +55,10 @@ function row(label: string, runs: readonly RunRecord[]): string {
   const cells = [
     label,
     `${passed} of ${runs.length} (${rate})`,
-    whole(median(runs, (r) => r.checkRuns)),
-    whole(median(runs, cliErrors)),
+    amount(median(runs, (r) => r.checkRuns)),
+    amount(median(runs, cliErrors)),
     seconds(median(runs, (r) => r.wallSeconds)),
-    whole(median(runs, (r) => r.outputTokens)),
+    amount(roundedMedian(runs, (r) => r.outputTokens)),
   ];
   return `| ${cells.join(" | ")} |`;
 }

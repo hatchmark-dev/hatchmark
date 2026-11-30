@@ -148,6 +148,21 @@ function metricsOf(block: Spec): string[] {
 
 const byList = (block: Spec): unknown[] => (Array.isArray(block.by) ? block.by : [block.by]);
 
+function shownRows(block: Spec): { sortBy: string | null; order: unknown; limit: number } {
+  const first = metricsOf(block)[0] ?? null;
+  const limit = typeof block.limit === "number" ? block.limit : Number.POSITIVE_INFINITY;
+  if (block.type === "bar_list") {
+    return {
+      sortBy: first,
+      order: block.order ?? "desc",
+      limit: typeof block.limit === "number" ? block.limit : 10,
+    };
+  }
+  const sort = block.sort as { by?: unknown; order?: unknown } | undefined;
+  const sortBy = sort === undefined ? first : typeof sort.by === "string" ? sort.by : null;
+  return { sortBy, order: sort?.order ?? "desc", limit };
+}
+
 function close(actual: number | null, expected: number, tolerance: number): boolean {
   return actual !== null && Math.abs(actual - expected) <= tolerance;
 }
@@ -323,12 +338,18 @@ export const TASKS: AgentTask[] = [
     async grade(dir, runner, csv) {
       const orders = parseOrders(csv);
       return gradeStore(dir, runner, async (blocks) => {
-        const metrics = blocks
-          .filter((b) => (b.type === "bar" || b.type === "bar_list") && byList(b)[0] === "channel")
-          .flatMap(metricsOf);
-        return (await groupedMetricMatches(dir, runner, orders, metrics, "channel", revenue, 0.005))
-          ? null
-          : "no bar chart by channel whose metric equals paid revenue per channel";
+        const channels = new Set(orders.map((o) => o.channel)).size;
+        for (const block of blocks) {
+          if (block.type !== "bar" && block.type !== "bar_list") continue;
+          if (byList(block)[0] !== "channel" || block.grain !== undefined) continue;
+          const shown = shownRows(block);
+          if (shown.order !== "desc" || shown.limit < channels || shown.sortBy === null) continue;
+          const sortBy = [shown.sortBy];
+          if (await groupedMetricMatches(dir, runner, orders, sortBy, "channel", revenue, 0.005)) {
+            return null;
+          }
+        }
+        return "no bar chart showing every channel, largest paid revenue first";
       });
     },
   },
@@ -346,9 +367,20 @@ export const TASKS: AgentTask[] = [
         let ok = false;
         for (const table of tables) {
           const metrics = metricsOf(table);
+          const shown = shownRows(table);
           ok ||=
-            table.limit === 10 &&
-            (await groupedMetricMatches(dir, runner, orders, metrics, "country", revenue, 0.005)) &&
+            shown.limit === 10 &&
+            shown.order === "desc" &&
+            shown.sortBy !== null &&
+            (await groupedMetricMatches(
+              dir,
+              runner,
+              orders,
+              [shown.sortBy],
+              "country",
+              revenue,
+              0.005,
+            )) &&
             (await groupedMetricMatches(dir, runner, orders, metrics, "country", paidOrders, 0)) &&
             (await groupedMetricMatches(
               dir,
@@ -362,7 +394,7 @@ export const TASKS: AgentTask[] = [
         }
         return ok
           ? null
-          : "no 10-row table by country with revenue, paid orders and paying customers";
+          : "no table of the 10 countries with the most paid revenue, with revenue, paid orders and paying customers";
       });
     },
   },

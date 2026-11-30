@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -71,28 +71,63 @@ describe.each(TASKS.map((task) => [task.id, task] as const))("task %s", (id, tas
   }, 60_000);
 });
 
-describe("grading against the CSV", () => {
+let broken = 0;
+async function gradeBroken(id: string, file: string, from: string, to: string) {
+  broken += 1;
+  const task = TASKS.find((t) => t.id === id);
+  const solve = SOLUTIONS[id];
+  if (task === undefined || solve === undefined) throw new Error(`${id} missing`);
+  const dir = join(work, `${id}-broken-${broken}`);
+  await task.prepare(dir, inProcess, csv);
+  await solve(dir, inProcess);
+  const text = readFileSync(join(dir, file), "utf8");
+  if (!text.includes(from)) throw new Error(`${file} has no "${from}"`);
+  writeFileSync(join(dir, file), text.replace(from, to));
+  return task.grade(dir, inProcess, csv);
+}
+
+describe("grading what the reader sees", () => {
   it("fails a KPI of refunded orders over paid orders, which is not the refund rate", async () => {
-    const task = TASKS.find((t) => t.id === "refund-kpi");
-    const solve = SOLUTIONS["refund-kpi"];
-    if (task === undefined || solve === undefined) throw new Error("refund-kpi missing");
-    const dir = join(work, "refund-over-paid");
-    await task.prepare(dir, inProcess, csv);
-    await solve(dir, inProcess);
-    const { readFileSync, writeFileSync } = await import("node:fs");
-    const file = join(dir, "metrics/all_orders.yaml");
-    writeFileSync(
-      file,
-      readFileSync(file, "utf8").replace(
-        "aggregate: count\n",
-        "aggregate: count\nfilters:\n  - column: status\n    op: eq\n    value: paid\n",
-      ),
+    const grade = await gradeBroken(
+      "refund-kpi",
+      "metrics/all_orders.yaml",
+      "aggregate: count\n",
+      "aggregate: count\nfilters:\n  - column: status\n    op: eq\n    value: paid\n",
     );
-    const grade = await task.grade(dir, inProcess, csv);
     expect(grade).toEqual({
       passed: false,
       failures: ["no KPI whose metric equals refunded orders / all orders"],
     });
+  }, 60_000);
+
+  it("fails a table of the 10 countries with the least revenue", async () => {
+    const grade = await gradeBroken(
+      "country-table",
+      "dashboards/overview.yaml",
+      "order: desc",
+      "order: asc",
+    );
+    expect(grade.passed).toBe(false);
+  }, 60_000);
+
+  it("fails a channel chart that shows only the two smallest channels", async () => {
+    const grade = await gradeBroken(
+      "channel-bars",
+      "dashboards/overview.yaml",
+      "by: channel\n",
+      "by: channel\n    sort:\n      by: revenue\n      order: asc\n    limit: 2\n",
+    );
+    expect(grade.passed).toBe(false);
+  }, 60_000);
+
+  it("fails a channel chart sorted by channel name", async () => {
+    const grade = await gradeBroken(
+      "channel-bars",
+      "dashboards/overview.yaml",
+      "by: channel\n",
+      "by: channel\n    sort:\n      by: channel\n      order: desc\n",
+    );
+    expect(grade.passed).toBe(false);
   }, 60_000);
 });
 
@@ -104,6 +139,22 @@ const command = (cmd: string, exitCode: number, output: string): Step => ({
 });
 
 describe("analyseSteps", () => {
+  it("counts commands run through the logging wrapper once redacted, and ignores other failing commands", () => {
+    const steps: Step[] = [
+      command("node /runs/a.cli/hatchmark.mjs check --json", 0, '{"error_count": 0}'),
+      command("node /runs/a.cli/hatchmark.mjs docs metrics", 0, "# Metrics"),
+      command("ls absent", 1, "ls: absent: No such file or directory"),
+    ];
+    expect(
+      analyseSteps(steps, [{ from: "node /runs/a.cli/hatchmark.mjs", to: "hatchmark" }]),
+    ).toEqual({
+      checkRuns: 1,
+      firstCheckClean: true,
+      contamination: [],
+      lost: [{ step: 1, kind: "lookup", detail: "docs metrics" }],
+    });
+  });
+
   it("counts check runs, the first check's result, failed commands, lookups and a closing question", () => {
     const steps: Step[] = [
       command("node /opt/cli/dist/cli/bin.js docs metrics", 0, "# Metrics"),
@@ -159,7 +210,7 @@ describe("analyseSteps", () => {
 });
 
 describe("claudeCodeTranscript", () => {
-  it("turns stream-json into steps, output tokens and cost", () => {
+  it("turns stream-json into steps, output tokens, cost and duration", () => {
     const line = (event: object) => JSON.stringify(event);
     const jsonl = [
       line({ type: "system", subtype: "init" }),
@@ -215,7 +266,12 @@ describe("claudeCodeTranscript", () => {
           ],
         },
       }),
-      line({ type: "result", num_turns: 9, usage: { output_tokens: 70 }, total_cost_usd: 0.12 }),
+      line({
+        type: "result",
+        usage: { output_tokens: 70 },
+        total_cost_usd: 0.12,
+        duration_ms: 38_000,
+      }),
     ].join("\n");
     expect(claudeCodeTranscript(jsonl)).toEqual({
       steps: [
@@ -229,7 +285,7 @@ describe("claudeCodeTranscript", () => {
         { kind: "edit", path: "/p/metrics/a.yaml" },
         { kind: "fetch", url: "https://hatchmark.dev/docs/x.md" },
       ],
-      usage: { outputTokens: 70, costUsd: 0.12 },
+      usage: { outputTokens: 70, costUsd: 0.12, wallSeconds: 38 },
     });
   });
 });
