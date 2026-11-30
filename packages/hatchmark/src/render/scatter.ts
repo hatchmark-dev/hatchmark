@@ -29,6 +29,9 @@ const LABEL_GAP = 6;
 const MIN_LABEL_GAP = 8;
 const HEADER_GAP = 16;
 
+/** From this many points a page draws the scatter's marks on a canvas; a standalone SVG always draws circles. */
+export const CANVAS_FROM = 1000;
+
 type Placeable = ScatterPoint & { x: number; y: number };
 
 export function scatterPoints(block: ScatterData): Placeable[] {
@@ -168,6 +171,8 @@ export function renderScatter(
   };
   const placed: Placed[] = points.map((p) => ({ p, cx: x(p.x), cy: y(p.y), r: radius(p) }));
 
+  const marks: string[] = [];
+  const front: string[] = [];
   const parts: string[] = [
     colorKey.svg,
     svgText(paint, 0, head + LABEL_LINE / 2, my.label, { ...caption, color: "textSubtle" }),
@@ -218,7 +223,7 @@ export function renderScatter(
       );
     });
     for (const c of placed) {
-      parts.push(
+      marks.push(
         '<circle cx="' +
           r(c.cx) +
           '" cy="' +
@@ -230,7 +235,7 @@ export function renderScatter(
           ' fill-opacity="0.7"/>',
       );
     }
-    parts.push(
+    front.push(
       ...directLabels(ctx, placed, block.size !== undefined, plotWidth, {
         left: plotLeft,
         top,
@@ -239,7 +244,7 @@ export function renderScatter(
       }),
     );
   }
-  parts.push(
+  front.push(
     svgText(paint, plotRight, plotBottom + 34, mx.label, {
       ...caption,
       anchor: "end",
@@ -253,17 +258,24 @@ export function renderScatter(
       return `${r(c.cx)} ${r(c.cy)} ${r(c.r)} ${i}`;
     })
     .join(",");
-  return svgRoot(
-    { width: size.width, height },
-    block.title ?? `${my.label} against ${mx.label}`,
-    {
-      kind: "scatter",
-      plot: [plotLeft, top, plotRight, plotBottom].map(r).join(","),
-      pts,
-    },
-    parts.join(""),
-    standalone,
-  );
+  const root = { width: size.width, height };
+  const label = block.title ?? `${my.label} against ${mx.label}`;
+  const attrs = {
+    kind: "scatter",
+    plot: [plotLeft, top, plotRight, plotBottom].map(r).join(","),
+    pts,
+  };
+  if (standalone !== undefined || placed.length < CANVAS_FROM) {
+    return svgRoot(
+      root,
+      label,
+      attrs,
+      parts.join("") + marks.join("") + front.join(""),
+      standalone,
+    );
+  }
+  const view = `width="${r(root.width)}" height="${r(root.height)}" viewBox="0 0 ${r(root.width)} ${r(root.height)}"`;
+  return `<div class="hm-layers">${svgRoot(root, label, attrs, front.join(""), undefined)}<svg class="hm-back" aria-hidden="true" ${view}>${parts.join("")}</svg><canvas class="hm-marks" aria-hidden="true"></canvas></div>`;
 }
 
 function directLabels(

@@ -1,0 +1,105 @@
+const parsed = new WeakMap<Element, number[][]>();
+
+export function scatterPoints(svg: Element): number[][] {
+  const known = parsed.get(svg);
+  if (known) return known;
+  const points = (svg.getAttribute("data-hm-pts") ?? "")
+    .split(",")
+    .filter((p) => p !== "")
+    .map((p) => p.split(" ").map(Number));
+  parsed.set(svg, points);
+  return points;
+}
+
+const PRINT_SCALE = 4;
+const canvases = new Map<HTMLCanvasElement, (number | undefined)[]>();
+let printing = false;
+let watching: ResizeObserver | undefined;
+
+const cssVar = (key: string) => `--hm-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+function draw(canvas: HTMLCanvasElement, colors: (number | undefined)[]): void {
+  const svg = canvas.parentElement?.querySelector<SVGSVGElement>("svg[data-hm-kind]");
+  if (!svg) return;
+  const { width, height } = svg.getBoundingClientRect();
+  if (width === 0 || height === 0) return;
+  const scale =
+    printing || matchMedia("print").matches ? PRINT_SCALE : Math.max(2, devicePixelRatio);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const g = canvas.getContext("2d");
+  if (!g) return;
+  const view = svg.viewBox.baseVal;
+  g.setTransform(canvas.width / view.width, 0, 0, canvas.height / view.height, 0, 0);
+  const style = getComputedStyle(svg);
+  const color = (key: string) => style.getPropertyValue(cssVar(key)).trim();
+  const edge = color("card");
+  const fills = new Map<number, string>();
+  const fill = (slot: number) => {
+    let value = fills.get(slot);
+    if (value === undefined) {
+      value = color(slot === 0 ? "context" : `c${slot}`);
+      fills.set(slot, value);
+    }
+    return value;
+  };
+  const order = scatterPoints(svg)
+    .map(([cx = 0, cy = 0, radius = 0, z = 0], k) => ({ cx, cy, radius, z, slot: colors[k] ?? 1 }))
+    .sort((a, b) => a.z - b.z);
+  g.lineWidth = 1;
+  g.strokeStyle = edge;
+  for (const p of order) {
+    g.beginPath();
+    g.arc(p.cx, p.cy, p.radius, 0, 2 * Math.PI);
+    g.globalAlpha = 0.7;
+    g.fillStyle = fill(p.slot);
+    g.fill();
+    g.globalAlpha = 1;
+    g.stroke();
+  }
+}
+
+function redrawAll(): void {
+  for (const [canvas, colors] of canvases) {
+    if (canvas.isConnected) draw(canvas, colors);
+    else {
+      canvases.delete(canvas);
+      watching?.unobserve(canvas);
+    }
+  }
+}
+
+function watch(): ResizeObserver {
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const canvas = entry.target as HTMLCanvasElement;
+      const colors = canvases.get(canvas);
+      if (colors) draw(canvas, colors);
+    }
+  });
+  new MutationObserver(redrawAll).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme", "class", "style"],
+  });
+  for (const query of ["(prefers-color-scheme: dark)", "print"]) {
+    matchMedia(query).addEventListener("change", redrawAll);
+  }
+  window.addEventListener("beforeprint", () => {
+    printing = true;
+    redrawAll();
+  });
+  window.addEventListener("afterprint", () => {
+    printing = false;
+    redrawAll();
+  });
+  return observer;
+}
+
+export function attachMarks(figure: HTMLElement, colors: number[] | undefined): void {
+  for (const canvas of figure.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks")) {
+    watching ??= watch();
+    canvases.set(canvas, colors ?? []);
+    watching.observe(canvas);
+    draw(canvas, colors ?? []);
+  }
+}

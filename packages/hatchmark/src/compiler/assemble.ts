@@ -2224,7 +2224,7 @@ function floatSumNoise(sum: Value, parts: Value[]): boolean {
   return Math.abs(sum) <= values.length * Number.EPSILON * magnitude;
 }
 const GRAIN_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4 } as const;
-const MAX_SCATTER_POINTS = 500;
+const MAX_SCATTER_POINTS = 5000;
 const SCATTER_COLORS = 8;
 
 const UNIT_LABELS = { day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year" };

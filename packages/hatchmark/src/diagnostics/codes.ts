@@ -688,7 +688,7 @@ export const CODES = {
   HM5022: {
     title: "too many scatter points",
     explanation:
-      'A scatter block draws at most 500 points: past that the dots merge into a blot and the page gets heavy. The block has more points (one per "by" value, or per "by" and "color" pair when "color" is set), so Hatchmark kept the 500 largest (by size, else by y) and left the rest out; the warning says how many. Set "limit" to keep fewer on purpose (no warning then), filter the dashboard, or plot a coarser column, such as country instead of city.',
+      'A scatter block draws at most 5,000 points: past that the dots merge into a blot and the page gets heavy. The block has more points (one per "by" value, or per "by" and "color" pair when "color" is set), so Hatchmark kept the 5,000 largest (by size, else by y) and left the rest out; the warning says how many. Set "limit" to keep fewer on purpose (no warning then), filter the dashboard, or plot a coarser column, such as country instead of city.',
   },
   HM5002: {
     title: "page over the size budget",

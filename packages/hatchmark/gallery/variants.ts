@@ -49,6 +49,7 @@ import {
 } from "./grains.js";
 import { MAPS } from "./maps.js";
 import { SCATTER_COLORS } from "./scatter-colors.js";
+import { SCATTER_COUNTIES } from "./scatter-counties.js";
 import {
   TABLE_GROUP_CAMPAIGNS,
   TABLE_GROUP_CITIES,
@@ -1860,6 +1861,7 @@ export const GALLERY: GalleryVariant[] = [
   ...BAR_LISTS,
   ...SCATTER,
   ...SCATTER_COLORS,
+  ...SCATTER_COUNTIES,
   ...TABLES,
   ...GROUPS,
   ...HEIGHTS,

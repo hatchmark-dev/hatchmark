@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
+import type { ScatterData } from "../../src/compiler/dashboard-data.js";
+import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
+import { CANVAS_FROM, renderScatter } from "../../src/render/scatter.js";
+
+const variant = GALLERY.find((v) => v.variant === "scatter-counties");
+if (variant === undefined) throw new Error("scatter-counties gallery variant missing");
+const block = variant.data.blocks[0] as ScatterData;
+const ctx: RenderContext = { data: variant.data, theme: DEFAULT_THEME, paint: cssPaint };
+const size = { width: 1180, height: 320 };
+const standalone = { font: "IBM Plex Sans", background: "#ffffff" };
+
+const withPoints = (n: number): ScatterData => ({ ...block, points: block.points.slice(0, n) });
+
+const attr = (markup: string, name: string) =>
+  new RegExp(` data-hm-${name}="([^"]*)"`).exec(markup)?.[1];
+
+describe("scatter marks on a canvas", () => {
+  it("draws circles in SVG below the threshold and a canvas from it", () => {
+    const below = renderScatter(withPoints(CANVAS_FROM - 1), ctx, size);
+    expect(below.startsWith("<svg ")).toBe(true);
+    expect(below).not.toContain("<canvas");
+    expect(below.match(/<circle /g)).toHaveLength(CANVAS_FROM - 1);
+    const at = renderScatter(withPoints(CANVAS_FROM), ctx, size);
+    expect(at.startsWith('<div class="hm-layers"><svg ')).toBe(true);
+    expect(at).toContain('<canvas class="hm-marks" aria-hidden="true"></canvas>');
+    expect(at).not.toContain("<circle ");
+  });
+
+  it("keeps every axis, label and data attribute of the SVG version, in the same order", () => {
+    const layered = renderScatter(block, ctx, size);
+    const svg = renderScatter(block, ctx, size, standalone);
+    const front =
+      /^<div class="hm-layers">(<svg [^>]*>)(.*?)<\/svg><svg class="hm-back"[^>]*>(.*?)<\/svg><canvas/.exec(
+        layered,
+      );
+    expect(front).not.toBeNull();
+    const [, root = "", over = "", under = ""] = front ?? [];
+    for (const name of ["kind", "plot", "pts"]) {
+      expect(attr(root, name), name).toBe(attr(svg, name));
+    }
+    expect(attr(root, "pts")?.split(",")).toHaveLength(block.points.length);
+    expect(root).toContain('role="img"');
+    const body = /^<svg [^>]*><rect [^>]*\/>(.*)<\/svg>$/.exec(svg)?.[1] ?? "";
+    const circles = body.match(/<circle [^>]*\/>/g) ?? [];
+    expect(circles).toHaveLength(block.points.length);
+    expect(body).toBe(under + circles.join("") + over);
+  });
+
+  it("a standalone SVG always draws circles", () => {
+    const svg = renderScatter(block, ctx, size, standalone);
+    expect(svg).not.toContain("<canvas");
+    expect(svg.match(/<circle /g)).toHaveLength(block.points.length);
+  });
+});
