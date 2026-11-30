@@ -966,8 +966,8 @@ describe("hatchmark doctor and the MCP client config", () => {
     );
     const foreign = await mcpCheck(root, home);
     expect(foreign.status).toBe("warn");
-    expect(foreign.detail).toContain(
-      "did not write; keep it, or replace it with hatchmark skills install --agent claude --scope project --force",
+    expect(foreign.detail).toBe(
+      `${file} has a hatchmark server entry that Hatchmark did not write, so Hatchmark leaves it; to let Hatchmark manage it, delete the "hatchmark" entry under "mcpServers" and run hatchmark skills install --agent claude --scope project`,
     );
   });
 });

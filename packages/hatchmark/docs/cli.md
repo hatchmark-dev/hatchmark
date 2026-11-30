@@ -437,7 +437,8 @@ every `stale` copy, project or user, and prints the `hatchmark skills install --
 `blocked` or `unreadable` path, and no copy is not a warning. In a project, doctor's `mcp` check
 is `ok` when `.mcp.json` or `.codex/config.toml` has the entry install would write, and warns about
 an entry for another version (with the command that refreshes it), a `hatchmark` entry Hatchmark did
-not write (with the `--force` command), a config it cannot read or parse, or no entry at all.
+not write (which it leaves, naming the entry to delete so the next install manages it), a config it
+cannot read or parse, or no entry at all.
 
 ## test
 
