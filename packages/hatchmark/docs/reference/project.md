@@ -36,7 +36,7 @@ sources:
 | `outDir`        | Where `hatchmark build` writes the site. See [build.md](build.md).                           |
 | `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale).         |
 | `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.                   |
-| `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.              |
+| `timezone`      | IANA time zone that dates are bucketed in. See [Time zone](#time-zone).                      |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts.         |
 | `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                            |
 | `palette`       | Optional. Colour palette, `default` unless set. See [theme.md](../guides/theme.md#palettes). |
@@ -111,6 +111,18 @@ What it doesn't change:
   order the table shows. A spreadsheet app set to a locale that uses `;` as its list separator, such
   as German Excel, may put each row in one column when you double-click the file; open it through
   the app's text or CSV import and choose comma as the delimiter.
+
+## Time zone
+
+`timezone` is `UTC` or an IANA Area/Location name, such as `America/New_York` or `Asia/Kolkata`.
+Older aliases work too (`Asia/Katmandu`, `Europe/Kiev`, `US/Eastern`, `Etc/UTC`, `utc`).
+Hatchmark reads an alias as the zone it names, so an alias and the current name give the same
+results, and `Etc/UTC` and `utc` behave exactly like `UTC`.
+
+POSIX rule names (`CST6CDT`), abbreviations (`EST`, `IST`, `GMT`) and fixed offsets (`Etc/GMT+5`,
+`+05:45`) are `HM3005`, and so is an unknown name. Where there is an Area/Location zone to use
+instead, the message names it, such as `America/Chicago` for `CST6CDT`. A source's `timezone`
+follows the same rules.
 
 ## Sources
 
