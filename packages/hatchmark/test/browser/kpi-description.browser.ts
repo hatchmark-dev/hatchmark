@@ -74,6 +74,40 @@ describe("a KPI card with a metric description", () => {
     await page.close();
   });
 
+  it("stays open while the pointer moves slowly from the label into the description", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(url);
+    for (const scrolled of [false, true]) {
+      if (scrolled) {
+        await page.evaluate(() => {
+          const strip = document.querySelector(".hm-strip") as HTMLElement;
+          window.scrollTo(0, strip.getBoundingClientRect().top + window.scrollY - 2);
+        });
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+      }
+      const label = await about(page).boundingBox();
+      if (!label) throw new Error("no label");
+      const x = label.x + label.width / 2;
+      await page.mouse.move(x, label.y + label.height / 2);
+      const box = await tip(page).boundingBox();
+      if (!box) throw new Error(`no description, scrolled ${scrolled}`);
+      const below = box.y > label.y;
+      expect(below, "placed below only without room above").toBe(scrolled);
+      const end = below ? box.y + 4 : box.y + box.height - 4;
+      const from = label.y + label.height / 2;
+      const steps = Math.ceil(Math.abs(end - from));
+      for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(x, from + ((end - from) * i) / steps);
+        expect(await tip(page).isVisible(), `step ${i} of ${steps}`).toBe(true);
+      }
+      await page.mouse.move(0, 0);
+      expect(await tip(page).isVisible()).toBe(false);
+    }
+    await page.close();
+  });
+
   it("opens on keyboard focus, closes on Escape and when the page scrolls", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 600 } });
     await page.goto(url);

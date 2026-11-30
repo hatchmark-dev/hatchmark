@@ -20,8 +20,22 @@ function place(kpi: HTMLElement, desc: HTMLElement): void {
   const lines = [...kpi.querySelectorAll(":scope > :is(.hm-kpi-note, .hm-kt)")];
   const below = Math.max(label.bottom, ...lines.map((line) => line.getBoundingClientRect().bottom));
   const above = label.top - 6 - origin.height;
+  const top = above >= 4 ? above : below + 6;
   desc.style.left = `${left - origin.left}px`;
-  desc.style.top = `${(above >= 4 ? above : below + 6) - origin.top}px`;
+  desc.style.top = `${top - origin.top}px`;
+  const trigger = kpi.querySelector(".hm-kpi-about")?.getBoundingClientRect() ?? label;
+  const from = Math.min(left, trigger.left);
+  const bridge =
+    above >= 4
+      ? [origin.height, label.top - above - origin.height]
+      : [label.bottom - top, top - label.bottom];
+  desc.style.setProperty("--hm-bridge-x", `${from - left - 1}px`);
+  desc.style.setProperty(
+    "--hm-bridge-w",
+    `${Math.max(left + origin.width, trigger.right) - from}px`,
+  );
+  desc.style.setProperty("--hm-bridge-y", `${(bridge[0] ?? 0) - 1}px`);
+  desc.style.setProperty("--hm-bridge-h", `${bridge[1] ?? 0}px`);
 }
 
 function open(kpi: HTMLElement): void {
