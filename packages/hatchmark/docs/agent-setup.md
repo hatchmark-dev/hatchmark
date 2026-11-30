@@ -41,7 +41,8 @@ your commands, so write the full path each time.
 
 ## 3. Ask for the data source
 
-Ask the user which data to use, and wait for the answer before creating anything:
+Ask the user which data to use, and wait for the answer before creating anything. If their
+directory already holds a data file, name it in the question:
 
 - **A file** (CSV, Parquet, JSON, a DuckDB or SQLite file): get its path.
 - **A database** (PostgreSQL, MySQL, SQL Server, BigQuery): get which one and the table or query.
@@ -142,7 +143,7 @@ again is fine.
 
 ## Troubleshooting
 
-The diagnostics setup runs into most often ([diagnostics.md](diagnostics.md) has the format):
+The diagnostics setup runs into most often (`hatchmark docs diagnostics` has the format):
 
 - `HM0004` from `init`: the directory already has files `init` would write. Use another directory,
   or reuse the project if it has a `hatchmark.yaml`.
