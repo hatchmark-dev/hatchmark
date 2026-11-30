@@ -46,6 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ["22"]
+        label: ["22"]
         shard: [1, 2, 3, 4]
     steps: &test-shard-steps
       - uses: actions/checkout@v5
@@ -56,7 +57,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Run the vitest shard
+        id: vitest
         run: pnpm test --shard=${{ matrix.shard }}/4
+      - name: Record that the shard passed
+        if: steps.vitest.outcome == 'success'
+        run: echo "${{ matrix.node }} ${{ matrix.shard }}/4" > "$RUNNER_TEMP/shard-passed"
+      - if: steps.vitest.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-passed-node-${{ matrix.label }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard-passed
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
   test-node-lts:
     name: test (node ${{ matrix.node }}, shard ${{ matrix.shard }}/4)
@@ -65,6 +78,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ["lts/*"]
+        label: [lts]
         shard: [1, 2, 3, 4]
     steps: *test-shard-steps
 
@@ -73,24 +87,22 @@ jobs:
     needs: test-node-22
     if: always()
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
     env:
-      NODE_LABEL: "22"
+      LABEL: "22"
+      SHARDS_RESULT: ${{ needs.test-node-22.result }}
     steps: &test-gate-steps
-      - name: Require every shard to have run its tests and passed
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Require the shard matrix to have succeeded
+        run: test "$SHARDS_RESULT" = success
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: test-passed-node-${{ env.LABEL }}-shard-*
+          path: ${{ runner.temp }}/passed
+      - name: Require a pass record from every shard
         run: |
-          set -euo pipefail
-          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
-            --jq '.jobs[] | [.name, .conclusion // "none", ([.steps[] | select(.name == "Run the vitest shard") | .conclusion // "none"] | join(","))] | @tsv')
           failed=0
           for shard in 1 2 3 4; do
-            name="test (node $NODE_LABEL, shard $shard/4)"
-            rows=$(awk -F'\t' -v n="$name" '$1 == n' <<<"$jobs")
-            if [ "$rows" != "$name"$'\t'success$'\t'success ]; then
-              echo "::error::$name did not run its tests to success: ${rows:-no job found}"
+            if [ ! -f "$RUNNER_TEMP/passed/test-passed-node-$LABEL-shard-$shard/shard-passed" ]; then
+              echo "::error::shard $shard/4 has no pass record"
               failed=1
             fi
           done
@@ -101,10 +113,9 @@ jobs:
     needs: test-node-lts
     if: always()
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
     env:
-      NODE_LABEL: lts/*
+      LABEL: lts
+      SHARDS_RESULT: ${{ needs.test-node-lts.result }}
     steps: *test-gate-steps
 
   databases:
