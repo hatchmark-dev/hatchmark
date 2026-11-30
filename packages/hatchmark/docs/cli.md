@@ -401,10 +401,10 @@ At `--scope project`, install also adds the `hatchmark` server (see [mcp](#mcp))
 project MCP config and lists the files in `mcp`. At `--scope user` it writes none, because the server
 serves the project it starts in.
 
-| `--agent` | File                  | Entry                                    |
-| --------- | --------------------- | ---------------------------------------- |
-| `claude`  | `.mcp.json`           | `mcpServers.hatchmark`                   |
-| `codex`   | `.codex/config.toml`  | `[mcp_servers.hatchmark]`                |
+| `--agent` | File                 | Entry                     |
+| --------- | -------------------- | ------------------------- |
+| `claude`  | `.mcp.json`          | `mcpServers.hatchmark`    |
+| `codex`   | `.codex/config.toml` | `[mcp_servers.hatchmark]` |
 
 The entry runs `npx hatchmark mcp` when the project's `package.json` lists `hatchmark` in
 `dependencies` or `devDependencies`, so the server matches the version the project pins, and
