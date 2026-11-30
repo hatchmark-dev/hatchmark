@@ -125,11 +125,12 @@ export function facetBody(
           dated: k === 0 && panelWidth >= DATED_WIDTH,
           labels,
           marks,
+          notes: k < cols,
         },
       };
       const height =
         panel.type === "bar" ? barHeight(panel, panelCtx, panelWidth, base, sizes) : base;
-      const key = `${panelWidth}x${height}:${labels.value}`;
+      const key = `${panelWidth}x${height}:${labels.value}:${k < cols}`;
       const seen = variants[k]?.get(key);
       if (seen) {
         seen.layouts.push(index);

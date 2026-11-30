@@ -137,7 +137,7 @@ export type Grain = z.infer<typeof grainSchema>;
  */
 export const grainOptions = z.array(grainSchema).min(2).max(6);
 
-const isoDay = z.iso.date();
+export const isoDay = z.iso.date();
 
 export const rangeSchema = z
   .union([

@@ -622,6 +622,15 @@
           "type": "string",
           "minLength": 1
         },
+        "annotations": {
+          "description": "Dates or spans of dates to mark on the time axis, such as a holiday, a launch or a recession: a dashed rule for a day, a shaded band for a span, each labelled above the plot. Marks outside the shown window are left out. At most 20.",
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          }
+        },
         "type": {
           "type": "string",
           "const": "line"
@@ -665,6 +674,45 @@
       "required": [
         "label",
         "series"
+      ],
+      "additionalProperties": false
+    },
+    "Annotation": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "description": "The day marked, such as 2026-11-27.",
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        "from": {
+          "description": "First day of a marked span, inclusive.",
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        "to": {
+          "description": "Last day of a marked span, inclusive.",
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Short text drawn beside the mark, such as Black Friday or Recession."
+        },
+        "description": {
+          "description": "A sentence the tooltip, the keyboard readout and the screen-reader text add to the label.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        }
+      },
+      "required": [
+        "label"
       ],
       "additionalProperties": false
     },
@@ -756,6 +804,15 @@
           "description": "Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to 9 panels; past that the 8 largest show and the rest share one Other panel.",
           "type": "string",
           "minLength": 1
+        },
+        "annotations": {
+          "description": "Dates or spans of dates to mark on the time axis, such as a holiday, a launch or a recession: a dashed rule for a day, a shaded band for a span, each labelled above the plot. Marks outside the shown window are left out. At most 20.",
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          }
         },
         "type": {
           "type": "string",
@@ -906,6 +963,15 @@
           "description": "Column that repeats the chart once per value, as a grid of small panels on shared scales, largest first. Up to 9 panels; past that the 8 largest show and the rest share one Other panel.",
           "type": "string",
           "minLength": 1
+        },
+        "annotations": {
+          "description": "Dates or spans of dates to mark on the time axis, such as a holiday, a launch or a recession: a dashed rule for a day, a shaded band for a span, each labelled above the plot. Marks outside the shown window are left out. At most 20.",
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          }
         }
       },
       "required": [
@@ -933,6 +999,11 @@
                 {
                   "required": [
                     "incomplete"
+                  ]
+                },
+                {
+                  "required": [
+                    "annotations"
                   ]
                 }
               ]

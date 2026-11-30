@@ -85,6 +85,8 @@ target: plan
   rule across the plot, and its attainment counts every category, even ones `limit` leaves out.
 - The tooltip adds the target, the pace and the attainment.
 
+Vertical bars with `grain` take `annotations` too: days and spans of days marked on the time axis ([annotations](line.md#annotations)).
+
 ## Behavior
 
 - Values are printed on the bars when they fit (`$58.5K`), so most bar charts need no value axis.

@@ -54,7 +54,11 @@ interface RuntimeChart {
   status?: string[];
   totalStatus?: string[];
   targets?: { label: string; text: string[]; pace?: string[]; att?: string[] }[];
+  notes?: { label: string; when: string; text?: string; at: [number, number] }[];
 }
+
+const notesAt = (chart: RuntimeChart, index: number) =>
+  (chart.notes ?? []).filter((note) => note.at[0] <= index && index <= note.at[1]);
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -137,9 +141,15 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     if (live) live.textContent = "";
   };
 
-  const fillReadout = (svg: SVGSVGElement, index: number) => {
+  const fillReadout = (svg: SVGSVGElement, index: number, hovered = false) => {
     const head = svg.querySelector(".hm-rh");
-    if (head) head.textContent = (chart.heads ?? chart.headers)[index] ?? "";
+    const marks = hovered && !head?.classList.contains("hm-rh-live") ? notesAt(chart, index) : [];
+    if (head) {
+      head.textContent = [
+        (chart.heads ?? chart.headers)[index] ?? "",
+        ...marks.map((note) => note.label),
+      ].join(" \u00B7 ");
+    }
     const status = svg.querySelector(".hm-rs");
     if (status) status.textContent = chart.status?.[index] ?? "";
     const hatched = chart.series.some((s) => s.partial?.includes(index));
@@ -240,6 +250,14 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       };
       detail("Pace to date", target.pace?.[index]);
       detail("Attained", target.att?.[index]);
+    }
+    for (const note of notesAt(chart, index)) {
+      const block = element("div", "hm-tip-note");
+      const head = element("div", "hm-tip-nh", note.label);
+      head.append(element("span", "hm-tip-nw", note.when));
+      block.append(head);
+      if (note.text) block.append(element("div", "hm-tip-nt", note.text));
+      tip.append(block);
     }
     tip.style.display = "flex";
     return tip;
@@ -363,7 +381,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       });
       svg.append(overlay);
       if (svg.hasAttribute("data-hm-readout")) {
-        fillReadout(svg, index);
+        fillReadout(svg, index, true);
         return;
       }
       if (quiet) return;
@@ -647,6 +665,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
             `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,
           ]
         : []),
+      ...notesAt(chart, index).map(
+        (note) => `${note.label}, ${note.when}${note.text ? `: ${note.text}` : ""}`,
+      ),
       ...(lo < hi ? [`selected ${chart.headers[lo]} to ${chart.headers[hi]}, Enter zooms in`] : []),
     ].join(", ");
   });

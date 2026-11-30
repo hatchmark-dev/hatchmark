@@ -7,6 +7,7 @@ import {
   grainOptions,
   grainSchema,
   identifier,
+  isoDay,
   rangeSchema,
   scalar,
   schemaRef,
@@ -150,6 +151,59 @@ function facetRules(
   }
 }
 
+export const ANNOTATION_MAX = 20;
+
+const annotation = z
+  .strictObject({
+    date: isoDay.optional().meta({ description: "The day marked, such as 2026-11-27." }),
+    from: isoDay.optional().meta({ description: "First day of a marked span, inclusive." }),
+    to: isoDay.optional().meta({ description: "Last day of a marked span, inclusive." }),
+    label: z.string().min(1).max(60).meta({
+      description: "Short text drawn beside the mark, such as Black Friday or Recession.",
+    }),
+    description: z.string().min(1).max(280).optional().meta({
+      description:
+        "A sentence the tooltip, the keyboard readout and the screen-reader text add to the label.",
+    }),
+  })
+  .superRefine((a, ctx) => {
+    const span = a.from !== undefined || a.to !== undefined;
+    if (a.date !== undefined && span) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["date"],
+          'use "date" for one day or "from" and "to" for a span, not both',
+        ),
+      );
+    } else if (a.date === undefined && !span) {
+      ctx.addIssue(
+        customIssue(
+          "HM3001",
+          ["date"],
+          'an annotation needs "date", or "from" and "to" for a span',
+        ),
+      );
+    } else if (span && (a.from === undefined || a.to === undefined)) {
+      const missing = a.from === undefined ? "from" : "to";
+      ctx.addIssue(
+        customIssue("HM3001", [missing], `a span needs both "from" and "to"; add "${missing}"`),
+      );
+    } else if (a.from !== undefined && a.to !== undefined && a.from > a.to) {
+      ctx.addIssue(customIssue("HM3007", ["to"], `"to" (${a.to}) is before "from" (${a.from})`));
+    }
+  })
+  .meta({ id: "Annotation" });
+
+const annotationsField = z
+  .array(annotation)
+  .min(1)
+  .max(ANNOTATION_MAX)
+  .optional()
+  .meta({
+    description: `Dates or spans of dates to mark on the time axis, such as a holiday, a launch or a recession: a dashed rule for a day, a shaded band for a span, each labelled above the plot. Marks outside the shown window are left out. At most ${ANNOTATION_MAX}.`,
+  });
+
 const timeSeriesFields = {
   ...blockCommon,
   height,
@@ -162,6 +216,7 @@ const timeSeriesFields = {
   groups: groupsField,
   target,
   facet: facetField,
+  annotations: annotationsField,
 };
 
 function grainsField() {
@@ -251,6 +306,7 @@ const barBlock = z
     limit: z.number().int().min(1).max(100).optional(),
     target,
     facet: facetField,
+    annotations: annotationsField,
   })
   .superRefine((b, ctx) => {
     if (b.by !== undefined && b.grain !== undefined) {
@@ -286,6 +342,17 @@ const barBlock = z
         );
       }
     }
+    if (b.annotations !== undefined && (b.grain === undefined || b.orientation === "horizontal")) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["annotations"],
+          b.grain === undefined
+            ? 'annotations mark dates on a time axis; use them with "grain", not "by"'
+            : 'annotations mark dates on a time axis drawn across; remove "orientation: horizontal" or the annotations',
+        ),
+      );
+    }
     if (b.grain === undefined) {
       for (const key of ["edges", "incomplete"] as const) {
         if (b[key] === undefined) continue;
@@ -320,7 +387,15 @@ const barBlock = z
       {
         if: { not: { required: ["grain"] } },
         // biome-ignore lint/suspicious/noThenProperty: a JSON Schema keyword, not a thenable
-        then: { not: { anyOf: [{ required: ["edges"] }, { required: ["incomplete"] }] } },
+        then: {
+          not: {
+            anyOf: [
+              { required: ["edges"] },
+              { required: ["incomplete"] },
+              { required: ["annotations"] },
+            ],
+          },
+        },
       },
     ],
   });

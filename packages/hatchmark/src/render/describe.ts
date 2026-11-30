@@ -7,6 +7,7 @@ import type {
   Value,
   WaterfallData,
 } from "../compiler/dashboard-data.js";
+import { describeNotes, type NoteRuntime, noteRuntime, placeNotes } from "./annotations.js";
 import { barCategories } from "./bar.js";
 import {
   groupHeading,
@@ -171,6 +172,8 @@ export function describeChart(
   for (const i of partial.keys()) parts.push(`${bucketLines(block, i, ctx, partial).line}.`);
   const targets = describeTargets(chartTargets(block, ctx), names, ctx);
   if (targets) parts.push(targets);
+  const notes = describeNotes(placeNotes(block.axis, block.annotations), ctx);
+  if (notes) parts.push(notes);
   return parts.join(" ");
 }
 
@@ -381,6 +384,7 @@ export interface ChartRuntimeData {
   status?: string[];
   totalStatus?: string[];
   targets?: TargetRuntime[];
+  notes?: NoteRuntime[];
 }
 
 export function chartRuntimeData(
@@ -459,7 +463,13 @@ export function chartRuntimeData(
         }
       : {}),
     ...goalRows(block, ctx),
+    ...noteRows(block, ctx),
   };
+}
+
+function noteRows(block: ChartBlock, ctx: RenderContext): { notes?: NoteRuntime[] } {
+  const placed = placeNotes(block.axis, block.annotations);
+  return placed.length === 0 ? {} : { notes: noteRuntime(placed, ctx) };
 }
 
 function goalRows(block: ChartBlock, ctx: RenderContext): { targets?: TargetRuntime[] } {

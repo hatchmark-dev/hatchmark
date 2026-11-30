@@ -331,6 +331,14 @@ export interface SeriesGroup {
   label: string;
 }
 
+/** A marked day (from equals to) or span of days on a time chart, both ends inclusive. */
+export interface Annotation {
+  label: string;
+  description?: string;
+  from: string;
+  to: string;
+}
+
 export interface LineData extends BlockCommon, StackTotals {
   type: "line" | "area";
   stack?: boolean;
@@ -346,6 +354,8 @@ export interface LineData extends BlockCommon, StackTotals {
   target?: BlockTarget;
   /** Present when the block sets facet. */
   facet?: Facet;
+  /** As the block lists them; the renderer leaves out those outside the axis. */
+  annotations?: Annotation[];
 }
 
 export interface BarData extends BlockCommon, StackTotals {
@@ -365,6 +375,8 @@ export interface BarData extends BlockCommon, StackTotals {
   target?: BlockTarget;
   /** Present when the block sets facet. */
   facet?: Facet;
+  /** Only with a time axis; as the block lists them. */
+  annotations?: Annotation[];
   /**
    * With a category or whole axis: what the bars read, one entry per distinct read with the metrics
    * that share it, in series order.

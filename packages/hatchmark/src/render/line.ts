@@ -1,5 +1,13 @@
 import { area as d3area, line as d3line } from "d3-shape";
 import type { LineData, Value } from "../compiler/dashboard-data.js";
+import {
+  NOTE_ROW,
+  noteBands,
+  noteMarks,
+  noteRows,
+  type PlacedNote,
+  placeNotes,
+} from "./annotations.js";
 import { timeLabels } from "./axis.js";
 import {
   CAPTION,
@@ -356,8 +364,16 @@ export function renderLine(
     readout = `<g class="hm-readout"${key.height > 0 ? ` transform="translate(0,${key.height})"` : ""}>${parts.join("")}</g>`;
   }
 
+  const notes = blank ? [] : placeNotes(block.axis, block.annotations);
+  const noteAnchor = (from: number, to: number) => (p: PlacedNote) => {
+    const at = (i: number) => (n > 1 ? from + (i * (to - from)) / (n - 1) : (from + to) / 2);
+    if (!p.span) return at(p.first);
+    return p.first > 0 ? (at(p.first - 1) + at(p.first)) / 2 : from;
+  };
+  const roughRight = size.width - (direct ? directWidth : 4);
+  const rows = noteRows(notes, noteAnchor(left, roughRight), left, roughRight);
   const above = legendHeight > 0 ? legendHeight + 16 : top0;
-  const top = above + key.height;
+  const top = above + key.height + rows * NOTE_ROW;
   const height = above + size.height - top0;
   const plotBottom = height - bottomBand;
   const axis = valueAxis(plotBottom - top);
@@ -436,9 +452,17 @@ export function renderLine(
     );
   }
   parts.push(
+    noteBands(ctx, notes, slot, top, plotBottom),
     blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
       : drawYAxis(paint, axis, y, plotLeft, plotRight, valueLabels),
+    noteMarks(
+      ctx,
+      notes,
+      noteAnchor(plotLeft, plotRight),
+      { top, bottom: plotBottom, left: plotLeft, right: plotRight, rows },
+      ctx.panel === undefined || ctx.panel.notes === true,
+    ),
   );
 
   const stacked = block.type === "area" && block.stack === true;
