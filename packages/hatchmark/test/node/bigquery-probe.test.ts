@@ -55,14 +55,14 @@ describe.skipIf(!project || !token)("bigquery probe", () => {
         q +
         "_types`" +
         exp +
-        " AS SELECT 1 AS id, TIMESTAMP '2025-01-31 23:30:00+00' AS ts, DATETIME '2025-01-31 23:30:00' AS dt, DATE '2025-01-31' AS d, TIME '10:00:00' AS tm, NUMERIC '12.5' AS n, BIGNUMERIC '1.25' AS bn, CAST(1.5 AS FLOAT64) AS f, 'West' AS s, b'ab' AS by, JSON '{\"a\":1}' AS j, INTERVAL 1 DAY AS iv, ST_GEOGPOINT(1, 2) AS g, [1, 2] AS arr, STRUCT(1 AS x) AS st, TRUE AS bo",
+        " AS SELECT 1 AS id, TIMESTAMP '2025-01-31 23:30:00+00' AS ts, DATETIME '2025-01-31 23:30:00' AS dt, DATE '2025-01-31' AS d, TIME '10:00:00' AS tm, NUMERIC '12.5' AS n, BIGNUMERIC '1.25' AS bn, CAST(1.5 AS FLOAT64) AS f, 'West' AS s, b'ab' AS byt, JSON '{\"a\":1}' AS j, INTERVAL 1 DAY AS iv, ST_GEOGPOINT(1, 2) AS g, [1, 2] AS arr, STRUCT(1 AS x) AS st, TRUE AS bo",
     );
     await ex(
       "CREATE TABLE " +
         q +
-        "_ci`" +
+        "_ci` DEFAULT COLLATE 'und:ci'" +
         exp +
-        " DEFAULT COLLATE 'und:ci' AS SELECT * FROM UNNEST([STRUCT(1 AS id, 'West' AS region, 10 AS amount), (2, 'west', 20), (3, 'East', 5)])",
+        " AS SELECT * FROM UNNEST([STRUCT(1 AS id, 'West' AS region, 10 AS amount), (2, 'west', 20), (3, 'East', 5)])",
     );
     await ex("CREATE VIEW " + q + "_view`" + exp + " AS SELECT id, s FROM " + q + "_types`");
     await step(
@@ -163,6 +163,45 @@ describe.skipIf(!project || !token)("bigquery probe", () => {
         ")",
     );
     await c.run("SET bq_bignumeric_as_varchar = true");
+    await step(
+      "geometry cast",
+      "SELECT CAST(g AS VARCHAR), typeof(g), CAST(arr AS VARCHAR) FROM r." +
+        JSON.stringify(dataset) +
+        "." +
+        JSON.stringify(t + "_types"),
+    );
+    await step(
+      "order by geometry",
+      "SELECT id FROM r." +
+        JSON.stringify(dataset) +
+        "." +
+        JSON.stringify(t + "_types") +
+        " AS s ORDER BY s.g, s.arr, s.st",
+    );
+    await step(
+      "tables view type",
+      "SELECT * FROM bigquery_query('r', " +
+        lit(
+          "SELECT table_name, table_type FROM `" +
+            dataset +
+            "`.INFORMATION_SCHEMA.TABLES WHERE table_name LIKE '" +
+            t +
+            "%'",
+        ) +
+        ")",
+    );
+    await step(
+      "missing dataset info",
+      "SELECT * FROM bigquery_query('r', " +
+        lit("SELECT table_type FROM `nope_dataset_missing`.INFORMATION_SCHEMA.TABLES") +
+        ")",
+    );
+    await step(
+      "query timestamp literal",
+      "DESCRIBE SELECT * FROM bigquery_query('r', " +
+        lit("SELECT CURRENT_TIMESTAMP() AS ts, CURRENT_DATETIME() AS dt") +
+        ")",
+    );
     await step("bad token", "SELECT 1");
     for (const s of ["_view", "_ci", "_types"])
       await ex("DROP " + (s === "_view" ? "VIEW" : "TABLE") + " IF EXISTS " + q + s + "`");
