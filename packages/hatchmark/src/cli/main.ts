@@ -9,6 +9,7 @@ import { docs, docsHelp } from "./commands/docs.js";
 import { doctor, doctorHelp } from "./commands/doctor.js";
 import { explain, explainHelp } from "./commands/explain.js";
 import { init, initHelp } from "./commands/init.js";
+import { query, queryHelp } from "./commands/query.js";
 import { render, renderHelp } from "./commands/render.js";
 import { schema, schemaHelp } from "./commands/schema.js";
 import { skills, skillsHelp } from "./commands/skills.js";
@@ -154,6 +155,43 @@ const COMMANDS: Record<string, Command> = {
         ...(typeof flags.dashboard === "string" ? { dashboard: flags.dashboard } : {}),
         ...(typeof flags.block === "string" ? { block: flags.block } : {}),
       }),
+  },
+  query: {
+    help: queryHelp,
+    options: {
+      range: { type: "string" },
+      "as-of": { type: "string" },
+      compare: { type: "string" },
+      grain: { type: "string" },
+      by: { type: "string", multiple: true },
+      where: { type: "string", multiple: true },
+      segment: { type: "string", multiple: true },
+      sort: { type: "string" },
+      limit: { type: "string" },
+      dashboard: { type: "string" },
+      query: { type: "string" },
+    },
+    run: (ctx, positionals, flags) => {
+      const text = (key: string) =>
+        typeof flags[key] === "string" ? (flags[key] as string) : undefined;
+      const list = (key: string) => (Array.isArray(flags[key]) ? (flags[key] as string[]) : []);
+      const named = {
+        range: text("range"),
+        asOf: text("as-of"),
+        compare: text("compare"),
+        grain: text("grain"),
+        sort: text("sort"),
+        limit: text("limit"),
+        dashboard: text("dashboard"),
+        query: text("query"),
+      };
+      return query(ctx, positionals, {
+        ...Object.fromEntries(Object.entries(named).filter(([, v]) => v !== undefined)),
+        by: list("by"),
+        where: list("where"),
+        segments: list("segment"),
+      });
+    },
   },
   skills: {
     help: skillsHelp,
