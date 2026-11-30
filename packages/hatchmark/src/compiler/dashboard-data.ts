@@ -588,8 +588,8 @@ export interface MapValue {
 export interface MapData extends BlockCommon {
   type: "map";
   geo: GeographyId;
-  /** Set when the map draws equal tiles instead of boundaries. */
-  shape?: "tiles";
+  /** "tiles": equal tiles instead of boundaries; "symbols": a circle per region, its area the value. */
+  shape?: "tiles" | "symbols";
   tile?: "square" | "hex";
   metric: string;
   column: string;

@@ -528,9 +528,9 @@ const mapBlock = z
       .meta({
         description: `Metrics the card switches between, such as [payment_volume, auth_rate, chargeback_rate], at most ${MAP_MAX_VALUES}. Each one is drawn with its own scale, key and ranked list; the first is shown first. Use either value or values.`,
       }),
-    shape: z.enum(["regions", "tiles"]).optional().meta({
+    shape: z.enum(["regions", "tiles", "symbols"]).optional().meta({
       description:
-        '"regions" (default): the real boundaries. "tiles": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only.',
+        '"regions" (default): the real boundaries. "tiles": one equal tile per state, DC and Puerto Rico, so small states read as clearly as large ones; us-states only. "symbols": the boundaries with a circle on each region whose area is the value, which suits totals such as revenue or orders.',
     }),
     tile: z.enum(["square", "hex"]).optional().meta({
       description:
@@ -582,7 +582,7 @@ const mapBlock = z
   .meta({
     id: "MapBlock",
     description:
-      "A filled (choropleth) map of one metric by region, or of several metrics the card switches between.",
+      "A filled (choropleth) or proportional symbol map of one metric by region, or of several metrics the card switches between.",
     oneOf: [{ required: ["value"] }, { required: ["values"] }],
   });
 

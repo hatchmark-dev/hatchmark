@@ -263,6 +263,62 @@ describe("map in a browser", () => {
   );
 });
 
+describe("symbol map in a browser", () => {
+  it("links hovering a circle to its tooltip, region outline, circle and bar list row", async () => {
+    const page = await open("map-us-symbols", 1440);
+    const tx = await box(page, '.hm-map-symbols [data-hm-r="TX"] >> visible=true');
+    await page.mouse.move(tx.x + tx.width / 2, tx.y + tx.height / 2);
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("Texas");
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("TX");
+    expect(await page.locator(".hm-hover path").count()).toBe(2);
+    expect(
+      await page.locator(".hm-map-symbols .hm-sym.hm-on >> visible=true").getAttribute("data-hm-r"),
+    ).toBe("TX");
+    await page.mouse.move(2, 2);
+    expect(await page.locator(".hm-sym.hm-on").count()).toBe(0);
+    await page.close();
+  });
+
+  it("draws larger circles first, so the smaller of two overlapping circles takes the pointer", async () => {
+    const page = await open("map-us-symbols", 1440);
+    const circles = await page.evaluate(() =>
+      [...document.querySelectorAll<SVGCircleElement>(".hm-map-symbols .hm-sym")]
+        .map((c) => ({
+          id: c.getAttribute("data-hm-r") ?? "",
+          r: c.r.baseVal.value,
+          box: c.getBoundingClientRect(),
+        }))
+        .filter((c) => c.box.width > 0)
+        .map(({ id, r, box }) => ({ id, r, x: box.x + box.width / 2, y: box.y + box.height / 2 })),
+    );
+    expect(circles.length).toBeGreaterThan(40);
+    expect(circles.map((c) => c.r)).toEqual(circles.map((c) => c.r).sort((a, b) => b - a));
+    const covered = circles.find((big, i) =>
+      circles.slice(i + 1).some((small) => Math.hypot(small.x - big.x, small.y - big.y) < big.r),
+    );
+    expect(covered).toBeDefined();
+    const small = circles.find(
+      (c, i) =>
+        i > circles.indexOf(covered as (typeof circles)[number]) &&
+        Math.hypot(c.x - (covered?.x ?? 0), c.y - (covered?.y ?? 0)) < (covered?.r ?? 0),
+    ) as (typeof circles)[number];
+    await page.mouse.move(small.x, small.y);
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe(small.id);
+    await page.close();
+  });
+
+  it("opens the tooltip on a tap at 390 px, with a key that fits the card", async () => {
+    const page = await open("map-us-symbols", 390, true);
+    const ca = await box(page, '.hm-map-symbols [data-hm-r="CA"] >> visible=true');
+    await page.touchscreen.tap(ca.x + ca.width / 2, ca.y + ca.height / 2);
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("California");
+    const key = await box(page, ".hm-map-key >> visible=true");
+    const card = await box(page, ".hm-map");
+    expect(key.x + key.width).toBeLessThanOrEqual(card.x + card.width);
+    await page.close();
+  });
+});
+
 describe("map that switches values in a browser", () => {
   const shown = ".hm-grain-panel:not([hidden])";
 

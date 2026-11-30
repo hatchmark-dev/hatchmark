@@ -1,7 +1,7 @@
 # Map
 
-A filled (choropleth) map: one metric per US state or per country, with a ranked bar list of the
-same values beside it.
+A filled (choropleth) map, or a proportional symbol map: one metric per US state or per country,
+with a ranked bar list of the same values beside it.
 
 ```yaml
 type: map
@@ -11,17 +11,17 @@ region: state
 value: revenue_per_customer
 ```
 
-| Field     | Meaning                                                                                                                                                                                 |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `geo`     | `us-states` (50 states, DC and Puerto Rico) or `world-countries`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn.                                       |
-| `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing. |
-| `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040).                                                      |
-| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                     |
-| `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below.                                  |
-| `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                             |
-| `scale`   | Optional. How values become colour classes; see below.                                                                                                                                  |
-| `pair`    | Optional. `bars` (default) adds a ranked bar list of the same values, beside the map on wide cards and under it on narrow ones. `none` draws the map alone.                             |
-| `missing` | Optional. `hatch` (default): regions without a value are drawn crosshatched on the land colour.                                                                                         |
+| Field     | Meaning                                                                                                                                                                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `geo`     | `us-states` (50 states, DC and Puerto Rico) or `world-countries`. [geo.md](../geo.md) lists the sources, projections and which regions are drawn.                                                                                                           |
+| `region`  | The column naming each row's region: a code (USPS, FIPS, ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2) or an English name, matched ignoring case, accents, punctuation and spacing.                                                                     |
+| `value`   | The metric that colours each region. A rate, ratio or average reads well; a sum or a count mostly shows where people are (HM5040), so show it with `shape: symbols`.                                                                                        |
+| `values`  | Instead of `value`: 2 to 4 metrics the card switches between, the first shown first. See "Switching metrics" below.                                                                                                                                         |
+| `shape`   | Optional. `regions` (default) draws the boundaries. `tiles` draws one equal tile per state, DC and Puerto Rico; us-states only. See "Tile grid" below. `symbols` draws the boundaries with a circle on each region sized by the value. See "Symbols" below. |
+| `tile`    | Optional, with `shape: tiles`. `square` (default) or `hex`.                                                                                                                                                                                                 |
+| `scale`   | Optional. How values become colour classes; see below. Not used with `shape: symbols` (HM2036).                                                                                                                                                             |
+| `pair`    | Optional. `bars` (default) adds a ranked bar list of the same values, beside the map on wide cards and under it on narrow ones. `none` draws the map alone.                                                                                                 |
+| `missing` | Optional. `hatch` (default): regions without a value are drawn crosshatched on the land colour.                                                                                                                                                             |
 
 Every region is computed once, from all rows whose value names it, as a table computes a row: a
 ratio such as revenue per customer divides the region's revenue by its distinct customers, so rows
@@ -84,6 +84,46 @@ most room, so labels stay legible down to a narrow card, and the grid is easy to
 `tile: hex` keeps more neighbours touching (each tile has six sides), at the cost of tighter labels
 and a staggered grid. The page carries no boundary data for a tile map, so it is lighter than a boundary map.
 
+## Symbols
+
+`shape: symbols` shows totals: revenue, orders or payment volume per region. A filled map
+of a total colours the largest regions darkest whatever the business does (HM5040); a circle whose
+area is the value says how much each region contributes, and a small state with a large total gets
+a large circle.
+
+```yaml
+type: map
+title: Revenue by state
+geo: us-states
+shape: symbols
+region: state
+value: revenue
+```
+
+- Each region with a value gets one circle at its label point (see [geo.md](../geo.md)), with its
+  area proportional to the value: twice the revenue, twice the area. The largest value gets a 26 px
+  radius on a desktop map and 16 px on a map narrower than 400 px; a circle that would be under 2 px
+  is left out, and the region still has its tooltip and its bar list row.
+- Circles are drawn largest first, so a small circle over a large one stays on top and takes the
+  pointer. They are hollow with a faint fill, so overlapping circles stay readable.
+- The largest regions are labelled with their name and value (five on a desktop map, three on a
+  narrow one), each placed beside its circle where it overlaps no other label and no circle bigger
+  than a dot, or left out.
+- The key above the map shows nested circles for round values at most the largest value, about a
+  quarter and a sixteenth of it, with the "No data" swatch. Regions with rows but no circle are drawn
+  in the land colour; regions without rows are crosshatched as on a filled map.
+- The bar list, tooltip, keyboard steps, match report, note and HM5041 to HM5043 warnings are the
+  same as on a filled map, and every region value is computed the same way.
+- A negative value has no area, so its region gets no circle and the build warns (HM5045); a zero
+  gets no circle and no warning. Size by a metric that is zero or more.
+- A rate, ratio, average, distinct count or median does not add up across regions, so a circle's
+  area would read as an amount it is not (HM5044): colour the regions by it instead.
+
+With `values`, each metric is sized on its own: the largest value of each gets the largest circle,
+and the key follows the chosen metric. The circles are not comparable across metrics, which differ
+in unit anyway. When the period or a filter changes, the largest value of the new view sets the
+scale, so compare sizes within one view, and values with the tooltip or the bar list.
+
 ## Scale
 
 | Field      | Meaning                                                                                                                                                                                                                                  |
@@ -123,7 +163,10 @@ and shipped per paid order counts a row shipped in the window even if it was ord
 
 | Code     | When                                                                                                                                                      | Fix                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `HM5040` | Warning. `value` is a sum or a count, so the map mostly repeats population.                                                                               | Map a ratio such as revenue per customer; the bar list still shows totals.           |
+| `HM5040` | Warning. `value` is a sum or a count on a filled map, so the map mostly repeats population.                                                               | Set `shape: symbols`, or map a ratio such as revenue per customer.                   |
+| `HM5044` | Warning. `shape: symbols` sized by a metric that does not add up, such as a ratio or an average.                                                          | Remove `shape` to colour the regions, or size by a sum or count.                     |
+| `HM5045` | Build warning. A symbol map's metric is negative in some regions, which get no circle; the warning names them.                                            | Size by a metric that is zero or more.                                               |
+| `HM2036` | Warning. `scale` on a symbol map, which has no colour classes.                                                                                            | Remove `scale`.                                                                      |
 | `HM5041` | Build warning. Values match no region; the warning lists them with row counts and the closest regions.                                                    | Fix the values in the data or the source's SQL, or filter those rows out on purpose. |
 | `HM5042` | Build warning. A value could name more than one region, such as "Congo" or "Korea".                                                                       | Use a code or the full name.                                                         |
 | `HM5043` | Build warning. Values name regions the map does not draw, such as Guam or Singapore.                                                                      | Show them in a table or bar chart beside the map, or filter them out.                |

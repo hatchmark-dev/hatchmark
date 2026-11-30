@@ -117,7 +117,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /**
  * HM5041 for values that match no region, HM5042 for ambiguous ones and HM5043 for regions the map
- * does not draw: rows are never left out of a map without a warning that names them.
+ * does not draw: rows are never left out of a map without a warning that names them. HM5045 for
+ * regions of a symbol map whose negative value gets no circle.
  */
 export function matchDiagnostics(project: Project, data: DashboardData): Diagnostic[] {
   const file = project.dashboards.get(data.name);
@@ -182,6 +183,30 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
         docs: docsCommand("HM5043"),
       });
     }
+  }
+  for (const block of data.blocks) {
+    if (block.type !== "map" || block.shape !== "symbols") continue;
+    const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === block.id);
+    if (placed === undefined) continue;
+    const readings = block.values ?? [block];
+    readings.forEach((reading, i) => {
+      const negative = reading.regions
+        .filter((g) => g.value !== null && g.value < 0)
+        .sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
+      if (negative.length === 0) return;
+      const pointer = `${placed.pointer}/${block.values === undefined ? "value" : `values/${i}`}`;
+      const shown = negative.slice(0, 5).map((g) => regionName(block.geo, g.id) ?? g.id);
+      out.push({
+        code: "HM5045",
+        severity: "warning",
+        message: `map "${block.id}" sizes symbols by "${reading.metric}", which is negative in ${plural(negative.length, "region")}: ${shown.join(", ")}${negative.length > 5 ? `, and ${negative.length - 5} more` : ""}; they get no circle`,
+        file: file.file,
+        pointer,
+        ...file.document.locationOf(pointer),
+        help: "size by a metric that is zero or more, or remove shape: symbols to colour the regions by the signed value",
+        docs: docsCommand("HM5045"),
+      });
+    });
   }
   return out;
 }

@@ -1529,19 +1529,42 @@ function checkMap(
   base: string,
   metrics: ReadonlyMap<string, Metric>,
 ): void {
+  const symbols = block.shape === "symbols";
   mapValues(block).forEach((name, i) => {
-    if (metrics.get(name) === undefined || !groupAdditive(name, metrics)) return;
+    if (metrics.get(name) === undefined) return;
+    const pointer = block.values === undefined ? `${base}/value` : `${base}/values/${i}`;
+    const additive = groupAdditive(name, metrics);
+    if (symbols && !additive) {
+      r.report(
+        "HM5044",
+        pointer,
+        `"${name}" does not add up across rows, so a circle's area for it reads as a total it is not`,
+        {
+          severity: "warning",
+          label: "a symbol's area suits a sum or count",
+          help: `remove shape: symbols to colour each region by "${name}", or size the symbols by a sum or count`,
+        },
+      );
+    }
+    if (symbols || !additive) return;
     r.report(
       "HM5040",
-      block.values === undefined ? `${base}/value` : `${base}/values/${i}`,
+      pointer,
       `"${name}" adds up across rows, so a filled map of it mostly shows where most people or customers are`,
       {
         severity: "warning",
         label: "a sum or count colours large regions darkest",
-        help: `map a ratio instead, such as "${name}" per customer or per capita (a ratio metric with numerator: ${name}); bubble maps, which suit totals, are not available yet`,
+        help: `set shape: symbols to size a circle on each region by "${name}", or map a ratio instead, such as "${name}" per customer or per capita (a ratio metric with numerator: ${name})`,
       },
     );
   });
+  if (symbols && block.scale !== undefined) {
+    r.report("HM2036", `${base}/scale`, "scale has no effect with shape: symbols", {
+      severity: "warning",
+      label: "symbols are sized by value, not coloured by class",
+      help: "remove scale, or remove shape: symbols to colour the regions by class",
+    });
+  }
   if (block.shape === "tiles" && block.geo !== "us-states") {
     r.report("HM2033", `${base}/shape`, `there is no tile layout for ${block.geo}`, {
       label: "tile maps are available for us-states only",

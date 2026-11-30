@@ -278,6 +278,11 @@ export const CODES = {
     explanation:
       'tile chooses the tile of shape: "tiles" (square or hex). On a map that draws its boundaries it has no effect. Add shape: tiles, or remove tile.',
   },
+  HM2036: {
+    title: "scale set on a symbol map",
+    explanation:
+      'scale sets how a filled map splits its values into colour classes. shape: "symbols" sizes a circle by each value instead, with no classes, so the scale has no effect. Remove scale, or remove shape to colour the regions by class.',
+  },
   HM2035: {
     title: "row group too narrow for its blocks",
     explanation:
@@ -695,7 +700,7 @@ export const CODES = {
     title: "sum or count on a filled map",
     unsupported: true,
     explanation:
-      "A map block colours each region by its value. A sum or a count (revenue, orders, customers) is largest where the most people or customers are, so the map mostly repeats a population map: California, Texas and New York, or the United States, China and India, come out darkest whatever the business does. Map a rate instead: a ratio metric such as revenue per customer, orders per store or conversion rate, which compares regions of any size. The paired bar list still shows the totals. Bubble maps, which suit totals, are not available yet.",
+      "A map block colours each region by its value. A sum or a count (revenue, orders, customers) is largest where the most people or customers are, so the map mostly repeats a population map: California, Texas and New York, or the United States, China and India, come out darkest whatever the business does. Map a rate instead: a ratio metric such as revenue per customer, orders per store or conversion rate, which compares regions of any size. The paired bar list still shows the totals. To show the totals themselves, set shape: symbols, which draws a circle on each region with its area proportional to the value, so a large total reads as a large circle rather than a dark region.",
   },
   HM5041: {
     title: "rows that match no map region",
@@ -711,6 +716,16 @@ export const CODES = {
     title: "rows for regions the map does not draw",
     explanation:
       'Some values in the map block\'s "region" column name real regions that the map does not draw: on us-states, Guam, the U.S. Virgin Islands, American Samoa and the Northern Mariana Islands (Puerto Rico is drawn as an inset); on world-countries, Antarctica and countries too small for the boundary scale, such as Singapore, Malta or Bahrain. Their rows are left out of the map, the bar list and the totals, and the match report lists them as not drawn. Show them in a table or a bar chart beside the map, or filter them out on purpose.',
+  },
+  HM5044: {
+    title: "symbol map of a metric that does not add up",
+    explanation:
+      'shape: "symbols" draws a circle on each region whose area is proportional to the value, so a reader compares circles as amounts: twice the area, twice as much. That reading holds for a sum or a count (revenue, orders, customers), which add up across regions. A ratio, average, distinct count or median does not add up, so a large circle for a small country with a high rate reads as a large amount. Colour the regions by the metric instead (remove shape), or size the symbols by a sum or count.',
+  },
+  HM5045: {
+    title: "negative symbol sizes",
+    explanation:
+      "A symbol map sizes each region's circle by its value, and an area cannot be negative. Regions whose value is negative get no circle; the tooltip, the bar list and the screen-reader table still show the real number, and the region is not counted in the key's largest value. Size by a metric that is zero or more, such as gross revenue or orders instead of net revenue or growth, or remove shape: symbols to colour the regions by the signed value.",
   },
   HM5022: {
     title: "too many scatter points",

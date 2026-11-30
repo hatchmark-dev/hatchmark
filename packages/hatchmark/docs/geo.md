@@ -1,6 +1,6 @@
 # Map boundaries
 
-Hatchmark draws choropleth maps from two built-in geographies: `us-states` and `world-countries`. Both ship as pre-projected SVG paths, so a map needs no projection code or boundary download at run time, and each geography module stays under 40 KB gzipped.
+Hatchmark draws choropleth and proportional symbol maps from two built-in geographies: `us-states` and `world-countries`. Both ship as pre-projected SVG paths, so a map needs no projection code or boundary download at run time, and each geography module stays under 40 KB gzipped.
 
 ## Sources
 
@@ -16,7 +16,7 @@ Hatchmark draws choropleth maps from two built-in geographies: `us-states` and `
 - `us-states`: the USPS code, such as `CA` or `DC`.
 - `world-countries`: the ISO 3166-1 alpha-3 code, such as `USA`. Natural Earth leaves out the ISO code of France and Norway in its main column; Hatchmark reads them from Natural Earth's fallback column, so they are `FRA` and `NOR`. Regions with no ISO code use Natural Earth's `ADM0_A3` code: Kosovo is `KOS`, Northern Cyprus `CYN` and Somaliland `SOL`.
 
-Every region also has an English display name ("California", "United States", "Côte d'Ivoire"), a label point inside its largest polygon, and its projected area in viewBox units squared, so a renderer can tell when a region is too small to label in place.
+Every region also has an English display name ("California", "United States", "Côte d'Ivoire"), a label point inside its largest polygon (where a symbol map centres its circle), and its projected area in viewBox units squared, so a renderer can tell when a region is too small to label in place.
 
 ## Projections
 

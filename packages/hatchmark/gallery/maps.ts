@@ -42,6 +42,18 @@ const MAP_METRICS: Record<string, MetricInfo> = {
     format: { type: "percent", decimals: 2 },
     better: "down",
   },
+  card_transactions: {
+    name: "card_transactions",
+    label: "Card transactions",
+    format: { type: "number", compact: true },
+    better: "up",
+  },
+  net_new_arr: {
+    name: "net_new_arr",
+    label: "Net new ARR",
+    format: { type: "currency", currency: "USD", compact: true },
+    better: "up",
+  },
   margin_vs_target: {
     name: "margin_vs_target",
     label: "Margin vs target",
@@ -84,6 +96,7 @@ interface Spec {
   only?: number;
   empty?: boolean;
   tile?: "square" | "hex";
+  symbols?: boolean;
 }
 
 function block(s: Spec): MapData {
@@ -123,6 +136,7 @@ function block(s: Spec): MapData {
     span: s.span ?? 12,
     geo: s.geo,
     ...(s.tile === undefined ? {} : { shape: "tiles" as const, tile: s.tile }),
+    ...(s.symbols ? { shape: "symbols" as const } : {}),
     metric: s.metric,
     column: s.geo === "us-states" ? "state" : "country",
     pair: s.pair ?? "bars",
@@ -224,6 +238,14 @@ const PAYMENTS_MAP: Spec = {
 
 const stateRevenue = (id: string) =>
   Math.round((STATE_WEIGHT[id] ?? 1.5 + Math.abs(noise(id, 4)) * 7) * 41_000);
+const stateNetNewArr = (id: string) =>
+  Math.round(((STATE_WEIGHT[id] ?? 2) * 0.6 + noise(id, 10) * 3 - 0.6) * 12_000);
+const transactions = (id: string) => Math.round(paymentVolume(id) / (62 + noise(id, 11) * 18));
+const SYMBOL_PAYMENTS: Spec = {
+  ...PAYMENTS_MAP,
+  id: "map_payments_symbols_switch",
+  symbols: true,
+};
 
 export const MAPS: GalleryVariant[] = [
   map("map-us-rate", "US states: revenue per customer, quantile, 5 classes", {
@@ -331,6 +353,62 @@ export const MAPS: GalleryVariant[] = [
     { ...PAYMENTS_MAP, id: "map_payments_narrow", span: 6 },
     untitled(switching({ ...PAYMENTS_MAP, id: "map_payments_narrow", span: 6 }, PAYMENT_VALUES)),
   ),
+  map("map-us-symbols", "Symbols: revenue by state, a circle's area per state's total", {
+    id: "map_us_symbols",
+    title: "Revenue by state",
+    geo: "us-states",
+    metric: "revenue",
+    value: stateRevenue,
+    additive: true,
+    symbols: true,
+    skip: ["WY", "ND"],
+    extra: [{ key: "Guam", region: null, rows: 12, value: 4_210 }],
+  }),
+  map("map-world-symbols", "Symbols: payment volume by country, with a value not on the map", {
+    ...PAYMENTS_MAP,
+    id: "map_world_symbols",
+    additive: true,
+    symbols: true,
+  }),
+  map(
+    "map-world-symbols-switch",
+    "Symbols with a metric switch: payment volume and card transactions, each sized on its own",
+    SYMBOL_PAYMENTS,
+    switching(SYMBOL_PAYMENTS, [
+      { metric: "payment_volume", value: paymentVolume, additive: true },
+      { metric: "card_transactions", value: transactions, additive: true },
+    ]),
+  ),
+  map("map-us-symbols-narrow", "Symbols on a narrow card (span 6): smaller circles, three labels", {
+    id: "map_us_symbols_narrow",
+    title: "Revenue by state",
+    geo: "us-states",
+    metric: "revenue",
+    value: stateRevenue,
+    additive: true,
+    symbols: true,
+    span: 6,
+  }),
+  map("map-us-symbols-negative", "Symbols with negative values: those states get no circle", {
+    id: "map_us_symbols_negative",
+    title: "Net new ARR by state",
+    geo: "us-states",
+    metric: "net_new_arr",
+    value: stateNetNewArr,
+    additive: true,
+    symbols: true,
+    pair: "none",
+  }),
+  map("map-us-symbols-empty", "Symbols, empty period", {
+    id: "map_us_symbols_empty",
+    title: "Revenue by state",
+    geo: "us-states",
+    metric: "revenue",
+    value: stateRevenue,
+    additive: true,
+    symbols: true,
+    empty: true,
+  }),
   map("map-world-empty", "Empty period", {
     id: "map_world_empty",
     title: "Conversion rate by country",
