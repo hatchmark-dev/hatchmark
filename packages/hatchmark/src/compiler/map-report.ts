@@ -188,8 +188,9 @@ export function matchDiagnostics(project: Project, data: DashboardData): Diagnos
 
 /**
  * HM5045 for each symbol map metric that is negative in some region in any of the views a page
- * carries (the default, every period preset and every select or segment state): those regions get
- * no circle in that view. One warning per metric names the regions, lowest value first.
+ * carries (the landing view first, then every period preset and every select or segment state):
+ * those regions get no circle in that view. One warning per metric names the regions, lowest value
+ * first, and says when some are negative only outside the landing view.
  */
 export function symbolSizeDiagnostics(
   project: Project,
@@ -201,9 +202,9 @@ export function symbolSizeDiagnostics(
   if (file === undefined || spec === undefined) return [];
   const lowest = new Map<
     string,
-    { geo: MapData["geo"]; metric: string; regions: Map<string, number> }
+    { geo: MapData["geo"]; metric: string; regions: Map<string, number>; elsewhere: boolean }
   >();
-  for (const data of views)
+  for (const [at, data] of views.entries())
     for (const block of data.blocks) {
       if (block.type !== "map" || block.shape !== "symbols") continue;
       (block.values ?? [block]).forEach((reading, i) => {
@@ -212,14 +213,17 @@ export function symbolSizeDiagnostics(
           geo: block.geo,
           metric: reading.metric,
           regions: new Map(),
+          elsewhere: false,
         };
         for (const g of reading.regions)
-          if (g.value !== null && g.value < 0)
+          if (g.value !== null && g.value < 0) {
+            if (at > 0 && !found.regions.has(g.id)) found.elsewhere = true;
             found.regions.set(g.id, Math.min(g.value, found.regions.get(g.id) ?? 0));
+          }
         lowest.set(key, found);
       });
     }
-  return [...lowest].flatMap(([key, { geo, metric, regions }]) => {
+  return [...lowest].flatMap(([key, { geo, metric, regions, elsewhere }]) => {
     if (regions.size === 0) return [];
     const [id, index] = JSON.parse(key) as [string, number | null];
     const placed = leafBlocks(spec.blocks).find((p) => blockId(p.block, p.index) === id);
@@ -231,7 +235,7 @@ export function symbolSizeDiagnostics(
       {
         code: "HM5045",
         severity: "warning",
-        message: `map "${id}" sizes symbols by "${metric}", which is negative in ${plural(negative.length, "region")}${views.length > 1 ? " in at least one period or filter choice" : ""}: ${shown.join(", ")}${negative.length > 5 ? `, and ${negative.length - 5} more` : ""}; they get no circle there`,
+        message: `map "${id}" sizes symbols by "${metric}", which is negative in ${plural(negative.length, "region")}${elsewhere ? " in at least one period or filter choice" : ""}: ${shown.join(", ")}${negative.length > 5 ? `, and ${negative.length - 5} more` : ""}; they get no circle there`,
         file: file.file,
         pointer,
         ...file.document.locationOf(pointer),

@@ -92,10 +92,24 @@ export function symbolPeak(block: MapData): number {
  */
 export function symbolRadius(value: Value, peak: number, theme: Theme, mapWidth: number): number {
   if (!isNumber(value) || value <= 0 || peak <= 0) return 0;
+  if (value < symbolDotLimit(peak, theme, mapWidth)) return 0;
+  const { maxRadius } = theme.map.symbol;
+  return maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"] * Math.sqrt(value / peak);
+}
+
+/**
+ * The value under which a region gets a dot instead of a circle: the value whose circle has the
+ * theme's minimum radius, rounded up to three significant digits so the key can name it exactly
+ * and no circle is drawn under the minimum.
+ */
+export function symbolDotLimit(peak: number, theme: Theme, mapWidth: number): number {
   const { maxRadius, minRadius } = theme.map.symbol;
-  const radius =
-    maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"] * Math.sqrt(value / peak);
-  return radius < minRadius ? 0 : radius;
+  const raw = peak * (minRadius / maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"]) ** 2;
+  if (!(raw > 0) || !Number.isFinite(raw)) return 0;
+  const near = Number(raw.toPrecision(3));
+  if (near >= raw) return near;
+  const step = 10 ** (Math.floor(Math.log10(near)) - 2);
+  return Number((near + step).toPrecision(3));
 }
 
 /** The values the symbol key shows: round numbers near the peak, a quarter and a sixteenth of it. */
@@ -536,22 +550,30 @@ function symbolKey(
   const scale =
     Math.round((width / (mapScaleAt(geography, mapWidth) * geography.width)) * 1e6) / 1e6;
   const svg = `<svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg>`;
-  const { maxRadius, minRadius } = symbol;
-  const under =
-    peak * (minRadius / maxRadius[mapWidth < SYMBOL_NARROW ? "mobile" : "desktop"]) ** 2;
+  const under = symbolDotLimit(peak, theme, mapWidth);
   const small = block.regions.some((g) => isNumber(g.value) && g.value > 0 && g.value < under);
-  const dot = `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="${symbol.dot}"${paint.attrs("c1")}/></svg>Under ${esc(formatValue(under, metric, ctx.data.locale, "compact"))}</span>`;
+  const limit =
+    under > 0
+      ? `Under ${symbolKeyLabel(under, metric.format, ctx.data.locale)}`
+      : "Under the smallest shown value";
+  const dot = `<span class="hm-map-none"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="${symbol.dot}"${paint.attrs("c1")}/></svg>${esc(limit)}</span>`;
   return `<div class="hm-map-keys">${svg}${small ? dot : ""}</div>`;
 }
 
 /**
- * A key value as text, exactly: the values are one significant digit, so a value under one unit of
- * the format (or under 1% for a percent) gets just enough decimals to show it.
+ * A key value of at most three significant digits as text, exactly: just enough decimals to show
+ * it, compact from a thousand units up, and in scientific notation past the 20 decimals Intl allows.
  */
 export function symbolKeyLabel(value: number, format: Format, locale: string): string {
   const shown = format.type === "percent" ? value * 100 : value;
-  const decimals = Math.max(0, -Math.floor(Math.log10(shown) + 1e-9));
-  if (decimals === 0) return formatValue(value, { format }, locale, "compact");
+  if (!(shown > 0) || !Number.isFinite(shown))
+    return formatValue(value, { format }, locale, "compact");
+  const mantissa = Number(shown.toPrecision(3)).toExponential().split("e")[0] ?? "";
+  const digits = mantissa.replace(/\D/g, "").length;
+  const decimals = Math.max(0, digits - 1 - Math.floor(Math.log10(shown) + 1e-9));
+  if (decimals > 20) return formatScientific(value, { format }, locale, 3);
+  if (decimals === 0 && (format.type === "percent" || shown >= 1000 || Number.isInteger(shown)))
+    return formatValue(value, { format }, locale, "compact");
   return formatValue(value, { format: { ...format, decimals } as Format }, locale, "full");
 }
 

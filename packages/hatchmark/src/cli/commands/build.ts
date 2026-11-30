@@ -677,8 +677,8 @@ export async function periodPage(
     }
   }
   const views = [
-    built,
     data,
+    built,
     ...Object.values(periods.data?.presets ?? {}),
     ...Object.values(states?.states ?? {}).flatMap((state) => [
       state.data,

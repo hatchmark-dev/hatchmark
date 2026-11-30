@@ -1010,7 +1010,9 @@ describe("HM5045 on a symbol map whose landing view is positive", () => {
       { type: "segment", id: "segments", segments: ["priority"] },
     ]);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(/map "sym".*negative in 1 region/);
+    expect(found[0]).toMatch(
+      /map "sym".*negative in 1 region in at least one period or filter choice/,
+    );
   });
 
   it("names a region negative only in a period preset", async () => {
@@ -1023,6 +1025,21 @@ describe("HM5045 on a symbol map whose landing view is positive", () => {
       },
     ]);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(/map "sym".*negative in 1 region/);
+    expect(found[0]).toMatch(
+      /map "sym".*negative in 1 region in at least one period or filter choice/,
+    );
+  });
+
+  it("names a region negative on the landing view without the period or filter qualifier", async () => {
+    const found = await build([
+      {
+        type: "period",
+        id: "period",
+        options: [{ to_date: "month" }, { last: 7, unit: "day" }],
+        default: { last: 7, unit: "day" },
+      },
+    ]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/map "sym".*negative in 1 region: Washington/);
   });
 });

@@ -5,7 +5,12 @@ import { GALLERY } from "../../gallery/variants.js";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { DEFAULT_THEME, renderDashboardPage } from "../../src/render/index.js";
-import { symbolKeyLabel, symbolKeyValues, symbolRadius } from "../../src/render/map.js";
+import {
+  symbolDotLimit,
+  symbolKeyLabel,
+  symbolKeyValues,
+  symbolRadius,
+} from "../../src/render/map.js";
 
 const DESKTOP = 900;
 const PHONE = 340;
@@ -66,6 +71,49 @@ describe("symbol key labels", () => {
     expect(symbolKeyLabel(0.02, usd, "en-US")).toBe("$0.02");
     expect(symbolKeyLabel(0.002, { type: "percent" }, "en-US")).toBe("0.2%");
     expect(symbolKeyLabel(0.05, { type: "percent" }, "en-US")).toBe("5.0%");
+    expect(symbolKeyLabel(0.592, usd, "en-US")).toBe("$0.592");
+    expect(symbolKeyLabel(5.92, usd, "en-US")).toBe("$5.92");
+    expect(symbolKeyLabel(592, usd, "en-US")).toBe("$592");
+    expect(symbolKeyLabel(2_490_000, usd, "en-US")).toBe("$2.49M");
+    expect(symbolKeyLabel(0.00592, usd, "en-US")).toBe("$0.00592");
+    expect(symbolKeyLabel(0.592, { type: "percent" }, "en-US")).toBe("59.2%");
+  });
+
+  it("falls back to scientific notation past the decimals Intl allows, without throwing", () => {
+    for (const v of [1e-21, 5.92e-122, 1e-300]) {
+      const label = symbolKeyLabel(v, usd, "en-US");
+      expect(label, String(v)).toMatch(/E/);
+      expect(Number(label.replace(/[$,]/g, "").replace("E\u2212", "e-")), String(v)).toBe(v);
+    }
+    expect(symbolKeyLabel(1e-17, usd, "en-US")).toBe("$0.00000000000000001");
+  });
+
+  it("names the dot cutoff with exactly the number circles are measured against", () => {
+    const parse = (label: string) =>
+      Number(
+        label
+          .replace(/[$,]/g, "")
+          .replace("E\u2212", "e-")
+          .replace("K", "e3")
+          .replace("M", "e6")
+          .replace("B", "e9")
+          .replace("T", "e12"),
+      );
+    for (const peak of [100, 1, 0.5, 3.3, 1234.5, 7e9, 1e-120, 31_415.9])
+      for (const width of [DESKTOP, PHONE]) {
+        const limit = symbolDotLimit(peak, DEFAULT_THEME, width);
+        expect(limit, `${peak}`).toBeGreaterThan(0);
+        expect(parse(symbolKeyLabel(limit, usd, "en-US")), `${peak}`).toBe(limit);
+        expect(symbolRadius(limit, peak, DEFAULT_THEME, width), `${peak}`).toBeGreaterThanOrEqual(
+          DEFAULT_THEME.map.symbol.minRadius,
+        );
+        const below = limit * (1 - 1e-9);
+        expect(symbolRadius(below, peak, DEFAULT_THEME, width), `${peak}`).toBe(0);
+      }
+    expect(symbolKeyLabel(symbolDotLimit(100, DEFAULT_THEME, 1440), usd, "en-US")).toBe("$0.592");
+    expect(symbolRadius(0.75, 100, DEFAULT_THEME, 1440)).toBeGreaterThan(0);
+    expect(symbolRadius(0.25, 100, DEFAULT_THEME, 1440)).toBe(0);
+    expect(symbolKeyLabel(symbolDotLimit(1, DEFAULT_THEME, 1440), usd, "en-US")).toBe("$0.00592");
   });
 
   it("never labels a key value above the peak or as zero", () => {
@@ -110,5 +158,47 @@ describe("symbol map styles", () => {
   it("are on every page with a symbol map", () => {
     for (const p of pages.filter((p) => p.symbols))
       expect(p.html.includes(".hm-map-sized{container-type:inline-size}"), p.variant).toBe(true);
+  });
+});
+
+describe("symbol map dot cutoff in the page", () => {
+  const page = (values: [string, number][]) => {
+    const v = GALLERY.find((g) => g.variant === "map-us-symbols");
+    if (v === undefined) throw new Error("no map-us-symbols variant");
+    const data = structuredClone(v.data);
+    const block = data.blocks[0] as MapData;
+    const template = block.regions[0] as MapData["regions"][number];
+    block.regions = values.map(([id, value], i) => ({ ...template, id, value, rank: i + 1 }));
+    return renderDashboardPage(data, {
+      assets: { runtime: "../_hatchmark/hatchmark.js", fonts: {} },
+      geographies: usedGeographies(data.blocks),
+    });
+  };
+  const marks = (html: string, id: string) =>
+    [...html.matchAll(new RegExp(`<circle [^>]*data-hm-r="${id}"[^>]*>`, "g"))].map((m) => m[0]);
+
+  it("draws a ring at or over the cutoff the key names, a dot under it: $0.592 wide, $1.57 narrow", () => {
+    const html = page([
+      ["CA", 100],
+      ["TX", 0.75],
+      ["NY", 0.25],
+    ]);
+    expect(html).toContain("Under $0.592<");
+    expect(html).toContain("Under $1.57<");
+    const tx = marks(html, "TX");
+    expect(tx.some((m) => m.includes("hm-sym-dot"))).toBe(true);
+    expect(tx.some((m) => !m.includes("hm-sym-dot"))).toBe(true);
+    expect(marks(html, "NY").length).toBeGreaterThan(0);
+    for (const m of marks(html, "NY")) expect(m).toContain("hm-sym-dot");
+  });
+
+  it("renders values far below Intl's 20 decimals", () => {
+    const html = page([
+      ["CA", 1e-120],
+      ["TX", 5e-121],
+      ["NY", 1e-125],
+    ]);
+    expect(html).toContain("Under $5.92E\u2212123<");
+    for (const m of marks(html, "NY")) expect(m).toContain("hm-sym-dot");
   });
 });

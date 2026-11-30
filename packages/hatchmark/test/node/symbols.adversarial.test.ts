@@ -370,6 +370,22 @@ const nice = (v: number) => {
   return (r >= 5 ? 5 : r >= 2 ? 2 : 1) * p;
 };
 
+const dotCutoff = (peak: number, maxR: number) => {
+  const raw = peak * (2 / maxR) ** 2;
+  const [mantissa, exponent] = raw.toExponential(12).split("e") as [string, string];
+  const hundredths = Math.ceil(Number(mantissa) * 100 - 1e-9);
+  const up = Number(`${hundredths / 100}e${exponent}`);
+  return up >= raw ? up : Number(`${(hundredths + 1) / 100}e${exponent}`);
+};
+
+const parseLabel = (t: string) => {
+  const m = /^\$?([\d,.]+)(?:E\u2212(\d+))?\s*([KMBT]?)$/.exec(t.replace(/&[^;]+;/g, ""));
+  if (!m) return Number.NaN;
+  const unit = ({ K: 1e3, M: 1e6, B: 1e9, T: 1e12 } as Record<string, number>)[m[3] ?? ""] ?? 1;
+  const base = Number((m[1] as string).replace(/,/g, ""));
+  return m[2] ? Number(`${base}e-${m[2]}`) : Number((base * unit).toPrecision(12));
+};
+
 function geometry(b: MapData, layout: number) {
   const g = usedGeographies([b])[b.geo] as { width: number; height: number };
   const width =
@@ -454,7 +470,7 @@ async function circleProblems(st: St, rendered: string, b: MapData): Promise<str
             );
           continue;
         }
-        if (px < 2) {
+        if ((v as number) < dotCutoff(peak, g0.maxR)) {
           if (c === undefined || Math.abs(c - DEFAULT_THEME.map.symbol.dot) > 0.01)
             out.push(st.label + " " + r.view + "/" + id + " " + cls + ": dot " + c + "px for " + v);
           continue;
@@ -677,4 +693,63 @@ describe(`symbol maps against an independent oracle (HM_SWEEP=full for more cust
     console.log("build", JSON.stringify(built));
     expect(true).toBe(true);
   });
+
+  it("key extras: no-circle count and the Under label against SQL", async () => {
+    const problems: string[] = [];
+    for (const st of states) {
+      const h = renderDashboardBlocks(st.data, DEFAULT_THEME, usedGeographies(st.data.blocks));
+      for (const [s] of TWINS) {
+        const b = block(st.data, s);
+        for (const r of readings(b)) {
+          const fig = figure(h, r.view) ?? "";
+          const want = await oracle(
+            r.metric,
+            b.geo,
+            r.window as { start: string; end: string },
+            st,
+          );
+          const values = [...want.values()];
+          const zero = values.filter((v) => v !== null && v <= 0).length;
+          const shown = /No circle: zero or negative \((\d+)\)/.exec(fig)?.[1];
+          if ((shown === undefined ? 0 : Number(shown)) !== zero)
+            problems.push(st.label + " " + r.view + ": no-circle " + shown + " want " + zero);
+          const peak = Math.max(0, ...values.map((v) => (v !== null && v > 0 ? v : 0)));
+          for (const [, cls, body] of fig.matchAll(
+            /<div class="hm-v ([^"]*)"><div class="hm-map-keys">(.*?)<\/div><\/div>/gs,
+          )) {
+            const l = Number((cls as string).split(" ")[0]?.slice(4));
+            const cutoff = dotCutoff(peak, geometry(b, l).maxR);
+            const smalls = values.filter((v) => v !== null && v > 0 && v < cutoff).length;
+            const label = /Under ([^<]+)<\/span>/.exec(body as string)?.[1];
+            if ((label !== undefined) !== smalls > 0)
+              problems.push(
+                st.label +
+                  " " +
+                  r.view +
+                  " " +
+                  cls +
+                  ": Under " +
+                  label +
+                  " with " +
+                  smalls +
+                  " dots",
+              );
+            if (label !== undefined && parseLabel(label) !== cutoff)
+              problems.push(
+                st.label +
+                  " " +
+                  r.view +
+                  " " +
+                  cls +
+                  ": Under " +
+                  label +
+                  " but dots are under " +
+                  cutoff,
+              );
+          }
+        }
+      }
+    }
+    expect(problems.slice(0, 30)).toEqual([]);
+  }, 600_000);
 });
