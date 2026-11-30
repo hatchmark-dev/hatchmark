@@ -9,6 +9,7 @@ installed version, and `hatchmark docs --search "<words>"` searches them. Then, 
 - [components/](components/): each block type, [kpi](components/kpi.md), [line](components/line.md), [bar](components/bar.md), [stacked](components/stacked.md), [series groups](components/groups.md), [pie and donut](components/pie.md), [bar list](components/bar-list.md), [scatter](components/scatter.md), [table](components/table.md), [map](components/map.md) (boundaries and region matching in [geo.md](geo.md)) and [text](components/text.md).
 - [reports.md](reports.md): `reports/<name>.md`: a written report in Markdown, with blocks and numbers from the same metrics.
 - [build.md](build.md): `hatchmark build` and the pages it writes.
+- [production.md](production.md): `hatchmark serve` in Docker next to your database: scheduled rebuilds, health checks, failure alerts.
 - [render.md](render.md): `hatchmark render`, a dashboard or one block as a PNG.
 - [theme.md](theme.md): the Default theme's series colours, light and dark.
 - [numbers.md](numbers.md): exactly how every number is computed.

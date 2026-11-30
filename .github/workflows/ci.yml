@@ -221,6 +221,33 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm vitest run packages/hatchmark/test/node/object-storage
 
+  docker:
+    name: docker (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t hatchmark:ci .
+      - name: Serve the example project from the image
+        run: |
+          cp -R packages/hatchmark/examples/global-sales /tmp/project
+          docker run -d --name hatchmark -p 8080:8080 -v /tmp/project:/project:ro hatchmark:ci
+          for i in $(seq 1 60); do curl -sf http://localhost:8080/readyz && break; sleep 2; done
+          curl -sf http://localhost:8080/readyz
+          curl -sf http://localhost:8080/sales/ | grep -q '<h1>Global sales</h1>'
+          curl -sf http://localhost:8080/_hatchmark/status.json
+          curl -sf http://localhost:8080/status | grep -q '"ready": true'
+          docker exec hatchmark hatchmark version
+      - if: always()
+        run: docker logs hatchmark || true
+
   workerd:
     runs-on: ubuntu-latest
     steps:

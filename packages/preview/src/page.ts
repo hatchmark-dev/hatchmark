@@ -23,6 +23,9 @@ const PAGES: readonly (readonly [id: string, label: string, path: string])[] = [
   ["layout-rail", "KPI rail", "layouts/payments/"],
   ["layout-hero", "Headline card", "layouts/saas/"],
   ["layout-groups", "Group variants", "layouts/variants/"],
+  ["freshness-stale", "Stale data banner", "freshness-stale/sales/"],
+  ["freshness-failed", "Failed refresh banner", "freshness-failed/sales/"],
+  ["freshness-newer", "Newer data banner", "freshness-newer/sales/"],
 ];
 
 const STYLE = `:root {

@@ -10,6 +10,9 @@ hatchmark build --json     # one line of JSON on stdout
 hatchmark build --no-cache # run every query instead of reusing .hatchmark/cache/
 ```
 
+To rebuild on a schedule and serve the pages from inside your network, see
+[production.md](production.md).
+
 While you edit, `hatchmark dev` serves the same pages locally and updates them on every save; see
 [cli.md](cli.md#dev).
 
@@ -44,7 +47,13 @@ dist/
   "6:54 PM EDT"), never the build time. Pin `period.asOf` to a date if the
   data itself keeps growing and you want reproducible builds.
 - Build never deletes a file it did not write. Each build lists its files in
-  `_hatchmark/manifest.json`, and the next build removes exactly those before writing; anything
+  `_hatchmark/manifest.json`. The next build first writes all of its files under temporary names
+  next to their targets; if one can't be written, it removes them, changes nothing and exits 3
+  (`HM0004`). Then it moves each file into place and removes the ones the previous build wrote
+  that it no longer needs, so a web server serving the directory meanwhile never shows a page
+  with missing files. Moving the files into place is not atomic: if a move fails partway (exit 3,
+  `HM0004`), the directory mixes the new build and the previous one until a build succeeds, so run
+  it again once the cause is fixed. `hatchmark serve` only ever serves complete builds. Anything
   else in the directory stays. Build refuses (`HM0004`, exit 2) a directory that is not empty
   and has no manifest, a file it would write that the manifest does not list, and an output
   directory that contains the project. Build never follows a symbolic link: it also refuses an
@@ -88,7 +97,8 @@ When the download fails, the command stops with `HM2044`. Behind a corporate pro
 same Hatchmark version once on a connected machine with the same operating system and processor,
 read every such source there (`hatchmark build` does), and copy its `~/.duckdb/extensions`
 directory to the same place on the offline host. A new Hatchmark version can bring a new DuckDB
-version, which needs its own copy.
+version, which needs its own copy. The Docker image has these extensions installed already
+([production.md](production.md)).
 
 Apart from reading its sources, `hatchmark build` downloads nothing else: fonts, the browser runtime
 and the map boundaries ship in the package. `hatchmark render` also needs a Chromium-based browser

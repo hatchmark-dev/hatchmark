@@ -103,6 +103,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "How Hatchmark computes every number on a page: time windows, snapshots, filters, groups, totals and empty values, precision, query plans and file reading.",
   },
+  "production.md": {
+    sidebarTitle: "Production",
+    description:
+      "Run hatchmark serve in Docker inside your network: it rebuilds the dashboards on a schedule, serves the last good build, flags stale data and reports failures.",
+  },
   "project.md": {
     sidebarTitle: "Project file",
     description:

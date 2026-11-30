@@ -13,6 +13,7 @@ import { mcp, mcpHelp } from "./commands/mcp.js";
 import { query, queryHelp } from "./commands/query.js";
 import { render, renderHelp } from "./commands/render.js";
 import { schema, schemaHelp } from "./commands/schema.js";
+import { serve, serveHelp } from "./commands/serve.js";
 import { skills, skillsHelp } from "./commands/skills.js";
 import { suggest, suggestHelp } from "./commands/suggest.js";
 import { telemetry, telemetryHelp } from "./commands/telemetry.js";
@@ -142,6 +143,37 @@ const COMMANDS: Record<string, Command> = {
             ...(typeof flags.host === "string" ? { host: flags.host } : {}),
             open: flags.open === true,
           }),
+  },
+  serve: {
+    help: serveHelp,
+    options: {
+      every: { type: "string" },
+      at: { type: "string" },
+      tz: { type: "string" },
+      timeout: { type: "string" },
+      port: { type: "string" },
+      host: { type: "string" },
+      "state-dir": { type: "string" },
+      out: { type: "string" },
+    },
+    run: (ctx, positionals, flags) => {
+      if (positionals.length > 0) {
+        return usageError("HM0002", `unexpected argument "${positionals[0]}"`, {
+          help: "run hatchmark serve --help",
+        });
+      }
+      const text = (name: string) => (typeof flags[name] === "string" ? flags[name] : undefined);
+      return serve(ctx, {
+        ...(text("every") !== undefined ? { every: text("every") as string } : {}),
+        ...(text("at") !== undefined ? { at: text("at") as string } : {}),
+        ...(text("tz") !== undefined ? { tz: text("tz") as string } : {}),
+        ...(text("timeout") !== undefined ? { timeout: text("timeout") as string } : {}),
+        ...(text("port") !== undefined ? { port: text("port") as string } : {}),
+        ...(text("host") !== undefined ? { host: text("host") as string } : {}),
+        ...(text("state-dir") !== undefined ? { stateDir: text("state-dir") as string } : {}),
+        ...(text("out") !== undefined ? { out: text("out") as string } : {}),
+      });
+    },
   },
   docs: {
     help: docsHelp,
