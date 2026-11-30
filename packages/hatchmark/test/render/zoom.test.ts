@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
+import { formatSpan } from "../../src/render/format.js";
 import {
   cssPaint,
   DEFAULT_THEME,
@@ -8,7 +9,8 @@ import {
   type ZoomPayload,
   zoomCard,
 } from "../../src/render/index.js";
-import { bucketRange, parseZoom, zoomable, zoomIndices } from "../../src/render/zoom.js";
+import { esc } from "../../src/render/svg.js";
+import { bucketRange, parseZoom, zoomable, zoomBlock, zoomIndices } from "../../src/render/zoom.js";
 
 const decode = (text: string) =>
   JSON.parse(text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
@@ -86,14 +88,17 @@ describe("a zoomed chart reads exactly what the whole chart reads for the same b
     expect(zoomIndices(axis, range)).toEqual([first, last]);
     const whole = zoomCard(payload, undefined);
     const part = zoomCard(payload, range);
-    expect(payloads(part.html)).toEqual([payload]);
+    expect(payloads(part)).toEqual([payload]);
     const grain = payload.block.grains?.selected;
-    const [wholeChart] = charts(whole.html, grain);
-    const [partChart] = charts(part.html, grain);
+    const [wholeChart] = charts(whole, grain);
+    const [partChart] = charts(part, grain);
     const { swatch: _s, kind: _k, ...rest } = wholeChart as Record<string, unknown>;
     const { swatch: _s2, kind: _k2, ...partRest } = partChart as Record<string, unknown>;
     expect(drop(partRest)).toEqual(drop(sliceChart(rest, first, last - first + 1)));
-    expect(part.span).not.toBe(whole.span);
+    const window = zoomBlock(payload.block, range)?.axis.window;
+    if (!window) throw new Error(`no zoom window for ${id}`);
+    expect(part).toContain(esc(formatSpan(window, entry.data.locale)));
+    expect(whole).not.toContain(esc(formatSpan(window, entry.data.locale)));
   });
 });
 
@@ -103,6 +108,10 @@ describe("parseZoom", () => {
     ["2026-02-01..2026-02-01", { from: "2026-02-01", to: "2026-02-01" }],
     ["2026-07-31..2026-02-01", undefined],
     ["2026-02-30..2026-03-01", undefined],
+    ["2026-02-01..2026-13-01", undefined],
+    ["2026-00-10..2026-03-01", undefined],
+    ["2026-02-01..2026-04-31", undefined],
+    ["9999-99-99..9999-99-99", undefined],
     ["2026-02-01..2026-03-01..2026-04-01", undefined],
     ["2026-2-1..2026-3-1", undefined],
     ["", undefined],

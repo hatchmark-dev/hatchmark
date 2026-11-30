@@ -46,8 +46,8 @@ What it draws:
   subtitle's span, Escape on the focused chart or a double-click on the plot shows every bucket
   again. Small multiples zoom together, on one value scale. The zoom is kept in
   the address as `zoom.<block id>=<first day>..<last day>`, survives a grain, period or filter
-  change while the new range still holds two of its buckets, and applies to every grain of the
-  chart. On touch screens a drag keeps showing the tooltip and scrolling the page.
+  change while the new range still holds two of its buckets, and narrows every grain of the chart
+  where it keeps at least two buckets and not all of them; a grain it can't narrow stays whole. On touch screens a drag keeps showing the tooltip and scrolling the page.
 - With `grains`, a segmented control in the card header ("Week · Month · Quarter") switches the
   chart, its title and subtitle. Every grain is built ahead, so switching re-derives nothing in the
   browser. Two options with the same unit name their anchors ("Year from Jan 1", "Year from Jul 1").

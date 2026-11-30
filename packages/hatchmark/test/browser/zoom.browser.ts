@@ -265,3 +265,131 @@ describe("zoom and brush", () => {
     await page.close();
   });
 });
+
+describe("zoom state from the address and the grain on screen", () => {
+  const heads = async (page: Page, id: string) => [...(await readings(page, id)).keys()];
+  const weekly = (page: Page) =>
+    page.locator('[data-hm-grain-filter] button[data-hm-grain^="week"]').click();
+
+  it("ignores an impossible date and still wires the page", async () => {
+    const { page, errors } = await open(
+      "explorer",
+      "?zoom.revenue_by_region=2026-02-01..2026-13-01",
+    );
+    await page.waitForFunction(
+      () => !new URL(location.href).searchParams.has("zoom.revenue_by_region"),
+    );
+    await page.locator(".hm-period-button").click();
+    expect(await page.locator("[data-hm-preset]").first().isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    await drag(page, shownSvg(page, "revenue_by_region"), 0.75, 0.95);
+    await zoomed(page, "revenue_by_region", true);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the last valid value and drops one no grain can show", async () => {
+    const { page, errors } = await open(
+      "trends",
+      "?zoom.revenue_by_region=2026-02-01..2026-07-31&zoom.revenue_by_region=bad&zoom.orders_over_time=1900-01-01..1900-02-01",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    await page.waitForFunction(
+      () => !new URL(location.href).searchParams.has("zoom.orders_over_time"),
+    );
+    expect(query(page).getAll("zoom.revenue_by_region")).toEqual(["2026-02-01..2026-07-31"]);
+    expect(await subtitle(page, "revenue_by_region")).toBe("Revenue by month, Feb – Jul 2026");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("zooms the weeks brushed on the week grain and keeps them on reload", async () => {
+    const { page, errors } = await open("trends");
+    await weekly(page);
+    const before = await heads(page, "revenue_by_region");
+    const at = before.findIndex((h) => /Mar 8/.test(h));
+    expect(at).toBeGreaterThan(0);
+    await shownSvg(page, "revenue_by_region").focus();
+    await page.keyboard.press("Home");
+    for (let k = 0; k < at; k++) await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Enter");
+    await zoomed(page, "revenue_by_region", true);
+    const want = before.slice(at, at + 3);
+    expect(await heads(page, "revenue_by_region")).toEqual(want);
+    expect(await subtitle(page, "revenue_by_region")).toBe("Revenue by week, Mar 8 – 28, 2026");
+    await page.reload();
+    await zoomed(page, "revenue_by_region", true);
+    expect(await heads(page, "revenue_by_region")).toEqual(want);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("brushes again from the weeks the chart shows", async () => {
+    const { page, errors } = await open(
+      "trends",
+      "?grain=week%3Asunday&zoom.revenue_by_region=2026-01-04..2026-06-27",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    const shown = await heads(page, "revenue_by_region");
+    expect(shown[0]).toMatch(/Jan 4/);
+    await shownSvg(page, "revenue_by_region").focus();
+    await page.keyboard.press("Home");
+    for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowRight");
+    for (let k = 0; k < 4; k++) await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      () =>
+        new URL(location.href).searchParams.get("zoom.revenue_by_region") !==
+        "2026-01-04..2026-06-27",
+    );
+    await zoomed(page, "revenue_by_region", true);
+    expect(await heads(page, "revenue_by_region")).toEqual(shown.slice(3, 8));
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps keyboard focus on the small multiple it zoomed from", async () => {
+    const { page, errors } = await open("panels");
+    const panel = card(page, "by_region")
+      .locator("svg[data-hm-kind]")
+      .filter({ visible: true })
+      .nth(1);
+    const second = await panel.evaluate((svg) =>
+      svg.closest("[data-hm-chart]")?.getAttribute("data-hm-chart"),
+    );
+    expect(second).toMatch(/by_region-1/);
+    await panel.focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("Enter");
+    await zoomed(page, "by_region", true);
+    await page.waitForFunction(
+      (want) =>
+        document.activeElement?.closest("[data-hm-chart]")?.getAttribute("data-hm-chart") === want,
+      second,
+    );
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves the chart and the address alone when the renderer cannot load", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.route(/hatchmark-periods/, (route) => route.abort());
+    await page.goto(file("trends"));
+    const before = await heads(page, "revenue_by_region");
+    await drag(page, shownSvg(page, "revenue_by_region"), 0.3, 0.7);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll(".hm-sr[aria-live]")].some((p) =>
+        p.textContent?.includes("could not load"),
+      ),
+    );
+    expect(query(page).has("zoom.revenue_by_region")).toBe(false);
+    expect(await heads(page, "revenue_by_region")).toEqual(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+});

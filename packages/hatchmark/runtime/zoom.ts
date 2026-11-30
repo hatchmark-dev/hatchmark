@@ -4,7 +4,9 @@ import {
   bucketRange,
   parseZoom,
   type ZoomRange,
+  zoomFits,
   zoomIndices,
+  zoomSpan,
   zoomText,
 } from "../src/render/zoom.js";
 import { loadEngine, writeParam } from "./period-control.js";
@@ -31,20 +33,37 @@ const write = (id: string) => {
   writeParam(`${PARAM}${id}`, range && zoomText(range));
 };
 
-/** Reads the zoom of each chart from the query, as `zoom.<block id>=<first day>..<last day>`. */
+/**
+ * Reads the zoom of each chart from the query, as `zoom.<block id>=<first day>..<last day>`. Of
+ * several values for one chart the last valid one counts, and the query keeps only that one.
+ */
 export function readZooms(params: URLSearchParams): void {
-  for (const [name, value] of params) {
+  for (const name of new Set(params.keys())) {
     if (!name.startsWith(PARAM)) continue;
-    const range = parseZoom(value);
+    const values = params.getAll(name);
+    const range = values
+      .map(parseZoom)
+      .filter((r) => r !== undefined)
+      .at(-1);
     const id = name.slice(PARAM.length);
     if (range && id !== "") zooms.set(id, range);
-    else writeParam(name, undefined);
+    if (!range || id === "" || values.length > 1 || values[0] !== zoomText(range)) {
+      writeParam(name, range && id !== "" ? zoomText(range) : undefined);
+    }
   }
 }
 
-/** Zooms found later than the first mount that no longer fit their chart are dropped. */
+/** From here on, a zoom that no grain of its chart can show is dropped, starting with the page's. */
 export function settleZooms(): void {
   settled = true;
+  for (const card of document.querySelectorAll<HTMLElement>("section[data-hm-zoom]")) {
+    const id = card.dataset.hmZoom ?? "";
+    const range = zooms.get(id);
+    const payload = range && payloadOf(card);
+    if (!range || !payload || zoomFits(payload.block, range)) continue;
+    zooms.delete(id);
+    write(id);
+  }
 }
 
 const engine = () => {
@@ -74,40 +93,69 @@ function announce(text: string): void {
   live.textContent = text;
 }
 
-const shownSvg = (card: Element) =>
-  [...card.querySelectorAll<SVGSVGElement>("svg[data-hm-kind]")].find(
+const shownSvg = (root: Element) =>
+  [...root.querySelectorAll<SVGSVGElement>("svg[data-hm-kind]")].find(
     (svg) => svg.getClientRects().length > 0,
   );
 
-async function draw(card: HTMLElement, mount: (root: ParentNode) => void, said?: string) {
+function axisOf(payload: Payload, grain: string | undefined): TimeAxis | undefined {
+  const { block } = payload;
+  return grain === undefined
+    ? block.axis
+    : block.grains?.options.find((o) => o.key === grain)?.axis;
+}
+
+const grainOf = (element: Element) =>
+  element.closest<HTMLElement>(".hm-grain-panel")?.dataset.hmGrain ??
+  element.querySelector<HTMLElement>(".hm-grain-panel:not([hidden])")?.dataset.hmGrain;
+
+/** The span the card shows for a range in the grain on screen, as its subtitle names it. */
+function spanOf(card: Element, payload: Payload, range: ZoomRange | undefined): string {
+  const axis = axisOf(payload, grainOf(card)) ?? payload.block.axis;
+  const at = range && zoomIndices(axis, range);
+  const span = at ? zoomSpan(bucketRange(axis, at[0], at[1])) : axis.window;
+  return formatSpan(span, payload.data.locale);
+}
+
+async function draw(
+  card: HTMLElement,
+  mount: (root: ParentNode) => void,
+  range: ZoomRange | undefined,
+  said?: string,
+): Promise<void> {
   const payload = payloadOf(card);
   const loading = engine();
   if (!payload || !loading) return;
   const id = payload.block.id;
   const turn = (turns.get(id) ?? 0) + 1;
   turns.set(id, turn);
-  const range = zooms.get(id);
-  const focused = card.contains(document.activeElement);
-  const { html, span } = (await loading).zoom(payload, range && zoomText(range));
+  let html: string;
+  try {
+    html = (await loading).zoom(payload, range && zoomText(range));
+  } catch {
+    if (said !== undefined) announce("The zoom could not load");
+    return;
+  }
   if (turns.get(id) !== turn || !card.isConnected) return;
   const template = document.createElement("template");
   template.innerHTML = html;
   const next = template.content.firstElementChild as HTMLElement | null;
   if (!next) return;
+  if (range) zooms.set(id, range);
+  else zooms.delete(id);
+  write(id);
+  const focused = document.activeElement?.closest<HTMLElement>("[data-hm-chart]");
+  const chart = focused && card.contains(focused) ? focused.dataset.hmChart : undefined;
   next.dataset.hmZoomed = range ? zoomText(range) : "";
   card.replaceWith(next);
   mount(next);
-  if (focused) shownSvg(next)?.focus();
-  if (said !== undefined) announce(`${said} ${span}`);
-}
-
-function reset(card: HTMLElement, mount: (root: ParentNode) => void): boolean {
-  const id = payloadOf(card)?.block.id;
-  if (id === undefined || !zooms.has(id)) return false;
-  zooms.delete(id);
-  write(id);
-  void draw(card, mount, "Showing");
-  return true;
+  if (chart !== undefined) {
+    const figure = [...next.querySelectorAll<HTMLElement>("[data-hm-chart]")].find(
+      (f) => f.dataset.hmChart === chart && f.getClientRects().length > 0,
+    );
+    if (figure) shownSvg(figure)?.focus();
+  }
+  if (said !== undefined) announce(`${said} ${spanOf(next, payload, range)}`);
 }
 
 function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void {
@@ -122,7 +170,7 @@ function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void
   button.type = "button";
   button.className = "hm-zoom-reset";
   button.textContent = "Reset zoom";
-  button.addEventListener("click", () => reset(card, mount));
+  button.addEventListener("click", () => void draw(card, mount, undefined, "Showing"));
   const action = document.createElement("span");
   action.className = "hm-zoom-act";
   action.append(" \u00B7 ", button);
@@ -132,32 +180,46 @@ function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void
 /** Shows every bucket of the chart's card again; false when the card was not zoomed. */
 export function resetZoom(figure: HTMLElement, mount: (root: ParentNode) => void): boolean {
   const card = figure.closest<HTMLElement>("[data-hm-zoom]");
-  return card !== null && reset(card, mount);
+  if (!card || !zooms.has(card.dataset.hmZoom ?? "")) return false;
+  void draw(card, mount, undefined, "Showing");
+  return true;
 }
 
 /** Wires a time chart's card: draws it over its zoom when one is set, and offers a reset. */
 export function attachZoom(card: HTMLElement, mount: (root: ParentNode) => void): void {
-  const payload = payloadOf(card);
-  if (!payload) return;
-  const id = payload.block.id;
+  const id = card.dataset.hmZoom ?? "";
   const range = zooms.get(id);
   const wanted = range ? zoomText(range) : "";
   if ((card.dataset.hmZoomed ?? "") === wanted) {
     if (range) resetButton(card, mount);
     return;
   }
-  if (range && zoomIndices(payload.block.axis, range) === undefined) {
-    if (!settled) return;
-    zooms.delete(id);
-    write(id);
+  const payload = payloadOf(card);
+  if (!range || !payload) return;
+  if (zoomFits(payload.block, range)) {
+    void draw(card, mount, range);
     return;
   }
-  void draw(card, mount);
+  if (!settled) return;
+  zooms.delete(id);
+  write(id);
 }
 
 /** Loads the renderer ahead of a zoom, while the reader is still choosing the range. */
 export function prepareZoom(): void {
   engine()?.catch(() => {});
+}
+
+function choice(figure: HTMLElement, first: number, last: number) {
+  const card = figure.closest<HTMLElement>("[data-hm-zoom]");
+  const payload = card && payloadOf(card);
+  if (!card || !payload) return undefined;
+  const axis = axisOf(payload, grainOf(figure));
+  if (!axis) return undefined;
+  const current = zooms.get(payload.block.id);
+  const offset = (current && zoomIndices(axis, current)?.[0]) ?? 0;
+  const range = bucketRange(axis, offset + first, offset + last);
+  return zoomIndices(axis, range) === undefined ? undefined : { card, payload, range };
 }
 
 /**
@@ -171,31 +233,11 @@ export function zoomTo(
   mount: (root: ParentNode) => void,
 ): void {
   const chosen = choice(figure, first, last);
-  if (!chosen) return;
-  zooms.set(chosen.payload.block.id, chosen.range);
-  write(chosen.payload.block.id);
-  void draw(chosen.card, mount, "Zoomed to");
+  if (chosen) void draw(chosen.card, mount, chosen.range, "Zoomed to");
 }
 
 /** The days the buckets first to last of a chart cover, as its subtitle would name them. */
-export function zoomSpan(figure: HTMLElement, first: number, last: number): string {
+export function zoomLabel(figure: HTMLElement, first: number, last: number): string {
   const chosen = choice(figure, first, last);
-  if (!chosen) return "";
-  const { from, to } = chosen.range;
-  const end = new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  return formatSpan({ start: from, end }, chosen.payload.data.locale);
-}
-
-function choice(figure: HTMLElement, first: number, last: number) {
-  const card = figure.closest<HTMLElement>("[data-hm-zoom]");
-  const payload = card && payloadOf(card);
-  if (!card || !payload) return undefined;
-  const { block } = payload;
-  const grain = figure.closest<HTMLElement>(".hm-grain-panel")?.dataset.hmGrain;
-  const axis = grain ? block.grains?.options.find((o) => o.key === grain)?.axis : block.axis;
-  if (!axis) return undefined;
-  const current = zooms.get(block.id);
-  const offset = (current && zoomIndices(axis, current)?.[0]) ?? 0;
-  const range = bucketRange(axis, offset + first, offset + last);
-  return zoomIndices(axis, range) === undefined ? undefined : { card, payload, range };
+  return chosen ? formatSpan(zoomSpan(chosen.range), chosen.payload.data.locale) : "";
 }

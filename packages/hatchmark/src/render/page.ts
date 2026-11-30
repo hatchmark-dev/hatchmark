@@ -487,7 +487,7 @@ function grainCard(
       )
     }`,
   )}</header>`;
-  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains${zoom ? " data-hm-zoom" : ""}>${zoom}${head}${panels.map((p) => p.body).join("")}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}" data-hm-grains${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}${head}${panels.map((p) => p.body).join("")}</section>`;
 }
 
 function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): string {
@@ -589,7 +589,7 @@ function card(
     const download = `<button type="button" class="hm-csv" data-hm-csv="${esc(block.id)}" aria-label="Download ${esc(title)} as CSV" hidden>Download CSV</button>`;
     return `<section class="hm-card hm-table" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head hm-switch"><div class="hm-card-titles"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p id="hm-${esc(block.id)}-s">${esc(subtitle)}</p>` : ""}</div>${download}</header>${body}</section>`;
   }
-  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? " data-hm-zoom" : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
+  return `<section class="hm-card hm-${block.type}" style="--span:${slot.span}" aria-labelledby="${esc(id)}"${zoom ? ` data-hm-zoom="${esc(block.id)}"` : ""}>${zoom}<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
 }
 
 /** What a time chart's card needs to draw itself again over a zoom range in the browser. */
@@ -645,14 +645,11 @@ export function zoomCard(
   payload: ZoomPayload,
   range: ZoomRange | undefined,
   layouts?: readonly LayoutTier[],
-): { html: string; span: string } {
+): string {
   const whole = payload.block;
   const block = (range && zoomBlock(whole, range)) ?? whole;
   const ctx = context(payload.data, themeFor(...payload.theme), undefined, layouts);
-  return {
-    html: card(block, ctx, false, payload.height, payload.slot, whole),
-    span: formatSpan(block.axis.window, payload.data.locale),
-  };
+  return card(block, ctx, false, payload.height, payload.slot, whole);
 }
 
 function strip(

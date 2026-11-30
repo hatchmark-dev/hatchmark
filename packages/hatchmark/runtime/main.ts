@@ -24,7 +24,7 @@ import {
   readZooms,
   resetZoom,
   settleZooms,
-  zoomSpan,
+  zoomLabel,
   zoomTo,
 } from "./zoom.js";
 
@@ -514,7 +514,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       "text-anchor": "middle",
       class: "hm-brush-label",
     }) as SVGTextElement;
-    label.textContent = zoomSpan(figure, lo, hi);
+    label.textContent = zoomLabel(figure, lo, hi);
     mark.append(label);
     const half = label.getComputedTextLength() / 2;
     label.setAttribute("x", String(Math.max(left + half, Math.min(right - half, (from + to) / 2))));
@@ -726,7 +726,7 @@ function mount(root: ParentNode): void {
     attach(figure, chart);
     attachMarks(figure, chart.colors);
   }
-  for (const card of all("[data-hm-zoom]")) attachZoom(card, mount);
+  for (const card of all("section[data-hm-zoom]")) attachZoom(card, mount);
   for (const figure of all("[data-hm-map]")) attachMap(figure);
   for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
   for (const card of all("section.hm-table")) wireTable(card);
@@ -782,12 +782,12 @@ function start(): void {
   wireKpiAbout();
   readZooms(params);
   mount(document);
-  settleZooms();
   mountNav(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
   }
   mountStates(params);
+  settleZooms();
 }
 
 function mountStates(params: URLSearchParams): void {

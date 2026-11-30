@@ -123,6 +123,13 @@ async function expected(
   return (row?.v as number | null | undefined) ?? null;
 }
 
+const touching = (axis: TimeAxis, range: ZoomRange) => {
+  const touched = axis.buckets
+    .map((_, i) => i)
+    .filter((i) => startOf(axis, i) <= range.to && bucketEnd(axis, i) > range.from);
+  return touched.length < 2 || touched.length === axis.buckets.length ? undefined : touched;
+};
+
 const close = (a: number | null, b: number | null) =>
   a === null || b === null ? a === b : Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
 
@@ -145,11 +152,19 @@ describe("zoom keeps every number as the query computed it", () => {
           const range = randomRange(rand, block.axis);
           const out = zoomBlock(block, range);
           const axis = block.axis;
-          const touched = axis.buckets
-            .map((_, i) => i)
-            .filter((i) => startOf(axis, i) <= range.to && bucketEnd(axis, i) > range.from);
-          if (touched.length < 2 || touched.length === axis.buckets.length) {
-            expect(out, `${name} ${block.id} ${range.from}..${range.to}`).toBeUndefined();
+          const label = `${name} ${block.id} ${range.from}..${range.to}`;
+          const grains = block.grains?.options ?? [];
+          for (const option of out ? grains : []) {
+            const cut = out?.grains?.options.find((o) => o.key === option.key);
+            const want = touching(option.axis, range);
+            expect(cut?.axis.buckets, `${label} ${option.key}`).toEqual(
+              want ? want.map((i) => option.axis.buckets[i]) : option.axis.buckets,
+            );
+          }
+          const touched = touching(axis, range);
+          if (!touched) {
+            if (grains.some((o) => touching(o.axis, range))) expect(out?.axis, label).toEqual(axis);
+            else expect(out, label).toBeUndefined();
             continue;
           }
           if (!out)

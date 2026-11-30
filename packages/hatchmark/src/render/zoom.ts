@@ -26,12 +26,17 @@ export function zoomable(block: { type: string; axis?: { kind: string }; orienta
   return block.type === "bar" && block.axis?.kind === "time" && block.orientation === "vertical";
 }
 
+const isDay = (text: string) =>
+  DAY.test(text) && Number.isFinite(Date.parse(`${text}T00:00:00Z`)) && shiftDay(text, 0) === text;
+
 export function parseZoom(text: string): ZoomRange | undefined {
   const [from = "", to = "", ...rest] = text.split("..");
-  if (rest.length > 0 || !DAY.test(from) || !DAY.test(to) || from > to) return undefined;
-  if (shiftDay(from, 0) !== from || shiftDay(to, 0) !== to) return undefined;
+  if (rest.length > 0 || !isDay(from) || !isDay(to) || from > to) return undefined;
   return { from, to };
 }
+
+/** The days a range covers as a span with an exclusive end, the way a window is written. */
+export const zoomSpan = (range: ZoomRange) => ({ start: range.from, end: shiftDay(range.to, 1) });
 
 export const zoomText = (range: ZoomRange) => `${range.from}..${range.to}`;
 
@@ -137,17 +142,28 @@ function cutParts<T extends TimeParts>(parts: T, range: ZoomRange): T {
   } as T;
 }
 
+/** Whether a range zooms at least one grain of the block. */
+export function zoomFits(
+  block: { axis: TimeAxis; grains?: { options: { axis: TimeAxis }[] } },
+  range: ZoomRange,
+): boolean {
+  return [block.axis, ...(block.grains?.options ?? []).map((o) => o.axis)].some(
+    (axis) => zoomIndices(axis, range) !== undefined,
+  );
+}
+
 /**
- * The block over the buckets a range touches, every grain the block switches to included; undefined
- * when the range leaves the shown grain whole or under two buckets. Each kept value is the one the
- * query computed for its bucket, never re-added, so distinct counts, ratios and medians stay exact.
+ * The block over the buckets a range touches, in every grain the block switches to where the range
+ * keeps at least two buckets and not all of them; undefined when it zooms no grain. Each kept value
+ * is the one the query computed for its bucket, never re-added, so distinct counts, ratios and
+ * medians stay exact.
  */
 export function zoomBlock<T extends ZoomBlock>(block: T, range: ZoomRange): T | undefined {
-  const at = zoomIndices(block.axis, range);
-  if (at === undefined) return undefined;
-  const [first, last] = at;
+  if (!zoomFits(block, range)) return undefined;
   const zoomed = cutParts(block, range);
-  if (block.facet) {
+  const at = zoomIndices(block.axis, range);
+  if (block.facet && at) {
+    const [first, last] = at;
     zoomed.facet = {
       ...block.facet,
       panels: block.facet.panels.map(({ totals, ...panel }) => ({
