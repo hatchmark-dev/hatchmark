@@ -39,6 +39,29 @@ describe("componentShapeError", () => {
     expect(componentShapeError("line.md", text)).toMatch(/must open with/);
   });
 
+  it("closes a fence only on a marker followed by whitespace", () => {
+    const fakeClose = page(
+      "## Options",
+      "## Examples",
+      "## Missing checks",
+      "~~~md",
+      "~~~not-a-close",
+      "## Checks",
+      "~~~",
+    );
+    expect(componentShapeError("line.md", fakeClose)).toMatch(/must open with/);
+    const fencedTail = page(
+      "## Options",
+      "## Examples",
+      "## Checks",
+      "~~~md",
+      "~~~not-a-close",
+      "## Notes",
+      "~~~  ",
+    );
+    expect(componentShapeError("line.md", fencedTail)).toBeNull();
+  });
+
   it("rejects a missing Examples section or a section after Checks", () => {
     expect(componentShapeError("line.md", page("## Options", "## Checks"))).toMatch(
       /must open with/,

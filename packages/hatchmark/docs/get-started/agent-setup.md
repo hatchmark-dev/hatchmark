@@ -23,10 +23,10 @@ older, tell the user which version is installed and stop.
 ## 2. Install the CLI
 
 Hatchmark is the `hatchmark` package on npm. When the user's directory has a `package.json`, add it
-there, so the project pins its version:
+there before `init`, so the project pins the exact version and `init` points the MCP server at it:
 
 ```sh
-npm install --save-dev hatchmark
+npm install --save-dev --save-exact hatchmark
 ```
 
 Then confirm it runs:

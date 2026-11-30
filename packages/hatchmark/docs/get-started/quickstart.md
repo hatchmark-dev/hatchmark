@@ -1,6 +1,6 @@
 # Quickstart
 
-Build a first dashboard from sample data in five commands.
+Build a first dashboard from sample data in a few commands.
 
 > Using a coding agent? Give it this prompt: "Set me up with Hatchmark: fetch
 > https://hatchmark.dev/docs/get-started/agent-setup.md and follow it." The steps it follows are in
@@ -11,21 +11,18 @@ Build a first dashboard from sample data in five commands.
 Hatchmark needs Node.js 22.18 or later (23.6 or later on Node.js 23).
 
 ```sh
-npx hatchmark init shop && cd shop
+mkdir shop && cd shop
+npm install --save-dev --save-exact hatchmark
+npx hatchmark init
 ```
 
-This writes a sample project: US orders data, four metrics and a `sales` dashboard. For an empty
-project, see [project.md](../reference/project.md#starting-from-init---template-minimal).
+Installing first pins the exact version in `package.json`, so everyone on the project and the
+agent's MCP server, which `init` sets up, run the same one. `init` writes a sample project: US
+orders data, four metrics and a `sales` dashboard. For an empty project, see
+[project.md](../reference/project.md#starting-from-init---template-minimal).
 
-## Install
-
-```sh
-npm install --save-dev hatchmark
-```
-
-This pins the version in `package.json`, so everyone on the project and the agent's MCP server run
-the same one. The docs write commands as `hatchmark <command>`; in a project, run them as
-`npx hatchmark <command>`, or install it everywhere with `npm install --global hatchmark`.
+The docs write commands as `hatchmark <command>`; in a project, run them as
+`npx hatchmark <command>`.
 
 ## Check it
 

@@ -3,11 +3,17 @@ export function headings(markdown: string, level: number): string[] {
   const found: string[] = [];
   let fence: string | null = null;
   for (const line of markdown.split("\n")) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (marker !== undefined) {
-      if (fence === null) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
-      continue;
+    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (marker !== null) {
+      const [, run = "", rest = ""] = marker;
+      if (fence === null) {
+        fence = run;
+        continue;
+      }
+      if (run[0] === fence[0] && run.length >= fence.length && rest.trim() === "") {
+        fence = null;
+        continue;
+      }
     }
     if (fence === null && line.startsWith(prefix)) found.push(line.slice(prefix.length).trim());
   }
