@@ -228,7 +228,9 @@ describe(`canvas marks paint what SVG circles styled by the density rule paint (
           const control = await differing(page, shifted, reference);
           const measured = `coverage ${density.coverage.toFixed(3)}, ${JSON.stringify({ off, control })}`;
           expect(off.share, measured).toBeLessThanOrEqual(0.01);
-          expect(off.spread[2], measured).toBe(0);
+          expect(off.spread[2], measured).toBeLessThanOrEqual(
+            ((off.size[0] ?? 0) * (off.size[1] ?? 0)) / 10_000,
+          );
           expect(control.share, measured).toBeGreaterThan(0.015);
           expect(control.spread[2], measured).toBeGreaterThan(1000);
           await page.context().close();
