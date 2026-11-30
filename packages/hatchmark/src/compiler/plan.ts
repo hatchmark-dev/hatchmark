@@ -248,7 +248,7 @@ export type PlannedParam =
       operator: "in";
       multiple: boolean;
       default: (string | number | boolean)[];
-      geo?: GeographyId;
+      geos?: GeographyId[];
     }
   | { id: string; kind: "period"; source: string; column: string; default: RangeSpec }
   | {
@@ -288,11 +288,11 @@ export type PlanParam =
       /** Sources this filter binds to, sorted. */
       sources: string[];
       /**
-       * Set when every map on the dashboard that reads its regions from this column uses this
-       * geography: a value naming a region keeps every spelling of that region, as the map groups
-       * them. Maps of different geographies on one column leave it unset, so values match exactly.
+       * The geographies of the maps on the dashboard that read their regions from this column,
+       * sorted. A value naming a region in any of them keeps every spelling of that region in that
+       * geography, as each map groups them; a value no geography matches matches exactly.
        */
-      geo?: GeographyId;
+      geos?: GeographyId[];
     }
   | {
       id: string;

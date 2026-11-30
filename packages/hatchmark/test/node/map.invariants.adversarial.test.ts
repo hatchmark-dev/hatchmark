@@ -496,8 +496,11 @@ describe("map invariants: region filters, per-source report rows, signed codes",
     }
   });
 
-  it("maps of different geos on one column: the filter matches exactly, whatever the block order", async () => {
-    const want = await regionValues(us("revenue"), "x.state = 'California'");
+  it("maps of different geos on one column: the filter keeps every spelling of the region it names in each geo, whatever the block order", async () => {
+    const want = await regionValues(
+      us("revenue"),
+      "x.state IN (SELECT raw FROM truth WHERE geo = 'state' AND id = 'CA')",
+    );
     for (const dash of ["mixed_a", "mixed_b"]) {
       const map = mapOf(dash, "us_revenue");
       expect(

@@ -19,7 +19,7 @@ import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
 export function resolveParams(
   project: Project,
   dashboard: string,
-  geographies?: Readonly<Record<string, GeographyId>>,
+  geographies?: Readonly<Record<string, readonly GeographyId[]>>,
 ): PlanParam[] {
   const spec = project.dashboards.get(dashboard)?.spec;
   if (spec === undefined) return [];
@@ -68,17 +68,18 @@ export function resolveParams(
       ];
     }
     const fallback = filter.default;
-    const geos = new Set(
-      leafBlocks(spec.blocks).flatMap(({ block: b }) =>
-        b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase() ? [b.geo] : [],
-      ),
-    );
-    const geo =
+    const geos =
       geographies !== undefined
-        ? geographies[filter.id]
-        : geos.size === 1
-          ? [...geos][0]
-          : undefined;
+        ? [...(geographies[filter.id] ?? [])]
+        : [
+            ...new Set(
+              leafBlocks(spec.blocks).flatMap(({ block: b }) =>
+                b.type === "map" && b.region.toLowerCase() === filter.column.toLowerCase()
+                  ? [b.geo]
+                  : [],
+              ),
+            ),
+          ].sort();
     return [
       {
         id: filter.id,
@@ -88,7 +89,7 @@ export function resolveParams(
         multiple: filter.multiple === true,
         default: fallback === undefined ? [] : Array.isArray(fallback) ? fallback : [fallback],
         sources: sources.filter((s) => hasColumn(project.columns.get(s), filter.column) !== false),
-        ...(geo === undefined ? {} : { geo }),
+        ...(geos.length === 0 ? {} : { geos }),
       },
     ];
   });
@@ -106,7 +107,7 @@ export function paramsForQuery(
   return params.flatMap((param): PlannedParam[] => {
     if (param.kind === "select") {
       if (!param.sources.includes(source)) return [];
-      const { id, kind, column, operator, multiple, geo } = param;
+      const { id, kind, column, operator, multiple, geos } = param;
       return [
         {
           id,
@@ -116,7 +117,7 @@ export function paramsForQuery(
           operator,
           multiple,
           default: param.default,
-          ...(geo === undefined ? {} : { geo }),
+          ...(geos === undefined ? {} : { geos }),
         },
       ];
     }
@@ -185,11 +186,12 @@ export function segmentValues(
 export type SelectValue = string | number | boolean;
 
 /**
- * The option a select value falls under: the name of the map region it names when the filter
- * matches regions, so every spelling of a region is one option, else the value as text.
+ * The option a select value falls under: the name of the map region it names in the first of the
+ * filter's geographies that matches it, so every spelling of a region is one option, else the value
+ * as text.
  */
-export function optionKey(value: SelectValue, geo: GeographyId | undefined): string {
-  if (geo !== undefined) {
+export function optionKey(value: SelectValue, geos: readonly GeographyId[] | undefined): string {
+  for (const geo of geos ?? []) {
     const match = matchRegion(geo, value);
     if (match.kind === "matched" || match.kind === "not_drawn") {
       return regionName(geo, match.id) ?? match.id;

@@ -32,7 +32,9 @@ ambiguous one or name a region the map does not draw are left out of the map, th
 total, and each case gets its own warning. The dashboard period and select filters apply as for any
 block, except that a select filter on the map's own region column keeps every spelling of the
 picked region: with `California` selected, rows spelled `CA` and `06` stay in, on the map and in
-every other block on that column. A picked value that names no region keeps only that exact value.
+every other block on that column. When maps of several geographies read the column, the picked value
+keeps every spelling of the region it names in each geography. A picked value that names no region
+keeps only that exact value.
 
 ## Switching metrics
 

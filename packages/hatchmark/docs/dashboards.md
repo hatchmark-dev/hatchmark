@@ -227,7 +227,8 @@ which read it as a list box.
 When a `map` block reads its regions from the filter's column, every spelling of a region is one
 choice under the region's name: `CA`, `ca` and `California` are listed once as "California" and
 choosing it keeps all three, as the map does. A `default` of `CA` opens on "California". Values that
-name no region are listed as they are.
+name no region are listed as they are. When maps of several geographies read the column, such as
+`uk-nations` and `uk-regions`, a choice keeps every spelling of the region it names in each of them.
 
 With `multiple: true`, the list has a checkbox per value and the reader picks any set of them.
 Choosing "All" checks every value too, and unchecking a value from there leaves the others checked.

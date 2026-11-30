@@ -179,7 +179,7 @@ function render(
       continue;
     }
     if (param.kind !== "select") continue;
-    if (param.geo !== undefined) refuse("a filter matches map regions");
+    if (param.geos !== undefined) refuse("a filter matches map regions");
     const values = selectValues(param, context.bindings);
     if (values.length > 0) where.push(anyEqual(param.column, values));
   }

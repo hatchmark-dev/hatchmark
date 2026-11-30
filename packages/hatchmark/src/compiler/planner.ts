@@ -1109,10 +1109,10 @@ function withSegmentFilters(metric: Metric, project: Project): Metric {
  */
 export interface PlanOptions {
   /**
-   * The geography each select filter matches region aliases with, by filter id, such as another
-   * dashboard's: it replaces the geography the dashboard's own map blocks would give.
+   * The geographies each select filter matches region aliases with, by filter id, such as another
+   * dashboard's: they replace the geographies the dashboard's own map blocks would give.
    */
-  geographies?: Readonly<Record<string, GeographyId>>;
+  geographies?: Readonly<Record<string, readonly GeographyId[]>>;
 }
 
 export function planDashboard(

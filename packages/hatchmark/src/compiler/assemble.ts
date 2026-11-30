@@ -2577,7 +2577,7 @@ function selectFilters(
         id: param.id,
         label: filter?.label ?? columnLabel(param.column),
         multiple: param.multiple,
-        selected: [...new Set(values.map((v) => optionKey(v, param.geo)))],
+        selected: [...new Set(values.map((v) => optionKey(v, param.geos)))],
       },
     ];
   });

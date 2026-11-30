@@ -144,7 +144,7 @@ async function selectChoices(
         return;
       }
       types.add(typeof value);
-      const key = optionKey(value as SelectValue, param.geo);
+      const key = optionKey(value as SelectValue, param.geos);
       if (options.has(key)) return;
       options.set(key, { key, value: key === String(value) ? (value as SelectValue) : key });
     };
@@ -177,7 +177,7 @@ async function selectChoices(
       }
     }
     for (const value of param.default) {
-      const key = optionKey(value, param.geo);
+      const key = optionKey(value, param.geos);
       if (!options.has(key)) options.set(key, { key, value });
     }
     if (types.size > 1) mixed.push(filter.id);

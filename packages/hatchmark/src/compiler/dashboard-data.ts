@@ -567,7 +567,7 @@ export interface ScatterData extends BlockCommon {
 
 /** One region of a map with rows in the window. */
 export interface MapRegion {
-  /** The region id: USPS code for us-states, 5-digit FIPS code for us-counties, ISO 3166-1 alpha-3 for world-countries. */
+  /** The region id: USPS code for us-states ("CA"), 5-digit FIPS code for us-counties ("06037"), ISO 3166-1 alpha-3 for world-countries ("USA"), ITL1 code for uk-regions ("TLI"), and ISO 3166-2 code for the other country geographies ("CA-ON", "JP-13"). */
   id: string;
   /** The metric over the rows of every value that matched this region, recomputed from rows. */
   value: Value;

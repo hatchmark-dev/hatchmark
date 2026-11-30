@@ -547,7 +547,7 @@ describe("map ranks, classes and region filters", () => {
     expect(await regions([{ ...filter, default: ["Narnia"] }])).toEqual({});
   });
 
-  it("matches a region filter exactly when maps of two geographies share its column, in any block order", async () => {
+  it("keeps every spelling of the picked region in each geography when maps of two geographies share its column, in any block order", async () => {
     const us = { type: "map", id: "us", geo: "us-states", region: "state", value: "orders" };
     const world = {
       type: "map",
@@ -582,9 +582,50 @@ describe("map ranks, classes and region filters", () => {
       const maps = ((await run(root, p, "m")).data?.blocks ?? []) as MapData[];
       return Object.fromEntries(maps.map((b) => [b.id, b.regions.map((r) => [r.id, r.value])]));
     };
-    const expected = { us: [["CA", 1]], world: [["CAN", 1]] };
+    const expected = { us: [["CA", 2]], world: [["CAN", 2]] };
     expect(await read([us, world])).toEqual(expected);
     expect(await read([world, us])).toEqual(expected);
+  });
+
+  it("keeps every spelling of Wales on a column both UK maps read", async () => {
+    const wales = ["Wales", "wales", "Cymru", "W92000004", "GB-WLS", "WLS", "TLL", "UKL"];
+    const rows = [...wales, "Scotland", "England", "London"].map(
+      (r, i) => `2026-06-${String(2 + i).padStart(2, "0")},${r}`,
+    );
+    const map = (id: string, geo: string) => ({
+      type: "map",
+      id,
+      geo,
+      region: "uk",
+      value: "orders",
+    });
+    const { root, project: p } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "UK",
+        sources: { s: { type: "csv", path: "s.csv" } },
+      },
+      "s.csv": ["d,uk", ...rows].join("\n"),
+      "metrics/orders.yaml": metric({
+        type: "aggregate",
+        table: "s",
+        time: "d",
+        aggregate: "count",
+      }),
+      "dashboards/m.yaml": {
+        title: "UK",
+        period: { asOf: "2026-06-30", range: "month_to_date", compare: "none" },
+        filters: [{ type: "select", id: "uk", column: "uk", default: "Wales" }],
+        blocks: [map("nations", "uk-nations"), map("regions", "uk-regions")],
+      },
+    });
+    const maps = ((await run(root, p, "m")).data?.blocks ?? []) as MapData[];
+    expect(
+      Object.fromEntries(maps.map((b) => [b.id, b.regions.map((r) => [r.id, r.value])])),
+    ).toEqual({
+      nations: [["GB-WLS", wales.length]],
+      regions: [["TLL", wales.length]],
+    });
   });
 });
 
