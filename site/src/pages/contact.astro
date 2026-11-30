@@ -4,7 +4,12 @@ import wordmarkLight from "../../../assets/brand/hatchmark-wordmark-light.svg?ur
 import { TEAM_SIZES } from "../contact.ts";
 import Landing from "../layouts/Landing.astro";
 import { url } from "../links.ts";
-import { TEAM_FEATURES } from "../plans.ts";
+import { ENTERPRISE_FEATURES, TEAM_FEATURES } from "../plans.ts";
+
+const plans = [
+  { id: "team", name: "Team", price: "$1,000", unit: "per month", features: TEAM_FEATURES },
+  { id: "enterprise", name: "Enterprise", price: "Custom", features: ENTERPRISE_FEATURES },
+];
 
 const sizeLabel = (size: string): string =>
   size.replace("-", "–").replace(/\d{4}/, (n) => Number(n).toLocaleString("en-US"));
@@ -27,22 +32,26 @@ const sizeLabel = (size: string): string =>
     <div class="intro">
       <h1>Talk to us.</h1>
       <p class="lead">Tell us about your team and the pages you want to share. We reply by email.</p>
-      <div class="plan">
-        <p class="plan-name">Team</p>
-        <p class="plan-price"><span>$1,000</span> per month</p>
-        <ul class="plan-features">
-          {
-            TEAM_FEATURES.map((feature) => (
-              <li>
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.5" />
-                </svg>
-                {feature}
-              </li>
-            ))
-          }
-        </ul>
-      </div>
+      {
+        plans.map((plan) => (
+          <div class="plan" data-plan={plan.id} hidden={plan.id !== "team"}>
+            <p class="plan-name">{plan.name}</p>
+            <p class="plan-price">
+              <span>{plan.price}</span> {plan.unit}
+            </p>
+            <ul class="plan-features">
+              {plan.features.map((feature) => (
+                <li>
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.5" />
+                  </svg>
+                  {feature}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
     </div>
 
     <div class="card">
@@ -126,6 +135,12 @@ const sizeLabel = (size: string): string =>
     429: "Too many messages from your network. Try again in an hour.",
   };
   const FALLBACK = "We couldn't send that. Check your connection and try again.";
+
+  const plans = document.querySelectorAll<HTMLElement>("[data-plan]");
+  const requested = new URLSearchParams(location.search).get("plan");
+  if ([...plans].some((plan) => plan.dataset.plan === requested)) {
+    for (const plan of plans) plan.hidden = plan.dataset.plan !== requested;
+  }
 
   const form = document.getElementById("contact-form") as HTMLFormElement;
   const sent = document.getElementById("contact-sent") as HTMLElement;
@@ -235,6 +250,9 @@ const sizeLabel = (size: string): string =>
     margin-top: 16px;
     padding-top: 24px;
     border-top: 1px solid var(--color-border);
+  }
+  .plan[hidden] {
+    display: none;
   }
   .plan-name {
     font-size: 13px;

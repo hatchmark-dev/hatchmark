@@ -10,7 +10,7 @@ import Gallery from "../components/Gallery.astro";
 import TruthProof from "../components/TruthProof.astro";
 import Landing from "../layouts/Landing.astro";
 import { LINKS, url } from "../links.ts";
-import { TEAM_FEATURES } from "../plans.ts";
+import { ENTERPRISE_FEATURES, TEAM_FEATURES } from "../plans.ts";
 import parquetMark from "../sources/apacheparquet.svg?raw";
 import csvMark from "../sources/csv.svg?raw";
 import duckDbMark from "../sources/duckdb.svg?raw";
@@ -74,14 +74,8 @@ const plans = [
   {
     name: "Enterprise",
     price: "Custom",
-    features: [
-      "Everything in Team",
-      "Priority support",
-      "Custom payment, such as invoicing",
-      "Custom contract terms",
-      "SSO",
-    ],
-    cta: { label: "Talk to us", href: LINKS.contact, primary: false },
+    features: ENTERPRISE_FEATURES,
+    cta: { label: "Talk to us", href: `${LINKS.contact}?plan=enterprise`, primary: false },
   },
 ];
 

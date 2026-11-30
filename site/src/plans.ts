@@ -5,3 +5,11 @@ export const TEAM_FEATURES = [
   "Caching we run for you",
   "Hosted MCP, so agents read the same numbers",
 ];
+
+export const ENTERPRISE_FEATURES = [
+  "Everything in Team",
+  "Priority support",
+  "Custom payment, such as invoicing",
+  "Custom contract terms",
+  "SSO",
+];
