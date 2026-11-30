@@ -90,3 +90,27 @@ export function wrapLines(
   lines.push(truncateEnd(rest, maxWidth, style));
   return { lines, cut: textWidth(rest, style) > maxWidth };
 }
+
+/**
+ * Breaks text at spaces and after hyphens into at most maxLines lines no wider than maxWidth, or
+ * returns undefined when a word or the line count does not fit.
+ */
+export function breakLines(
+  text: string,
+  maxWidth: number,
+  style: TextStyle,
+  maxLines: number,
+): string[] | undefined {
+  const lines: string[] = [];
+  let line = "";
+  for (const piece of text.split(/(?<=[ -])/)) {
+    if (textWidth(piece.trimEnd(), style) > maxWidth) return undefined;
+    if (line !== "" && textWidth((line + piece).trimEnd(), style) > maxWidth) {
+      lines.push(line.trimEnd());
+      line = "";
+    }
+    line += piece;
+  }
+  lines.push(line.trimEnd());
+  return lines.length <= maxLines ? lines : undefined;
+}

@@ -391,19 +391,19 @@ function chartBody(
     const base = sizes.chart;
     const height =
       block.type === "bar"
-        ? barHeight(block, ctx, width, base, sizes)
+        ? barHeight(block, ctx, width, base, sizes, layout.mobile)
         : isPie(block)
           ? pieHeight(block, ctx, width, base, sizes.pie)
           : block.type === "waterfall"
             ? waterfallHeight(block, ctx, width, base, sizes.barRow)
             : base;
-    const key = `${width}x${height}x${base}`;
+    const key = `${width}x${height}x${base}${layout.mobile ? "p" : ""}`;
     const found = variants.get(key);
     if (found) {
       found.layouts.push(index);
       return;
     }
-    const size = { width, height };
+    const size = { width, height, phone: layout.mobile };
     const svg =
       block.type === "bar"
         ? renderBar(block, ctx, size)
@@ -1644,7 +1644,7 @@ export function renderChartSvg(
   };
   const sizes = theme.height[block.height ?? "default"][options.device ?? "desktop"];
   const base = options.height ?? sizes.chart;
-  const size = { width: options.width, height: base };
+  const size = { width: options.width, height: base, phone: options.device === "phone" };
   if (isPie(block)) {
     return renderPie(
       block,
@@ -1658,7 +1658,7 @@ export function renderChartSvg(
     return renderBar(
       block,
       ctx,
-      { ...size, height: barHeight(block, ctx, size.width, base, sizes) },
+      { ...size, height: barHeight(block, ctx, size.width, base, sizes, size.phone) },
       standalone,
     );
   }

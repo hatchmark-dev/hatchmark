@@ -8,7 +8,7 @@ import type {
 } from "../compiler/dashboard-data.js";
 import { CAPTION, isNumber, LABEL_LINE, type RenderContext, SHARE } from "./chart.js";
 import { formatValue } from "./format.js";
-import { textWidth, truncateEnd } from "./measure.js";
+import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { r, svgText } from "./svg.js";
 
 /** A target drawn along a chart's axis: one value per position, null where there is none. */
@@ -179,11 +179,13 @@ export function targetKey(
   const style = { size: CAPTION } as const;
   const cy = LABEL_LINE / 2;
   if (targets.hidden !== undefined) {
-    const full = hiddenText(targets.label, targets.hidden);
-    const text = truncateEnd(full, width, style);
+    const { lines } = wrapLines(hiddenText(targets.label, targets.hidden), width, style, Infinity);
+    const texts = lines.map((line, i) =>
+      svgText(paint, 0, cy + i * LABEL_LINE, line, { ...style, color: "textSubtle" }),
+    );
     return {
-      svg: `<g class="hm-tkey">${svgText(paint, 0, cy, text, { ...style, color: "textSubtle", ...(text === full ? {} : { title: full }) })}</g>`,
-      height: LABEL_LINE + 8,
+      svg: `<g class="hm-tkey">${texts.join("")}</g>`,
+      height: lines.length * LABEL_LINE + 8,
     };
   }
   const shown = targets.tracks.filter((t) => t.drawn);

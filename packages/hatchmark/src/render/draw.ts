@@ -1245,8 +1245,9 @@ export function blockDrawList(
     return chartDrawList(block, ctx, { width: options.width, height: sizes.chart });
   }
   if (block.type === "bar" && !("slices" in block)) {
-    const height = barHeight(block, ctx, options.width, sizes.chart, sizes);
-    return chartDrawList(block, ctx, { width: options.width, height });
+    const phone = device === "phone";
+    const height = barHeight(block, ctx, options.width, sizes.chart, sizes, phone);
+    return chartDrawList(block, ctx, { width: options.width, height, phone });
   }
   return undefined;
 }
