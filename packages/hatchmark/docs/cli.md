@@ -522,7 +522,7 @@ watcher ignores a second change to a file within 50 ms of the first, so dev chec
 100 ms after rebuilding it and rebuilds once more if it changed in between.
 
 When check or a dashboard's queries report errors, dev prints them in the terminal and lays them
-over the page in the same format as `hatchmark check`, in the Default theme's colours, light or
+over the page in the same format as `hatchmark check`, in the West Coast theme's colours, light or
 dark. The page under it shows the last good build. The overlay clears on the next good build.
 
 `--port <n>` fails with `HM0006` when the port is taken instead of choosing another one.

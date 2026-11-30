@@ -7,7 +7,7 @@ import {
   type Severity,
   type SpecDocument,
 } from "../diagnostics/index.js";
-import { DEFAULT_THEME } from "../render/theme.js";
+import { type Theme, themeFor } from "../render/theme.js";
 import {
   foldColumn,
   GLOB_CHARACTERS,
@@ -1735,7 +1735,12 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   const drawnAt = new Map(layout.flatMap((item) => item.blocks.map((i) => [i, item] as const)));
 
   const leaves = leafBlocks(dashboard.blocks);
-  const desktop = { ...DEFAULT_THEME.density, content: LAYOUTS[0].content };
+  const theme = themeFor(project.config.spec?.theme ?? "west-coast");
+  const desktop = {
+    ...theme.density,
+    content: LAYOUTS[0].content,
+    ruled: theme.frame !== undefined,
+  };
   const checkRowGroups = (
     items: readonly LayoutItem[],
     widths: readonly number[],
@@ -1763,7 +1768,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         );
       }
       const children = item.children ?? [];
-      const outer = width - (item.card === true ? 2 : 0);
+      const outer = width - (item.card === true && !desktop.ruled ? 2 : 0);
       checkRowGroups(
         children,
         fitted ?? children.map(() => outer),
@@ -1993,7 +1998,14 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (block.type === "text") {
       const pointer = `${base}/markdown`;
       const node = file.document.locate(pointer)?.node;
-      checkTextLayout(r, file, leaves, leaves[index] as PlacedBlock, layoutItems(dashboard.blocks));
+      checkTextLayout(
+        r,
+        file,
+        leaves,
+        leaves[index] as PlacedBlock,
+        layoutItems(dashboard.blocks),
+        theme,
+      );
       const compared = new Set<string>();
       for (const { index, raw, name, field } of textReferences(block.markdown)) {
         const range =
@@ -2511,6 +2523,7 @@ function checkTextLayout(
   leaves: readonly PlacedBlock[],
   placed: PlacedBlock,
   layout: LayoutItem[],
+  theme: Theme,
 ): void {
   const { block, index, pointer: base, grouped } = placed;
   if (block.type !== "text") return;
@@ -2632,8 +2645,8 @@ function checkTextLayout(
     return i.kind === "chart" && fixedHeightChart(chart, split);
   });
   if (onDashboard && item !== undefined && mates.length > 0 && fixed) {
-    const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height)));
-    const height = textFitHeight(block.markdown, style, item.span, block.title);
+    const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height, theme)));
+    const height = textFitHeight(block.markdown, style, item.span, block.title, theme);
     if (height > tallest + TEXT_TOLERANCE) {
       r.report(
         "HM5051",

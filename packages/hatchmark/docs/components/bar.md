@@ -38,7 +38,7 @@ What it draws:
   end, with the full name on hover.
 - Horizontal charts get one row per category. Rows stretch to fill the chart's `height` within
   limits: 22 to 30 px at `compact`, 28 to 36 px at `default` and 28 to 48 px at `tall` in the
-  Default theme. A chart with more rows than fit grows instead of scrolling or dropping bars; to
+  West Coast theme. A chart with more rows than fit grows instead of scrolling or dropping bars; to
   show fewer, set `limit` (and `other`), which says "top 10 of 51" in the subtitle.
 - Several series get a key above the plot. The key wraps instead of shortening names; only a name
   wider than the whole card is cut, at the end, with the full name on hover.

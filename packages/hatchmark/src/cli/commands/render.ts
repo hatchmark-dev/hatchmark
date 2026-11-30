@@ -343,16 +343,19 @@ export async function render(
     page.periods === undefined && page.segments === undefined
       ? []
       : (Object.keys(usedGeographies(page.data.blocks)) as GeographyId[]);
+  const look = pageLook(project);
   const assets = await bundledAssets(
     page.periods !== undefined || page.segments !== undefined,
     redrawn,
+    false,
+    look.theme.font.display !== undefined,
   );
   const files = new Map<string, Uint8Array | string>(assets.files);
   files.set(
     `${name}/index.html`,
     renderDashboardPage(page.data, {
       assets: assets.assetsFrom("../"),
-      ...pageLook(project),
+      ...look,
       sources: sourceNames(config),
       geographies: usedGeographies(page.data.blocks),
       ...(page.periods ? { periods: page.periods } : {}),

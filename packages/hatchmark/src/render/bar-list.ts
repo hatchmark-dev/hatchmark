@@ -2,7 +2,7 @@ import type { BarListData } from "../compiler/dashboard-data.js";
 import { isNumber, lowerFirst, metricOf, type RenderContext } from "./chart.js";
 import { formatSpan, formatValue } from "./format.js";
 import { esc, langAttr } from "./svg.js";
-import type { Theme } from "./theme.js";
+import { sizeCss, type Theme } from "./theme.js";
 
 export interface RankedRow {
   attrs?: string;
@@ -25,7 +25,7 @@ export function rankedRow(row: RankedRow, lang: string): string {
 export function rankedListStyles(theme: Theme): string[] {
   return [
     `.hm-map-list{display:grid;grid-template-columns:auto fit-content(40%) minmax(48px,1fr) auto;column-gap:8px;align-content:start;list-style:none;margin:0;padding:0 4px 0 0;max-height:320px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--hm-border-strong) transparent}`,
-    `.hm-map-list li{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;height:24px;font-size:12px;line-height:16px;border-radius:${theme.radius.control}px;padding:0 4px}.hm-ml-k{color:var(--hm-text-subtle);text-align:right}.hm-ml-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hm-text-muted)}.hm-ml-bar{height:8px;background:var(--hm-card-alt)}.hm-ml-bar i{display:block;height:8px;min-width:1px}.hm-ml-v{text-align:right;white-space:nowrap}.hm-ml-v.hm-null{color:var(--hm-text-subtle)}`,
+    `.hm-map-list li{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;height:24px;${sizeCss(theme.type.caption)};border-radius:${theme.radius.control}px;padding:0 4px}.hm-ml-k{color:var(--hm-text-subtle);text-align:right}.hm-ml-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hm-text-muted)}.hm-ml-bar{height:8px;background:var(--hm-card-alt)}.hm-ml-bar i{display:block;height:8px;min-width:1px}.hm-ml-v{text-align:right;white-space:nowrap}.hm-ml-v.hm-null{color:var(--hm-text-subtle)}`,
   ];
 }
 
@@ -33,7 +33,7 @@ export function rankedListStyles(theme: Theme): string[] {
 export function barListStyles(theme: Theme): string {
   return [
     ...rankedListStyles(theme),
-    `.hm-bar-list{display:flex;flex-direction:column;gap:8px}.hm-bar-list .hm-map-list{max-height:none;overflow:visible;padding:0}.hm-bar-list li{height:auto;min-height:24px;padding:4px}.hm-bar-list .hm-ml-n{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}.hm-bar-list li:hover{background:var(--hm-card-alt)}.hm-bar-list li:hover .hm-ml-n{color:var(--hm-text)}.hm-bar-list li:hover .hm-ml-bar{background:var(--hm-card)}.hm-bl-neg{opacity:.45}.hm-bl-note{font-size:12px;line-height:16px;color:var(--hm-text-subtle)}.hm-bl-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}`,
+    `.hm-bar-list{display:flex;flex-direction:column;gap:8px}.hm-bar-list .hm-map-list{max-height:none;overflow:visible;padding:0}.hm-bar-list li{height:auto;min-height:24px;padding:4px}.hm-bar-list .hm-ml-n{white-space:normal;overflow-wrap:anywhere;text-overflow:clip}.hm-bar-list li:hover{background:var(--hm-card-alt)}.hm-bar-list li:hover .hm-ml-n{color:var(--hm-text)}.hm-bar-list li:hover .hm-ml-bar{background:var(--hm-card)}.hm-bl-neg{opacity:.45}.hm-bl-note{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-bl-empty{color:var(--hm-text-muted);padding:24px 0;text-align:center}`,
   ].join("");
 }
 

@@ -14,7 +14,7 @@ import type {
   ScatterData,
 } from "../../src/compiler/dashboard-data.js";
 import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
-import tokens from "../../src/render/themes/default.json" with { type: "json" };
+import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
 
 let browser: Browser;
 let dir: string;

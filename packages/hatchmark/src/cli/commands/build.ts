@@ -42,10 +42,10 @@ import {
   FONT_FILES,
   type PageAssets,
   pageLinks,
-  paletteTheme,
   renderDashboardPage,
   renderIndexPage,
   type Theme,
+  themeFor,
 } from "../../render/index.js";
 import {
   checkReferences,
@@ -279,15 +279,16 @@ export async function build(
         : Object.keys(usedGeographies(p.data.blocks)),
     ) as GeographyId[],
   );
+  const look = pageLook(project);
   const assets = await bundledAssets(
     pages.some((p) => p.periods !== undefined || p.segments !== undefined),
     [...redrawn],
     flags.freshness === true,
+    look.theme.font.display !== undefined,
   );
   const files = new Map<string, Uint8Array | string>(assets.files);
   const { assetsFrom } = assets;
   const sources = sourceNames(config);
-  const look = pageLook(project);
   const links = pageLinks(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
   );
@@ -533,6 +534,7 @@ export async function bundledAssets(
   withPeriods = false,
   geographies: GeographyId[] = [],
   withFreshness = false,
+  withDisplayFont = false,
 ): Promise<{
   files: Map<string, Uint8Array>;
   assetsFrom(prefix: string): PageAssets;
@@ -540,6 +542,7 @@ export async function bundledAssets(
   const files = new Map<string, Uint8Array>();
   const fonts: Record<string, string> = {};
   for (const font of FONT_FILES) {
+    if (font.face === "display" && !withDisplayFont) continue;
     const content = await readAsset(`fonts/${font.file}`);
     const name = hashedName(font.file, content);
     files.set(`${ASSET_DIR}/${name}`, content);
@@ -588,9 +591,10 @@ export async function bundledAssets(
   };
 }
 
-/** The palette and logo a project's pages are drawn with. */
+/** The theme, palette and logo a project's pages are drawn with. */
 export function pageLook(project: Project): { theme: Theme; logo?: string } {
-  const theme = paletteTheme(project.config.spec?.palette ?? "default");
+  const spec = project.config.spec;
+  const theme = themeFor(spec?.theme ?? "west-coast", spec?.palette ?? "default");
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 

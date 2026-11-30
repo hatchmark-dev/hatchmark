@@ -1,7 +1,12 @@
 import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
-import defaultTokens from "./themes/default.json" with { type: "json" };
+import type { FontWeight } from "./measure.js";
+import eastCoastTokens from "./themes/east-coast.json" with { type: "json" };
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
+import westCoastTokens from "./themes/west-coast.json" with { type: "json" };
+
+export const THEME_NAMES = ["west-coast", "east-coast"] as const;
+export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const CHROME_COLORS = [
   "page",
@@ -83,11 +88,44 @@ export interface BlockHeight {
   barRowMax: number;
 }
 
+export interface TypeStyle {
+  size: number;
+  lineHeight: number;
+  weight: FontWeight;
+  /** Set in the theme's display face instead of its text face. */
+  display: boolean;
+  /** Size and line height on phone layouts, when they differ. */
+  phone?: { size: number; lineHeight: number };
+}
+
+/**
+ * Type roles of the page chrome: captions, labels, body text, card titles and the page title, plus
+ * whether KPI figures use the display face (their sizes come from the block height presets).
+ */
+export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle> & {
+  kpi: { display: boolean };
+};
+
+/** A rule across the top of each block in place of the card's surface, border and radius. */
+export interface RuleFrame {
+  width: number;
+  color: ChromeColor;
+  paddingTop: number;
+  /** Space between rows of blocks, in px; columns are density.gap apart. */
+  rowGap: Record<Device, number>;
+  /** KPI cells: padding beside the divider between cells on desktop, and the grid gaps on phone. */
+  kpi: { dividerPadding: number; phoneColumnGap: number; phoneRowGap: number };
+}
+
 export interface Theme {
-  id: string;
+  id: ThemeName;
+  name: string;
   version: string;
   palette: PaletteName;
-  font: { family: string; fallback: string };
+  font: { family: string; fallback: string; display?: { family: string; fallback: string } };
+  type: TypeScale;
+  /** Blocks framed by a top rule; without it they sit on cards. */
+  frame?: RuleFrame;
   color: Record<Mode, Record<ChromeColor | "land", string>>;
   categorical: Record<Mode, string[]>;
   categoricalFill?: Record<Mode, string[]>;
@@ -176,120 +214,223 @@ function groupTheme(tokens: GroupTokens | undefined): GroupTheme | undefined {
   };
 }
 
-export const DEFAULT_THEME: Theme = {
-  id: defaultTokens.id,
-  version: defaultTokens.version,
-  palette: "default",
-  font: { family: defaultTokens.font.sans.family, fallback: defaultTokens.font.sans.fallback },
-  color: defaultTokens.color,
-  categorical: {
-    light: defaultTokens.data.light.categorical,
-    dark: defaultTokens.data.dark.categorical,
-  },
-  categoricalFill: {
-    light: defaultTokens.data.light.categoricalFill,
-    dark: defaultTokens.data.dark.categoricalFill,
-  },
-  ...optionalGroups(groupTheme(defaultTokens.data.groups)),
-  mapClasses: {
-    light: {
-      sequential: defaultTokens.data.light.sequentialClasses,
-      diverging: defaultTokens.data.light.divergingClasses,
-    },
-    dark: {
-      sequential: defaultTokens.data.dark.sequentialClasses,
-      diverging: defaultTokens.data.dark.divergingClasses,
-    },
-  },
-  noData: {
-    spacing: defaultTokens.map.noData.light.spacing,
-    strokeWidth: defaultTokens.map.noData.light.strokeWidth,
-    opacity: {
-      light: defaultTokens.map.noData.light.opacity,
-      dark: defaultTokens.map.noData.dark.opacity,
-    },
-  },
-  leader: {
-    size: defaultTokens.map.leader.size,
-    lineWidth: defaultTokens.map.leader.lineWidth,
-    dot: defaultTokens.map.leader.dot,
-    gap: defaultTokens.map.leader.gap,
-  },
-  map: {
-    regionStroke: defaultTokens.map.regionStroke.width,
-    insetStroke: defaultTokens.map.inset.width,
-    symbol: {
-      stroke: defaultTokens.map.symbols.stroke.width,
-      fillOpacity: defaultTokens.map.symbols.fillOpacity,
-      maxRadius: defaultTokens.map.symbols.maxRadius,
-      minRadius: defaultTokens.map.symbols.minRadius,
-      dot: defaultTokens.map.symbols.dot,
-      halo: defaultTokens.map.symbols.halo.width,
-    },
-  },
-  density: defaultTokens.density.compact,
-  height: {
-    compact: defaultTokens.blockHeight.compact,
-    default: defaultTokens.blockHeight.default,
-    tall: defaultTokens.blockHeight.tall,
-  },
-  radius: defaultTokens.radius,
-  partial: {
-    spacing: defaultTokens.chart.partial.region.pattern.spacing,
-    regionOpacity: defaultTokens.chart.partial.region.opacity,
-    areaHatchOpacity: defaultTokens.chart.partial.area.patternOpacity.light,
-    barTint: defaultTokens.chart.partial.bar.tint.opacity,
-    barHatchOpacity: defaultTokens.chart.partial.bar.patternOpacity.light,
-    barHatchMin: 6,
-    pointRadius: defaultTokens.chart.partial.point.radius,
-    pointRing: defaultTokens.chart.partial.point.ring,
-  },
-  target: {
-    line: {
-      color: defaultTokens.chart.target.line.color as ChromeColor,
-      width: defaultTokens.chart.target.line.width,
-      dash: defaultTokens.chart.target.line.dash,
-    },
-    tick: {
-      color: defaultTokens.chart.target.tick.color as ChromeColor,
-      width: defaultTokens.chart.target.tick.width,
-      overhang: defaultTokens.chart.target.tick.overhang,
-      halo: defaultTokens.chart.target.tick.halo as ChromeColor,
-      haloWidth: defaultTokens.chart.target.tick.haloWidth,
-    },
-    pace: {
-      size: defaultTokens.chart.target.pace.size,
-      ring: defaultTokens.chart.target.pace.ring,
-    },
-    meterHeight: defaultTokens.chart.target.meter.height,
-  },
+interface TypeTokens {
+  size: number;
+  lineHeight: number;
+  weight: number;
+  font?: string;
+  phone?: { size: number; lineHeight: number };
+}
+
+interface FrameTokens {
+  style: string;
+  width: number;
+  color: string;
+  paddingTop: number;
+  gap: { desktop: number; phone: number };
+  columnGap: number;
+  kpi: {
+    desktop: { dividerPadding: number };
+    phone: { columnGap: number; rowGap: number };
+  };
+}
+
+type ThemeTokens = Omit<typeof westCoastTokens, "changelog" | "finalized" | "checks"> & {
+  font: { display?: { family: string; fallback: string } };
+  type: Record<
+    "page" | "title" | "kpi",
+    { font?: string; phone?: NonNullable<TypeTokens["phone"]> }
+  >;
+  card: { frame?: FrameTokens };
 };
 
+function fontWeight(weight: number): FontWeight {
+  if (weight === 400 || weight === 500 || weight === 600) return weight;
+  throw new Error(`type tokens use font weight ${weight}, but only 400, 500 and 600 are bundled`);
+}
+
+function typeStyle({ size, lineHeight, weight, font, phone }: TypeTokens): TypeStyle {
+  return {
+    size,
+    lineHeight,
+    weight: fontWeight(weight),
+    display: font === "display",
+    ...(phone ? { phone } : {}),
+  };
+}
+
+function ruleFrame(frame: FrameTokens | undefined): { frame?: RuleFrame } {
+  if (frame?.style !== "rule") return {};
+  return {
+    frame: {
+      width: frame.width,
+      color: frame.color as ChromeColor,
+      paddingTop: frame.paddingTop,
+      rowGap: frame.gap,
+      kpi: {
+        dividerPadding: frame.kpi.desktop.dividerPadding,
+        phoneColumnGap: frame.kpi.phone.columnGap,
+        phoneRowGap: frame.kpi.phone.rowGap,
+      },
+    },
+  };
+}
+
+function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
+  return {
+    id,
+    name: tokens.name,
+    version: tokens.version,
+    palette: "default",
+    font: {
+      family: tokens.font.sans.family,
+      fallback: tokens.font.sans.fallback,
+      ...(tokens.font.display
+        ? {
+            display: { family: tokens.font.display.family, fallback: tokens.font.display.fallback },
+          }
+        : {}),
+    },
+    ...ruleFrame(tokens.card.frame),
+    type: {
+      caption: typeStyle(tokens.type.caption),
+      label: typeStyle(tokens.type.label),
+      body: typeStyle(tokens.type.body),
+      title: typeStyle(tokens.type.title),
+      page: typeStyle(tokens.type.page),
+      kpi: { display: tokens.type.kpi.font === "display" },
+    },
+    color: tokens.color,
+    categorical: {
+      light: tokens.data.light.categorical,
+      dark: tokens.data.dark.categorical,
+    },
+    categoricalFill: {
+      light: tokens.data.light.categoricalFill,
+      dark: tokens.data.dark.categoricalFill,
+    },
+    ...optionalGroups(groupTheme(tokens.data.groups)),
+    mapClasses: {
+      light: {
+        sequential: tokens.data.light.sequentialClasses,
+        diverging: tokens.data.light.divergingClasses,
+      },
+      dark: {
+        sequential: tokens.data.dark.sequentialClasses,
+        diverging: tokens.data.dark.divergingClasses,
+      },
+    },
+    noData: {
+      spacing: tokens.map.noData.light.spacing,
+      strokeWidth: tokens.map.noData.light.strokeWidth,
+      opacity: {
+        light: tokens.map.noData.light.opacity,
+        dark: tokens.map.noData.dark.opacity,
+      },
+    },
+    leader: {
+      size: tokens.map.leader.size,
+      lineWidth: tokens.map.leader.lineWidth,
+      dot: tokens.map.leader.dot,
+      gap: tokens.map.leader.gap,
+    },
+    map: {
+      regionStroke: tokens.map.regionStroke.width,
+      insetStroke: tokens.map.inset.width,
+      symbol: {
+        stroke: tokens.map.symbols.stroke.width,
+        fillOpacity: tokens.map.symbols.fillOpacity,
+        maxRadius: tokens.map.symbols.maxRadius,
+        minRadius: tokens.map.symbols.minRadius,
+        dot: tokens.map.symbols.dot,
+        halo: tokens.map.symbols.halo.width,
+      },
+    },
+    density: {
+      ...tokens.density.compact,
+      gap: tokens.card.frame?.columnGap ?? tokens.density.compact.gap,
+    },
+    height: {
+      compact: tokens.blockHeight.compact,
+      default: tokens.blockHeight.default,
+      tall: tokens.blockHeight.tall,
+    },
+    radius: tokens.radius,
+    partial: {
+      spacing: tokens.chart.partial.region.pattern.spacing,
+      regionOpacity: tokens.chart.partial.region.opacity,
+      areaHatchOpacity: tokens.chart.partial.area.patternOpacity.light,
+      barTint: tokens.chart.partial.bar.tint.opacity,
+      barHatchOpacity: tokens.chart.partial.bar.patternOpacity.light,
+      barHatchMin: 6,
+      pointRadius: tokens.chart.partial.point.radius,
+      pointRing: tokens.chart.partial.point.ring,
+    },
+    target: {
+      line: {
+        color: tokens.chart.target.line.color as ChromeColor,
+        width: tokens.chart.target.line.width,
+        dash: tokens.chart.target.line.dash,
+      },
+      tick: {
+        color: tokens.chart.target.tick.color as ChromeColor,
+        width: tokens.chart.target.tick.width,
+        overhang: tokens.chart.target.tick.overhang,
+        halo: tokens.chart.target.tick.halo as ChromeColor,
+        haloWidth: tokens.chart.target.tick.haloWidth,
+      },
+      pace: {
+        size: tokens.chart.target.pace.size,
+        ring: tokens.chart.target.pace.ring,
+      },
+      meterHeight: tokens.chart.target.meter.height,
+    },
+  };
+}
+
+const THEMES: Record<ThemeName, Theme> = {
+  "west-coast": tokenTheme("west-coast", westCoastTokens),
+  "east-coast": tokenTheme("east-coast", eastCoastTokens),
+};
+
+export const DEFAULT_THEME: Theme = THEMES["west-coast"];
+
 /**
- * The Default theme with one of the curated palettes: its series strokes and fills, group families,
- * sequential map classes and the accent. Type, radius, density and every other colour stay Default.
+ * A theme with one of the curated palettes: its series strokes and fills, group families,
+ * sequential map classes and the accent. Type, radius, density and every other colour stay the theme's.
  */
-export function paletteTheme(name: PaletteName): Theme {
-  if (name === "default") return DEFAULT_THEME;
-  const p = paletteTokens.palettes[name];
+export function themeFor(name: ThemeName, palette: PaletteName = "default"): Theme {
+  const base = THEMES[name];
+  if (palette === "default") return base;
+  const p = paletteTokens.palettes[palette];
   const color = (mode: Mode) => ({
-    ...DEFAULT_THEME.color[mode],
+    ...base.color[mode],
     accent: p.color[mode].accent,
     accentContrast: p.color[mode].accentContrast,
   });
   const classes = (mode: Mode) => ({
-    ...DEFAULT_THEME.mapClasses[mode],
+    ...base.mapClasses[mode],
     sequential: p.data[mode].sequentialClasses,
   });
   return {
-    ...DEFAULT_THEME,
-    palette: name,
+    ...base,
+    palette,
     color: { light: color("light"), dark: color("dark") },
     categorical: { light: p.data.light.categorical, dark: p.data.dark.categorical },
     categoricalFill: { light: p.data.light.categoricalFill, dark: p.data.dark.categoricalFill },
     ...optionalGroups(groupTheme(p.data.groups)),
     mapClasses: { light: classes("light"), dark: classes("dark") },
   };
+}
+
+/** Font size and line height of a type role, as CSS declarations. */
+export function sizeCss(style: TypeStyle): string {
+  return `font-size:${style.size}px;line-height:${style.lineHeight}px`;
+}
+
+/** Font size, line height and weight of a type role, as CSS declarations. */
+export function typeCss(style: TypeStyle): string {
+  return `${sizeCss(style)};font-weight:${style.weight}${style.display ? ";font-family:var(--hm-font-display)" : ""}`;
 }
 
 function optionalGroups(groups: GroupTheme | undefined): { groups?: GroupTheme } {

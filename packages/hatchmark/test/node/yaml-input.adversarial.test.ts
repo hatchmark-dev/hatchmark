@@ -22,7 +22,7 @@ currency: USD
 timezone: UTC
 anchors:
   week: monday
-theme: default
+theme: west-coast
 telemetry: false
 sources:
   codes:

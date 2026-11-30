@@ -130,7 +130,7 @@ a row starts the next one. Below 1024 px every block takes the full width, but t
 one the spec's layout gives.
 
 `height` sets the scroll area, so a table with a `height` scrolls inside its card even when it has
-its grid row alone. The Default theme shows these many body rows before a table scrolls (the half
+its grid row alone. The West Coast theme shows these many body rows before a table scrolls (the half
 row hints that there is more), with the header and any total row in view on top of them:
 
 | `height`  | Desktop | Phone |

@@ -153,7 +153,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "theme.md": {
     description:
-      "The Default theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, and block heights.",
+      "The West Coast theme every dashboard renders with: eight categorical series colours for light and dark, series groups that share a hue, and block heights.",
   },
 };
 

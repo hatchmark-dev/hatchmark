@@ -21,14 +21,16 @@ let origin: string;
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "hatchmark-preview-shell-"));
+  const entries = [
+    tall("alpha"),
+    tall("pie"),
+    tall("pie", "donut"),
+    { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
+    tall("omega"),
+  ];
   const site = renderSite({
-    entries: [
-      tall("alpha"),
-      tall("pie"),
-      tall("pie", "donut"),
-      { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
-      tall("omega"),
-    ],
+    entries,
+    themes: [{ name: "east-coast", label: "East Coast", entries, head: "" }],
     head: "",
     build: { pr: 12, sha: "1a5224b64c0ffee0000000000000000000000000" },
   });
@@ -289,6 +291,35 @@ describe("preview shell links", () => {
 });
 
 describe("gallery pages opened on their own", () => {
+  it("switches the gallery's theme and keeps it in the link and through the redirect", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(`${origin}/#/pie/donut?theme=dark&width=desktop`);
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    await page.getByRole("combobox", { name: "Theme" }).selectOption("east-coast");
+    await expect.poll(() => shown(page)).toBe("/east-coast/components/pie/#pie--donut");
+    expect(hash(page)).toEqual({
+      route: "pie/donut",
+      theme: "dark",
+      width: "desktop",
+      look: "east-coast",
+    });
+    expect(await gallery(page).locator("html").getAttribute("data-theme")).toBe("dark");
+
+    await page.getByRole("link", { name: "omega", exact: true }).click();
+    await expect.poll(() => shown(page)).toBe("/east-coast/components/omega/");
+    expect(hash(page).look).toBe("east-coast");
+
+    await page.goto(`${origin}/east-coast/components/pie/#pie--plain`);
+    await page.waitForURL((url) => url.pathname === "/" && url.hash.startsWith("#/"));
+    await expect.poll(() => shown(page)).toBe("/east-coast/components/pie/#pie--plain");
+    expect(hash(page)).toMatchObject({ route: "pie/plain", look: "east-coast" });
+
+    await page.getByRole("combobox", { name: "Theme" }).selectOption("");
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--plain");
+    expect(hash(page).look).toBeUndefined();
+    await page.close();
+  });
+
   it("sends a component page to the shell at the same entry", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const navigations = countNavigations(page);

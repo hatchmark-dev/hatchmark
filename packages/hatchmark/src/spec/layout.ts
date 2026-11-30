@@ -221,6 +221,8 @@ export interface GroupMeasure {
   gap: number;
   kpiPadding: number;
   kpiSize: number;
+  /** Blocks are framed by a rule rather than a card, so a group card has no border and keeps the gap between its blocks. */
+  ruled?: boolean;
 }
 
 /** The width of a number of grid columns at a measure, gaps between them included. */
@@ -263,8 +265,8 @@ export function rowWidths(
   const children = item.children ?? [];
   if (item.direction !== "row") return undefined;
   const card = item.card === true;
-  const gap = inCard || card ? 0 : m.gap;
-  const inner = width - (card ? 2 : 0) - gap * (children.length - 1);
+  const gap = m.ruled || !(inCard || card) ? m.gap : 0;
+  const inner = width - (card && !m.ruled ? 2 : 0) - gap * (children.length - 1);
   const total = children.reduce((sum, c) => sum + (c.share ?? 0), 0);
   const widths = children.map((c) => Math.floor((inner * (c.share ?? 0)) / total));
   const fits = children.every((c, j) => {

@@ -6,7 +6,7 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import { renderDashboardPage } from "../../src/render/index.js";
-import tokens from "../../src/render/themes/default.json" with { type: "json" };
+import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
 
 let browser: Browser;
 let dir: string;

@@ -1,7 +1,7 @@
 import type { DashboardData } from "../compiler/dashboard-data.js";
 import type { SelectChoices } from "../compiler/segment-build.js";
 import { esc } from "./svg.js";
-import type { Theme } from "./theme.js";
+import { sizeCss, type Theme, typeCss } from "./theme.js";
 
 type SelectFilter = NonNullable<DashboardData["selectFilters"]>[number];
 
@@ -52,14 +52,14 @@ export function selectControl(filter: SelectFilter, choices: SelectChoices | und
 export function selectStyles(theme: Theme): string {
   const r = theme.radius.control;
   return [
-    `.hm-select{position:relative;max-width:100%;min-width:0}.hm-select-button{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;font:inherit;font-size:12px;line-height:16px;font-weight:500;padding:5px 10px;background:var(--hm-card);color:var(--hm-text);border:1px solid var(--hm-border);border-radius:${r}px;white-space:nowrap}button.hm-select-button{cursor:pointer}button.hm-select-button:hover{border-color:var(--hm-border-strong)}.hm-select-button[aria-expanded=true]{border-color:var(--hm-border-strong);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-select-button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}`,
+    `.hm-select{position:relative;max-width:100%;min-width:0}.hm-select-button{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;font:inherit;${typeCss(theme.type.label)};padding:5px 10px;background:var(--hm-card);color:var(--hm-text);border:1px solid var(--hm-border);border-radius:${r}px;white-space:nowrap}button.hm-select-button{cursor:pointer}button.hm-select-button:hover{border-color:var(--hm-border-strong)}.hm-select-button[aria-expanded=true]{border-color:var(--hm-border-strong);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-select-button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}`,
     `.hm-select-label{flex-shrink:0;font-weight:400;color:var(--hm-text-muted)}.hm-select-value{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}.hm-select-chevron{flex-shrink:0;color:var(--hm-text-muted)}`,
     `.hm-select-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;gap:6px;width:max-content;min-width:100%;max-width:min(320px,calc(100vw - 32px));padding:6px;background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.card}px;box-shadow:var(--hm-shadow);text-align:left}.hm-select-panel[hidden]{display:none}`,
-    `.hm-select-search{width:100%;font:inherit;font-size:13px;line-height:18px;padding:5px 8px;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${r}px;min-width:0}.hm-select-search:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0}`,
+    `.hm-select-search{width:100%;font:inherit;${sizeCss(theme.type.body)};padding:5px 8px;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${r}px;min-width:0}.hm-select-search:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0}`,
     `.hm-select-list{list-style:none;margin:0;padding:0;max-height:288px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.hm-select-list:focus{outline:none}.hm-select-list:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:${r}px}`,
-    `.hm-select-list li{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;padding:6px 8px;border-radius:${Math.max(0, r - 1)}px;color:var(--hm-text);cursor:pointer;overflow-wrap:anywhere}.hm-select-list li[hidden]{display:none}.hm-select-list li:hover,.hm-select-list li.hm-active{background:var(--hm-card-alt)}.hm-select-list li.hm-active{box-shadow:inset 0 0 0 1px var(--hm-border-strong)}.hm-select-list li[aria-selected=true]{font-weight:500}.hm-select-list li[data-hm-all]{border-bottom:1px solid var(--hm-border);border-radius:0;margin-bottom:2px}`,
+    `.hm-select-list li{display:flex;align-items:center;gap:8px;${sizeCss(theme.type.body)};padding:6px 8px;border-radius:${Math.max(0, r - 1)}px;color:var(--hm-text);cursor:pointer;overflow-wrap:anywhere}.hm-select-list li[hidden]{display:none}.hm-select-list li:hover,.hm-select-list li.hm-active{background:var(--hm-card-alt)}.hm-select-list li.hm-active{box-shadow:inset 0 0 0 1px var(--hm-border-strong)}.hm-select-list li[aria-selected=true]{font-weight:500}.hm-select-list li[data-hm-all]{border-bottom:1px solid var(--hm-border);border-radius:0;margin-bottom:2px}`,
     `.hm-select-check{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:12px;height:12px;color:var(--hm-text)}.hm-select-check svg{display:block;visibility:hidden}[aria-selected=true]>.hm-select-check svg{visibility:visible}[aria-multiselectable=true] .hm-select-check{border:1px solid var(--hm-border-strong);border-radius:3px;color:var(--hm-card)}[aria-multiselectable=true] [aria-selected=true]>.hm-select-check{background:var(--hm-text);border-color:var(--hm-text)}`,
-    `.hm-select-empty{font-size:12px;line-height:16px;padding:6px 8px;color:var(--hm-text-muted)}.hm-select-empty[hidden]{display:none}`,
+    `.hm-select-empty{${sizeCss(theme.type.caption)};padding:6px 8px;color:var(--hm-text-muted)}.hm-select-empty[hidden]{display:none}`,
     `@media print{.hm-select-panel,.hm-select-chevron{display:none}.hm-select-button{white-space:normal;border:0;padding:0}.hm-select-value{max-width:none;overflow:visible}}`,
   ].join("");
 }

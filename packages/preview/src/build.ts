@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
-import { entries, head } from "./entries.js";
+import { entries, head, themes } from "./entries.js";
 import { layoutProject } from "./layouts.js";
 import { type BuildInfo, PREVIEW_PALETTES, renderSite } from "./page.js";
 import { pagesProject } from "./pages.js";
@@ -44,7 +44,7 @@ function write(dir: string, files: Map<string, string>): void {
 }
 
 const site = join(DIST, "site");
-write(site, renderSite({ entries, head, build: buildInfo(process.env) }));
+write(site, renderSite({ entries, head, themes, build: buildInfo(process.env) }));
 cpSync(join(HATCHMARK, "assets", "fonts"), join(site, "_hatchmark"), { recursive: true });
 for (const icon of [
   "favicon.svg",
@@ -171,6 +171,20 @@ brand:
     rmSync(copy, { recursive: true, force: true });
   }
 }
+for (const { name } of themes) {
+  const copy = mkdtempSync(join(tmpdir(), `hatchmark-preview-theme-${name}-`));
+  try {
+    cpSync(example, copy, {
+      recursive: true,
+      filter: (path) => !path.includes(join(example, "dist")),
+    });
+    const config = join(copy, "hatchmark.yaml");
+    writeFileSync(config, readFileSync(config, "utf8").replace(/^theme: .*$/m, `theme: ${name}`));
+    buildDashboards(copy, join(site, `dashboard-theme-${name}`));
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+}
 const periods = periodProject(example);
 try {
   buildDashboards(periods, join(site, "periods"));
@@ -202,5 +216,5 @@ try {
   rmSync(linked, { recursive: true, force: true });
 }
 console.log(
-  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, and in ${PREVIEW_PALETTES.length} palettes.`,
+  `Preview site written to ${site}: ${entries.length} gallery entries and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes and in ${themes.length + 1} themes.`,
 );

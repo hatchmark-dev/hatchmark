@@ -156,7 +156,7 @@ const CONFIG = {
   currency: "USD",
   timezone: TZ,
   anchors: { week: "sunday" },
-  theme: "default",
+  theme: "west-coast",
   telemetry: false,
   sources: Object.fromEntries(
     ["orders", "returns", "ties", "early", "balances"].map((s) => [

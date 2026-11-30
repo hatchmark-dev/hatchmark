@@ -1,4 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { themeFor } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
@@ -1296,7 +1297,8 @@ class Assembler {
     groups: readonly GroupLayout[],
   ): void {
     const file = this.project.dashboards.get(this.plan.dashboard);
-    for (const fit of tableFits(blocks, split, groups)) {
+    const theme = themeFor(this.project.config.spec?.theme ?? "west-coast");
+    for (const fit of tableFits(blocks, split, groups, theme)) {
       const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);
       if (at === undefined) continue;
       const pointer = `${at.pointer}/markdown`;

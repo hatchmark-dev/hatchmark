@@ -25,7 +25,7 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
    local copies of cloud storage and database sources; see [project.md](project.md#sources)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
-3. Renders each dashboard with the Default theme and writes the output directory.
+3. Renders each dashboard with the West Coast theme and writes the output directory.
 
 ## Output
 
