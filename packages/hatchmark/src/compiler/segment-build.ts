@@ -236,6 +236,9 @@ export async function runSegmentData(
       (s) =>
         s.multiple &&
         !mixed.includes(s.id) &&
+        !plan?.params.some(
+          (p) => p.kind === "select" && p.id === s.id && (p.geos?.length ?? 0) > 1,
+        ) &&
         plan?.queries.every(
           (q) =>
             !q.params.some((p) => p.kind === "select" && p.id === s.id) ||
