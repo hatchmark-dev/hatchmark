@@ -224,8 +224,8 @@ export function attachMap(figure: HTMLElement): void {
       } else if (tip) tip.style.display = "none";
       const region = data.regions[id];
       live.textContent = [
-        region?.n,
-        region?.v,
+        region?.n ?? id,
+        region?.v ?? data.none,
         region?.k,
         region?.s,
         picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id])

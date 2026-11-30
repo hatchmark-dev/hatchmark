@@ -492,17 +492,39 @@ describe("map in a browser", () => {
       await india.close();
     });
 
-  it.each(["map-france-regions", "map-us-diverging", "map-us-tiles-narrow"])(
-    "%s at 320 px: the legend keeps its text size and stays inside the card",
-    async (name) => {
-      const page = await open(name, 320);
-      const legend = await box(page, ".hm-map-classes");
-      const card = await box(page, ".hm-map");
-      expect(legend.x + legend.width).toBeLessThanOrEqual(card.x + card.width + 0.5);
-      const sizes = await page.$$eval(".hm-map-classes text", (texts) =>
-        texts.map((t) => Math.round(t.getBoundingClientRect().height)),
+  it.each([
+    ["map-france-regions", 320, 12],
+    ["map-us-diverging", 320, 12],
+    ["map-us-tiles-narrow", 320, 12],
+    ["map-france-regions", 1024, 3],
+    ["map-world-switch-narrow", 1024, 3],
+  ] as const)(
+    "%s at %i px, span %i: the legend keeps its text size and stays inside the card",
+    async (name, width, span) => {
+      const page = await open(name, width, false, (block) => ({ ...block, span }));
+      const card = await box(page, ".hm-card");
+      for (const part of [".hm-map-strip i", ".hm-map-ticks span"]) {
+        const right = await page.$$eval(`${part} >> visible=true`, (els) =>
+          Math.max(...els.map((e) => e.getBoundingClientRect().right)),
+        );
+        expect(right, part).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      }
+      const ticks = await page.$$eval(".hm-map-ticks span", (spans) =>
+        spans
+          .filter((s) => s.checkVisibility())
+          .map((s) => {
+            const b = s.getBoundingClientRect();
+            return {
+              left: b.left,
+              right: b.right,
+              size: Number.parseFloat(getComputedStyle(s).fontSize),
+            };
+          }),
       );
-      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
+      expect(Math.min(...ticks.map((t) => t.size))).toBeGreaterThanOrEqual(12);
+      ticks.sort((a, b) => a.left - b.left);
+      for (let i = 1; i < ticks.length; i++)
+        expect(ticks[i]?.left).toBeGreaterThanOrEqual(ticks[i - 1]?.right as number);
       await page.close();
     },
   );
@@ -544,7 +566,7 @@ describe("map in a browser", () => {
         await page.keyboard.press("ArrowDown");
         heard.push((await page.locator(".hm-map .hm-sr[aria-live]").textContent()) ?? "");
       }
-      expect(heard).toContain(label);
+      expect(heard).toContain(`${label}, No data`);
       await page.close();
     },
   );

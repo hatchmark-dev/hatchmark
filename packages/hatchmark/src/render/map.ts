@@ -12,7 +12,7 @@ import {
 } from "./format.js";
 import { textWidth } from "./measure.js";
 import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";
-import { type MapColor, onMapColor, sizeCss, type Theme } from "./theme.js";
+import { cssVar, type MapColor, onMapColor, sizeCss, type Theme } from "./theme.js";
 
 /** At or above this card width the bar list sits beside the map, else below it. */
 export const MAP_SIDE_MIN = 640;
@@ -580,7 +580,7 @@ export function denseMapPhoneStyles(theme: Theme): string {
 export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
-    `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{display:block;flex:none}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
+    `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{box-sizing:border-box;max-width:100%;min-width:0;container-type:inline-size}.hm-map-strip{display:flex;gap:1px;height:10px;margin-right:1px}.hm-map-strip i{flex:1}.hm-map-ticks{position:relative;height:16px;margin-top:4px;line-height:16px}.hm-map-ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
     `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-layers .hm-map-insets{position:absolute;inset:0}.hm-map-labels .hm-leader,.hm-map-hits .hm-dot{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
     `.hm-map .hm-region,.hm-map .hm-leader{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
     `.hm-map-side{min-width:0}.hm-map-side-in{display:flex;flex-direction:column;gap:8px}${list}`,
@@ -637,7 +637,6 @@ export function mapHeading(
 const SWATCH_MIN = 24;
 const SWATCH_MAX = 40;
 const LEGEND_LABEL_GAP = 6;
-const LEGEND_MAX_WIDTH = 248;
 
 /** The geometry of a map's legend: swatch width, the indent for half a label, and strip width. */
 export interface LegendFrame {
@@ -656,9 +655,7 @@ export function legendFrame(block: MapData, ctx: RenderContext): LegendFrame {
     Math.max(SWATCH_MIN, ...labels.map((l) => Math.ceil(textWidth(l, style)) + 8)),
   );
   const pad = Math.ceil(Math.max(0, ...labels.map((l) => textWidth(l, style))) / 2);
-  const classes = mapColors(block, ctx).length;
-  const fit = Math.min(swatch, Math.floor((LEGEND_MAX_WIDTH - 2 * pad) / classes));
-  return { swatch: fit, pad, width: classes * fit };
+  return { swatch, pad, width: mapColors(block, ctx).length * swatch };
 }
 
 /** One frame that holds every frame given, so legends switched in place keep their position. */
@@ -677,16 +674,11 @@ function legend(
   geography: Geography,
   frame = legendFrame(block, ctx),
 ): string {
-  const { paint } = ctx;
   const colors = mapColors(block, ctx);
   const labels = breakLabels(block, ctx);
   const style = { size: CAPTION } as const;
   const { swatch, pad, width } = frame;
-  const height = 10 + 4 + 16;
-  const boxes = colors.map(
-    (c, k) =>
-      `<rect x="${pad + k * swatch}" y="0" width="${swatch - 1}" height="10"${paint.attrs(c)}/>`,
-  );
+  const boxes = colors.map((c) => `<i style="background:var(${cssVar(c)})"></i>`);
   const widths = labels.map((l) => textWidth(l, style));
   const clear = (i: number, j: number) =>
     Math.abs(i - j) * swatch >=
@@ -696,20 +688,25 @@ function legend(
   const shown = new Set<number>();
   for (const k of crowded ? [0, last, Math.round(last / 2)] : labels.keys())
     if ([...shown].every((j) => clear(j, k))) shown.add(k);
-  const ticks = labels.flatMap((l, k) =>
-    shown.has(k)
-      ? [
-          svgText(paint, pad + (k + 1) * swatch - 0.5, 10 + 4 + 8, l, {
-            ...style,
-            anchor: "middle",
-            color: "textMuted",
-            lang: ctx.data.locale,
-          }),
-        ]
-      : [],
+  const order = [...shown].sort((a, b) => a - b);
+  const edges = new Set([order[0], order.at(-1)]);
+  const need = Math.max(
+    0,
+    ...order.slice(1).map((k, i) => {
+      const j = order[i] as number;
+      return (((widths[j] as number) + (widths[k] as number)) / 2 + LEGEND_LABEL_GAP) / (k - j);
+    }),
   );
-  const svgWidth = width + 2 * pad;
-  const classes = `<svg class="hm-map-classes" width="${svgWidth}" height="${height}" viewBox="0 0 ${svgWidth} ${height}" aria-hidden="true">${boxes.join("")}${ticks.join("")}</svg>`;
+  const thin = order.length > 2 ? need * colors.length : 0;
+  const ticks = order.map(
+    (k) =>
+      `<span${edges.has(k) ? "" : ' class="hm-lg-t"'} style="left:calc(${r(((k + 1) * 100) / colors.length)}% - 0.5px)">${esc(labels[k] as string)}</span>`,
+  );
+  const thinning =
+    thin > 0
+      ? `<style>@container (width < ${r(thin)}px){[data-hm-map="${esc(block.id)}"] .hm-lg-t{display:none}}</style>`
+      : "";
+  const classes = `<div class="hm-map-classes" style="width:${width + 2 * pad}px;padding:0 ${pad}px"><div class="hm-map-strip">${boxes.join("")}</div><div class="hm-map-ticks"${langAttr(ctx.data.locale)}>${ticks.join("")}</div></div>${thinning}`;
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
   const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
   return `<div class="hm-map-legend" aria-hidden="true">${classes}${(frame.noData ?? lacksData(block, ctx, geography)) ? noDataKey(block, ctx, hollow) : ""}</div>`;
