@@ -1,0 +1,14 @@
+label: Natural gas generation, 2001
+description: Net generation from natural gas plants in megawatthours in 2001.
+type: aggregate
+table: generation
+aggregate: sum
+column: mwh
+filters:
+  - { column: date, op: eq, value: 2001-12-31 }
+  - { column: source, op: eq, value: Natural gas }
+time: date
+format:
+  type: number
+  compact: true
+better: neutral

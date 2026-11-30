@@ -1,42 +1,53 @@
 title: Wind and solar now make more of America's electricity than coal
-description: America's power mix · The Grid Report data desk · Updated Nov 30, 2026. In 2001 coal made half of the country's electricity; in 2025 wind and solar together made more than coal, and gas filled most of the gap.
+description: "America's power mix · The Grid Report data desk · Updated Nov 30, 2026. In 2001 coal made half of the country's electricity; in 2025 wind and solar together made more than coal, and gas filled most of the gap. Shares are of net generation by the total electric power industry, without small-scale rooftop solar. Hydro is conventional hydroelectric; Other covers petroleum, other gases, biomass, geothermal and pumped storage."
 period:
   asOf: 2025-12-31
   range:
     start: 2001-01-01
     end: 2026-01-01
-  compare:
-    shift:
-      unit: year
-      by: -24
+  compare: none
 blocks:
   - type: kpi
     title: Coal
     metric: coal_share
+    compare:
+      shift:
+        unit: year
+        by: -24
   - type: kpi
     title: Wind and solar
     metric: wind_solar_share
+    compare:
+      shift:
+        unit: year
+        by: -24
   - type: kpi
     title: Natural gas
     metric: gas_share
+    compare:
+      shift:
+        unit: year
+        by: -24
   - type: kpi
     title: Nuclear
     metric: nuclear_share
-  - type: area
-    id: power_mix
-    title: Gas and renewables replaced coal
-    metrics: [generation]
-    split: source
-    stack: percent
+    compare:
+      shift:
+        unit: year
+        by: -24
+  - type: line
+    id: sources
+    title: Gas passed coal in 2016; wind and solar passed it in 2024
+    metrics: [coal_share, gas_share, nuclear_share, wind_solar_share, hydro_share]
     grain: year
     edges: snap
     incomplete: mark
     height: tall
   - type: text
     id: story
-    span: 7
+    span: 5
     markdown: |
-      Coal's fall is the biggest change in American power this century. Plants that made **{{coal_share.previous}}** of the country's electricity in 2001 made **{{coal_share}}** in 2025, and most of that share went to natural gas, which rose from **{{gas_share.previous}}** to **{{gas_share}}**.
+      Coal's fall is the biggest change in American power this century. Plants that made **{{coal_share_2001}}** of the country's electricity in 2001 made **{{coal_share}}** in 2025, and most of that share went to natural gas, which rose from **{{gas_share_2001}}** to **{{gas_share}}**.
 
       Wind and solar took the rest. Together they made **{{wind_solar_share}}** of US electricity in 2025, more than coal for the second year running. Solar grew fastest: its share has more than tripled since 2020, from **{{solar_share_2020}}** to **{{solar_share}}**.
   - type: line
@@ -46,7 +57,7 @@ blocks:
     grain: year
     edges: snap
     incomplete: mark
-    span: 5
+    span: 7
   - type: map
     id: states
     title: The Plains run on wind
@@ -73,13 +84,6 @@ blocks:
         id: states_note
         markdown: |
           South Dakota and Iowa now make most of their power from wind. California and Nevada lean on solar instead, and Texas, the largest producer of both, sits in the top ten.
-  - type: line
-    id: sources
-    title: Every source, on one scale
-    metrics: [coal_share, gas_share, nuclear_share, hydro_share, wind_share, solar_share]
-    grain: year
-    edges: snap
-    incomplete: mark
   - type: table
     id: leaders
     title: In 11 states, wind and sun make 30% or more of the power
@@ -94,4 +98,4 @@ blocks:
   - type: text
     id: source
     markdown: |
-      Source: U.S. Energy Information Administration, Net Generation by State by Type of Producer by Energy Source (State Historical Tables for 2025, released September 2026), retrieved Nov 30, 2026; public domain. Net generation by the total electric power industry; small-scale rooftop solar is not included. Hydro is conventional hydroelectric; Other covers petroleum, other gases, biomass, geothermal and pumped storage.
+      Source: U.S. Energy Information Administration, Net Generation by State by Type of Producer by Energy Source (State Historical Tables for 2025, released September 2026), retrieved Nov 30, 2026; public domain.

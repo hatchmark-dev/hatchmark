@@ -1,14 +1,11 @@
 title: The US job market
-description: October 2026 · seasonally adjusted · state and payroll figures are preliminary. Unemployment was 4.1% in October, down from 4.5% last November. Employers added 885,000 jobs over the past 12 months, and education and health services added 6 in 10 of them.
+description: October 2026 · seasonally adjusted · state and payroll figures are preliminary. Unemployment was 4.1% in October, down from 4.5% last November. Employers added 885,000 jobs over the past 12 months, and education and health services added 6 in 10 of them. No October 2025 household survey was collected during the 2025 lapse in appropriations, so the national rate has no value for that month.
 period:
   asOf: 2026-10-31
   range:
     start: 2007-01-01
     end: 2026-11-01
-  compare:
-    shift:
-      unit: month
-      by: -1
+  compare: none
 blocks:
   - type: line
     id: unemployment
@@ -27,6 +24,10 @@ blocks:
         title: Unemployment rate, October
         metric: unemployment_rate_latest
         sparkline: true
+        compare:
+          shift:
+            unit: month
+            by: -1
       - type: kpi
         title: Payroll jobs
         metric: payroll_jobs
@@ -37,7 +38,6 @@ blocks:
       - type: kpi
         title: States and DC at 5% or more
         metric: states_at_5_percent
-        compare: none
   - type: map
     id: states
     title: South Dakota has the lowest rate, 2.0%; DC the highest, 5.4%
@@ -63,7 +63,7 @@ blocks:
     span: 6
   - type: table
     id: sector_table
-    title: Information and finance are shrinking; health care keeps climbing
+    title: Information and finance are shrinking; education and health keep climbing
     by: [sector]
     metrics: [payroll_jobs, jobs_added, job_growth]
     bars: [jobs_added]
@@ -73,4 +73,4 @@ blocks:
   - type: text
     id: source
     markdown: |
-      Source: U.S. Bureau of Labor Statistics, public API v1, retrieved Nov 30, 2026; public domain. Unemployment rate: Current Population Survey (series LNS14000000). States: Local Area Unemployment Statistics (state unemployment rate series, LASST plus the state FIPS code and 0000000000003). Jobs: Current Employment Statistics, all employees by supersector. Seasonally adjusted. October 2026 state and payroll figures are preliminary. No October 2025 household survey was collected during the 2025 lapse in appropriations, so the national rate has no value for that month.
+      Source: U.S. Bureau of Labor Statistics, public API v1, retrieved Nov 30, 2026; public domain. Unemployment rate: Current Population Survey (series LNS14000000). States: Local Area Unemployment Statistics (state unemployment rate series, LASST plus the state FIPS code and 0000000000003). Jobs: Current Employment Statistics, all employees by supersector.

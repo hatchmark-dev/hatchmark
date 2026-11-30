@@ -1,0 +1,9 @@
+label: Coal, 2001
+description: Coal as a share of net generation from every source in 2001.
+type: ratio
+numerator: coal_generation_2001
+denominator: generation_2001
+format:
+  type: percent
+  decimals: 1
+better: neutral
