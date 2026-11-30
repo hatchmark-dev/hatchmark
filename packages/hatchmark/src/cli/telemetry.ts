@@ -30,6 +30,7 @@ export const TELEMETRY_NOTICE = [
 
 /** One command's event, as docs/telemetry.md publishes it. */
 export interface TelemetryEvent {
+  uuid: string;
   command: string | null;
   codes: string[];
   version: string;
@@ -80,7 +81,11 @@ export function stateFile(env: Env): string | undefined {
 
 export function validEvent(value: unknown): TelemetryEvent | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const { command, codes, version, os, duration_ms, agent } = value as Record<string, unknown>;
+  const { uuid, command, codes, version, os, duration_ms, agent } = value as Record<
+    string,
+    unknown
+  >;
+  if (typeof uuid !== "string" || !UUID.test(uuid)) return undefined;
   if (command !== null && (typeof command !== "string" || !COMMAND.test(command))) return undefined;
   if (
     !Array.isArray(codes) ||
@@ -100,7 +105,7 @@ export function validEvent(value: unknown): TelemetryEvent | undefined {
     return undefined;
   }
   if (typeof agent !== "boolean") return undefined;
-  return { command, codes: [...(codes as string[])], version, os, duration_ms, agent };
+  return { uuid, command, codes: [...(codes as string[])], version, os, duration_ms, agent };
 }
 
 type ReadState = StoredState | "missing" | "unreadable";
@@ -140,20 +145,21 @@ export async function writeState(file: string, state: StoredState): Promise<void
   await rename(temp, file);
 }
 
-async function lockAge(lock: string): Promise<number> {
+async function lockAge(lock: string): Promise<number | undefined> {
   try {
     const takenAt = Number(await readFile(lock, "utf8"));
     if (takenAt > 0) return Date.now() - takenAt;
     return Date.now() - (await stat(lock)).mtimeMs;
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     return Number.POSITIVE_INFINITY;
   }
 }
 
 /**
- * Runs fn while holding `<file>.lock`, so overlapping Hatchmark processes never read and write
- * the setting at once. Returns undefined without running fn when another process holds the lock
- * and wait is false, or still holds it after about a second.
+ * Runs fn while holding `<file>.lock`, a best-effort guard against overlapping Hatchmark processes
+ * reading and writing the setting at once. Returns undefined without running fn when another
+ * process holds the lock and wait is false, or still holds it after about a second.
  */
 export async function withStateLock<T>(
   file: string,
@@ -172,6 +178,7 @@ export async function withStateLock<T>(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const age = await lockAge(lock);
+      if (age === undefined) continue;
       if (age > LOCK_STALE_MS) {
         await rm(lock, { force: true });
         continue;
@@ -271,6 +278,7 @@ export async function recordCommand(io: CliIO, run: CommandRun): Promise<void> {
           return undefined;
         }
         const event: TelemetryEvent = {
+          uuid: randomUUID(),
           command: run.command,
           codes: run.codes,
           version: VERSION,

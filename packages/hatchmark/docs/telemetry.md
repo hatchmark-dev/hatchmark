@@ -15,6 +15,7 @@ random ID and every event queued since the last request:
   "id": "3f1c2b9e-8d4a-4f6b-9c2e-1a7d5e3b8f20",
   "events": [
     {
+      "uuid": "9b2d7c41-6e0a-4c3f-8b15-2f4e7a9d0c63",
       "command": "build",
       "codes": ["HM2003"],
       "version": "0.4.1",
@@ -23,6 +24,7 @@ random ID and every event queued since the last request:
       "agent": true
     },
     {
+      "uuid": "e41a5f08-3b7c-4d92-a6e1-7c0b9f2d5a84",
       "command": "check",
       "codes": [],
       "version": "0.4.1",
@@ -38,6 +40,7 @@ random ID and every event queued since the last request:
 
 | Field         | What it holds                                                                                                                                           |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uuid`        | A random ID for this event, so an event that arrives twice is counted once.                                                                             |
 | `command`     | The command name, such as `build` or `check`; `help` for help; `null` for a command Hatchmark doesn't know. Arguments and option values are never sent. |
 | `codes`       | The diagnostic codes of the errors the command reported, such as `HM2003`, at most 20, without their messages. Empty when it succeeded.                 |
 | `version`     | The Hatchmark version.                                                                                                                                  |
