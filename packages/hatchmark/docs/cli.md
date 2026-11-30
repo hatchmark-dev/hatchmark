@@ -304,7 +304,7 @@ writes to an existing `CLAUDE.md`. When that file does not include `@AGENTS.md`,
 In `AGENTS.md` it replaces the block between exactly one `<!-- hatchmark:start -->` line and one
 later `<!-- hatchmark:end -->` line, each alone on its line (surrounding spaces are fine), or appends a block when there are no marker lines. With any
 other combination, including marker text that shares a line with anything else, it changes nothing and reports `HM0005` with the marker lines.
-It writes `compose.yaml`, which runs [`hatchmark serve`](production.md) in the image of the same version, and
+It writes `compose.yaml`, which runs `hatchmark serve` in the image of the same version ([production.md](production.md#docker-compose)), and
 `hatchmark.env.example`, which lists the environment variables the sources name, and adds `hatchmark.env` to
 `.gitignore`. It never overwrites either file, even with `--force`, and writes no `compose.yaml` when the
 project already has `compose.yml`, `docker-compose.yaml` or `docker-compose.yml`; it adds a note to the
