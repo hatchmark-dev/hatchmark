@@ -18,7 +18,7 @@ function place(kpi: HTMLElement, desc: HTMLElement): void {
   desc.style.left = desc.style.top = "0";
   const origin = desc.getBoundingClientRect();
   const left = Math.min(Math.max(4, label.left - 8), window.innerWidth - origin.width - 4);
-  const lines = [...kpi.querySelectorAll(":scope > :is(.hm-kpi-note, .hm-kt)")];
+  const lines = [...kpi.querySelectorAll(":scope > :is(.hm-kpi-note, .hm-kt, .hm-spark)")];
   const below = Math.max(label.bottom, ...lines.map((line) => line.getBoundingClientRect().bottom));
   const above = label.top - 6 - origin.height;
   desc.style.left = `${left - origin.left}px`;
