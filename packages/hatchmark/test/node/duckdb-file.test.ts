@@ -216,6 +216,26 @@ describe("duckdb file sources", () => {
     );
   });
 
+  it("reports a coded source error in its own words, with its help, whichever step reads it first", async () => {
+    for (const freshness of [undefined, { through: "as_of" }]) {
+      const root = await project({ table: "outside", freshness });
+      await writeFile(path.join(root, "data", "rows.csv"), "amount,at\n1,2025-01-10T12:00:00\n");
+      await database(path.join(root, "data", "shop.duckdb"), [
+        `CREATE VIEW outside AS SELECT * FROM read_csv('${path.join(root, "data", "rows.csv")}')`,
+      ]);
+      const { diagnostics } = await dashboard(root);
+      expect(diagnostics, JSON.stringify(freshness)).toEqual([
+        expect.objectContaining({
+          code: "HM2015",
+          message: expect.stringMatching(
+            /^"outside" of DuckDB source "sales" reads a file or URL outside data\/shop\.duckdb/,
+          ),
+          help: expect.stringContaining("declare that file as its own source"),
+        }),
+      ]);
+    }
+  });
+
   it("reuses the cache until the file changes, and matches --no-cache", async () => {
     const root = await project({ table: "sales" });
     expect((await cliJson(root, ["build"])).code).toBe(0);

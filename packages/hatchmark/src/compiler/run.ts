@@ -86,6 +86,7 @@ function failure(message: string): Diagnostic {
 }
 
 const DATA_CODES = new Set([
+  "HM2015",
   "HM2040",
   "HM2041",
   "HM2042",
@@ -106,7 +107,7 @@ const DATA_CODES = new Set([
 
 /**
  * The diagnostic of a failed data read: the executor's own code and help when it gives one (a
- * database source that cannot be read), else HM2015 with the context prefixed.
+ * source that cannot be read), else HM2015 with the context prefixed.
  */
 export function dataFailure(context: string, error: unknown): Diagnostic {
   const { code, help } = (error ?? {}) as { code?: unknown; help?: unknown };

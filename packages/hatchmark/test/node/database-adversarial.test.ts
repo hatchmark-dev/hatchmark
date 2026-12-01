@@ -1229,6 +1229,26 @@ describe.skipIf(PG === undefined || MY === undefined)("query terminators", () =>
     expect(built.code).not.toBe(0);
     for (const out of [checked.out, built.out]) expect(out).toContain("more than one statement");
   });
+
+  it("reports two statements in its own words when the source horizon is measured", async () => {
+    const root = await project(
+      {
+        s: { type: "postgres", env: "DB", query: "SELECT id, region, at FROM adv_term; SELECT 1" },
+      },
+      { n: metric({ type: "aggregate", table: "s", aggregate: "count", time: "at" }) },
+      kpi("n"),
+    );
+    const built = await cliRun(root, ["build", "--json", "--out", path.join(root, "dist")], {
+      DB: PG as string,
+    });
+    expect(JSON.parse(built.out).diagnostics).toEqual([
+      expect.objectContaining({
+        code: "HM2015",
+        message: 'the query of database source "s" holds more than one statement',
+        help: "keep one SELECT in query; a final ';' and comments around it are fine",
+      }),
+    ]);
+  });
 });
 
 describe.skipIf(PG === undefined)("postgres URL parameters as libpq decodes them", () => {
