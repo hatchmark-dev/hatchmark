@@ -38,7 +38,7 @@ blocks:
     pair: none
     span: 8
   - type: bar
-    title: Denver has shipped 30% less than on a typical Monday
+    title: "Denver shipment change against a typical Monday: {{denver_shipped_vs_typical}}"
     metrics: [shipped_vs_typical]
     by: hub
     orientation: horizontal

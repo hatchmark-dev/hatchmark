@@ -1,0 +1,22 @@
+label: Occupancy at 3 pm
+description: Occupied staffed bed-hours divided by staffed bed-hours in the 3 pm hour, summed over hospitals and days before dividing.
+type: sql
+table: census_by_hour
+sql: sum(occupied_bed_hours) / nullif(sum(staffed_bed_hours), 0)
+additive: false
+filters:
+  - column: population
+    op: eq
+    value: Adult
+  - column: hour
+    op: eq
+    value: "15"
+time: month
+format:
+  type: percent
+  decimals: 1
+better: down
+tests:
+  - name: Quarter to date, Nov 29, 2026
+    window: [2026-10-01, 2026-11-29]
+    expect: 0.947667

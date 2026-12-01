@@ -9,13 +9,26 @@ period:
 blocks:
   - type: line
     id: unemployment
-    title: Unemployment has eased to 4.1% from 4.5% last November
+    title: Unemployment has eased to {{unemployment_rate_latest}} from {{unemployment_rate_nov_2025}} last November
     metrics: [unemployment_rate]
     grain: month
     edges: snap
     incomplete: mark
     span: 8
     height: tall
+    annotations:
+      - from: 2008-01-01
+        to: 2009-06-30
+        label: Great Recession
+        description: The NBER dates the recession from January 2008 through June 2009.
+      - from: 2020-03-01
+        to: 2020-04-30
+        label: COVID-19 recession
+        description: The NBER dates the recession to March and April 2020; unemployment peaked at 14.8% in April.
+      - from: 2025-10-01
+        to: 2025-11-12
+        label: Federal shutdown
+        description: Appropriations lapsed from October 1 to November 12, 2025, and no October household survey was collected.
   - type: group
     span: 4
     direction: column
@@ -40,7 +53,7 @@ blocks:
         metric: states_at_5_percent
   - type: map
     id: states
-    title: South Dakota has the lowest rate, 2.0%; DC the highest, 5.4%
+    title: South Dakota has the lowest rate, {{south_dakota_unemployment_rate}}; DC the highest, {{dc_unemployment_rate}}
     geo: us-states
     shape: tiles
     tile: hex
@@ -53,7 +66,7 @@ blocks:
     span: 6
   - type: bar
     id: sectors
-    title: Education and health added 6 in 10 new jobs in the year to October 2026
+    title: Education and health added {{education_health_share_of_jobs_added}} of net payroll gains in the year to October 2026
     metrics: [jobs_added]
     by: sector
     orientation: horizontal

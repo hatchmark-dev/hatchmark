@@ -1,0 +1,17 @@
+label: South Dakota unemployment rate
+description: The seasonally adjusted South Dakota unemployment rate in the latest month of the period (LAUS); the latest month is preliminary.
+type: aggregate
+table: state_unemployment
+aggregate: avg
+column: rate
+filters:
+  - { column: state, op: eq, value: South Dakota }
+time: date
+over_time: last
+format:
+  type: percent
+  decimals: 1
+better: down
+tests:
+  - at: 2026-10-31
+    expect: 0.02

@@ -39,6 +39,10 @@ blocks:
     incomplete: mark
     height: compact
     span: 8
+    annotations:
+      - date: 2026-11-27
+        label: Black Friday
+        description: Holiday prices started sitewide on Black Friday.
   - type: bar
     id: checkout_funnel
     title: Three in four product viewers never add to cart

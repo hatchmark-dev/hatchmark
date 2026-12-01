@@ -1,0 +1,16 @@
+label: Unemployment rate, November 2025
+description: The seasonally adjusted national unemployment rate in November 2025 (CPS series LNS14000000).
+type: aggregate
+table: unemployment
+aggregate: avg
+column: rate
+filters:
+  - { column: date, op: eq, value: 2025-11-30 }
+time: date
+format:
+  type: percent
+  decimals: 1
+better: down
+tests:
+  - window: [2025-11-01, 2025-11-30]
+    expect: 0.045
