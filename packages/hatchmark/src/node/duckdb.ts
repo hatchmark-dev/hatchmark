@@ -15,7 +15,7 @@ import {
   INTEGER,
   VARCHAR,
 } from "@duckdb/node-api";
-import { decimalNumber } from "../compiler/decimal.js";
+import { decimalNumber, numberUnscaled } from "../compiler/decimal.js";
 import {
   type BuiltQuery,
   type BuiltSql,
@@ -1196,23 +1196,27 @@ function resultOf(
     }),
   );
   const scaled = Object.fromEntries(
-    components.flatMap((c, j) =>
-      decimals[c.id] === undefined
-        ? []
-        : [
-            [
-              c.id,
-              all.map((row) => {
-                const value = row[dimCount + j];
-                if (value instanceof DuckDBDecimalValue) return value.value.toString();
-                if (typeof value === "bigint") return value.toString();
-                return typeof value === "number" && Number.isInteger(value)
-                  ? BigInt(value).toString()
-                  : null;
-              }),
-            ],
-          ],
-    ),
+    components.flatMap((c, j) => {
+      const scale = decimals[c.id];
+      if (scale === undefined) return [];
+      const texts = all.map((row, r) => {
+        const cell = row[dimCount + j];
+        const exact =
+          cell instanceof DuckDBDecimalValue
+            ? cell.value
+            : typeof cell === "bigint"
+              ? cell
+              : typeof cell === "number" && Number.isInteger(cell)
+                ? BigInt(cell)
+                : undefined;
+        if (exact === undefined) return null;
+        const value = rows[r]?.[dimCount + j];
+        return typeof value === "number" && numberUnscaled(value, scale) === exact
+          ? null
+          : exact.toString();
+      });
+      return texts.some((t) => t !== null) ? [[c.id, texts]] : [];
+    }),
   );
   return {
     columns: [
@@ -1228,7 +1232,8 @@ function resultOf(
     ...(large.length > 0 ? { large } : {}),
     ...(nonFinite.length > 0 ? { nonFinite } : {}),
     ...(floats.length > 0 ? { floats } : {}),
-    ...(Object.keys(decimals).length > 0 ? { decimals, scaled } : {}),
+    ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
+    ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
   };
 }
 

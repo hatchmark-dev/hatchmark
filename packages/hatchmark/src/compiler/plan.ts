@@ -509,7 +509,11 @@ export interface QueryResult {
   floats?: string[];
   /** Measure columns of an integer or DECIMAL SQL type, by name, with the number of digits after the point (0 for an integer). */
   decimals?: Record<string, number>;
-  /** Each integer or DECIMAL measure column's cells as unscaled integers (value × 10^scale) in text, aligned with rows. */
+  /**
+   * Integer or DECIMAL measure columns whose numbers do not all spell their exact value: each
+   * cell's unscaled integer (value × 10^scale) in text, aligned with rows, null where the cell's
+   * number spells it exactly (cellUnscaled) or the cell is null.
+   */
   scaled?: Record<string, (string | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
