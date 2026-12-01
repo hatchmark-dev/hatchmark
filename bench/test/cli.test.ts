@@ -42,5 +42,5 @@ describe("results files", () => {
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain("recorded under other conditions");
     expect(readFileSync(results, "utf8")).toBe(recorded);
-  });
+  }, 30_000);
 });

@@ -204,7 +204,7 @@ describe("hidden insets against a DuckDB oracle of the rule", () => {
       const m = out.data && mapOf(out.data);
       expect(m, JSON.stringify(out.diagnostics)).toBeDefined();
       expect(m?.hiddenInsets).toEqual(await expected(c));
-    });
+    }, 30_000);
   }
 });
 

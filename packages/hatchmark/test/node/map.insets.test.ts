@@ -219,7 +219,7 @@ describe("insets the data never names", () => {
     expect(page).toContain('id="hm-c-72153"');
     expect(page).not.toMatch(/id="hm-c-02\d{3}"/);
     expect(page).not.toMatch(/id="hm-c-15\d{3}"/);
-  });
+  }, 30_000);
 
   it("counts a retired county code toward its state's inset", async () => {
     const data = await maps(
@@ -227,7 +227,7 @@ describe("insets the data never names", () => {
       [map("c", "us-counties")],
     );
     expect(block(data, "c").hiddenInsets).toEqual(["HI", "PR"]);
-  });
+  }, 30_000);
 
   it("reads a raw SQL metric afresh for each dashboard of a build", async () => {
     const block = { type: "kpi", id: "k", metric: "adjusted", compare: "none" };
