@@ -932,13 +932,22 @@ const ISO_NOT_IN_NATURAL_EARTH_AT: Record<string, [lon: number, lat: number]> = 
   CCK: [96.83, -12.19],
   CXR: [105.68, -10.45],
   GLP: [-61.55, 16.25],
-  GUF: [-53, 4],
   MTQ: [-61.02, 14.64],
   MYT: [45.15, -12.83],
   REU: [55.53, -21.12],
-  SJM: [15.65, 78.22],
   TKL: [-171.85, -9.2],
 };
+
+/**
+ * ISO territories Natural Earth's 1:110m file draws inside another country's multipolygon: the
+ * polygons whose first point falls in the box (west, south, east, north) are split out and drawn as
+ * the territory's own shape.
+ */
+const SPLIT_FROM_PARENT: Record<string, { parent: string; box: [number, number, number, number] }> =
+  {
+    GUF: { parent: "FRA", box: [-55, 1, -51, 6.5] },
+    SJM: { parent: "NOR", box: [5, 76, 35, 82] },
+  };
 
 interface Country {
   id: string;
@@ -993,9 +1002,34 @@ function worldGeography(
   const [tx, ty] = projection.translate();
   projection.translate([tx + MARGIN - x0, ty + MARGIN - y0]);
   const height = Math.ceil(y1 - y0 + 2 * MARGIN);
-  const inputs: Input[] = drawnFeatures.map((f) => {
+  const inputs: Input[] = drawnFeatures.flatMap((f) => {
     const c = country(f.properties, true);
-    return { id: c.id, name: c.name, shape: f, projection };
+    const splits = Object.entries(SPLIT_FROM_PARENT).filter(([, s]) => s.parent === c.id);
+    if (splits.length === 0) return [{ id: c.id, name: c.name, shape: f, projection }];
+    if (f.geometry?.type !== "MultiPolygon") throw new Error(`${c.id} is no longer a multipolygon`);
+    let rest = f.geometry.coordinates;
+    const parts = splits.map(
+      ([
+        id,
+        {
+          box: [w, s, e, n],
+        },
+      ]) => {
+        const inBox = (polygon: number[][][]) => {
+          const [lon = Number.NaN, lat = Number.NaN] = polygon[0]?.[0] ?? [];
+          return lon >= w && lon <= e && lat >= s && lat <= n;
+        };
+        const own = rest.filter(inBox);
+        if (own.length === 0) throw new Error(`no polygon of ${c.id} in the box of ${id}`);
+        rest = rest.filter((p) => !inBox(p));
+        const territory = ISO_NOT_IN_NATURAL_EARTH.find((t) => t.id === id);
+        if (territory === undefined) throw new Error(`${id} is not in the extra ISO list`);
+        const shape: Shape = { ...f, geometry: { type: "MultiPolygon", coordinates: own } };
+        return { id, name: territory.name, shape, projection };
+      },
+    );
+    const shape: Shape = { ...f, geometry: { type: "MultiPolygon", coordinates: rest } };
+    return [{ id: c.id, name: c.name, shape, projection }, ...parts];
   });
   const built = build(inputs, 0.5, 1);
   const countries = ne110.features.map((f) =>
@@ -1011,7 +1045,7 @@ function worldGeography(
   for (const c of ISO_NOT_IN_NATURAL_EARTH) {
     if (seen.has(c.id))
       throw new Error(`${c.id} is in Natural Earth now; drop it from the extra ISO list`);
-    countries.push(c);
+    countries.push(c.id in SPLIT_FROM_PARENT ? { ...c, drawn: true } : c);
   }
   countries.sort((a, b) => (a.id < b.id ? -1 : 1));
   const at = new Map<string, [number, number]>(Object.entries(ISO_NOT_IN_NATURAL_EARTH_AT));
@@ -1035,7 +1069,7 @@ function worldGeography(
     countries,
     geography: {
       id: "world-countries",
-      version: "natural-earth@5.1.2+hm2",
+      version: "natural-earth@5.1.2+hm3",
       source:
         "Natural Earth 1:110m admin 0 countries 5.1.2, with 1:10m label points for the countries too small to draw (public domain)",
       projection: "Equal Earth",

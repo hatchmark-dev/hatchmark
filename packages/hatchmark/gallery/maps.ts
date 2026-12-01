@@ -726,7 +726,7 @@ export const MAPS: GalleryVariant[] = [
   }),
   map(
     "map-oceania",
-    "Region: oceania; Heard Island and the islands of Micronesia and Polynesia are named under the map, not drawn",
+    "Region: oceania; Heard Island and some islands of Micronesia and Polynesia are named under the map, not drawn",
     {
       id: "map_oceania",
       title: "Conversion rate in Oceania",

@@ -133,3 +133,45 @@ describe("split territories on a focused map", () => {
     expect(path).toMatch(/class="hm-region hm-f-/);
   });
 });
+describe("overseas territories on the world map", () => {
+  const world = (own: boolean) => {
+    const data = structuredClone(variant("map-world-rate"));
+    const block = data.blocks[0] as MapData;
+    const template = block.regions[0] as MapData["regions"][number];
+    block.regions = block.regions.filter((g) => g.id !== "GUF" && g.id !== "SJM");
+    if (own) block.regions.push({ ...template, id: "GUF" }, { ...template, id: "SJM" });
+    return render(data);
+  };
+  const sum = (rings: [number, number][][]) => rings.reduce((s, r) => s + area(r), 0);
+
+  it.each([
+    ["GUF", "FRA"],
+    ["SJM", "NOR"],
+  ])("draws %s inside %s when it has no rows, and apart when it has", (part, whole) => {
+    const folded = world(false);
+    const apart = world(true);
+    expect(paths(folded, part)).toEqual([]);
+    expect(paths(apart, part)).toHaveLength(1);
+    expect(sum(ringsOf(paths(folded, whole)[0]))).toBeCloseTo(
+      sum(ringsOf(paths(apart, whole)[0])) + sum(ringsOf(paths(apart, part)[0])),
+      1,
+    );
+  });
+
+  it("leaves a country outside a preset's frame out of the drawing and names it", () => {
+    const html = render(variant("map-europe"));
+    expect(paths(html, "SJM")).toEqual([]);
+    expect(html).toMatch(/Not drawn, outside the frame: [^<]*Svalbard and Jan Mayen/);
+  });
+});
+describe("a remote territory with no rows on a focus map", () => {
+  it("stays out of its country's outline", () => {
+    const data = structuredClone(variant("map-europe"));
+    const block = data.blocks[0] as MapData;
+    const before = ringsOf(paths(render(data), "NOR")[0]);
+    block.regions = block.regions.filter((g) => g.id !== "SJM");
+    const html = render(data);
+    expect(paths(html, "SJM")).toEqual([]);
+    expect(ringsOf(paths(html, "NOR")[0])).toEqual(before);
+  });
+});

@@ -1138,7 +1138,7 @@ describe("HM5046 on a threshold map whose breaks miss a view's values", () => {
   it("names a select choice whose values all fall below the lowest break", async () => {
     const found = await build(threshold, [channel]);
     expect(found).toEqual([
-      'map "fixed" colours "amount" on fixed breaks that miss its values in 1 period or filter choice: every region with a value falls below the lowest break, 10 (values from 1 to 4), so the map shows one colour there',
+      'map "fixed" colours "amount" on fixed breaks that miss its values in 1 period or filter choice (for example Channel: web): every region with a value falls below the lowest break, 10 (values from 1 to 4), so the map shows one colour there',
     ]);
   });
 
@@ -1171,7 +1171,8 @@ describe("HM5046 on a threshold map whose breaks miss a view's values", () => {
 describe("HM5046 view counting and precision", () => {
   afterAll(removeProjects);
 
-  const build = async (breaks: number[], filters: unknown[]) => {
+  const near = ["CA,web,1.499", "NY,web,1.4999", "CA,store,5", "NY,store,20"];
+  const build = async (breaks: number[], filters: unknown[], rows = near) => {
     const { root } = await writeProject({
       "hatchmark.yaml": {
         ...PROJECT_DEFAULTS,
@@ -1180,11 +1181,12 @@ describe("HM5046 view counting and precision", () => {
       },
       "s.csv": [
         "d,state,channel,v",
-        "2026-06-25,CA,web,1.499",
-        "2026-06-25,NY,web,1.4999",
-        "2026-06-25,CA,store,5",
-        "2026-06-25,NY,store,20",
+        ...rows.map((r) => (/^\d{4}-/.test(r) ? r : `2026-06-25,${r}`)),
       ].join("\n"),
+      "segments/online.yaml": {
+        label: "Online only",
+        filters: [{ column: "channel", op: "eq", value: "web" }],
+      },
       "metrics/amount.yaml": metric({
         type: "aggregate",
         table: "s",
@@ -1226,7 +1228,9 @@ describe("HM5046 view counting and precision", () => {
   it.each([true, false])("counts a choice once when custom periods are %s", async (custom) => {
     const found = await build([3, 10], [period(custom), channel]);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(/ in 1 period or filter choice: /);
+    expect(found[0]).toMatch(
+      / in 1 period or filter choice \(for example Channel: web; Last 30 days\): /,
+    );
   });
 
   it.each([
@@ -1235,7 +1239,82 @@ describe("HM5046 view counting and precision", () => {
   ])("counts the landing view once under a multiple select with %s", async (_, extra) => {
     const found = await build([30, 100], [{ ...channel, multiple: true, ...extra }]);
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatch(/ in the landing view and 2 more period or filter choices: /);
+    expect(found[0]).toMatch(
+      / in the landing view and 2 more period or filter choices \(for example Channel: store\): /,
+    );
+  });
+
+  it("names a select cleared to all when the landing view has a value chosen", async () => {
+    const found = await build(
+      [3, 10],
+      [{ ...channel, default: "web" }],
+      ["CA,web,4", "NY,web,12", "CA,store,12", "NY,store,4"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/ in 1 period or filter choice \(for example Channel: All\): /);
+  });
+
+  it("names a fixed-date preset by the dates its control shows", async () => {
+    const found = await build(
+      [3, 10],
+      [
+        {
+          type: "period",
+          id: "period",
+          options: ["last_30_days", { start: "2026-06-25", end: "2026-06-26" }],
+          default: "last_30_days",
+        },
+      ],
+      ["2026-06-24,CA,web,4", "2026-06-24,NY,web,12", "2026-06-25,CA,web,1", "2026-06-25,NY,web,1"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\(for example Jun 25, 2026\): /);
+  });
+
+  it("names a segment by its label", async () => {
+    const found = await build(
+      [3, 10],
+      [{ type: "segment", id: "segments", segments: ["online"] }],
+      ["CA,web,1", "NY,web,2", "CA,store,12", "NY,store,4"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\(for example [^)]*: Online only\): /);
+  });
+
+  it("keeps a multiple select's values apart from the period in the example", async () => {
+    const found = await build(
+      [3, 10, 30],
+      [
+        {
+          type: "period",
+          id: "period",
+          options: ["last_30_days", "last_7_days"],
+          default: "last_30_days",
+        },
+        { ...channel, multiple: true, default: ["web", "app"] },
+      ],
+      [
+        "2026-06-10,CA,web,10",
+        "2026-06-10,NY,app,20",
+        "2026-06-25,CA,web,1",
+        "2026-06-25,NY,app,1",
+        "2026-06-25,CA,store,12",
+        "2026-06-25,NY,store,4",
+      ],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/\(for example Channel: (web, app|app, web); Last 7 days\): /);
+  });
+
+  it("prints values next to the largest finite number as they are, not as Infinity", async () => {
+    const found = await build(
+      [1, 2],
+      [],
+      ["CA,store,1.797693134862315e308", "NY,store,1.79769313486e308"],
+    );
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/values from 1\.79769313486e\+308 to 1\.79769313486231e\+308\)/);
+    expect(found[0]).not.toMatch(/Infinity/);
   });
 
   it("prints the break and values precisely enough to keep them below it", async () => {

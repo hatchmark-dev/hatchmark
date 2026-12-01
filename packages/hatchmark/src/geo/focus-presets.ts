@@ -81,6 +81,15 @@ export const SPLIT_FROM: Readonly<Record<string, string>> = {
   SOL: "SOM",
 };
 
+/**
+ * Territories the world map draws apart from their country, keyed by id, with that country's id: a
+ * map with no rows of its own for one draws it as part of its country.
+ */
+export const OVERSEAS_OF: Readonly<Record<string, string>> = {
+  GUF: "FRA",
+  SJM: "NOR",
+};
+
 function withSplitParts(ids: Iterable<string>): string[] {
   const set = new Set(ids);
   for (const [part, whole] of Object.entries(SPLIT_FROM)) if (set.has(whole)) set.add(part);
