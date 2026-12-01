@@ -217,6 +217,52 @@ describe("sqlite file sources", () => {
     expect(diagnostic?.message).toContain('column "qty"');
   });
 
+  it("reads stored and virtual generated columns, in check and build", async () => {
+    const root = await project(
+      { table: "ledger" },
+      {
+        net: metric({ aggregate: "sum", column: "net" }),
+        bucket: metric({ aggregate: "sum", column: "bucket" }),
+      },
+      [
+        "CREATE TABLE ledger (id INTEGER PRIMARY KEY, region TEXT, amount REAL, at DATETIME, net REAL GENERATED ALWAYS AS (amount * 0.9) STORED, bucket INTEGER GENERATED ALWAYS AS (id % 7) VIRTUAL)",
+        "INSERT INTO ledger (id, region, amount, at) SELECT id, region, amount, at FROM sales",
+      ],
+    );
+    await writeFile(
+      path.join(root, "dashboards", "totals.yaml"),
+      toYaml({
+        ...DASHBOARD,
+        blocks: [{ type: "table", id: "by_region", by: ["region"], metrics: ["net", "bucket"] }],
+      }),
+    );
+    const checked = await cliJson(root, ["check"]);
+    expect(
+      checked.report.diagnostics.filter((d: { severity: string }) => d.severity === "error"),
+    ).toEqual([]);
+    const { data, diagnostics } = await dashboard(root);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const file = path.join(root, "data", "shop.db");
+    const block = data?.blocks.find((b) => b.id === "by_region") as TableData;
+    const groups = oracle(
+      file,
+      "SELECT region, sum(net) AS net, sum(bucket) AS bucket FROM ledger GROUP BY region",
+    );
+    expect(groups.length).toBeGreaterThan(1);
+    for (const o of groups) {
+      const row = block.rows.find((r) => r.kind === undefined && r.keys[0] === (o.region ?? null));
+      expect(row?.values, String(o.region)).toEqual({
+        net: fifteen(o.net),
+        bucket: Number(o.bucket),
+      });
+    }
+    const [total] = oracle(file, "SELECT sum(net) AS net, sum(bucket) AS bucket FROM ledger");
+    expect(block.total?.values).toEqual({
+      net: fifteen(total?.net),
+      bucket: Number(total?.bucket),
+    });
+  });
+
   it("builds while the proxy variables hold values Hatchmark cannot use", async () => {
     const root = await project({ table: "sales" });
     expect((await cliJson(root, ["build"])).code).toBe(0);

@@ -717,7 +717,7 @@ async function sqliteRelation(
     table: schema === undefined ? quote(relation) : `${quote(schema)}.${quote(relation)}`,
     rows: await sqliteRows(
       connection,
-      `SELECT name, type FROM pragma_table_info(${sqlText(relation)}${schema === undefined ? "" : `, ${sqlText(schema)}`})`,
+      `SELECT name, type FROM pragma_table_xinfo(${sqlText(relation)}${schema === undefined ? "" : `, ${sqlText(schema)}`}) WHERE hidden <> 1`,
     ),
   });
   const dot = source.table.indexOf(".");
