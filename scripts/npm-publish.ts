@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { type PublishedRelease, releaseImageTags } from "./release-image-tags.ts";
 
 export interface Manifest {
   name: string;
@@ -65,8 +66,17 @@ export function releaseVersion(packages: readonly Manifest[], releaseTag: string
   return version;
 }
 
-export function distTag(version: string, prerelease: boolean): string {
-  return prerelease || version.includes("-") ? "next" : "latest";
+export function distTag(
+  version: string,
+  prerelease: boolean,
+  published: readonly PublishedRelease[],
+): string {
+  if (prerelease || version.includes("-")) return "next";
+  if (releaseImageTags({ tag: `v${version}`, prerelease }, version, published).includes("latest")) {
+    return "latest";
+  }
+  const [major, minor] = version.split(".");
+  return `latest-${major}.${minor}`;
 }
 
 function workspaceManifests(root: string): Manifest[] {
@@ -104,7 +114,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     workspaceManifests(path.resolve(import.meta.dirname, "..")),
   );
   const version = releaseVersion(packages, process.env.RELEASE_TAG ?? "");
-  const tag = distTag(version, process.env.RELEASE_PRERELEASE === "true");
+  const published = (process.env.PUBLISHED_RELEASES ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as PublishedRelease);
+  if (!process.env.RELEASE_TAG) {
+    published.push({ tag_name: `v${version}`, draft: false, prerelease: false });
+  }
+  const tag = distTag(version, process.env.RELEASE_PRERELEASE === "true", published);
   const onRegistry = new Map(packages.map((pkg) => [pkg.name, registryVersions(pkg.name)]));
   const unpublished = packages.filter((pkg) => !onRegistry.get(pkg.name));
   if (unpublished.length > 0) {

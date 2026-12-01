@@ -61,9 +61,23 @@ describe("releaseVersion", () => {
 });
 
 describe("distTag", () => {
-  it("puts stable releases on latest and prereleases on next", () => {
-    expect(distTag("0.1.0", false)).toBe("latest");
-    expect(distTag("0.2.0-rc.1", false)).toBe("next");
-    expect(distTag("0.1.1", true)).toBe("next");
+  const stable = (tag_name: string) => ({ tag_name, draft: false, prerelease: false });
+
+  it("puts the highest stable release on latest", () => {
+    expect(distTag("0.1.0", false, [stable("v0.1.0")])).toBe("latest");
+    expect(distTag("0.2.1", false, [stable("v0.1.0"), stable("v0.2.0"), stable("v0.2.1")])).toBe(
+      "latest",
+    );
+  });
+
+  it("puts a patch to an older line on that line's tag, leaving latest alone", () => {
+    expect(distTag("0.1.1", false, [stable("v0.1.0"), stable("v0.2.0"), stable("v0.1.1")])).toBe(
+      "latest-0.1",
+    );
+  });
+
+  it("puts prereleases on next", () => {
+    expect(distTag("0.2.0-rc.1", false, [stable("v0.1.0")])).toBe("next");
+    expect(distTag("0.1.1", true, [stable("v0.1.0")])).toBe("next");
   });
 });
