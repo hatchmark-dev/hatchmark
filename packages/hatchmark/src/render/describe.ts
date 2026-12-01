@@ -67,16 +67,40 @@ function describeScatter(block: ScatterData, ctx: RenderContext): string {
   return parts.join(" ");
 }
 
-function colorLabel(block: ScatterData, p: ScatterPoint): string {
-  const entry = p.group === undefined ? undefined : block.colors?.[p.group];
-  if (entry?.key !== undefined) return entry.label;
-  if (p.color === undefined) return "";
-  const raw =
-    p.color === null ? "(empty)" : String(p.color) === "(empty)" ? '"(empty)"' : String(p.color);
-  const named = new Set(block.colors?.flatMap((c) => (c.key === undefined ? [] : [c.label])));
-  let label = raw;
-  for (let n = 2; named.has(label); n++) label = `${raw} #${n}`;
-  return label;
+function colorLabels(block: ScatterData): (p: ScatterPoint) => string {
+  const id = (v: ScatterPoint["color"]) => JSON.stringify(v ?? null);
+  const labels = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const c of block.colors ?? []) {
+    if (c.key === undefined) continue;
+    labels.set(id(c.key), c.label);
+    taken.add(c.label);
+  }
+  const folded = new Map<string, ScatterPoint["color"]>();
+  for (const p of block.points)
+    if (p.color !== undefined && !labels.has(id(p.color))) folded.set(id(p.color), p.color);
+  for (const [key, value] of folded) {
+    if (value === null || value === undefined || String(value) === "(empty)") continue;
+    if (taken.has(String(value))) continue;
+    labels.set(key, String(value));
+    taken.add(String(value));
+  }
+  const written = new Set(
+    [...(block.colors ?? []).map((c) => c.key), ...folded.values()].flatMap((v) =>
+      v === null || v === undefined ? [] : [String(v)],
+    ),
+  );
+  for (const [key, value] of folded) {
+    if (labels.has(key)) continue;
+    const raw =
+      value === null ? "(empty)" : String(value) === "(empty)" ? '"(empty)"' : String(value);
+    let label = raw;
+    for (let n = 2; taken.has(label) || (label !== raw && written.has(label)); n++)
+      label = `${raw} #${n}`;
+    labels.set(key, label);
+    taken.add(label);
+  }
+  return (p) => (p.color === undefined ? "" : (labels.get(id(p.color)) ?? ""));
 }
 
 function scatterTable(block: ScatterData, ctx: RenderContext, caption: string): string {
@@ -86,10 +110,11 @@ function scatterTable(block: ScatterData, ctx: RenderContext, caption: string): 
       ? ""
       : `<th scope="col">${esc(block.color.replaceAll("_", " "))}</th>`;
   const head = `<tr><th scope="col">${esc(block.column.replaceAll("_", " "))}</th>${colorHead}${metrics.map((m) => `<th scope="col">${esc(metricOf(ctx, m).label)}</th>`).join("")}</tr>`;
+  const colorLabel = colorLabels(block);
   const rows = block.points
     .map((p) => {
       const values = [p.x, p.y, ...(block.size === undefined ? [] : [p.size ?? null])];
-      const color = block.color === undefined ? "" : `<td>${esc(colorLabel(block, p))}</td>`;
+      const color = block.color === undefined ? "" : `<td>${esc(colorLabel(p))}</td>`;
       return `<tr><th scope="row">${esc(p.label)}</th>${color}${values.map((v, k) => `<td${langAttr(ctx.data.locale)}>${esc(full(ctx, metrics[k] as string, v))}</td>`).join("")}</tr>`;
     })
     .join("");
@@ -107,7 +132,7 @@ function scatterRuntimeData(block: ScatterData, ctx: RenderContext): ChartRuntim
     ...(block.colors === undefined
       ? {}
       : {
-          status: ordered.map((p) => colorLabel(block, p)),
+          status: ordered.map(colorLabels(block)),
           colors: ordered.map((p) => block.colors?.[p.group ?? 0]?.slot ?? 0),
         }),
     series: scatterMetrics(block).map((m, k) => {
