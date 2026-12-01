@@ -64,7 +64,6 @@ beforeAll(async () => {
       currency: "USD",
       timezone: "America/New_York",
       anchors: { week: "sunday", year: "01-01" },
-      theme: "west-coast",
       telemetry: false,
       sources: {
         labor: { type: "csv", path: "data/labor.csv", freshness: { column: "date" } },
