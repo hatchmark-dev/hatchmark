@@ -205,3 +205,73 @@ it("a lagging point-in-time KPI compares with the calendar month before its own 
     "2026-08-31",
   ]);
 });
+
+const levelsLast = metric({
+  type: "aggregate",
+  table: "levels",
+  aggregate: "sum",
+  column: "v",
+  time: "at",
+  over_time: "last",
+});
+
+it("a point-in-time cutoff inside a month's last day compares at the other month's last day", async () => {
+  const { block } = await dashboard({
+    sources: {
+      orders: rows(["2026-10-31T18:00:00Z", 1]),
+      levels: rows(
+        ["2026-08-30T11:00:00Z", 70],
+        ["2026-08-31T11:00:00Z", 80],
+        ["2026-08-31T13:00:00Z", 81],
+        ["2026-09-30T12:00:00Z", 90],
+      ),
+    },
+    metrics: { levels_last: levelsLast },
+    period: { asOf: "latest_data", range: "last_12_months", compare: "none" },
+    blocks: [
+      { type: "kpi", id: "o", metric: "orders" },
+      {
+        type: "kpi",
+        id: "k",
+        metric: "levels_last",
+        compare: { shift: { unit: "month", by: -1 } },
+      },
+    ],
+  });
+  expect(block<KpiData>("k")).toMatchObject({
+    value: 90,
+    previousValue: 80,
+    previousAt: "2026-08-31",
+    previous: { start: "2025-10-01", end: "2026-09-01", endAt: "2026-08-31T12:00:00.000001" },
+  });
+});
+
+it("a point-in-time week shift moves by weeks even when both windows start on the 1st", async () => {
+  const { block } = await dashboard({
+    sources: {
+      orders: rows(["2026-04-29T20:00:00Z", 1]),
+      levels: rows(
+        ["2026-03-01T11:00:00Z", 1],
+        ["2026-03-02T11:00:00Z", 2],
+        ["2026-03-04T11:00:00Z", 4],
+        ["2026-03-05T11:00:00Z", 8],
+        ["2026-03-05T13:00:00Z", 16],
+        ["2026-04-02T12:00:00Z", 32],
+      ),
+    },
+    metrics: { levels_last: levelsLast },
+    period: {
+      asOf: "latest_data",
+      range: { last: 60, unit: "day" },
+      compare: { shift: { unit: "week", by: -4 } },
+    },
+    blocks: [
+      { type: "kpi", id: "o", metric: "orders" },
+      { type: "kpi", id: "point", metric: "levels_last" },
+      { type: "kpi", id: "flow", metric: "levels" },
+    ],
+  });
+  const previous = { start: "2026-02-01", end: "2026-03-06", endAt: "2026-03-05T12:00:00.000001" };
+  expect(block<KpiData>("flow")).toMatchObject({ previous, previousValue: 1 + 2 + 4 + 8 });
+  expect(block<KpiData>("point")).toMatchObject({ value: 32, previous, previousValue: 8 });
+});

@@ -497,6 +497,7 @@ function rangeWindow(
   const base = resolveRange(range, "none", context.asOf, anchors);
   const spec = range === "all_time" ? undefined : typeof range === "string" ? NAMED[range] : range;
   const horizon = shift !== "none" && own !== undefined && own < page ? own : page;
+  const step = calendar ? shiftStep(shift, spec) : undefined;
   if (spec !== undefined && "last_complete" in spec && base?.kind === "bounded") {
     const asOf =
       page >= boundInstant(base.end, tz)
@@ -509,8 +510,8 @@ function rangeWindow(
     if (horizon >= boundInstant(unit.end, tz)) return previous;
     const elapsed = toLocal(horizon, tz) - parseInstant(unit.start);
     if (elapsed <= 0n) return { ...previous, end: previous.start };
-    const cut = calendar
-      ? shiftedWall(unit.start, previous.start, toLocal(horizon, tz))
+    const cut = step
+      ? shiftedWall(unit.start, previous.start, toLocal(horizon, tz), step)
       : parseInstant(previous.start) + elapsed;
     return cutAt(previous, cut, tz);
   }
@@ -527,8 +528,8 @@ function rangeWindow(
     const last = complete ? base.end : day;
     if (last <= base.start) return shift === "none" ? empty : { ...target, end: target.start };
     if (shift === "none") return { kind: "bounded", start: base.start, end: last };
-    const end = calendar
-      ? formatWall(shiftedWall(base.start, target.start, parseInstant(last))).slice(0, 10)
+    const end = step
+      ? formatWall(shiftedWall(base.start, target.start, parseInstant(last), step)).slice(0, 10)
       : format(addDays(parse(target.start), daysBetween(base.start, last)));
     return end < target.end ? { kind: "bounded", start: target.start, end } : target;
   }
@@ -542,21 +543,41 @@ function rangeWindow(
   const start = parseInstant(base.start);
   if (horizon <= boundInstant(base.start, tz)) return { ...target, end: target.start };
   const read = complete ? parseInstant(base.end) : hw;
-  const cut = calendar
-    ? shiftedWall(base.start, target.start, read)
+  const cut = step
+    ? shiftedWall(base.start, target.start, read, step)
     : parseInstant(target.start) + (read - start);
   return cutAt(target, cut, tz);
 }
 
-function shiftedWall(from: string, to: string, wall: bigint): bigint {
+function shiftStep(
+  shift: Comparison,
+  spec: Exclude<RangeSpec, PeriodRange> | undefined,
+): "month" | "day" {
+  const unit =
+    typeof shift === "object"
+      ? shift.shift.unit
+      : shift === "previous_year"
+        ? "year"
+        : spec === undefined || "start" in spec
+          ? "day"
+          : "last" in spec
+            ? spec.unit
+            : "to_date" in spec
+              ? spec.to_date
+              : spec.last_complete;
+  return unit === "month" || unit === "quarter" || unit === "year" ? "month" : "day";
+}
+
+function shiftedWall(from: string, to: string, wall: bigint, step: "month" | "day"): bigint {
+  const date = formatWall(wall).slice(0, 10);
+  const time = wall - parseInstant(date);
+  const day = parse(date);
+  if (step === "day") return parseInstant(format(addDays(day, daysBetween(from, to)))) + time;
   const a = parse(from);
   const b = parse(to);
-  const date = formatWall(wall).slice(0, 10);
-  const moved =
-    a.d === b.d
-      ? addMonths(parse(date), (b.y - a.y) * 12 + (b.m - a.m))
-      : addDays(parse(date), daysBetween(from, to));
-  return parseInstant(format(moved)) + (wall - parseInstant(date));
+  const moved = addMonths(day, (b.y - a.y) * 12 + (b.m - a.m));
+  const end = day.d === daysInMonth(day.y, day.m) ? daysInMonth(moved.y, moved.m) : moved.d;
+  return parseInstant(format({ ...moved, d: end })) + time;
 }
 
 function wholeMonths(window: { start: string; end: string }): boolean {
