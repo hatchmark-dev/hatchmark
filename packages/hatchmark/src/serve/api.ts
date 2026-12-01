@@ -23,7 +23,13 @@ import {
   themeFor,
 } from "../render/index.js";
 import { readTitles } from "../render/text.js";
-import { API_INDEX, type ApiDashboard, type ApiIndex, apiDashboardFile } from "./api-files.js";
+import {
+  API_INDEX,
+  API_TYPES,
+  type ApiDashboard,
+  type ApiIndex,
+  apiDashboardFile,
+} from "./api-files.js";
 
 export const API_PATH = "/api/v1";
 export const EMBED_PATH = "/embed/v1";
@@ -422,6 +428,32 @@ export function createApi(
             : "the build being served was made by a version of Hatchmark without the API; the next build adds it",
         headers: { "retry-after": "30" },
       });
+      return true;
+    }
+    if (route.length === 1 && route[0] === "types.d.ts") {
+      if ([...url.searchParams.keys()].length > 0) {
+        fail(NO_PARAMETERS);
+        return true;
+      }
+      const types = await readFile(path.join(state.dir, ...API_TYPES.split("/")), "utf8").catch(
+        () => undefined,
+      );
+      if (types === undefined) {
+        fail({
+          status: 404,
+          code: "HM0002",
+          message: "the build being served has no types.d.ts; the next build adds it",
+        });
+        return true;
+      }
+      const etag = etagOf(types);
+      const text = { "content-type": "text/plain; charset=utf-8", etag };
+      if (req.headers["if-none-match"]?.split(/\s*,\s*/).includes(etag)) {
+        res.writeHead(304, { ...headers, ...text });
+        res.end();
+        return true;
+      }
+      send(200, types, text);
       return true;
     }
     const params = url.searchParams;

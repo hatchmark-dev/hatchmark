@@ -27,7 +27,7 @@ from a sign-in proxy as you would `/mcp`, with a rule that stops at the version,
 
 ## Routes
 
-Every route is a GET (HEAD works too) and answers JSON.
+Every route is a GET (HEAD works too) and answers JSON, except `types.d.ts`, which answers TypeScript.
 
 | Route                                                                 | Answers                                                                                     |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -36,6 +36,7 @@ Every route is a GET (HEAD works too) and answers JSON.
 | `/api/v1/dashboards/{dashboard}/blocks/{block}`                       | The block's [payload](#block-payload)                                                       |
 | `/api/v1/dashboards/{dashboard}/blocks/{block}/draw/{device}/{width}` | The block's [draw list](#draw-lists)                                                        |
 | `/api/v1/dashboards/{dashboard}/draw/{device}/{width}`                | The whole dashboard's [draw list](#draw-lists)                                              |
+| `/api/v1/types.d.ts`                                                  | TypeScript types for the build's blocks and filters (see [Embedding](embed.md#types))       |
 
 ### Dashboard
 

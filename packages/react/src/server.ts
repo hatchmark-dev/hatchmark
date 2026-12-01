@@ -1,8 +1,9 @@
 import {
+  type BlockName,
   type BlockPayload,
   blockUrl,
-  type Filters,
-  type Period,
+  type FiltersOf,
+  type PeriodOf,
   problemOf,
 } from "@hatchmark/elements";
 
@@ -18,9 +19,9 @@ export class HatchmarkError extends Error {
   }
 }
 
-export interface FetchBlockOptions {
-  period?: Period;
-  filters?: Filters;
+export interface FetchBlockOptions<B extends BlockName = BlockName> {
+  period?: PeriodOf<B>;
+  filters?: FiltersOf<B>;
   /** The pick applied, by its filter id. */
   picks?: Record<string, string>;
   /** serve's API; defaults to the HATCHMARK_URL environment variable. */
@@ -31,9 +32,9 @@ export interface FetchBlockOptions {
 }
 
 /** Fetches a block's payload on the server, for HatchmarkChart's payload prop. */
-export async function fetchBlock(
-  block: string,
-  { endpoint, headers, signal, ...query }: FetchBlockOptions = {},
+export async function fetchBlock<B extends BlockName>(
+  block: B,
+  { endpoint, headers, signal, ...query }: FetchBlockOptions<B> = {},
 ): Promise<BlockPayload> {
   const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
     ?.env;

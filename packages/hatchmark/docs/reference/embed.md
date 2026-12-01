@@ -71,6 +71,43 @@ Both bubble out of shadow roots.
 `HatchmarkChart` given a `payload` is drawn on the server, except maps with boundaries, which draw
 once their boundaries load.
 
+## Types
+
+`/api/v1/types.d.ts` holds the build's blocks as TypeScript. Saved anywhere your app compiles, it
+types `block`, `period` and `filters` on `HatchmarkChart`, `useHatchmarkBlock` and `fetchBlock`, and
+`block` on `<hatchmark-chart>`, so a name the build doesn't have fails to compile:
+
+```ts
+declare global {
+  interface HatchmarkRegister {
+    blocks: {
+      "sales.revenue": {
+        kind: "line";
+        height: "default";
+        period: "last_90_days" | "year_to_date" | { start: string; end: string };
+        filters: {
+          grain?: "week:sunday" | "month" | undefined;
+          channel?: string | readonly string[] | undefined;
+        };
+      };
+    };
+  }
+}
+```
+
+- `period` lists the dashboard's presets, plus `{ start, end }` and `"<first>..<last>"` when it
+  offers custom ranges. It is `never` on a dashboard without a period filter. A period filter with
+  another id than `period` is set through `filters` under its id instead.
+- `filters` takes grain keys as written in the build, a segment filter as a comma-separated string,
+  and select values as strings, since the data decides them. A filter set to `undefined` is left
+  out of the request.
+- A block whose id comes from its position is marked `@deprecated`: the id changes when blocks
+  move, so give it an `id:` in its dashboard file.
+
+Without the file, every block name, period and filter type-checks. A serve build also writes it to
+`_hatchmark/api/types.d.ts` in its output, so an app in the same repository can include it from
+there.
+
 ## Drawing on any JavaScript server
 
 `@hatchmark/elements/server` draws a chart to HTML with no DOM, for servers that aren't React:

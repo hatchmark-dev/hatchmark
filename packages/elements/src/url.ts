@@ -2,7 +2,7 @@
 export type Period = string | { start: string; end: string };
 
 /** Filter values by the page URL's filter ids. */
-export type Filters = Record<string, string | readonly string[]>;
+export type Filters = Record<string, string | readonly string[] | undefined>;
 
 export interface BlockQuery {
   period?: Period | undefined;
@@ -24,6 +24,7 @@ export function blockUrl(
   if (typeof period === "string") params.set("period", period);
   else if (period !== undefined) params.set("period", `${period.start}..${period.end}`);
   for (const [id, value] of Object.entries(filters)) {
+    if (value === undefined) continue;
     for (const one of typeof value === "string" ? [value] : value) params.append(id, one);
   }
   for (const [id, key] of Object.entries(picks)) params.set(id, key);
