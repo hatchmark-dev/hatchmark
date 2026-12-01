@@ -190,6 +190,40 @@ describe("measureOnce", () => {
     });
   });
 
+  it("counts no network bytes for a body the page read and cancelled after a 304 revalidation", async () => {
+    const result = await cdpFixture({
+      cancels: ["1"],
+      read: { "1": 1000 },
+      transfers: [
+        {
+          id: "1",
+          bytes: [1000],
+          outcome: "cancelled",
+          cache: "revalidated",
+          encodedAfterData: true,
+        },
+      ],
+    });
+    expect(result.initialBytes).toMatchObject({
+      abortedRequests: 1,
+      unreadBodies: 0,
+      dataEncoded: 0,
+    });
+  });
+
+  it("counts no network bytes for a blob the page read and cancelled", async () => {
+    const result = await cdpFixture({
+      cancels: ["1"],
+      read: { "1": 1000 },
+      transfers: [{ id: "1", bytes: [], outcome: "cancelled", url: "blob:http://localhost/1" }],
+    });
+    expect(result.initialBytes).toMatchObject({
+      abortedRequests: 1,
+      unreadBodies: 0,
+      dataEncoded: 0,
+    });
+  });
+
   it("leaves a compressed body the page read and cancelled unread when Chromium reported no bytes", async () => {
     const result = await cdpFixture({
       cancels: ["1"],
@@ -305,7 +339,8 @@ interface TransferFixture {
   outcome: "finished" | "cancelled";
   encoding?: string;
   encodedAfterData?: boolean;
-  cache?: "disk" | "served";
+  cache?: "disk" | "served" | "revalidated";
+  url?: string;
 }
 
 async function cdpFixture(fixture: {
@@ -320,8 +355,9 @@ async function cdpFixture(fixture: {
     for (const transfer of fixture.transfers) {
       const cancelled = transfer.outcome === "cancelled";
       const headers = { [REQUEST_HEADER]: transfer.id };
+      const url = transfer.url ?? ARROW;
       const request = {
-        url: () => ARROW,
+        url: () => url,
         headers: () => headers,
         resourceType: () => "fetch",
         failure: () => (cancelled ? { errorText: "net::ERR_ABORTED" } : null),
@@ -329,8 +365,10 @@ async function cdpFixture(fixture: {
       };
       const requestId = `cdp-${transfer.id}`;
       context.emit("request", request);
-      cdp.emit("Network.requestWillBeSent", { requestId, request: { url: ARROW, headers } });
+      cdp.emit("Network.requestWillBeSent", { requestId, request: { url, headers } });
       if (transfer.cache === "served") cdp.emit("Network.requestServedFromCache", { requestId });
+      if (transfer.cache === "revalidated")
+        cdp.emit("Network.responseReceivedExtraInfo", { requestId, statusCode: 304 });
       cdp.emit("Network.responseReceived", {
         requestId,
         response: {
@@ -340,7 +378,7 @@ async function cdpFixture(fixture: {
       });
       context.emit("response", {
         headers: () => ({ "content-type": "application/octet-stream" }),
-        url: () => ARROW,
+        url: () => url,
         request: () => request,
       });
       for (const length of transfer.bytes)

@@ -168,11 +168,14 @@ export function recordPageCancels(header: string): void {
     (Reader.prototype as { read: unknown }).read = function (this: object, ...args: unknown[]) {
       const id = bodyOf(this);
       const chunk = read.apply(this, args);
-      if (!id) return chunk;
-      return chunk.then((result) => {
-        if (result.value) received.set(id, (received.get(id) ?? 0) + result.value.byteLength);
-        return result;
-      });
+      if (id)
+        chunk.then(
+          (result) => {
+            if (result.value) received.set(id, (received.get(id) ?? 0) + result.value.byteLength);
+          },
+          () => {},
+        );
+      return chunk;
     };
     const cancelReader = Reader.prototype.cancel;
     Reader.prototype.cancel = function (reason?: unknown) {
@@ -389,12 +392,16 @@ export async function measureOnce(
         id: event.request.headers?.[REQUEST_HEADER] ?? null,
         responded: false,
         identity: false,
-        cached: false,
+        cached: !/^https?:/.test(event.request.url),
         bytes: 0,
         decoded: 0,
         failed: false,
       }),
     );
+    cdp.on("Network.responseReceivedExtraInfo", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer && event.statusCode === 304) transfer.cached = true;
+    });
     cdp.on("Network.responseReceived", (event) => {
       const transfer = transfers.get(event.requestId);
       if (!transfer) return;
