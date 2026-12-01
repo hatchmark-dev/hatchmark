@@ -153,6 +153,19 @@ function panelHead(
   ];
 }
 
+/** The height of a line or area chart: its preset, plus the lines a wrapped target notice adds. */
+export function lineHeight(
+  block: LineData,
+  ctx: RenderContext,
+  width: number,
+  base: number,
+): number {
+  const goals = chartTargets(block, ctx);
+  const empty = stackBands(block).upper.flat().filter(isNumber).length === 0;
+  const key = goals && !empty ? targetKey(ctx, goals, width, "line").height : 0;
+  return base + Math.max(0, key - (LABEL_LINE + 8));
+}
+
 export function renderLine(
   block: LineData,
   ctx: RenderContext,

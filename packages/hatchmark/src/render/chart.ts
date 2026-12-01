@@ -46,6 +46,7 @@ export type Geographies = Partial<Record<GeographyId, Geography>>;
 export interface ChartSize {
   width: number;
   height: number;
+  phoneChart?: number;
 }
 
 export const CAPTION = 12;

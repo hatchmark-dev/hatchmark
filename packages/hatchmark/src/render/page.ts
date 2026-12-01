@@ -47,7 +47,7 @@ import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { kpiFigure, renderKpi, stripPeriod } from "./kpi.js";
-import { renderLine } from "./line.js";
+import { lineHeight, renderLine } from "./line.js";
 import {
   countryDotStyles,
   denseMapPhoneStyles,
@@ -391,19 +391,21 @@ function chartBody(
     const base = sizes.chart;
     const height =
       block.type === "bar"
-        ? barHeight(block, ctx, width, base, sizes)
+        ? barHeight(block, ctx, width, base, sizes, layout.mobile)
         : isPie(block)
           ? pieHeight(block, ctx, width, base, sizes.pie)
           : block.type === "waterfall"
             ? waterfallHeight(block, ctx, width, base, sizes.barRow)
-            : base;
-    const key = `${width}x${height}x${base}`;
+            : block.type === "scatter"
+              ? base
+              : lineHeight(block, ctx, width, base);
+    const key = `${width}x${height}x${base}${layout.mobile ? "p" : ""}`;
     const found = variants.get(key);
     if (found) {
       found.layouts.push(index);
       return;
     }
-    const size = { width, height };
+    const size = { width, height, ...(layout.mobile ? { phoneChart: base } : {}) };
     const svg =
       block.type === "bar"
         ? renderBar(block, ctx, size)
@@ -1644,7 +1646,8 @@ export function renderChartSvg(
   };
   const sizes = theme.height[block.height ?? "default"][options.device ?? "desktop"];
   const base = options.height ?? sizes.chart;
-  const size = { width: options.width, height: base };
+  const phone = options.device === "phone";
+  const size = { width: options.width, height: base, ...(phone ? { phoneChart: base } : {}) };
   if (isPie(block)) {
     return renderPie(
       block,
@@ -1658,7 +1661,7 @@ export function renderChartSvg(
     return renderBar(
       block,
       ctx,
-      { ...size, height: barHeight(block, ctx, size.width, base, sizes) },
+      { ...size, height: barHeight(block, ctx, size.width, base, sizes, phone) },
       standalone,
     );
   }
@@ -1672,5 +1675,10 @@ export function renderChartSvg(
       sizes.barRow,
     );
   }
-  return renderLine(block, ctx, size, standalone);
+  return renderLine(
+    block,
+    ctx,
+    { ...size, height: lineHeight(block, ctx, size.width, base) },
+    standalone,
+  );
 }
