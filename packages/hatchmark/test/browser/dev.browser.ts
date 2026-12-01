@@ -96,25 +96,6 @@ describe("hatchmark dev in the browser", () => {
     await page.close();
   });
 
-  it("names the report's own file when it is moved away", async () => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
-    await open(page, "review");
-    const file = path.join(dir, "reports", "review.md");
-    const hold = path.join(dir, "review.hold");
-    await rename(file, hold);
-    try {
-      await expect
-        .poll(() => page.locator("h1").textContent(), { timeout: 15_000 })
-        .toBe("Report removed");
-      expect(await page.locator(".hm-caption").textContent()).toBe(
-        "reports/review.md does not exist. This page reloads when it comes back.",
-      );
-    } finally {
-      await rename(hold, file);
-      await page.close();
-    }
-  });
-
   it("swaps a changed card in place and its tooltip works after the swap", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await open(page);
@@ -318,6 +299,31 @@ describe("an open dev tab whose dashboard comes and goes", () => {
   });
 });
 
+describe("a dev tab on a removed report", () => {
+  it("names the report's own file when it is moved away", async () => {
+    const own = await ownServer(async (root) => {
+      await mkdir(path.join(root, "reports"));
+      await writeFile(path.join(root, "reports", "review.md"), REPORT);
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    try {
+      const live = connected(page);
+      await page.goto(new URL("/review/", own.server.url).href);
+      await live;
+      await rename(path.join(own.root, "reports", "review.md"), path.join(own.root, "review.hold"));
+      await expect
+        .poll(() => page.locator("h1").textContent(), { timeout: 15_000 })
+        .toBe("Report removed");
+      expect(await page.locator(".hm-caption").textContent()).toBe(
+        "reports/review.md does not exist. This page reloads when it comes back.",
+      );
+    } finally {
+      await page.close();
+      await own.close();
+    }
+  });
+});
+
 describe("a dev tab with a pick", () => {
   it("clears a pick the rebuilt page no longer offers and shows the whole page again", async () => {
     const own = await ownServer();
@@ -344,6 +350,12 @@ describe("a dev tab with a pick", () => {
       await expect.poll(() => revenue.textContent()).toBe(whole);
       expect(await page.locator("[data-hm-picks]").isHidden()).toBe(true);
       expect(await page.locator(".hm-picked").count()).toBe(0);
+      await page.locator(".hm-bar svg[data-hm-kind]:visible").first().focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => new URL(page.url()).searchParams.get("country")).not.toBeNull();
+      await expect.poll(() => revenue.textContent()).not.toBe(whole);
+      expect(new URL(page.url()).searchParams.get("channel")).toBeNull();
     } finally {
       await page.close();
       await own.close();

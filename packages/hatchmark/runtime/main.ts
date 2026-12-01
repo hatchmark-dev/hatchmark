@@ -1115,6 +1115,10 @@ function mountStates(params: URLSearchParams): void {
     loaded = next;
     parsed = JSON.parse(next);
     ({ states, combine } = parsed);
+    const nextColumns = parsed.crossfilter ?? [];
+    for (const column of columns)
+      if (!nextColumns.some((c) => c.id === column.id)) writeParam(column.id, undefined);
+    columns.splice(0, columns.length, ...nextColumns);
     const cleared = keepPick() !== "";
     if (cleared || key() !== initial) void show(undefined);
     else paintPicks(document);
