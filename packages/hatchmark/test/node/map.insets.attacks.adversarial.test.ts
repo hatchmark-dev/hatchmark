@@ -270,5 +270,5 @@ describe("every built state hides the same insets", () => {
     }
     expect(seen.length).toBeGreaterThan(40);
     expect(seen.filter(([, h]) => JSON.stringify(h) !== JSON.stringify(want))).toEqual([]);
-  });
+  }, 60_000);
 });

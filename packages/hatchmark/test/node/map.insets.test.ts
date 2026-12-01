@@ -1,8 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runAll } from "../../src/cli/commands/build.js";
-import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
+import type { DashboardData, KpiData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { planDashboard } from "../../src/compiler/planner.js";
 import { runDashboard } from "../../src/compiler/run.js";
@@ -10,7 +10,16 @@ import { usedGeographies } from "../../src/geo/index.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
 import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
+import { toYaml } from "../yaml.js";
+import {
+  buildProject,
+  loadAt,
+  metric,
+  Oracle,
+  removeProjects,
+  run,
+  writeProject,
+} from "./fixture.js";
 
 const PERIOD = { asOf: "2026-06-30", range: "month_to_date", compare: "none" };
 
@@ -236,6 +245,53 @@ describe("insets the data never names", () => {
     expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(block(built.pages[0]?.data as DashboardData, "m").hiddenInsets).toEqual(["PR"]);
     expect(runs).toBe(1);
+  });
+
+  it("reuses nothing but the inset query, and only within one dashboard", async () => {
+    const block = { type: "kpi", id: "k", metric: "adjusted", compare: "none" };
+    const period = { asOf: "2026-06-30", range: "all_time", compare: "none" };
+    const { root } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Raw SQL",
+        sources: { s: { type: "csv", path: "s.csv" } },
+      },
+      "s.csv": "n,region\n1,CA\n2,TX\n",
+      "adjustment.csv": "amount\n7\n",
+      "dashboards/a.yaml": { title: "A", period, blocks: [block] },
+      "dashboards/b.yaml": { title: "B", period, blocks: [block] },
+    });
+    const adjustment = path.join(root, "adjustment.csv");
+    await mkdir(path.join(root, "metrics"), { recursive: true });
+    await writeFile(
+      path.join(root, "metrics", "adjusted.yaml"),
+      toYaml(
+        metric({
+          table: "s",
+          type: "sql",
+          additive: false,
+          sql: `count(*) * 0 + (SELECT sum(amount) FROM read_csv_auto('${adjustment.replaceAll("'", "''")}'))`,
+        }),
+      ),
+    );
+    const { project } = await loadAt(root);
+    const built = await runAll(
+      root,
+      project,
+      project.config.spec as NonNullable<typeof project.config.spec>,
+      {
+        createExecutor: createDuckDbExecutor,
+        runDashboard: async (p, name, executor, now) => {
+          if (name === "b") await writeFile(adjustment, "amount\n9\n");
+          return runDashboard(p, name, executor, now);
+        },
+      },
+      false,
+      [],
+      createDatabaseStore({ root, env: {} }),
+    );
+    expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(built.pages.map((p) => (p.data.blocks[0] as KpiData).value)).toEqual([7, 9]);
   });
 
   it("works on france-regions and japan-prefectures", async () => {

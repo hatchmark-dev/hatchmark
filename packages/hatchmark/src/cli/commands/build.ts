@@ -23,7 +23,7 @@ import {
   type PeriodData,
   pageWeight,
   projectColumns,
-  reusingInvariantQueries,
+  reusingInsetQueries,
   runCubeData,
   runDashboard,
   runPeriodData,
@@ -875,16 +875,15 @@ export async function runAll(
         databases,
       })
     : undefined;
-  const executor = reusingInvariantQueries(
-    cached ?? (await deps.createExecutor({ root, config, databases })),
-  );
+  const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();
-      const result = await deps.runDashboard(project, name, executor, now);
+      const reusing = reusingInsetQueries(executor);
+      const result = await deps.runDashboard(project, name, reusing, now);
       for (const d of result.diagnostics) add(d);
       if (result.data === undefined) continue;
-      const page = await periodPage(project, name, executor, result.data, now);
+      const page = await periodPage(project, name, reusing, result.data, now);
       for (const d of page.diagnostics) add(d);
       distinct.push(...page.distinct);
       pages.push(page.page);
