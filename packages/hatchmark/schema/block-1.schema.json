@@ -1,0 +1,3237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hatchmark block payload, version 1",
+  "$ref": "#/$defs/BlockPayload",
+  "$defs": {
+    "BlockPayload": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "hatchmark.block/1"
+        },
+        "engine": {
+          "type": "string",
+          "description": "Engine version that computed the payload."
+        },
+        "dashboard": {
+          "type": "string"
+        },
+        "block": {
+          "$ref": "#/$defs/BlockData",
+          "description": "The block exactly as DashboardData version 2 holds it; titleValues stay so the renderer resolves live titles."
+        },
+        "heading": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "subtitle": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "subtitle"
+          ],
+          "additionalProperties": false,
+          "description": "The block's title and subtitle as its card shows them, for clients that do not render."
+        },
+        "context": {
+          "$ref": "#/$defs/BlockContext"
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricInfo"
+          },
+          "description": "Every metric the block names."
+        },
+        "look": {
+          "$ref": "#/$defs/BlockLook"
+        },
+        "texts": {
+          "type": "object",
+          "properties": {
+            "ranges": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "ranges"
+          ],
+          "additionalProperties": false,
+          "description": "Display strings formatted by the server's ICU, which the client must reuse."
+        },
+        "state": {
+          "$ref": "#/$defs/BlockState"
+        },
+        "build": {
+          "type": "string",
+          "description": "The serve build the payload comes from; absent in static files."
+        },
+        "freshness": {
+          "type": "object",
+          "properties": {
+            "updatedAt": {
+              "type": "string"
+            },
+            "staleAt": {
+              "type": "string"
+            },
+            "late": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "updatedAt",
+            "late"
+          ],
+          "additionalProperties": false,
+          "description": "Serve's freshness for the build; absent in static files."
+        }
+      },
+      "required": [
+        "schema",
+        "engine",
+        "dashboard",
+        "block",
+        "heading",
+        "context",
+        "metrics",
+        "look",
+        "texts",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "One dashboard block as the API serves it: the block's render model and everything its renderer reads."
+    },
+    "BlockData": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KpiData"
+        },
+        {
+          "$ref": "#/$defs/CohortData"
+        },
+        {
+          "$ref": "#/$defs/LineData"
+        },
+        {
+          "$ref": "#/$defs/BarData"
+        },
+        {
+          "$ref": "#/$defs/PieData"
+        },
+        {
+          "$ref": "#/$defs/BarListData"
+        },
+        {
+          "$ref": "#/$defs/TableData"
+        },
+        {
+          "$ref": "#/$defs/ScatterData"
+        },
+        {
+          "$ref": "#/$defs/MapData"
+        },
+        {
+          "$ref": "#/$defs/TextData"
+        },
+        {
+          "$ref": "#/$defs/WaterfallData"
+        }
+      ]
+    },
+    "KpiData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "kpi"
+        },
+        "metric": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the current window is empty: value, change and changePct are then null."
+        },
+        "compare": {
+          "$ref": "dashboard.schema.json#/$defs/Comparison",
+          "description": "Resolved compare: the block's override or the dashboard period's compare."
+        },
+        "current": {
+          "$ref": "#/$defs/DateSpan",
+          "description": "The windows read; previous is absent when compare is \"none\" or the range is all_time."
+        },
+        "previous": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "previousValue": {
+          "$ref": "#/$defs/Value",
+          "description": "Value over the previous window; absent when there is no comparison."
+        },
+        "currentAt": {
+          "type": "string",
+          "description": "For a metric read at one instant of its window (over_time last or first, active, trailing, per_entity): the local day each window's value is read at, the snapshot the source holds there or the window's edge. Absent when the window has no such day or its parts read different days."
+        },
+        "previousAt": {
+          "type": "string"
+        },
+        "change": {
+          "$ref": "#/$defs/Value",
+          "description": "value - previousValue."
+        },
+        "changePct": {
+          "$ref": "#/$defs/Value",
+          "description": "Relative change as a fraction (0.124 = +12.4%), null when previousValue is 0 or null. For percent-formatted metrics the change is in percentage points instead: changeKind says which."
+        },
+        "changeKind": {
+          "type": "string",
+          "enum": [
+            "relative",
+            "points"
+          ]
+        },
+        "sparkline": {
+          "type": "object",
+          "properties": {
+            "grain": {
+              "$ref": "dashboard.schema.json#/$defs/TimeGrain"
+            },
+            "buckets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Value"
+              }
+            },
+            "partial": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PartialBucket"
+              }
+            }
+          },
+          "required": [
+            "grain",
+            "buckets",
+            "values"
+          ],
+          "additionalProperties": false,
+          "description": "Present when the block asks for a sparkline: the metric by month over the current window."
+        },
+        "presetOnly": {
+          "type": "boolean",
+          "const": true,
+          "description": "True on a custom range of a static page when the metric cannot be added up from day-grain data (a distinct count or a median): value is null, and the reader needs a preset."
+        },
+        "singleOnly": {
+          "type": "string",
+          "description": "With presetOnly: the value stands for several values of a multiple select, which cannot add it up. The plural of the select's label in lower case (\"countries\"), or \"values\"."
+        },
+        "target": {
+          "$ref": "#/$defs/KpiTarget",
+          "description": "Present when the block names a target."
+        }
+      },
+      "required": [
+        "compare",
+        "id",
+        "metric",
+        "span",
+        "type",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "TextValue": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "previousValue": {
+          "$ref": "#/$defs/Value",
+          "description": "Value over the previous window; present when the block references a comparison of it."
+        },
+        "change": {
+          "$ref": "#/$defs/Value"
+        },
+        "changePct": {
+          "$ref": "#/$defs/Value",
+          "description": "As KpiData.changePct: a fraction, or percentage points when changeKind is \"points\"."
+        },
+        "changeKind": {
+          "type": "string",
+          "enum": [
+            "relative",
+            "points"
+          ]
+        },
+        "presetOnly": {
+          "type": "boolean",
+          "const": true,
+          "description": "As KpiData.presetOnly: the value cannot be added up for a custom range."
+        },
+        "singleOnly": {
+          "type": "string",
+          "description": "With presetOnly: the value stands for several values of a multiple select, which cannot add it up. The plural of the select's label in lower case (\"countries\"), or \"values\"."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One metric a text block references, over the same windows a KPI of that metric reads."
+    },
+    "Value": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "HeightPreset": {
+      "type": "string",
+      "enum": [
+        "compact",
+        "default",
+        "tall"
+      ]
+    },
+    "EmptyWindow": {
+      "type": "string",
+      "enum": [
+        "no_complete_day",
+        "no_data"
+      ],
+      "description": "Why a KPI or table shows no value although its range has dates: its window, ended at the measure's horizon, is empty (RFC 0001 section 6.4). no_complete_day: the data has begun in the window but no day of it is complete yet (a last complete unit or explicit range whose first day isn't complete); no_data: the data ends before the window starts. An empty window is a gap, never 0."
+    },
+    "DateSpan": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "startAt": {
+          "type": "string"
+        },
+        "endAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "description": "A calendar span in the project time zone: start inclusive, end exclusive, YYYY-MM-DD, covering every day the window touches. startAt and endAt give the exact local date-time (YYYY-MM-DDTHH:MM:SS.ffffff, nine fraction digits when a TIMESTAMP_NS horizon puts it between microseconds) of a bound that a horizon puts inside a day (RFC 0001 section 6.4)."
+    },
+    "PartialBucket": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "number"
+        },
+        "elapsed": {
+          "type": "number"
+        },
+        "edge": {
+          "type": "string",
+          "const": "start",
+          "description": "\"start\" when a clipped window (block option edges: \"clip\") begins inside this first bucket; elapsed is then the share of the bucket inside the window."
+        },
+        "days": {
+          "type": "number",
+          "description": "Local calendar days of the bucket that hold data (a day counts once any of it is covered)."
+        },
+        "through": {
+          "type": "string",
+          "description": "For a bucket the horizon cuts: the horizon as local wall-clock time, \"YYYY-MM-DDTHH:MM:SS\"."
+        }
+      },
+      "required": [
+        "index",
+        "elapsed"
+      ],
+      "additionalProperties": false
+    },
+    "KpiTarget": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "pace": {
+          "type": "number"
+        },
+        "attainment": {
+          "$ref": "#/$defs/Value"
+        },
+        "hidden": {
+          "$ref": "#/$defs/TargetHidden"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "value",
+        "attainment"
+      ],
+      "additionalProperties": false,
+      "description": "A KPI's target over its window (RFC 0001 section 7). Flow: the target over the window, with pace when the window ends before its period does (a to-date range at the horizon, or a range the horizon trims). Point-in-time: the target at the window's end. attainment is value / pace, or value / value of the target without pace; null when either is null or the divisor is 0 or below."
+    },
+    "TargetHidden": {
+      "type": "string",
+      "enum": [
+        "filter",
+        "segment",
+        "grain"
+      ],
+      "description": "Why a block shows no target although it names one (RFC 0001 section 7). \"filter\": a select filter keeps some values of a column the target has no column for; \"segment\": a segment is on that the target cannot follow (its table lacks the segment's columns, or the target lists other segments); \"grain\": a flow target with prorate \"none\" is set at a coarser grain than the block shows."
+    },
+    "CohortData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "cohort"
+        },
+        "metric": {
+          "type": "string"
+        },
+        "entity": {
+          "type": "string"
+        },
+        "grain": {
+          "type": "string",
+          "enum": [
+            "day",
+            "month",
+            "week",
+            "quarter",
+            "year"
+          ]
+        },
+        "measure": {
+          "type": "string",
+          "enum": [
+            "active",
+            "value"
+          ],
+          "description": "\"active\": a count_distinct of the entity, so a share is the part of the cohort still active."
+        },
+        "cohorts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CohortRow"
+          }
+        },
+        "average": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CohortCell"
+          },
+          "description": "Per period after the first: the sum of the complete cells over the sum of the first periods of the same cohorts (cohorts whose cell is partial or not reached yet are left out); value is that sum of cells. Absent past the last complete cell."
+        },
+        "omitted": {
+          "type": "number",
+          "description": "Cohorts left out before the first shown, past the most a grid draws."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the window is empty: no cohorts."
+        }
+      },
+      "required": [
+        "average",
+        "cohorts",
+        "entity",
+        "grain",
+        "id",
+        "measure",
+        "metric",
+        "span",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "A retention grid: each entity joins the cohort of the first period, at grain, in which it has a row that passes the metric's filters and the dashboard's filters, over all rows; rows without an entity are left out. Cohorts are the periods of the dashboard period, oldest first. A cell is the metric over the cohort's rows in that period (0 when it has none), computed in SQL per cohort and period, never summed from other cells."
+    },
+    "CohortRow": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "type": "string",
+          "description": "Start date of the cohort's first period."
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CohortCell"
+          },
+          "description": "cells[k] is the k-th period after the first, cells[0] the first itself (share 1)."
+        }
+      },
+      "required": [
+        "start",
+        "cells"
+      ],
+      "additionalProperties": false,
+      "description": "The entities whose first row falls in one period, followed through every later period read."
+    },
+    "CohortCell": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "share": {
+          "$ref": "#/$defs/Value",
+          "description": "value divided by the cohort's first period; null when that is zero or has no value."
+        },
+        "partial": {
+          "type": "object",
+          "properties": {
+            "elapsed": {
+              "type": "number"
+            },
+            "through": {
+              "type": "string"
+            },
+            "period": {
+              "$ref": "#/$defs/DateSpan"
+            }
+          },
+          "required": [
+            "elapsed"
+          ],
+          "additionalProperties": false,
+          "description": "Set when the data does not cover the whole period: the share of it read, the last instant read, and the period's dates."
+        }
+      },
+      "required": [
+        "value",
+        "share"
+      ],
+      "additionalProperties": false,
+      "description": "One period of a cohort: the metric over the cohort's rows in it, and that as a share of its first period."
+    },
+    "LineData": {
+      "type": "object",
+      "properties": {
+        "totals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "percent": {
+          "type": "boolean",
+          "const": true,
+          "description": "true when the block stacks to 100% (stack \"percent\"); series then carry share."
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "line",
+            "area"
+          ]
+        },
+        "stack": {
+          "type": "boolean"
+        },
+        "axis": {
+          "$ref": "#/$defs/TimeAxis"
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Series"
+          },
+          "description": "Ordered: metric order in the spec, or split values by total descending, then by value; a group's members follow each other in the group's order, where its first member would be."
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeriesGroup"
+          }
+        },
+        "ordered": {
+          "type": "boolean",
+          "const": true,
+          "description": "Present when split_order sets the series order, which tooltips keep too."
+        },
+        "grains": {
+          "$ref": "#/$defs/GrainSwitch"
+        },
+        "target": {
+          "$ref": "#/$defs/BlockTarget",
+          "description": "Present when the block names a target."
+        },
+        "facet": {
+          "$ref": "#/$defs/Facet",
+          "description": "Present when the block sets facet."
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "description": "As the block lists them; the renderer leaves out those outside the axis."
+        }
+      },
+      "required": [
+        "axis",
+        "id",
+        "series",
+        "span",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "TimeAxis": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "time"
+        },
+        "grain": {
+          "$ref": "dashboard.schema.json#/$defs/TimeGrain"
+        },
+        "buckets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Bucket start dates (YYYY-MM-DD, project time zone, from the anchors), a complete spine over the window: every bucket appears, empty ones included. The window ends at the as-of instant; each series marks the bucket its own horizon cuts (Series.partial). The first bucket may begin before the window, which clips it."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        }
+      },
+      "required": [
+        "kind",
+        "grain",
+        "buckets",
+        "window"
+      ],
+      "additionalProperties": false
+    },
+    "Series": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "Stable key: the metric name, or \"<metric>:<split value>\"."
+        },
+        "metric": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "Legend and direct-label text: the metric label, or the split value as text."
+        },
+        "splitValue": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The split column's value when the block splits; absent otherwise. null is a real group."
+        },
+        "group": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "type": "number"
+            },
+            "step": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "index",
+            "step"
+          ],
+          "additionalProperties": false,
+          "description": "The block's group this series belongs to (index into the block's groups) and its place in it, lead first."
+        },
+        "colorRank": {
+          "type": "number",
+          "description": "An ungrouped split series' place among the split values no group lists, under the block's filters over every period up to the as-of, so its colour does not change with the period shown."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          },
+          "description": "One value per x position (bucket or category), same order and length as the axis. On a time axis, buckets at or after the series' horizon have no value (null)."
+        },
+        "partial": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartialBucket"
+          },
+          "description": "On a time axis, the bucket the series' horizon falls inside, when one does."
+        },
+        "share": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          },
+          "description": "Stacked blocks only: each value's share of its position's total (StackTotals.totals), as a fraction; null where the value or the total is null or the total is 0."
+        },
+        "target": {
+          "$ref": "#/$defs/SeriesTarget",
+          "description": "The block's target for this series, when it has one (BlockTarget)."
+        }
+      },
+      "required": [
+        "key",
+        "metric",
+        "label",
+        "values"
+      ],
+      "additionalProperties": false,
+      "description": "One drawn series: a metric, or one value of the split column for a single metric."
+    },
+    "SeriesTarget": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "pace": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "attainment": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "additionalProperties": false,
+      "description": "A target at each position of a block's axis (time buckets or categories), same order and length as the axis, null where it has none. pace is set when a position is partial: the target times the elapsed share the series' partial bucket gives (flow targets only), null at the other positions. attainment is the series' own value over the pace, or over the value without pace; null when either is null or the divisor is 0 or below. actual is that value at each position."
+    },
+    "SeriesGroup": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "additionalProperties": false,
+      "description": "Related series a block colours as one hue family, in the order the spec lists them."
+    },
+    "GrainSwitch": {
+      "type": "object",
+      "properties": {
+        "selected": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "axis": {
+                "$ref": "#/$defs/TimeAxis"
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Series"
+                }
+              },
+              "totals": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Value"
+                }
+              },
+              "target": {
+                "$ref": "#/$defs/BlockTarget"
+              },
+              "key": {
+                "type": "string",
+                "description": "grainKey of the resolved grain, such as \"month\" or \"week:sunday\"."
+              },
+              "label": {
+                "type": "string",
+                "description": "Control text: the unit (\"Week\"), with its anchor when two options share a unit."
+              }
+            },
+            "required": [
+              "axis",
+              "key",
+              "label",
+              "series"
+            ]
+          }
+        }
+      },
+      "required": [
+        "selected",
+        "options"
+      ],
+      "additionalProperties": false,
+      "description": "A time-series block's grain switch: every option's axis and series, built ahead so switching never re-derives numbers in the browser. The block's own axis and series are the selected one's."
+    },
+    "BlockTarget": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "The target's label, or its id when it sets none."
+        },
+        "metric": {
+          "type": "string"
+        },
+        "hidden": {
+          "$ref": "#/$defs/TargetHidden",
+          "description": "Set when the target does not apply under the active filters, segments or grain: no values."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "pace": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "attainment": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "actual": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "window": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/Value"
+            },
+            "pace": {
+              "type": "number"
+            },
+            "attainment": {
+              "$ref": "#/$defs/Value"
+            },
+            "actual": {
+              "$ref": "#/$defs/Value"
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "metric"
+      ],
+      "additionalProperties": false,
+      "description": "The target a chart names. Positional values sit on the series they describe (Series.target): the metric's series when the block doesn't split, each split series when the target's table has the split column. values here is the target over every split value, set on split blocks, and attainment the metric's value over every split value at each position against it; window is the target over the block's window, set on category bars whose target's table has no by column, and window.attainment the metric's value over the whole window (every category, not only those shown) against it. Attainment always pairs the target with the value of the metric that owns it, and actual (and window.actual) is that value."
+    },
+    "Facet": {
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "string"
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FacetPanel"
+          },
+          "description": "Largest first by the block's first metric over the window, ties by value; Other last."
+        },
+        "omitted": {
+          "type": "number",
+          "description": "Values past the panel limit left out because a metric cannot be recomputed for Other."
+        }
+      },
+      "required": [
+        "column",
+        "panels"
+      ],
+      "additionalProperties": false,
+      "description": "A chart repeated per value of a column (the block's facet). The block's own axis, series and totals stay the whole chart over every value; panels share that axis, so every panel has the same positions, and the renderer draws them on one value scale."
+    },
+    "FacetPanel": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The facet column's value; absent for Other. null is a real group, shown as \"(empty)\"."
+        },
+        "label": {
+          "type": "string",
+          "description": "The value as text, or \"Other (n more)\"."
+        },
+        "other": {
+          "type": "number",
+          "description": "Other only: how many values the panel folds, recomputed from their rows."
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Series"
+          },
+          "description": "The block's series in the block's order, with the same keys, labels and colours, each read over the panel's rows at the block's axis positions."
+        },
+        "totals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          },
+          "description": "Stacked blocks: each position's total over the panel's rows, as StackTotals.totals."
+        }
+      },
+      "required": [
+        "label",
+        "series"
+      ],
+      "additionalProperties": false,
+      "description": "One panel of a faceted chart: the block's series over the rows of one facet value, or of Other."
+    },
+    "Annotation": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "A marked day (from equals to) or span of days on a time chart, both ends inclusive."
+    },
+    "BarData": {
+      "type": "object",
+      "properties": {
+        "totals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Value"
+          }
+        },
+        "percent": {
+          "type": "boolean",
+          "const": true,
+          "description": "true when the block stacks to 100% (stack \"percent\"); series then carry share."
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "bar"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "vertical",
+            "horizontal"
+          ]
+        },
+        "stack": {
+          "type": "boolean"
+        },
+        "axis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeAxis"
+            },
+            {
+              "$ref": "#/$defs/CategoryAxis"
+            },
+            {
+              "$ref": "#/$defs/WholeAxis"
+            }
+          ]
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Series"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeriesGroup"
+          }
+        },
+        "ordered": {
+          "type": "boolean",
+          "const": true,
+          "description": "Present when split_order sets the series order, which tooltips keep too."
+        },
+        "otherParts": {
+          "type": "number",
+          "description": "With a whole axis: how many parts the last series, Other, holds past the first five."
+        },
+        "omittedCategories": {
+          "type": "number",
+          "description": "Categories removed by limit, so the renderer can say \"Top 10 of 51\"."
+        },
+        "grains": {
+          "$ref": "#/$defs/GrainSwitch",
+          "description": "Only with a time axis."
+        },
+        "target": {
+          "$ref": "#/$defs/BlockTarget",
+          "description": "Present when the block names a target."
+        },
+        "facet": {
+          "$ref": "#/$defs/Facet",
+          "description": "Present when the block sets facet."
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Annotation"
+          },
+          "description": "Only with a time axis; as the block lists them."
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MetricRead"
+          },
+          "description": "With a category or whole axis: what the bars read, one entry per distinct read with the metrics that share it, in series order."
+        }
+      },
+      "required": [
+        "axis",
+        "id",
+        "orientation",
+        "series",
+        "span",
+        "stack",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "CategoryAxis": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "category"
+        },
+        "column": {
+          "type": "string"
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "description": "Category values in display order (after sort and limit). null is a real group."
+        }
+      },
+      "required": [
+        "kind",
+        "column",
+        "categories"
+      ],
+      "additionalProperties": false
+    },
+    "WholeAxis": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "whole"
+        },
+        "column": {
+          "type": "string",
+          "description": "The split column."
+        }
+      },
+      "required": [
+        "kind",
+        "column"
+      ],
+      "additionalProperties": false,
+      "description": "One bar for the whole window: a bar with split and neither by nor grain."
+    },
+    "MetricRead": {
+      "type": "object",
+      "properties": {
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "through": {
+          "type": "string"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow"
+        }
+      },
+      "required": [
+        "metrics"
+      ],
+      "additionalProperties": false,
+      "description": "The dates some metrics read: window when it has a start, through (the last day, inclusive) when it has only an end, empty when it holds no day, and none of them when it reads all time."
+    },
+    "PieData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "pie",
+            "donut"
+          ]
+        },
+        "metric": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string"
+        },
+        "slices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PieSlice"
+          },
+          "description": "Largest first, ties by key; at most the block's limit."
+        },
+        "other": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "number"
+            },
+            "value": {
+              "type": "number"
+            },
+            "share": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "count",
+            "value",
+            "share"
+          ],
+          "additionalProperties": false,
+          "description": "The positive categories past the limit, summed."
+        },
+        "total": {
+          "$ref": "#/$defs/Value",
+          "description": "The metric over every row in the window, recomputed from rows (SQL ROLLUP's grand total). Equals whole unless some category is negative."
+        },
+        "whole": {
+          "type": "number",
+          "description": "The sum of the positive categories: what the slices and other divide."
+        },
+        "excluded": {
+          "type": "object",
+          "properties": {
+            "negative": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "key",
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "empty": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "negative",
+            "empty"
+          ],
+          "additionalProperties": false,
+          "description": "Categories left out: negative values, and how many were zero or undefined."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the window is empty: no slices, and the total is null."
+        }
+      },
+      "required": [
+        "column",
+        "id",
+        "metric",
+        "slices",
+        "span",
+        "total",
+        "type",
+        "whole"
+      ],
+      "additionalProperties": false,
+      "description": "A pie or donut: the largest positive categories as slices, the remaining positive ones grouped into other, and categories whose value is zero, negative or undefined left out (excluded)."
+    },
+    "PieSlice": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The category value. null is a real group, shown as \"(empty)\"."
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        },
+        "share": {
+          "type": "number",
+          "description": "value / PieData.whole, as a fraction."
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "value",
+        "share"
+      ],
+      "additionalProperties": false,
+      "description": "One slice of a pie or donut."
+    },
+    "BarListData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "bar_list"
+        },
+        "metric": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string"
+        },
+        "order": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BarListRow"
+          }
+        },
+        "more": {
+          "type": "number",
+          "description": "Categories in the window past the limit."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the window is empty: no rows."
+        }
+      },
+      "required": [
+        "column",
+        "id",
+        "metric",
+        "more",
+        "order",
+        "rows",
+        "span",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "A ranked list of one metric by category: the first limit categories in the block's order (highest first unless order is asc), undefined values last, ties by key. Bars are drawn to the largest absolute value shown."
+    },
+    "BarListRow": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The category value. null is a real group, shown as \"(empty)\"."
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "rank": {
+          "type": "number",
+          "description": "1 for the first row in the list's order; ties share a rank (1, 2, 2, 4). Absent when value is null."
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One category of a bar list."
+    },
+    "TableData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "table"
+        },
+        "by": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "column",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "percentOfTotal": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sort": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "order": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          "required": [
+            "by",
+            "order"
+          ],
+          "additionalProperties": false,
+          "description": "The order rows arrive in: the spec's sort, or the first metric descending."
+        },
+        "bars": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Metrics that draw an in-cell bar; absent when none."
+        },
+        "overflow": {
+          "type": "string",
+          "enum": [
+            "page",
+            "scroll"
+          ],
+          "description": "Set when the spec chose how a tall table fits; otherwise the renderer picks from the layout."
+        },
+        "textOrder": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The text keys in the rows, in the order the build sorts them; absent when no key is text."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TableRow"
+          },
+          "description": "Rows in display order after sort and limit. Limit never counts the total row. With subtotals, each group's subtotal row comes first, then its groups; the limit and the Other row apply within each innermost group. An Other row's values are recomputed from the folded rows' measure components (sums add, min and max take the extreme, averages and ratios divide folded sums), or null when a metric cannot be folded (HM4063)."
+        },
+        "rowCount": {
+          "type": "number",
+          "description": "Group rows before limit, subtotal and Other rows not counted."
+        },
+        "subtotals": {
+          "type": "boolean",
+          "description": "True when rows contain subtotal rows."
+        },
+        "total": {
+          "type": "object",
+          "properties": {
+            "values": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Value"
+              }
+            },
+            "share": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Value"
+              }
+            }
+          },
+          "required": [
+            "values"
+          ],
+          "additionalProperties": false,
+          "description": "The total row, recomputed from all rows in the window (SQL ROLLUP's grand total; ratios divide the totals, never sum per-row ratios). Covers every row, also those limit removed. Absent when totals is false."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan",
+          "description": "The window most dated metrics read (the first one on a tie); the others read the same unless windows lists them. Each metric's window ends at its own horizon."
+        },
+        "windows": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/DateSpan"
+          },
+          "description": "Dated metrics whose window differs from window (an earlier or later horizon), by name."
+        },
+        "through": {
+          "type": "string",
+          "description": "Set instead of window when the period has no start (all time): the last day, inclusive, that most dated metrics read. throughs lists dated metrics that read through another day."
+        },
+        "throughs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "allTime": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Metrics without a time column, read over all their rows while the others read window."
+        },
+        "emptyMetrics": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/EmptyWindow"
+          },
+          "description": "Metrics whose own window is empty while others fill the rows, with why."
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when every metric's window is empty: no rows, and every total is null. A metric whose own window is empty is null in every row and in the total, while the others fill the rows."
+        }
+      },
+      "required": [
+        "by",
+        "id",
+        "metrics",
+        "percentOfTotal",
+        "rowCount",
+        "rows",
+        "span",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "TableRow": {
+      "type": "object",
+      "properties": {
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "description": "One value per by column, in order. null is a real group (shown as \"(empty)\"). A subtotal row holds its group's keys and null after them; an Other row holds its parent group's keys and null after them. kind, never a key value, tells those rows apart from real groups."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "subtotal",
+            "other"
+          ],
+          "description": "Absent for a group row. \"subtotal\": the group of the first level keys, recomputed from rows (SQL ROLLUP), listed before the rows it covers. \"other\": the rows the limit removed from its group, folded into one, listed last in that group."
+        },
+        "level": {
+          "type": "number",
+          "description": "A subtotal row's depth: how many leading keys define its group (1 to by.length - 1)."
+        },
+        "count": {
+          "type": "number",
+          "description": "An Other row's number of folded rows; a subtotal row's number of group rows before limit."
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          },
+          "description": "By metric name."
+        },
+        "share": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          },
+          "description": "Share of the grand total for metrics in percentOfTotal (a fraction), by metric name."
+        }
+      },
+      "required": [
+        "keys",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    "ScatterData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "scatter"
+        },
+        "x": {
+          "type": "string",
+          "description": "Metric names."
+        },
+        "y": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string",
+          "description": "The by column."
+        },
+        "color": {
+          "type": "string",
+          "description": "The color column, when the block sets color."
+        },
+        "colors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScatterColor"
+          },
+          "description": "With color, the key: the colour values of the points drawn, most points first, then by key. Past 8 values the first 7 keep a colour and the rest share one Other entry."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScatterPoint"
+          },
+          "description": "Points with a defined x and y, each metric evaluated per category from rows (a ratio divides the category's sums). Ordered by size descending when the block sets size, else by y descending, then by key; limit keeps the first ones."
+        },
+        "omittedPoints": {
+          "type": "number",
+          "description": "Points left out because x or y is null (HM4070): categories, or category and colour pairs with color."
+        },
+        "omittedCategories": {
+          "type": "number",
+          "description": "Categories with x and y that limit (or the 5,000-point cap, HM5022) left out."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan",
+          "description": "The window x, y and size all read: through the earliest horizon among them."
+        },
+        "through": {
+          "type": "string",
+          "description": "Set instead of window when the period has no start (all time): the last day, inclusive, that the dated metrics read."
+        },
+        "allTime": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Metrics without a time column, read over all their rows while the others read window."
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when x's or y's window is empty (no complete day yet, or no data): no points."
+        }
+      },
+      "required": [
+        "column",
+        "id",
+        "points",
+        "span",
+        "type",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "ScatterColor": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The color column's value; absent for Other, which groups the values past the 8th colour."
+        },
+        "label": {
+          "type": "string",
+          "description": "The key as text, or \"Other\"."
+        },
+        "slot": {
+          "type": "number",
+          "description": "Series slot 1 to 8, or 0 for Other (the context grey)."
+        },
+        "points": {
+          "type": "number",
+          "description": "Points drawn in this colour."
+        }
+      },
+      "required": [
+        "label",
+        "slot",
+        "points"
+      ],
+      "additionalProperties": false,
+      "description": "One entry of a scatter block's colour key."
+    },
+    "ScatterPoint": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "The by column's value. null is a real group (labelled \"(empty)\")."
+        },
+        "label": {
+          "type": "string",
+          "description": "The key as text."
+        },
+        "x": {
+          "$ref": "#/$defs/Value"
+        },
+        "y": {
+          "$ref": "#/$defs/Value"
+        },
+        "size": {
+          "$ref": "#/$defs/Value",
+          "description": "Present when the block sets size."
+        },
+        "color": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ],
+          "description": "Present when the block sets color: the color column's value for this point's rows."
+        },
+        "group": {
+          "type": "number",
+          "description": "Present when the block sets color: the index of the point's entry in ScatterData.colors."
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false,
+      "description": "One category of a scatter block, at its x and y values."
+    },
+    "MapData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "map"
+        },
+        "geo": {
+          "$ref": "#/$defs/GeographyId"
+        },
+        "focus": {
+          "$ref": "#/$defs/Focus",
+          "description": "Set when the map shows some countries only: rows outside them are left out like unmatched rows."
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "tiles",
+            "symbols"
+          ],
+          "description": "\"tiles\": equal tiles instead of boundaries; \"symbols\": a circle per region, its area the value."
+        },
+        "tile": {
+          "type": "string",
+          "enum": [
+            "square",
+            "hex"
+          ]
+        },
+        "metric": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string"
+        },
+        "pair": {
+          "type": "string",
+          "enum": [
+            "bars",
+            "none"
+          ]
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapRegion"
+          },
+          "description": "Regions with rows, highest value first, null values last, ties by id."
+        },
+        "total": {
+          "$ref": "#/$defs/Value",
+          "description": "The metric over every matched row (SQL ROLLUP's grand total over the drawn regions)."
+        },
+        "additive": {
+          "type": "boolean",
+          "description": "True when the metric adds up across regions, so shares of total are meaningful."
+        },
+        "scale": {
+          "$ref": "#/$defs/MapScale"
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapMatch"
+          },
+          "description": "Every distinct value of the region column in the window, in key order. With values, the first metric's, as in its own reading; each metric's match is in values."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapValue"
+          },
+          "description": "Set when the card switches between metrics: one reading per metric, in spec order. metric, regions, total, additive, scale, window and empty above repeat the first, which the page shows first."
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the window is empty: no regions, and the total is null."
+        },
+        "hiddenInsets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The geography's inset frames, by inset id, that no row of the block's sources names a region of, drawn or not, over all time and before any filter, while some row names a region the map draws: the map draws neither the frames nor their regions. Absent when every inset has rows."
+        }
+      },
+      "required": [
+        "additive",
+        "column",
+        "geo",
+        "id",
+        "match",
+        "metric",
+        "pair",
+        "regions",
+        "scale",
+        "span",
+        "total",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "A choropleth map: one metric by region, every region computed once from all rows that matched it (values naming the same region in different ways are grouped in SQL, never summed). Rows whose value matches no drawn region are left out of regions and total, and listed in match."
+    },
+    "GeographyId": {
+      "type": "string",
+      "enum": [
+        "us-states",
+        "us-counties",
+        "world-countries",
+        "canada-provinces",
+        "uk-nations",
+        "uk-regions",
+        "germany-states",
+        "france-regions",
+        "australia-states",
+        "india-states",
+        "brazil-states",
+        "mexico-states",
+        "japan-prefectures"
+      ]
+    },
+    "Focus": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The preset's display name; absent for a list of countries."
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "ISO 3166-1 alpha-3 ids (Natural Earth codes for KOS, CYN, SOL), sorted, drawn or not."
+        },
+        "frame": {
+          "$ref": "#/$defs/Bounds"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": false,
+      "description": "What a focused map shows: the countries it colours, and the frame a preset draws them in."
+    },
+    "Bounds": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "A frame in degrees: west, south, east, north."
+    },
+    "MapRegion": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The region id: USPS code for us-states (\"CA\"), 5-digit FIPS code for us-counties (\"06037\"), ISO 3166-1 alpha-3 for world-countries (\"USA\"), ITL1 code for uk-regions (\"TLI\"), and ISO 3166-2 code for the other country geographies (\"CA-ON\", \"JP-13\")."
+        },
+        "value": {
+          "$ref": "#/$defs/Value",
+          "description": "The metric over the rows of every value that matched this region, recomputed from rows."
+        },
+        "rank": {
+          "type": "number",
+          "description": "1 for the highest value; ties share a rank (1, 2, 2, 4). Absent when value is null."
+        },
+        "share": {
+          "type": "number",
+          "description": "value / MapData.total, as a fraction, for additive metrics only; absent otherwise."
+        },
+        "class": {
+          "type": "number",
+          "description": "The colour class, 0 for the lowest; absent when value is null (drawn as no data)."
+        }
+      },
+      "required": [
+        "id",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One region of a map with rows in the window."
+    },
+    "MapScale": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "quantile",
+            "threshold",
+            "linear"
+          ]
+        },
+        "classes": {
+          "type": "number"
+        },
+        "breaks": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "midpoint": {
+          "type": "number"
+        },
+        "domain": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The lowest and highest region value; absent when no region has a value."
+        }
+      },
+      "required": [
+        "type",
+        "classes",
+        "breaks"
+      ],
+      "additionalProperties": false,
+      "description": "The classes a map colours by. breaks are the lower bounds of classes 1..n-1, ascending: a value equal to a break falls in the class above it. A diverging scale (midpoint set) colours classes below the midpoint with one hue and above it with the other; with an odd number of classes the middle class straddles the midpoint and is neutral."
+    },
+    "MapMatch": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The drawn region the value matched; null when it matched none or a region the map does not draw."
+        },
+        "outside": {
+          "type": "boolean",
+          "const": true,
+          "description": "Set when the value names a country outside the map's focus."
+        },
+        "rows": {
+          "type": "number",
+          "description": "Rows in the window with this value, summed over every source the value metric reads."
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "key",
+        "region",
+        "rows",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One distinct value of a map's region column, and the region it joined."
+    },
+    "MapValue": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapRegion"
+          },
+          "description": "Regions with rows, highest value first, null values last, ties by id."
+        },
+        "total": {
+          "$ref": "#/$defs/Value",
+          "description": "The metric over every matched row (SQL ROLLUP's grand total over the drawn regions)."
+        },
+        "additive": {
+          "type": "boolean",
+          "description": "True when the metric adds up across regions, so shares of total are meaningful."
+        },
+        "scale": {
+          "$ref": "#/$defs/MapScale"
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan",
+          "description": "The window this metric reads; its own sources set where it ends."
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when this metric's window is empty: no regions, and the total is null."
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapMatch"
+          },
+          "description": "This metric's match report, its rows counted in its own window, as on a one-metric map."
+        }
+      },
+      "required": [
+        "metric",
+        "regions",
+        "total",
+        "additive",
+        "scale",
+        "match"
+      ],
+      "additionalProperties": false,
+      "description": "One metric of a map that switches between metrics, read and classed on its own scale."
+    },
+    "TextData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "text"
+        },
+        "markdown": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "note",
+            "lede"
+          ]
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "Every metric the markdown references, by name."
+        }
+      },
+      "required": [
+        "id",
+        "markdown",
+        "span",
+        "style",
+        "type",
+        "values"
+      ],
+      "additionalProperties": false
+    },
+    "WaterfallData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "waterfall"
+        },
+        "metric": {
+          "type": "string"
+        },
+        "opening": {
+          "$ref": "#/$defs/Value",
+          "description": "The metric over the window just before the block's own (PlannedWindow.shift \"opening\"): its value when the window starts. 0 for all_time, which starts before the first row; null when the data holds no value then."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WaterfallStep"
+          }
+        },
+        "closing": {
+          "$ref": "#/$defs/Value",
+          "description": "The metric over the block's window: its value when the window ends."
+        },
+        "unexplained": {
+          "type": "number"
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan",
+          "description": "The window the steps cover: opening is at its start, closing at its end."
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the window is empty: opening, closing and every step are then null."
+        }
+      },
+      "required": [
+        "closing",
+        "id",
+        "metric",
+        "opening",
+        "span",
+        "steps",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "A waterfall: its metric at the start of the window (opening), each step over the window, and the metric at the end (closing). opening and closing are read from the data, never derived from the steps; when they and the steps disagree, unexplained holds closing - opening - the steps' sum (a step without a value counts as 0) and the renderer draws it as its own bar."
+    },
+    "WaterfallStep": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        }
+      },
+      "required": [
+        "metric",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One step of a waterfall: a flow metric over the block's window."
+    },
+    "BlockContext": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "const": 2
+        },
+        "name": {
+          "type": "string",
+          "description": "Dashboard name: the file name under dashboards/, also its output route."
+        },
+        "title": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string",
+          "description": "Project name from hatchmark.yaml."
+        },
+        "asOf": {
+          "type": "string",
+          "description": "The resolved end date of every window (latest_data resolved once per plan)."
+        },
+        "asOfTime": {
+          "type": "string",
+          "description": "The instant the newest data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it falls partway through the as-of date (RFC 0001 section 6.6); absent when the data is complete through the whole date."
+        },
+        "horizons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SourceHorizon"
+          },
+          "description": "What each source read is complete through (RFC 0001 section 6.1), sorted by source and column."
+        },
+        "period": {
+          "type": "object",
+          "properties": {
+            "range": {
+              "$ref": "dashboard.schema.json#/$defs/Range"
+            },
+            "compare": {
+              "$ref": "dashboard.schema.json#/$defs/Comparison"
+            },
+            "current": {
+              "$ref": "#/$defs/DateSpan"
+            },
+            "previous": {
+              "$ref": "#/$defs/DateSpan"
+            }
+          },
+          "required": [
+            "range",
+            "compare"
+          ],
+          "additionalProperties": false
+        },
+        "locale": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "currencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The currencies of the amounts the page shows, in the order first shown; absent when it shows none."
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "anchors": {
+          "$ref": "#/$defs/Anchors",
+          "description": "Where week, quarter and year buckets begin (hatchmark.yaml anchors)."
+        }
+      },
+      "required": [
+        "version",
+        "name",
+        "title",
+        "project",
+        "asOf",
+        "horizons",
+        "period",
+        "locale",
+        "currency",
+        "timezone",
+        "anchors"
+      ],
+      "additionalProperties": false,
+      "description": "The dashboard-level fields block renderers read."
+    },
+    "SourceHorizon": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "column": {
+          "type": "string"
+        },
+        "through": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "through"
+      ],
+      "additionalProperties": false,
+      "description": "A measured horizon: the UTC instant (YYYY-MM-DDTHH:MM:SS.ffffffZ, with nine fraction digits when a TIMESTAMP_NS column puts it between microseconds) a source's column is complete through, exclusive: just after its latest timestamp, at the column's own precision, or the start of the day after its latest date. A source complete through the as-of (\"through\": \"as_of\") gets the as-of instant."
+    },
+    "Anchors": {
+      "type": "object",
+      "properties": {
+        "week": {
+          "$ref": "project.schema.json#/$defs/Weekday"
+        },
+        "quarter": {
+          "type": "string"
+        },
+        "year": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "week",
+        "quarter",
+        "year"
+      ],
+      "additionalProperties": false,
+      "description": "Where week, quarter and year buckets begin."
+    },
+    "MetricInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "metric.schema.json#/$defs/Format",
+          "description": "The metric's format with the currency resolved (project currency when the metric sets none)."
+        },
+        "better": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "neutral"
+          ]
+        },
+        "nature": {
+          "type": "string",
+          "const": "point",
+          "description": "\"point\" when the metric is point-in-time (RFC 0001 section 6.5): a partial bucket's value is the state at the horizon, not biased low, so it is labelled \"as of\" rather than \"in progress\"."
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "format",
+        "better"
+      ],
+      "additionalProperties": false
+    },
+    "BlockLook": {
+      "type": "object",
+      "properties": {
+        "palette": {
+          "$ref": "#/$defs/PaletteName"
+        }
+      },
+      "required": [
+        "palette"
+      ],
+      "additionalProperties": false,
+      "description": "The project's look, as hatchmark.yaml sets it."
+    },
+    "PaletteName": {
+      "type": "string",
+      "enum": [
+        "bluebell",
+        "iris",
+        "berry",
+        "fern"
+      ]
+    },
+    "BlockState": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "description": "The period filter's selected key: a preset's, or \"<first>..<last>\" for a custom range."
+        },
+        "grain": {
+          "type": "string"
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The segments switched on; empty for all rows."
+        },
+        "selects": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Each select filter's selected values, by filter id; empty for all rows."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The filter state a payload was computed for, in page URL terms."
+    }
+  }
+}
