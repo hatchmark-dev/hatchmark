@@ -27,7 +27,8 @@
   },
   "logo": {
     "light": "/logo/hatchmark-mark-light.svg",
-    "dark": "/logo/hatchmark-mark-dark.svg"
+    "dark": "/logo/hatchmark-mark-dark.svg",
+    "href": "https://hatchmark.dev"
   },
   "favicon": "/favicon.svg",
   "navbar": {
