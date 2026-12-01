@@ -76,11 +76,11 @@ describe("the pick chip in the page header", () => {
           await page.locator(".hm-bar-list li").nth(1).locator(".hm-pick-b").click();
           await settled(page);
           const chip = page.locator("[data-hm-picks]");
-          await expect.poll(() => chip.isVisible(), at).toBe(true);
+          await expect.poll(() => chip.isVisible(), { message: at }).toBe(true);
           expect(await layout(page), `picked at ${at}`).toEqual(before);
           await chip.locator(".hm-picks-clear").click();
           await settled(page);
-          await expect.poll(() => chip.isVisible(), at).toBe(false);
+          await expect.poll(() => chip.isVisible(), { message: at }).toBe(false);
           expect(await layout(page), `cleared at ${at}`).toEqual(before);
           await context.close();
         }
