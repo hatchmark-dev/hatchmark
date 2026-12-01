@@ -72,6 +72,7 @@ export const authority = (url: URL) =>
 const IMDS_TIMEOUT_MS = 1_000;
 const IMDS_TOKEN_TIMEOUT_MS = 5_000;
 const IMDS_SHARE_MS = 60_000;
+const IMDS_EXPIRY_MARGIN_MS = 60_000;
 const TOKEN_TIMEOUT_MS = 10_000;
 const STORAGE_SCOPE = "https://storage.azure.com/";
 
@@ -539,6 +540,17 @@ function entraPlan(
   };
 }
 
+function azureExpiry(
+  json: Record<string, unknown> | undefined,
+  receivedAt: number,
+): Date | undefined {
+  const on = Number(field(json, "expires_on"));
+  const within = Number(field(json, "expires_in"));
+  if (Number.isFinite(on) && on > 0) return new Date(on * 1000);
+  if (Number.isFinite(within) && within > 0) return new Date(receivedAt + within * 1000);
+  return undefined;
+}
+
 function azureToken(
   name: string,
   description: string,
@@ -560,14 +572,7 @@ function azureToken(
       extra,
     );
   }
-  const on = Number(field(json, "expires_on"));
-  const within = Number(field(json, "expires_in"));
-  const expires =
-    Number.isFinite(on) && on > 0
-      ? new Date(on * 1000)
-      : Number.isFinite(within) && within > 0
-        ? new Date(receivedAt + within * 1000)
-        : undefined;
+  const expires = azureExpiry(json, receivedAt);
   return {
     cloud: "azure",
     description,
@@ -698,7 +703,7 @@ type ImdsAnswer = Unavailable | { reply: Reply; receivedAt: number };
 
 const imdsAnswers = new WeakMap<
   Env,
-  Map<string, { askedAt: number; answer: Promise<ImdsAnswer> }>
+  Map<string, { answer: Promise<ImdsAnswer>; until?: number }>
 >();
 
 /**
@@ -733,7 +738,6 @@ async function imdsToken(
   }
 }
 
-/** One answer per token URL for every source a run resolves within IMDS_SHARE_MS. */
 function sharedImdsAnswer(
   env: Env,
   key: string,
@@ -745,14 +749,25 @@ function sharedImdsAnswer(
     imdsAnswers.set(env, answers);
   }
   const known = answers.get(key);
-  const now = Date.now();
-  if (known !== undefined && now - known.askedAt < IMDS_SHARE_MS) return known.answer;
+  if (known !== undefined && (known.until === undefined || Date.now() < known.until)) {
+    return known.answer;
+  }
   const answer = ask();
-  answers.set(key, { askedAt: now, answer });
+  const entry: { answer: Promise<ImdsAnswer>; until?: number } = { answer };
+  answers.set(key, entry);
   const run = answers;
-  answer.catch(() => {
-    if (run.get(key)?.answer === answer) run.delete(key);
-  });
+  const forget = () => {
+    if (run.get(key) === entry) run.delete(key);
+  };
+  answer.then((outcome) => {
+    if (outcome instanceof Unavailable || outcome.reply.status !== 200) return forget();
+    const json = parseJson(outcome.reply.body);
+    if (field(json, "access_token") === undefined) return forget();
+    const expires = azureExpiry(json, outcome.receivedAt)?.getTime() ?? Number.POSITIVE_INFINITY;
+    const until = Math.min(outcome.receivedAt + IMDS_SHARE_MS, expires - IMDS_EXPIRY_MARGIN_MS);
+    if (until <= Date.now()) return forget();
+    entry.until = until;
+  }, forget);
   return answer;
 }
 

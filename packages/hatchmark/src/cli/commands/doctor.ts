@@ -59,7 +59,7 @@ async function networkChecks(
   ctx: CommandContext,
   configText: string | undefined,
 ): Promise<Check[]> {
-  const env = ctx.io.env;
+  const env = { ...ctx.io.env };
   let network: ReturnType<typeof networkSettings>;
   try {
     network = networkSettings(env);
