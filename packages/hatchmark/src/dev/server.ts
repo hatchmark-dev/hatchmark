@@ -238,6 +238,7 @@ export async function startDevServer(
   let nav: ReturnType<typeof siteNav> = { groups: [], grouped: false };
   const hasNav = () => nav.groups.flatMap((g) => g.links).length > 1;
   const watched = new Set<string>();
+  const removedFiles = new Map<string, { file: string; report: boolean }>();
   let vite: ViteDevServer | undefined;
   let booted = false;
   let watcherReady: Promise<void> | undefined;
@@ -357,7 +358,12 @@ export async function startDevServer(
         ...pages.keys(),
         ...runDiagnostics.keys(),
       ])) {
-        if (next.dashboards.has(name)) continue;
+        if (next.dashboards.has(name)) {
+          removedFiles.delete(name);
+          continue;
+        }
+        const file = previous?.dashboards.get(name);
+        if (file) removedFiles.set(name, { file: file.file, report: file.report !== undefined });
         updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
         pages.delete(name);
         plans.delete(name);
@@ -540,6 +546,7 @@ export async function startDevServer(
   booted = true;
 
   const page = (name: string | undefined, removed = false): string => {
+    const gone = name === undefined ? undefined : removedFiles.get(name);
     const state = `<script type="application/json" id="hm-dev">${scriptJson({ dashboard: name ?? INDEX })}</script>`;
     const client = `${state}<script type="module" src="/@vite/client"></script><script type="module" src="/@id/${CLIENT_ID}"></script>`;
     let html: string;
@@ -554,9 +561,9 @@ export async function startDevServer(
     } else {
       html = statePage(
         name === undefined ? assets.assetsFrom("") : assets.assetsFrom("../"),
-        removed ? "Dashboard removed" : "Waiting for a good build",
+        removed ? `${gone?.report ? "Report" : "Dashboard"} removed` : "Waiting for a good build",
         removed
-          ? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml does not exist. This page reloads when it comes back.`
+          ? `${gone?.file ?? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml`} does not exist. This page reloads when it comes back.`
           : "This page reloads when the dashboard builds.",
       );
     }

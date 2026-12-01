@@ -96,6 +96,25 @@ describe("hatchmark dev in the browser", () => {
     await page.close();
   });
 
+  it("names the report's own file when it is moved away", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    await open(page, "review");
+    const file = path.join(dir, "reports", "review.md");
+    const hold = path.join(dir, "review.hold");
+    await rename(file, hold);
+    try {
+      await expect
+        .poll(() => page.locator("h1").textContent(), { timeout: 15_000 })
+        .toBe("Report removed");
+      expect(await page.locator(".hm-caption").textContent()).toBe(
+        "reports/review.md does not exist. This page reloads when it comes back.",
+      );
+    } finally {
+      await rename(hold, file);
+      await page.close();
+    }
+  });
+
   it("swaps a changed card in place and its tooltip works after the swap", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await open(page);
@@ -292,6 +311,39 @@ describe("an open dev tab whose dashboard comes and goes", () => {
         .toBe("Dashboard removed");
       await removed;
       await expectLiveAgain(page, own.root, () => rename(hold, file));
+    } finally {
+      await page.close();
+      await own.close();
+    }
+  });
+});
+
+describe("a dev tab with a pick", () => {
+  it("clears a pick the rebuilt page no longer offers and shows the whole page again", async () => {
+    const own = await ownServer();
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      const live = connected(page);
+      await page.goto(new URL("/sales/", own.server.url).href);
+      await live;
+      const revenue = page.locator(".hm-kpi").first().locator(".hm-kpi-value");
+      const whole = await revenue.textContent();
+      await page.locator(".hm-bar svg[data-hm-kind]:visible").first().focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => new URL(page.url()).searchParams.get("channel")).not.toBeNull();
+      await expect.poll(() => revenue.textContent()).not.toBe(whole);
+      const file = path.join(own.root, "dashboards/sales.yaml");
+      await writeFile(
+        file,
+        (await readFile(file, "utf8")).replace("    by: channel\n", "    by: country\n"),
+      );
+      await expect
+        .poll(() => new URL(page.url()).searchParams.get("channel"), { timeout: 15_000 })
+        .toBeNull();
+      await expect.poll(() => revenue.textContent()).toBe(whole);
+      expect(await page.locator("[data-hm-picks]").isHidden()).toBe(true);
+      expect(await page.locator(".hm-picked").count()).toBe(0);
     } finally {
       await page.close();
       await own.close();

@@ -1115,7 +1115,8 @@ function mountStates(params: URLSearchParams): void {
     loaded = next;
     parsed = JSON.parse(next);
     ({ states, combine } = parsed);
-    if (key() !== initial) void show(undefined);
+    const cleared = keepPick() !== "";
+    if (cleared || key() !== initial) void show(undefined);
     else paintPicks(document);
   });
   let requestedAny = false;
