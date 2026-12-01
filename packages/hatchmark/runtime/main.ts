@@ -2,6 +2,7 @@
 // tooltip is position:fixed so the strip's overflow does not clip it, and .hm-root's container-type
 // makes .hm-root its containing block.
 
+import { pickHasRows } from "../src/compiler/pick-rows.js";
 import { attachCohort } from "./cohort.js";
 import { wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
@@ -16,6 +17,17 @@ import {
   writeParam,
   writeParams,
 } from "./period-control.js";
+import {
+  canPick,
+  crossKey,
+  currentPick,
+  type Pick,
+  type PickColumn,
+  paintPicks,
+  setPick,
+  tagPicks,
+  wirePicks,
+} from "./picks.js";
 import { mountSelect, type SelectHandle } from "./select.js";
 import { wireTable } from "./table.js";
 import {
@@ -56,6 +68,7 @@ interface RuntimeChart {
   totalStatus?: string[];
   targets?: { label: string; text: string[]; pace?: string[]; att?: string[] }[];
   notes?: { label: string; when: string; text?: string; at: [number, number] }[];
+  keys?: (string | null)[];
 }
 
 const notesAt = (chart: RuntimeChart, index: number) =>
@@ -99,6 +112,14 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   if (zooms) {
     for (const svg of figure.querySelectorAll("svg[data-hm-kind]")) {
       svg.setAttribute("aria-keyshortcuts", "Shift+ArrowLeft Shift+ArrowRight Enter");
+    }
+  }
+  const picks = chart.keys !== undefined && figure.hasAttribute("data-hm-pick");
+  const picked = (index: number) =>
+    figure.dispatchEvent(new CustomEvent("hm-pick", { detail: index }));
+  if (picks) {
+    for (const svg of figure.querySelectorAll("svg[data-hm-kind]")) {
+      svg.setAttribute("aria-keyshortcuts", "Enter");
     }
   }
   const kpi = figure.classList.contains("hm-kpi");
@@ -620,6 +641,14 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   for (const type of ["pointermove", "pointerdown", "pointerleave", "pointercancel"]) {
     figure.addEventListener(type, onPointer as EventListener);
   }
+  if (picks) {
+    figure.addEventListener("click", (event) => {
+      const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
+      if (!svg) return;
+      const index = pick(svg, event as PointerEvent);
+      if (index >= 0) picked(index);
+    });
+  }
   window.addEventListener("beforeprint", () => hide());
   figure.addEventListener("hm-sync", (event) => {
     const index = (event as CustomEvent<number>).detail;
@@ -642,6 +671,10 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       Home: 0,
       End: n - 1,
     };
+    if (picks && (event.key === "Enter" || event.key === " ") && current?.svg === svg) {
+      event.preventDefault();
+      return picked(current.index);
+    }
     if (event.key === "Escape" && brush) {
       drag = undefined;
       return clearBrush();
@@ -686,6 +719,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
         (note) => `${note.label}, ${note.when}${note.text ? `: ${note.text}` : ""}`,
       ),
       ...(lo < hi ? [`selected ${chart.headers[lo]} to ${chart.headers[hi]}, Enter zooms in`] : []),
+      ...(picks && canPick(figure.dataset.hmPick ?? "", chart.keys?.[index])
+        ? ["Enter filters the page"]
+        : []),
     ].join(", ");
   });
   figure.addEventListener("focusout", (event) => {
@@ -742,6 +778,7 @@ const grains: { page?: string; cards: Map<string, string> } = { cards: new Map()
 const cardKey = (card: Element) => card.getAttribute("aria-labelledby") ?? "";
 
 function mount(root: ParentNode): void {
+  tagPicks(root);
   const all = (selector: string): HTMLElement[] => [
     ...(root instanceof HTMLElement && root.matches(selector) ? [root] : []),
     ...root.querySelectorAll<HTMLElement>(selector),
@@ -768,6 +805,7 @@ function mount(root: ParentNode): void {
   for (const figure of all("[data-hm-map]")) attachMap(figure);
   for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
   for (const card of all("section.hm-table")) wireTable(card);
+  paintPicks(root);
   for (const wrap of all(".hm-table-wrap")) {
     wrap.addEventListener("keydown", (event) => {
       const step = event.key === "ArrowRight" ? 40 : event.key === "ArrowLeft" ? -40 : 0;
@@ -778,11 +816,14 @@ function mount(root: ParentNode): void {
   }
 }
 
+let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
+
 function redraw(view: PeriodView): void {
   const grid = document.querySelector<HTMLElement>("main.hm-grid");
   if (!grid) return;
   grid.innerHTML = view.blocks;
   mount(grid);
+  if (view.picks) redrawn?.(view.picks);
   const caption = document.querySelector("[data-hm-caption]");
   if (caption) caption.textContent = view.caption;
   const note = document.querySelector<HTMLElement>("[data-hm-period-note]");
@@ -828,11 +869,63 @@ function start(): void {
   settleZooms();
 }
 
+interface RuntimeState {
+  data: { blocks: { id: string }[]; periodFilter?: { selected: string } };
+  periods?: { presets: Record<string, { blocks: { id: string }[] }>; custom?: unknown };
+}
+
+interface PickState {
+  blocks: Record<string, { id: string }[]>;
+  custom?: Record<string, unknown>;
+}
+
+type Entries = Record<string, unknown>;
+
+/** A pick's full state: its combination's state with the blocks the pick changes put in. */
+function pickedState(base: RuntimeState, pick: PickState): RuntimeState {
+  const merge = <T extends { blocks: { id: string }[] }>(
+    view: T,
+    own: { id: string }[] = [],
+  ): T => ({
+    ...view,
+    blocks: view.blocks.map((block) => own.find((b) => b.id === block.id) ?? block),
+  });
+  const shown = base.data.periodFilter?.selected;
+  const first = pick.blocks[""] ?? (shown === undefined ? undefined : pick.blocks[shown]);
+  if (base.periods === undefined) return { data: merge(base.data, first) };
+  const { custom: _, ...periods } = base.periods;
+  const own = pick.custom;
+  const shared = base.periods.custom as Entries | undefined;
+  const custom =
+    own === undefined
+      ? undefined
+      : shared === undefined
+        ? own
+        : {
+            ...shared,
+            ...own,
+            cubes: { ...(shared.cubes as Entries), ...(own.cubes as Entries | undefined) },
+          };
+  return {
+    data: merge(base.data, first),
+    periods: {
+      ...periods,
+      presets: Object.fromEntries(
+        Object.entries(base.periods.presets).map(([key, view]) => [
+          key,
+          merge(view, pick.blocks[key]),
+        ]),
+      ),
+      ...(custom === undefined ? {} : { custom }),
+    },
+  };
+}
+
 function mountStates(params: URLSearchParams): void {
   const script = document.querySelector<HTMLElement>("script[data-hm-segments]");
   const payload = script?.textContent;
   if (!script || !payload) return;
-  const parsed: {
+  type Payload = {
     states: Record<string, { data: unknown; periods?: unknown }>;
     selects?: {
       id: string;
@@ -840,8 +933,12 @@ function mountStates(params: URLSearchParams): void {
       blanks?: true;
     }[];
     combine?: { selects: string[]; bases: Record<string, unknown> };
-  } = JSON.parse(payload);
-  const { states, combine } = parsed;
+    crossfilter?: PickColumn[];
+    picks?: Record<string, PickState>;
+  };
+  let parsed: Payload = JSON.parse(payload);
+  let { states, combine } = parsed;
+  const columns = parsed.crossfilter ?? [];
   const group = document.querySelector<HTMLElement>("[data-hm-segment-filter]");
   const segmentId = group?.dataset.hmSegmentFilter ?? "segments";
   const buttons = [...(group?.querySelectorAll<HTMLButtonElement>("[data-hm-segment]") ?? [])];
@@ -851,15 +948,44 @@ function mountStates(params: URLSearchParams): void {
       .filter((b) => b.getAttribute("aria-pressed") === "true")
       .map((b) => b.dataset.hmSegment)
       .join(",");
-  const key = () =>
+  const headerKey = () =>
     selects.length === 0
       ? segmentKey()
       : JSON.stringify([...selects.map((s) => s.keys()), segmentKey()]);
+  const withPick = (state: string, pick: Pick | undefined) =>
+    pick === undefined ? state : crossKey(state, pick);
+  const key = () => withPick(headerKey(), currentPick());
   const combined = (select: SelectHandle) => combine?.selects.includes(select.id) === true;
   const baseKey = () =>
     JSON.stringify([...selects.map((s) => (combined(s) ? [] : s.keys())), segmentKey()]);
-  const reachable = () => states[key()] !== undefined || combine?.bases[baseKey()] !== undefined;
+  const has = (pick: Pick) => parsed.picks?.[crossKey(headerKey(), pick)] !== undefined;
+  const reachable = () => {
+    const pick = currentPick();
+    if (pick !== undefined) return has(pick);
+    return states[headerKey()] !== undefined || combine?.bases[baseKey()] !== undefined;
+  };
+  const keepPick = () => {
+    const pick = currentPick();
+    if (pick === undefined || has(pick)) return "";
+    setPick(undefined);
+    const label = columns.find((c) => c.id === pick.id)?.label ?? pick.id;
+    return `, ${label} ${pick.key} cleared: no data for it under these filters`;
+  };
+  redrawn = (shown) => {
+    const pick = currentPick();
+    if (pick === undefined) return;
+    if (pickHasRows(shown, pick) !== false) return;
+    setPick(undefined);
+    const label = columns.find((c) => c.id === pick.id)?.label ?? pick.id;
+    void show(`${label} ${pick.key} cleared: no data for it in this range`);
+  };
   const stateOf = async (chosen: string) => {
+    const picked = parsed.picks?.[chosen];
+    if (picked !== undefined) {
+      const [header = ""] = JSON.parse(chosen) as string[];
+      const base = states[header] as RuntimeState | undefined;
+      return base === undefined ? undefined : pickedState(base, picked);
+    }
     const built = states[chosen];
     const src = script.dataset.hmEngine;
     if (built !== undefined || combine === undefined || !src) return built;
@@ -914,6 +1040,9 @@ function mountStates(params: URLSearchParams): void {
       writeParam(segmentId, segments === initialSegments ? undefined : segments);
     }
     for (const select of selects) writeSelect(select);
+    const pick = currentPick();
+    for (const column of columns)
+      writeParam(column.id, pick?.id === column.id ? pick.key : undefined);
     if (periods && state.periods !== undefined) {
       periods.textContent = JSON.stringify(state.periods);
       for (const again of refreshers) again(true);
@@ -946,8 +1075,14 @@ function mountStates(params: URLSearchParams): void {
       keys,
       choices?.blanks !== true,
       () => {
-        if (select === undefined || !reachable()) return false;
-        void show(`${select.label}: ${select.text()}`);
+        if (select === undefined) return false;
+        const pick = currentPick();
+        const cleared = keepPick();
+        if (!reachable()) {
+          setPick(pick);
+          return false;
+        }
+        void show(`${select.label}: ${select.text()}${cleared}`);
         return true;
       },
     );
@@ -961,9 +1096,28 @@ function mountStates(params: URLSearchParams): void {
   for (const button of buttons) {
     button.addEventListener("click", () => {
       button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
-      void show(segmentsAnnouncement());
+      const cleared = keepPick();
+      void show(`${segmentsAnnouncement()}${cleared}`);
     });
   }
+  wirePicks({
+    columns,
+    has,
+    choose(pick, text) {
+      setPick(pick);
+      void show(text);
+    },
+  });
+  let loaded = payload;
+  refreshers.push(() => {
+    const next = script.textContent;
+    if (!next || next === loaded) return;
+    loaded = next;
+    parsed = JSON.parse(next);
+    ({ states, combine } = parsed);
+    if (key() !== initial) void show(undefined);
+    else paintPicks(document);
+  });
   let requestedAny = false;
   const requested = buttons.length > 0 ? params.get(segmentId) : null;
   if (requested !== null) {
@@ -988,11 +1142,24 @@ function mountStates(params: URLSearchParams): void {
     if (select.set(keys)) requestedAny = true;
     else writeParams(select.id, undefined);
   }
-  if (!requestedAny) return;
+  for (const column of columns) {
+    const wanted = params.get(column.id);
+    if (wanted === null) continue;
+    const pick = { id: column.id, key: wanted };
+    if (currentPick() === undefined && has(pick)) {
+      setPick(pick);
+      requestedAny = true;
+    } else writeParam(column.id, undefined);
+  }
+  if (!requestedAny) {
+    paintPicks(document);
+    return;
+  }
   if (key() !== initial) void show(undefined);
   else {
     if (buttons.length > 0) writeParam(segmentId, undefined);
     for (const select of selects) writeParams(select.id, undefined);
+    paintPicks(document);
   }
 }
 

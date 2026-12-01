@@ -18,6 +18,7 @@ import {
 } from "./period-data.js";
 import { rangeKey } from "./periods.js";
 import type {
+  ExecutionContext,
   MeasureComponent,
   MeasureExpression,
   ParamBindings,
@@ -38,6 +39,74 @@ import {
   runDashboardBindings,
 } from "./run.js";
 import { nextDay, queryBounds } from "./windows.js";
+
+async function batchedInTaskOrder<T>(
+  executor: DashboardExecutor,
+  tasks: readonly ((executor: DashboardExecutor) => Promise<T>)[],
+): Promise<T[]> {
+  const many = executor.executeMany?.bind(executor);
+  if (many === undefined) return Promise.all(tasks.map((task) => task(executor)));
+  type Call = {
+    task: number;
+    query: PlannedQuery;
+    context: ExecutionContext;
+    resolve: (result: QueryResult) => void;
+    reject: (error: unknown) => void;
+  };
+  let active = tasks.length;
+  let waiting: Call[] = [];
+  const flush = async (calls: Call[]) => {
+    const groups = new Map<string, Call[]>();
+    for (const call of calls.sort((a, b) => a.task - b.task))
+      groups.set(call.query.id, [...(groups.get(call.query.id) ?? []), call]);
+    const settled: (() => void)[] = [];
+    for (const group of groups.values()) {
+      const [first] = group;
+      if (first === undefined) continue;
+      const results =
+        group.length > 1
+          ? await many(
+              first.query,
+              group.map((call) => call.context),
+            ).catch(() => undefined)
+          : undefined;
+      for (const [i, call] of group.entries()) {
+        const result = results?.[i];
+        if (result !== undefined) {
+          settled.push(() => call.resolve(result));
+          continue;
+        }
+        await executor.execute(call.query, call.context).then(
+          (one) => settled.push(() => call.resolve(one)),
+          (error) => settled.push(() => call.reject(error)),
+        );
+      }
+    }
+    for (const settle of settled) settle();
+  };
+  const check = () => {
+    if (active === 0 || waiting.length < active) return;
+    const calls = waiting;
+    waiting = [];
+    void flush(calls);
+  };
+  const shared = (task: number): DashboardExecutor => ({
+    horizon: (column) => executor.horizon(column),
+    execute: (query, context) =>
+      new Promise((resolve, reject) => {
+        waiting.push({ task, query, context, resolve, reject });
+        check();
+      }),
+  });
+  return Promise.all(
+    tasks.map((task, at) =>
+      task(shared(at)).finally(() => {
+        active--;
+        check();
+      }),
+    ),
+  );
+}
 
 function keyedParams(query: PlannedQuery, keyed: readonly string[]) {
   return query.params.flatMap((p) => (p.kind === "select" && keyed.includes(p.id) ? [p] : []));
@@ -402,50 +471,99 @@ export async function runPeriodData(
   bindings: ParamBindings = {},
   spanStart?: string,
 ): Promise<{ data?: PeriodData; diagnostics: Diagnostic[] }> {
+  const [one] = await runPeriodDataMany(
+    project,
+    dashboard,
+    executor,
+    [{ base, bindings }],
+    now,
+    spanStart,
+  );
+  return one ?? { diagnostics: [] };
+}
+
+/**
+ * runPeriodData for several pages of one dashboard at once, each with its own base and bindings:
+ * their presets run as one batch, so queries the bindings do not change run once.
+ */
+export async function runPeriodDataMany(
+  project: Project,
+  dashboard: string,
+  executor: DashboardExecutor,
+  pages: readonly { base: DashboardData; bindings: ParamBindings }[],
+  now?: Date,
+  spanStart?: string,
+): Promise<{ data?: PeriodData; diagnostics: Diagnostic[] }[]> {
   const spec = project.dashboards.get(dashboard)?.spec;
   const filter = spec?.filters?.find((f) => f.type === "period");
   const config = project.config.spec;
   if (spec === undefined || filter === undefined || config === undefined)
-    return { diagnostics: [] };
-  const diagnostics: Diagnostic[] = [];
-  const pending = new Map<string, RangeSpec>();
-  for (const option of filter.options) {
-    const key = rangeKey(option);
-    if (key !== base.periodFilter?.selected && !pending.has(key)) pending.set(key, option);
-  }
+    return pages.map(() => ({ diagnostics: [] }));
+  const pending = pages.map(({ base }) => {
+    const options = new Map<string, RangeSpec>();
+    for (const option of filter.options) {
+      const key = rangeKey(option);
+      if (key !== base.periodFilter?.selected && !options.has(key)) options.set(key, option);
+    }
+    return options;
+  });
+  const bindingsList = pages.flatMap(({ bindings }, i) =>
+    [...(pending[i]?.values() ?? [])].map((option) => ({ ...bindings, [filter.id]: option })),
+  );
   const presetRuns =
-    pending.size === 0
+    bindingsList.length === 0
       ? []
-      : await runDashboardBindings(
-          project,
-          dashboard,
+      : await runDashboardBindings(project, dashboard, executor, bindingsList, now);
+  let next = 0;
+  const out: { data?: PeriodData; diagnostics: Diagnostic[] }[] = [];
+  const cubesOf =
+    filter.custom === false
+      ? pages.map(() => undefined)
+      : await batchedInTaskOrder(
           executor,
-          [...pending.values()].map((option) => ({ ...bindings, [filter.id]: option })),
-          now,
+          pages.map(
+            ({ base, bindings }) =>
+              (shared: DashboardExecutor) =>
+                runCubeData(project, dashboard, shared, base, now, bindings, spanStart),
+          ),
         );
-  const ran = new Map([...pending.keys()].map((key, i) => [key, presetRuns[i]]));
-  const presets: Record<string, DashboardData> = {};
-  for (const option of filter.options) {
-    const key = rangeKey(option);
-    if (key in presets) continue;
-    if (key === base.periodFilter?.selected) {
-      presets[key] = base;
+  for (const [i, { base }] of pages.entries()) {
+    const keys = [...(pending[i]?.keys() ?? [])];
+    const ran = new Map(keys.map((key, k) => [key, presetRuns[next + k]]));
+    next += keys.length;
+    const diagnostics: Diagnostic[] = [];
+    const presets: Record<string, DashboardData> = {};
+    for (const option of filter.options) {
+      const key = rangeKey(option);
+      if (key in presets) continue;
+      if (key === base.periodFilter?.selected) {
+        presets[key] = base;
+        continue;
+      }
+      const run = ran.get(key);
+      if (run === undefined) continue;
+      diagnostics.push(...run.diagnostics.filter((d) => d.severity === "error"));
+      if (run.data) presets[key] = run.data;
+    }
+    if (diagnostics.length > 0) {
+      out.push({ diagnostics });
       continue;
     }
-    const run = ran.get(key);
-    if (run === undefined) continue;
-    diagnostics.push(...run.diagnostics.filter((d) => d.severity === "error"));
-    if (run.data) presets[key] = run.data;
+    const data: PeriodData = { version: PERIOD_DATA_VERSION, filter: filter.id, presets };
+    const cubes = cubesOf[i];
+    if (cubes === undefined) {
+      out.push({ data, diagnostics });
+      continue;
+    }
+    if (cubes.failed) {
+      out.push({ diagnostics: cubes.diagnostics });
+      continue;
+    }
+    diagnostics.push(...cubes.diagnostics);
+    if (cubes.data) data.custom = cubes.data;
+    out.push({ data, diagnostics });
   }
-  if (diagnostics.length > 0) return { diagnostics };
-  const data: PeriodData = { version: PERIOD_DATA_VERSION, filter: filter.id, presets };
-  if (filter.custom === false) return { data, diagnostics };
-
-  const cubes = await runCubeData(project, dashboard, executor, base, now, bindings, spanStart);
-  if (cubes.failed) return { diagnostics: cubes.diagnostics };
-  diagnostics.push(...cubes.diagnostics);
-  if (cubes.data) data.custom = cubes.data;
-  return { data, diagnostics };
+  return out;
 }
 
 /**

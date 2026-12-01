@@ -1,10 +1,12 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion } from "../geo/aliases.js";
 import type { Project } from "../spec/index.js";
-import type { DashboardData } from "./dashboard-data.js";
+import { columnLabel, pickValues } from "./assemble.js";
+import type { BlockData, DashboardData } from "./dashboard-data.js";
 import { optionKey, type SelectValue } from "./params.js";
 import { dayCubeQuery } from "./period-build.js";
-import type { CombineData, PeriodData } from "./period-data.js";
+import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js";
+import { pickHasRows } from "./pick-rows.js";
 import type { ExecutionContext, ParamBindings, PlannedQuery } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
 import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run.js";
@@ -56,6 +58,49 @@ export interface SegmentData {
    */
   states: Record<string, SegmentState>;
   combine?: CombineData;
+  /**
+   * The category columns a reader can pick a value of in the page's blocks. Picking one keeps the
+   * other filters. Absent when no block offers a pick.
+   */
+  crossfilter?: CrossfilterChoices[];
+  /** By crossKey: each built combination of the other filters with one value picked. */
+  picks?: Record<string, PickState>;
+}
+
+/** The most values a column's blocks may show on a page for the column to offer a pick. */
+export const MAX_PICK_VALUES = 64;
+
+/**
+ * A combination of the other filters (stateKey, the first item of its crossKey) with one value
+ * picked, kept as the blocks whose data differs from that combination's state: by "" for the data
+ * the page shows first, absent when it equals the preset the page shows, and by each preset's key.
+ * Every other block, and every other field of the data, is the combination's. custom is the
+ * pick's custom-range data as its queries, the other fields that differ from the combination's,
+ * and the cubes that differ or are its own; the rest is the combination's. Absent when the pick
+ * has none.
+ */
+export interface PickState {
+  selected: string[];
+  select?: Record<string, SelectValue[]>;
+  blocks: Record<string, BlockData[]>;
+  custom?: Partial<CustomRangeData>;
+}
+
+/** A category column whose values a reader can pick in the page's blocks (crossfilterColumns). */
+export interface CrossfilterChoices {
+  /** The filter's id: its query parameter in the page URL, and BlockCommon.pick.id. */
+  id: string;
+  /** The column as text, such as "Channel". */
+  label: string;
+  /** The blocks that draw the column's categories; they keep all of them when one is picked. */
+  blocks: string[];
+  /** Every value some combination of the other filters has a state for, sorted. */
+  options: SelectOption[];
+}
+
+/** The key in SegmentData.states of a combination (stateKey) with one category of a column picked. */
+export function crossKey(state: string, id: string, key: string): string {
+  return JSON.stringify([state, id, key]);
 }
 
 /** The most combinations a page embeds; more would make a page too slow to build and load. */
@@ -360,6 +405,340 @@ export async function runSegmentData(
     ...(combined.length > 0 ? { combined } : {}),
     diagnostics,
   };
+}
+
+/**
+ * Adds to a page the states of the values a reader can pick in a block, for each built combination
+ * of the page's other filters: the dashboard run with that value bound to the column's crossfilter
+ * filter, completed (its period presets) by complete. The values are those the picking blocks show
+ * in the combination at any preset, then those they show once another value is picked, until none
+ * is new. A column whose filter reaches no other block offers no pick. Each pick keeps only the
+ * blocks that differ from its combination's (PickState). Columns go in by their number of states,
+ * fewest first, while the page stays within MAX_FILTER_STATES states and its picks within room
+ * bytes; a column past either is left out with an HM4027 warning. A column whose blocks show more
+ * than MAX_PICK_VALUES values offers no pick, without a warning. Values that only another pick
+ * shows go in while both hold, and are left out without a warning past them: their rows show
+ * without a pick. segments is the page's SegmentData, undefined without other filters; page is
+ * the data and presets it shows then.
+ */
+export async function runCrossfilterStates(
+  project: Project,
+  dashboard: string,
+  executor: DashboardExecutor,
+  segments: SegmentData | undefined,
+  page: { data: DashboardData; periods?: PeriodData },
+  room: number,
+  complete: (pages: { state: SegmentState; bindings: ParamBindings }[]) => Promise<Diagnostic[]>,
+  now?: Date,
+): Promise<{ data?: SegmentData; diagnostics: Diagnostic[] }> {
+  const unchanged = { ...(segments ? { data: segments } : {}), diagnostics: [] };
+  const { plan } = planDashboard(project, dashboard);
+  if (plan === undefined) return unchanged;
+  const queries = new Map(plan.queries.map((q) => [q.id, q]));
+  const params = plan.params.flatMap((param) =>
+    param.kind === "select" &&
+    param.crossfilter !== undefined &&
+    plan.blocks.some(
+      (b) =>
+        param.crossfilter?.includes(b.blockId) !== true &&
+        b.queryIds.some((id) => queries.get(id)?.params.some((q) => q.id === param.id)),
+    )
+      ? [param]
+      : [],
+  );
+  if (params.length === 0) return unchanged;
+  const headers: [string, SegmentState][] = segments
+    ? Object.entries(segments.states)
+    : [["", { selected: [], data: page.data, ...(page.periods ? { periods: page.periods } : {}) }]];
+  const file = project.dashboards.get(dashboard);
+  type Candidate = { header: string; state: SegmentState; id: string; option: SelectOption };
+  const shownIn = (
+    header: string,
+    state: SegmentState,
+    shown: SegmentState,
+    ids: readonly string[],
+  ): Candidate[] =>
+    [shown.data, ...Object.values(shown.periods?.presets ?? {})].flatMap((view) =>
+      view.blocks.flatMap((block) => {
+        const pick = block.pick;
+        const values = pickValues(block);
+        if (pick === undefined || values === undefined || !ids.includes(pick.id)) return [];
+        return pick.keys.flatMap((key, i) => {
+          const value = values[i];
+          return key === null || value === null || value === undefined
+            ? []
+            : [
+                {
+                  header,
+                  state,
+                  id: pick.id,
+                  option: { key, value: key === String(value) ? value : key },
+                },
+              ];
+        });
+      }),
+    );
+  const picks: Record<string, PickState> = {};
+  const tried = new Set<string>();
+  const unique = (list: Candidate[]) => {
+    const out = new Map<string, Candidate>();
+    for (const c of list) {
+      const key = crossKey(c.header, c.id, c.option.key);
+      if (!out.has(key) && picks[key] === undefined && !tried.has(key)) out.set(key, c);
+    }
+    return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  };
+  const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+  let used = segments ? 0 : bytes(Object.fromEntries(headers));
+  const build = async (batch: [string, Candidate][]) => {
+    const bindings = batch.map(([, c]) => ({
+      ...(segments ? stateBindings(segments, c.state) : {}),
+      [c.id]: [c.option.value],
+    }));
+    const runs = await runDashboardBindings(project, dashboard, executor, bindings, now);
+    const errors: Diagnostic[] = [];
+    const built: [string, Candidate, SegmentState, ParamBindings][] = [];
+    for (const [i, [key, c]] of batch.entries()) {
+      const run = runs[i];
+      errors.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
+      if (run?.data === undefined) continue;
+      const state: SegmentState = {
+        selected: c.state.selected,
+        select: { ...(c.state.select ?? {}), [c.id]: [c.option.value] },
+        data: run.data,
+      };
+      built.push([key, c, state, bindings[i] ?? {}]);
+    }
+    errors.push(...(await complete(built.map(([, , state, b]) => ({ state, bindings: b })))));
+    return { errors, built: built.map(([key, c, state]) => [key, c, state] as const) };
+  };
+  const full: { c: Candidate; state: SegmentState }[] = [];
+  const keep = (key: string, c: Candidate, state: SegmentState) => {
+    const pick = pickState(c.state, state);
+    used += bytes(pick);
+    picks[key] = pick;
+    full.push({ c, state });
+  };
+  const fits = (c: Candidate, state: SegmentState) =>
+    used + bytes(pickState(c.state, state)) <= room;
+  const megabytes = (n: number) => (n / 1_000_000).toFixed(2);
+  const diagnostics: Diagnostic[] = [];
+  const located = (id: string) => {
+    const pointer = plan.blocks.find((b) => b.blockId === id)?.pointer ?? "";
+    return file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {};
+  };
+  const leftOut = (
+    param: (typeof params)[number],
+    values: number,
+    states: number,
+    why: string,
+  ): Diagnostic => ({
+    code: "HM4027",
+    severity: "warning",
+    message: `dashboard "${dashboard}" offers no pick of "${param.column}" in ${param.crossfilter?.map((b) => `"${b}"`).join(", ")}: ${values} values${headers.length > 1 ? ` × ${headers.length} combinations of the other filters` : ""} would need ${states} more states, ${why}`,
+    ...located(param.crossfilter?.[0] ?? ""),
+    help: `a page computes the other blocks ahead for every value a reader can pick; show fewer "${param.column}" values in those blocks (a limit), drop a header filter, or move blocks to another dashboard`,
+    docs: docsCommand("HM4027"),
+  });
+  const first = unique(
+    headers.flatMap(([header, state]) =>
+      shownIn(
+        header,
+        state,
+        state,
+        params.map((p) => p.id),
+      ),
+    ),
+  );
+  const columns = params
+    .map((param) => ({ param, pending: first.filter(([, c]) => c.id === param.id) }))
+    .sort(
+      (a, b) =>
+        a.pending.length - b.pending.length ||
+        (a.param.id < b.param.id ? -1 : a.param.id > b.param.id ? 1 : 0),
+    );
+  const live: typeof params = [];
+  for (const { param, pending } of columns) {
+    if (pending.length === 0) continue;
+    const values = new Set(pending.map(([, c]) => c.option.key)).size;
+    if (values > MAX_PICK_VALUES) continue;
+    const states = headers.length + Object.keys(picks).length;
+    if (states + pending.length > MAX_FILTER_STATES) {
+      diagnostics.push(
+        leftOut(
+          param,
+          values,
+          pending.length,
+          `past the ${MAX_FILTER_STATES} a page builds (it has ${states})`,
+        ),
+      );
+      continue;
+    }
+    const [sample, ...rest] = pending;
+    if (sample === undefined) continue;
+    const probe = await build([sample]);
+    if (probe.errors.length > 0) return { diagnostics: probe.errors };
+    const [built] = probe.built;
+    if (built === undefined) continue;
+    const tooLarge = (size: number) =>
+      leftOut(
+        param,
+        values,
+        pending.length,
+        `about ${megabytes(size)} MB of data, past the ${megabytes(Math.max(0, room - used))} MB the page has left for picks`,
+      );
+    const estimate = bytes(pickState(built[1].state, built[2])) * pending.length;
+    if (used + estimate > room) {
+      diagnostics.push(tooLarge(estimate));
+      continue;
+    }
+    const done = await build(rest);
+    if (done.errors.length > 0) return { diagnostics: done.errors };
+    const column = [built, ...done.built];
+    const size = column.reduce((sum, [, c, state]) => sum + bytes(pickState(c.state, state)), 0);
+    if (used + size > room) {
+      diagnostics.push(tooLarge(size));
+      continue;
+    }
+    for (const b of column) keep(...b);
+    live.push(param);
+  }
+  const ids = live.map((p) => p.id);
+  const hiddenIn = (header: string, state: SegmentState): Candidate[] => {
+    const offered = new Map<string, { id: string; option: SelectOption }>();
+    for (const [key, pick] of Object.entries(picks)) {
+      const [, id, option] = JSON.parse(key) as [string, string, string];
+      const value = pick.select?.[id]?.[0];
+      if (value !== undefined)
+        offered.set(JSON.stringify([id, option]), { id, option: { key: option, value } });
+    }
+    const views = [state.data, ...Object.values(state.periods?.presets ?? {})].map((view) =>
+      view.blocks.flatMap((block) => (block.pick ? [block.pick] : [])),
+    );
+    return [...offered.values()].flatMap(({ id, option }) =>
+      views.some((shown) => pickHasRows(shown, { id, key: option.key }) === true)
+        ? [{ header, state, id, option }]
+        : [],
+    );
+  };
+  const survivors = () => headers.flatMap(([header, state]) => hiddenIn(header, state));
+  let revealed = unique([
+    ...full.flatMap(({ c, state }) =>
+      shownIn(
+        c.header,
+        c.state,
+        state,
+        ids.filter((other) => other !== c.id),
+      ),
+    ),
+    ...survivors(),
+  ]);
+  while (revealed.length > 0) {
+    const left = Math.max(0, MAX_FILTER_STATES - headers.length - Object.keys(picks).length);
+    const batch = used > room ? [] : revealed.slice(0, left);
+    if (batch.length === 0) break;
+    for (const [key] of batch) tried.add(key);
+    const done = await build(batch);
+    if (done.errors.length > 0) return { diagnostics: done.errors };
+    const kept: typeof done.built = [];
+    for (const b of done.built) {
+      if (!fits(b[1], b[2])) continue;
+      keep(...b);
+      kept.push(b);
+    }
+    revealed = unique([
+      ...kept.flatMap(([, c, state]) =>
+        shownIn(
+          c.header,
+          c.state,
+          state,
+          ids.filter((other) => other !== c.id),
+        ),
+      ),
+      ...survivors(),
+    ]);
+  }
+  const compare = compareOptions(page.data.locale);
+  const crossfilter = live.flatMap((param): CrossfilterChoices[] => {
+    const options = new Map<string, SelectOption>();
+    for (const [key, pick] of Object.entries(picks)) {
+      const [, id, option] = JSON.parse(key) as [string, string, string];
+      const value = pick.select?.[id]?.[0];
+      if (id === param.id && value !== undefined && !options.has(option)) {
+        options.set(option, { key: option, value });
+      }
+    }
+    return options.size === 0
+      ? []
+      : [
+          {
+            id: param.id,
+            label: columnLabel(param.column),
+            blocks: param.crossfilter ?? [],
+            options: [...options.values()].sort(compare),
+          },
+        ];
+  });
+  if (crossfilter.length === 0) return { ...unchanged, diagnostics };
+  const data: SegmentData = {
+    ...(segments ?? {
+      version: SEGMENT_DATA_VERSION,
+      states: Object.fromEntries(headers),
+    }),
+    crossfilter,
+    picks: Object.fromEntries(
+      Object.entries(picks).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    ),
+  };
+  return { data, diagnostics };
+}
+
+/**
+ * A pick's state kept as the blocks that differ from its combination's state, by view: "" for the
+ * data shown first, and each preset's key. The data shown first is left out when it equals the
+ * preset it shows. Custom-range data is kept whole.
+ */
+function pickState(header: SegmentState, state: SegmentState): PickState {
+  const changed = (own: DashboardData, base: DashboardData | undefined) =>
+    own.blocks.filter((block) => {
+      const before = base?.blocks.find((b) => b.id === block.id);
+      return before === undefined || JSON.stringify(before) !== JSON.stringify(block);
+    });
+  const blocks: Record<string, BlockData[]> = {};
+  for (const [key, view] of Object.entries(state.periods?.presets ?? {})) {
+    blocks[key] = changed(view, header.periods?.presets[key]);
+  }
+  const shown = state.data.periodFilter?.selected;
+  const preset = shown === undefined ? undefined : state.periods?.presets[shown];
+  if (preset === undefined || JSON.stringify(preset.blocks) !== JSON.stringify(state.data.blocks)) {
+    blocks[""] = changed(state.data, header.data);
+  }
+  return {
+    selected: state.selected,
+    ...(state.select ? { select: state.select } : {}),
+    blocks,
+    ...(state.periods?.custom
+      ? { custom: customChanges(header.periods?.custom, state.periods.custom) }
+      : {}),
+  };
+}
+
+function customChanges(
+  base: CustomRangeData | undefined,
+  own: CustomRangeData,
+): Partial<CustomRangeData> {
+  if (base === undefined) return own;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const out: Partial<CustomRangeData> = { queries: own.queries };
+  for (const key of Object.keys(own) as (keyof CustomRangeData)[]) {
+    if (key !== "queries" && key !== "cubes" && !same(base[key], own[key])) {
+      Object.assign(out, { [key]: own[key] });
+    }
+  }
+  const cubes = Object.fromEntries(
+    Object.entries(own.cubes).filter(([key, cube]) => !same(base.cubes[key], cube)),
+  );
+  return Object.keys(cubes).length > 0 ? { ...out, cubes } : out;
 }
 
 /** The filter values a combination binds, for running it again (its period presets). */

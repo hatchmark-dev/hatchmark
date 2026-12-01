@@ -70,9 +70,10 @@ export function renderBarList(block: BarListData, ctx: RenderContext): string {
   }
   const peak = Math.max(0, ...block.rows.map((r) => Math.abs(r.value ?? 0)));
   const lang = langAttr(ctx.data.locale);
-  const rows = block.rows.map((r) =>
+  const rows = block.rows.map((r, i) =>
     rankedRow(
       {
+        ...(block.pick?.keys[i] ? { attrs: ` data-hm-k="${esc(block.pick.keys[i])}"` } : {}),
         rank: r.rank,
         name: r.label,
         value: formatValue(r.value, metric, ctx.data.locale, "compact"),

@@ -38,10 +38,12 @@ const hot = import.meta.hot;
 if (hot) {
   hot.on(
     "hatchmark:update",
-    (event: { dashboard: string; cards: CardUpdate[]; periods?: string }) => {
+    (event: { dashboard: string; cards: CardUpdate[]; periods?: string; segments?: string }) => {
       if (event.dashboard !== state.dashboard) return;
       const periods = document.querySelector("script[data-hm-periods]");
       if (event.periods !== undefined && periods) periods.textContent = event.periods;
+      const segments = document.querySelector("script[data-hm-segments]");
+      if (event.segments !== undefined && segments) segments.textContent = event.segments;
       const grid = document.querySelector("main.hm-grid");
       for (const update of event.cards) {
         const item = grid?.children[update.index];
@@ -56,7 +58,7 @@ if (hot) {
         window.hatchmark?.mount(next);
         keepGrains(target, next);
       }
-      if (event.periods !== undefined) window.hatchmark?.refresh();
+      if (event.periods !== undefined || event.segments !== undefined) window.hatchmark?.refresh();
     },
   );
   hot.on("hatchmark:reload", (event: { dashboard?: string }) => {

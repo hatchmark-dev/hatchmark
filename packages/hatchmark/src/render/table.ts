@@ -284,7 +284,9 @@ export function renderTable(
         (m) => row.share?.[m],
         row.kind !== "subtotal",
       );
-      return `<tr${cls} data-hm-kind="${kind}"${level}${single}>${keys}${cells}</tr>`;
+      const pick = block.pick?.keys[index];
+      const picked = pick === null || pick === undefined ? "" : ` data-hm-k="${attr(pick)}"`;
+      return `<tr${cls} data-hm-kind="${kind}"${level}${single}${picked}>${keys}${cells}</tr>`;
     })
     .join("");
   const total = block.total

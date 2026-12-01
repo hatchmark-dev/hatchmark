@@ -9,6 +9,7 @@ export interface PeriodView {
   nameIsDates: boolean;
   lang?: string;
   presetOnly: string[];
+  picks?: { id: string; keys: (string | null)[]; more?: (string | number | boolean)[] }[];
 }
 
 interface Engine {

@@ -1,8 +1,11 @@
+import { canPick } from "./picks.js";
+
 interface RuntimeMap {
   label: string;
   none: string;
   regions: Record<string, { n: string; v?: string; k?: string; s?: string }>;
   order: string[];
+  keys?: Record<string, string>;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -153,6 +156,8 @@ export function attachMap(figure: HTMLElement): void {
     tooltip(id);
     place(event.clientX, event.clientY);
   };
+  const picks = figure.hasAttribute("data-hm-pick");
+  const picked = (id: string) => figure.dispatchEvent(new CustomEvent("hm-pick", { detail: id }));
   const plot = figure.querySelector<HTMLElement>(".hm-map-frame");
   for (const [area, scroll] of [
     [plot, true],
@@ -166,6 +171,12 @@ export function attachMap(figure: HTMLElement): void {
     area?.addEventListener("pointerleave", (event) => {
       if (event.pointerType !== "touch") select(undefined, false);
     });
+    if (picks) {
+      area?.addEventListener("click", (event) => {
+        const id = target(event as PointerEvent);
+        if (id !== undefined) picked(id);
+      });
+    }
   }
   document.addEventListener("pointerdown", (event) => {
     if (current !== undefined && !figure.contains(event.target as Node)) select(undefined, false);
@@ -176,6 +187,11 @@ export function attachMap(figure: HTMLElement): void {
     svg.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         select(undefined, false);
+        return;
+      }
+      if (picks && current !== undefined && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        picked(current);
         return;
       }
       const step =
@@ -202,7 +218,17 @@ export function attachMap(figure: HTMLElement): void {
         place(box.left + box.width / 2, box.top + box.height / 2);
       } else if (tip) tip.style.display = "none";
       const region = data.regions[id];
-      live.textContent = [region?.n, region?.v, region?.k, region?.s].filter(Boolean).join(", ");
+      live.textContent = [
+        region?.n,
+        region?.v,
+        region?.k,
+        region?.s,
+        picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id])
+          ? "Enter filters the page"
+          : undefined,
+      ]
+        .filter(Boolean)
+        .join(", ");
     });
     svg.addEventListener("blur", () => select(undefined, false));
   }

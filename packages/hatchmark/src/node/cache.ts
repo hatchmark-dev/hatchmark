@@ -107,6 +107,8 @@ interface KeyParts {
 
 type Storage = "double" | "varchar" | "boolean" | "json";
 
+type BatchMeta = Omit<QueryResult, "rows" | "groupingSet"> & { rows: number; grouped: boolean };
+
 type InnerExecutor = DashboardExecutor & { close(): Promise<void>; sql?: SqlExecutor["sql"] };
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -524,84 +526,60 @@ export async function createCachedExecutor(options: {
       return result;
     },
     async executeMany(query, contexts) {
-      const run = async (executor: InnerExecutor, batch: ExecutionContext[]) => {
-        if (executor.executeMany !== undefined) return executor.executeMany(query, batch);
+      const run = async (executor: InnerExecutor) => {
+        if (executor.executeMany !== undefined) return executor.executeMany(query, contexts);
         const out: QueryResult[] = [];
-        for (const context of batch) out.push(await executor.execute(query, context));
+        for (const context of contexts) out.push(await executor.execute(query, context));
         return out;
       };
-      const cacheable = plannedInput(query) && !readsRawSql(query);
-      const keys = await Promise.all(
-        contexts.map(async (context) => {
-          const parts = cacheable
-            ? await keyParts("query", readSources(query), query, context)
-            : undefined;
-          return parts === undefined || !stats.enabled
-            ? undefined
-            : { parts, key: sha256(canonicalJson(parts)) };
-        }),
-      );
-      const results: (QueryResult | undefined)[] = [];
-      const uncached: number[] = [];
-      const missed: number[] = [];
-      for (const [i, entry] of keys.entries()) {
-        if (entry === undefined) {
-          uncached.push(i);
-          continue;
-        }
-        const hit = await read("query", query.id, entry.key);
-        if (hit === undefined) {
-          missed.push(i);
-          continue;
-        }
-        stats.hits++;
-        const { columns, ...rest } = hit.header.meta as unknown as Omit<
-          QueryResult,
-          "rows" | "groupingSet"
-        >;
-        results[i] = {
-          columns,
-          rows: hit.rows,
-          ...(hit.grouping !== undefined ? { groupingSet: hit.grouping } : {}),
-          ...rest,
-        };
-      }
-      if (uncached.length > 0) {
-        stats.misses += uncached.length;
+      const parts =
+        plannedInput(query) && !readsRawSql(query)
+          ? await keyParts("query", readSources(query), query, contexts)
+          : undefined;
+      if (parts === undefined || !stats.enabled) {
+        stats.misses++;
         const copied = snapshotting && (await dataFiles(readSources(query))) !== undefined;
-        const executor = await (copied ? snapshotExecutor : projectExecutor).get();
-        const ran = await run(
-          executor,
-          uncached.map((i) => contexts[i] as ExecutionContext),
-        );
-        uncached.forEach((i, n) => {
-          results[i] = ran[n];
+        return run(await (copied ? snapshotExecutor : projectExecutor).get());
+      }
+      const key = sha256(canonicalJson(parts));
+      const hit = await read("query", query.id, key);
+      if (hit !== undefined) {
+        stats.hits++;
+        let at = 0;
+        return (hit.header.meta.batch as BatchMeta[]).map(({ rows, grouped, columns, ...rest }) => {
+          const from = at;
+          at += rows;
+          return {
+            columns,
+            rows: hit.rows.slice(from, at),
+            ...(grouped ? { groupingSet: hit.grouping?.slice(from, at) ?? [] } : {}),
+            ...rest,
+          } as QueryResult;
         });
       }
-      if (missed.length > 0) {
-        stats.misses += missed.length;
-        const executor = await (snapshotting ? snapshotExecutor : projectExecutor).get();
-        const ran = await run(
-          executor,
-          missed.map((i) => contexts[i] as ExecutionContext),
-        );
-        missed.forEach((i, n) => {
-          const result = ran[n] as QueryResult;
-          results[i] = result;
-          const entry = keys[i] as { parts: KeyParts; key: string };
-          const { rows, groupingSet, ...meta } = result;
-          pending.push({
-            kind: "query",
-            id: query.id,
-            key: entry.key,
-            parts: entry.parts,
-            meta,
-            rows,
-            ...(groupingSet !== undefined ? { grouping: groupingSet } : {}),
-          });
-        });
-      }
-      return results as QueryResult[];
+      stats.misses++;
+      const ran = await run(await (snapshotting ? snapshotExecutor : projectExecutor).get());
+      const grouped = ran.some((result) => result.groupingSet !== undefined);
+      pending.push({
+        kind: "query",
+        id: query.id,
+        key,
+        parts,
+        meta: {
+          batch: ran.map(
+            ({ rows, groupingSet, ...meta }): BatchMeta => ({
+              ...meta,
+              rows: rows.length,
+              grouped: groupingSet !== undefined,
+            }),
+          ),
+        },
+        rows: ran.flatMap((result) => result.rows),
+        ...(grouped
+          ? { grouping: ran.flatMap((result) => result.groupingSet ?? result.rows.map(() => -1)) }
+          : {}),
+      });
+      return ran;
     },
     async horizon(column) {
       const source = planningSources(config.sources)[column.source];
@@ -651,9 +629,13 @@ export async function createCachedExecutor(options: {
       const names = (await readdir(target).catch(() => [] as string[])).filter(
         (n) => n.startsWith(`${query.id}.`) && n.endsWith(".parquet"),
       );
+      const headers = [];
       for (const name of names) {
         const older = await readHeader(path.join(target, name));
-        if (older?.format !== CACHE_FORMAT) continue;
+        if (older?.format === CACHE_FORMAT) headers.push(older);
+      }
+      const sameContext = headers.filter((h) => h.parts.context === parts.context);
+      for (const older of sameContext.length > 0 ? sameContext : headers) {
         const changed: NonNullable<CacheProbe["changed"]> = [];
         if (older.parts.engine !== parts.engine) changed.push("engine");
         if (older.parts.context !== parts.context) changed.push("context");

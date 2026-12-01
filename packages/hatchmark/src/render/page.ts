@@ -64,6 +64,7 @@ import {
 import { textWidth } from "./measure.js";
 import { timeOf } from "./partial.js";
 import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText } from "./period.js";
+import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
@@ -1073,6 +1074,8 @@ export interface PageFeatures {
   nav?: boolean;
   facets?: boolean;
   notes?: boolean;
+  /** A reader can pick a category in a block to filter the others. */
+  picks?: boolean;
 }
 
 export function pageStyles(
@@ -1083,6 +1086,7 @@ export function pageStyles(
     layoutGroups = false,
     segments = false,
     selects = false,
+    picks = false,
     maps = false,
     tiles = false,
     symbols = false,
@@ -1240,6 +1244,7 @@ export function pageStyles(
     ...(groups ? [groupStyles(theme)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
     ...(selects ? [selectStyles(theme)] : []),
+    ...(picks ? [pickStyles(theme)] : []),
     ...(tiles ? [tileStyles(theme)] : []),
     ...(symbols ? [symbolStyles()] : []),
     ...(focus ? [focusStyles(theme)] : []),
@@ -1467,6 +1472,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
         options.segments?.selects?.find((s) => s.id === filter.id),
       ),
     ),
+    options.segments?.crossfilter ? PICK_SLOT : "",
   ].join("");
   const note = data.periodFilter
     ? `<p class="hm-period-note" data-hm-period-note aria-live="polite" hidden></p>`
@@ -1505,6 +1511,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
       selects: (data.selectFilters?.length ?? 0) > 0,
+      picks: options.segments?.crossfilter !== undefined,
       maps: data.blocks.some((b) => b.type === "map"),
       tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
       symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),

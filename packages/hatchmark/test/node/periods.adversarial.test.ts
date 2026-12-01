@@ -226,9 +226,15 @@ describe("custom ranges: the browser path equals runDashboard's SQL path with th
       ];
       for (const w of ranges) {
         const binding = { start: w[0], end: w[1] } as unknown as RangeSpec;
-        const sql = await runDashboard(project, "explorer", executor, undefined, {
-          period: binding,
-        });
+        const sql = await runDashboard(
+          { ...project, crossfilter: true },
+          "explorer",
+          executor,
+          undefined,
+          {
+            period: binding,
+          },
+        );
         expect(sql.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
         const browser = custom(w);
         compareData(

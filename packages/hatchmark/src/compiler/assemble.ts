@@ -339,6 +339,7 @@ class Assembler {
   private readonly unfolded = new Set<string>();
   readonly requests = new Map<string, OtherRequest>();
   readonly folded = new Map<string, Set<string>>();
+  readonly hidden = new Map<string, Key[]>();
   private pending = 0;
 
   constructor(
@@ -1644,6 +1645,7 @@ class Assembler {
             )
             .map(({ c }) => c);
     const shown = block.limit === undefined ? sorted : sorted.slice(0, block.limit);
+    this.hidden.set(plan.blockId, sorted.slice(shown.length));
     const axis: CategoryAxis = { kind: "category", column, categories: shown };
     const targeted = this.chartTarget(
       block,
@@ -1903,6 +1905,11 @@ class Assembler {
       .sort((a, b) => a.value - b.value || compareKey(a.key, b.key, this.compareText));
     const empty = rows.length - positive.length - negative.length;
     const rest = positive.slice(limit);
+    const drawn = new Set(positive.slice(0, limit).map((r) => JSON.stringify(r.key)));
+    this.hidden.set(
+      plan.blockId,
+      rows.filter((r) => !drawn.has(JSON.stringify(r.key))).map((r) => r.key),
+    );
     const summed = rest.reduce((sum, r) => sum + r.value, 0);
     const folded =
       rest.length === 0
@@ -2068,6 +2075,10 @@ class Assembler {
         compareKey(a.key, b.key, this.compareText),
     );
     let rank = 0;
+    this.hidden.set(
+      plan.blockId,
+      found.slice(limit).map((r) => r.key),
+    );
     const rows: BarListRow[] = found.slice(0, limit).map((r, i) => {
       if (r.value === null) return r;
       if (i === 0 || found[i - 1]?.value !== r.value) rank = i + 1;
@@ -2270,6 +2281,11 @@ class Assembler {
       if (block.limit === undefined || sorted.length <= block.limit) return sorted;
       const rest = sorted.slice(block.limit);
       const folded = rest.map((r) => r.keys);
+      if (width === 1)
+        this.hidden.set(
+          plan.blockId,
+          folded.map((k) => k[0] ?? null),
+        );
       return [
         ...sorted.slice(0, block.limit),
         ...(block.other === true
@@ -2843,7 +2859,7 @@ function selectFilters(
   context: ExecutionContext,
 ): { selectFilters: NonNullable<DashboardData["selectFilters"]> } | Record<string, never> {
   const shown = plan.params.flatMap((param) => {
-    if (param.kind !== "select" || param.sources.length === 0) return [];
+    if (param.kind !== "select" || param.sources.length === 0 || param.crossfilter) return [];
     const filter = filters?.find((f) => f.type === "select" && f.id === param.id);
     const values = selectValues({ ...param, source: "" }, context.bindings);
     return [
@@ -2858,7 +2874,50 @@ function selectFilters(
   return shown.length === 0 ? {} : { selectFilters: shown };
 }
 
-function columnLabel(column: string): string {
+/**
+ * The values of the categories a block draws, in drawing order (BlockCommon.pick), null where a
+ * category holds none or is an Other or subtotal row. Undefined for a block without categories.
+ */
+export function pickValues(block: BlockData): (string | number | boolean | null)[] | undefined {
+  const value = (v: string | number | boolean | null | undefined) =>
+    v === undefined || v === "" ? null : v;
+  if (block.type === "bar") {
+    return block.axis.kind === "category" ? block.axis.categories.map(value) : undefined;
+  }
+  if (block.type === "pie" || block.type === "donut") {
+    return [...block.slices.map((s) => value(s.key)), ...(block.other ? [null] : [])];
+  }
+  if (block.type === "bar_list") return block.rows.map((r) => value(r.key));
+  if (block.type === "table") {
+    return block.rows.map((r) => (r.kind === undefined ? value(r.keys[0]) : null));
+  }
+  if (block.type === "map") {
+    return block.regions.map((r) => value(block.match.find((m) => m.region === r.id)?.key));
+  }
+  return undefined;
+}
+
+/** Each block a crossfilter filter names, with the key each of its categories binds. */
+function withPicks(
+  blocks: BlockData[],
+  plan: QueryPlan,
+  hidden: ReadonlyMap<string, Key[]>,
+): BlockData[] {
+  return blocks.map((block) => {
+    const param = plan.params.find(
+      (p) => p.kind === "select" && p.crossfilter?.includes(block.id) === true,
+    );
+    const values = pickValues(block);
+    if (param?.kind !== "select" || values === undefined) return block;
+    const keys = values.map((v) => (v === null ? null : optionKey(v, param.geos)));
+    const more = (hidden.get(block.id) ?? []).filter(
+      (v): v is string | number | boolean => v !== null && v !== "",
+    );
+    return { ...block, pick: { id: param.id, keys, ...(more.length === 0 ? {} : { more }) } };
+  });
+}
+
+export function columnLabel(column: string): string {
   const text = column.replaceAll("_", " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -3029,7 +3088,7 @@ export function assembleWith(
     ...segmentFilter(plan, context),
     ...selectFilters(spec.filters, plan, context),
     metrics,
-    blocks,
+    blocks: withPicks(blocks, plan, assembler.hidden),
     ...(layoutGroups.length > 0 ? { layoutGroups } : {}),
     ...(file?.report === undefined
       ? {}

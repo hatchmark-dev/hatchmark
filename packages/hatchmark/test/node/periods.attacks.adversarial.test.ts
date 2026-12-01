@@ -407,7 +407,13 @@ describe("empty and null groups, non-additive metrics, and a select default with
           ...randomRanges(10, c.payload.custom?.span as { start: string; end: string }, 5),
         ]) {
           const binding = { start: w[0], end: w[1] } as unknown as RangeSpec;
-          const sql = await runDashboard(project, name, executor, undefined, { period: binding });
+          const sql = await runDashboard(
+            { ...project, crossfilter: true },
+            name,
+            executor,
+            undefined,
+            { period: binding },
+          );
           const browser = customOf(c, w);
           const blank = (d: unknown) =>
             JSON.parse(JSON.stringify(d), (k, v) => (BLIND.has(k) ? undefined : v));

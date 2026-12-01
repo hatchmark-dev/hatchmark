@@ -32,6 +32,7 @@ import { type Metric, metricSchema } from "./metric.js";
 import { REPORT_EXTENSION, readReport } from "./report.js";
 import { type Segment, segmentSchema } from "./segment.js";
 import { svgProblem } from "./svg.js";
+import { leafBlocks } from "./units.js";
 import { issuesToDiagnostics } from "./zod-diagnostics.js";
 
 export const CONFIG_FILE = "hatchmark.yaml";
@@ -93,14 +94,25 @@ export interface Project {
    */
   columns: Map<string, string[]>;
   /**
-   * Column names and DuckDB types of the sources an in_table or not_in_table filter compares, when
-   * the host can read them (ProjectHost.columnTypes). A source missing from the map has unknown types.
+   * Column names and DuckDB types of the sources an in_table or not_in_table filter compares, and of
+   * the sources with a column a block groups by, when the host can read them
+   * (ProjectHost.columnTypes). A source missing from the map has unknown types.
    */
   columnTypes: Map<string, { name: string; type: string }[]>;
   /** The schema of each database source whose columns the host could read (ProjectHost.database). */
   databases: Map<string, DatabaseSchema>;
+  /**
+   * The distinct values of the region column of each map block, by source then lowercased column,
+   * when the host can read them (ProjectHost.regionValues). A missing entry has unknown values.
+   */
+  regionValues?: Map<string, Map<string, string[]>>;
   /** The SVG text of brand.logo, when it is set and readable; filled by loadProject. */
   logo?: string;
+  /**
+   * Plan a filter for each category column a block groups by, so a built page can filter its other
+   * blocks to the category a reader picks. Set by build and dev for the pages they write.
+   */
+  crossfilter?: true;
 }
 
 /**
@@ -243,12 +255,17 @@ export interface ProjectHost {
   /**
    * Optional: the column names and types of a source as the host's query engine reads it, with the
    * source's reader options; undefined when it cannot tell. Read only for sources whose columns an
-   * in_table or not_in_table filter compares.
+   * in_table or not_in_table filter compares, or that have a column a block groups by.
    */
   columnTypes?(
     file: string,
     source: FileSource,
   ): Promise<{ name: string; type: string }[] | undefined>;
+  /**
+   * Optional: the distinct non-null values of a column of a file source, as text; undefined when it
+   * cannot tell or the column has too many. Read only for the region column of a map block.
+   */
+  regionValues?(file: string, source: FileSource, column: string): Promise<string[] | undefined>;
   /**
    * Optional: the columns of a database source, without reading its rows. Rejects with a
    * DatabaseProblem when the database cannot be read. Hosts without database access leave it out,
@@ -489,6 +506,15 @@ export async function loadProject(
         const types = await host.columnTypes(file, source).catch(() => undefined);
         if (types !== undefined) project.columnTypes.set(name, types);
       }
+      for (const column of host.regionValues ? regionColumns(project) : []) {
+        if (hasColumn(project.columns.get(name), column) === false) continue;
+        const values = await host.regionValues?.(file, source, column).catch(() => undefined);
+        if (values === undefined) continue;
+        project.regionValues ??= new Map();
+        const own = project.regionValues.get(name) ?? new Map<string, string[]>();
+        own.set(column.toLowerCase(), values);
+        project.regionValues.set(name, own);
+      }
       continue;
     }
     project.missingData.add(name);
@@ -569,6 +595,15 @@ async function readDatabase(
   }
 }
 
+function regionColumns(project: Project): string[] {
+  const columns = [...project.dashboards.values()].flatMap((d) =>
+    leafBlocks(d.spec?.blocks ?? []).flatMap(({ block }) =>
+      block.type === "map" ? [block.region.toLowerCase()] : [],
+    ),
+  );
+  return [...new Set(columns)].sort();
+}
+
 function typedSources(project: Project): Set<string> {
   const out = new Set<string>();
   const filters = [
@@ -603,14 +638,32 @@ function typedSources(project: Project): Set<string> {
         : [],
     ),
   );
+  const sources = Object.keys(project.config.spec?.sources ?? {});
+  const having = (column: string) =>
+    sources.filter((source) => {
+      const columns = project.columns.get(source);
+      return columns === undefined || hasColumn(columns, column) === true;
+    });
   for (const f of toggled) {
     if (f.op !== "in_table" && f.op !== "not_in_table") continue;
     out.add(f.table);
-    for (const source of Object.keys(project.config.spec?.sources ?? {})) {
-      const columns = project.columns.get(source);
-      if (columns === undefined || hasColumn(columns, f.column)) out.add(source);
-    }
+    for (const source of having(f.column)) out.add(source);
   }
+  const categories = [...project.dashboards.values()].flatMap((d) =>
+    leafBlocks(d.spec?.blocks ?? []).flatMap(({ block }) =>
+      block.type === "bar" ||
+      block.type === "pie" ||
+      block.type === "donut" ||
+      block.type === "bar_list"
+        ? (block.by ?? [])
+        : block.type === "table" && block.by.length === 1
+          ? block.by
+          : block.type === "map"
+            ? [block.region]
+            : [],
+    ),
+  );
+  for (const column of categories) for (const source of having(column)) out.add(source);
   return out;
 }
 

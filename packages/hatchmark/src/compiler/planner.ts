@@ -616,10 +616,16 @@ function referenceReadings(
 }
 
 function planBlockAt(
-  ctx: Context,
+  dashboard: Context,
   { block, index, pointer }: PlacedBlock,
 ): { block?: BlockPlan; queries: PlannedQuery[]; diagnostics: Diagnostic[] } {
   const id = blockId(block, index);
+  const ctx: Context = {
+    ...dashboard,
+    params: dashboard.params.filter(
+      (p) => p.kind !== "select" || p.crossfilter?.includes(id) !== true,
+    ),
+  };
   if (!(PLANNED_BLOCK_TYPES as readonly string[]).includes(block.type)) {
     return {
       queries: [],

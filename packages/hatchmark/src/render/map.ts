@@ -872,11 +872,19 @@ function runtimeData(
       ...(t.share ? { s: `${t.share} of total` } : {}),
     };
   }
+  const keys = block.pick?.keys;
   return {
     label: metricOf(ctx, block.metric).label,
     regions,
     none: "No data",
     order: [...block.regions.map((g) => g.id), ...noData],
+    ...(keys
+      ? {
+          keys: Object.fromEntries(
+            block.regions.flatMap((g, i) => (keys[i] ? [[g.id, keys[i]]] : [])),
+          ),
+        }
+      : {}),
   };
 }
 

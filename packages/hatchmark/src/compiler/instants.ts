@@ -55,8 +55,19 @@ export function formatWall(ns: bigint): string {
 export const formatInstant = (ns: bigint) => `${formatWall(ns)}Z`;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
+const offsets = new Map<string, bigint>();
 
 function offsetSeconds(ns: bigint, timezone: string): bigint {
+  const key = `${timezone} ${floorDiv(ns, SECOND_NS)}`;
+  const known = offsets.get(key);
+  if (known !== undefined) return known;
+  if (offsets.size >= 100_000) offsets.clear();
+  const offset = zoneOffset(ns, timezone);
+  offsets.set(key, offset);
+  return offset;
+}
+
+function zoneOffset(ns: bigint, timezone: string): bigint {
   let format = formatters.get(timezone);
   if (format === undefined) {
     format = new Intl.DateTimeFormat("en-US", {

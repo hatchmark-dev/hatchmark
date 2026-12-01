@@ -20,12 +20,15 @@ import {
   type DistinctSet,
   distinctChecks,
   matchReports,
+  PAGE_BUDGET,
   type PeriodData,
   pageWeight,
   projectColumns,
+  runCrossfilterStates,
   runCubeData,
   runDashboard,
   runPeriodData,
+  runPeriodDataMany,
   runSegmentData,
   type SegmentData,
   stateBindings,
@@ -692,6 +695,14 @@ export function sourceNames(config: ProjectConfig): string[] {
   ].sort();
 }
 
+const MARKUP_ALLOWANCE = 500_000;
+
+function pickRoom(states: SegmentData | undefined, periods: PeriodData | undefined): number {
+  const bytes = (value: unknown) =>
+    value === undefined ? 0 : new TextEncoder().encode(JSON.stringify(value)).length;
+  return PAGE_BUDGET - MARKUP_ALLOWANCE - bytes(states) - bytes(periods);
+}
+
 export async function periodPage(
   project: Project,
   name: string,
@@ -771,9 +782,39 @@ export async function periodPage(
   ];
   diagnostics.push(...symbolSizeDiagnostics(project, name, views));
   diagnostics.push(...thresholdScaleDiagnostics(project, name, views));
-  if (states !== undefined && segments.combined !== undefined) {
+  const crossed = await runCrossfilterStates(
+    project,
+    name,
+    executor,
+    states,
+    { data: withSpan(data, periods.data), ...(periods.data ? { periods: periods.data } : {}) },
+    pickRoom(states, periods.data),
+    async (pages) => {
+      if (data.periodFilter === undefined) return [];
+      const runs = await runPeriodDataMany(
+        project,
+        name,
+        executor,
+        pages.map(({ state, bindings }) => ({ base: state.data, bindings })),
+        now,
+        spanStart,
+      );
+      return pages.flatMap(({ state }, i) => {
+        const own = runs[i];
+        if (own?.data) {
+          state.periods = own.data;
+          state.data = withSpan(state.data, own.data);
+        }
+        return (own?.diagnostics ?? []).filter((d) => d.severity === "error");
+      });
+    },
+    now,
+  );
+  diagnostics.push(...crossed.diagnostics);
+  const picked = crossed.data;
+  if (picked !== undefined && segments.combined !== undefined) {
     const combined = segments.combined;
-    const bases = Object.entries(states.states).filter(([, state]) =>
+    const bases = Object.entries(picked.states).filter(([, state]) =>
       combined.every((id) => (state.select?.[id] ?? []).length === 0),
     );
     const built: CombineData["bases"] = {};
@@ -786,7 +827,7 @@ export async function periodPage(
         executor,
         state.data,
         now,
-        stateBindings(states, state),
+        stateBindings(picked, state),
         spanStart,
         combined,
         distinct.checks.adds,
@@ -808,13 +849,13 @@ export async function periodPage(
       };
     }
     if (shared !== undefined)
-      states.combine = { selects: combined, ...shared, ...(adds ? { adds } : {}), bases: built };
+      picked.combine = { selects: combined, ...shared, ...(adds ? { adds } : {}), bases: built };
   }
   return {
     page: {
       data: withSpan(data, periods.data),
       ...(periods.data ? { periods: periods.data } : {}),
-      ...(segments.data ? { segments: segments.data } : {}),
+      ...(picked ? { segments: picked } : {}),
     },
     diagnostics,
     distinct: distinct.checks.sets,
@@ -875,13 +916,14 @@ export async function runAll(
       })
     : undefined;
   const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
+  const crossed: Project = { ...project, crossfilter: true };
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();
-      const result = await deps.runDashboard(project, name, executor, now);
+      const result = await deps.runDashboard(crossed, name, executor, now);
       for (const d of result.diagnostics) add(d);
       if (result.data === undefined) continue;
-      const page = await periodPage(project, name, executor, result.data, now);
+      const page = await periodPage(crossed, name, executor, result.data, now);
       for (const d of page.diagnostics) add(d);
       distinct.push(...page.distinct);
       pages.push(page.page);
