@@ -285,7 +285,7 @@ function storageError(
     );
   }
   if (
-    /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed/i.test(
+    /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed|AuthorizationPermissionMismatch|AuthorizationFailure|NoAuthenticationInformation|InvalidAuthenticationInfo/i.test(
       text,
     )
   ) {
@@ -422,6 +422,9 @@ async function openStorage(
       }
     } else {
       releaseBundle = await holdAzureBundle(network.caFile);
+      if (network.caFile !== undefined) {
+        await connection.run("SET azure_transport_option_type = 'curl'");
+      }
     }
     await connection.run(secretOf(name, source, env, guard.proxy, ambient).statement);
     await connection.run("SET lock_configuration = true");

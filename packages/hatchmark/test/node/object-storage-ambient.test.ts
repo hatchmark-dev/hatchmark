@@ -541,6 +541,62 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
     expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
     expect(built.out).not.toContain("mi-token-value");
   });
+
+  it("names the managed identity when the account refuses it, never its token", async () => {
+    const host = "shopdata.blob.core.windows.net";
+    const tls = await certificates([host]);
+    for (const refusal of ["AuthorizationPermissionMismatch", "AuthorizationFailure"]) {
+      const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+        res.writeHead(403, "This request is not authorized to perform this operation.", {
+          "x-ms-error-code": refusal,
+        });
+        res.end();
+      });
+      const { createServer } = await import("node:http");
+      const corporate = createServer();
+      const seen: string[] = [];
+      corporate.on("connect", (req, client: Socket, head: Buffer) => {
+        seen.push(String(req.url));
+        const upstream = connect(portOf(store), "127.0.0.1", () => {
+          client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+          if (head.length > 0) upstream.write(head);
+          upstream.pipe(client);
+          client.pipe(upstream);
+        });
+        upstream.on("error", () => client.destroy());
+        client.on("error", () => upstream.destroy());
+      });
+      for (const server of [store, corporate]) {
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+        afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+      }
+      const service = await fake((req) =>
+        req.headers.metadata === "true"
+          ? { body: JSON.stringify({ access_token: "mi-token-value", expires_in: 3600 }) }
+          : { status: 400 },
+      );
+      const root = await project({
+        path: "az://orders/sales.csv",
+        storage: { credentials: "ambient", account: "shopdata" },
+      });
+      const built = await command(root, ["build"], {
+        AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url,
+        HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+        HATCHMARK_CA_FILE: tls.ca,
+      });
+      expect(new Set(seen), said(built)).toEqual(new Set([`${host}:443`]));
+      expect(
+        built.errors.map((e) => e.code),
+        said(built),
+      ).toEqual(["HM2048"]);
+      expect(said(built)).toContain(
+        `with the credentials from the managed identity from the instance metadata service at ${service.host}`,
+      );
+      expect(said(built)).toContain(refusal);
+      expect(built.out).toContain("check that this identity may list and read this path");
+      expect(built.out).not.toContain("mi-token-value");
+    }
+  });
 });
 
 describe("S3 sources on AWS without storage.endpoint", () => {
