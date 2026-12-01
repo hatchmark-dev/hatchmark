@@ -241,7 +241,10 @@ export async function executionContext(
             severity: "error",
             message: `${asOfRule} needs a source to resolve from, but no block on this page reads data`,
             ...(page ? { file: page.file } : {}),
-            help: "add a block that reads a metric with a time column, or set period.asOf to a date",
+            help:
+              page?.spec?.period === undefined
+                ? "give the page a fixed period, such as period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }, or add a block whose metric reads a source with dates and without freshness through: as_of"
+                : "set period.asOf to a date, or add a block whose metric reads a source with dates and without freshness through: as_of",
             docs: docsCommand("HM4011"),
           },
         ],

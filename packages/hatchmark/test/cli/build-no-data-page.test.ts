@@ -29,6 +29,7 @@ interface Found {
   severity: string;
   file?: string;
   message: string;
+  help?: string;
 }
 
 async function build(frontMatter: string[], body: string[]) {
@@ -64,6 +65,7 @@ async function build(frontMatter: string[], body: string[]) {
     found: diagnostics
       .filter((d) => d.file === "reports/monthly.md" || d.file === undefined)
       .map((d) => [d.code, d.severity, d.file, d.message]),
+    help: diagnostics.find((d) => d.code === "HM4011")?.help ?? "",
   };
 }
 
@@ -74,29 +76,46 @@ const noData = [
   "reports/monthly.md",
   "latest_data needs a source to resolve from, but no block on this page reads data",
 ];
+const leftOutWarning = ["HM4023", "warning", "reports/monthly.md", expect.any(String)];
+const suggestedPeriod = (help: string) => /period: \{[^}]+\}/.exec(help)?.[0] ?? "";
 
 describe("a page that reads no data", () => {
-  it("names the page when every block on it is left out", async () => {
-    const { code, found } = await build([], ["Revenue over the last 30 days.", "", ...leftOutKpi]);
-    expect(code).toBe(1);
-    expect(found).toEqual([
-      noData,
-      ["HM4023", "warning", "reports/monthly.md", expect.any(String)],
-    ]);
-  });
-
-  it("names the page when it has no blocks", async () => {
-    const { code, found } = await build([], ["Methodology notes only."]);
-    expect(code).toBe(1);
-    expect(found).toEqual([noData]);
-  });
-
-  it("builds with a fixed as-of date", async () => {
-    const { code, found } = await build(
-      ["period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }"],
-      ["Revenue over the last 30 days.", "", ...leftOutKpi],
+  it("names the page when every block on it is left out, and its suggested period builds", async () => {
+    const body = ["Revenue over the last 30 days.", "", ...leftOutKpi];
+    const failed = await build([], body);
+    expect(failed.code).toBe(1);
+    expect(failed.found).toEqual([noData, leftOutWarning]);
+    const period = suggestedPeriod(failed.help);
+    expect(period).toBe(
+      "period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }",
     );
-    expect(code).toBe(0);
-    expect(found).toEqual([["HM4023", "warning", "reports/monthly.md", expect.any(String)]]);
+    const fixed = await build([period], body);
+    expect(fixed.code).toBe(0);
+    expect(fixed.found).toEqual([leftOutWarning]);
+  });
+
+  it("names the page when it has no blocks, and its suggested period builds", async () => {
+    const body = ["Methodology notes only."];
+    const failed = await build([], body);
+    expect(failed.code).toBe(1);
+    expect(failed.found).toEqual([noData]);
+    const fixed = await build([suggestedPeriod(failed.help)], body);
+    expect(fixed.code).toBe(0);
+    expect(fixed.found).toEqual([]);
+  });
+
+  it("asks only for a date when the page already sets a period", async () => {
+    const body = ["Methodology notes only."];
+    const failed = await build(
+      ["period: { asOf: latest_data, range: last_12_months, compare: previous_period }"],
+      body,
+    );
+    expect(failed.found).toEqual([noData]);
+    expect(failed.help).toMatch(/^set period\.asOf to a date/);
+    const fixed = await build(
+      ["period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }"],
+      body,
+    );
+    expect(fixed.code).toBe(0);
   });
 });
