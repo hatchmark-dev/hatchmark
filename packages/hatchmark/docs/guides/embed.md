@@ -16,6 +16,9 @@ HATCHMARK_ALLOWED_ORIGINS=https://app.example.com hatchmark serve
 
 The browser then sends the viewer's cookies to serve, so your gateway decides who sees the numbers,
 as it does for the pages ([calling from another origin](../reference/api.md#calling-from-another-origin)).
+Let `/_hatchmark/elements.js` and the other files under `/_hatchmark/` through without a sign-in:
+browsers load them without cookies from another origin, and they hold code, fonts and map
+boundaries, never your data.
 
 ## 2. Add charts to a plain HTML page
 

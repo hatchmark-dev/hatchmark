@@ -30,14 +30,14 @@ sets `picks` to apply it.
 
 ### `<hatchmark-chart>`
 
-| Attribute or property | Value                                                                      |
-| --------------------- | -------------------------------------------------------------------------- |
-| `block`               | `<dashboard>.<block id>`                                                   |
-| `period`              | A period preset key, or `{ start, end }` dates as a property               |
-| `filters` (property)  | Values by filter id, as the page URL takes them ([api.md](api.md#filters)) |
-| `payload` (property)  | A payload fetched elsewhere: the chart draws it and doesn't fetch          |
-| `endpoint`            | serve's API, for a chart outside a scope                                   |
-| `theme`               | `light` or `dark`; without it the chart follows its scope or the page      |
+| Attribute or property | Value                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `block`               | `<dashboard>.<block id>`                                                                                                     |
+| `period`              | For a period filter with the id `period`: a preset key, or `{ start, end }` dates as a property; set another id in `filters` |
+| `filters` (property)  | Values by filter id, as the page URL takes them ([api.md](api.md#filters))                                                   |
+| `payload` (property)  | A payload fetched elsewhere: the chart draws it and doesn't fetch                                                            |
+| `endpoint`            | serve's API, for a chart outside a scope                                                                                     |
+| `theme`               | `light` or `dark`; without it the chart follows its scope or the page                                                        |
 
 A chart draws at the width its container gives it, in the dashboard's phone layout at phone widths,
 and redraws when the width changes.
@@ -77,3 +77,6 @@ const html = renderChartHtml(payload, { theme: "dark" });
 
 It returns a `<hatchmark-chart>` with its drawing in a declarative shadow root. A map with boundaries
 needs them in `geographies`, from `await geographiesFor(payload)`.
+
+`payloadShadowHtml(payload)` returns a shadow root with only the payload, for a chart the browser
+should draw without fetching it again.
