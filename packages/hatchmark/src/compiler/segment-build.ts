@@ -765,7 +765,8 @@ export async function runCrossfilterStates(
   };
   const live: typeof params = [];
   let derived = 0;
-  const built = () => headers.length + Object.keys(picks).length - derived;
+  let unkept = 0;
+  const built = () => headers.length + Object.keys(picks).length - derived + unkept;
   for (const { param, pending } of columns) {
     if (pending.length === 0) continue;
     const values = new Set(pending.map(([, c]) => c.option.key)).size;
@@ -806,6 +807,7 @@ export async function runCrossfilterStates(
     if (done.errors.length > 0) return { diagnostics: done.errors };
     let column: (typeof done.built)[number][] = [first, ...done.built];
     let copies: (typeof done.built)[number][] = [];
+    let ran = column.length;
     if (shared !== undefined) {
       const copied = shared.copy(column);
       if (copied === undefined) {
@@ -827,6 +829,7 @@ export async function runCrossfilterStates(
         column = [...column, ...more.built];
       } else copies = copied;
       const wanted = new Set(pending.map(([key]) => key));
+      ran = column.length;
       column = column.filter(([key]) => wanted.has(key));
     }
     const size =
@@ -839,6 +842,7 @@ export async function runCrossfilterStates(
     for (const b of column) keep(...b);
     for (const b of copies) keep(...b, bytes({ like: b[0] }));
     derived += copies.length;
+    unkept += ran - column.length;
     live.push(param);
   }
   const ids = live.map((p) => p.id);

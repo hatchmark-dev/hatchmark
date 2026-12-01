@@ -167,7 +167,73 @@ const likes = (raw: { picks?: Record<string, unknown> }) =>
   Object.values(raw.picks ?? {}).filter((p) => typeof p === "object" && p !== null && "like" in p)
     .length;
 
+async function twoColumns() {
+  const days = ["2026-05-20T10:00:00Z", "2026-06-22T10:00:00Z"];
+  const countries = Array.from({ length: 62 }, (_, i) => `C${String(i).padStart(2, "0")}`);
+  const regions = Array.from({ length: 62 }, (_, i) => `R${String(i).padStart(2, "0")}`);
+  const rows = (keys: string[], column: string) =>
+    `day,club,${column}\n${days.flatMap((d) => keys.map((k, i) => `${d},${i ? "B" : "A"},${k}`)).join("\n")}\n`;
+  const count = (table: string) =>
+    metric({ type: "aggregate", table, time: "day", aggregate: "count" });
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "cap",
+      timezone: "UTC",
+      sources: {
+        countries: { type: "csv", path: "data/countries.csv" },
+        regions: { type: "csv", path: "data/regions.csv" },
+        stats: { type: "csv", path: "data/stats.csv" },
+      },
+    },
+    "data/countries.csv": rows(countries, "country"),
+    "data/regions.csv": rows(regions, "region"),
+    "data/stats.csv": `day,country,region,amount\n${days
+      .flatMap((d, j) =>
+        countries.map((k, i) => `${d},${k},${regions[(i * 13 + 3) % regions.length]},${i + 1 + j}`),
+      )
+      .join("\n")}\n`,
+    "metrics/countries.yaml": count("countries"),
+    "metrics/regions.yaml": count("regions"),
+    "metrics/revenue.yaml": metric({
+      type: "aggregate",
+      table: "stats",
+      time: "day",
+      aggregate: "sum",
+      column: "amount",
+    }),
+    "segments/positive.yaml": {
+      label: "Positive",
+      filters: [{ column: "amount", op: "gte", value: 0 }],
+    },
+    "dashboards/d.yaml": {
+      title: "Cap",
+      period: { asOf: "2026-06-30", range: "last_90_days", compare: "none" },
+      filters: [
+        { type: "select", id: "club", column: "club" },
+        { type: "segment", id: "segment", segments: ["positive"] },
+      ],
+      blocks: [
+        { type: "bar", id: "country_list", by: "country", metrics: ["countries"], limit: 64 },
+        { type: "bar", id: "region_list", by: "region", metrics: ["regions"], limit: 64 },
+        { type: "kpi", id: "revenue", metric: "revenue" },
+      ],
+    },
+  });
+  return buildProject(root, ["--no-cache"]);
+}
+
 describe("picks shared across choices of a select that can't reach them", () => {
+  it("counts every pick it runs towards the 256 a page builds", async () => {
+    const built = await twoColumns();
+    expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
+    const left = (built.report as { diagnostics: { code: string; message: string }[] }).diagnostics
+      .filter((d) => d.code === "HM4027")
+      .map((d) => d.message);
+    expect(left).toHaveLength(1);
+    expect(left[0]).toContain("past the 256");
+  });
+
   it("shows every club × country exactly, building each country once", async () => {
     const result = await build(12, []);
     expect(result.built.code, JSON.stringify(result.built.report).slice(0, 1500)).toBe(0);
