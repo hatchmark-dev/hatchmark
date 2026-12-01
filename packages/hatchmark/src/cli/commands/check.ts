@@ -8,6 +8,7 @@ import {
   type MapMatchReport,
   matchDiagnostics,
   matchReports,
+  planDashboard,
   projectColumns,
   runDashboard,
   symbolSizeDiagnostics,
@@ -72,6 +73,8 @@ const ENVIRONMENT_CODES = new Set([
   "HM2056",
 ]);
 
+const LEFT_OUT_CODES = new Set(["HM4002", "HM4023"]);
+
 export function exitCodeFor(diagnostics: readonly Diagnostic[], strict: boolean): ExitCode {
   const errors = diagnostics.filter((d) => d.severity === "error");
   if (errors.some((d) => d.file === CONFIG_FILE && !ENVIRONMENT_CODES.has(d.code)))
@@ -108,6 +111,16 @@ export async function check(
   const projectErrors = diagnostics.some((d) => d.severity === "error");
   diagnostics.push(...explainDefaults(project));
   diagnostics = diagnostics.filter((d) => selected(d.file));
+  if (!diagnostics.some((d) => d.severity === "error")) {
+    for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (!selected(file.file)) continue;
+      diagnostics.push(
+        ...planDashboard(project, name).diagnostics.filter(
+          (d) => LEFT_OUT_CODES.has(d.code) && selected(d.file),
+        ),
+      );
+    }
+  }
 
   const sql: { dashboard: string; block: string; queries: ExplainedQuery[] }[] = [];
   const config = project.config.spec;
