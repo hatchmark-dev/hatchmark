@@ -25,6 +25,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Block payload schema stays compatible within block/1
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          SCHEMA: packages/hatchmark/schema/block-1.schema.json
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          if git cat-file -e "FETCH_HEAD:$SCHEMA" 2>/dev/null; then
+            git show "FETCH_HEAD:$SCHEMA" > "$RUNNER_TEMP/block-before.json"
+            node packages/hatchmark/scripts/check-block-schema.ts "$RUNNER_TEMP/block-before.json" "$SCHEMA"
+          fi
 
   typecheck:
     runs-on: ubuntu-latest

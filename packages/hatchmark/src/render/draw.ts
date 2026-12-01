@@ -1280,6 +1280,23 @@ const TABLE_COLORS = [
 ];
 const CARD_COLORS = ["page", "card", "border", "text", "textMuted", "textSubtle", "accent"];
 
+/** A block's title and subtitle as its card shows them, for a block whose title is already read. */
+export function cardHeading(
+  block: BlockData,
+  ctx: RenderContext,
+): { title: string; subtitle: string } {
+  if (block.type === "kpi")
+    return { title: block.title ?? metricOf(ctx, block.metric).label, subtitle: "" };
+  if (
+    block.type === "line" ||
+    block.type === "area" ||
+    block.type === "bar" ||
+    block.type === "table"
+  )
+    return blockHeading(block, ctx);
+  return { title: block.title ?? (block.type === "text" ? "" : block.id), subtitle: "" };
+}
+
 /**
  * Draw lists for every block of a dashboard. Blocks are laid out for the given content width; a
  * KPI takes half of it on a phone, as a two-up strip.
@@ -1296,17 +1313,7 @@ export function dashboardDrawList(shown: DashboardData, options: DrawOptions): D
     all.map((strip) => [strip, device === "phone" ? stripPeriod(strip, data) : undefined]),
   );
   const blocks = data.blocks.map((block, i): DrawBlock => {
-    const heading =
-      block.type === "kpi"
-        ? { title: block.title ?? metricOf(ctx, block.metric).label, subtitle: "" }
-        : block.type === "line" ||
-            block.type === "area" ||
-            block.type === "bar" ||
-            block.type === "table"
-          ? blockHeading(block, ctx)
-          : block.type === "text"
-            ? { title: block.title ?? "", subtitle: "" }
-            : { title: block.title ?? block.id, subtitle: "" };
+    const heading = cardHeading(block, ctx);
     const width = block.type === "kpi" && device === "phone" ? half : options.width;
     const strip = block.type === "kpi" ? strips.get(block.id) : undefined;
     const period =
