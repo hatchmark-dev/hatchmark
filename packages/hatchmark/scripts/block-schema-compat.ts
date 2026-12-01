@@ -121,7 +121,7 @@ export function breakingChanges(before: Schema, after: Schema, specs?: SpecSchem
       if (best === undefined || changes.length < best.length) best = changes;
       if (changes.length === 0) break;
     }
-    return best ?? [`${path}: no longer an object`];
+    return best ?? [`${path}: every alternative removed`];
   };
   const walk = (a0: unknown, b0: unknown, path: string, da: string, db: string): void => {
     if (!isSchema(a0)) return;
@@ -155,7 +155,7 @@ export function breakingChanges(before: Schema, after: Schema, specs?: SpecSchem
     const ta = types(a);
     const tb = types(b);
     const options = b.anyOf ?? b.oneOf;
-    if (ta?.includes("object") && !tb && Array.isArray(options)) {
+    if (ta?.some((t) => t === "object" || t === "array") && !tb && Array.isArray(options)) {
       found.push(...closestAlternative(a0, options, path, da, nb));
       return;
     }

@@ -130,7 +130,7 @@ describe("block payload schema compatibility", () => {
     ).toContain("payload.block<KpiData>.title: no longer a string");
   });
 
-  it("accepts a field made nullable, whether a primitive or an object", () => {
+  it("accepts a field made nullable, whether a primitive, an object or an array", () => {
     expect(
       changed((defs) => {
         defs.KpiData.properties.title = { type: ["string", "null"] };
@@ -143,15 +143,33 @@ describe("block payload schema compatibility", () => {
         };
       }),
     ).toEqual([]);
+    expect(
+      changed((defs) => {
+        const sparkline = defs.KpiData.properties.sparkline as {
+          properties: Record<string, unknown>;
+        };
+        sparkline.properties.values = { anyOf: [sparkline.properties.values, { type: "null" }] };
+      }),
+    ).toEqual([]);
   });
 
-  it("refuses an object field replaced by a union of other objects", () => {
+  it("refuses an object or array field replaced by a union of other shapes", () => {
     expect(
       changed((defs) => {
         defs.KpiData.properties.current = {
           anyOf: [{ $ref: "#/$defs/KpiTarget" }, { type: "null" }],
         };
       }).some((c) => c.startsWith("payload.block<KpiData>.current")),
+    ).toBe(true);
+    expect(
+      changed((defs) => {
+        const sparkline = defs.KpiData.properties.sparkline as {
+          properties: Record<string, unknown>;
+        };
+        sparkline.properties.values = {
+          anyOf: [{ type: "array", items: { type: "string" } }, { type: "null" }],
+        };
+      }).some((c) => c.startsWith("payload.block<KpiData>.sparkline.values")),
     ).toBe(true);
   });
 
