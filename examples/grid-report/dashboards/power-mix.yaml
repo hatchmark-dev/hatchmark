@@ -50,7 +50,7 @@ blocks:
         description: Power demand fell, and cheaper gas took share from coal.
       - date: 2015-04-16
         label: Mercury rule deadline
-        description: EPA's Mercury and Air Toxics Standards took effect, and 2015 retirements were mostly coal plants.
+        description: The first compliance deadline of EPA's Mercury and Air Toxics Standards. Coal was over 80% of the generating capacity retired in 2015.
       - date: 2022-08-16
         label: Inflation Reduction Act
         description: The law extended and expanded federal tax credits for wind and solar.

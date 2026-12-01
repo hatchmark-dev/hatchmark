@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,28 @@ const projects = existsSync(EXAMPLES)
       .map((entry) => entry.name)
       .filter((name) => existsSync(path.join(EXAMPLES, name, "hatchmark.yaml")))
   : [];
+
+const liveTitles: Record<string, { dashboard: string; titles: string[] }> = {
+  "cedar-valley-health": {
+    dashboard: "capacity",
+    titles: [
+      "Occupancy peaks at 94.8% at 3 pm",
+      "The system is at 91.4%, not the 87.6% a plain average gives",
+    ],
+  },
+  "ridgeline-freight": {
+    dashboard: "operations",
+    titles: ["Denver shipment change against a typical Monday: −30%"],
+  },
+  "the-ledger": {
+    dashboard: "job-market",
+    titles: [
+      "Unemployment has eased to 4.1% from 4.5% last November",
+      "South Dakota has the lowest rate, 2.0%; DC the highest, 5.4%",
+      "Education and health added 59% of net payroll gains in the year to October 2026",
+    ],
+  },
+};
 
 async function json(args: string[], cwd: string): Promise<{ code: number; report: unknown }> {
   let stdout = "";
@@ -43,6 +65,11 @@ describe.runIf(projects.length > 0)("example projects", () => {
         const build = await json(["build", "--no-cache", "--out", out], root);
         expect(build.report).toMatchObject({ ok: true, diagnostics: [] });
         expect(build.code).toBe(0);
+        const live = liveTitles[name];
+        if (live) {
+          const html = await readFile(path.join(out, live.dashboard, "index.html"), "utf8");
+          for (const title of live.titles) expect(html).toContain(title);
+        }
       } finally {
         await rm(out, { recursive: true, force: true });
       }

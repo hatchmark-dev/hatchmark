@@ -1,5 +1,5 @@
-label: Education and health share of jobs added
-description: Jobs added by education and health services as a share of all payroll jobs added over the 12 months to the latest month of the period.
+label: Education and health share of net payroll gains
+description: Jobs added by education and health services as a share of net payroll gains, all sectors' gains less losses, over the 12 months to the latest month of the period.
 type: ratio
 numerator: education_health_jobs_added
 denominator: jobs_added

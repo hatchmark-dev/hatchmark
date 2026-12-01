@@ -66,7 +66,7 @@ blocks:
     span: 6
   - type: bar
     id: sectors
-    title: Education and health added {{education_health_share_of_jobs_added}} of new jobs in the year to October 2026
+    title: Education and health added {{education_health_share_of_jobs_added}} of net payroll gains in the year to October 2026
     metrics: [jobs_added]
     by: sector
     orientation: horizontal

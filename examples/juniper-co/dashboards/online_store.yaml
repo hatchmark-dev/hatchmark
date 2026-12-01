@@ -42,7 +42,7 @@ blocks:
     annotations:
       - date: 2026-11-27
         label: Black Friday
-        description: Holiday prices ran sitewide from Black Friday through Cyber Monday.
+        description: Holiday prices started sitewide on Black Friday.
   - type: bar
     id: checkout_funnel
     title: Three in four product viewers never add to cart
