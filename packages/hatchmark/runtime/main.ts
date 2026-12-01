@@ -778,6 +778,29 @@ function segmented(group: HTMLElement, choose: (key: string) => void): void {
 
 const grains: { page?: string; cards: Map<string, string> } = { cards: new Map() };
 const cardKey = (card: Element) => card.getAttribute("aria-labelledby") ?? "";
+const METRIC = "metric.";
+const METRIC_KEY = "metric:";
+
+/**
+ * Reads the metric each switching map shows from the query, as `metric.<block id>=<metric>`. Of
+ * several values for one map the last one it offers counts, and the query keeps only that one.
+ */
+function readMetrics(params: URLSearchParams): void {
+  const cards = [...document.querySelectorAll<HTMLElement>("[data-hm-values]")];
+  for (const name of new Set(params.keys())) {
+    if (!name.startsWith(METRIC)) continue;
+    const card = cards.find((c) => c.dataset.hmValues === name.slice(METRIC.length));
+    const offered = new Set(
+      [...(card?.querySelectorAll<HTMLElement>(".hm-seg button") ?? [])].map(
+        (b) => b.dataset.hmGrain,
+      ),
+    );
+    const values = params.getAll(name);
+    const metric = values.findLast((v) => offered.has(`${METRIC_KEY}${v}`));
+    if (card && metric !== undefined) grains.cards.set(cardKey(card), `${METRIC_KEY}${metric}`);
+    if (metric === undefined || values.length > 1) writeParam(name, metric);
+  }
+}
 
 function mount(root: ParentNode): void {
   tagPicks(root);
@@ -791,8 +814,13 @@ function mount(root: ParentNode): void {
     if (own !== undefined) selectGrain(card, own);
     const group = card.querySelector<HTMLElement>(".hm-seg");
     if (group) {
+      const first = group.querySelector<HTMLElement>("button")?.dataset.hmGrain;
       segmented(group, (key) => {
-        if (selectGrain(card, key)) grains.cards.set(cardKey(card), key);
+        if (!selectGrain(card, key)) return;
+        grains.cards.set(cardKey(card), key);
+        const id = card.dataset.hmValues;
+        if (id !== undefined)
+          writeParam(`${METRIC}${id}`, key === first ? undefined : key.slice(METRIC_KEY.length));
       });
     }
   }
@@ -862,6 +890,7 @@ function start(): void {
   }
   wireKpiAbout();
   readZooms(params);
+  readMetrics(params);
   mount(document);
   mountNav(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
