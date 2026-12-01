@@ -96,12 +96,18 @@ const linkLocal = (host: string) =>
 
 function noProxyRule(entry: string): (host: string, port: number) => boolean {
   if (entry === "*") return () => true;
-  const cidr = /^\[?([0-9a-f:.]+?)\]?\/(\d{1,3})(?::(\d+))?$/i.exec(entry);
+  const cidr = /^(?:\[([0-9a-f:.]+)\]|([0-9a-f:.]+))\/(\d{1,3})(?::(\d+))?$/i.exec(entry);
   if (cidr !== null) {
-    const [, address = "", bits = "", port] = cidr;
+    const [, bracketed, plain, bits = "", port] = cidr;
+    const address = bracketed ?? plain ?? "";
     const family = isIP(address);
     const prefix = Number(bits);
-    if (family === 0 || prefix > (family === 4 ? 32 : 128)) return () => false;
+    if (
+      family === 0 ||
+      (bracketed !== undefined && family !== 6) ||
+      prefix > (family === 4 ? 32 : 128)
+    )
+      return () => false;
     const type = family === 4 ? "ipv4" : "ipv6";
     const range = new BlockList();
     range.addSubnet(address, prefix, type);

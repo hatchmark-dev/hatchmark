@@ -226,6 +226,11 @@ describe("network settings", () => {
       ["10.0.0/8", "10.1.2.3", 443, false],
       ["10.0.0.0/x", "10.1.2.3", 443, false],
       ["storage.example.com/8", "storage.example.com", 443, false],
+      ["[10.0.0.0/8", "10.1.2.3", 443, false],
+      ["10.0.0.0]/8", "10.1.2.3", 443, false],
+      ["[10.0.0.0]/8", "10.1.2.3", 443, false],
+      ["[fd00::/8", "fd00::5", 443, false],
+      ["fd00::]/8", "fd00::5", 443, false],
       ["10.0.0.0/8", "169.254.169.254", 80, true],
     ];
     for (const [noProxy, host, port, expected] of cases) {
