@@ -193,8 +193,65 @@ function hasPassword(connection: string): boolean {
   return [...connection.matchAll(PASSWORD_PARAM)].some((m) => !/^(''|"")?$/.test(m[2] ?? ""));
 }
 
-/** The secret parts of a connection string: the whole string and any password in it. */
-export function secretsOf(connection: string): string[] {
+const LIBPQ_NEXT_KEYWORD = new RegExp(
+  `^(?:\\s*$|\\s+(?:${[
+    "host",
+    "hostaddr",
+    "port",
+    "dbname",
+    "user",
+    "password",
+    "passfile",
+    "require_auth",
+    "channel_binding",
+    "connect_timeout",
+    "client_encoding",
+    "options",
+    "application_name",
+    "fallback_application_name",
+    "keepalives",
+    "keepalives_idle",
+    "keepalives_interval",
+    "keepalives_count",
+    "tcp_user_timeout",
+    "replication",
+    "gssencmode",
+    "sslmode",
+    "requiressl",
+    "sslnegotiation",
+    "sslcompression",
+    "sslcert",
+    "sslkey",
+    "sslkeylogfile",
+    "sslpassword",
+    "sslcertmode",
+    "sslrootcert",
+    "sslcrl",
+    "sslcrldir",
+    "sslsni",
+    "requirepeer",
+    "ssl_min_protocol_version",
+    "ssl_max_protocol_version",
+    "min_protocol_version",
+    "max_protocol_version",
+    "krbsrvname",
+    "gsslib",
+    "gssdelegation",
+    "service",
+    "target_session_attrs",
+    "load_balance_hosts",
+    "oauth_issuer",
+    "oauth_client_id",
+    "oauth_client_secret",
+    "oauth_scope",
+  ].join("|")})\\s*=)`,
+);
+
+/**
+ * The secret parts of a connection string: the whole string and any password in it, as the driver of
+ * the source type reads it, or as any of them when the type is not given.
+ */
+export function secretsOf(connection: string, type?: DatabaseSource["type"]): string[] {
   const out = new Set<string>([connection]);
   const raw = urlPassword(connection);
   if (raw !== undefined) {
@@ -245,6 +302,10 @@ export function secretsOf(connection: string): string[] {
       out.add(value.slice(1, -1).replaceAll(q + q, q));
     }
   }
+  const semicolonDelimited =
+    type === "sqlserver" ||
+    (type === undefined &&
+      connection.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "").includes(";"));
   for (const match of connection.matchAll(PASSWORD_PARAM)) {
     const value = match[2] ?? "";
     const whole = semicolonValues.get((match.index ?? 0) + (match[1] ?? "").length);
@@ -257,27 +318,28 @@ export function secretsOf(connection: string): string[] {
     out.add(value);
     const quoted = /^(['"]).*\1$/s.test(value);
     const semicolonEntry =
-      connection.includes(";") && whole !== undefined && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
-    if (quoted || !semicolonEntry) {
-      out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
-    }
+      semicolonDelimited && whole !== undefined && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
     if (semicolonEntry) continue;
-    const doubleQuotedWords =
-      value.startsWith('"') && quoted ? value.slice(1, -1).split(/\s+/) : [];
-    const bareWordsAfter =
-      /^(?:\s+[^\s=]+(?=\s|$))+/.exec(
-        connection.slice((match.index ?? 0) + match[0].length),
-      )?.[0] ?? "";
-    for (const word of [...doubleQuotedWords, ...bareWordsAfter.split(/\s+/)]) out.add(word);
+    out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
+    if (type !== undefined && type !== "postgres") continue;
+    const start = (match.index ?? 0) + (match[1] ?? "").length;
+    const malformedForLibpq =
+      value.startsWith('"') || !LIBPQ_NEXT_KEYWORD.test(connection.slice(start + value.length));
+    if (malformedForLibpq)
+      for (const word of connection.slice(start).split(/[\s="]+/)) out.add(word);
   }
   return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
 }
 
 /** Replaces the connection string and every password in a message with "***". */
-export function redact(message: string, connection: string | undefined): string {
+export function redact(
+  message: string,
+  connection: string | undefined,
+  type?: DatabaseSource["type"],
+): string {
   let out = message;
   if (connection !== undefined) {
-    for (const secret of secretsOf(connection)) out = out.split(secret).join("***");
+    for (const secret of secretsOf(connection, type)) out = out.split(secret).join("***");
   }
   return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
 }
@@ -951,7 +1013,7 @@ async function openDatabase<T>(
   const credential =
     source.type === "bigquery" ? await bigqueryCredential(name, source.env, secret) : undefined;
   const clean = (text: string) => {
-    let out = redact(text, secret);
+    let out = redact(text, secret, source.type);
     for (const hidden of credential?.hidden ?? []) {
       if (hidden.length >= 4) out = out.split(hidden).join("***");
     }
@@ -1577,6 +1639,7 @@ export function createDatabaseStore(options: {
                 redact(
                   `a query pushed to database source "${name}" failed: ${message(error)}`,
                   secret,
+                  source.type,
                 ),
                 "set read: window on the source to run this metric on a local copy",
               );

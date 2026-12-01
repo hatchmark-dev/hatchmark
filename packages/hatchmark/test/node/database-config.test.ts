@@ -157,6 +157,12 @@ describe("redact", () => {
     expect(
       redact("source fixture remains available", String.raw`Server=db;Password=fi\xture`),
     ).toBe("source fixture remains available");
+    expect(
+      redact(
+        "source fixture remains available",
+        String.raw`Server=db;Password="fi\xture";Database=shop`,
+      ),
+    ).toBe("source fixture remains available");
     expect(redact('auth failed: password="fixture"tail', undefined)).toBe(
       "auth failed: password=***",
     );
@@ -175,6 +181,17 @@ describe("redact", () => {
         "middleFAKESECRET",
       ],
       ["host=127.0.0.1 port=1 dbname=shop password=fake tailFAKESECRET", "tailFAKESECRET"],
+      [
+        'password="fake; middleFAKESECRET last" host=127.0.0.1 port=1 dbname=shop',
+        "middleFAKESECRET",
+      ],
+      ['password="fake midFAKESECRET x;y" host=127.0.0.1 port=1 dbname=shop', "midFAKESECRET"],
+      [
+        'password="fake midFAKESECRET last" host=127.0.0.1 port=1 dbname=shop application_name=a;b',
+        "midFAKESECRET",
+      ],
+      ['host=127.0.0.1 port=1 password="fake leakFAKESECRET=x last" dbname=shop', "leakFAKESECRET"],
+      ["host=127.0.0.1 port=1 dbname=shop password=fake leakFAKESECRET=x", "leakFAKESECRET"],
     ];
     const instance = await DuckDBInstance.create(":memory:");
     const connection = await instance.connect();
@@ -187,7 +204,7 @@ describe("redact", () => {
             (error: unknown) => String((error as Error).message),
           );
         expect(text, dsn).toContain(piece);
-        expect(redact(text, dsn), dsn).not.toContain(piece);
+        expect(redact(text, dsn, "postgres"), dsn).not.toContain(piece);
       }
     } finally {
       connection.closeSync();
