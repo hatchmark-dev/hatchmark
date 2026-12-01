@@ -459,10 +459,13 @@ never replaces the good one. [Production](../guides/production.md) covers runnin
 
 - Each build runs as its own process on a copy of the project in the state directory.
 - Besides the pages, serve answers `/healthz`, `/readyz`, `/status` and `/_hatchmark/status.json`
-  ([health checks](../guides/production.md#health-checks)).
+  ([health checks](../guides/production.md#health-checks)), and the read-only [API](api.md) at
+  `/api/v1` and `/embed/v1`.
 - `HATCHMARK_WEBHOOK_URL` turns on the [webhook](../guides/production.md#webhook).
-  `HATCHMARK_MCP_TOKENS` (`alice=<token>,ci=<token>`) serves MCP at `/mcp` to clients with one of
-  those bearer tokens ([agents over MCP](../guides/production.md#agents-over-mcp)).
+  `HATCHMARK_TOKENS` (`alice=<token>,ci=<token>`) serves MCP at `/mcp` and the API at `/embed/v1`
+  to clients with one of those bearer tokens ([agents over MCP](../guides/production.md#agents-over-mcp));
+  `HATCHMARK_MCP_TOKENS` is read when it isn't set. `HATCHMARK_ALLOWED_ORIGINS` lists the origins
+  that may read `/api/v1` with the viewer's cookies ([API](api.md#calling-from-another-origin)).
 - JSON mode prints one line per event: `listening`, `build`, `mcp`, `late`, `recovered`, `webhook`
   and `out`.
 - Serve runs until Ctrl-C or SIGTERM, stops a build in progress, and exits 0.

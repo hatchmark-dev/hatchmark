@@ -171,6 +171,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Turn a dashboard or one of its blocks into a PNG, or a whole dashboard into a PDF report, with hatchmark render: options, the JSON result, the browser and accuracy.",
   },
+  "reference/api.md": {
+    sidebarTitle: "Serve API",
+    description:
+      "The read-only JSON API hatchmark serve answers: routes, filter parameters, the block payload, draw lists, caching, other origins and errors.",
+  },
   "guides/reports.md": {
     sidebarTitle: "Reports",
     description:

@@ -53,7 +53,7 @@ describe.runIf(projects.length > 0)("block payloads of the example projects", ()
           const geographies = usedGeographies(data.blocks);
           const { layoutGroups: _, ...whole } = data;
           for (const block of data.blocks) {
-            const payload = blockPayload(data, block.id, look, geographies);
+            const payload = blockPayload(data, block.id, look, { geographies });
             if (payload === undefined) throw new Error(block.id);
             expect(validate(payload) ? [] : validate.errors, `${dashboard}/${block.id}`).toEqual(
               [],

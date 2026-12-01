@@ -58,6 +58,7 @@ import {
   themeFor,
 } from "../../render/index.js";
 import { zoomable } from "../../render/zoom.js";
+import { apiFiles } from "../../serve/api-files.js";
 import {
   checkReferences,
   type GeographyId,
@@ -327,6 +328,7 @@ export async function build(
     if (heavy) diagnostics.push(heavy);
   }
   if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
+  if (flags.freshness) for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
 
   const generation = flags.freshness ? stampGeneration(files) : undefined;
   const refused = await writeOutput(ctx.root, outDir, files);

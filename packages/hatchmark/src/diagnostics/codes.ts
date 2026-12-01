@@ -3,7 +3,8 @@
  * reused for a different problem, and a retired code stays listed with its last meaning.
  *
  * Ranges: HM0xxx command line usage, HM1xxx files and YAML syntax, HM2xxx references between files and to data,
- * HM3xxx spec shape (schema), HM4xxx data rules, HM5xxx design rules, HM9xxx internal errors.
+ * HM3xxx spec shape (schema), HM4xxx data rules, HM5xxx design rules, HM6xxx API and serving,
+ * HM9xxx internal errors.
  */
 export const CODES = {
   HM0001: {
@@ -821,6 +822,26 @@ export const CODES = {
     title: "more groups than hue families",
     explanation:
       "Each group takes its own hue family, and the theme has only so many families that can host a group while staying apart from each other and from the ungrouped series (the message names the limit). Merge groups, leave some series ungrouped, or split the chart.",
+  },
+  HM6001: {
+    title: "missing or invalid token",
+    explanation:
+      "Every request to /embed/v1 on hatchmark serve needs an Authorization: Bearer header with one of the tokens in HATCHMARK_TOKENS. The request sent none, or a token the server doesn't hold. Send a token from that list; a browser should reach the dashboards through /api/v1 behind your gateway instead of holding one.",
+  },
+  HM6004: {
+    title: "no build to answer from",
+    explanation:
+      "hatchmark serve answers the API from its last good build, and no build has finished successfully yet. Retry after the time in Retry-After; whoever runs the server can see why builds fail in its logs or at /status.",
+  },
+  HM6007: {
+    title: "too many computations waiting",
+    explanation:
+      "hatchmark serve computes a custom range or a set of several select values on request, one at a time, with up to 8 more waiting for at most 10 seconds each. This request found the queue full or waited past the limit. Retry after the time in Retry-After; presets and single values come from the build and never wait.",
+  },
+  HM6008: {
+    title: "state needs a live query",
+    explanation:
+      "The API answers from the states the build computed ahead: every period preset, custom range and select, segment and pick combination the page itself can show. This combination isn't one of them, and the server doesn't run live queries. Request a combination the page offers, or show fewer select values so the build can compute every combination.",
   },
   HM9001: {
     title: "internal error",

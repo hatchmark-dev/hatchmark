@@ -10,6 +10,7 @@ import {
 import { createHatchmarkServer, type McpHost } from "../mcp/index.js";
 
 export const MCP_PATH = "/mcp";
+export const TOKENS_ENV = "HATCHMARK_TOKENS";
 export const MCP_TOKENS_ENV = "HATCHMARK_MCP_TOKENS";
 const MIN_TOKEN_LENGTH = 32;
 const TOKEN_NAME = /^[A-Za-z0-9_.-]{1,31}$/;

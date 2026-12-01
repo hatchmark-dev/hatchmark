@@ -73,6 +73,7 @@ A report is one line of JSON on stdout:
 | HM3xxx | Spec shape                           |
 | HM4xxx | Data rules                           |
 | HM5xxx | Design rules                         |
+| HM6xxx | API and serving                      |
 | HM9xxx | Internal errors                      |
 
 ## Fixes

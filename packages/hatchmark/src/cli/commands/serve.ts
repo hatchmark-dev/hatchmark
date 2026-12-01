@@ -5,7 +5,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "../../diagnostics/index.js";
 import { nodeMcpHost } from "../../node/mcp.js";
-import { createMcpHttp, MCP_PATH, MCP_TOKENS_ENV, parseMcpTokens } from "../../node/mcp-http.js";
+import {
+  createMcpHttp,
+  MCP_PATH,
+  MCP_TOKENS_ENV,
+  parseMcpTokens,
+  TOKENS_ENV,
+} from "../../node/mcp-http.js";
+import {
+  ALLOWED_ORIGINS_ENV,
+  createApi,
+  hasDotSegment,
+  parseAllowedOrigins,
+} from "../../serve/api.js";
 import { createHandler, type ServeView, STATUS_FILE } from "../../serve/http.js";
 import {
   type BuildOutcome,
@@ -34,7 +46,7 @@ import { replaceStatus, statusJson, writeOutput } from "./build.js";
 export const serveHelp: CommandHelp = {
   name: "serve",
   summary:
-    "Rebuild every dashboard on a schedule and serve the last good build over HTTP: one long-running process next to your data. With HATCHMARK_MCP_TOKENS set, it also answers AI agents over MCP at /mcp.",
+    "Rebuild every dashboard on a schedule and serve the last good build over HTTP: one long-running process next to your data. It answers the read-only API at /api/v1, and with HATCHMARK_TOKENS set, AI agents over MCP at /mcp and servers at /embed/v1.",
   usage:
     "hatchmark serve [--every <duration> | --at <HH:MM> [--tz <zone>]] [--timeout <duration>] [--port <n>] [--host <host>] [--state-dir <dir>] [--out <dir>]",
   options: [
@@ -370,8 +382,12 @@ export async function serve(
   if (webhook === null) {
     return usageError("HM0002", "HATCHMARK_WEBHOOK_URL must be an http or https URL");
   }
-  const tokens = parseMcpTokens(ctx.io.env[MCP_TOKENS_ENV]);
-  if (typeof tokens === "string") return usageError("HM0002", `${MCP_TOKENS_ENV}: ${tokens}`);
+  const tokensEnv = ctx.io.env[TOKENS_ENV]?.trim() ? TOKENS_ENV : MCP_TOKENS_ENV;
+  const tokens = parseMcpTokens(ctx.io.env[tokensEnv]);
+  if (typeof tokens === "string") return usageError("HM0002", `${tokensEnv}: ${tokens}`);
+  const allowedOrigins = parseAllowedOrigins(ctx.io.env[ALLOWED_ORIGINS_ENV]);
+  if (typeof allowedOrigins === "string")
+    return usageError("HM0002", `${ALLOWED_ORIGINS_ENV}: ${allowedOrigins}`);
   const store = createStateStore(stateDir);
   const initial = await store.load();
   const { clock } = deps;
@@ -586,10 +602,42 @@ export async function serve(
           ),
         );
   const files = createHandler(view);
-  const handler: ReturnType<typeof createHandler> = async (req, res) =>
-    mcp !== undefined && new URL(req.url ?? "/", "http://localhost").pathname === MCP_PATH
-      ? mcp.handle(req, res)
-      : files(req, res);
+  const api = createApi(
+    {
+      current: view.current,
+      build: () => refresher.state().build,
+      freshness: () => {
+        const { updated_at } = refresher.state();
+        if (updated_at === undefined) return undefined;
+        const staleAt = refresher.staleAt();
+        return {
+          updatedAt: updated_at,
+          ...(staleAt === undefined ? {} : { staleAt: staleAt.toISOString() }),
+          late: staleAt !== undefined && clock.now() > staleAt,
+        };
+      },
+    },
+    {
+      tokens,
+      allowedOrigins,
+      log: (entry) =>
+        log(
+          { event: "embed", ...entry },
+          `embed ${entry.path} ${entry.status}${entry.token === null ? "" : ` (${entry.token})`}`,
+        ),
+    },
+  );
+  const handler: ReturnType<typeof createHandler> = async (req, res) => {
+    if (hasDotSegment(req.url ?? "/")) {
+      res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
+      res.end("a path can't have . or .. segments\n");
+      return;
+    }
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (await api(req, res, url)) return;
+    if (mcp !== undefined && url.pathname === MCP_PATH) return mcp.handle(req, res);
+    return files(req, res);
+  };
   let server: Awaited<ReturnType<ServeDeps["listen"]>>;
   try {
     server = await deps.listen(handler, port, flags.host ?? "localhost");

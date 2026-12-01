@@ -142,8 +142,8 @@ describe("attacks on MCP over HTTP", () => {
       ["/mcp%2f", 405],
       ["//mcp", 405],
       ["/mcp;x", 405],
-      ["/x/../mcp", "pass"],
-      ["/x/%2e%2e/mcp", "pass"],
+      ["/x/../mcp", 400],
+      ["/x/%2e%2e/mcp", 400],
       ["/mcp?x=1", "pass"],
       ["http://evil.example/mcp", "pass"],
     ];
