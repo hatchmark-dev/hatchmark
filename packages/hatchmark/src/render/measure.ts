@@ -31,15 +31,10 @@ function table(weight: FontWeight): Table {
   return found;
 }
 
-const PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
-const EMOJI_ADVANCE = Math.round(UNITS_PER_EM * 1.4);
-
 // Browsers draw code points outside the bundled subsets with a fallback font, so this is an
-// estimate. Colour emoji fonts draw wider than an em.
+// estimate.
 function fallbackAdvance(cp: number): number {
   if (cp >= 0x0300 && cp <= 0x036f) return 0;
-  if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0x1f3fb && cp <= 0x1f3ff)) return 0;
-  if (PICTOGRAPHIC.test(String.fromCodePoint(cp))) return EMOJI_ADVANCE;
   if (cp >= 0x1100 && (cp <= 0x115f || (cp >= 0x2e80 && cp <= 0xa4cf) || cp >= 0xac00)) {
     return UNITS_PER_EM;
   }
@@ -52,23 +47,16 @@ export function textWidth(text: string, style: TextStyle): number {
   let previous = "";
   for (const char of text) {
     const cp = char.codePointAt(0) as number;
-    const joined = previous === "\u200d" && PICTOGRAPHIC.test(char);
-    units += joined ? 0 : (advances.get(cp) ?? fallbackAdvance(cp));
+    units += advances.get(cp) ?? fallbackAdvance(cp);
     if (previous !== "") units += kerning.get(previous + char) ?? 0;
     previous = char;
   }
   return (units * style.size) / UNITS_PER_EM;
 }
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-function graphemes(text: string): string[] {
-  return Array.from(segmenter.segment(text), (s) => s.segment);
-}
-
 export function truncateEnd(text: string, maxWidth: number, style: TextStyle): string {
   if (textWidth(text, style) <= maxWidth) return text;
-  const chars = graphemes(text);
+  const chars = Array.from(text);
   let keep = chars.length - 1;
   const build = () => `${chars.slice(0, keep).join("").trimEnd()}\u2026`;
   while (keep > 1 && textWidth(build(), style) > maxWidth) keep--;
@@ -76,11 +64,24 @@ export function truncateEnd(text: string, maxWidth: number, style: TextStyle): s
   return textWidth(result, style) <= maxWidth ? result : "\u2026";
 }
 
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const UNMEASURED = /\p{Extended_Pictographic}|\u{fe0f}|\u{20e3}/u;
+
+function graphemes(text: string): string[] {
+  return Array.from(segmenter.segment(text), (s) => s.segment);
+}
+
+function sharedStart(a: readonly string[], b: readonly string[]): number {
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n++;
+  return n;
+}
+
 /**
  * Each text cut to the width as truncateEnd cuts it, except that texts which would look the same
- * once cut keep the part where they differ, after a shorter head: "Merchants in the…West". A text
- * never takes a shown text another text already has; when nothing distinct fits, it stays cut as
- * truncateEnd cuts it.
+ * once cut keep the part where they differ, after a shorter head: "Merchants in the…West". A
+ * rewritten text fits, holds no emoji or pictograph, and is shown by no other text; when none
+ * fits, the text stays cut as truncateEnd cuts it.
  */
 export function truncateDistinct(
   texts: readonly string[],
@@ -91,40 +92,45 @@ export function truncateDistinct(
   const clashes = (i: number) => cut.some((shown, j) => shown === cut[i] && texts[j] !== texts[i]);
   const taken = new Set(cut.filter((_, i) => !clashes(i)));
   const chosen = new Map<string, string>();
-  const fits = (t: string) => textWidth(t, style) <= maxWidth;
-  const ellipsis = textWidth("\u2026", style);
+  const usable = (t: string) =>
+    textWidth(t, style) <= maxWidth && !UNMEASURED.test(t) && !taken.has(t);
   return cut.map((shown, i) => {
     const text = texts[i] as string;
     if (!clashes(i)) return shown;
     const known = chosen.get(text);
     if (known !== undefined) return known;
     const chars = graphemes(text);
-    const differ = Math.max(
-      ...texts
-        .filter((t, j) => cut[j] === shown && t !== text)
-        .map((t) => {
-          const other = graphemes(t);
-          let n = 0;
-          while (n < chars.length && chars[n] === other[n]) n++;
-          return n;
-        }),
-    );
-    let word = differ;
-    while (word > 0 && chars[word - 1] !== " ") word--;
-    const candidates = [...new Set([word, differ])].flatMap((from) => {
-      const rest = chars.slice(from).join("");
+    const starts = texts
+      .filter((t, j) => cut[j] === shown && t !== text)
+      .map((t) => sharedStart(chars, graphemes(t)));
+    const wordOf = (at: number) => {
+      let word = at;
+      while (word > 0 && chars[word - 1] !== " ") word--;
+      return word;
+    };
+    const differ = [Math.min(...starts), Math.max(...starts)];
+    const froms = [...new Set(differ.flatMap((at) => [wordOf(at), at]))];
+    const candidates = froms.flatMap((from) => {
+      const rest = chars.slice(from);
       const heads = Array.from(
         { length: Math.max(0, from - 1) },
         (_, k) =>
           `${chars
             .slice(0, from - 1 - k)
             .join("")
-            .trimEnd()}\u2026${rest}`,
+            .trimEnd()}\u2026${rest.join("")}`,
       );
-      const tail = from === differ ? truncateEnd(rest, maxWidth - ellipsis, style) : "\u2026";
-      return [...heads, `\u2026${rest}`, ...(tail === "\u2026" ? [] : [`\u2026${tail}`])];
+      const tails = Array.from(
+        { length: rest.length - 1 },
+        (_, k) =>
+          `\u2026${rest
+            .slice(0, rest.length - 1 - k)
+            .join("")
+            .trimEnd()}\u2026`,
+      );
+      return [...heads, `\u2026${rest.join("")}`, ...(differ.includes(from) ? tails : [])];
     });
-    const pick = candidates.find((c) => fits(c) && !taken.has(c)) ?? shown;
+    const pick = candidates.find(usable) ?? shown;
     taken.add(pick);
     chosen.set(text, pick);
     return pick;

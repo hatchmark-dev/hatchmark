@@ -63,18 +63,36 @@ describe("truncateDistinct", () => {
       [220, ["A", "B", "C"].map((x) => `${p} ${"a".repeat(55)}${x} Programme`)],
       [200, ["東", "西", "北"].map((x) => `${"世界の売上高と取引件数".repeat(4)}${x}共同計画`)],
       [200, ["א", "ב", "ג"].map((x) => `${"מדידתהפעילותהעסקית".repeat(4)}${x}תכניתמשותפת`)],
-      [38, ["💻", "🔬", "🚀"].map((x) => `${p} 👨‍${x} common suffix`)],
+      [
+        310,
+        ["Group A West", "Group A East", "Group B West", "Group B East"].map(
+          (x) => `${p} ${x} ${"a common very long suffix ".repeat(5).trim()}`,
+        ),
+      ],
     ] as const) {
       const shown = truncateDistinct(texts, width, style12);
-      expect(new Set(shown).size, `${width}px ${shown.join(" | ")}`).toBe(3);
+      expect(new Set(shown).size, `${width}px ${shown.join(" | ")}`).toBe(texts.length);
       for (const s of shown) expect(textWidth(s, style12)).toBeLessThanOrEqual(width);
     }
-    const [code] = truncateDistinct(
-      ["💻", "🔬"].map((x) => `${p} 👨‍${x} common suffix`),
-      38,
-      style12,
+  });
+
+  it("never rewrites into emoji or pictographs, and keeps every label that does not collide as truncateEnd cuts it", () => {
+    const style12 = { size: 12 };
+    const p = "Cross-border card-not-present payments from US merchants settled in";
+    for (const [width, texts] of [
+      [310, ["©️", "™️", "®️"].map((x) => `${p} ${x.repeat(24)}`)],
+      [310, ["😀", "😺", "🤖"].map((x) => `${p} ${x.repeat(24)}`)],
+      [38, ["💻", "🔬", "🚀"].map((x) => `${p} 👨‍${x} common suffix`)],
+      [310, ["1️⃣", "2️⃣"].map((x) => `${p} ${x.repeat(24)}`)],
+    ] as const) {
+      expect(truncateDistinct(texts, width, style12)).toEqual(
+        texts.map((t) => truncateEnd(t, width, style12)),
+      );
+    }
+    const kept = ["Renewals ✔️ North America", "Other"];
+    expect(truncateDistinct(kept, 150, style12)).toEqual(
+      kept.map((t) => truncateEnd(t, 150, style12)),
     );
-    expect(code).toBe("\u2026👨‍💻\u2026");
   });
 
   it("never gives a cut text the shown text of another, and stays one ellipsis when nothing fits", () => {
