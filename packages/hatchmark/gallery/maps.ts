@@ -2,6 +2,7 @@ import type { MapData, MapMatch, MetricInfo } from "../src/compiler/dashboard-da
 import { classOf, type MapScaleSpec, mapScale } from "../src/compiler/map-scale.js";
 import { mapFocus, SPLIT_FROM } from "../src/geo/focus-presets.js";
 import { GEOGRAPHY_DATA, regionName } from "../src/geo/index.js";
+import { insetOf } from "../src/geo/insets.js";
 import type { GeographyId } from "../src/spec/index.js";
 import { COUNTY_SAMPLE } from "./county-sample.js";
 import { dashboard, METRICS, OCT } from "./fixtures.js";
@@ -182,6 +183,7 @@ interface Spec {
   tile?: "square" | "hex";
   symbols?: boolean;
   focus?: string | string[];
+  hiddenInsets?: string[];
 }
 
 function block(s: Spec): MapData {
@@ -190,7 +192,8 @@ function block(s: Spec): MapData {
   const ids = geography.regions
     .map((r) => r.id)
     .filter((id) => focus === undefined || (focus.ids.includes(id) && !(id in SPLIT_FROM)))
-    .filter((id, i) => !(s.skip ?? []).includes(id) && (s.only === undefined || i % s.only === 0));
+    .filter((id, i) => !(s.skip ?? []).includes(id) && (s.only === undefined || i % s.only === 0))
+    .filter((id) => !(s.hiddenInsets ?? []).includes(insetOf(s.geo, id) ?? ""));
   const raw = s.empty ? [] : ids.map((id) => ({ id, value: s.value(id) }));
   const values = raw.flatMap((r) => (r.value === null ? [] : [r.value]));
   const scale = mapScale(values, s.scale);
@@ -243,6 +246,7 @@ function block(s: Spec): MapData {
     ],
     window: OCT,
     ...(s.empty ? { empty: "no_data" as const } : {}),
+    ...(s.hiddenInsets === undefined ? {} : { hiddenInsets: s.hiddenInsets }),
   };
 }
 
@@ -510,6 +514,31 @@ export const MAPS: GalleryVariant[] = [
     additive: true,
     extra: [{ key: "Guam", region: null, rows: 12, value: 4_210 }],
   }),
+  map(
+    "map-us-no-territories",
+    "Insets: no row ever names Puerto Rico, so its inset is left off; Alaska has rows but none this period, so it stays as No data",
+    {
+      id: "map_us_no_pr",
+      title: "Revenue per customer by state",
+      geo: "us-states",
+      metric: "revenue_per_customer",
+      value: rpc,
+      skip: ["AK"],
+      hiddenInsets: ["PR"],
+    },
+  ),
+  map(
+    "map-us-contiguous",
+    "Insets: data for the lower 48 states and DC only, so no inset is drawn and the map takes their space",
+    {
+      id: "map_us_contiguous",
+      title: "Revenue per customer by state",
+      geo: "us-states",
+      metric: "revenue_per_customer",
+      value: rpc,
+      hiddenInsets: ["AK", "HI", "PR"],
+    },
+  ),
   map("map-us-linear-alone", "Linear scale, 7 classes, map alone", {
     id: "map_us_linear",
     title: "Conversion rate by state",
@@ -662,6 +691,7 @@ export const MAPS: GalleryVariant[] = [
       value: southCentral,
       skip: withoutRows(southCentral),
       span: 6,
+      hiddenInsets: ["AK", "HI", "PR"],
     },
   ),
   map(
@@ -809,6 +839,19 @@ export const MAPS: GalleryVariant[] = [
       ]),
     },
   ),
+  map(
+    "map-france-mainland",
+    "Insets: data for mainland France and Corsica only, so the column of overseas insets is left off",
+    {
+      id: "map_france_mainland",
+      title: "Revenue growth vs last year by region",
+      geo: "france-regions",
+      metric: "revenue_growth",
+      value: growth,
+      scale: { type: "threshold", breaks: [-0.1, -0.03, 0, 0.03, 0.1], midpoint: 0 },
+      hiddenInsets: ["FR-971", "FR-972", "FR-973", "FR-974", "FR-976"],
+    },
+  ),
   map("map-australia-states", "Australia: states and territories, a sum, 4 classes", {
     id: "map_australia",
     title: "Revenue by state",
@@ -856,6 +899,14 @@ export const MAPS: GalleryVariant[] = [
     geo: "japan-prefectures",
     metric: "revenue_per_customer_jpy",
     value: around(14_200, 2_600, 27, 0),
+  }),
+  map("map-japan-without-okinawa", "Insets: no row ever names Okinawa, so its inset is left off", {
+    id: "map_japan_without_okinawa",
+    title: "Revenue per customer by prefecture",
+    geo: "japan-prefectures",
+    metric: "revenue_per_customer_jpy",
+    value: around(14_200, 2_600, 27, 0),
+    hiddenInsets: ["JP-47"],
   }),
   map("map-world-empty", "Empty period", {
     id: "map_world_empty",

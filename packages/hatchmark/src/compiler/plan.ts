@@ -389,6 +389,12 @@ export interface BlockPlan {
      */
     rowsOf?: Record<string, string[]>;
   };
+  /**
+   * A map block drawn with inset frames: one query per source its metrics read, grouping every row
+   * of the source by region over all time with no filter, so the map can leave out the insets its
+   * data never names (MapData.hiddenInsets).
+   */
+  insetRows?: string[];
   /** The target the block names, by the metric it belongs to. */
   targets?: Record<string, PlannedTarget>;
   /**

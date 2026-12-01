@@ -40,6 +40,8 @@ Every region also has an English display name ("California", "United States", "C
 
 **Country geographies** fit their longer side to 975 units, with an equal-area projection centred on the country: Albers conic for Canada (parallels 50° and 70° N), Germany, France, Australia (18° and 36° S), India, Mexico and Japan, Lambert azimuthal for Brazil, and for the UK a transverse Mercator on 2° W, as the British National Grid. `france-regions` boxes the five overseas regions in a column of insets on the left (Guadeloupe, Martinique, French Guiana, Réunion, Mayotte), each at its own scale. `japan-prefectures` boxes Okinawa Island and its neighbouring islands in an inset at the top left.
 
+A map leaves out an inset its data never names. When no row of the sources a map block reads names a region drawn in an inset (for `us-counties`, any current or retired county of that state), over all time with no period, dashboard filter or metric filter applied, and some row names a region the map draws, the map draws neither the inset frame nor its regions. The viewBox is then cropped to what is left, keeping the original margins, so the rest of the map grows into the space where the layout allows: a `us-states` map without its three insets is 975 × 585, a `france-regions` map without the overseas column 835 × 779. The block's `hiddenInsets` lists the insets left out, by inset id.
+
 **world-countries** uses the Equal Earth projection, 975 wide. Antarctica is removed and the empty southern ocean is cropped. Shapes that cross the antimeridian (Russia, Fiji) are cut at it rather than wrapped.
 
 ## Territories and small countries

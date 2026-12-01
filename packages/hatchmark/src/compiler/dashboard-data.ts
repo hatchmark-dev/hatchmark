@@ -737,6 +737,12 @@ export interface MapData extends BlockCommon {
   window?: DateSpan;
   /** Set when the window is empty: no regions, and the total is null. */
   empty?: EmptyWindow;
+  /**
+   * The geography's inset frames, by inset id, that no row of the block's sources names a region
+   * of, drawn or not, over all time and before any filter, while some row names a region the map
+   * draws: the map draws neither the frames nor their regions. Absent when every inset has rows.
+   */
+  hiddenInsets?: string[];
 }
 
 /** One metric a text block references, over the same windows a KPI of that metric reads. */

@@ -20,6 +20,7 @@ import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
 import { focusGeography, foldParts } from "../geo/focus.js";
 import { OVERSEAS_OF, SPLIT_FROM } from "../geo/focus-presets.js";
+import { withoutInsets } from "../geo/insets.js";
 import { tileGeography } from "../geo/us-tiles.js";
 import type { DashboardFilter } from "../spec/dashboard.js";
 import {
@@ -530,7 +531,8 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
   const widths = slot.outerWidths.map((w) => w - slot.inset);
-  const world = ctx.geographies?.[block.geo];
+  const loaded = ctx.geographies?.[block.geo];
+  const world = loaded && block.hiddenInsets ? withoutInsets(loaded, block.hiddenInsets) : loaded;
   const geography = (view: MapData) =>
     view.shape === "tiles"
       ? tileGeography(view.tile ?? "square")

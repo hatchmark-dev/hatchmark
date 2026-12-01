@@ -1,5 +1,6 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { mapFocus } from "../geo/focus-presets.js";
+import { INSETS } from "../geo/insets.js";
 import {
   type Anchors,
   aggregateFoldable,
@@ -494,6 +495,40 @@ function planReading(
   return rows ? { queries, measures, rows: rowQueries } : { queries, measures };
 }
 
+/**
+ * Every row of each source the metrics read, grouped by the region its column names, over all time
+ * with no dashboard filter and no metric filter: the regions the data names at all.
+ */
+function regionRows(
+  ctx: Context,
+  names: string[],
+  region: Extract<PlannedDimension, { kind: "region" }>,
+): Reading {
+  const sources = new Set(
+    names.flatMap((name) =>
+      leaves(name, ctx.metrics).flatMap((leaf) => {
+        const metric = ctx.metrics.get(leaf);
+        return metric?.type === "aggregate" || metric?.type === "sql" ? [metric.table] : [];
+      }),
+    ),
+  );
+  const queries = [...sources].sort().flatMap((source): PlannedQuery[] => {
+    const input = ctx.sources[source];
+    if (input === undefined || input.type === "lookup") return [];
+    const shape: Omit<PlannedQuery, "id"> = {
+      source,
+      input,
+      measures: [ROWS_MEASURE],
+      dimensions: [{ ...region, unmatched: "keep" }],
+      groupingSets: [[0]],
+      window: { range: "all_time", shift: "none" },
+      params: [],
+    };
+    return [{ id: queryId(shape), ...shape }];
+  });
+  return { queries, measures: {} };
+}
+
 function seriesReading(
   ctx: Context,
   block: Block & { type: "line" | "area" | "bar" },
@@ -652,6 +687,7 @@ function planBlockAt(
     domain?: Reading;
     report?: Reading;
     rowsOf?: Record<string, string[]>;
+    insetRows?: Reading;
     grain?: ResolvedGrain;
     grains?: { grain: ResolvedGrain; reading: Reading }[];
     facet?: { column: string; reading: Reading };
@@ -797,6 +833,9 @@ function planBlockAt(
             : {
                 rowsOf: Object.fromEntries(names.map((name, i) => [name, reports[i]?.rows ?? []])),
               }),
+          ...(block.shape === "tiles" || INSETS[block.geo] === undefined
+            ? {}
+            : { insetRows: regionRows(ctx, names, region) }),
         };
       }
       case "text":
@@ -863,6 +902,7 @@ function planBlockAt(
     readings.sparkline,
     readings.domain,
     readings.report,
+    readings.insetRows,
     ...(readings.grains ?? []).map((g) => g.reading),
     readings.facet?.reading,
     ...(target?.query ? [{ queries: [target.query] }] : []),
@@ -887,6 +927,7 @@ function planBlockAt(
             },
           }
         : {}),
+      ...(readings.insetRows ? { insetRows: readings.insetRows.queries.map((q) => q.id) } : {}),
       ...(readings.grain ? { grain: readings.grain } : {}),
       ...(title
         ? {

@@ -1,6 +1,8 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { notDrawnIds } from "../geo/aliases.js";
 import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
+import { INSETS, insetOf } from "../geo/insets.js";
 import { themeFor } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
@@ -2102,6 +2104,7 @@ class Assembler {
     });
     const first = values[0] as MapValue;
     const focus = mapFocus(block);
+    const hidden = this.hiddenInsets(block.geo, plan);
     return {
       ...common,
       type: "map",
@@ -2120,7 +2123,21 @@ class Assembler {
       ...(block.values === undefined ? {} : { values }),
       ...(first.window === undefined ? {} : { window: first.window }),
       ...(first.empty === undefined ? {} : { empty: first.empty }),
+      ...(hidden.length === 0 ? {} : { hiddenInsets: hidden }),
     };
+  }
+
+  private hiddenInsets(geo: MapData["geo"], plan: BlockPlan): string[] {
+    const ids = plan.insetRows;
+    if (ids === undefined || ids.some((id) => !this.queries.has(id))) return [];
+    const named = this.keys(
+      ids.map((queryId): MeasureExpression => ({ op: "ref", queryId, metric: "__rows" })),
+      0,
+    ).flatMap((keys) => (typeof keys[0] === "string" ? [keys[0]] : []));
+    const notDrawn = new Set(notDrawnIds(geo));
+    if (named.every((id) => notDrawn.has(id))) return [];
+    const used = new Set(named.map((id) => insetOf(geo, id)));
+    return (INSETS[geo] ?? []).filter((inset) => !used.has(inset));
   }
 
   private mapMatch(
