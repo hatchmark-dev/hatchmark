@@ -58,39 +58,75 @@ const code = await createRemoteStore({ root, env: process.env, readOnly: true })
 console.log(code);
 `;
 
+const PROCESS_MODULES = /["'`](?:node:)?(?:child_process|worker_threads|cluster)["'`]/g;
+const STATIC_IMPORT = /import\s*\{([^}]*)\}\s*from\s*"node:(?:child_process|worker_threads)"/g;
+
+function spawnViolations(text: string): { spawns: string[]; violations: string[] } {
+  const violations: string[] = [];
+  const allowed = [...text.matchAll(STATIC_IMPORT)];
+  const specifiers = [...text.matchAll(PROCESS_MODULES)].length;
+  if (specifiers !== allowed.length) {
+    violations.push(
+      'reaches child_process, worker_threads or cluster other than through import { … } from "node:child_process" or "node:worker_threads"',
+    );
+  }
+  if (text.includes("...process.env")) violations.push("spreads process.env");
+  const imported = allowed.flatMap((found) =>
+    (found[1] ?? "")
+      .split(",")
+      .map(
+        (name) =>
+          name
+            .trim()
+            .split(/\s+as\s+/)
+            .pop() ?? "",
+      )
+      .filter((name) => name !== "" && !name.startsWith("type ")),
+  );
+  const spawns: string[] = [];
+  if (imported.length === 0) return { spawns, violations };
+  const calls = new RegExp(`(?<![.\\w])(?:new\\s+)?(?:${imported.join("|")})\\s*\\(`, "g");
+  for (const match of text.matchAll(calls)) {
+    spawns.push(match[0]);
+    const call = callArguments(text, match.index + match[0].length - 1);
+    if (!/\benv:\s*(?:\{\s*\.\.\.)?operatorEnvironment\(/.test(call)) {
+      violations.push(`${match[0]} passes no environment from operatorEnvironment`);
+    }
+  }
+  return { spawns, violations };
+}
+
 describe("environments handed to child processes", () => {
   it("come from operatorEnvironment at every spawn in src", async () => {
     const spawns: string[] = [];
     for (const file of await sources(src)) {
-      const text = await readFile(file, "utf8");
-      const imported = [
-        ...text.matchAll(/import\s*\{([^}]*)\}\s*from\s*"node:(?:child_process|worker_threads)"/g),
-      ].flatMap((found) =>
-        (found[1] ?? "")
-          .split(",")
-          .map(
-            (name) =>
-              name
-                .trim()
-                .split(/\s+as\s+/)
-                .pop() ?? "",
-          )
-          .filter((name) => name !== "" && !name.startsWith("type ")),
-      );
-      expect(text, path.relative(src, file)).not.toMatch(
-        /import\s+(?:\*\s+as\s+)?\w+\s+from\s*"node:(?:child_process|worker_threads)"/,
-      );
-      if (imported.length === 0) continue;
-      const calls = new RegExp(`(?<![.\\w])(?:new\\s+)?(?:${imported.join("|")})\\s*\\(`, "g");
-      for (const match of text.matchAll(calls)) {
-        const call = callArguments(text, match.index + match[0].length - 1);
-        const where = `${path.relative(src, file)}: ${match[0]}`;
-        spawns.push(where);
-        expect(call, where).toMatch(/\benv:\s*(?:\{\s*\.\.\.)?operatorEnvironment\(/);
-      }
-      expect(text.includes("...process.env"), path.relative(src, file)).toBe(false);
+      const found = spawnViolations(await readFile(file, "utf8"));
+      expect(found.violations, path.relative(src, file)).toEqual([]);
+      spawns.push(...found.spawns);
     }
     expect(spawns.length).toBeGreaterThan(0);
+  });
+
+  it("catches every way of reaching a child process without operatorEnvironment", () => {
+    const ok = `import { spawn } from "node:child_process";\nspawn(a, b, { env: operatorEnvironment(process.env) });`;
+    expect(spawnViolations(ok)).toEqual({ spawns: ["spawn("], violations: [] });
+    for (const text of [
+      `import { spawn } from "node:child_process";\nspawn(a, b);`,
+      `import { spawn as run } from "node:child_process";\nrun(a, b, { env: process.env });`,
+      `import { Worker } from "node:worker_threads";\nnew Worker(file);`,
+      `import { spawn } from "child_process";\nspawn(a, b, { env: operatorEnvironment(process.env) });`,
+      `import cp from "node:child_process";\ncp.spawn(a, b);`,
+      `import * as cp from "node:child_process";\ncp.fork(a);`,
+      `const { spawn } = await import("node:child_process");\nspawn(a, b);`,
+      `const cp = await import("child_process");`,
+      `const require = createRequire(import.meta.url);\nrequire("node:child_process").exec("x");`,
+      `createRequire(import.meta.url)("child_process").spawn(a);`,
+      `import cluster from "node:cluster";\ncluster.fork();`,
+      `import { fork } from "cluster";\nfork();`,
+      `run(a, { env: { ...process.env, X: "1" } });`,
+    ]) {
+      expect(spawnViolations(text).violations, text).not.toEqual([]);
+    }
   });
 
   it("keep the operator's NO_PROXY for a child started while an Azure read holds it", async () => {

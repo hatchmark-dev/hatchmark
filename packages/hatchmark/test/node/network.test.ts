@@ -3,6 +3,28 @@ import { describe, expect, it } from "vitest";
 import { installExtension, networkSettings, operatorEnvironment } from "../../src/node/network.js";
 import { holdAzureEnvironment } from "../../src/node/remote.js";
 
+const SWEEP = process.env.HM_SWEEP === "full";
+
+const seeded = (start: number) => {
+  let seed = start;
+  return () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+};
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function setProxyExclusions(values: {
+  NO_PROXY?: string | undefined;
+  no_proxy?: string | undefined;
+}) {
+  for (const name of ["NO_PROXY", "no_proxy"] as const) {
+    const value = values[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+
 describe("network settings", () => {
   it("reads no proxy without the standard variables, and never ALL_PROXY", () => {
     expect(networkSettings({ ALL_PROXY: "http://p:1", all_proxy: "http://p:1" })).toEqual({
@@ -178,6 +200,115 @@ describe("network settings", () => {
 });
 
 describe("the Azure certificate bundle", () => {
+  it("holds the placeholder and the bundle through random interleavings and restores them after", async () => {
+    const before = {
+      NO_PROXY: process.env.NO_PROXY,
+      no_proxy: process.env.no_proxy,
+      CURL_CA_INFO: process.env.CURL_CA_INFO,
+    };
+    setProxyExclusions({ NO_PROXY: "operator-upper", no_proxy: "operator-lower" });
+    process.env.CURL_CA_INFO = "/operator.pem";
+    try {
+      const random = seeded(581);
+      const bundles = ["/bundles/a.pem", "/bundles/b.pem", undefined];
+      const violations: string[] = [];
+      await Promise.all(
+        Array.from({ length: SWEEP ? 200 : 40 }, async (_, i) => {
+          await pause(Math.floor(random() * 20));
+          const bundle = bundles[Math.floor(random() * bundles.length)];
+          const release = await holdAzureEnvironment(bundle);
+          for (let step = 0; step < 3; step++) {
+            if (
+              process.env.NO_PROXY !== "hatchmark-held.invalid" ||
+              process.env.no_proxy !== "hatchmark-held.invalid"
+            ) {
+              violations.push(`${i} saw the operator's NO_PROXY while held`);
+            }
+            if (bundle !== undefined && process.env.CURL_CA_INFO !== bundle) {
+              violations.push(`${i} saw bundle ${process.env.CURL_CA_INFO}, want ${bundle}`);
+            }
+            await pause(Math.floor(random() * 5));
+          }
+          release();
+          if (random() < 0.3) release();
+        }),
+      );
+      expect(violations).toEqual([]);
+      expect([process.env.NO_PROXY, process.env.no_proxy, process.env.CURL_CA_INFO]).toEqual([
+        "operator-upper",
+        "operator-lower",
+        "/operator.pem",
+      ]);
+    } finally {
+      setProxyExclusions(before);
+      if (before.CURL_CA_INFO === undefined) delete process.env.CURL_CA_INFO;
+      else process.env.CURL_CA_INFO = before.CURL_CA_INFO;
+    }
+  });
+
+  it("resolves the operator's NO_PROXY in every copy and live read during concurrent and nested holds", async () => {
+    const before = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy };
+    try {
+      for (const operator of [
+        { no_proxy: "10.0.0.1", NO_PROXY: undefined },
+        { no_proxy: undefined, NO_PROXY: "10.0.0.2" },
+        { no_proxy: "10.0.0.1", NO_PROXY: "10.0.0.2" },
+        { no_proxy: undefined, NO_PROXY: undefined },
+      ]) {
+        setProxyExclusions(operator);
+        const bypassed = operator.no_proxy ?? operator.NO_PROXY;
+        const random = seeded(313);
+        const bundles = ["/bundles/a.pem", "/bundles/b.pem", undefined];
+        const wrong: string[] = [];
+        const copies: Record<string, string | undefined>[] = [];
+        const check = (where: string) => {
+          const copy = operatorEnvironment(process.env);
+          copies.push(copy);
+          for (const env of [copy, process.env]) {
+            const proxy = networkSettings({ ...env, HTTPS_PROXY: "http://proxy.example.com:3128" })
+              .proxies.https;
+            if (proxy?.bypass("hatchmark-held.invalid", 443))
+              wrong.push(`${where}: placeholder bypassed`);
+            if (bypassed !== undefined && !proxy?.bypass(bypassed, 443)) {
+              wrong.push(`${where}: lost ${bypassed}`);
+            }
+            for (const other of ["10.0.0.1", "10.0.0.2"]) {
+              if (other !== bypassed && proxy?.bypass(other, 443))
+                wrong.push(`${where}: bypassed ${other}`);
+            }
+          }
+        };
+        await Promise.all(
+          Array.from({ length: SWEEP ? 150 : 40 }, async (_, i) => {
+            await pause(Math.floor(random() * 15));
+            check(`${i} before`);
+            const bundle = bundles[Math.floor(random() * bundles.length)];
+            const release = await holdAzureEnvironment(bundle);
+            check(`${i} held`);
+            const nested = random() < 0.4 ? await holdAzureEnvironment(bundle) : undefined;
+            await pause(Math.floor(random() * 5));
+            check(`${i} nested`);
+            release();
+            check(`${i} released`);
+            nested?.();
+          }),
+        );
+        for (const copy of copies) {
+          if (copy.no_proxy !== operator.no_proxy || copy.NO_PROXY !== operator.NO_PROXY) {
+            wrong.push(`copy ${JSON.stringify([copy.no_proxy, copy.NO_PROXY])}`);
+          }
+        }
+        expect(wrong.slice(0, 5), JSON.stringify(operator)).toEqual([]);
+        expect([process.env.no_proxy, process.env.NO_PROXY]).toEqual([
+          operator.no_proxy,
+          operator.NO_PROXY,
+        ]);
+      }
+    } finally {
+      setProxyExclusions(before);
+    }
+  });
+
   it("runs reads with the same bundle together and restores the old value after the last", async () => {
     const before = process.env.CURL_CA_INFO;
     const first = await holdAzureEnvironment("/bundles/a.pem");
