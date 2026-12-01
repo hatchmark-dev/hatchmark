@@ -839,9 +839,7 @@ function planBlockAt(
             : {
                 rowsOf: Object.fromEntries(names.map((name, i) => [name, reports[i]?.rows ?? []])),
               }),
-          ...(block.shape === "tiles" || INSETS[block.geo] === undefined
-            ? {}
-            : { insetRows: regionRows(ctx, names, region) }),
+          ...(INSETS[block.geo] === undefined ? {} : { insetRows: regionRows(ctx, names, region) }),
         };
       }
       case "text":

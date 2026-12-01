@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
-import { GEOGRAPHY_DATA } from "../../src/geo/index.js";
+import { GEOGRAPHY_DATA, usedGeographies } from "../../src/geo/index.js";
 import { tileGeography } from "../../src/geo/us-tiles.js";
-import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
+import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
+import {
+  cssPaint,
+  DEFAULT_THEME,
+  type RenderContext,
+  renderFragment,
+} from "../../src/render/index.js";
 import { breakLabels, classColors, mapBody, renderMapSvg } from "../../src/render/map.js";
 
 const variant = GALLERY.find((v) => v.variant === "map-us-rate");
@@ -195,5 +201,38 @@ describe("county top-10 base", () => {
       ranks: ["1", "2", "3"],
       note: "Highest 3 of 3 counties",
     });
+  });
+});
+
+describe("the No data key", () => {
+  const world = (name: string, edit: (regions: MapData["regions"]) => MapData["regions"]) => {
+    const source = GALLERY.find((v) => v.variant === name)?.data;
+    if (source === undefined) throw new Error(`${name} gallery variant missing`);
+    const map = source.blocks[0] as MapData;
+    const template = map.regions[0] as MapData["regions"][number];
+    const drawn = WORLD_COUNTRIES.regions
+      .filter((g) => !g.dot && !g.remote)
+      .map((g) => ({ ...template, id: g.id }));
+    const data = { ...source, blocks: [{ ...map, regions: edit(drawn) }] };
+    return renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks));
+  };
+
+  it("stays off a world map whose every drawn country has data, with no rows for tiny countries", () => {
+    for (const name of ["map-world-rate", "map-world-symbols"])
+      expect(
+        world(name, (regions) => regions),
+        name,
+      ).not.toContain("No data</span>");
+  });
+
+  it("shows for a small country a choropleth draws as a hollow dot", () => {
+    const dot = WORLD_COUNTRIES.regions.find((g) => g.dot && !g.remote);
+    if (dot === undefined) throw new Error("no dot country");
+    const page = world("map-world-rate", (regions) => {
+      const { class: _, ...hollow } = regions[0] as MapData["regions"][number];
+      return [...regions, { ...hollow, id: dot.id, value: null }];
+    });
+    expect(page).toContain("No data</span>");
+    expect(world("map-world-rate", (regions) => regions.slice(1))).toContain("No data</span>");
   });
 });

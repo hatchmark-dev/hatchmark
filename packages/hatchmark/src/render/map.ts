@@ -578,6 +578,8 @@ export interface LegendFrame {
   swatch: number;
   pad: number;
   width: number;
+  /** Whether to show the No data key, when legends switched in place must agree. */
+  noData?: boolean;
 }
 
 export function legendFrame(block: MapData, ctx: RenderContext): LegendFrame {
@@ -628,7 +630,19 @@ function legend(
   const classes = `<svg class="hm-map-classes" width="${svgWidth}" height="${height}" viewBox="0 0 ${svgWidth} ${height}" aria-hidden="true">${boxes.join("")}${ticks.join("")}</svg>`;
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
   const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
-  return `<div class="hm-map-legend" aria-hidden="true">${classes}${noDataKey(block, ctx, hollow)}</div>`;
+  return `<div class="hm-map-legend" aria-hidden="true">${classes}${(frame.noData ?? lacksData(block, ctx, geography)) ? noDataKey(block, ctx, hollow) : ""}</div>`;
+}
+
+/** Whether a region the map draws has no data, so its legend shows the No data key. */
+export function lacksData(block: MapData, ctx: RenderContext, geography: Geography): boolean {
+  const byId = new Map(block.regions.map((g) => [g.id, g]));
+  const colors = mapColors(block, ctx);
+  return geography.regions.some((g) => {
+    if (g.remote) return false;
+    const row = byId.get(g.id);
+    if (!g.dot) return regionFill(block, row, colors) === undefined;
+    return block.shape !== "symbols" && row !== undefined && regionColor(row, colors) === undefined;
+  });
 }
 
 function noDataKey(block: MapData, ctx: RenderContext, hollowDot = false): string {
@@ -942,7 +956,7 @@ export function mapBody(
       : `<span class="hm-map-none">No circle: zero or negative (${unsized})</span>`;
   const key =
     symbols && block.regions.length > 0
-      ? `<div class="hm-map-legend" aria-hidden="true">${keys}${none}${noDataKey(block, ctx)}</div>`
+      ? `<div class="hm-map-legend" aria-hidden="true">${keys}${none}${(frame?.noData ?? lacksData(block, ctx, geography)) ? noDataKey(block, ctx) : ""}</div>`
       : "";
   const layer = (part: "under" | "over") =>
     [...variants.values()]
