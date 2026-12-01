@@ -84,11 +84,21 @@ describe("truncateDistinct", () => {
       [310, ["😀", "😺", "🤖"].map((x) => `${p} ${x.repeat(24)}`)],
       [38, ["💻", "🔬", "🚀"].map((x) => `${p} 👨‍${x} common suffix`)],
       [310, ["1️⃣", "2️⃣"].map((x) => `${p} ${x.repeat(24)}`)],
+      [310, ["🇺🇸", "🇨🇦", "🇲🇽"].map((x) => `${p} ${x.repeat(24)}`)],
     ] as const) {
       expect(truncateDistinct(texts, width, style12)).toEqual(
         texts.map((t) => truncateEnd(t, width, style12)),
       );
     }
+    const sharedFallback = [
+      ...["West", "East"].map((x) => `WWWWWWWWWW ${x} data alpha beta gamma`),
+      ...["😀", "😺"].map((x) => `…West data alphazzz ${x}`),
+    ];
+    const cuts = sharedFallback.map((t) => truncateEnd(t, 100, style12));
+    const shown = truncateDistinct(sharedFallback, 100, style12);
+    expect(shown.slice(2)).toEqual(cuts.slice(2));
+    expect(shown.slice(0, 2)).not.toContain(cuts[2]);
+    expect(new Set(shown.slice(0, 2)).size).toBe(2);
     const kept = ["Renewals ✔️ North America", "Other"];
     expect(truncateDistinct(kept, 150, style12)).toEqual(
       kept.map((t) => truncateEnd(t, 150, style12)),

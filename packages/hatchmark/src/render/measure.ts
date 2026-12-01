@@ -65,7 +65,7 @@ export function truncateEnd(text: string, maxWidth: number, style: TextStyle): s
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const UNMEASURED = /\p{Extended_Pictographic}|\u{fe0f}|\u{20e3}/u;
+const UNMEASURED = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u{fe0f}|\u{20e3}/u;
 
 function graphemes(text: string): string[] {
   return Array.from(segmenter.segment(text), (s) => s.segment);
@@ -80,8 +80,9 @@ function sharedStart(a: readonly string[], b: readonly string[]): number {
 /**
  * Each text cut to the width as truncateEnd cuts it, except that texts which would look the same
  * once cut keep the part where they differ, after a shorter head: "Merchants in the…West". A
- * rewritten text fits, holds no emoji or pictograph, and is shown by no other text; when none
- * fits, the text stays cut as truncateEnd cuts it.
+ * rewritten text fits, holds no emoji, pictograph or flag, and is never what truncateEnd makes of
+ * any text in the key. Rewrites are assigned to as many clashing texts as possible at once; a text
+ * left without one stays cut as truncateEnd cuts it.
  */
 export function truncateDistinct(
   texts: readonly string[],
@@ -90,15 +91,29 @@ export function truncateDistinct(
 ): string[] {
   const cut = texts.map((t) => truncateEnd(t, maxWidth, style));
   const clashes = (i: number) => cut.some((shown, j) => shown === cut[i] && texts[j] !== texts[i]);
-  const taken = new Set(cut.filter((_, i) => !clashes(i)));
-  const chosen = new Map<string, string>();
+  const cuts = new Set(cut);
   const usable = (t: string) =>
-    textWidth(t, style) <= maxWidth && !UNMEASURED.test(t) && !taken.has(t);
-  return cut.map((shown, i) => {
+    !cuts.has(t) && !UNMEASURED.test(t) && textWidth(t, style) <= maxWidth;
+  const clashing = new Map<string, string[]>();
+  cut.forEach((shown, i) => {
     const text = texts[i] as string;
-    if (!clashes(i)) return shown;
-    const known = chosen.get(text);
-    if (known !== undefined) return known;
+    if (clashes(i) && !clashing.has(text)) clashing.set(text, candidatesFor(text, shown));
+  });
+  const owner = new Map<string, string>();
+  const assign = (text: string, seen: Set<string>): boolean =>
+    (clashing.get(text) ?? []).some((candidate) => {
+      if (seen.has(candidate)) return false;
+      seen.add(candidate);
+      const holder = owner.get(candidate);
+      if (holder !== undefined && !assign(holder, seen)) return false;
+      owner.set(candidate, text);
+      return true;
+    });
+  for (const text of clashing.keys()) assign(text, new Set());
+  const chosen = new Map(Array.from(owner, ([candidate, text]) => [text, candidate]));
+  return cut.map((shown, i) => chosen.get(texts[i] as string) ?? shown);
+
+  function candidatesFor(text: string, shown: string): string[] {
     const chars = graphemes(text);
     const starts = texts
       .filter((t, j) => cut[j] === shown && t !== text)
@@ -130,11 +145,8 @@ export function truncateDistinct(
       );
       return [...heads, `\u2026${rest.join("")}`, ...(differ.includes(from) ? tails : [])];
     });
-    const pick = candidates.find(usable) ?? shown;
-    taken.add(pick);
-    chosen.set(text, pick);
-    return pick;
-  });
+    return [...new Set(candidates)].filter(usable);
+  }
 }
 
 export function wrapLines(
