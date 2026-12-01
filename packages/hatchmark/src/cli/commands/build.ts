@@ -36,7 +36,6 @@ import {
   symbolSizeDiagnostics,
   thresholdScaleDiagnostics,
 } from "../../compiler/index.js";
-import { embedSegments } from "../../compiler/state-patch.js";
 import { createReport, type Diagnostic, renderHuman } from "../../diagnostics/index.js";
 import { GEOGRAPHY_DATA, geographyScript, usedGeographies } from "../../geo/index.js";
 import {
@@ -721,16 +720,10 @@ export function sourceNames(config: ProjectConfig): string[] {
 
 const MARKUP_ALLOWANCE = 500_000;
 
-function pickRoom(
-  states: SegmentData | undefined,
-  periods: PeriodData | undefined,
-  data: DashboardData,
-): number {
+function pickRoom(states: SegmentData | undefined, periods: PeriodData | undefined): number {
   const bytes = (value: unknown) =>
     value === undefined ? 0 : new TextEncoder().encode(JSON.stringify(value)).length;
-  return (
-    PAGE_BUDGET - MARKUP_ALLOWANCE - bytes(states && embedSegments(states, data)) - bytes(periods)
-  );
+  return PAGE_BUDGET - MARKUP_ALLOWANCE - bytes(states) - bytes(periods);
 }
 
 export async function periodPage(
@@ -835,7 +828,7 @@ export async function periodPage(
     executor,
     states,
     { data: withSpan(data, periods.data), ...(periods.data ? { periods: periods.data } : {}) },
-    pickRoom(states, periods.data, withSpan(data, periods.data)),
+    pickRoom(states, periods.data),
     async (pages) => {
       if (data.periodFilter === undefined) return pages.map(() => []);
       const runs = await runPeriodDataMany(
