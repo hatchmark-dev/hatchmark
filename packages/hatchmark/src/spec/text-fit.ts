@@ -1,5 +1,11 @@
-import type { BlockData } from "../compiler/dashboard-data.js";
-import { cardWidth, LAYOUTS } from "../render/page.js";
+import type {
+  BarData,
+  BlockData,
+  DashboardData,
+  LineData,
+  ScatterData,
+} from "../compiler/dashboard-data.js";
+import { cardWidth, LAYOUTS, renderChartSvg } from "../render/page.js";
 import { textContentHeight } from "../render/text.js";
 import { DEFAULT_THEME, type Theme } from "../render/theme.js";
 import {
@@ -100,7 +106,7 @@ export function textFitHeight(
   return cardFrame(theme) + textContentHeight(markdown, style, width, title, theme.type.title);
 }
 
-export interface TableFit {
+export interface TextFit {
   /** Index of the text block in the built blocks. */
   index: number;
   height: number;
@@ -108,17 +114,37 @@ export interface TableFit {
   tallest: number;
 }
 
+function drawnChartCardHeight(
+  block: LineData | BarData | ScatterData,
+  data: DashboardData,
+  width: number,
+  preset: HeightPreset,
+  theme: Theme,
+): number {
+  const chart =
+    block.type === "scatter"
+      ? theme.height[preset].desktop.chart
+      : Number(
+          /^<svg[^>]* height="([\d.]+)"/.exec(
+            renderChartSvg({ ...block, height: preset }, data, { width, theme }),
+          )?.[1],
+        );
+  return cardFrame(theme) + cardHead(theme) + 14 + chart;
+}
+
 /**
- * Text cards taller than every card in a row that holds a table, once the table's rows are known.
- * Rows with a card whose height this cannot know (KPIs, horizontal bars, pies, maps) are skipped.
+ * Text cards taller than every card in their row, once the data is known: tables by their rows,
+ * and line, area, scatter and vertical bar charts as drawn at the card's width. Rows with a card
+ * whose height this cannot know (KPIs, horizontal bars, splits, pies, maps) are skipped.
  */
-export function tableFits(
-  blocks: readonly BlockData[],
+export function textFits(
+  data: DashboardData,
   split: ReadonlySet<string>,
   groups: readonly GroupLayout[] = [],
   theme: Theme = DEFAULT_THEME,
   tier: LayoutTier = fitTier(false).layout,
-): TableFit[] {
+): TextFit[] {
+  const blocks = data.blocks;
   const layout = layoutItems(nestBlocks(blocks, groups));
   const fixedChartAt = (b: BlockData | undefined) =>
     fixedHeightChart(b, b !== undefined && split.has(b.id));
@@ -139,8 +165,8 @@ export function tableFits(
         ),
       ];
     });
-    if (tables.length === 0) return [];
     const charts = mates.filter((i) => i.kind === "chart");
+    if (tables.length === 0 && charts.length === 0) return [];
     const known = mates.every(
       (i) =>
         i.kind === "text" ||
@@ -148,7 +174,15 @@ export function tableFits(
         (i.kind === "chart" && fixedChartAt(blocks[i.blocks[0] as number])),
     );
     if (!known) return [];
-    const others = charts.map((i) => chartCardHeight(i.height, theme));
+    const others = charts.map((i) =>
+      drawnChartCardHeight(
+        blocks[i.blocks[0] as number] as LineData | BarData | ScatterData,
+        data,
+        cardWidth(tier, i.span, theme) - cardSides(theme),
+        i.height,
+        theme,
+      ),
+    );
     const height = textFitHeight(block.markdown, block.style, item.span, block.title, theme, tier);
     const tallest = Math.max(...tables, ...others);
     if (height <= tallest + TEXT_TOLERANCE) return [];

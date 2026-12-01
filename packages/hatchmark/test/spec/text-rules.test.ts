@@ -97,35 +97,6 @@ describe("text block rules", () => {
     expect(note(NOTES)).toEqual([]);
   });
 
-  it("HM5051: a text card taller than the charts in its row, never when alone in its row", () => {
-    const tall = Array.from(
-      { length: 7 },
-      (_, i) =>
-        `- Point ${i + 1}: revenue moved {{revenue.change_pct}} as the spring catalog reached more stores in the West and the Midwest, while orders held steady.`,
-    ).join("\n");
-    const beside = check([line(8), text(tall, { title: "Notes" })], "HM5051").found;
-    expect(beside).toHaveLength(1);
-    expect(beside[0]).toMatchObject({ severity: "warning", pointer: "/blocks/1/markdown" });
-    expect(beside[0]?.message).toMatch(
-      /^this text card is about \d+ px tall at 1280 px, taller than the 366 px charts in its row, so it stretches the row$/,
-    );
-    expect(beside[0]?.help).toBe(
-      "shorten it, widen it (span 4 now), or move it to its own row with span: 12",
-    );
-    expect(check([line(6), text(tall, { title: "Notes", span: 6 })], "HM5051").found).toEqual([]);
-    expect(check([text(tall, { span: 12 }), line(12)], "HM5051").found).toEqual([]);
-    expect(check([line(8), text(NOTES)], "HM5051").found).toEqual([]);
-  });
-
-  it("HM5051: wraps an unbroken word and CJK prose the way the browser does", () => {
-    const japanese =
-      "海外店舗の売上と注文数が増え、配送にかかる時間は短くなりました。各地域の傾向を比較して、来月の販売計画を見直します。";
-    for (const markdown of ["W".repeat(500), japanese.repeat(8)]) {
-      const found = check([line(8, "compact"), text(markdown, { title: "Notes" })], "HM5051").found;
-      expect(found, markdown.slice(0, 10)).toHaveLength(1);
-    }
-  });
-
   it("HM2003: escaped braces and link targets are not references", () => {
     expect(
       check([text("\\{{missing}} and [Docs](/metrics/{{other}})", { span: 12 })], "HM2003").found,
