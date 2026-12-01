@@ -132,8 +132,13 @@ export function mountFind(doc: Document): void {
   dialog.setAttribute("aria-label", "Find a page");
   const field = doc.createElement("div");
   field.className = "hm-find-field";
-  const icon = openers[0]?.querySelector("svg")?.cloneNode(true);
-  if (icon) field.append(icon);
+  const glyph = openers.find((o) => o.classList.contains("hm-nav-menu"));
+  for (const opener of new Set([openers[0], glyph])) {
+    const icon = opener?.querySelector("svg")?.cloneNode(true);
+    if (!(icon instanceof SVGElement)) continue;
+    if (opener === glyph) icon.classList.add("hm-find-glyph");
+    field.append(icon);
+  }
   const input = Object.assign(doc.createElement("input"), {
     type: "text",
     placeholder: "Find a page",
@@ -154,7 +159,12 @@ export function mountFind(doc: Document): void {
   close.setAttribute("aria-label", "Close");
   close.innerHTML =
     '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
-  field.append(input, close);
+  const cancel = Object.assign(doc.createElement("button"), {
+    type: "button",
+    className: "hm-find-cancel",
+    textContent: "Cancel",
+  });
+  field.append(input, close, cancel);
   const options = doc.createElement("div");
   options.className = "hm-find-list";
   options.id = "hm-find-list";
@@ -163,7 +173,6 @@ export function mountFind(doc: Document): void {
   options.tabIndex = -1;
   const empty = Object.assign(doc.createElement("p"), {
     className: "hm-find-empty",
-    textContent: "No matching pages",
     hidden: true,
   });
   const status = Object.assign(doc.createElement("p"), { className: "hm-sr" });
@@ -210,6 +219,7 @@ export function mountFind(doc: Document): void {
     });
     options.replaceChildren(...links);
     empty.hidden = links.length > 0;
+    empty.textContent = `No pages match "${query}"`;
     status.textContent = links.length === 1 ? "1 page" : `${links.length} pages`;
     active = -1;
     select(
@@ -231,11 +241,18 @@ export function mountFind(doc: Document): void {
   let back: HTMLElement | undefined;
   const open = (from?: HTMLElement) => {
     if (dialog.open) return;
-    doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]")?.close();
     back = from ?? (doc.activeElement instanceof HTMLElement ? doc.activeElement : undefined);
+    if (back?.closest("dialog"))
+      back = openers.find((o) => !o.closest("dialog") && o.getClientRects().length > 0);
     input.value = "";
+    const root = doc.documentElement;
+    const sheet = doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]");
+    if (!sheet) root.toggleAttribute("data-hm-gutter", (view?.innerWidth ?? 0) > root.clientWidth);
     if (!dialog.isConnected) doc.body.append(dialog);
     fit();
+    sheet?.setAttribute("data-hm-instant", "");
+    sheet?.close();
+    back?.focus({ preventScroll: true });
     dialog.showModal();
     render();
     input.focus();
@@ -257,10 +274,12 @@ export function mountFind(doc: Document): void {
   };
   for (const opener of openers) opener.addEventListener("click", () => open(opener));
   close.addEventListener("click", () => dialog.close());
+  cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     event.preventDefault();
-    (doc.activeElement === input ? close : input).focus();
+    const exit = close.getClientRects().length > 0 ? close : cancel;
+    (doc.activeElement === input ? exit : input).focus();
   });
   input.addEventListener("input", render);
   input.addEventListener("keydown", (event) => {

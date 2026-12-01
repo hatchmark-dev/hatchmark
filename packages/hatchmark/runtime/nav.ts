@@ -19,20 +19,33 @@ export function mountNav(doc: Document): void {
   const open = doc.querySelector<HTMLButtonElement>("[data-hm-sheet-open]");
   if (!sheet || !open) return;
   open.addEventListener("click", () => {
+    const root = doc.documentElement;
+    root.toggleAttribute("data-hm-gutter", (doc.defaultView?.innerWidth ?? 0) > root.clientWidth);
+    sheet.style.setProperty("--hm-sheet-w", `${root.clientWidth}px`);
+    open.removeAttribute("data-hm-closed");
+    sheet.removeAttribute("data-hm-instant");
     sheet.showModal();
     open.setAttribute("aria-expanded", "true");
     sheet.querySelector<HTMLElement>("a[aria-current=page]")?.focus();
   });
   sheet.addEventListener("close", () => {
     open.setAttribute("aria-expanded", "false");
-    open.focus();
+    open.setAttribute("data-hm-closed", "");
+    const now = doc.activeElement;
+    if (now === null || now === doc.body || sheet.contains(now)) open.focus();
   });
   sheet.querySelector("[data-hm-sheet-close]")?.addEventListener("click", () => sheet.close());
+  sheet.querySelector(".hm-sheet-list")?.addEventListener("click", (event) => {
+    if ((event.target as Element).closest("a")) sheet.close();
+  });
   const view = doc.defaultView;
   view?.matchMedia(`(min-width:${NAV_SIDEBAR_MIN}px)`).addEventListener("change", (event) => {
     if (event.matches) sheet.close();
   });
   view?.addEventListener("beforeprint", () => sheet.close());
+  view?.addEventListener("pageshow", (event) => {
+    if (event.persisted) sheet.close();
+  });
   sheet.addEventListener("keydown", (event) => {
     if (event.key !== "Tab") return;
     const stops = [...sheet.querySelectorAll<HTMLElement>("a[href],button")];
@@ -42,9 +55,19 @@ export function mountNav(doc: Document): void {
     (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
   });
   sheet.addEventListener("click", (event) => {
-    if (event.target !== sheet) return;
-    const box = sheet.getBoundingClientRect();
-    const { clientX: x, clientY: y } = event;
-    if (x < box.left || x > box.right || y < box.top || y > box.bottom) sheet.close();
+    if (event.target === sheet) sheet.close();
   });
+  const heading = doc.querySelector(".hm-page h1");
+  if (!sidebar || !heading || typeof IntersectionObserver !== "function") return;
+  new IntersectionObserver(
+    ([entry]) => {
+      if (!entry) return;
+      const under =
+        !entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 56);
+      if (under === sidebar.hasAttribute("data-hm-scrolled")) return;
+      sidebar.setAttribute("data-hm-swapped", "");
+      for (const bar of [sidebar, sheet]) bar.toggleAttribute("data-hm-scrolled", under);
+    },
+    { rootMargin: "-56px 0px 0px 0px" },
+  ).observe(heading);
 }
