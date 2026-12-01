@@ -602,14 +602,14 @@ const isTime = (type: string) => type === "DATE" || isTimestamp(type);
 
 /**
  * A CSV or JSON source with no rows, such as a header-only CSV, as one query reads it. A reader
- * infers VARCHAR for a column with no values, so a column the query compares with another source's
- * key takes the key's type, a time column the query reads becomes DATE unless that key already made
+ * infers VARCHAR for a column with no values, so a column the query compares with a populated
+ * source's key takes the key's type, a time column the query reads becomes DATE unless that key already made
  * it a date or timestamp, and the other columns it aggregates as numbers become BIGINT.
  */
 function typedEmpty(
   source: LoadedSource,
   query: PlannedQuery,
-  tables: Readonly<Record<string, SqlSource>>,
+  tables: Readonly<Record<string, LoadedSource>>,
 ): LoadedSource {
   const wanted = new Map<string, string>();
   for (const c of query.measures.flatMap((m) => m.components)) {
@@ -619,7 +619,9 @@ function typedEmpty(
   }
   for (const f of keyFilters(query)) {
     const table = tables[f.table];
-    if (table !== undefined) wanted.set(column(source, f.column).name, column(table, f.key).type);
+    if (table !== undefined && !table.empty) {
+      wanted.set(column(source, f.column).name, column(table, f.key).type);
+    }
   }
   for (const c of planTimeColumns({ queries: [query] })) {
     if (c.source !== query.source) continue;

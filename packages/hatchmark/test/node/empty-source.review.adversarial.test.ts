@@ -491,3 +491,73 @@ it.each([
   expect(errors(actual)).toEqual([]);
   expect(values(actual)).toEqual({ count: wanted });
 });
+it.each(["in_table", "not_in_table"])(
+  "two inferred-empty CSVs preserve typed-empty sum with %s",
+  async (op) => {
+    const amount = agg("sum", "amount", {
+      filters: [{ column: "amount", op, table: "allowlist", key: "allowed" }],
+    });
+    const typed = await fixture("", { amount }, [kpi("amount")], {
+      orders: { type: "duckdb", path: "orders.duckdb", table: "events" },
+      sources: { allowlist: { type: "duckdb", path: "orders.duckdb", table: "allowlist" } },
+    });
+    await sql(
+      `${typed.root}/orders.duckdb`,
+      "CREATE TABLE events(ordered_at DATE, amount DOUBLE); CREATE TABLE allowlist(allowed DOUBLE)",
+    );
+    const populated = await fixture(
+      `${headers}2026-05-01,2026-05-02,East,1.375\n`,
+      { amount },
+      [kpi("amount")],
+      {
+        sources: { allowlist: { type: "csv", path: "allowlist.csv" } },
+        files: { "allowlist.csv": "allowed\n1.375\n" },
+      },
+    );
+    const inferred = await fixture(headers, { amount }, [kpi("amount")], {
+      sources: { allowlist: { type: "csv", path: "allowlist.csv" } },
+      files: { "allowlist.csv": "allowed\n" },
+    });
+    const before = await run(populated.root, populated.project, "d");
+    expect(errors(before)).toEqual([]);
+    expect(values(before)).toEqual({ amount: op === "in_table" ? 1.375 : 0 });
+    const oracle = await run(typed.root, typed.project, "d");
+    expect(errors(oracle)).toEqual([]);
+    expect(values(oracle)).toEqual({ amount: 0 });
+    expect(await checkProject(inferred.root)).toEqual({ code: 0, errors: [] });
+    const got = await run(inferred.root, inferred.project, "d");
+    expect(errors(got)).toEqual([]);
+    expect(values(got)).toEqual({ amount: 0 });
+  },
+);
+it("an inferred-empty key cannot erase the known type from another key", async () => {
+  const amount = agg("sum", "amount", {
+    filters: [
+      { column: "amount", op: "in_table", table: "present", key: "allowed" },
+      { column: "amount", op: "not_in_table", table: "absent", key: "allowed" },
+    ],
+  });
+  const files = { "present.csv": "allowed\n1.375\n", "absent.csv": "allowed\n" };
+  const present = { type: "csv", path: "present.csv" };
+  const inferred = await fixture(headers, { amount }, [kpi("amount")], {
+    sources: { present, absent: { type: "csv", path: "absent.csv" } },
+    files,
+  });
+  const typed = await fixture("", { amount }, [kpi("amount")], {
+    orders: { type: "duckdb", path: "orders.duckdb", table: "events" },
+    sources: { present, absent: { type: "duckdb", path: "orders.duckdb", table: "allowlist" } },
+    files,
+  });
+  await sql(
+    `${typed.root}/orders.duckdb`,
+    "CREATE TABLE events(ordered_at DATE, amount DOUBLE); CREATE TABLE allowlist(allowed DOUBLE)",
+  );
+  expect(await checkProject(typed.root)).toEqual({ code: 0, errors: [] });
+  const oracle = await run(typed.root, typed.project, "d");
+  expect(errors(oracle)).toEqual([]);
+  expect(values(oracle)).toEqual({ amount: 0 });
+  expect(await checkProject(inferred.root)).toEqual({ code: 0, errors: [] });
+  const got = await run(inferred.root, inferred.project, "d");
+  expect(errors(got)).toEqual([]);
+  expect(values(got)).toEqual({ amount: 0 });
+});
