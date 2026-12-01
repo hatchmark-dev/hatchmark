@@ -168,6 +168,15 @@ function channelSeries(region: (typeof REGIONS)[number], percent: boolean): Seri
 }
 
 const mixPanels = regionPanels((region) => channelSeries(region, true));
+
+function mixSeries(): Series[] {
+  const parts = CHANNELS.map((_, j) => sum(mixPanels.map((p) => p.series[j]?.values ?? [])));
+  const sums = sum(parts);
+  return CHANNELS.map((c, j) => ({
+    ...seriesOf("revenue", c.name, parts[j] ?? [], c.name),
+    share: (parts[j] ?? []).map((v, i) => v / (sums[i] ?? 1)),
+  }));
+}
 const mixArea: LineData = {
   type: "area",
   id: "channel_mix",
@@ -176,9 +185,7 @@ const mixArea: LineData = {
   stack: true,
   percent: true,
   axis,
-  series: CHANNELS.map((c, j) =>
-    seriesOf("revenue", c.name, sum(mixPanels.map((p) => p.series[j]?.values ?? [])), c.name),
-  ),
+  series: mixSeries(),
   facet: {
     column: "region",
     panels: mixPanels.map((p) => ({ ...p, totals: sum(p.series.map((s) => s.values)) })),

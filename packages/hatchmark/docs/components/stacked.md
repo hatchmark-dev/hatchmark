@@ -85,8 +85,9 @@ split: decline_reason
   too, so you see the parts and the size of the whole.
 - A 100% stack has a fixed axis: 0%, 25%, 50%, 75%, 100%.
 - Negative values stack downward from zero. A 100% stacked area is the exception: it draws each
-  part as its share of the positive values and a negative part at zero, so the stack always fills
-  0–100%. The tooltip still shows the real value and share.
+  part as its share of the positive values and a negative part at zero, so the stack fills 0–100%
+  wherever a part is positive, and a bucket with no positive part draws nothing. The tooltip still
+  shows the real value and share.
 - The tooltip lists every series with its value and share, and the total.
 - Stacked areas and vertical stacked bars over time [zoom like line charts](line.md#behavior).
   Each bucket keeps its values, shares and total.

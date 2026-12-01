@@ -435,7 +435,7 @@ export async function runCrossfilterStates(
   segments: SegmentData | undefined,
   page: { data: DashboardData; periods?: PeriodData },
   room: number,
-  complete: (pages: { state: SegmentState; bindings: ParamBindings }[]) => Promise<Diagnostic[]>,
+  complete: (pages: { state: SegmentState; bindings: ParamBindings }[]) => Promise<Diagnostic[][]>,
   now?: Date,
 ): Promise<{ data?: SegmentData; diagnostics: Diagnostic[] }> {
   const unchanged = { ...(segments ? { data: segments } : {}), diagnostics: [] };
@@ -497,6 +497,7 @@ export async function runCrossfilterStates(
   };
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
   const warnings: Diagnostic[] = [];
+  const pickWarnings = new Map<string, Diagnostic[]>();
   let used = segments ? 0 : bytes(Object.fromEntries(headers));
   const build = async (batch: [string, Candidate][]) => {
     const bindings = batch.map(([, c]) => ({
@@ -509,7 +510,7 @@ export async function runCrossfilterStates(
     for (const [i, [key, c]] of batch.entries()) {
       const run = runs[i];
       errors.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
-      warnings.push(...negativeShareWarnings(run?.diagnostics));
+      pickWarnings.set(key, negativeShareWarnings(run?.diagnostics));
       if (run?.data === undefined) continue;
       const state: SegmentState = {
         selected: c.state.selected,
@@ -518,7 +519,12 @@ export async function runCrossfilterStates(
       };
       built.push([key, c, state, bindings[i] ?? {}]);
     }
-    errors.push(...(await complete(built.map(([, , state, b]) => ({ state, bindings: b })))));
+    const completed = await complete(built.map(([, , state, b]) => ({ state, bindings: b })));
+    completed.forEach((found, j) => {
+      const key = built[j]?.[0] ?? "";
+      errors.push(...found.filter((d) => d.severity === "error"));
+      pickWarnings.set(key, [...(pickWarnings.get(key) ?? []), ...negativeShareWarnings(found)]);
+    });
     return { errors, built: built.map(([key, c, state]) => [key, c, state] as const) };
   };
   const full: { c: Candidate; state: SegmentState }[] = [];
@@ -526,6 +532,7 @@ export async function runCrossfilterStates(
     const pick = pickState(c.state, state);
     used += bytes(pick);
     picks[key] = pick;
+    warnings.push(...(pickWarnings.get(key) ?? []));
     full.push({ c, state });
   };
   const fits = (c: Candidate, state: SegmentState) =>
