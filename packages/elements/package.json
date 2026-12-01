@@ -1,6 +1,6 @@
 {
   "name": "@hatchmark/elements",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The <hatchmark-chart> and <hatchmark-scope> custom elements: Hatchmark blocks in any web page.",
   "license": "Apache-2.0",
   "repository": {
