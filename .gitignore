@@ -22,3 +22,6 @@ packages/hatchmark/assets/runtime/
 
 # Benchmark scratch: dataset, installs, builds and results
 bench/.work/
+
+# Downloaded CI test results (pnpm test:durations)
+.durations/

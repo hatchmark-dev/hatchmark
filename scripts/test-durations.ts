@@ -3,23 +3,27 @@ import { join } from "node:path";
 import { type Durations, parseDurations } from "./test-shards.ts";
 
 const output = new URL("test-durations.json", import.meta.url);
-const cacheRoot = "node_modules/.vite/vitest";
-const resultFiles = readdirSync(cacheRoot, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => join(cacheRoot, entry.name, "results.json"))
-  .filter((file) => existsSync(file));
+const resultsRoot = process.argv[2] ?? "node_modules/.vite/vitest";
+const resultFiles = readdirSync(resultsRoot, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && entry.name === "results.json")
+  .map((entry) => join(entry.parentPath, entry.name));
 
-const durations: Durations = existsSync(output) ? parseDurations(readFileSync(output, "utf8")) : {};
+const measured: Record<string, number> = {};
 for (const file of resultFiles) {
   const results: { projects: Record<string, { files?: Record<string, { duration: number }> }> } =
     JSON.parse(readFileSync(file, "utf8"));
   for (const project of Object.values(results.projects)) {
     for (const [path, { duration }] of Object.entries(project.files ?? {})) {
-      if (path.endsWith(".test.ts")) durations[path] = Math.round(duration);
+      if (path.endsWith(".test.ts"))
+        measured[path] = Math.max(measured[path] ?? 0, Math.round(duration));
     }
   }
 }
 
+const durations: Durations = {
+  ...(existsSync(output) ? parseDurations(readFileSync(output, "utf8")) : {}),
+  ...measured,
+};
 const kept = Object.entries(durations)
   .filter(([path]) => existsSync(path))
   .sort(([a], [b]) => (a < b ? -1 : 1));

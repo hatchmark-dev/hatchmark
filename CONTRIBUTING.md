@@ -47,6 +47,17 @@ To try a change, run the CLI from the clone with `node packages/hatchmark/dist/c
 
 CI runs lint, typecheck with build, and tests on Node 22 and the current LTS for every pull request.
 
+#### Test shards
+
+CI splits the Vitest files across four jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>` artifact, so refresh the durations from a recent green run when a shard grows much longer than the others:
+
+```sh
+gh run download <run-id> --pattern 'test-results-*' --dir .durations
+pnpm test:durations .durations
+```
+
+Without an argument, `pnpm test:durations` reads the results of your last local `pnpm test` instead, which are slower or faster than CI's runners.
+
 #### JSON Schemas
 
 `packages/hatchmark/schema/*.schema.json` are generated from the Zod schemas in `packages/hatchmark/src/spec/` by `pnpm gen:schema` and committed; a test fails when they drift. Only schemas named with `.meta({ id: "Format" })` become `$defs` entries, under that name, and everything else is inlined. Name a schema when it is a real concept that several fields share or that editors and agents should recognise (a block, a filter, a period range), using a PascalCase name unique across the spec, and leave small one-off fields inline. The shipped names are listed in `test/spec/json-schema.test.ts`, so adding, renaming or removing one is an explicit change there. A recursive schema must be named: an unnamed one would get a generated `__schemaN` name, which a test rejects.
