@@ -7,6 +7,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import {
   type BuildDeps,
   bundledAssets,
+  faviconAssets,
   type Page,
   pageLook,
   periodPage,
@@ -55,6 +56,7 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  looksLikeFavicon,
   normalizePath,
   type Project,
   type ProjectConfig,
@@ -64,6 +66,14 @@ import {
 } from "../spec/index.js";
 import { NAV_LAYOUTS } from "../spec/layout.js";
 import { overlayHtml } from "./overlay.js";
+
+const ASSET_TYPES: Record<string, string> = {
+  ".js": "text/javascript",
+  ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+};
 
 const CLIENT_FILE = fileURLToPath(new URL("../../runtime/dev-client.ts", import.meta.url));
 const CLIENT_ID = "virtual:hatchmark-dev-client";
@@ -218,6 +228,11 @@ export async function startDevServer(
   if (first.project === undefined) return { report: createReport(first.diagnostics) };
 
   const assets = await bundledAssets(true, Object.keys(GEOGRAPHY_DATA) as GeographyId[], false);
+  let icons = faviconAssets(undefined);
+  const pageAssets = (prefix: string): PageAssets => ({
+    ...assets.assetsFrom(prefix),
+    ...icons.assetsFrom(prefix),
+  });
   let project: Project | undefined;
   let config: ProjectConfig | undefined;
   let executor: (DashboardExecutor & { close(): Promise<void> }) | undefined;
@@ -258,7 +273,7 @@ export async function startDevServer(
   const render = ({ data, periods, segments }: Page): Rendered => {
     const geographies = usedGeographies(data.blocks);
     const html = renderDashboardPage(data, {
-      assets: assets.assetsFrom("../"),
+      assets: pageAssets("../"),
       ...(project ? pageLook(project) : {}),
       ...(links ? { pages: links } : {}),
       sources: config ? sourceNames(config) : [],
@@ -342,6 +357,10 @@ export async function startDevServer(
         executor = undefined;
         executor = await deps.createExecutor({ root, config: spec, databases });
       }
+      const nextIcons = faviconAssets(next);
+      const iconsChanged =
+        JSON.stringify([...nextIcons.files.keys()]) !== JSON.stringify([...icons.files.keys()]);
+      icons = nextIcons;
       const previous = project;
       project = next;
       config = spec;
@@ -383,6 +402,7 @@ export async function startDevServer(
         const affected =
           recovering ||
           configChanged ||
+          iconsChanged ||
           navChanged ||
           segmentsChanged ||
           linksToggled ||
@@ -433,6 +453,7 @@ export async function startDevServer(
         spec.name,
         spec.palette,
         next.logo,
+        [...icons.files.keys()],
         [...next.dashboards.keys()].sort(),
         [...pages.values()].map((p) => [p.data.name, p.data.title, p.data.description]),
       ]);
@@ -515,6 +536,7 @@ export async function startDevServer(
     const rel = path.relative(root, file);
     if (rel === CONFIG_FILE || UNREAD_CONFIG_FILES.includes(rel)) return true;
     if (sourcePaths(config).has(file) || logoPath(config) === file) return true;
+    if (looksLikeFavicon(rel)) return true;
     if (rel.startsWith("..") || path.isAbsolute(rel)) return false;
     const dirs = [
       config?.metricsDir ?? "metrics",
@@ -555,7 +577,7 @@ export async function startDevServer(
       html = renderRootPage(config.name, nav.first);
     } else {
       html = statePage(
-        name === undefined ? assets.assetsFrom("") : assets.assetsFrom("../"),
+        name === undefined ? pageAssets("") : pageAssets("../"),
         removed ? `${gone?.report ? "Report" : "Dashboard"} removed` : "Waiting for a good build",
         removed
           ? `${gone?.file ?? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml`} does not exist. This page reloads when it comes back.`
@@ -580,13 +602,9 @@ export async function startDevServer(
         const handle = async () => {
           const url = new URL(req.url ?? "/", "http://localhost");
           const pathname = decodeURIComponent(url.pathname);
-          const asset = assets.files.get(pathname.slice(1));
+          const asset = assets.files.get(pathname.slice(1)) ?? icons.files.get(pathname.slice(1));
           if (asset) {
-            const type = pathname.endsWith(".js")
-              ? "text/javascript"
-              : pathname.endsWith(".woff2")
-                ? "font/woff2"
-                : "text/plain; charset=utf-8";
+            const type = ASSET_TYPES[path.extname(pathname)] ?? "text/plain; charset=utf-8";
             res.writeHead(200, {
               "content-type": type,
               "cache-control": /\.[0-9a-f]{10}\.[a-z0-9]+$/.test(pathname)

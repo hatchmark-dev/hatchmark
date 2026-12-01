@@ -383,6 +383,35 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
       encodeURIComponent(logo("#7a2f6b")),
     );
   });
+
+  it("links, serves and reloads the favicon when it is added, changed or removed", async () => {
+    const icon = (fill: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="${fill}"/></svg>`;
+    const reloads = () =>
+      hmr.messages.filter((m) => m.event === "hatchmark:reload").map((m) => m.data?.dashboard);
+    const href = async () =>
+      /<link rel="icon" type="image\/svg\+xml" sizes="any" href="\.\.\/(_hatchmark\/favicon\.[0-9a-f]{10}\.svg)">/.exec(
+        await (await fetch(new URL("/sales/", server.url))).text(),
+      )?.[1];
+    hmr.clear();
+    await writeFile(path.join(dir, "favicon.svg"), icon("#171717"));
+    await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));
+    const first = await href();
+    expect(first).toBeDefined();
+    const served = await fetch(new URL(`/${first}`, server.url));
+    expect(served.headers.get("content-type")).toBe("image/svg+xml");
+    expect(await served.text()).toBe(icon("#171717"));
+    hmr.clear();
+    await writeFile(path.join(dir, "favicon.svg"), icon("#0f5499"));
+    await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));
+    const second = await href();
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+    hmr.clear();
+    await rm(path.join(dir, "favicon.svg"));
+    await expect.poll(reloads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["/", "sales"]));
+    expect(await href()).toBeUndefined();
+  });
 });
 
 const quietIO = {

@@ -28,6 +28,13 @@ import {
 } from "./config.js";
 import { type Dashboard, dashboardSchema, type ReportPdf, reportSchema } from "./dashboard.js";
 import { KEYWORDS } from "./expr.js";
+import {
+  FAVICON_FILES,
+  FAVICON_LIMIT,
+  type FaviconFile,
+  faviconProblem,
+  looksLikeFavicon,
+} from "./favicon.js";
 import { type Metric, metricSchema } from "./metric.js";
 import { REPORT_EXTENSION, readReport } from "./report.js";
 import { type Segment, segmentSchema } from "./segment.js";
@@ -108,6 +115,8 @@ export interface Project {
   regionValues?: Map<string, Map<string, string[]>>;
   /** The SVG text of brand.logo, when it is set and readable; filled by loadProject. */
   logo?: string;
+  /** The usable icon files next to hatchmark.yaml, in FAVICON_FILES order; filled by loadProject. */
+  favicons?: { file: FaviconFile; bytes: Uint8Array }[];
   /**
    * Plan a filter for each category column a block groups by, so a built page can filter its other
    * blocks to the category a reader picks. Set by build and dev for the pages they write.
@@ -239,6 +248,11 @@ export interface ProjectHost {
   readText(file: string): Promise<string | undefined>;
   /** Names of the files (not directories) directly inside a directory; empty when it is missing. */
   listFiles(dir: string): Promise<string[]>;
+  /**
+   * Optional: the name of every entry in a directory of the project, links included, spelled as the
+   * directory stores it. Hosts without it fall back to listFiles.
+   */
+  listNames?(dir: string): Promise<string[]>;
   /** Whether the path is an existing file. */
   isFile(file: string): Promise<boolean>;
   /**
@@ -275,12 +289,15 @@ export interface ProjectHost {
   /** Optional: whether an environment variable is set and not empty. */
   variableSet?(name: string): boolean;
   /**
-   * Optional: up to the first bytes of a regular file inside the project, decoded as UTF-8, and
-   * whether that is the whole file; undefined when the path, after resolving links, leaves the
-   * project or is not a regular file. Brand assets such as brand.logo are read only through it, so
-   * hosts without it show no logo.
+   * Optional: up to the first bytes of a regular file inside the project, as bytes and decoded as
+   * UTF-8, and whether that is the whole file; undefined when the path, after resolving links,
+   * leaves the project or is not a regular file. Brand assets such as brand.logo and the favicons
+   * are read only through it, so hosts without it show no logo and no favicon.
    */
-  readAsset?(file: string, bytes: number): Promise<{ text: string; complete: boolean } | undefined>;
+  readAsset?(
+    file: string,
+    bytes: number,
+  ): Promise<{ text: string; bytes: Uint8Array; complete: boolean } | undefined>;
 }
 
 const FILTER_VALUE_KEYS = new Set(["value", "values", "from", "to"]);
@@ -530,6 +547,7 @@ export async function loadProject(
     });
   }
   diagnostics.push(...(await readLogo(host, project)));
+  diagnostics.push(...(await readFavicons(host, project)));
   return { project, diagnostics };
 }
 
@@ -861,4 +879,46 @@ async function readLogo(host: ProjectHost, project: Project): Promise<Diagnostic
   }
   project.logo = read.text;
   return [];
+}
+
+async function readFavicons(host: ProjectHost, project: Project): Promise<Diagnostic[]> {
+  if (host.readAsset === undefined) return [];
+  const diagnostics: Diagnostic[] = [];
+  const favicons: { file: FaviconFile; bytes: Uint8Array }[] = [];
+  const names = (host.listNames ? await host.listNames("") : await host.listFiles("")).sort();
+  for (const file of FAVICON_FILES) {
+    if (!names.includes(file)) continue;
+    const read = await host.readAsset(file, FAVICON_LIMIT);
+    const problem =
+      read === undefined
+        ? "is not a file inside the project"
+        : !read.complete
+          ? `is larger than ${FAVICON_LIMIT / 1024} KiB`
+          : faviconProblem(file, read.bytes, read.text);
+    if (read === undefined || problem !== undefined) {
+      diagnostics.push({
+        code: "HM2066",
+        severity: "error",
+        message: `favicon ${file} ${problem}`,
+        file,
+        help: "export the icon again from your design tool, or delete the file to build without it",
+        docs: docsCommand("HM2066"),
+      });
+      continue;
+    }
+    favicons.push({ file, bytes: read.bytes });
+  }
+  for (const name of names) {
+    if (!looksLikeFavicon(name) || (FAVICON_FILES as readonly string[]).includes(name)) continue;
+    diagnostics.push({
+      code: "HM2067",
+      severity: "warning",
+      message: `${name} is not used as a favicon`,
+      file: name,
+      help: `name it ${FAVICON_FILES.join(", ")}`,
+      docs: docsCommand("HM2067"),
+    });
+  }
+  if (favicons.length > 0) project.favicons = favicons;
+  return diagnostics;
 }

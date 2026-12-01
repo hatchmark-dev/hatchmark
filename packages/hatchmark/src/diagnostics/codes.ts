@@ -404,6 +404,16 @@ export const CODES = {
     explanation:
       "brand.logo must be a well-formed XML document whose root is the svg element in the SVG namespace (xmlns='http://www.w3.org/2000/svg'), of at most 64 KiB, because it is inlined into every page. It is drawn as an image 20 px tall, so scripts and external references inside it never run or load. Export the logo as an optimised SVG, such as with SVGO.",
   },
+  HM2066: {
+    title: "favicon is not a usable image",
+    explanation:
+      "Every page links the icon files next to hatchmark.yaml: favicon.svg, favicon.png, favicon.ico and apple-touch-icon.png. One of them cannot be used: it is a link that leads outside the project, is larger than 256 KiB, or does not hold what its name says. favicon.svg must be a well-formed XML document whose root is the svg element in the SVG namespace (xmlns='http://www.w3.org/2000/svg'), with no script, event handler attribute (onload, onclick, ...), embedded document (foreignObject, iframe, embed, object) or javascript: link, because the icon is published as a file a reader can open on its own; styles and media queries are fine. The .png files must be complete PNG images and favicon.ico a complete ICO image whose images all lie inside the file. Export the icon again, or delete the file to build without it.",
+  },
+  HM2067: {
+    title: "file is not used as a favicon",
+    explanation:
+      "A file next to hatchmark.yaml is named like an icon, such as favicon.jpg or Favicon.svg, but only favicon.svg, favicon.png, favicon.ico and apple-touch-icon.png, in lower case, are linked from the pages. Rename it to one of those names, converting it to SVG, PNG or ICO if needed, or delete it.",
+  },
   HM2070: {
     title: "cohort metric cannot be followed per entity",
     explanation:

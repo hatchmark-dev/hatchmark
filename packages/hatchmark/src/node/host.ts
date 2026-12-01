@@ -33,6 +33,7 @@ export function nodeProjectHost(
       const entries = await readdir(resolve(dir), { withFileTypes: true }).catch(() => []);
       return entries.filter((e) => e.isFile()).map((e) => e.name);
     },
+    listNames: (dir) => readdir(resolve(dir)).catch(() => []),
     isFile: (file) =>
       stat(resolve(file)).then(
         (s) => s.isFile(),
@@ -89,11 +90,9 @@ export function nodeProjectHost(
 async function readStart(
   handle: FileHandle,
   bytes: number,
-): Promise<{ text: string; complete: boolean }> {
+): Promise<{ text: string; bytes: Uint8Array; complete: boolean }> {
   const buffer = new Uint8Array(bytes + 1);
   const { bytesRead } = await handle.read(buffer, 0, bytes + 1, 0);
-  return {
-    text: new TextDecoder().decode(buffer.subarray(0, Math.min(bytesRead, bytes))),
-    complete: bytesRead <= bytes,
-  };
+  const read = buffer.slice(0, Math.min(bytesRead, bytes));
+  return { text: new TextDecoder().decode(read), bytes: read, complete: bytesRead <= bytes };
 }

@@ -61,6 +61,7 @@ import { zoomable } from "../../render/zoom.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
   checkReferences,
+  type FaviconFile,
   type GeographyId,
   isFileSource,
   loadProject,
@@ -301,8 +302,12 @@ export async function build(
     [...redrawn],
     flags.freshness === true,
   );
-  const files = new Map<string, Uint8Array | string>(assets.files);
-  const { assetsFrom } = assets;
+  const icons = faviconAssets(project);
+  const files = new Map<string, Uint8Array | string>([...assets.files, ...icons.files]);
+  const assetsFrom = (prefix: string) => ({
+    ...assets.assetsFrom(prefix),
+    ...icons.assetsFrom(prefix),
+  });
   const sources = sourceNames(config);
   const links = pageLinks(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
@@ -634,6 +639,30 @@ export async function bundledAssets(
         Object.entries(fonts).map(([file, name]) => [file, `${prefix}${ASSET_DIR}/${name}`]),
       ),
     }),
+  };
+}
+
+/** The project's icon files under hashed names in the asset directory, and their URLs. */
+export function faviconAssets(project: Project | undefined): {
+  files: Map<string, Uint8Array>;
+  assetsFrom(prefix: string): Pick<PageAssets, "icons">;
+} {
+  const files = new Map<string, Uint8Array>();
+  const names: Partial<Record<FaviconFile, string>> = {};
+  for (const { file, bytes } of project?.favicons ?? []) {
+    names[file] = hashedName(file, bytes);
+    files.set(`${ASSET_DIR}/${names[file]}`, bytes);
+  }
+  return {
+    files,
+    assetsFrom: (prefix) =>
+      files.size === 0
+        ? {}
+        : {
+            icons: Object.fromEntries(
+              Object.entries(names).map(([file, name]) => [file, `${prefix}${ASSET_DIR}/${name}`]),
+            ),
+          },
   };
 }
 

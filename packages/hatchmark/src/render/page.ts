@@ -24,6 +24,7 @@ import { OVERSEAS_OF, SPLIT_FROM } from "../geo/focus-presets.js";
 import { withoutInsets } from "../geo/insets.js";
 import { tileGeography } from "../geo/us-tiles.js";
 import type { DashboardFilter } from "../spec/dashboard.js";
+import type { FaviconFile } from "../spec/favicon.js";
 import {
   type GroupDirection,
   type HeightPreset,
@@ -161,6 +162,8 @@ export interface PageAssets {
    * only for pages whose maps a period filter redraws.
    */
   geo?: Partial<Record<GeographyId, string>>;
+  /** The project's icon files by name, as URLs relative to the page. */
+  icons?: Partial<Record<FaviconFile, string>>;
 }
 
 export interface PageOptions {
@@ -1400,7 +1403,18 @@ export function pageHead(
   const prefetch = features.pages
     ? `<script type="speculationrules">${SPECULATION_RULES}</script>`
     : "";
-  return `${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script>${prefetch}<script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
+  return `${iconLinks(assets.icons ?? {})}${preload}<style>${pageStyles(assets, theme, features)}</style><script>${THEME_SCRIPT}</script>${prefetch}<script defer src="${esc(assets.runtime)}"></script>${features.freshness && assets.freshness ? `<script defer src="${esc(assets.freshness)}"></script>` : ""}`;
+}
+
+function iconLinks(icons: Partial<Record<FaviconFile, string>>): string {
+  const link = (url: string | undefined, attrs: string) =>
+    url === undefined ? "" : `<link ${attrs} href="${esc(url)}">`;
+  return [
+    link(icons["favicon.ico"], 'rel="icon" sizes="32x32"'),
+    link(icons["favicon.png"], 'rel="icon" type="image/png"'),
+    link(icons["favicon.svg"], 'rel="icon" type="image/svg+xml" sizes="any"'),
+    link(icons["apple-touch-icon.png"], 'rel="apple-touch-icon"'),
+  ].join("");
 }
 
 function document(
