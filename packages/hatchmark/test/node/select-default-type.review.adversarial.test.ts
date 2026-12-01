@@ -4,6 +4,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { type PageData, resolvePageState } from "../../src/compiler/page-state.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -86,7 +87,7 @@ INSERT INTO orders VALUES
           new RegExp(`<script type="application/json" ${attr}[^>]*>(.*?)</script>`, "s"),
         )?.[1] ?? "null",
       );
-    const segments = json("data-hm-segments");
+    const segments = readSegments(json("data-hm-segments"));
     expect(segments).toBeTruthy();
     const states = Object.values(segments.states as Record<string, { data: PageData["data"] }>);
     const data = states.map((s) => s.data).find((d) => d.selectFilters?.[0]?.selected?.[0] === "1");
