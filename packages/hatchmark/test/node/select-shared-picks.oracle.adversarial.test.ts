@@ -167,14 +167,47 @@ const likes = (raw: { picks?: Record<string, unknown> }) =>
   Object.values(raw.picks ?? {}).filter((p) => typeof p === "object" && p !== null && "like" in p)
     .length;
 
-async function twoColumns() {
+const count = (table: string) =>
+  metric({ type: "aggregate", table, time: "day", aggregate: "count" });
+
+async function twoColumns({ countryCount = 62, regionCount = 62, market = false } = {}) {
   const days = ["2026-05-20T10:00:00Z", "2026-06-22T10:00:00Z"];
-  const countries = Array.from({ length: 62 }, (_, i) => `C${String(i).padStart(2, "0")}`);
-  const regions = Array.from({ length: 62 }, (_, i) => `R${String(i).padStart(2, "0")}`);
+  const countries = Array.from(
+    { length: countryCount },
+    (_, i) => `C${String(i).padStart(2, "0")}`,
+  );
+  const regions = Array.from({ length: regionCount }, (_, i) => `R${String(i).padStart(2, "0")}`);
+  const markets = {
+    sources: {
+      markets: { type: "csv", path: "data/markets.csv" },
+      market_stats: { type: "csv", path: "data/market_stats.csv" },
+    },
+    files: {
+      "data/markets.csv": `day,market\n${days[1]},a\n${days[1]},b\n`,
+      "data/market_stats.csv": `day,market,label,lane,amount\n${days[1]},a,${"x".repeat(400_000)},first,1\n${days[1]},b,short,last,100\n`,
+      "metrics/markets.yaml": count("markets"),
+      "metrics/market_amount.yaml": metric({
+        type: "aggregate",
+        table: "market_stats",
+        time: "day",
+        aggregate: "sum",
+        column: "amount",
+      }),
+    },
+    blocks: [
+      { type: "bar", id: "markets", by: "market", metrics: ["markets"] },
+      {
+        type: "table",
+        id: "market_table",
+        by: ["label", "lane"],
+        metrics: ["market_amount"],
+        limit: 1,
+        sort: { by: "market_amount", order: "desc" },
+      },
+    ],
+  };
   const rows = (keys: string[], column: string) =>
     `day,club,${column}\n${days.flatMap((d) => keys.map((k, i) => `${d},${i ? "B" : "A"},${k}`)).join("\n")}\n`;
-  const count = (table: string) =>
-    metric({ type: "aggregate", table, time: "day", aggregate: "count" });
   const { root } = await writeProject({
     "hatchmark.yaml": {
       ...PROJECT_DEFAULTS,
@@ -184,8 +217,10 @@ async function twoColumns() {
         countries: { type: "csv", path: "data/countries.csv" },
         regions: { type: "csv", path: "data/regions.csv" },
         stats: { type: "csv", path: "data/stats.csv" },
+        ...(market ? markets.sources : {}),
       },
     },
+    ...(market ? markets.files : {}),
     "data/countries.csv": rows(countries, "country"),
     "data/regions.csv": rows(regions, "region"),
     "data/stats.csv": `day,country,region,amount\n${days
@@ -217,6 +252,7 @@ async function twoColumns() {
         { type: "bar", id: "country_list", by: "country", metrics: ["countries"], limit: 64 },
         { type: "bar", id: "region_list", by: "region", metrics: ["regions"], limit: 64 },
         { type: "kpi", id: "revenue", metric: "revenue" },
+        ...(market ? markets.blocks : []),
       ],
     },
   });
@@ -232,6 +268,18 @@ describe("picks shared across choices of a select that can't reach them", () => 
       .map((d) => d.message);
     expect(left).toHaveLength(1);
     expect(left[0]).toContain("past the 256");
+  });
+
+  it("counts the runs of a pick it leaves out for size towards the 256 a page builds", async () => {
+    const built = await twoColumns({ countryCount: 60, regionCount: 61, market: true });
+    expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
+    const left = (built.report as { diagnostics: { code: string; message: string }[] }).diagnostics
+      .filter((d) => d.code === "HM4027")
+      .map((d) => d.message);
+    expect(left).toHaveLength(2);
+    expect(left.find((m) => m.includes('"market"'))).toContain("MB the page has left for picks");
+    expect(left.find((m) => m.includes('"region"'))).toContain("past the 256");
+    expect(left.join("\n")).not.toContain('"country"');
   });
 
   it("shows every club × country exactly, building each country once", async () => {

@@ -787,6 +787,7 @@ export async function runCrossfilterStates(
     }
     const [sample, ...rest] = runs;
     if (sample === undefined) continue;
+    unkept += 1;
     const probe = await build([sample]);
     if (probe.errors.length > 0) return { diagnostics: probe.errors };
     const [first] = probe.built;
@@ -803,33 +804,33 @@ export async function runCrossfilterStates(
       diagnostics.push(tooLarge(estimate));
       continue;
     }
+    unkept += rest.length;
     const done = await build(rest);
     if (done.errors.length > 0) return { diagnostics: done.errors };
     let column: (typeof done.built)[number][] = [first, ...done.built];
     let copies: (typeof done.built)[number][] = [];
-    let ran = column.length;
     if (shared !== undefined) {
       const copied = shared.copy(column);
       if (copied === undefined) {
         const ran = new Set(column.map(([key]) => key));
         const left = pending.filter(([key]) => !ran.has(key));
-        if (states + runs.length + left.length > MAX_FILTER_STATES) {
+        if (built() + left.length > MAX_FILTER_STATES) {
           diagnostics.push(
             leftOut(
               param,
               values,
               pending.length,
-              `past the ${MAX_FILTER_STATES} a page builds (it has ${states})`,
+              `past the ${MAX_FILTER_STATES} a page builds (it has ${built()})`,
             ),
           );
           continue;
         }
+        unkept += left.length;
         const more = await build(left);
         if (more.errors.length > 0) return { diagnostics: more.errors };
         column = [...column, ...more.built];
       } else copies = copied;
       const wanted = new Set(pending.map(([key]) => key));
-      ran = column.length;
       column = column.filter(([key]) => wanted.has(key));
     }
     const size =
@@ -842,7 +843,7 @@ export async function runCrossfilterStates(
     for (const b of column) keep(...b);
     for (const b of copies) keep(...b, bytes({ like: b[0] }));
     derived += copies.length;
-    unkept += ran - column.length;
+    unkept -= column.length;
     live.push(param);
   }
   const ids = live.map((p) => p.id);
