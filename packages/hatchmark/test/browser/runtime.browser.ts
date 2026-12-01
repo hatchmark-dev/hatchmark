@@ -358,6 +358,7 @@ describe("browser runtime", () => {
     await page.goto(url);
     const svg = page.locator(".hm-line svg").filter({ visible: true });
     expect(await svg.getAttribute("width")).toBe("324");
+    await svg.scrollIntoViewIfNeeded();
     const box = (await svg.boundingBox()) as {
       x: number;
       y: number;
