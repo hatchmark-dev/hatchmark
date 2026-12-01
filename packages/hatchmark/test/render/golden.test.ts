@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GALLERY, SALES } from "../../gallery/variants.js";
+import { GALLERY, GALLERY_COMPONENTS, SALES } from "../../gallery/variants.js";
 import type {
   BarData,
   DashboardData,
@@ -60,11 +60,7 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
           charts(each, (b) => `${entry.variant}.${b.id}`);
         return;
       }
-      if (
-        ["kpi", "table", "map", "text", "card-title", "bar-list", "cohort", "funnel"].includes(
-          entry.component,
-        )
-      ) {
+      if (GALLERY_COMPONENTS[entry.component] === "html") {
         golden(`${dir}${entry.variant}.html`, `${renderBlocks(entry.data.blocks, ctx)}\n`);
         return;
       }

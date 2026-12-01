@@ -1,5 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+import { GALLERY_COMPONENTS } from "../../hatchmark/gallery/variants.js";
 import { entries, head } from "../src/entries.js";
 import { buildLabel, PREVIEW_PALETTES, renderSite, type SiteInput } from "../src/page.js";
 
@@ -15,26 +16,7 @@ const kpi = (variant: string, title = variant) => ({
 describe("preview site", () => {
   it("registers the renderer's gallery entries", () => {
     expect(new Set(entries.map((e) => e.component))).toEqual(
-      new Set([
-        "kpi",
-        "line",
-        "bar",
-        "stacked",
-        "pie",
-        "bar-list",
-        "cohort",
-        "scatter",
-        "table",
-        "groups",
-        "facet",
-        "height",
-        "map",
-        "text",
-        "card-title",
-        "waterfall",
-        "annotation",
-        "funnel",
-      ]),
+      new Set(Object.keys(GALLERY_COMPONENTS)),
     );
     expect(renderSite({ entries, head, build }).get("components/kpi/index.html")).toContain(
       'class="hm-root"',

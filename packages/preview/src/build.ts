@@ -11,21 +11,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
-import { crossfilterProject } from "./crossfilter.js";
 import { entries, head } from "./entries.js";
-import { funnelProject } from "./funnels.js";
-import { layoutProject } from "./layouts.js";
-import { navProject } from "./nav.js";
 import { type BuildInfo, type Example, PREVIEW_PALETTES, renderSite } from "./page.js";
-import { pagesProject } from "./pages.js";
-import { periodProject } from "./periods.js";
-import { segmentProject } from "./segments.js";
-import { selectProject } from "./selects.js";
-import { titleProject } from "./titles.js";
 
 const PACKAGES = dirname(
   await packageRoot(dirname(fileURLToPath(import.meta.url)), "@hatchmark/preview"),
@@ -222,59 +213,19 @@ brand:
     rmSync(copy, { recursive: true, force: true });
   }
 }
-const periods = periodProject(example);
-try {
-  buildDashboards(periods, join(site, "periods"));
-} finally {
-  rmSync(periods, { recursive: true, force: true });
-}
-const layouts = layoutProject();
-try {
-  buildDashboards(layouts, join(site, "layouts"));
-} finally {
-  rmSync(layouts, { recursive: true, force: true });
-}
-const segments = segmentProject(example);
-try {
-  buildDashboards(segments, join(site, "segments"));
-} finally {
-  rmSync(segments, { recursive: true, force: true });
-}
-const nav = navProject(example);
-try {
-  buildDashboards(nav, join(site, "nav"));
-} finally {
-  rmSync(nav, { recursive: true, force: true });
-}
-const selects = selectProject(example);
-try {
-  buildDashboards(selects, join(site, "selects"));
-} finally {
-  rmSync(selects, { recursive: true, force: true });
-}
-const titled = titleProject(example);
-try {
-  buildDashboards(titled, join(site, "titles"));
-} finally {
-  rmSync(titled, { recursive: true, force: true });
-}
-const crossfilter = crossfilterProject(example);
-try {
-  buildDashboards(crossfilter, join(site, "crossfilter"));
-} finally {
-  rmSync(crossfilter, { recursive: true, force: true });
-}
-const funnels = funnelProject();
-try {
-  buildDashboards(funnels, join(site, "funnels"));
-} finally {
-  rmSync(funnels, { recursive: true, force: true });
-}
-const linked = pagesProject(example);
-try {
-  buildDashboards(linked, join(site, "pages"));
-} finally {
-  rmSync(linked, { recursive: true, force: true });
+const PROJECTS = new URL("./projects/", import.meta.url);
+for (const file of readdirSync(PROJECTS)
+  .filter((f) => /\.[jt]s$/.test(f))
+  .sort()) {
+  const { default: project }: { default: (example: string) => string } = await import(
+    new URL(file, PROJECTS).href
+  );
+  const dir = project(example);
+  try {
+    buildDashboards(dir, join(site, basename(file, extname(file))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 console.log(
   `Preview site written to ${site}: ${entries.length} gallery entries, ${examples.length} example projects and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes.`,

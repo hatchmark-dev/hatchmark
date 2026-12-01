@@ -88,7 +88,7 @@ const DASHBOARDS: Record<string, unknown> = {
 };
 
 /** A copy of the global-sales example with the crossfilter dashboards added; remove it when done. */
-export function crossfilterProject(example: string): string {
+export default function project(example: string): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-crossfilter-"));
   cpSync(example, root, { recursive: true });
   rmSync(join(root, "dist"), { recursive: true, force: true });

@@ -572,7 +572,7 @@ const DASHBOARDS: Record<string, unknown> = {
   },
 };
 
-export function layoutProject(): string {
+export default function project(): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-layouts-"));
   for (const dir of ["data", "metrics", "dashboards"]) mkdirSync(join(root, dir));
   writeFileSync(

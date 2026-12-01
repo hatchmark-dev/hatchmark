@@ -100,7 +100,7 @@ const DASHBOARDS: Record<string, unknown> = {
 };
 
 /** A copy of the global-sales example with a dashboard of live card titles; remove it when done. */
-export function titleProject(example: string): string {
+export default function project(example: string): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-titles-"));
   cpSync(example, root, { recursive: true });
   rmSync(join(root, "dist"), { recursive: true, force: true });
