@@ -320,12 +320,14 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     const shown = [...figure.querySelectorAll(":is(.hm-kpi-note, .hm-kpi-note-m)")]
       .map((n) => n.getBoundingClientRect())
       .filter((b) => b.height > 0);
-    const note = (shown[0] ?? svg.getBoundingClientRect()).bottom + 4;
+    const noteBottom = (shown[0] ?? box).bottom;
+    const row = box.top < noteBottom;
+    const note = noteBottom + 4;
     let left = Math.max(4, Math.min(right - width, px - width / 2));
-    let top = box.bottom + 8;
+    let top = (row ? figure.getBoundingClientRect().bottom : box.bottom) + 8;
     if (top + height > bottom) {
       const side = px + 14 + width <= right ? px + 14 : px - 14 - width;
-      if (note + height <= bottom && side >= 4) {
+      if (!row && note + height <= bottom && side >= 4) {
         left = side;
         top = note;
       } else top = figure.getBoundingClientRect().top - height - 8;

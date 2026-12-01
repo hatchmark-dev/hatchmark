@@ -34,6 +34,7 @@ const firstSvg = (data: DashboardData) => {
 };
 const kpiCards = (html: string) =>
   html
+    .replace(/<span class="hm-kt-(?:gm|pv)"[^>]*>[^<]*<\/span>/g, "")
     .split('<div class="hm-kt"')
     .slice(1)
     .map((part) => part.slice(part.indexOf(">") + 1, part.indexOf("</div></div>")));

@@ -10,7 +10,7 @@ import {
   formatTrailingSpan,
   formatValue,
 } from "./format.js";
-import { wrapLines } from "./measure.js";
+import { textWidth, wrapLines } from "./measure.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
 import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
@@ -279,13 +279,18 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
     `<div class="hm-kpi-note">${esc(note)}</div>`,
     `<div class="hm-kpi-note-m">${kpiNoteSegments(block, ctx, inStrip)
       .map((parts) => `<span>${parts.map((part) => `<span>${esc(part)}</span>`).join(" ")}</span>`)
-      .join("")}</div>`,
+      .join(" ")}</div>`,
     spark,
     kpiTarget(block, ctx),
     table,
     "</div>",
   ].join("");
 }
+
+export const KPI_SPARK_COLUMN = 96;
+export const KPI_GOAL_STEP = 4;
+export const KPI_GOAL_MIN = 160;
+export const KPI_GOAL_MAX = 324;
 
 function kpiTarget(block: KpiData, ctx: RenderContext): string {
   const target = block.target;
@@ -299,16 +304,35 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
     state: string,
     lead: string,
     goal: string[],
-    extra: { fill?: string; spoken?: string } = {},
+    extra: { fill?: string; spoken?: string; plain?: [string, string]; paced?: boolean } = {},
   ) => {
     const hide = extra.spoken === undefined ? "" : ' aria-hidden="true"';
     const note = goal.join(" · ");
+    const target = extra.plain === undefined ? undefined : goal.at(-1);
+    const [strong, rest] = extra.plain ?? ["", ""];
+    const need =
+      target === undefined
+        ? Infinity
+        : textWidth(strong, { size: 12, weight: 500 }) +
+          textWidth(strong ? ` ${rest}` : rest, { size: 12 }) +
+          16 +
+          textWidth(target, { size: 12 });
+    const room = Math.max(KPI_GOAL_MIN, Math.ceil(need / KPI_GOAL_STEP) * KPI_GOAL_STEP);
+    const part = (text: string, i: number) => {
+      const kind =
+        extra.paced && i === 0
+          ? "hm-kt-p"
+          : target !== undefined && i === goal.length - 1
+            ? "hm-kt-g"
+            : "";
+      return `<span${kind ? ` class="${kind}"` : ""}>${esc(text)}</span>`;
+    };
     return [
-      `<div class="hm-kt" data-hm-t="${state}">`,
+      `<div class="hm-kt" data-hm-t="${state}"${room <= KPI_GOAL_MAX ? ` data-hm-gw="${room}"` : ""}>`,
       extra.spoken === undefined ? "" : `<div class="hm-sr">${esc(extra.spoken)}</div>`,
-      `<div class="hm-kt-row"${hide}><span class="hm-kt-lead">${lead}</span></div>`,
+      `<div class="hm-kt-row"${hide}><span class="hm-kt-lead">${lead}</span>${target === undefined ? "" : `<span class="hm-kt-gm"${lang}>${esc(target)}</span>`}</div>`,
       `<div class="hm-kt-bar" aria-hidden="true">${extra.fill ?? ""}</div>`,
-      `<div class="hm-kt-note"${hide}${note ? `${lang} title="${esc(note)}"` : ""}>${goal.map((part) => `<span>${esc(part)}</span>`).join('<span class="hm-kt-sep"> · </span>')}</div>`,
+      `<div class="hm-kt-note"${hide}${note ? `${lang} title="${esc(note)}"` : ""}>${goal.map(part).join('<span class="hm-kt-sep"> · </span>')}</div>`,
       "</div>",
     ].join("");
   };
@@ -323,9 +347,12 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
     ...(isNumber(pace ?? null) ? [`Pace ${value(pace as number)}`] : []),
     `${target.label} ${value(target.value)}`,
   ];
+  const paced = isNumber(pace ?? null);
   const judged = kpiJudgement(block.value, target, metric.better);
-  if (judged === undefined)
-    return shell("none", muted("No value to compare with the target"), goal);
+  if (judged === undefined) {
+    const lead = "No value to compare with the target";
+    return shell("none", muted(lead), goal, { plain: ["", lead] });
+  }
   const actual = block.value as number;
   const against = pace ?? target.value;
   const named = isNumber(pace ?? null) ? "pace" : "target";
@@ -360,15 +387,15 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
         : `${amount} ${gap > 0 ? "above" : "below"} ${phrase}${metric.better === "down" ? ", lower is better" : ""}`;
   const spoken = `${metric.label} is ${relation}${isNumber(pace ?? null) ? `; ${target.label} ${value(target.value)}` : ""}`;
   if (percent === null) {
-    return shell(judged, muted(against <= 0 ? "Target is zero or below" : "No attainment"), goal, {
-      fill,
-      spoken,
-    });
+    const lead = against <= 0 ? "Target is zero or below" : "No attainment";
+    return shell(judged, muted(lead), goal, { fill, spoken, plain: ["", lead] });
   }
+  const attained = percentText(percent / 100, locale);
+  const of = paced ? `of ${value(pace as number)} pace` : `of ${named}`;
   return shell(
     judged,
-    `<span class="hm-kt-att${tone}"${lang}>${esc(percentText(percent / 100, locale))}</span> <span class="hm-kt-muted hm-kt-of">of ${named}</span>`,
+    `<span class="hm-kt-att${tone}"${lang}>${esc(attained)}</span> <span class="hm-kt-muted hm-kt-of">of ${paced ? `<span class="hm-kt-pv"${lang}>${esc(value(pace as number))} </span>` : ""}${named}</span>`,
     goal,
-    { fill, spoken },
+    { fill, spoken, plain: [attained, of], paced },
   );
 }

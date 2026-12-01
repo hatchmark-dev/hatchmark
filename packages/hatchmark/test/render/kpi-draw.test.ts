@@ -8,7 +8,9 @@ import {
   type DrawItem,
   dashboardDrawList,
 } from "../../src/render/draw.js";
+import { KPI_SPARK_COLUMN } from "../../src/render/kpi.js";
 import { textWidth } from "../../src/render/measure.js";
+import { DEFAULT_THEME } from "../../src/render/theme.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const variant = (name: string) => GALLERY.find((g) => g.variant === name)?.data as DashboardData;
@@ -41,7 +43,7 @@ describe("phone KPI draw lists", () => {
     expect(tile(edges, "no_target").list.label).toContain("No FY plan for this period");
   });
 
-  it("breaks a note segment only where it is wider than the tile, between value and relation", () => {
+  it("joins note segments on one line when they fit, and breaks one only where it is wider than the row", () => {
     const own = kpi("own", "revenue", 125, 120, {
       current: { start: "2026-10-22", end: "2026-10-29" },
       previous: { start: "2025-10-22", end: "2025-10-29" },
@@ -55,9 +57,15 @@ describe("phone KPI draw lists", () => {
       const lines = list.items.flatMap((i) =>
         i.type === "text" && i.fill === "textSubtle" ? [i.text] : [],
       );
+      const dates = "Oct 22 – 28, 2026 ·";
       const whole = "vs $120 a year earlier";
-      const fits = textWidth(whole, { size: 12 }) <= width;
-      expect(lines.slice(1), `${width}`).toEqual(fits ? [whole] : ["vs $120", "a year earlier"]);
+      const fits = (line: string) => textWidth(line, { size: 12 }) <= width;
+      const joined = `${dates} ${whole}`;
+      expect(lines, `${width}`).toEqual(
+        fits(joined)
+          ? [joined]
+          : [dates, ...(fits(whole) ? [whole] : ["vs $120", "a year earlier"])],
+      );
     }
   });
 
@@ -127,5 +135,68 @@ describe("phone KPI draw lists", () => {
       device: "desktop",
     }).blocks.filter((b) => b.blockType === "kpi");
     expect(blocks.every((b) => b.strip?.period === undefined)).toBe(true);
+  });
+
+  it("draws a phone KPI as a full-width row, its sparkline in an 84 px column on the right", () => {
+    const width = 358;
+    const doc = dashboardDrawList(variant("kpi-sparkline-partial"), { width, device: "phone" });
+    const block = doc.blocks[0];
+    if (block?.status !== "drawn" || block.list.type !== "kpi") throw new Error("not drawn");
+    const { list } = block;
+    const pad = DEFAULT_THEME.density.kpiPadding;
+    expect(list.width).toBe(width + 2 * pad);
+    const column = [width + pad - 84, width + pad];
+    const xs = list.items
+      .filter((i) => i.type === "path")
+      .flatMap((i) =>
+        [...(i.type === "path" ? i.d : "").matchAll(/[ML]([-\d.]+),/g)].map((m) => Number(m[1])),
+      );
+    expect(Math.min(...xs)).toBeCloseTo(column[0] as number, 0);
+    expect(Math.max(...xs)).toBeCloseTo(column[1] as number, 0);
+    for (const t of list.items.filter((i) => i.type === "text")) {
+      if (t.type !== "text") continue;
+      expect(
+        t.x + textWidth(t.text, { size: t.size, weight: t.weight }),
+        t.text,
+      ).toBeLessThanOrEqual(width + pad - KPI_SPARK_COLUMN + 1);
+    }
+    const regions = list.regions ?? [];
+    expect(regions.length).toBeGreaterThan(1);
+    for (const region of regions) {
+      const [x, y, w, h] = region.rect;
+      expect(x).toBeGreaterThanOrEqual((column[0] as number) - 1e-6);
+      expect(x + w).toBeLessThanOrEqual((column[1] as number) + 1e-6);
+      expect(region.anchor[1]).toBe(list.height);
+    }
+    const value = list.items.find((i) => i.type === "text" && i.text === "$1.84M");
+    expect(value?.type === "text" && value.y).toBeGreaterThan(regions[0]?.rect[1] as number);
+    expect(value?.type === "text" && value.y).toBeLessThan(
+      (regions[0]?.rect[1] as number) + (regions[0]?.rect[3] as number),
+    );
+  });
+
+  it("puts a phone target's goal beside its lead and names the pace, as the web row does", () => {
+    const data = variant("target-kpi-states");
+    const texts = (device: "phone" | "desktop") => {
+      const block = dashboardDrawList(data, { width: 358, device }).blocks.find(
+        (b) => b.id === "on_track",
+      );
+      if (block?.status !== "drawn") throw new Error("on_track not drawn");
+      return block.list.type === "kpi" ? block.list.items.filter((i) => i.type === "text") : [];
+    };
+    const phone = texts("phone");
+    const lead = phone.find((i) => i.type === "text" && i.text.startsWith("of "));
+    const goal = phone.find((i) => i.type === "text" && i.anchor === "end");
+    expect(lead?.type === "text" && lead.text).toBe("of $1.14M pace");
+    expect(goal).toMatchObject({
+      text: "FY plan $1.86M",
+      x: 358 + DEFAULT_THEME.density.kpiPadding,
+      y: lead?.y,
+    });
+    expect(phone.filter((i) => i.type === "text" && /FY plan|^Pace/.test(i.text))).toHaveLength(1);
+    const desktop = texts("desktop").map((i) => (i.type === "text" ? i.text : ""));
+    expect(desktop).toContain("of pace");
+    expect(desktop).toContain("Pace $1.14M");
+    expect(desktop).toContain("FY plan $1.86M");
   });
 });

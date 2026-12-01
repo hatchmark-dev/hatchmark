@@ -43,13 +43,21 @@ import type { NavGroup } from "../spec/nav.js";
 import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
-import { type Geographies, metricOf, type RenderContext } from "./chart.js";
+import { type Geographies, isNumber, metricOf, type RenderContext } from "./chart.js";
 import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { funnelHeading, funnelStyles, renderFunnel } from "./funnel.js";
-import { kpiFigure, renderKpi, stripPeriod } from "./kpi.js";
+import {
+  KPI_GOAL_MAX,
+  KPI_GOAL_MIN,
+  KPI_GOAL_STEP,
+  KPI_SPARK_COLUMN,
+  kpiFigure,
+  renderKpi,
+  stripPeriod,
+} from "./kpi.js";
 import { lineHeight, renderLine } from "./line.js";
 import {
   countryDotStyles,
@@ -784,20 +792,26 @@ function deltaFit(
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
-      : grouped && kpis.length === 1;
+      : layout.mobile || (grouped && kpis.length === 1);
     const sizes = figures.map(({ kpi, value, delta }) => {
       const preset = layout.grid ? height : (kpi.height ?? "default");
       const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
       const figure =
         textWidth(value, { size }) + (layout.mobile ? -0.01 : -0.02) * size * [...value].length;
-      return { kpi, figure, delta, gap: layout.mobile ? 6 : 10 };
+      const spark =
+        layout.mobile && (kpi.sparkline?.values.filter(isNumber).length ?? 0) > 1
+          ? KPI_SPARK_COLUMN
+          : 0;
+      return { kpi, figure, delta, gap: layout.mobile ? 8 : 10, spark };
     });
     const narrowest = layout.min === 0 ? (PHONE_MIN - 2 * layout.page) / layout.content : 1;
     const room = (scale: number) => {
       const inner = ((outerWidths[i] ?? 0) - 2) * scale;
       return sizes.map(
-        ({ kpi }) =>
-          (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding,
+        ({ kpi, spark }) =>
+          (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) -
+          2 * kpiPadding -
+          spark,
       );
     };
     const fits = (scale: number) => {
@@ -1047,6 +1061,24 @@ export function usesTargets(data: DashboardData): boolean {
   );
 }
 
+function kpiRowStyles(targets: boolean): string {
+  return [
+    `.hm-strip{--cols:1}.hm-kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:2px;align-content:start;padding:12px 16px}.hm-kpi>*{grid-column:1}`,
+    `.hm-root .hm-strip .hm-kpi>.hm-spark{grid-column:2;grid-row:2/span 2;align-self:center;width:${KPI_SPARK_COLUMN - 12}px;margin:0 0 0 12px}`,
+    targets
+      ? ".hm-kpi>.hm-kt{margin-top:6px;container:hm-kt/inline-size}.hm-kt .hm-kt-pv{display:inline}.hm-kt .hm-kt-gm{display:var(--hm-gm,none);color:var(--hm-text-subtle);white-space:nowrap}.hm-kt .hm-kt-g{display:var(--hm-g,block)}.hm-kt .hm-kt-note:not(:has(>:not(.hm-kt-g,.hm-kt-p,.hm-kt-sep))){display:var(--hm-g,flex)}.hm-kt .hm-kt-p,.hm-kt .hm-kt-bar:empty,.hm-kt .hm-kt-note:empty{display:none}"
+      : "",
+  ].join("");
+}
+
+function goalFitStyles(): string {
+  let css = "";
+  for (let width = KPI_GOAL_MIN; width <= KPI_GOAL_MAX; width += KPI_GOAL_STEP) {
+    css += `@container hm-kt (min-width:${width}px){[data-hm-gw="${width}"]>*{--hm-gm:inline;--hm-g:none}}`;
+  }
+  return css;
+}
+
 function targetStyles(theme: Theme): string {
   const meter = theme.target.meterHeight;
   const line = theme.target.line;
@@ -1056,7 +1088,7 @@ function targetStyles(theme: Theme): string {
     `.hm-kt-att{font-weight:500;color:var(--hm-text);white-space:nowrap}.hm-kt-att.hm-good{color:var(--hm-good)}.hm-kt-att.hm-bad{color:var(--hm-bad)}.hm-kt-muted{color:var(--hm-text-muted)}`,
     `.hm-kt-bar{--hm-kt:var(--hm-c1);position:relative;height:${meter}px;border-radius:${meter / 2}px;background:var(--hm-grid)}.hm-kt-bar:empty{background:none}.hm-kt-fill,.hm-kt-plus,.hm-kt-tick{position:absolute;top:0;bottom:0}.hm-kt-fill{left:0;border-radius:${meter / 2}px;background:var(--hm-kt)}.hm-kt-plus{border-radius:0 ${meter / 2}px ${meter / 2}px 0;background:color-mix(in srgb,var(--hm-kt) 45%,var(--hm-card))}.hm-kt-tick{top:-${tick.overhang}px;bottom:-${tick.overhang}px;width:${tick.width}px;margin-left:-${tick.width / 2}px;background:var(${cssVar(tick.color)});box-shadow:${tick.haloWidth}px 0 var(${cssVar(tick.halo)}),-${tick.haloWidth}px 0 var(${cssVar(tick.halo)})}`,
     `.hm-kt:is([data-hm-t=ahead],[data-hm-t=even]) .hm-kt-bar{--hm-kt:var(--hm-good)}.hm-kt[data-hm-t=behind] .hm-kt-bar{--hm-kt:var(--hm-bad)}`,
-    `.hm-kt-note{min-height:16px;color:var(--hm-text-subtle)}`,
+    `.hm-kt-note{min-height:16px;color:var(--hm-text-subtle)}.hm-kt-gm,.hm-kt-pv{display:none}`,
     `.hm-tip i.hm-tip-tg{width:10px;height:0;border-radius:0;background:none;border-top:${line.width}px dashed var(${cssVar(line.color)})}.hm-tip-tr .hm-tip-n{padding-left:16px}.hm-tip-tt{padding-top:6px;border-top:1px solid var(--hm-border)}`,
   ].join("");
 }
@@ -1161,8 +1193,9 @@ export function pageStyles(
           : ""
         : `.hm-grid>*{grid-column:1/-1}.hm-strip{--cols:2}.hm-kpi{grid-column:span 1}${layoutGroups ? ".hm-strip-col{display:grid}.hm-strip-one{--cols:1}.hm-group-row{grid-template-columns:minmax(0,1fr)}.hm-group-card .hm-group-row>*+*{border-left:0;border-top:1px solid var(--hm-border)}" : ""}`;
       const mobile = layout.mobile
-        ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:12px}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-kpi-note{display:none}.hm-kpi-about{display:block}.hm-kpi-label:not(:has(.hm-kpi-about)),.hm-kpi-lt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.hm-kpi-note-m{display:flex}.hm-strip-period{display:block}.hm-kt-note{display:flex;flex-direction:column}.hm-kt-sep{display:none}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:block}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
+        ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:12px}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:8px}.hm-kpi-note{display:none}.hm-kpi-about{display:block}.hm-kpi-label:not(:has(.hm-kpi-about)),.hm-kpi-lt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.hm-kpi-note-m{display:block}.hm-kpi-note-m>span{display:inline-block;max-width:100%}.hm-kpi-note-m>span:not(:last-child)::after{content:"\\a0·"}.hm-strip-period{display:block}.hm-kt-note{display:flex;flex-direction:column}.hm-kt-sep{display:none}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:block}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
         : "";
+      const rows = layout.mobile ? kpiRowStyles(targets) : "";
       const title =
         layout.mobile && theme.type.page.phone
           ? `.hm-root h1{font-size:${theme.type.page.phone.size}px;line-height:${theme.type.page.phone.lineHeight}px}`
@@ -1174,7 +1207,7 @@ export function pageStyles(
         layout.min === 0
           ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
           : "";
-      const rules = `{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${title}${mapSide}}`;
+      const rules = `{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${rows}${title}${mapSide}}`;
       const tier = `@container hm ${query}${rules}${phone}`;
       if (layout === NAV_TIER) return `@media (min-width:${NAV_SIDEBAR_MIN}px){${tier}}`;
       if (upper !== NAV_TIER) return tier;
@@ -1266,7 +1299,7 @@ export function pageStyles(
     ...(countryDots
       ? [countryDotStyles(), MAP_COLORS.map((k) => `.hm-s-${k}{stroke:var(${cssVar(k)})}`).join("")]
       : []),
-    ...(targets ? [targetStyles(theme)] : []),
+    ...(targets ? [targetStyles(theme), goalFitStyles()] : []),
     ...(notes ? [noteStyles(theme)] : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),

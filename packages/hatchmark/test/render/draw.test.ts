@@ -26,6 +26,7 @@ import {
   type TableDrawList,
   type TextDrawList,
 } from "../../src/render/index.js";
+import { KPI_SPARK_COLUMN } from "../../src/render/kpi.js";
 import { textWidth } from "../../src/render/measure.js";
 import { REPORT_TYPE, readTitle, renderText } from "../../src/render/text.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
@@ -458,17 +459,23 @@ describe("draw lists", () => {
 
   for (const { name, block, data } of kpis) {
     it(`${name}/${block.id} shows what the web KPI shows`, () => {
-      const list = blockDrawList(block, data, { width: 160 }) as ChartDrawList | undefined;
+      const list = blockDrawList(block, data, { width: 358 }) as ChartDrawList | undefined;
       const tile = first(
         parseXml(
           renderKpi(readTitle(block, { data }), { data, theme: DEFAULT_THEME, paint: cssPaint }),
         ),
         (e) => hasClass(e, "hm-kpi"),
       ) as El;
+      const goalRight = (list?.items ?? []).some((i) => i.type === "text" && i.anchor === "end");
+      const hidden = (e: El) =>
+        ["hm-sr", "hm-kt-sep", "hm-kt-p", goalRight ? "hm-kt-g" : "hm-kt-gm"].some((c) =>
+          hasClass(e, c),
+        );
       const shown = (cls: string) => {
         const part = first(tile, (e) => hasClass(e, cls));
-        return part ? words(part, (e) => hasClass(e, "hm-sr") || hasClass(e, "hm-kt-sep")) : "";
+        return part ? words(part, hidden) : "";
       };
+      const note = first(tile, (e) => hasClass(e, "hm-kpi-note-m"));
       const items = list?.items ?? [];
       const texts = items.flatMap((i, k) => {
         if (i.type !== "text") return [];
@@ -481,7 +488,11 @@ describe("draw lists", () => {
         shown("hm-kpi-label"),
         shown("hm-kpi-value"),
         shown("hm-delta"),
-        shown("hm-kpi-note-m"),
+        note
+          ? children(note)
+              .map((segment) => words(segment))
+              .join("·")
+          : "",
         shown("hm-kt"),
       ];
       expect(squash(texts.join(""))).toBe(squash(expected.join("")));
@@ -588,7 +599,7 @@ describe("draw lists", () => {
     }
     const kpi = doc.blocks[0];
     expect(kpi?.status === "drawn" && kpi.list.type === "kpi" && kpi.list.width).toBe(
-      Math.floor((WIDTH - DEFAULT_THEME.density.gap) / 2),
+      WIDTH + 2 * DEFAULT_THEME.density.kpiPadding,
     );
   });
 
@@ -773,28 +784,27 @@ describe("draw lists", () => {
       report: { breaks },
     });
     const pad = DEFAULT_THEME.density.kpiPadding;
-    const placed = (list: ChartDrawList, tile: number) => {
+    const placed = (list: ChartDrawList) => {
       const texts = list.items.filter((i) => i.type === "text");
       const value = texts[1];
       const delta = texts.find((i) => /^[\u25B2\u25BC]/.test(i.text));
-      if (!delta || !value) return { at: "none", right: 0, tile };
+      const spark = list.items.some((i) => i.type === "path") ? KPI_SPARK_COLUMN : 0;
+      const edge = list.width - pad - spark;
+      if (!delta || !value) return { at: "none", right: 0, edge };
       const right = delta.x + textWidth(delta.text, { size: 14, weight: 500 });
-      return { at: delta.y > value.y + 5 ? "below" : "inline", right, tile };
+      return { at: delta.y > value.y + 5 ? "below" : "inline", right, edge };
     };
-    const drawn = (data: DashboardData, width: number) => {
-      const tile = Math.floor((width - DEFAULT_THEME.density.gap) / 2);
-      return new Map(
+    const drawn = (data: DashboardData, width: number) =>
+      new Map(
         dashboardDrawList(data, { width }).blocks.flatMap((b) =>
           b.blockType === "kpi" && b.status === "drawn"
-            ? [[b.id, placed(b.list as ChartDrawList, tile)] as const]
+            ? [[b.id, placed(b.list as ChartDrawList)] as const]
             : [],
         ),
       );
-    };
     const alone = (data: DashboardData, id: string, width: number) => {
-      const tile = Math.floor((width - DEFAULT_THEME.density.gap) / 2);
       const block = data.blocks.find((b) => b.id === id) as KpiData;
-      return placed(blockDrawList(block, data, { width: tile }) as ChartDrawList, tile).at;
+      return placed(blockDrawList(block, data, { width: width + 2 * pad }) as ChartDrawList).at;
     };
     const cases: [string, DashboardData, string[][]][] = [
       [
@@ -826,7 +836,7 @@ describe("draw lists", () => {
           expect(at.size, `${strip.join(",")} at ${width}`).toBeLessThanOrEqual(1);
           for (const id of strip) {
             const p = shown.get(id);
-            expect(p && p.right <= p.tile - pad, `${id} at ${width}`).toBe(true);
+            expect(p && p.right <= p.edge, `${id} at ${width}`).toBe(true);
           }
         }
       }
@@ -840,8 +850,8 @@ describe("draw lists", () => {
         expect(split.get("short")?.at).toBe(lone);
         expect(split.get("long")?.at).toBe(alone(report([]), "long", width));
       }
-      expect(drawn(report([]), 328).get("short")?.at).toBe("below");
-      expect(drawn(report(["long"]), 328).get("short")?.at).toBe("inline");
+      expect(drawn(report([]), 210).get("short")?.at).toBe("below");
+      expect(drawn(report(["long"]), 210).get("short")?.at).toBe("inline");
     });
   });
 
