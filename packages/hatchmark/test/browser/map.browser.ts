@@ -529,6 +529,37 @@ describe("map in a browser", () => {
     },
   );
 
+  it("names leader labels where a code isn't a familiar short form and keeps US postal codes", async () => {
+    const leaders = async (name: string) => {
+      const page = await open(name, 1440);
+      const texts = await page.$$eval(".hm-map-labels .hm-leader", (groups) =>
+        groups
+          .filter((g) => g.checkVisibility())
+          .map((g) => [...g.querySelectorAll("text")].map((t) => t.textContent).join(" ")),
+      );
+      await page.close();
+      return texts;
+    };
+    expect(await leaders("map-india-states")).toEqual(
+      expect.arrayContaining([
+        "Chandigarh",
+        "Delhi",
+        "Lakshadweep",
+        "Dadra and Nagar Haveli and Daman and Diu",
+      ]),
+    );
+    expect(await leaders("map-us-rate")).toEqual(expect.arrayContaining(["CT", "RI", "DC"]));
+  });
+
+  it("shows every break label on a wide legend", async () => {
+    const page = await open("map-india-states", 1440);
+    const shown = await page.$$eval(".hm-map-ticks span", (spans) =>
+      spans.filter((s) => s.checkVisibility()).map((s) => s.textContent),
+    );
+    expect(shown).toHaveLength(4);
+    await page.close();
+  });
+
   for (const engine of ["chromium", "webkit"] as const)
     it(`makes each US inset frame its state's tap target in ${engine} at 390 px`, async () => {
       const page = await open(

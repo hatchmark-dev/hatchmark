@@ -20,6 +20,7 @@ export const MAP_LIST_WIDTH = 260;
 export const MAP_LIST_GAP = 24;
 const MAX_HEIGHT = 520;
 const LEADER_SWATCH = 8;
+const LEADER_LINES = 3;
 const INSET_CAPTION = { size: 12, pad: 6 };
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
@@ -276,9 +277,46 @@ export function mapLayers(
     .sort((a, b) => a - b);
   const pitch = Math.min(...rows.slice(1).map((y, i) => y - (rows[i] as number))) * s;
   const dropped = pitch < leader.size || s < (geography.leaderScale ?? 0);
+  const leaderStyle = { size: leader.size } as const;
+  const margin = geography.context === undefined ? (width - geography.width * s) / 2 : 0;
+  const lineHeight = Math.round(leader.size * 1.25);
+  const leaderLines = (g: GeoRegion): string[] => {
+    const text = g.id.includes("-") ? g.name : g.id;
+    const room =
+      (g.leader?.side === "left" ? g.leader.x : geography.width - (g.leader?.x ?? 0)) * s +
+      margin -
+      LEADER_SWATCH -
+      leader.gap;
+    const wrapped: string[] = [];
+    for (const word of text.split(" ")) {
+      const line = wrapped.length === 0 ? word : `${wrapped.at(-1)} ${word}`;
+      if (wrapped.length > 0 && textWidth(line, leaderStyle) <= room)
+        wrapped[wrapped.length - 1] = line;
+      else wrapped.push(word);
+    }
+    return wrapped.length <= LEADER_LINES && wrapped.every((l) => textWidth(l, leaderStyle) <= room)
+      ? wrapped
+      : [];
+  };
+  const lines = new Map(
+    geography.regions.flatMap((g) =>
+      g.leader === undefined ? [] : [[g.id, leaderLines(g)] as const],
+    ),
+  );
+  const crowds = (g: GeoRegion) =>
+    geography.regions.some(
+      (o) =>
+        o !== g &&
+        o.leader !== undefined &&
+        g.leader !== undefined &&
+        (o.leader.side === "left") === (g.leader.side === "left") &&
+        Math.abs(o.leader.y - g.leader.y) * s <
+          ((lines.get(o.id)?.length ?? 1) + (lines.get(g.id)?.length ?? 1)) * (lineHeight / 2),
+    );
   const labels = geography.regions.flatMap((g) => {
     if (symbols || g.leader === undefined) return [];
-    if (dropped) {
+    const text = lines.get(g.id) ?? [];
+    if (dropped || text.length === 0 || (text.length > 1 && crowds(g))) {
       return [
         `<g class="hm-dot hm-hit" data-hm-r="${esc(g.id)}" stroke-linecap="round"><path class="hm-dot-h" d="M${g.label[0]} ${g.label[1]}h0" stroke="transparent" stroke-width="${DOT_HIT}" pointer-events="stroke" vector-effect="non-scaling-stroke"/></g>`,
       ];
@@ -292,18 +330,19 @@ export function mapLayers(
       ? `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
       : `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
     const end = left ? r(x + u(leader.gap)) : r(x - u(leader.gap));
-    const text = left
-      ? svgText(paint, r(x - sw - u(leader.gap)), y, g.id, {
+    const tx = left ? r(x - sw - u(leader.gap)) : r(x + sw + u(leader.gap));
+    const label = text
+      .map((line, i) =>
+        svgText(paint, tx, r(y + u((i - (text.length - 1) / 2) * lineHeight)), line, {
           size: u(leader.size),
           color: "textMuted",
-          anchor: "end",
-        })
-      : svgText(paint, r(x + sw + u(leader.gap)), y, g.id, {
-          size: u(leader.size),
-          color: "textMuted",
-        });
+          lang: ctx.data.locale,
+          ...(left ? { anchor: "end" } : {}),
+        }),
+      )
+      .join("");
     return [
-      `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${end},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${text}</g>`,
+      `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${end},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${label}</g>`,
     ];
   });
   const captions = geography.insets.flatMap((f) => {
@@ -638,8 +677,8 @@ export function mapHeading(
   };
 }
 
-const SWATCH_MIN = 24;
-const SWATCH_MAX = 40;
+const SWATCH_MIN = 36;
+const SWATCH_MAX = 64;
 const LEGEND_LABEL_GAP = 6;
 
 /** The geometry of a map's legend: swatch width, the indent for half a label, and strip width. */
@@ -693,23 +732,33 @@ function legend(
   for (const k of crowded ? [0, last, Math.round(last / 2)] : labels.keys())
     if ([...shown].every((j) => clear(j, k))) shown.add(k);
   const order = [...shown].sort((a, b) => a - b);
-  const edges = new Set([order[0], order.at(-1)]);
-  const need = Math.max(
-    0,
-    ...order.slice(1).map((k, i) => {
-      const j = order[i] as number;
-      return (((widths[j] as number) + (widths[k] as number)) / 2 + LEGEND_LABEL_GAP) / (k - j);
-    }),
-  );
-  const thin = order.length > 2 ? need * colors.length : 0;
-  const ticks = order.map(
-    (k) =>
-      `<span${edges.has(k) ? "" : ' class="hm-lg-t"'} style="left:calc(${r(((k + 1) * 100) / colors.length)}% - 0.5px)">${esc(labels[k] as string)}</span>`,
-  );
+  const needs = (set: number[]) =>
+    colors.length *
+    Math.max(
+      0,
+      ...set.slice(1).map((k, i) => {
+        const j = set[i] as number;
+        return (((widths[j] as number) + (widths[k] as number)) / 2 + LEGEND_LABEL_GAP) / (k - j);
+      }),
+    );
+  const first = order[0];
+  const final = order.at(-1);
+  const middle = order[Math.floor(order.length / 2)];
+  const trio = [...new Set([first, middle, final])].filter((k) => k !== undefined);
+  const tiers = [
+    { tier: "a", width: needs(order), drops: order.filter((k) => !trio.includes(k)) },
+    { tier: "b", width: needs(trio), drops: trio.slice(1, -1) },
+  ].filter((t) => t.drops.length > 0);
+  const tierOf = new Map(tiers.flatMap((t) => t.drops.map((k) => [k, t.tier] as const)));
+  const ticks = order.map((k) => {
+    const tier = tierOf.get(k);
+    return `<span${tier ? ` class="hm-lg-${tier}"` : ""} style="left:calc(${r(((k + 1) * 100) / colors.length)}% - 0.5px)">${esc(labels[k] as string)}</span>`;
+  });
+  const scope = `#hm-${esc(block.id)}-cl`;
   const thinning =
-    thin > 0
-      ? `<style>@container (width < ${r(thin)}px){#hm-${esc(block.id)}-cl .hm-lg-t{display:none}}</style>`
-      : "";
+    tiers.length === 0
+      ? ""
+      : `<style>${tiers.map((t) => `@container (width < ${r(t.width)}px){${scope} .hm-lg-${t.tier}${t.tier === "b" ? `,${scope} .hm-lg-a` : ""}{display:none}}`).join("")}</style>`;
   const classes = `<div class="hm-map-classes" id="hm-${esc(block.id)}-cl" style="width:${width + 2 * pad}px;padding:0 ${pad}px"><div class="hm-map-strip">${boxes.join("")}</div><div class="hm-map-ticks"${langAttr(ctx.data.locale)}>${ticks.join("")}</div></div>${thinning}`;
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
   const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
@@ -1016,6 +1065,12 @@ export function mapBody(
     { under: string; over: string; key: string; layouts: number[] }
   >();
   const side: number[] = [];
+  const narrowest = new Map<number, number>();
+  for (const width of widths) {
+    const { mapWidth } = mapLayout(block, width);
+    const s = mapScaleAt(geography, mapWidth);
+    narrowest.set(s, Math.min(narrowest.get(s) ?? mapWidth, mapWidth));
+  }
   widths.forEach((width, index) => {
     const layout = mapLayout(block, width);
     if (layout.side) side.push(index);
@@ -1026,7 +1081,7 @@ export function mapBody(
       return;
     }
     variants.set(s, {
-      ...mapLayers(block, ctx, geography, layout.mapWidth, String(index)),
+      ...mapLayers(block, ctx, geography, narrowest.get(s) ?? layout.mapWidth, String(index)),
       key: block.shape === "symbols" ? symbolKey(block, ctx, geography, layout.mapWidth) : "",
       layouts: [index],
     });
