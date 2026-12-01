@@ -21,6 +21,7 @@ export class HatchmarkScope extends Base {
   #controlled = false;
   #build: string | undefined;
   #live: HTMLElement | undefined;
+  #connected = false;
 
   get endpoint(): string {
     return this.getAttribute("endpoint") ?? "";
@@ -47,6 +48,8 @@ export class HatchmarkScope extends Base {
   }
 
   connectedCallback(): void {
+    this.#connected = true;
+    retheme();
     if (this.shadowRoot) return;
     const root = this.attachShadow({ mode: "open" });
     root.innerHTML =
@@ -55,7 +58,7 @@ export class HatchmarkScope extends Base {
   }
 
   attributeChangedCallback(name: string, before: string | null, after: string | null): void {
-    if (before === after) return;
+    if (before === after || !this.#connected) return;
     if (name === "theme") retheme();
     else for (const chart of this.#charts()) void chart.load();
   }

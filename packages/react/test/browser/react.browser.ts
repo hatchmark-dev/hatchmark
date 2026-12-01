@@ -1,0 +1,128 @@
+/// <reference lib="dom" />
+import { createServer, type Server } from "node:http";
+import { build } from "esbuild";
+import { type Browser, type BrowserType, chromium, webkit } from "playwright";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApi } from "../../../hatchmark/src/serve/api.js";
+import { removeProjects, writeExample } from "../../../hatchmark/test/node/fixture.js";
+import { serveBuild } from "../../../hatchmark/test/serve/built.js";
+import { fetchBlock } from "../../src/server.js";
+import { App } from "./app.js";
+
+const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
+
+let server: Server;
+let origin = "";
+let page = "";
+const requests: string[] = [];
+
+beforeAll(async () => {
+  const root = await writeExample(
+    {},
+    {
+      sales: {
+        title: "Sales",
+        period: PERIOD,
+        blocks: [
+          { type: "kpi", id: "revenue", metric: "revenue" },
+          { type: "table", id: "countries", by: ["country"], metrics: ["revenue"], limit: 6 },
+        ],
+      },
+    },
+  );
+  const out = await serveBuild(root);
+  const client = (
+    await build({
+      entryPoints: [new URL("./client.tsx", import.meta.url).pathname],
+      bundle: true,
+      format: "esm",
+      jsx: "automatic",
+      define: { "process.env.NODE_ENV": '"development"' },
+      write: false,
+    })
+  ).outputFiles[0]?.text;
+  const api = createApi(
+    {
+      current: () => out,
+      build: () => "build-1",
+      freshness: () => ({ updatedAt: "2026-11-30T12:00:00.000Z", late: false }),
+    },
+    { tokens: [], allowedOrigins: [] },
+  );
+  server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (url.pathname.startsWith("/api/")) requests.push(url.pathname + url.search);
+    if (await api(req, res, url)) return;
+    const [type, body] =
+      url.pathname === "/client.js" ? ["text/javascript", client] : ["text/html", page];
+    res.writeHead(200, { "content-type": type });
+    res.end(body);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const address = server.address();
+  origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  const props = {
+    endpoint: `${origin}/api/v1`,
+    revenue: await fetchBlock("sales.revenue", { endpoint: `${origin}/api/v1` }),
+  };
+  page = `<!doctype html><html><body><div id="root">${renderToString(createElement(App, props))}</div><script type="application/json" id="props">${JSON.stringify(props).replaceAll("<", "\\u003c")}</script><script type="module" src="/client.js"></script></body></html>`;
+}, 180_000);
+
+afterAll(async () => {
+  if (server) await new Promise((r) => server.close(r));
+  await removeProjects();
+});
+
+describe.each([
+  ["Chromium", chromium],
+  ["WebKit", webkit],
+] as [string, BrowserType][])("@hatchmark/react in %s", (_, type) => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await type.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  it("shows a server-drawn chart before any script runs", async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const tab = await context.newPage();
+    await tab.goto(origin);
+    expect(
+      await tab.locator('hatchmark-chart[block="sales.revenue"] .hm-kpi-value:visible').count(),
+    ).toBe(1);
+    await context.close();
+  });
+
+  it("hydrates without refetching the server's block and reports picks to a controlled provider", async () => {
+    requests.length = 0;
+    const tab = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
+    const errors: string[] = [];
+    tab.on("pageerror", (e) => errors.push(String(e)));
+    tab.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    await tab.goto(origin);
+    const revenue = tab.locator('hatchmark-chart[block="sales.revenue"]');
+    await expect
+      .poll(() => revenue.evaluate((el) => el.shadowRoot?.querySelectorAll(".hm-kpi-value").length))
+      .toBe(1);
+    const before = await revenue.locator(".hm-kpi-value").textContent();
+    const row = tab
+      .locator('hatchmark-chart[block="sales.countries"] tr[data-hm-k]:visible')
+      .first();
+    await expect.poll(() => row.count()).toBe(1);
+    const key = (await row.getAttribute("data-hm-k")) ?? "";
+    expect(requests.filter((r) => r.includes("/blocks/revenue"))).toEqual([]);
+    await row.locator(".hm-pick-b").click();
+    await expect
+      .poll(() => tab.locator("#picks").textContent())
+      .toBe(JSON.stringify({ sales: { country: key } }));
+    await expect.poll(() => revenue.locator(".hm-kpi-value").textContent()).not.toBe(before);
+    expect(errors).toEqual([]);
+    await tab.close();
+  });
+});

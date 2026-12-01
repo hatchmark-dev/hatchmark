@@ -73,7 +73,7 @@ beforeAll(async () => {
   const address = server.address();
   origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
   const payload = await (await fetch(`${origin}/api/v1/dashboards/sales/blocks/revenue`)).json();
-  rendered = `<!doctype html><html><body>${renderChartHtml(payload, { theme: "dark" })}<script type="module" src="/elements.js"></script></body></html>`;
+  rendered = `<!doctype html><html><body><hatchmark-scope endpoint="/api/v1">${renderChartHtml(payload, { theme: "dark" })}</hatchmark-scope><script type="module" src="/elements.js"></script></body></html>`;
 }, 180_000);
 
 afterAll(async () => {

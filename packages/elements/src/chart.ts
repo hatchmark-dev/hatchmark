@@ -9,12 +9,9 @@ import { registerFonts } from "./fonts.js";
 import { prepare } from "./geo.js";
 import type { HatchmarkScope } from "./scope.js";
 import { failed, lateNotice, waiting } from "./shell.js";
+import { blockUrl, type Filters, type Period, problemOf } from "./url.js";
 
-/** A preset key, "first..last" with inclusive days, or the same days as an object. */
-export type Period = string | { start: string; end: string };
-
-/** Filter values by the page URL's filter ids. */
-export type Filters = Record<string, string | readonly string[]>;
+export type { Filters, Period } from "./url.js";
 
 export interface ChartState {
   status: "loading" | "ready" | "error";
@@ -39,15 +36,6 @@ if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") 
   });
 }
 
-const problemOf = (body: unknown, status: number) => {
-  const first = (body as { diagnostics?: { code?: string; message?: string }[] } | null)
-    ?.diagnostics?.[0];
-  return {
-    code: first?.code ?? `HTTP ${status}`,
-    message: first?.message ?? "the server did not return a block",
-  };
-};
-
 /** One Hatchmark block, fetched from serve's API or given as a payload, drawn at its own width. */
 export class HatchmarkChart extends Base {
   static observedAttributes = ["block", "period", "endpoint", "theme"];
@@ -55,6 +43,7 @@ export class HatchmarkChart extends Base {
   #period: Period | undefined;
   #filters: Filters = {};
   #given: BlockPayload | undefined;
+  #givenPicks = "";
   #payload: BlockPayload | undefined;
   #geographies: Geographies = {};
   #request: AbortController | undefined;
@@ -82,6 +71,7 @@ export class HatchmarkChart extends Base {
     return this.#period;
   }
   set period(value: Period | undefined) {
+    if (JSON.stringify(value) === JSON.stringify(this.#period)) return;
     this.#period = value;
     void this.load();
   }
@@ -90,17 +80,30 @@ export class HatchmarkChart extends Base {
     return this.#filters;
   }
   set filters(value: Filters | undefined) {
+    if (JSON.stringify(value ?? {}) === JSON.stringify(this.#filters)) return;
     this.#filters = value ?? {};
     void this.load();
   }
 
-  /** A payload fetched elsewhere: the chart draws it and does not fetch. */
+  /**
+   * A payload fetched elsewhere for the chart's period and filters: the chart draws it instead of
+   * fetching, until a pick in its scope changes.
+   */
   get payload(): BlockPayload | undefined {
-    return this.#given ?? this.#payload;
+    return this.#payload ?? this.#given;
   }
   set payload(value: BlockPayload | undefined) {
-    this.#given = value;
+    this.#give(value);
     void this.load();
+  }
+
+  #give(value: BlockPayload | undefined): void {
+    this.#given = value;
+    this.#givenPicks = this.#picksKey();
+  }
+
+  #picksKey(): string {
+    return JSON.stringify(this.scope()?.picksOf(this.dashboard) ?? {});
   }
 
   scope(): HatchmarkScope | null {
@@ -118,7 +121,9 @@ export class HatchmarkChart extends Base {
 
   connectedCallback(): void {
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
-    const rendered = root.querySelector(":scope > script[data-hm-payload]")?.textContent;
+    const rendered = [...root.children].find((e) =>
+      e.matches("script[data-hm-payload]"),
+    )?.textContent;
     registerFonts();
     this.#ready = true;
     charts.add(this);
@@ -133,8 +138,9 @@ export class HatchmarkChart extends Base {
     this.#observer.observe(this);
     if (rendered && this.#payload === undefined && this.#given === undefined) {
       this.#drawn = true;
-      void this.#show(JSON.parse(rendered) as BlockPayload);
-    } else void this.load();
+      this.#give(JSON.parse(rendered) as BlockPayload);
+    }
+    queueMicrotask(() => void this.load());
   }
 
   disconnectedCallback(): void {
@@ -157,28 +163,22 @@ export class HatchmarkChart extends Base {
   }
 
   #url(): string | undefined {
-    const endpoint = this.scope()?.endpoint ?? this.getAttribute("endpoint");
-    const dot = this.block.indexOf(".");
-    if (!endpoint || dot < 1) return undefined;
-    const params = new URLSearchParams();
-    const period = this.#period;
-    if (typeof period === "string") params.set("period", period);
-    else if (period !== undefined) params.set("period", `${period.start}..${period.end}`);
-    for (const [id, value] of Object.entries(this.#filters)) {
-      for (const one of typeof value === "string" ? [value] : value) params.append(id, one);
-    }
-    for (const [id, key] of Object.entries(this.scope()?.picksOf(this.dashboard) ?? {}))
-      params.set(id, key);
-    const query = params.toString();
-    const path = `dashboards/${encodeURIComponent(this.dashboard)}/blocks/${encodeURIComponent(this.block.slice(dot + 1))}`;
-    return `${endpoint.replace(/\/+$/, "")}/${path}${query ? `?${query}` : ""}`;
+    const endpoint = this.scope()?.endpoint || this.getAttribute("endpoint");
+    return endpoint
+      ? blockUrl(endpoint, this.block, {
+          period: this.#period,
+          filters: this.#filters,
+          picks: this.scope()?.picksOf(this.dashboard),
+        })
+      : undefined;
   }
 
   /** Fetches the block again for the current filters and picks, or draws the given payload. */
   async load(): Promise<void> {
     if (!this.#ready) return;
     this.#request?.abort();
-    if (this.#given !== undefined) return this.#show(this.#given);
+    if (this.#given !== undefined && this.#givenPicks === this.#picksKey())
+      return this.#show(this.#given);
     const url = this.#url();
     if (url === undefined) return;
     const request = new AbortController();
