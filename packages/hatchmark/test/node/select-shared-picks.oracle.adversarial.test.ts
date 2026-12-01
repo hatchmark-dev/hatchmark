@@ -9,6 +9,18 @@ import { buildProject, metric, removeProjects, writeProject } from "./fixture.js
 vi.setConfig({ testTimeout: 300_000 });
 afterAll(removeProjects);
 
+const runs = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../../src/compiler/run.js", async (orig) => {
+  const m = await orig<typeof import("../../src/compiler/run.js")>();
+  return {
+    ...m,
+    runDashboardBindings: (...a: Parameters<typeof m.runDashboardBindings>) => {
+      runs.count += a[3].length;
+      return m.runDashboardBindings(...a);
+    },
+  };
+});
+
 const CLUBS = ["EU", "NATO", "EEA"];
 const PERIOD_FILTER = {
   type: "period",
@@ -259,7 +271,54 @@ async function twoColumns({ countryCount = 62, regionCount = 62, market = false 
   return buildProject(root, ["--no-cache"]);
 }
 
+async function revealedPicks() {
+  const day = "2026-06-29T10:00:00Z";
+  const countries = Array.from({ length: 30 }, (_, i) => `C${String(i).padStart(2, "0")}`);
+  const clubs = Array.from({ length: 40 }, (_, i) => `Club${String(i).padStart(2, "0")}`);
+  const sum = (table: string, column: string) =>
+    metric({ type: "aggregate", table, time: "day", aggregate: "sum", column });
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "reveal",
+      timezone: "UTC",
+      sources: {
+        listing: { type: "csv", path: "data/listing.csv" },
+        receipts: { type: "csv", path: "data/receipts.csv" },
+      },
+    },
+    "data/listing.csv": `day,club,country,score\n${clubs
+      .flatMap((club, i) =>
+        countries.map((country, j) => `${day},${club},${country},${i % 30 === j ? 1000 : 1}`),
+      )
+      .join("\n")}\n`,
+    "data/receipts.csv": `day,country,amount\n${countries.map((c, j) => `${day},${c},${j + 1}`).join("\n")}\n`,
+    "metrics/score.yaml": sum("listing", "score"),
+    "metrics/amount.yaml": sum("receipts", "amount"),
+    "dashboards/d.yaml": {
+      title: "Reveal",
+      description: "x".repeat(58_454),
+      period: { asOf: "2026-06-30", range: "last_90_days", compare: "none" },
+      filters: [{ type: "select", id: "club", column: "club" }],
+      blocks: [
+        { type: "bar", id: "top", metrics: ["score"], by: "country", limit: 1 },
+        { type: "kpi", id: "amount", metric: "amount" },
+      ],
+    },
+  });
+  runs.count = 0;
+  const built = await buildProject(root, ["--no-cache"]);
+  return { built, runs: runs.count };
+}
+
 describe("picks shared across choices of a select that can't reach them", () => {
+  it("counts picks revealed by other picks towards the 256 a page builds, even when they don't fit", async () => {
+    const { built, runs } = await revealedPicks();
+    expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
+    expect(runs).toBeGreaterThan(41);
+    expect(runs).toBeLessThanOrEqual(256);
+  });
+
   it("counts every pick it runs towards the 256 a page builds", async () => {
     const built = await twoColumns();
     expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
