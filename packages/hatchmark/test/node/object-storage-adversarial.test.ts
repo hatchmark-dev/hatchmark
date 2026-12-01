@@ -84,7 +84,7 @@ const azureFields = () =>
 async function azurePut(container: string, key: string, body: string): Promise<void> {
   const fields = azureFields();
   const account = fields.AccountName ?? "";
-  const resource = key === "" ? "/" + container : "/" + container + "/" + key;
+  const resource = key === "" ? "/" + container : "/" + container + "/" + encodeKey(key);
   const headers: Record<string, string> = {
     "x-ms-date": new Date().toUTCString(),
     "x-ms-version": "2021-08-06",
@@ -702,6 +702,58 @@ describe.skipIf(!EMULATORS)(
         else expect(built.kpi, seen).toBe(truth);
       });
     }
+
+    it("reads keys with a space, a plus and a literal %20 as three objects, by glob and by name", async () => {
+      const objects: [string, number][] = [
+        ["a b.csv", 1],
+        ["a+b.csv", 20],
+        ["a%20b.csv", 300],
+      ];
+      const s3Bucket = "hm-keys-" + randomUUID().slice(0, 8);
+      const gcsBucket = "hm-keys-" + randomUUID().slice(0, 8);
+      const container = "hm-keys-" + randomUUID().slice(0, 8);
+      await s3Put(s3Bucket, "", "");
+      await gcsPut(gcsBucket, "", "");
+      await azurePut(container, "", "");
+      for (const [key, amount] of objects) {
+        await s3Put(s3Bucket, "k/" + key, csv([[amount, T]]));
+        await gcsPut(gcsBucket, "k/" + key, csv([[amount, T]]));
+        await azurePut(container, "k/" + key, csv([[amount, T]]));
+      }
+      const stores = [
+        { prefix: "s3://" + s3Bucket, storage: s3Storage(), env: s3Env },
+        {
+          prefix: "gs://" + gcsBucket,
+          storage: { ...s3Storage(GCS), key_id_env: "G_KEY", secret_env: "G_SECRET" },
+          env: { G_KEY: "GOOG1KEY", G_SECRET: "gcs-secret" },
+        },
+        {
+          prefix: "az://" + container,
+          storage: { connection_string_env: "AZ_CONN" },
+          env: { AZ_CONN: AZURE },
+        },
+      ];
+      const reads: [string, string][] = [
+        ["k/*.csv", "321"],
+        ...objects.map(([key, amount]): [string, string] => ["k/" + key, String(amount)]),
+      ];
+      const expected: Record<string, string> = {};
+      const got: Record<string, string> = {};
+      for (const { prefix, storage, env } of stores) {
+        for (const [key, value] of reads) {
+          const label = prefix.slice(0, prefix.indexOf(":")) + " " + key;
+          const root = await project({ path: prefix + "/" + key, storage });
+          const built = await command(root, ["build"], env);
+          expected[label] = value;
+          got[label] = built.code === 0 ? String(built.kpi) : built.errors.join(" | ");
+        }
+      }
+      // fake-gcs-server lists keys without URL-encoding them and DuckDB URL-decodes a GCS listing, so all three keys list as "k/a b.csv" there: the glob must stop rather than read one object three times.
+      expect(got["gs k/*.csv"]).toMatch(/^(321|HM2049 .*)$/);
+      delete got["gs k/*.csv"];
+      delete expected["gs k/*.csv"];
+      expect(got).toEqual(expected);
+    });
 
     it("refuses an empty match and a missing bucket with HM2048", async () => {
       const empty = await project({ path: "s3://" + bucket + "/none/*.csv", storage: s3Storage() });
