@@ -311,7 +311,79 @@ async function revealedPicks() {
   return { built, runs: runs.count };
 }
 
+async function oneCountryPerClub() {
+  const clubs = Array.from({ length: 35 }, (_, i) => `Club ${String(i + 1).padStart(2, "0")}`);
+  const countries = clubs.map((_, i) => `Land ${String(i + 1).padStart(2, "0")}`);
+  const roster = clubs.flatMap((club, i) =>
+    Array.from({ length: i === 0 ? 2 : 1 }, () => `2026-05-02T10:00:00Z,${club},${countries[i]}`),
+  );
+  const stats = countries.flatMap((country, i) => [
+    `2026-05-03T10:00:00Z,${country},${i + 1},north`,
+    `2026-05-03T10:00:00Z,${country},${2 * i + 3},south`,
+  ]);
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "cap",
+      timezone: "UTC",
+      sources: {
+        roster: { type: "csv", path: "data/roster.csv" },
+        stats: { type: "csv", path: "data/stats.csv" },
+      },
+    },
+    "data/roster.csv": `ordered_at,club,country\n${roster.join("\n")}\n`,
+    "data/stats.csv": `ordered_at,country,amount,region\n${stats.join("\n")}\n`,
+    "metrics/rows.yaml": metric({
+      type: "aggregate",
+      table: "roster",
+      time: "ordered_at",
+      aggregate: "count",
+    }),
+    "metrics/amount.yaml": metric({
+      type: "aggregate",
+      table: "stats",
+      time: "ordered_at",
+      aggregate: "sum",
+      column: "amount",
+    }),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: { asOf: "2026-06-30", range: "last_12_months", compare: "previous_period" },
+      filters: [
+        { type: "select", id: "club", column: "club" },
+        { type: "select", id: "region", column: "region" },
+      ],
+      blocks: [
+        {
+          type: "bar",
+          id: "top_country",
+          metrics: ["rows"],
+          by: "country",
+          sort: { by: "rows", order: "desc" },
+          limit: 1,
+        },
+        { type: "kpi", id: "k_amount", metric: "amount" },
+      ],
+    },
+  });
+  const built = await buildProject(root, ["--no-cache"]);
+  const html = await readFile(path.join(root, "dist/d/index.html"), "utf8");
+  const raw = html.match(/data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ?? "{}";
+  return { built, data: readSegments(JSON.parse(raw)) as SegmentData };
+}
+
 describe("picks shared across choices of a select that can't reach them", () => {
+  it("builds each choice on its own when sharing would need more runs", async () => {
+    const { built, data } = await oneCountryPerClub();
+    expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
+    const codes = (built.report as { diagnostics: { code: string }[] }).diagnostics.map(
+      (d) => d.code,
+    );
+    expect(codes).not.toContain("HM4027");
+    expect(Object.keys(data.states)).toHaveLength(108);
+    expect(Object.keys(data.picks ?? {})).toHaveLength(148);
+  });
+
   it("counts picks revealed by other picks towards the 256 a page builds, even when they don't fit", async () => {
     const { built, runs } = await revealedPicks();
     expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);

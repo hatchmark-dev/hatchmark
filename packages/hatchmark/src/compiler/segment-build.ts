@@ -771,9 +771,17 @@ export async function runCrossfilterStates(
     if (pending.length === 0) continue;
     const values = new Set(pending.map(([, c]) => c.option.key)).size;
     if (values > MAX_PICK_VALUES) continue;
-    const shared = sharedPicks(param.id, pending);
-    const runs = shared?.runs ?? pending;
     const states = built();
+    const offer = sharedPicks(param.id, pending);
+    const under = (n: number) => states + n <= MAX_FILTER_STATES;
+    const worst = new Set([...(offer?.runs ?? []), ...pending].map(([key]) => key)).size;
+    const shared =
+      offer !== undefined &&
+      offer.runs.length < pending.length &&
+      (under(worst) || !under(pending.length))
+        ? offer
+        : undefined;
+    const runs = shared?.runs ?? pending;
     if (states + runs.length > MAX_FILTER_STATES) {
       diagnostics.push(
         leftOut(
