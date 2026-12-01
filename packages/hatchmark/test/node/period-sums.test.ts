@@ -2,8 +2,9 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BarListData, DashboardData } from "../../src/compiler/dashboard-data.js";
+import { cellUnscaled } from "../../src/compiler/decimal.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
-import { customRangeDashboard } from "../../src/compiler/period-data.js";
+import { type CustomRangeData, customRangeDashboard } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
@@ -39,6 +40,8 @@ const DASHBOARD = {
 let oracle: Oracle;
 let preset: DashboardData;
 let custom: DashboardData;
+let data: CustomRangeData;
+let file: string;
 
 function ranks(d: DashboardData, id: string): [unknown, number | undefined, unknown][] {
   const b = d.blocks.find((x) => x.id === id) as BarListData;
@@ -56,7 +59,7 @@ beforeAll(async () => {
     "dashboards/sums.yaml": DASHBOARD,
   });
   await mkdir(path.join(written.root, "data"), { recursive: true });
-  const file = path.join(written.root, "data", "sales.parquet");
+  file = path.join(written.root, "data", "sales.parquet");
   await oracle.run(`COPY (SELECT * FROM (VALUES
     ('Alpha', CAST('61728394506.0616' AS DECIMAL(20,4)), CAST(10.10 AS DOUBLE), CAST('400000000000.0004' AS DECIMAL(20,4)), CAST('617283945061.7283' AS DECIMAL(20,4)), TIMESTAMP '2026-11-03 10:00:00'),
     ('Beta', CAST('123456789012.1234' AS DECIMAL(20,4)), CAST(30.30 AS DOUBLE), CAST('0.0001' AS DECIMAL(20,4)), CAST('1234567890123.4567' AS DECIMAL(20,4)), TIMESTAMP '2026-11-03 11:00:00'),
@@ -72,6 +75,7 @@ beforeAll(async () => {
   try {
     const periods = await runPeriodData(written.project, "sums", executor, base);
     if (periods.data?.custom === undefined) throw new Error("no custom range data");
+    data = periods.data.custom;
     custom = customRangeDashboard(periods.data.custom, periods.data.filter, {
       start: "2026-11-01",
       end: "2026-12-01",
@@ -112,6 +116,30 @@ describe("custom ranges add day sums like the executor", () => {
       ["Beta", 1, Number("1234567890123.4567")],
     ]);
     expect(ranks(custom, "big")).toEqual(ranks(preset, "big"));
+  });
+
+  it("sends exact text only for day sums whose number does not spell them", async () => {
+    const cells = Object.values(data.cubes).flatMap((cube) =>
+      Object.entries(cube.decimals ?? {}).flatMap(([id, scale]) =>
+        (cube.values[id] ?? []).map((v, i) => ({
+          unscaled: String(cellUnscaled(v, cube.scaled?.[id]?.[i], scale)),
+          text: cube.scaled?.[id]?.[i] ?? null,
+        })),
+      ),
+    );
+    const sums = await oracle.rows(
+      ["amount", "swing", "big"]
+        .map(
+          (c) =>
+            `SELECT CAST(sum(${c}) * 10000 AS HUGEINT)::VARCHAR AS u FROM read_parquet('${file}') GROUP BY product, CAST(sold_at AS DATE)`,
+        )
+        .join(" UNION ALL "),
+    );
+    expect(cells.map((c) => c.unscaled).sort()).toEqual(sums.map((r) => String(r.u)).sort());
+    const significant = (t: string) => t.replace("-", "").replace(/^0+/, "").replace(/0+$/, "");
+    const sent = cells.flatMap((c) => (c.text === null ? [] : [c.text]));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((t) => significant(t).length > 15)).toBe(true);
   });
 
   it("cuts DOUBLE sums to the executor's digits, so equal totals tie", () => {

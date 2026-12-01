@@ -1,7 +1,7 @@
 import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
 import type { DashboardData, DateSpan, TextValue, Value } from "./dashboard-data.js";
-import { decimalNumber } from "./decimal.js";
+import { cellUnscaled, decimalNumber } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { SelectValue } from "./params.js";
 import { rangeKey } from "./periods.js";
@@ -70,7 +70,7 @@ export interface DayCube {
   floats?: string[];
   /** Components of an integer or DECIMAL SQL type, with their scale (QueryResult.decimals). */
   decimals?: Record<string, number>;
-  /** Each integer or DECIMAL component's values as unscaled integers in text, aligned with days. */
+  /** Unscaled integers in text, as QueryResult.scaled, aligned with days. */
   scaled?: Record<string, (string | null)[]>;
 }
 
@@ -350,7 +350,6 @@ export function keyedResult(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(keyed.empty ? { empty: keyed.empty } : {}),
     ...(keyed.floats ? { floats: keyed.floats } : {}),
-    ...(keyed.decimals ? { decimals: keyed.decimals } : {}),
   };
 }
 
@@ -449,9 +448,10 @@ function snapshotCubeResult(
         const prior = sums[j] ?? null;
         if (v === null || combine === undefined) return;
         const scale = cube.decimals?.[c.id];
-        const unscaled = cube.scaled?.[c.id]?.[i];
-        if (combine === "sum" && scale !== undefined && typeof unscaled === "string") {
-          const total = (units[j] ?? 0n) + BigInt(unscaled);
+        const unscaled =
+          scale === undefined ? null : cellUnscaled(v, cube.scaled?.[c.id]?.[i], scale);
+        if (combine === "sum" && scale !== undefined && unscaled !== null) {
+          const total = (units[j] ?? 0n) + unscaled;
           units[j] = total;
           sums[j] = decimalNumber(total, scale);
           return;
@@ -522,10 +522,9 @@ function snapshotCubeResult(
 // DuckDB adds integer and DECIMAL values exactly, so day sums of one add them as integers.
 function exactSum(cube: Aggregates, c: MeasureComponent, rows: number[]): number | undefined {
   const scale = cube.decimals?.[c.id];
-  const unscaled = cube.scaled?.[c.id];
-  if (scale === undefined || unscaled === undefined) {
+  const values = cube.values[c.id] ?? [];
+  if (scale === undefined) {
     if (cube.floats?.includes(c.id)) return undefined;
-    const values = cube.values[c.id] ?? [];
     let total: bigint | undefined;
     for (const i of rows) {
       const v = values[i] ?? null;
@@ -535,10 +534,11 @@ function exactSum(cube: Aggregates, c: MeasureComponent, rows: number[]): number
     }
     return total === undefined ? undefined : Number(total);
   }
+  const texts = cube.scaled?.[c.id];
   let total: bigint | undefined;
   for (const i of rows) {
-    const v = unscaled[i];
-    if (typeof v === "string") total = (total ?? 0n) + BigInt(v);
+    const v = cellUnscaled(values[i] ?? null, texts?.[i], scale);
+    if (v !== null) total = (total ?? 0n) + v;
   }
   return total === undefined ? undefined : decimalNumber(total, scale);
 }
