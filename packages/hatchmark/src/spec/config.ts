@@ -32,6 +32,9 @@ export const PALETTE_NAMES = ["bluebell", ...Object.keys(paletteTokens.palettes)
   ...Exclude<PaletteName, "bluebell">[],
 ];
 
+/** Other names palette in hatchmark.yaml accepts, each read as the palette it maps to. */
+export const PALETTE_ALIASES: Readonly<Record<string, PaletteName>> = { default: "bluebell" };
+
 const AREA_LOCATION = /^[A-Za-z][\w+-]*(\/[\w+-]+)+$/;
 
 /**
@@ -766,10 +769,16 @@ export const projectConfigSchema = z
       description: `Theme: type, colour, spacing and chart styling. One of ${THEME_NAMES.join(", ")}.`,
     }),
     palette: z
-      .enum([...PALETTE_NAMES, "default"])
-      .transform((name): PaletteName => (name === "default" ? "bluebell" : name))
+      .preprocess(
+        (name) =>
+          typeof name === "string" && Object.hasOwn(PALETTE_ALIASES, name)
+            ? PALETTE_ALIASES[name]
+            : name,
+        z.enum(PALETTE_NAMES),
+      )
       .optional()
       .meta({
+        enum: [...PALETTE_NAMES, ...Object.keys(PALETTE_ALIASES)],
         description: `Colour palette: series colours, group families, map ramps and the accent. One of ${PALETTE_NAMES.join(", ")}; "default" is another name for bluebell. Default bluebell.`,
       }),
     brand: z

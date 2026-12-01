@@ -18,6 +18,7 @@ import {
   PALETTE_NAMES,
   projectConfigSchema,
 } from "../../src/spec/index.js";
+import { parseDiagnostics } from "../../src/spec/project.js";
 import { svgProblem } from "../../src/spec/svg.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";
@@ -53,9 +54,19 @@ describe("palette", () => {
     expect(projectConfigSchema.safeParse({ ...CONFIG, palette: "#4f3fd6" }).success).toBe(false);
   });
 
-  it("reads default as bluebell, with no diagnostic", () => {
+  it("reads default as bluebell, with no diagnostic", async () => {
     const parsed = projectConfigSchema.safeParse({ ...CONFIG, palette: "default" });
     expect(parsed.success && parsed.data.palette).toBe("bluebell");
+    const { project: loaded } = await project({ ...CONFIG, palette: "default" });
+    expect(loaded && parseDiagnostics(loaded)).toEqual([]);
+    expect(loaded?.config.spec?.palette).toBe("bluebell");
+  });
+
+  it("lists only the palette names, not the alias, for an unknown palette", async () => {
+    const { project: loaded } = await project({ ...CONFIG, palette: "unknown" });
+    expect(loaded && parseDiagnostics(loaded)).toEqual([
+      expect.objectContaining({ code: "HM3004", expected: [...PALETTE_NAMES] }),
+    ]);
   });
 
   it("swaps series, groups, map classes and the accent, and keeps every other token", () => {

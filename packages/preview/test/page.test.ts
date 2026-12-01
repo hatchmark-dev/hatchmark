@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { entries, head } from "../src/entries.js";
 import { buildLabel, PREVIEW_PALETTES, renderSite, type SiteInput } from "../src/page.js";
@@ -138,6 +139,41 @@ describe("preview site", () => {
     for (const palette of PREVIEW_PALETTES) expect(shell).toContain(`<option value="${palette}">`);
     expect(shell).toContain('"dashboard-palette-" + palette');
     expect(shell).toContain('id="copy" aria-label="Copy link"');
+  });
+
+  it.each([
+    ["#/dashboard?palette=default", "dashboard-palette-bluebell/sales/"],
+    ["#/period?palette=default", "dashboard-palette-bluebell/explorer/"],
+    ["#/dashboard?palette=bluebell", "dashboard-palette-bluebell/sales/"],
+    ["#/dashboard?palette=constructor", "dashboard/sales/"],
+  ])("opens %s at %s", (hash, src) => {
+    const shell = renderSite(empty).get("index.html") ?? "";
+    const script = [...shell.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+    const dom: object = new Proxy(() => {}, {
+      get: (_, key) => (key === Symbol.iterator ? function* () {} : dom),
+      apply: () => dom,
+      construct: () => dom,
+      set: () => true,
+    });
+    const page = {
+      ...{ document: dom, window: dom, history: dom, navigator: dom, localStorage: dom, CSS: dom },
+      ...{ IntersectionObserver: dom, ResizeObserver: dom, MutationObserver: dom, fetch: dom },
+      ...{
+        URL,
+        URLSearchParams,
+        addEventListener() {},
+        setTimeout() {},
+        requestAnimationFrame() {},
+      },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      location: {
+        hash,
+        search: "",
+        origin: "https://preview.test",
+        href: `https://preview.test/${hash}`,
+      },
+    };
+    expect(runInNewContext(`${script}\n;read(); frameSrc();`, page)).toBe(src);
   });
 
   it("lists every entry and page in the navigation with its own link", () => {
