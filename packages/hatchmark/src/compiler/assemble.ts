@@ -2206,7 +2206,9 @@ class Assembler {
       }
       categories = key.ranked.map((r, i) => ({
         key: r.key as string | number | boolean,
-        label: (i < key.own ? key.entries[i]?.label : undefined) ?? label(r.key),
+        label:
+          (i < key.own ? key.entries[i]?.label : undefined) ??
+          (String(r.key) === "(empty)" ? '"(empty)"' : label(r.key)),
         slot: i < key.own ? i + 1 : 0,
         cells: r.points,
       }));
