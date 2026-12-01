@@ -27,6 +27,12 @@ beforeAll(async () => {
     tall("pie", "donut"),
     { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
     tall("omega"),
+    {
+      component: "tiered",
+      variant: "plain",
+      title: "tiered plain",
+      html: '<style>.hm-page{width:358px;max-width:calc(100% - 32px);margin:0 auto}</style><div class="hm-root"><div class="hm-page">Block</div></div>',
+    },
   ];
   const site = renderSite({
     entries,
@@ -535,6 +541,23 @@ describe("embedded gallery", () => {
       heading: "none",
       copy: 0,
     });
+  });
+
+  it("fills the embed's width with the block instead of a fixed layout width", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.setContent(
+      `<iframe src="${origin}/components/tiered/?embed&theme=light" style="width: 560px; height: 600px; border: 0"></iframe>`,
+    );
+    await expect.poll(() => page.frame({ url: /\/components\// }) !== null).toBe(true);
+    const frame = page.frame({ url: /\/components\// }) as Frame;
+    await frame.waitForLoadState();
+    const widths = await frame.evaluate(() => ({
+      tile: (document.querySelector(".tile") as Element).getBoundingClientRect().width,
+      page: (document.querySelector(".hm-page") as Element).getBoundingClientRect().width,
+    }));
+    await page.close();
+    expect(widths.tile).toBeGreaterThan(500);
+    expect(widths.page).toBeCloseTo(widths.tile, 0);
   });
 
   it("shows a single entry when the embed names one", async () => {
