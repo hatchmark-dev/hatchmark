@@ -39,7 +39,7 @@ sources:
 | `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.              |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts.         |
 | `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                            |
-| `palette`       | Optional. Colour palette, `bluebell` unless set (`default` is another name for it). See [theme.md](../guides/theme.md#palettes). |
+| `palette`       | Optional. Colour palette, default `bluebell`. See [theme.md](../guides/theme.md#palettes).   |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.              |
 | `nav`           | Optional. Page order, groups and names. See [Navigation](#navigation).                       |
 | `telemetry`     | `false` turns usage data off for everyone here. See [telemetry.md](telemetry.md).            |

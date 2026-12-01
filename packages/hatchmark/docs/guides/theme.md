@@ -77,12 +77,12 @@ brand:
   logo: assets/meridian.svg
 ```
 
-| Palette | Lead, light / dark    | Slots 2 to 8                                       |
-| ------- | --------------------- | -------------------------------------------------- |
+| Palette  | Lead, light / dark    | Slots 2 to 8                                       |
+| -------- | --------------------- | -------------------------------------------------- |
 | Bluebell | `#0f5499` / `#afd3fe` | pink, cyan, green, blue, claret, warm grey, red    |
-| Iris    | `#4f3fd6` / `#dac9fe` | pink, cyan, green, blue, claret, warm grey, red    |
-| Berry   | `#54003d` / `#ebafcd` | green, pink, cyan, navy blue, blue, warm grey, red |
-| Fern    | `#124830` / `#80daac` | cyan, pink, navy blue, green, blue, warm grey, red |
+| Iris     | `#4f3fd6` / `#dac9fe` | pink, cyan, green, blue, claret, warm grey, red    |
+| Berry    | `#54003d` / `#ebafcd` | green, pink, cyan, navy blue, blue, warm grey, red |
+| Fern     | `#124830` / `#80daac` | cyan, pink, navy blue, green, blue, warm grey, red |
 
 Slot 1 holds the palette's lead colour, which is also the accent. Slots 2 to 8 are Bluebell
 colours, and a slot keeps the same hue in light and dark, so a series keeps its colour when the
