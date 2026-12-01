@@ -203,9 +203,97 @@ describe("region keys resolved once per distinct value", () => {
     const { text } = querySql(source, q.query, q.context);
     expect(text.match(/strip_accents/g)).toHaveLength(2);
     expect(text.match(/MAP \{/g)).toHaveLength(2);
-    const keyed = [...text.matchAll(/LEFT JOIN \(SELECT "hm_v".*?FROM \(SELECT DISTINCT /gs)].join(
-      "",
-    );
+    const keyed = [
+      ...text.matchAll(/AS MATERIALIZED \(SELECT "hm_v".*?FROM \(SELECT DISTINCT /gs),
+    ].join("");
     expect(keyed.match(/strip_accents/g)).toHaveLength(2);
+  });
+
+  it("normalizes above the distinct-value grouping in DuckDB's plan", async () => {
+    const visible = query(
+      [{ kind: "region", column: "place", geo: "us-states" }],
+      [
+        {
+          id: "f",
+          kind: "select",
+          column: "code",
+          operator: "in",
+          multiple: true,
+          default: [],
+          sources: ["t"],
+          geos: ["us-states"],
+        },
+      ],
+      { f: ["CA"] },
+    );
+    const sql = printSql(querySql(source, visible.query, visible.context));
+    const [[, plan]] = (await connection.runAndReadAll(`EXPLAIN (FORMAT json) ${sql}`)).getRows();
+    type Node = { name: string; extra_info?: unknown; children: Node[] };
+    const readsRows = (node: Node): boolean =>
+      node.children.some(
+        (c) => c.name === "SEQ_SCAN" || (c.name !== "HASH_GROUP_BY" && readsRows(c)),
+      );
+    const perRow: string[] = [];
+    const walk = (node: Node) => {
+      const info = JSON.stringify(node.extra_info ?? "");
+      if (/strip_accents|map_extract/.test(info) && readsRows(node)) perRow.push(node.name);
+      node.children.forEach(walk);
+    };
+    for (const root of JSON.parse(String(plan)) as Node[]) walk(root);
+    expect(perRow).toEqual([]);
+  });
+
+  it("keeps values apart that a column's collation calls equal", async () => {
+    await connection.run(
+      `CREATE TABLE "__hm_source_c" (ordered_at TIMESTAMPTZ, place VARCHAR COLLATE NOACCENT, amount DOUBLE, __hm_ord BIGINT)`,
+    );
+    await connection.run(
+      `INSERT INTO "__hm_source_c" VALUES ('2026-01-01 00:00:00+00', '6', 2, 1), ('2026-01-01 00:00:00+00', '6\u0301', 5, 2), ('2026-01-01 00:00:00+00', 'Califórnia', 11, 3), ('2026-01-01 00:00:00+00', '48', 7, 4)`,
+    );
+    const collated: SqlSource = {
+      name: "c",
+      relation: '"__hm_source_c"',
+      columns: [
+        { name: "ordered_at", type: "TIMESTAMP WITH TIME ZONE" },
+        { name: "place", type: "VARCHAR" },
+        { name: "amount", type: "DOUBLE" },
+        { name: "__hm_ord", type: "BIGINT" },
+      ],
+    };
+    const q = query([{ kind: "region", column: "place", geo: "us-states", unmatched: "keep" }]);
+    const read = await connection.runAndReadAll(printSql(querySql(collated, q.query, q.context)));
+    const got = read.getRows().map((r) => [r[0] === null ? null : String(r[0]), Number(r[1])]);
+    expect(idOf("us-states", "6\u0301")).toBeNull();
+    expect(got.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))).toEqual([
+      ["CA", 13],
+      ["TX", 7],
+      [null, 5],
+    ]);
+  });
+
+  it("leaves the columns a raw SQL metric sees as the source has them", async () => {
+    const q = query([{ kind: "region", column: "place", geo: "us-states", unmatched: "keep" }]);
+    q.query.measures = [
+      {
+        metric: "tagged",
+        components: [
+          {
+            id: "tagged",
+            aggregate: "sql",
+            sql: "sum(length(concat(*COLUMNS('^hm_region'))))",
+            filters: [],
+          },
+        ],
+        combine: { op: "identity", component: "tagged" },
+      },
+    ] as unknown as PlannedQuery["measures"];
+    const read = await connection.runAndReadAll(printSql(querySql(source, q.query, q.context)));
+    const got = read
+      .getRows()
+      .map((r) => [r[0] === null ? null : String(r[0]), Number(r[1])])
+      .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    expect(got).toEqual(
+      oracle((r) => [idOf("us-states", r.place)]).map(([id, , n]) => [id, 2 * Number(n)]),
+    );
   });
 });

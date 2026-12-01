@@ -460,9 +460,18 @@ type RegionKey = (geo: GeographyId, name: string) => string;
 function keyRegions(
   source: SqlSource,
   query: PlannedQuery,
+  context: ExecutionContext,
   fanParam: string | undefined,
   free: (base: string) => string,
 ): { source: SqlSource; regionKey: RegionKey } {
+  const inline: RegionKey = (geo, name) => regionKeySql(geo, quote(column(source, name).name));
+  if (
+    query.measures.some((m) =>
+      m.components.some((c) => c.aggregate === "sql" || c.sql !== undefined),
+    )
+  ) {
+    return { source, regionKey: inline };
+  }
   const geosOf = new Map<string, Set<GeographyId>>();
   const need = (name: string, geo: GeographyId) => {
     const actual = column(source, name).name;
@@ -472,31 +481,37 @@ function keyRegions(
     if (d.kind === "region") need(d.column, d.geo);
   }
   for (const p of query.params) {
-    if (p.kind === "select" && p.id !== fanParam)
-      for (const geo of p.geos ?? []) need(p.column, geo);
+    if (p.kind !== "select" || p.id === fanParam) continue;
+    if (selectValues(p, context.bindings).length === 0) continue;
+    for (const geo of p.geos ?? []) need(p.column, geo);
   }
+  if (geosOf.size === 0) return { source, regionKey: inline };
   const refs = new Map<string, string>();
   const at = (geo: GeographyId, name: string) => `${geo} ${name}`;
   const picks: string[] = [];
+  const ctes: string[] = [];
   const joins = [...geosOf].map(([name, geos], c) => {
-    const keys = `"hm_k${c}"`;
+    const keys = `"__hm_regions${c}"`;
     const ids = [...geos].map((geo, g) => {
       const ref = free(`hm_region${refs.size}`);
       refs.set(at(geo, name), ref);
       picks.push(`, ${keys}."hm_g${g}" AS ${ref}`);
-      return `, ${regionKeySql(geo, '"hm_v"')} AS "hm_g${g}"`;
+      return `, ${regionKeySql(geo, '"hm_t"')} AS "hm_g${g}"`;
     });
-    const text = `CAST(${quote(name)} AS VARCHAR)`;
-    return ` LEFT JOIN (SELECT "hm_v"${ids.join("")} FROM (SELECT DISTINCT ${text} AS "hm_v" FROM ${source.relation})) AS ${keys} ON CAST("hm_r".${quote(name)} AS VARCHAR) IS NOT DISTINCT FROM ${keys}."hm_v"`;
+    ctes.push(
+      `${keys} AS MATERIALIZED (SELECT "hm_v"${ids.join("")} FROM (SELECT "hm_v", decode("hm_v") AS "hm_t" FROM (SELECT DISTINCT encode(CAST(${quote(name)} AS VARCHAR)) AS "hm_v" FROM ${source.relation})))`,
+    );
+    return ` LEFT JOIN ${keys} ON encode(CAST("hm_r".${quote(name)} AS VARCHAR)) IS NOT DISTINCT FROM ${keys}."hm_v"`;
   });
-  const regionKey = (geo: GeographyId, name: string) => {
-    const ref = refs.get(at(geo, column(source, name).name));
-    if (ref === undefined) throw new Error(`no region key for column "${name}" in ${geo}`);
-    return ref;
+  const relation = `(WITH ${ctes.join(", ")} SELECT "hm_r".*${picks.join("")} FROM ${source.relation} AS "hm_r"${joins.join("")})`;
+  return {
+    source: { ...source, relation },
+    regionKey: (geo, name) => {
+      const ref = refs.get(at(geo, column(source, name).name));
+      if (ref === undefined) throw new Error(`no region key for column "${name}" in ${geo}`);
+      return ref;
+    },
   };
-  if (joins.length === 0) return { source, regionKey };
-  const relation = `(SELECT "hm_r".*${picks.join("")} FROM ${source.relation} AS "hm_r"${joins.join("")})`;
-  return { source: { ...source, relation }, regionKey };
 }
 
 function builtQuery(
@@ -518,7 +533,7 @@ function builtQuery(
     for (let n = 1; taken(alias); n++) alias = `${base}_${n}`;
     return quote(alias);
   };
-  const { source, regionKey } = keyRegions(unkeyed, query, fan?.param, free);
+  const { source, regionKey } = keyRegions(unkeyed, query, context, fan?.param, free);
   const where: string[] = [];
   const bounds = queryBounds(query, context);
   if (bounds === undefined) {
