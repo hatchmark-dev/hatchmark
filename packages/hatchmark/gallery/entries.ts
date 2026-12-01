@@ -1,10 +1,5 @@
 import { usedGeographies } from "../src/geo/index.js";
-import {
-  DEFAULT_THEME,
-  FONT_FILES,
-  pageHead,
-  renderFragment,
-} from "../src/render/index.js";
+import { DEFAULT_THEME, FONT_FILES, pageHead, renderFragment } from "../src/render/index.js";
 import { GALLERY } from "./variants.js";
 
 export interface GalleryEntry {
