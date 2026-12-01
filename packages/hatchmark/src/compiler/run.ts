@@ -243,8 +243,8 @@ export async function executionContext(
             ...(page ? { file: page.file } : {}),
             help:
               page?.spec?.period === undefined
-                ? "give the page a fixed period, such as period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }, or add a block whose metric reads a source with dates and without freshness through: as_of"
-                : "set period.asOf to a date, or add a block whose metric reads a source with dates and without freshness through: as_of",
+                ? "give the page a fixed period, such as period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }, or add a block whose metric has a time column on a source with dates and without freshness through: as_of"
+                : "set period.asOf to a date, or add a block whose metric has a time column on a source with dates and without freshness through: as_of",
             docs: docsCommand("HM4011"),
           },
         ],

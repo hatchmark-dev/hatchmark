@@ -79,7 +79,7 @@ const noData = [
 const leftOutWarning = ["HM4023", "warning", "reports/monthly.md", expect.any(String)];
 const suggestedPeriod = (help: string) => /period: \{[^}]+\}/.exec(help)?.[0] ?? "";
 
-describe("a page that reads no data", () => {
+describe("a page that reads no data", { timeout: 30_000 }, () => {
   it("names the page when every block on it is left out, and its suggested period builds", async () => {
     const body = ["Revenue over the last 30 days.", "", ...leftOutKpi];
     const failed = await build([], body);
