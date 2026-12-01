@@ -356,6 +356,17 @@ describe("navigation", () => {
     expect(await press({ key: "t", code: "KeyK" })).toEqual([false, false]);
     expect(await press({ key: "k", code: "KeyV" })).toEqual([true, true]);
     expect(await press({ key: "ㅏ", code: "KeyK" })).toEqual([true, true]);
+    await page.evaluate(() => {
+      const editor = document.createElement("div");
+      editor.contentEditable = "true";
+      editor.innerHTML = '<svg tabindex="0" width="10" height="10"></svg>';
+      document.body.prepend(editor);
+      editor.querySelector("svg")?.focus();
+    });
+    await page.keyboard.press("Control+k");
+    expect(
+      await page.locator(".hm-find-dialog").evaluate((d) => (d as HTMLDialogElement).open),
+    ).toBe(false);
     await page.close();
   });
 
@@ -398,9 +409,12 @@ describe("navigation", () => {
     await page.close();
   });
 
-  it("fits the phone finder to the visible part of the screen", async () => {
+  it.each([
+    [390, 844],
+    [844, 390],
+  ])("fits the finder to the visible part of a %i × %i phone screen", async (width, height) => {
     const context = await browser.newContext({
-      viewport: { width: 390, height: 844 },
+      viewport: { width, height },
       hasTouch: true,
       isMobile: true,
     });

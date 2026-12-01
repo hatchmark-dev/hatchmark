@@ -102,9 +102,12 @@ function marked(doc: Document, className: string, text: string, at: Set<number>)
   return span;
 }
 
-const editable = (target: EventTarget | undefined) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+const editable = (path: EventTarget[]) =>
+  path.some(
+    (node) =>
+      node instanceof HTMLElement &&
+      (node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)),
+  );
 
 const shortcutK = (event: KeyboardEvent) =>
   event.key.toLowerCase() === "k" ||
@@ -287,13 +290,13 @@ export function mountFind(doc: Document): void {
   doc.addEventListener("keydown", (event) => {
     if (event.isComposing || !shortcutK(event)) return;
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-    const target = event.composedPath()[0];
-    if (target === input) {
+    const path = event.composedPath();
+    if (path[0] === input) {
       event.preventDefault();
       dialog.close();
       return;
     }
-    if (editable(target)) return;
+    if (editable(path)) return;
     event.preventDefault();
     open();
   });
