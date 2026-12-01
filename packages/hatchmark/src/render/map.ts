@@ -12,7 +12,15 @@ import {
 } from "./format.js";
 import { textWidth } from "./measure.js";
 import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";
-import { cssVar, type MapColor, onMapColor, sizeCss, type Theme } from "./theme.js";
+import {
+  cssVar,
+  type MapColor,
+  modeRules,
+  onMapColor,
+  sizeCss,
+  type Theme,
+  type ThemeRoot,
+} from "./theme.js";
 
 /** At or above this card width the bar list sits beside the map, else below it. */
 export const MAP_SIDE_MIN = 640;
@@ -642,12 +650,10 @@ function contextPaint({ paint, theme }: RenderContext): string {
 }
 
 /** The context land of focused maps, in each mode, and a focus ring drawn inside their crop. */
-export function focusStyles(theme: Theme): string {
+export function focusStyles(theme: Theme, root: ThemeRoot): string {
   const { light, dark } = theme.map.contextLand;
   return [
-    `:root{--hm-context-land:${light}}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--hm-context-land:${dark}}}`,
-    `:root[data-theme=dark]{--hm-context-land:${dark}}`,
+    ...modeRules(root, `--hm-context-land:${light}`, `--hm-context-land:${dark}`),
     ".hm-map-context{fill:var(--hm-context-land);stroke:var(--hm-context-land)}",
     ".hm-map-crop .hm-map-svg:focus-visible{outline-offset:-2px}",
   ].join("\n");

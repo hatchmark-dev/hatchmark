@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
+import type { DashboardData } from "../../src/compiler/dashboard-data.js";
+import { usedGeographies } from "../../src/geo/index.js";
+import {
+  BLOCK_TIERS,
+  type BlockPayload,
+  blockPayload,
+  blockStyles,
+  cssPaint,
+  formatRange,
+  gridItems,
+  MIN_BLOCK_WIDTH,
+  payloadDashboard,
+  recordRanges,
+  renderBlock,
+  themeFor,
+} from "../../src/render/index.js";
+import type { LayoutTier } from "../../src/spec/layout.js";
+import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
+
+const LOOK = { palette: "bluebell" } as const;
+const WIDTHS = [MIN_BLOCK_WIDTH, 333, 599, 600, 1111, 1600];
+
+const dashboards: DashboardData[] = [
+  ...GALLERY.map((e) => e.data),
+  GLOBAL_SALES as unknown as DashboardData,
+];
+
+const payloads = dashboards.flatMap((data) => {
+  const geographies = usedGeographies(data.blocks);
+  return data.blocks.map((block): [string, BlockPayload] => [
+    `${data.name}/${block.id}`,
+    blockPayload(data, block.id, LOOK, { geographies }) as BlockPayload,
+  ]);
+});
+
+const tierIndexes = (html: string) =>
+  [...html.matchAll(/class="hm-v ([^"]*)"/g)].flatMap((m) =>
+    [...(m[1] ?? "").matchAll(/\bhm-l(\d+)\b/g)].map((l) => Number(l[1])),
+  );
+
+describe.each(payloads)("renderBlock on %s", (_, payload) => {
+  const geographies = usedGeographies([payload.block]);
+
+  it("draws a chart for every block tier", () => {
+    const indexes = tierIndexes(renderBlock(payload, { width: "tiers", geographies }));
+    if (indexes.length === 0 || payload.block.type === "map") return;
+    expect([...new Set(indexes)].toSorted((a, b) => a - b)).toEqual(BLOCK_TIERS.map((_, i) => i));
+  });
+
+  it("draws one drawing at an exact width", () => {
+    for (const width of WIDTHS) {
+      const indexes = tierIndexes(renderBlock(payload, { width, geographies }));
+      expect(indexes.every((i) => i === 0)).toBe(true);
+    }
+  });
+
+  it("formats only the range texts its payload carries, at every block width", () => {
+    const data = payloadDashboard(payload);
+    const ladders: (readonly LayoutTier[])[] = [
+      BLOCK_TIERS,
+      ...WIDTHS.map((w) => [{ min: 0, content: w, page: 0, grid: false, mobile: w < 600 }]),
+    ];
+    for (const layouts of ladders) {
+      const { ranges } = recordRanges(() =>
+        gridItems(data.blocks, {
+          data,
+          theme: themeFor(payload.look.palette),
+          paint: cssPaint,
+          layouts,
+          geographies,
+        }),
+      );
+      for (const key of Object.keys(ranges)) expect(payload.texts.ranges).toHaveProperty([key]);
+    }
+  });
+});
+
+describe("renderBlock", () => {
+  const [, dated] =
+    payloads.find(([, p]) => {
+      const html = renderBlock(p, { width: "tiers" });
+      return Object.values(p.texts.ranges).some((text) => html.includes(text));
+    }) ??
+    (() => {
+      throw new Error("no payload that shows a range text");
+    })();
+  const marked: BlockPayload = {
+    ...dated,
+    texts: {
+      ranges: Object.fromEntries(
+        Object.keys(dated.texts.ranges).map((key, i) => [key, `server range ${i}`]),
+      ),
+    },
+  };
+
+  it("draws the payload's range texts and leaves no trace of them", () => {
+    const { result, ranges } = recordRanges(() => {
+      const html = renderBlock(marked, { width: "tiers" });
+      formatRange(new Date("2026-01-01"), new Date("2026-01-31"), "en-US", {
+        day: true,
+        year: true,
+      });
+      return html;
+    });
+    expect(result).toMatch(/server range \d/);
+    expect(Object.values(ranges)).toEqual(["Jan 1 – 31, 2026"]);
+    expect(renderBlock(dated, { width: "tiers" })).not.toContain("server range");
+  });
+
+  it("draws a chart at the exact width it is given, never under the narrowest", () => {
+    const [, line] = payloads.find(([, p]) => p.block.type === "line") as [string, BlockPayload];
+    const inset = 2 * themeFor(line.look.palette).density.cardPadding + 2;
+    const width = (html: string) => Number(/<svg [^>]*width="(\d+)"/.exec(html)?.[1]);
+    expect(width(renderBlock(line, { width: 640.7 }))).toBe(640 - inset);
+    expect(width(renderBlock(line, { width: 90 }))).toBe(MIN_BLOCK_WIDTH - inset);
+  });
+});
+
+describe("blockStyles", () => {
+  it("declares the theme on the shadow root's host, never on the page", () => {
+    for (const [id, payload] of payloads) {
+      for (const width of ["tiers", 500] as const) {
+        const css = blockStyles(payload, width);
+        expect(css, id).not.toMatch(/:root|(^|[\s}])(body|html)\{|@font-face/);
+        expect(css, id).toContain(":host{color-scheme:light;");
+        expect(css, id).toContain(":host([data-theme=dark]){color-scheme:dark;");
+        expect(css, id).toContain(":host(:not([data-theme=light])){color-scheme:dark;");
+      }
+    }
+  });
+
+  it("shows each block tier from its own width, and the one drawing of an exact width always", () => {
+    const [, payload] = payloads[0] as [string, BlockPayload];
+    const tiers = blockStyles(payload, "tiers");
+    for (const [i, tier] of BLOCK_TIERS.entries()) {
+      const upper = BLOCK_TIERS[i - 1];
+      const query = [
+        ...(tier.min > 0 ? [`(min-width:${tier.min}px)`] : []),
+        ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
+      ].join(" and ");
+      const start = tiers.indexOf(`@container hm ${query}{.hm-page{`);
+      expect(start, query).toBeGreaterThanOrEqual(0);
+      expect(tiers.slice(start, tiers.indexOf("}}", start))).toContain(`.hm-l${i}{display:block}`);
+    }
+    const exact = blockStyles(payload, 500);
+    expect(exact).toContain("}.hm-l0{display:block}");
+    expect(exact).not.toContain(".hm-l1{");
+  });
+});

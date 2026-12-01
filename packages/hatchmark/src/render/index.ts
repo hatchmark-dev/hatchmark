@@ -1,5 +1,6 @@
 export * from "./axis.js";
 export * from "./bar.js";
+export * from "./block.js";
 export * from "./chart.js";
 export * from "./cohort.js";
 export * from "./describe.js";
