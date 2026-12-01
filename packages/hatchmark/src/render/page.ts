@@ -1328,7 +1328,7 @@ export function pageStyles(
     ...(groups ? [groupStyles(theme, root)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
     ...(selects ? [selectStyles(theme)] : []),
-    ...(picks ? [pickStyles(theme, edges)] : []),
+    ...(picks ? [pickStyles(theme, edges, root)] : []),
     ...(tiles ? [tileStyles(theme, root)] : []),
     ...(symbols ? [symbolStyles()] : []),
     ...(focus ? [focusStyles(theme, root)] : []),

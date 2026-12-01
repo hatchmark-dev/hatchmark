@@ -19,7 +19,7 @@ export function rankedRow(row: RankedRow, lang: string): string {
   const bar = row.bar
     ? `<i class="${row.bar.color}" style="width:${Math.round(row.bar.width * 10) / 10}%"></i>`
     : "";
-  return `<li${row.attrs ?? ""}><span class="hm-ml-k">${row.rank ?? ""}</span><span class="hm-ml-n" title="${esc(row.name)}">${esc(row.name)}</span><span class="hm-ml-bar">${bar}</span><span class="hm-ml-v${row.missing ? " hm-null" : ""}"${lang}>${esc(row.value)}</span></li>`;
+  return `<li${row.attrs ?? ""}><span class="hm-ml-k">${row.rank ?? ""}</span><span class="hm-ml-n" title="${esc(row.name)}">${esc(row.name)}</span><span class="hm-ml-bar">${bar}</span><span${row.missing ? "" : ` data-hm-t="${esc(row.value)}"`} class="hm-ml-v${row.missing ? " hm-null" : ""}"${lang}>${esc(row.value)}</span></li>`;
 }
 
 export function rankedListStyles(theme: Theme): string[] {

@@ -1,4 +1,4 @@
-import { sizeCss, type Theme } from "./theme.js";
+import { modeRules, sizeCss, type Theme, type ThemeRoot } from "./theme.js";
 import { type Edges, PAGE_EDGES } from "./tiers.js";
 
 /**
@@ -7,14 +7,20 @@ import { type Edges, PAGE_EDGES } from "./tiers.js";
  */
 export const PICK_SLOT = '<div class="hm-picks" data-hm-picks hidden></div>';
 
-export function pickStyles(theme: Theme, edges: Edges = PAGE_EDGES): string {
+export function pickStyles(
+  theme: Theme,
+  edges: Edges = PAGE_EDGES,
+  root: ThemeRoot = "page",
+): string {
   return [
+    ...modeRules(root, "--hm-pick-dim:opacity(.35)", "--hm-pick-dim:grayscale(1) opacity(.4)"),
     `.hm-pickable svg[data-hm-kind]:not([data-hm-kind=map]),.hm-pickable .hm-region,.hm-pickable .hm-map-list li,tr.hm-pickable,li.hm-pickable{cursor:pointer}`,
     `.hm-pick-band{fill:var(--hm-text);fill-opacity:.07;pointer-events:none}`,
     `svg.hm-picked .hm-slice:not(.hm-sel){opacity:.35}svg.hm-picked .hm-slice.hm-sel{stroke:var(--hm-text);stroke-width:2}`,
     `.hm-pick-ring{fill:none;stroke:var(--hm-text);pointer-events:none}`,
-    `tr.hm-picked>*{background:var(--hm-card-alt)}tr.hm-picked>th{box-shadow:inset 3px 0 0 var(--hm-text)}li.hm-picked{background:var(--hm-card-alt);box-shadow:inset 3px 0 0 var(--hm-text)}`,
-    `.hm-pick-b{display:inline-block;vertical-align:top;font:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;text-align:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-width:0;max-width:100%}.hm-pick-b:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}`,
+    `.hm-map-list>li.hm-picked :is(.hm-ml-k,.hm-ml-n,.hm-ml-v),.hm-table tr.hm-picked>*,tr.hm-picked>th{color:var(--hm-text);font-weight:600}.hm-map-list:has(>li.hm-picked)>li:not(.hm-picked,:hover) .hm-ml-bar i{filter:var(--hm-pick-dim)}`,
+    `.hm-bar-list .hm-ml-n,.hm-map-list .hm-ml-v[data-hm-t]{display:inline-grid}.hm-bar-list .hm-ml-n::after,.hm-map-list .hm-ml-v[data-hm-t]::after{content:attr(title) attr(data-hm-t);font-weight:600;height:0;overflow:hidden;visibility:hidden}`,
+    `.hm-pick-b{display:inline-block;vertical-align:top;font:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;text-align:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-width:0;max-width:100%}.hm-pick-b:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@supports selector(:has(*)){:is(.hm-bar-list li,.hm-table tr) .hm-pick-b:focus-visible{outline:none}.hm-bar-list li:has(.hm-pick-b:focus-visible){outline:2px solid var(--hm-focus);outline-offset:-2px}.hm-table tr:has(.hm-pick-b:focus-visible)>*{box-shadow:inset 0 2px var(--hm-focus),inset 0 -2px var(--hm-focus)}.hm-table tr:has(.hm-pick-b:focus-visible)>:first-child{box-shadow:inset 2px 2px var(--hm-focus),inset 0 -2px var(--hm-focus)}.hm-table tr:has(.hm-pick-b:focus-visible)>:last-child{box-shadow:inset -2px -2px var(--hm-focus),inset 0 2px var(--hm-focus)}}`,
     pickChipStyles(theme, edges.phone),
   ].join("");
 }
