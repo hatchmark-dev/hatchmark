@@ -24,3 +24,13 @@ export function goldenNames(dir: string): string[] {
   const url = new URL(dir, GOLDENS);
   return existsSync(url) ? readdirSync(url).sort() : [];
 }
+
+export function goldenPage(name: string, html: string): void {
+  golden(
+    name,
+    `${html
+      .split(/(?=<)|(?<=\})/)
+      .map((part) => JSON.stringify(part))
+      .join("\n")}\n`,
+  );
+}
