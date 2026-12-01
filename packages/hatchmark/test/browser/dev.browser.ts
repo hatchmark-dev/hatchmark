@@ -394,7 +394,6 @@ describe("a dev tab with a select filter", () => {
       const live = connected(page);
       await page.goto(new URL("/picked/", own.server.url).href);
       await live;
-      await page.locator('[data-hm-select="region"] .hm-select-button').click();
       await page.locator('[data-hm-select="region"] [data-hm-option="APAC"]').click();
       const value = page.locator(".hm-kpi-value");
       await expect.poll(() => new URL(page.url()).searchParams.get("region")).toBe("APAC");
@@ -403,10 +402,11 @@ describe("a dev tab with a select filter", () => {
       await writeFile(metric, (await readFile(metric, "utf8")).replace("op: eq\n", "op: neq\n"));
       await expect.poll(() => value.textContent(), { timeout: 15_000 }).not.toBe(apac);
       expect(
-        await page.locator('[data-hm-select="region"] [data-hm-select-value]').textContent(),
+        await page
+          .locator('[data-hm-select="region"] [role=radio][aria-checked=true]')
+          .textContent(),
       ).toBe("APAC");
       const shown = Number((await value.textContent())?.replace(/[^0-9]/g, ""));
-      await page.locator('[data-hm-select="region"] .hm-select-button').click();
       await page.locator('[data-hm-select="region"] [data-hm-all]').click();
       await expect.poll(() => value.textContent()).not.toBe(String(shown));
       const all = Number((await value.textContent())?.replace(/[^0-9]/g, ""));
