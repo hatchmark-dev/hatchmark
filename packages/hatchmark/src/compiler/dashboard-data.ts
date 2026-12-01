@@ -708,6 +708,8 @@ export interface MapRegion {
    * and class is absent. Absent when the region's category is null (drawn as no data).
    */
   category?: number;
+  /** On a category map, the region's own value when its colour is Other; absent otherwise. */
+  label?: string;
 }
 
 /** One colour of a category map's key: a value of the category column, or Other. */

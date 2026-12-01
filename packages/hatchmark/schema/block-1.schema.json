@@ -2667,6 +2667,10 @@
         "category": {
           "type": "number",
           "description": "On a category map, the index of the region's entry in MapData.categories; value is then null and class is absent. Absent when the region's category is null (drawn as no data)."
+        },
+        "label": {
+          "type": "string",
+          "description": "On a category map, the region's own value when its colour is Other; absent otherwise."
         }
       },
       "required": [

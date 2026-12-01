@@ -608,7 +608,10 @@ export function regionTexts(block: MapData, ctx: RenderContext) {
   const { categories } = block;
   if (categories) {
     return (region: MapRegion) => {
-      const label = region.category === undefined ? "" : (categories[region.category]?.label ?? "");
+      const label =
+        region.category === undefined
+          ? ""
+          : (region.label ?? categories[region.category]?.label ?? "");
       return { value: label || "No data", short: label || "No data", rank: "", share: "" };
     };
   }

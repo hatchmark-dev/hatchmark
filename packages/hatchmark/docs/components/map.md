@@ -62,8 +62,9 @@ focus: [AUT, BEL, BGR, DNK, POL, NOR, MNE, GBR]
 When `value` names a text or yes/no column instead of a metric, each region takes the colour of
 its value: one colour per value, the values with the most regions first, and past eight colours the
 rest share a grey Other. The legend lists each value with its count of regions, the list beside the
-map groups the regions under their value, and the tooltip and table show the value. A region with
-no row, or a blank value, is crosshatched as no data.
+map groups the regions under their value, and the tooltip and table show the value, a region in
+Other included. A region with no row, or a blank value (empty or only spaces), is crosshatched as
+no data.
 
 The column is read from the one source that has both it and the `region` column, over all its
 rows, narrowed by the page's filters and picks. Give each region one row, or one value across its

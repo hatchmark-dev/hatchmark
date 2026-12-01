@@ -2236,8 +2236,9 @@ class Assembler {
     const expression = plan.measures[column];
     const byRegion = new Map<string, { key: Key; rows: number }[]>();
     for (const keys of this.keys([expression], 0)) {
-      const [id, key = null] = keys;
+      const [id, raw = null] = keys;
       if (typeof id !== "string") continue;
+      const key = typeof raw === "string" && raw.trim() === "" ? null : raw;
       const rows = this.evaluate(expression, 0, keys) ?? 0;
       if (rows === 0) continue;
       byRegion.set(id, [...(byRegion.get(id) ?? []), { key, rows }]);
@@ -2269,12 +2270,13 @@ class Assembler {
       regions: count,
     }));
     const regions: MapRegion[] = chosen
-      .map(
-        (c): MapRegion =>
-          c.key === null
-            ? { id: c.id, value: null }
-            : { id: c.id, value: null, category: key.slots.get(JSON.stringify(c.key)) ?? key.own },
-      )
+      .map((c): MapRegion => {
+        if (c.key === null) return { id: c.id, value: null };
+        const slot = key.slots.get(JSON.stringify(c.key));
+        return slot === undefined
+          ? { id: c.id, value: null, category: key.own, label: String(c.key) }
+          : { id: c.id, value: null, category: slot };
+      })
       .sort(
         (a, b) =>
           (a.category ?? categories.length) - (b.category ?? categories.length) ||
