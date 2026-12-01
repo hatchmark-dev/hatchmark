@@ -5,7 +5,7 @@ import { SEED_EVENT, SEED_FROM, SEED_TO, type SeedEvent, seedEvents } from "./po
 export { SEED_EVENT, seedEvents };
 
 /** The HogQL query that reads the seeded signups back, one row per event. */
-export const SEED_QUERY = `SELECT uuid AS id, distinct_id AS user, timestamp AS at, properties.plan AS plan, toDecimal64OrNull(toString(properties.revenue), 2) AS revenue
+export const SEED_QUERY = `SELECT uuid AS id, distinct_id AS user, timestamp AS at, properties.plan AS plan, toDecimal(toString(properties.revenue), 2) AS revenue
 FROM events
 WHERE event = '${SEED_EVENT}'
   AND timestamp >= toDateTime64('${SEED_FROM}', 6, 'UTC')

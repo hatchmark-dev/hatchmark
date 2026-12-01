@@ -300,7 +300,7 @@ export async function loadPosthog(
       throw new DatabaseError(
         "HM2043",
         `column "${column}" of database source "${name}" is ${read.unreadable}`,
-        `cast it in the query, such as toDecimal128(${column}, 2) AS ${column}, or toFloat64(${column})`,
+        `cast it in the query, such as toDecimal(${column}, 2) AS ${column}, or toFloat(${column}) AS ${column}`,
       );
     }
     return { name: column, ...read };
@@ -319,7 +319,9 @@ export async function loadPosthog(
     const list = columns.some((c) => c.text)
       ? columns
           .map((c) =>
-            c.text ? `toString(${hogqlName(c.name)}) AS ${hogqlName(c.name)}` : hogqlName(c.name),
+            c.text
+              ? `accurateCast(${hogqlName(c.name)}, 'Nullable(String)') AS ${hogqlName(c.name)}`
+              : hogqlName(c.name),
           )
           .join(", ")
       : "*";

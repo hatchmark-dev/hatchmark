@@ -697,7 +697,7 @@ rejects with `HM2051` and PostHog's message. The key is replaced with `***` in e
 | `String`, `UUID`, `Enum`, `IPv4`, `IPv6`      | `VARCHAR`                  | Text, compared by its bytes, as ClickHouse compares it.                                                      |
 | `Bool`                                        | `BOOLEAN`                  |                                                                                                              |
 | `Array`, `Map`, `Tuple` and others            | `VARCHAR`                  | ClickHouse's text form, such as `['a','b']`.                                                                 |
-| `Int256`, `UInt256`, `Decimal` with P over 38 | none                       | `HM2043`: cast it in the query, such as `toDecimal128(amount, 2)`.                                           |
+| `Int256`, `UInt256`, `Decimal` with P over 38 | none                       | `HM2043`: cast it in the query, such as `toDecimal(amount, 2)`.                                           |
 
 Date functions and date literals in the query use the PostHog project's time zone, which may differ
 from the Hatchmark project's. Name the zone, such as `toDate(timestamp, 'America/New_York')`, or return

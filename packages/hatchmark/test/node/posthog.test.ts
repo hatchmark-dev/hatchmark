@@ -452,7 +452,7 @@ describe("posthog source reads", () => {
     expect(probe?.body.query.limit).toBeUndefined();
     expect(read?.body.query.limit).toBe(49_999);
     expect(read?.body.query.query).toBe(
-      "SELECT `day`, `plan`, toString(`signups`) AS `signups`, toString(`revenue`) AS `revenue`, toString(`ratio`) AS `ratio`, `paid`, `at`, `local_at`, toString(`tags`) AS `tags`, `delta`, toString(`gap`) AS `gap`, `id` FROM (\nSELECT day, plan, signups, revenue FROM daily\n)",
+      "SELECT `day`, `plan`, accurateCast(`signups`, 'Nullable(String)') AS `signups`, accurateCast(`revenue`, 'Nullable(String)') AS `revenue`, accurateCast(`ratio`, 'Nullable(String)') AS `ratio`, `paid`, `at`, `local_at`, accurateCast(`tags`, 'Nullable(String)') AS `tags`, `delta`, accurateCast(`gap`, 'Nullable(String)') AS `gap`, `id` FROM (\nSELECT day, plan, signups, revenue FROM daily\n)",
     );
   });
 

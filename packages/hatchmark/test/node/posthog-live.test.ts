@@ -78,15 +78,15 @@ describe.skipIf(!LIVE)("posthog live", () => {
   it("copies ClickHouse values exactly: 64-bit integers, wide decimals, NaN, instants and arrays", async () => {
     const file = await copy(`SELECT
   toDate('2026-11-01') AS day,
-  toUInt64('18446744073709551615') AS big,
-  toInt64('-9223372036854775808') AS small,
-  toDecimal128('12345678901234567.89', 2) AS amount,
-  toFloat64('nan') AS ratio,
-  toFloat64('0.1') AS tenth,
+  18446744073709551615 AS big,
+  -9223372036854775808 AS small,
+  accurateCast('12345678901234567.89', 'Decimal(38, 2)') AS amount,
+  toFloat('nan') AS ratio,
+  toFloat('0.1') AS tenth,
   toDateTime64('2026-03-08 06:30:00.123456', 6, 'UTC') AS at,
   toTimeZone(toDateTime64('2026-03-08 07:30:00', 6, 'UTC'), 'America/New_York') AS local_at,
   ['a', 'b'] AS tags,
-  CAST(NULL AS Nullable(Int64)) AS gap,
+  if(1 = 0, 1, NULL) AS gap,
   true AS paid,
   'naïve ☕' AS text`);
     const { rows } = await read(
