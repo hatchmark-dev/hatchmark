@@ -79,7 +79,7 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
   it("carry every metric the block draws with", () => {
     const { layoutGroups: _, ...whole } = data;
     for (const block of data.blocks) {
-      const payload = blockPayload(data, block.id, LOOK, geographies);
+      const payload = blockPayload(data, block.id, LOOK, { geographies });
       const others = Object.fromEntries(
         Object.entries(data.metrics).map(([key, m]) => [
           key,
