@@ -603,7 +603,7 @@ export const CODES = {
     title: "metric primitive not evaluated yet",
     unsupported: true,
     explanation:
-      "check validates the metric-layer primitives of RFC 0001 (formula, per_entity, lookup sources, in_table filters on a lookup source, value, entity, active, trailing, scale, a sql metric on a snapshot table, and the freshness and timezone source options), but the planner does not evaluate them yet. A block that shows such a metric is left out of the build with this warning rather than computed as a plain sum, which would show a wrong number. The block appears once the planner evaluates the primitive. A target whose table is a lookup source is not evaluated yet either: the block keeps its numbers and shows no target, with this warning at its target.",
+      "check accepts these metric features, but this version does not compute them yet: formula and per_entity metrics; the value, entity, active, trailing and scale options; a metric on a lookup source or with an in_table filter on a lookup source; a segment whose in_table filter uses a lookup source; and a metric on a snapshot source unless it is an aggregate with a time column and over_time last, first, avg, min or max. check and build both warn with this code, and build leaves out each block that shows such a metric rather than computing it as a plain sum, which would show a wrong number. The block appears once Hatchmark computes the feature. A target whose table is a lookup source is not computed yet either: the block keeps its numbers and shows no target, with this warning at its target.",
   },
   HM4030: {
     title: "test failed",
