@@ -232,6 +232,21 @@ export async function executionContext(
       .filter((v): v is bigint => v !== undefined)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
+    if (picked === undefined && plan.queries.length === 0) {
+      const page = project.dashboards.get(plan.dashboard);
+      return {
+        diagnostics: [
+          {
+            code: "HM4011",
+            severity: "error",
+            message: `${asOfRule} needs a source to resolve from, but no block on this page reads data`,
+            ...(page ? { file: page.file } : {}),
+            help: "add a block that reads a metric with a time column, or set period.asOf to a date",
+            docs: docsCommand("HM4011"),
+          },
+        ],
+      };
+    }
     if (picked === undefined) {
       const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {
