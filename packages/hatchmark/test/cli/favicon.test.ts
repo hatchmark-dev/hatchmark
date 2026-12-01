@@ -7,6 +7,7 @@ import { type BuildDeps, build } from "../../src/cli/commands/build.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
 import { nodeProjectHost } from "../../src/node/index.js";
+import { syncProject } from "../../src/serve/workspace.js";
 import { loadProject } from "../../src/spec/index.js";
 
 const dirs: string[] = [];
@@ -43,13 +44,14 @@ const deps: BuildDeps = {
   }),
 };
 
-const SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>rect{fill:#171717}@media (prefers-color-scheme:dark){rect{fill:#ededed}}</style><rect width="32" height="32" rx="6"/></svg>';
-const PNG = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 180,
-  0, 0, 0, 180, 8, 6, 0, 0, 0,
+const BRAND = path.resolve(import.meta.dirname, "../../../../assets/brand");
+const SVG = await readFile(path.join(BRAND, "favicon.svg"), "utf8");
+const PNG = new Uint8Array(await readFile(path.join(BRAND, "apple-touch-icon-180.png")));
+const ICO = new Uint8Array(await readFile(path.join(BRAND, "favicon.ico")));
+const PNG_HEAD = PNG.slice(0, 33);
+const ICO_EMPTY = Uint8Array.from([
+  0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0,
 ]);
-const ICO = Uint8Array.from([0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0]);
 
 async function project(files: Record<string, string | Uint8Array> = {}): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-favicon-"));
@@ -115,13 +117,28 @@ describe("favicons", () => {
   it.each([
     ["favicon.svg", "<svg><rect/></svg>", "does not have an <svg> root"],
     ["favicon.svg", '<svg xmlns="http://www.w3.org/2000/svg">', "is not well-formed XML"],
-    ["favicon.png", SVG, "is not a PNG image"],
-    ["apple-touch-icon.png", ICO, "is not a PNG image"],
-    ["favicon.ico", PNG, "is not an ICO image"],
-    ["favicon.ico", ICO.slice(0, 10), "is not an ICO image"],
+    ["favicon.svg", SVG.replace("<path", "<script></script><path"), "contains <script>"],
+    ["favicon.svg", SVG.replace("<path", '<path onclick="x()"'), "the onclick attribute"],
+    ["favicon.svg", SVG.replace("<path", "<foreignObject/><path"), "contains <foreignObject>"],
     [
-      "favicon.png",
-      new Uint8Array(256 * 1024 + 1).fill(1, 8).map((b, i) => PNG[i] ?? b),
+      "favicon.svg",
+      SVG.replace(
+        "<path",
+        '<a xmlns:x="http://www.w3.org/1999/xlink" x:href=" java\nscript:x()"/><path',
+      ),
+      "a javascript: link",
+    ],
+    ["favicon.png", SVG, "is not a complete PNG image"],
+    ["favicon.png", PNG.slice(0, 8), "is not a complete PNG image"],
+    ["favicon.png", PNG_HEAD, "is not a complete PNG image"],
+    ["favicon.png", PNG.slice(0, PNG.length - 4), "is not a complete PNG image"],
+    ["apple-touch-icon.png", ICO, "is not a complete PNG image"],
+    ["favicon.ico", PNG, "is not a complete ICO image"],
+    ["favicon.ico", ICO_EMPTY, "is not a complete ICO image"],
+    ["favicon.ico", ICO.slice(0, ICO.length - 1), "is not a complete ICO image"],
+    [
+      "favicon.svg",
+      SVG.replace("</svg>", `<!--${"x".repeat(256 * 1024)}--></svg>`),
       "is larger than 256 KiB",
     ],
   ])(
@@ -153,6 +170,45 @@ describe("favicons", () => {
         message: "favicon favicon.svg is not a file inside the project",
       }),
     ]);
+  });
+
+  it("keeps a link outside the project as a link in serve's copy, so its build reports it", async () => {
+    const root = await project();
+    const outside = path.join(path.dirname(root), "elsewhere.svg");
+    await writeFile(outside, SVG);
+    await symlink(outside, path.join(root, "favicon.svg"));
+    const copy = path.join(path.dirname(root), "copy");
+    await syncProject(root, copy);
+    await syncProject(root, copy);
+    expect(await diagnostics(copy)).toEqual([
+      expect.objectContaining({
+        code: "HM2066",
+        message: "favicon favicon.svg is not a file inside the project",
+      }),
+    ]);
+  });
+
+  it("copies a link to an icon inside the project into serve's copy", async () => {
+    const root = await project({ "brand.svg": SVG });
+    await symlink(path.join(root, "brand.svg"), path.join(root, "favicon.svg"));
+    const copy = path.join(path.dirname(root), "copy");
+    await syncProject(root, copy);
+    expect(await diagnostics(copy)).toEqual([]);
+    expect((await build(ctx(copy), {}, deps)).exitCode).toBe(0);
+    expect(await readFile(path.join(copy, "dist/sales/index.html"), "utf8")).toMatch(
+      /favicon\.[0-9a-f]{10}\.svg/,
+    );
+  });
+
+  it("uses only the exact lower-case names, whatever the file system's case rules", async () => {
+    const root = await project({ "Favicon.svg": SVG });
+    expect(await diagnostics(root)).toEqual([
+      expect.objectContaining({ code: "HM2067", severity: "warning", file: "Favicon.svg" }),
+    ]);
+    expect((await build(ctx(root), {}, deps)).exitCode).toBe(0);
+    expect(await readFile(path.join(root, "dist/sales/index.html"), "utf8")).not.toContain(
+      'rel="icon"',
+    );
   });
 
   it("warns about a file named like an icon that pages do not link", async () => {

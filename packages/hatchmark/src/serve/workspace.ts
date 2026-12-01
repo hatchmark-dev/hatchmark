@@ -1,5 +1,18 @@
-import { copyFile, lstat, mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  utimes,
+} from "node:fs/promises";
 import path from "node:path";
+import { looksLikeFavicon } from "../spec/index.js";
 
 const SKIPPED = new Set([".hatchmark", ".git", "node_modules", "hatchmark.env"]);
 const BUILD_MANIFEST = path.join("_hatchmark", "manifest.json");
@@ -29,7 +42,12 @@ async function sameBytes(a: string, b: string): Promise<boolean> {
   }
 }
 
-export async function syncProject(source: string, target: string): Promise<void> {
+async function outsideLink(root: string, file: string): Promise<string | undefined> {
+  const [base, target] = await Promise.all([realpath(root), realpath(file)]);
+  return target.startsWith(base + path.sep) ? undefined : target;
+}
+
+export async function syncProject(source: string, target: string, top = true): Promise<void> {
   await mkdir(target, { recursive: true });
   const wanted = new Set<string>();
   for (const entry of await readdir(source, { withFileTypes: true })) {
@@ -44,12 +62,22 @@ export async function syncProject(source: string, target: string): Promise<void>
       const existing = await lstat(to).catch(() => undefined);
       if (existing !== undefined && !existing.isDirectory())
         await rm(to, { recursive: true, force: true });
-      await syncProject(from, to);
+      await syncProject(from, to, false);
       continue;
     }
     if (!info.isFile()) continue;
     wanted.add(entry.name);
     const existing = await lstat(to).catch(() => undefined);
+    const outside =
+      top && entry.isSymbolicLink() && looksLikeFavicon(entry.name)
+        ? await outsideLink(source, from)
+        : undefined;
+    if (outside !== undefined) {
+      if (existing?.isSymbolicLink() && (await readlink(to)) === outside) continue;
+      if (existing !== undefined) await rm(to, { recursive: true, force: true });
+      await symlink(outside, to);
+      continue;
+    }
     if (existing?.isFile() && existing.size === info.size && (await sameBytes(from, to))) continue;
     if (existing !== undefined) await rm(to, { recursive: true, force: true });
     await copyFile(from, to);

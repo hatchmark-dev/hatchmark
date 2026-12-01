@@ -126,9 +126,11 @@ have no browser tab, so they don't use the icons.
 
 `hatchmark check` reports an icon file that can't be used as an error (`HM2066`): one larger
 than 256 KiB, a link that leads outside the project, or a file that doesn't hold what its name says
-(a well-formed SVG with an `<svg>` root in the SVG namespace, a PNG image or an ICO image). It
-warns (`HM2067`) about a file named like an icon that no page links, such as `favicon.jpg` or
-`Favicon.svg`.
+(a well-formed SVG with an `<svg>` root in the SVG namespace, or a complete PNG or ICO image). An
+icon is published as a file a reader can open on its own, so an SVG with a script, an event handler
+attribute, an embedded document such as `<foreignObject>` or a `javascript:` link is refused too;
+styles and media queries are fine. It warns (`HM2067`) about a file named like an icon that no page
+links, such as `favicon.jpg` or `Favicon.svg`.
 
 ## Block heights
 

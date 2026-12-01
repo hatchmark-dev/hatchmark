@@ -248,6 +248,11 @@ export interface ProjectHost {
   readText(file: string): Promise<string | undefined>;
   /** Names of the files (not directories) directly inside a directory; empty when it is missing. */
   listFiles(dir: string): Promise<string[]>;
+  /**
+   * Optional: the name of every entry in a directory of the project, links included, spelled as the
+   * directory stores it. Hosts without it fall back to listFiles.
+   */
+  listNames?(dir: string): Promise<string[]>;
   /** Whether the path is an existing file. */
   isFile(file: string): Promise<boolean>;
   /**
@@ -880,8 +885,9 @@ async function readFavicons(host: ProjectHost, project: Project): Promise<Diagno
   if (host.readAsset === undefined) return [];
   const diagnostics: Diagnostic[] = [];
   const favicons: { file: FaviconFile; bytes: Uint8Array }[] = [];
+  const names = (host.listNames ? await host.listNames("") : await host.listFiles("")).sort();
   for (const file of FAVICON_FILES) {
-    if (!(await host.isFile(file))) continue;
+    if (!names.includes(file)) continue;
     const read = await host.readAsset(file, FAVICON_LIMIT);
     const problem =
       read === undefined
@@ -902,10 +908,8 @@ async function readFavicons(host: ProjectHost, project: Project): Promise<Diagno
     }
     favicons.push({ file, bytes: read.bytes });
   }
-  const used = new Set<string>(favicons.map((f) => f.file));
-  for (const name of (await host.listFiles("")).sort()) {
-    if (!looksLikeFavicon(name) || used.has(name.toLowerCase())) continue;
-    if ((FAVICON_FILES as readonly string[]).includes(name)) continue;
+  for (const name of names) {
+    if (!looksLikeFavicon(name) || (FAVICON_FILES as readonly string[]).includes(name)) continue;
     diagnostics.push({
       code: "HM2067",
       severity: "warning",
