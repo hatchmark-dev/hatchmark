@@ -344,6 +344,7 @@ describe("computations on request", () => {
     const until = Date.now() + 5;
     while (Date.now() < until);
     expect(await Promise.all([first, second])).toEqual([{ value: 1 }, undefined]);
+    await new Promise((idle) => setImmediate(idle));
     expect(await gate(() => 3)).toEqual({ value: 3 });
   });
 });
