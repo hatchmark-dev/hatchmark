@@ -103,14 +103,7 @@ import {
   unclosedReferences,
   unsupportedMarkdown,
 } from "./text.js";
-import {
-  chartCardHeight,
-  fitTier,
-  fixedHeightChart,
-  rowTier,
-  TEXT_TOLERANCE,
-  textFitHeight,
-} from "./text-fit.js";
+import { rowTier } from "./text-fit.js";
 import { GROUP_MAX_COUNT, GROUP_MAX_SIZE, mapValues, rangeKey } from "./units.js";
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
@@ -2434,15 +2427,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
     if (block.type === "text") {
       const pointer = `${base}/markdown`;
-      checkTextLayout(
-        r,
-        file,
-        leaves,
-        leaves[index] as PlacedBlock,
-        layoutItems(dashboard.blocks),
-        theme,
-        hasNav(project),
-      );
+      checkTextLayout(r, file, leaves, leaves[index] as PlacedBlock);
       checkMetricReferences(pointer, textReferences(block.markdown));
       const unclosed = unclosedReferences(block.markdown);
       if (unclosed > 0) {
@@ -2940,9 +2925,6 @@ function checkTextLayout(
   file: SpecFile<"dashboard">,
   leaves: readonly PlacedBlock[],
   placed: PlacedBlock,
-  layout: LayoutItem[],
-  theme: Theme,
-  nav: boolean,
 ): void {
   const { block, index, pointer: base, grouped } = placed;
   if (block.type !== "text") return;
@@ -3054,30 +3036,6 @@ function checkTextLayout(
         ),
       },
     );
-  }
-
-  const item = layout.find((i) => i.kind === "text" && i.blocks.includes(index));
-  const mates = layout.filter((i) => i.row === item?.row && i !== item && i.kind !== "text");
-  const fixed = mates.every((i) => {
-    const chart = leaves[i.blocks[0] as number]?.block;
-    const split = chart !== undefined && "split" in chart && chart.split !== undefined;
-    return i.kind === "chart" && fixedHeightChart(chart, split);
-  });
-  if (onDashboard && item !== undefined && mates.length > 0 && fixed) {
-    const tallest = Math.max(...mates.map((i) => chartCardHeight(i.height, theme)));
-    const fit = fitTier(nav);
-    const height = textFitHeight(block.markdown, style, item.span, block.title, theme, fit.layout);
-    if (height > tallest + TEXT_TOLERANCE) {
-      r.report(
-        "HM5051",
-        pointer,
-        `this text card is about ${Math.round(height)} px tall at ${fit.at}, taller than the ${Math.round(tallest)} px charts in its row, so it stretches the row`,
-        {
-          severity: "warning",
-          help: `shorten it, widen it (span ${item.span} now), or move it to its own row with span: 12`,
-        },
-      );
-    }
   }
 
   const literal = proseText(block.markdown, () => "").flatMap((part) =>

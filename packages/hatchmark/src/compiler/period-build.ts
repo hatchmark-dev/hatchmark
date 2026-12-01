@@ -513,7 +513,9 @@ export async function runPeriodDataMany(
   const presetRuns =
     bindingsList.length === 0
       ? []
-      : await runDashboardBindings(project, dashboard, executor, bindingsList, now);
+      : await runDashboardBindings(project, dashboard, executor, bindingsList, now, {
+          textFit: false,
+        });
   let next = 0;
   const out: { data?: PeriodData; diagnostics: Diagnostic[] }[] = [];
   const cubesOf =

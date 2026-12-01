@@ -23,7 +23,7 @@ import {
   textReferences,
   titleReferences,
 } from "../spec/text.js";
-import { fitTier, tableFits } from "../spec/text-fit.js";
+import { fitTier, textFits } from "../spec/text-fit.js";
 import {
   BAR_LIST_DEFAULT_LIMIT,
   blockId,
@@ -1418,15 +1418,12 @@ class Assembler {
     }
   }
 
-  tableFits(
-    blocks: readonly BlockData[],
-    split: ReadonlySet<string>,
-    groups: readonly GroupLayout[],
-  ): void {
+  textFits(data: DashboardData, split: ReadonlySet<string>, groups: readonly GroupLayout[]): void {
     const file = this.project.dashboards.get(this.plan.dashboard);
     const theme = DEFAULT_THEME;
     const tier = fitTier(hasNav(this.project));
-    for (const fit of tableFits(blocks, split, groups, theme, tier.layout)) {
+    const blocks = data.blocks;
+    for (const fit of textFits(data, split, groups, theme, tier.layout)) {
       const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);
       if (at === undefined) continue;
       const pointer = `${at.pointer}/markdown`;
@@ -3154,6 +3151,7 @@ export function assembleWith(
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
   queried = true,
+  textFit = true,
 ): {
   data?: DashboardData;
   diagnostics: Diagnostic[];
@@ -3240,16 +3238,6 @@ export function assembleWith(
 
   assembler.literalNumbers(leaves, blocks);
   const layoutGroups = groupLayouts(spec.blocks);
-  assembler.tableFits(
-    blocks,
-    new Set(
-      leaves.flatMap(({ block: b, index: i }) =>
-        "split" in b && b.split !== undefined ? [blockId(b, i)] : [],
-      ),
-    ),
-    layoutGroups,
-  );
-
   const metrics: Record<string, MetricInfo> = {};
   for (const name of [...new Set([...shown, ...changesOnly])].sort()) {
     const metric = assembler.metric(name);
@@ -3309,6 +3297,17 @@ export function assembleWith(
       ? {}
       : { report: { breaks: pageBreaks(file.report.breaks, leaves) } }),
   };
+  if (queried && textFit) {
+    assembler.textFits(
+      data,
+      new Set(
+        leaves.flatMap(({ block: b, index: i }) =>
+          "split" in b && b.split !== undefined ? [blockId(b, i)] : [],
+        ),
+      ),
+      layoutGroups,
+    );
+  }
   const others = [...assembler.requests.values()];
   return {
     data,

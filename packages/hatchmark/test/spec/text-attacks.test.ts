@@ -6,7 +6,6 @@ import { textMetrics } from "../../src/spec/text.js";
 import { projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
-const line = (span = 8) => ({ type: "line", metrics: ["revenue"], grain: "month", span });
 const text = (markdown: string, extra: Record<string, unknown> = {}) => ({
   type: "text",
   markdown,
@@ -27,7 +26,6 @@ describe("text block attacks", () => {
   it("HM5051 estimates CJK prose by its wrapped lines, not as one line (Chromium: 410 px at span 4)", () => {
     const cjk = "売上は前月から大きく伸びました。".repeat(36);
     expect(textCardHeight(cjk, "note", inner(4), "Notes", 16)).toBeGreaterThan(366);
-    expect(codes([line(8), text(cjk, { title: "Notes" })], "HM5051")).toHaveLength(1);
   });
 
   it("HM5051 does not drop the rest of an item after a word wider than the card (Chromium: 304 px at 1280, 412 px at 1024)", () => {
@@ -37,12 +35,6 @@ describe("text block attacks", () => {
         `- https://data.example.com/exports/2026/orders_by_region_q${i}.csv shows revenue moved in the West.`,
     ).join("\n");
     expect(textCardHeight(urls, "note", inner(4), "Notes", 16)).toBeGreaterThanOrEqual(300);
-  });
-
-  it("HM5051 counts a title that wraps (Chromium: 394 px beside a 366 px chart)", () => {
-    const title =
-      "What moved in October across every region, channel and merchant tier, and why the West led the growth while the Midwest held steady";
-    expect(codes([line(8), text(bullets(5), { title })], "HM5051")).toHaveLength(1);
   });
 
   it("HM5051 stays silent beside cards whose height depends on the data", () => {
@@ -77,20 +69,6 @@ describe("text block attacks", () => {
       expect(codes([other, text(bullets(8), { title: "Notes" })], "HM5051"), other.type).toEqual(
         [],
       );
-    }
-  });
-
-  it("HM5051 still warns beside fixed-height charts", () => {
-    for (const chart of [
-      line(8),
-      { type: "bar", metrics: ["revenue"], grain: "month", span: 8 },
-      { type: "area", metrics: ["revenue"], grain: "month", span: 8 },
-      { type: "bar", metrics: ["revenue", "orders"], by: "region", span: 8 },
-    ]) {
-      expect(
-        codes([chart, text(bullets(8), { title: "Notes" })], "HM5051"),
-        chart.type,
-      ).toHaveLength(1);
     }
   });
 

@@ -500,6 +500,8 @@ export interface RunOptions {
   voting?: readonly PlannedHorizon[];
   /** The geographies each select filter matches region aliases with, by filter id (PlanOptions). */
   geographies?: Readonly<Record<string, readonly GeographyId[]>>;
+  /** Whether text cards are checked against the cards in their row (HM5051). Defaults to true. */
+  textFit?: boolean;
 }
 
 const horizonKey = (h: { source: string; column?: string | undefined }) =>
@@ -595,10 +597,11 @@ export async function runDashboardBindings(
       out.push(failed);
       continue;
     }
-    let assembled = assemble(project, plan, results, context);
+    const textFit = options.textFit ?? true;
+    let assembled = assemble(project, plan, results, context, textFit);
     for (let pass = 0; pass < 3 && assembled.others !== undefined; pass++) {
       await foldExactly(executor, plan, results, assembled.others, context);
-      assembled = assemble(project, plan, results, context);
+      assembled = assemble(project, plan, results, context, textFit);
     }
     const data =
       assembled.data &&
@@ -1050,8 +1053,18 @@ export function assemble(
   plan: QueryPlan,
   results: ReadonlyMap<string, QueryResult>,
   context: ExecutionContext,
+  textFit = true,
 ): ReturnType<typeof assembleWith> {
-  return assembleWith(project, plan, results, context, pointMetrics(project));
+  return assembleWith(
+    project,
+    plan,
+    results,
+    context,
+    pointMetrics(project),
+    undefined,
+    true,
+    textFit,
+  );
 }
 
 /** The metrics whose time nature is point-in-time, which assembly labels "as of". */

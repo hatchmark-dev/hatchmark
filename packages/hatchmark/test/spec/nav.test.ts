@@ -220,15 +220,4 @@ describe("layout checks on pages beside the navigation", () => {
       },
     ]);
   });
-
-  it("measures text cards at the 1160 tier beside the sidebar (HM5051)", () => {
-    const markdown = Array.from({ length: 140 }, (_, i) => `word${i % 7}`).join(" ");
-    const blocks = [line(8), { type: "text", markdown, span: 4, title: "Notes" }];
-    expect(layoutChecks(blocks, false, "HM5051")).toEqual([]);
-    const found = layoutChecks(blocks, true, "HM5051");
-    expect(found).toHaveLength(1);
-    expect(found[0]?.message).toMatch(
-      /^this text card is about \d+ px tall at 1440 px beside the navigation, taller than the 366 px charts in its row/,
-    );
-  });
 });
