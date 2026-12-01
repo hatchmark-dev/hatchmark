@@ -91,3 +91,34 @@ describe("a source with a header and no rows", () => {
     );
   });
 });
+
+describe("a header-only source whose time column is also aggregated", () => {
+  it("builds a max of the time column as an empty value", async () => {
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Empty",
+        timezone: "UTC",
+        sources: { orders: { type: "csv", path: "orders.csv" } },
+      },
+      "orders.csv": "ordered_at,amount\n",
+      "metrics/last_order.yaml": metric({
+        type: "aggregate",
+        table: "orders",
+        aggregate: "max",
+        column: "ordered_at",
+        time: "ordered_at",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-05-02", range: "last_12_months", compare: "previous_period" },
+        blocks: [{ type: "kpi", id: "last_order", metric: "last_order" }],
+      },
+    });
+    const result = await run(fixture.root, fixture.project, "d");
+    expect(result.diagnostics.filter((d) => d.severity === "error").map((d) => d.message)).toEqual(
+      [],
+    );
+    expect((result.data?.blocks[0] as KpiData | undefined)?.value).toBeNull();
+  });
+});

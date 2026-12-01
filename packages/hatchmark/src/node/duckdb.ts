@@ -230,8 +230,7 @@ export async function createDuckDbExecutor(options: {
   };
 
   const planned = async (query: PlannedQuery): Promise<LoadedSource> => {
-    const loaded = await current(query.source, query.input);
-    const source = loaded.empty ? typedEmpty(loaded, query) : loaded;
+    const source = await current(query.source, query.input);
     const use = textUse(query);
     const configured = options.config.sources[query.source];
     if (isDatabaseSource(configured)) {
@@ -248,16 +247,13 @@ export async function createDuckDbExecutor(options: {
         sql: false,
       });
     }
-    if (query.tables === undefined) {
-      covered(query);
-      return source;
-    }
     const tables: Record<string, SqlSource> = {};
-    for (const [name, input] of Object.entries(query.tables)) {
+    for (const [name, input] of Object.entries(query.tables ?? {})) {
       tables[name] = await current(name, input);
     }
     covered(query);
-    return { ...source, tables };
+    const read = source.empty ? typedEmpty(source, query, tables) : source;
+    return query.tables === undefined ? read : { ...read, tables };
   };
 
   const pushable = (name: string) => {
@@ -471,10 +467,25 @@ async function pushedHorizon(
   return { ...(typeof value === "string" ? { latest: value } : {}), date: type === "DATE", naive };
 }
 
+/**
+ * The column types of a file source as DuckDB reads it, for ProjectHost.columnTypes; undefined when
+ * the file cannot be read, or when a CSV or JSON source has no rows, since its types are then
+ * inferred from no values.
+ */
 export async function describeColumnTypes(
   file: string,
   source: FileSource,
 ): Promise<{ name: string; type: string }[] | undefined> {
+  const read = await readColumnTypes(file, source);
+  return read === undefined || read.inferredFromNothing ? undefined : read.columns;
+}
+
+async function readColumnTypes(
+  file: string,
+  source: FileSource,
+): Promise<
+  { columns: { name: string; type: string }[]; inferredFromNothing: boolean } | undefined
+> {
   const reader = await openReader(source, file).catch((error: unknown) => {
     throw fileDatabaseError("", source, error);
   });
@@ -487,7 +498,13 @@ export async function describeColumnTypes(
       `DESCRIBE SELECT * FROM ${sql}`,
       values,
     );
-    return described.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+    const columns = described
+      .getRows()
+      .map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+    if (source.type !== "csv" && source.type !== "json")
+      return { columns, inferredFromNothing: false };
+    const sample = await reader.connection.runAndReadAll(`SELECT 1 FROM ${sql} LIMIT 1`, values);
+    return { columns, inferredFromNothing: sample.getRows().length === 0 };
   } catch (error) {
     const coded = fileDatabaseError("", source, error);
     if ((coded as { code?: unknown }).code !== undefined) throw coded;
@@ -533,7 +550,7 @@ export async function describeColumns(
   file: string,
   source: FileSource,
 ): Promise<string[] | undefined> {
-  return (await describeColumnTypes(file, source))?.map((c) => c.name);
+  return (await readColumnTypes(file, source))?.columns.map((c) => c.name);
 }
 
 const TYPES = { VARCHAR, BOOLEAN, INTEGER, BIGINT, HUGEINT, DOUBLE };
@@ -558,26 +575,49 @@ export interface LoadedSource extends SqlSource {
   empty: boolean;
 }
 
+const NUMERIC_AGGREGATES = new Set<MeasureComponent["aggregate"]>([
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "median",
+]);
+
 /**
- * A source with no rows, such as a header-only CSV, as one query reads it. A reader infers VARCHAR
- * for a column with no values, so the time columns the query reads become DATE and the columns it
+ * A CSV or JSON source with no rows, such as a header-only CSV, as one query reads it. A reader
+ * infers VARCHAR for a column with no values, so the time columns the query reads become DATE, a
+ * column it compares with another source's key takes the key's type, and the other columns it
  * aggregates as numbers become BIGINT.
  */
-const NUMERIC_AGGREGATES = new Set<MeasureComponent["aggregate"]>(["sum", "min", "max", "median"]);
-
-function typedEmpty(source: LoadedSource, query: PlannedQuery): LoadedSource {
+function typedEmpty(
+  source: LoadedSource,
+  query: PlannedQuery,
+  tables: Readonly<Record<string, SqlSource>>,
+): LoadedSource {
   const wanted = new Map<string, string>();
-  for (const c of planTimeColumns({ queries: [query] })) {
-    if (c.source === query.source) wanted.set(column(source, c.column).name, "DATE");
-  }
-  for (const c of query.measures.flatMap((m) => m.components)) {
+  const components = query.measures.flatMap((m) => m.components);
+  for (const c of components) {
     if (c.column !== undefined && NUMERIC_AGGREGATES.has(c.aggregate)) {
       wanted.set(column(source, c.column).name, "BIGINT");
     }
   }
+  const filters = [
+    ...components.flatMap((c) => [...c.filters, ...(c.anyOf ?? []).flatMap((s) => s.filters)]),
+    ...query.params.flatMap((p) =>
+      p.kind === "segment" ? p.segments.flatMap((s) => s.filters) : [],
+    ),
+  ];
+  for (const f of filters) {
+    if (f.op !== "in_table" && f.op !== "not_in_table") continue;
+    const table = tables[f.table];
+    if (table !== undefined) wanted.set(column(source, f.column).name, column(table, f.key).type);
+  }
+  for (const c of planTimeColumns({ queries: [query] })) {
+    if (c.source === query.source) wanted.set(column(source, c.column).name, "DATE");
+  }
   const retyped = source.columns.flatMap((c) => {
     const type = wanted.get(c.name);
-    return type !== undefined && c.type === "VARCHAR" ? [{ ...c, type }] : [];
+    return type !== undefined && type !== "VARCHAR" && c.type === "VARCHAR" ? [{ ...c, type }] : [];
   });
   if (retyped.length === 0) return source;
   const types = new Map(retyped.map((c) => [c.name, c.type]));
@@ -1052,7 +1092,7 @@ async function loadRows(
     columns,
     ...(source.timezone !== undefined ? { timezone: source.timezone } : {}),
     magnitudes: new Map(),
-    empty: count?.[0] === 0n,
+    empty: (source.type === "csv" || source.type === "json") && count?.[0] === 0n,
   };
 }
 
