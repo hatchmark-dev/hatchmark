@@ -19,6 +19,8 @@ export function loadMap(): Promise<void> {
   return loading;
 }
 
+export const categoryMapStyles: typeof MapModule.categoryMapStyles = (...a) =>
+  loaded().categoryMapStyles(...a);
 export const classColors: typeof MapModule.classColors = (...a) => loaded().classColors(...a);
 export const countryDotStyles: typeof MapModule.countryDotStyles = (...a) =>
   loaded().countryDotStyles(...a);
