@@ -243,6 +243,26 @@ describe("region keys resolved once per distinct value", () => {
     expect(perRow).toEqual([]);
   });
 
+  it("reads a source whose relation is named like a lookup", async () => {
+    await connection.run('CREATE TABLE "__hm_regions0" AS SELECT * FROM "__hm_source_t"');
+    const q = query([
+      { kind: "region", column: "place", geo: "us-states", unmatched: "keep" },
+      { kind: "region", column: "code", geo: "us-states", unmatched: "keep" },
+    ]);
+    const read = await connection.runAndReadAll(
+      printSql(querySql({ ...source, relation: '"__hm_regions0"' }, q.query, q.context)),
+    );
+    const got = read
+      .getRows()
+      .map((r) => [
+        ...r.slice(0, 2).map((v) => (v === null ? null : String(v))),
+        Number(r[2]),
+        Number(r[3]),
+      ])
+      .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+    expect(got).toEqual(oracle((r) => [idOf("us-states", r.place), idOf("us-states", r.text)]));
+  });
+
   it("keeps values apart that a column's collation calls equal", async () => {
     await connection.run(
       `CREATE TABLE "__hm_source_c" (ordered_at TIMESTAMPTZ, place VARCHAR COLLATE NOACCENT, amount DOUBLE, __hm_ord BIGINT)`,

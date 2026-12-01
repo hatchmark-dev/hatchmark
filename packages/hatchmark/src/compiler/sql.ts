@@ -489,7 +489,6 @@ function keyRegions(
   const refs = new Map<string, string>();
   const at = (geo: GeographyId, name: string) => `${geo} ${name}`;
   const picks: string[] = [];
-  const ctes: string[] = [];
   const joins = [...geosOf].map(([name, geos], c) => {
     const keys = `"__hm_regions${c}"`;
     const ids = [...geos].map((geo, g) => {
@@ -498,12 +497,10 @@ function keyRegions(
       picks.push(`, ${keys}."hm_g${g}" AS ${ref}`);
       return `, ${regionKeySql(geo, '"hm_t"')} AS "hm_g${g}"`;
     });
-    ctes.push(
-      `${keys} AS MATERIALIZED (SELECT "hm_v"${ids.join("")} FROM (SELECT "hm_v", decode("hm_v") AS "hm_t" FROM (SELECT DISTINCT encode(CAST(${quote(name)} AS VARCHAR)) AS "hm_v" FROM ${source.relation})))`,
-    );
-    return ` LEFT JOIN ${keys} ON encode(CAST("hm_r".${quote(name)} AS VARCHAR)) IS NOT DISTINCT FROM ${keys}."hm_v"`;
+    const lookup = `WITH ${keys} AS MATERIALIZED (SELECT "hm_v"${ids.join("")} FROM (SELECT "hm_v", decode("hm_v") AS "hm_t" FROM (SELECT DISTINCT encode(CAST(${quote(name)} AS VARCHAR)) AS "hm_v" FROM ${source.relation}))) SELECT * FROM ${keys}`;
+    return ` LEFT JOIN (${lookup}) AS ${keys} ON encode(CAST("hm_r".${quote(name)} AS VARCHAR)) IS NOT DISTINCT FROM ${keys}."hm_v"`;
   });
-  const relation = `(WITH ${ctes.join(", ")} SELECT "hm_r".*${picks.join("")} FROM ${source.relation} AS "hm_r"${joins.join("")})`;
+  const relation = `(SELECT "hm_r".*${picks.join("")} FROM ${source.relation} AS "hm_r"${joins.join("")})`;
   return {
     source: { ...source, relation },
     regionKey: (geo, name) => {
