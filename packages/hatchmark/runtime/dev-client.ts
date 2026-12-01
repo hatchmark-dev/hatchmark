@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface CardUpdate {
+  section?: number;
   index: number;
   kpi?: number;
   html: string;
@@ -44,8 +45,9 @@ if (hot) {
       if (event.periods !== undefined && periods) periods.textContent = event.periods;
       const segments = document.querySelector("script[data-hm-segments]");
       if (event.segments !== undefined && segments) segments.textContent = event.segments;
-      const grid = document.querySelector("main.hm-grid");
+      const main = document.querySelector("main");
       for (const update of event.cards) {
+        const grid = update.section === undefined ? main : main?.children[update.section];
         const item = grid?.children[update.index];
         const target =
           update.kpi === undefined ? item : item?.querySelectorAll(":scope > .hm-kpi")[update.kpi];

@@ -8,6 +8,35 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type DevServer, startDevServer } from "../../src/dev/server.js";
 
 const EXAMPLE = fileURLToPath(new URL("../../examples/global-sales/", import.meta.url));
+const F = "```";
+const REPORT = [
+  "---",
+  "title: Channel review",
+  "period:",
+  "  asOf: latest_data",
+  "  range: last_12_months",
+  "  compare: previous_period",
+  "---",
+  "",
+  "Revenue reached {{revenue}} over the year.",
+  "",
+  `${F}hatchmark`,
+  "type: bar",
+  "title: Revenue by channel",
+  "metrics: [revenue]",
+  "by: channel",
+  F,
+  "",
+  "---",
+  "",
+  `${F}hatchmark`,
+  "type: donut",
+  "title: Revenue by category",
+  "metric: revenue",
+  "by: category",
+  F,
+  "",
+].join("\n");
 let browser: Browser;
 let dir: string;
 let server: DevServer;
@@ -18,6 +47,8 @@ beforeAll(async () => {
     recursive: true,
     filter: (src) => !src.split(path.sep).includes("dist"),
   });
+  await mkdir(path.join(dir, "reports"));
+  await writeFile(path.join(dir, "reports", "review.md"), REPORT);
   const started = await startDevServer({ root: dir, port: 0, host: "127.0.0.1", log: () => {} });
   if ("report" in started) throw new Error(JSON.stringify(started.report));
   server = started.server;
@@ -42,6 +73,29 @@ async function open(page: Page, dashboard = "sales"): Promise<void> {
 }
 
 describe("hatchmark dev in the browser", () => {
+  it("swaps a changed card in place on a report page, in its own section", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await open(page, "review");
+    await page.evaluate(() => {
+      (window as unknown as { hmMarker: boolean }).hmMarker = true;
+    });
+    await edit("reports/review.md", (t) =>
+      t.replace("title: Revenue by category\n", "title: Revenue by product category\n"),
+    );
+    const title = page.locator("main.hm-sections > section.hm-grid").nth(1).locator("h2");
+    await expect
+      .poll(() => title.textContent(), { timeout: 15_000 })
+      .toBe("Revenue by product category");
+    expect(await page.evaluate(() => (window as unknown as { hmMarker?: boolean }).hmMarker)).toBe(
+      true,
+    );
+    expect(await page.locator("main.hm-sections > section.hm-grid").count()).toBe(2);
+    expect(
+      await page.locator("main.hm-sections > section.hm-grid").first().locator("h2").textContent(),
+    ).toBe("Revenue by channel");
+    await page.close();
+  });
+
   it("swaps a changed card in place and its tooltip works after the swap", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await open(page);
