@@ -84,7 +84,7 @@ function sample(seed: number): Input[] {
 
 const frequency = (colors: Category[], key: Category) => colors.filter((c) => c === key).length;
 
-function legend(winners: Category[], tie = categoryOrder) {
+function legend(winners: Category[], tie: (a: Category, b: Category) => number = categoryOrder) {
   const keys = [...new Set(winners)].sort(
     (a, b) => frequency(winners, b) - frequency(winners, a) || tie(a, b),
   );
