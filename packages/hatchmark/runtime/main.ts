@@ -815,14 +815,14 @@ function mount(root: ParentNode): void {
   }
 }
 
-let redrawn: ((key: string) => void) | undefined;
+let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 
 function redraw(view: PeriodView): void {
   const grid = document.querySelector<HTMLElement>("main.hm-grid");
   if (!grid) return;
   grid.innerHTML = view.blocks;
   mount(grid);
-  redrawn?.(view.key);
+  if (view.picks) redrawn?.(view.picks);
   const caption = document.querySelector("[data-hm-caption]");
   if (caption) caption.textContent = view.caption;
   const note = document.querySelector<HTMLElement>("[data-hm-period-note]");
@@ -868,14 +868,9 @@ function start(): void {
   settleZooms();
 }
 
-interface RuntimeBlock {
-  id: string;
-  pick?: { id: string; keys: (string | null)[]; more?: (string | number | boolean)[] };
-}
-
 interface RuntimeState {
-  data: { blocks: RuntimeBlock[]; periodFilter?: { selected: string } };
-  periods?: { presets: Record<string, { blocks: RuntimeBlock[] }>; custom?: unknown };
+  data: { blocks: { id: string }[]; periodFilter?: { selected: string } };
+  periods?: { presets: Record<string, { blocks: { id: string }[] }>; custom?: unknown };
 }
 
 interface PickState {
@@ -975,21 +970,14 @@ function mountStates(params: URLSearchParams): void {
     const label = columns.find((c) => c.id === pick.id)?.label ?? pick.id;
     return `, ${label} ${pick.key} cleared: no data for it under these filters`;
   };
-  const presentIn = (blocks: RuntimeBlock[], pick: Pick) => {
-    const own = blocks.filter((b) => b.pick?.id === pick.id);
-    return (
-      own.length === 0 ||
-      own.some(
-        (b) =>
-          b.pick?.keys.includes(pick.key) === true ||
-          b.pick?.more?.some((v) => String(v) === pick.key) === true,
-      )
-    );
-  };
-  redrawn = (preset) => {
+  redrawn = (shown) => {
     const pick = currentPick();
-    const view = (states[headerKey()] as RuntimeState | undefined)?.periods?.presets[preset];
-    if (pick === undefined || view === undefined || presentIn(view.blocks, pick)) return;
+    if (pick === undefined) return;
+    const own = shown.filter((p) => p.id === pick.id);
+    const present = own.some(
+      (p) => p.keys.includes(pick.key) || p.more?.some((v) => String(v) === pick.key) === true,
+    );
+    if (own.length === 0 || present) return;
     setPick(undefined);
     const label = columns.find((c) => c.id === pick.id)?.label ?? pick.id;
     void show(`${label} ${pick.key} cleared: no data for it in this range`);

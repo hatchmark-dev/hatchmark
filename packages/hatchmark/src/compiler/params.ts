@@ -10,7 +10,7 @@ import {
   metricSources,
   type Project,
 } from "../spec/index.js";
-import { crossfilterColumns } from "./crossfilter.js";
+import { columnKind, crossfilterColumns } from "./crossfilter.js";
 import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
 
 /**
@@ -22,14 +22,6 @@ import type { ParamBindings, PlannedParam, PlanParam } from "./plan.js";
  * per crossfilterColumns entry follows the dashboard's own filters, unbound by default. Pure and
  * deterministic: sources and columns are sorted.
  */
-function typeKind(type: string): string {
-  const upper = type.toUpperCase();
-  if (/^(VARCHAR|TEXT|STRING|CHAR|BPCHAR|UUID|ENUM)/.test(upper)) return "text";
-  if (upper === "BOOLEAN" || upper === "BOOL") return "boolean";
-  if (upper.startsWith("DATE") || upper.startsWith("TIME")) return "time";
-  return "number";
-}
-
 export function resolveParams(
   project: Project,
   dashboard: string,
@@ -62,24 +54,12 @@ export function resolveParams(
         ].sort();
   const bound = (column: string) =>
     sources.filter((s) => hasColumn(project.columns.get(s), column) !== false);
-  const kindOf = (source: string, column: string) => {
-    const type = project.columnTypes
-      .get(source)
-      ?.find((c) => c.name.toLowerCase() === column.toLowerCase())?.type;
-    return type === undefined ? undefined : typeKind(type);
-  };
   const crossfilter = crossfilterColumns(project, dashboard).map(
-    ({ id, column, blocks }): PlanParam => {
+    ({ id, column, blocks, kind }): PlanParam => {
       const pickers = leafBlocks(spec.blocks).filter(({ block, index }) =>
         blocks.includes(blockId(block, index)),
       );
       const geos = pickers.some(({ block }) => block.type === "map") ? geosOf(id, column) : [];
-      const picking = new Set(
-        pickers
-          .flatMap(({ block }) => blockMetricNames(block))
-          .flatMap((name) => [...metricSources(project, name)])
-          .flatMap((source) => kindOf(source, column) ?? []),
-      );
       return {
         id,
         kind: "select",
@@ -88,8 +68,8 @@ export function resolveParams(
         multiple: false,
         default: [],
         sources: bound(column).filter((source) => {
-          const kind = kindOf(source, column);
-          return kind === undefined || picking.size === 0 || picking.has(kind);
+          const own = columnKind(project, source, column);
+          return own === undefined || kind === undefined || own === kind;
         }),
         ...(geos.length === 0 ? {} : { geos }),
         crossfilter: blocks,

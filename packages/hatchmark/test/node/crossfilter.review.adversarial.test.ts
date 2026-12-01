@@ -268,3 +268,99 @@ it("keeps a pick under a filter where the value has rows but falls out of a top 
   expect(kpi(data, east, "channel", "other")).toBe(5);
   expect(data.picks?.[crossKey(west, "channel", "other")]).toBeUndefined();
 });
+
+const typed = (name: string) =>
+  metric({ type: "aggregate", table: name, time: "ordered_at", aggregate: "count" });
+
+it("gives pickers of the same column with different types a pick column each", async () => {
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "mixed",
+      timezone: "UTC",
+      sources: {
+        letters: { type: "csv", path: "data/letters.csv" },
+        numbers: { type: "csv", path: "data/numbers.csv" },
+      },
+    },
+    "data/letters.csv": facts(
+      [
+        ["Social", 2],
+        ["Email", 1],
+      ],
+      "channel",
+    ),
+    "data/numbers.csv": facts(
+      [
+        ["1", 3],
+        ["2", 5],
+      ],
+      "channel",
+    ),
+    "metrics/letters.yaml": typed("letters"),
+    "metrics/numbers.yaml": typed("numbers"),
+    "dashboards/d.yaml": {
+      title: "D",
+      period,
+      blocks: [
+        { type: "bar", id: "by_letter", by: "channel", metrics: ["letters"] },
+        { type: "table", id: "by_number", by: ["channel"], metrics: ["numbers"] },
+        { type: "kpi", id: "k", metric: "numbers" },
+      ],
+    },
+  });
+  expect((await buildProject(root, ["--no-cache"])).code).toBe(0);
+  const data = await segments(root);
+  expect(data.crossfilter?.map((c) => [c.id, c.blocks])).toEqual([["channel_2", ["by_number"]]]);
+  const header = Object.keys(data.states)[0] ?? "";
+  expect(kpi(data, header, "channel_2", "1")).toBe(3);
+  expect(data.picks?.[crossKey(header, "channel", "Social")]).toBeUndefined();
+});
+
+it("never folds a bar's value into another source's spelling of its region", async () => {
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "aliases",
+      timezone: "UTC",
+      sources: {
+        raw: { type: "csv", path: "data/raw.csv" },
+        facts: { type: "csv", path: "data/facts.csv" },
+      },
+    },
+    "data/raw.csv": facts(
+      [
+        ["US", 2],
+        ["CA", 1],
+      ],
+      "country",
+    ),
+    "data/facts.csv": facts(
+      [
+        ["USA", 3],
+        ["Canada", 5],
+      ],
+      "country",
+    ),
+    "metrics/raw.yaml": typed("raw"),
+    "metrics/orders.yaml": orders,
+    "dashboards/d.yaml": {
+      title: "D",
+      period,
+      blocks: [
+        { type: "bar", id: "spelled", by: "country", metrics: ["raw"] },
+        { type: "map", id: "map", geo: "world-countries", region: "country", value: "orders" },
+        { type: "kpi", id: "k", metric: "orders" },
+      ],
+    },
+  });
+  expect((await buildProject(root, ["--no-cache"])).code).toBe(0);
+  const data = await segments(root);
+  expect(data.crossfilter?.map((c) => [c.id, c.blocks]).sort()).toEqual([
+    ["country", ["spelled"]],
+    ["country_2", ["map"]],
+  ]);
+  const header = Object.keys(data.states)[0] ?? "";
+  expect(kpi(data, header, "country", "US")).toBe(0);
+  expect(kpi(data, header, "country_2", "United States")).toBe(3);
+});

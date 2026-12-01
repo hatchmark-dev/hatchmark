@@ -23,6 +23,7 @@ export interface PeriodView {
   nameIsDates: boolean;
   lang?: string;
   presetOnly: string[];
+  picks: NonNullable<DashboardData["blocks"][number]["pick"]>[];
 }
 
 function view(
@@ -57,6 +58,7 @@ function view(
     nameIsDates: text.nameIsDates,
     ...(lang === undefined ? {} : { lang }),
     presetOnly,
+    picks: data.blocks.flatMap((block) => (block.pick ? [block.pick] : [])),
   };
 }
 

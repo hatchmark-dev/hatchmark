@@ -21,7 +21,7 @@ interface Wiring {
 const SVG_NS = "http://www.w3.org/2000/svg";
 let wiring: Wiring | undefined;
 let current: Pick | undefined;
-let refocus: Pick | undefined;
+let refocus: (Pick & { card?: string | undefined }) | undefined;
 const wired = new WeakSet<Element>();
 
 export const crossKey = (state: string, pick: Pick): string =>
@@ -75,12 +75,12 @@ export function wirePicks(next: Wiring): void {
   wiring = next;
 }
 
-function toggle(id: string, key: string | null | undefined): void {
+function toggle(id: string, key: string | null | undefined, from: Element): void {
   const column = wiring?.columns.find((c) => c.id === id);
   if (!wiring || !column || key === null || key === undefined) return;
   const keyboard = focused();
   if (current?.id === id && current.key === key) {
-    refocus = keyboard ? { id, key } : undefined;
+    refocus = keyboard ? { id, key, card: cardOf(from) } : undefined;
     wiring.choose(
       undefined,
       `Cleared ${column.label}: ${key}, showing every ${column.label.toLowerCase()}`,
@@ -89,7 +89,7 @@ function toggle(id: string, key: string | null | undefined): void {
   }
   const pick = { id, key };
   if (!wiring.has(pick)) return;
-  refocus = keyboard ? pick : undefined;
+  refocus = keyboard ? { ...pick, card: cardOf(from) } : undefined;
   wiring.choose(pick, `Filtered to ${column.label}: ${key}`);
 }
 
@@ -142,7 +142,7 @@ function paintRows(root: HTMLElement, id: string, rows: HTMLElement[], label: st
   root.addEventListener("click", (event) => {
     const row = (event.target as Element).closest<HTMLElement>("[data-hm-k]");
     if (row && root.contains(row) && row.classList.contains("hm-pickable"))
-      toggle(id, row.dataset.hmK);
+      toggle(id, row.dataset.hmK, row);
   });
 }
 
@@ -183,7 +183,7 @@ function paintChart(figure: HTMLElement, id: string): void {
   if (wired.has(figure)) return;
   wired.add(figure);
   figure.addEventListener("hm-pick", (event) => {
-    toggle(id, keys[(event as CustomEvent<number>).detail]);
+    toggle(id, keys[(event as CustomEvent<number>).detail], figure);
   });
 }
 
@@ -216,7 +216,7 @@ function paintMap(figure: HTMLElement, id: string): void {
   if (wired.has(figure)) return;
   wired.add(figure);
   figure.addEventListener("hm-pick", (event) => {
-    toggle(id, keys[(event as CustomEvent<string>).detail]);
+    toggle(id, keys[(event as CustomEvent<string>).detail], figure);
   });
 }
 
@@ -263,16 +263,28 @@ export function paintPicks(root: ParentNode): void {
     else paintRows(host, id, [...host.querySelectorAll<HTMLElement>("[data-hm-k]")], column.label);
   }
   if (target === undefined) return;
-  const host = hosts.find((h) => h.dataset.hmPick === target.id && h.checkVisibility());
-  if (!host) return;
+  const visible = hosts.filter((h) => h.dataset.hmPick === target.id && h.checkVisibility());
+  if (visible.length === 0) return;
   refocus = undefined;
-  const row = [...host.querySelectorAll<HTMLElement>("[data-hm-k]")].find(
-    (r) => r.dataset.hmK === target.key,
-  );
-  const control =
-    row?.querySelector<HTMLElement>(".hm-pick-b") ??
+  const own = visible.filter((h) => target.card !== undefined && cardOf(h) === target.card);
+  const controlIn = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLElement>("[data-hm-k]")]
+      .find((r) => r.dataset.hmK === target.key)
+      ?.querySelector<HTMLElement>(".hm-pick-b:not([disabled])") ??
     [...host.querySelectorAll<HTMLElement>("svg[data-hm-kind]")].find(
       (svg) => svg.getBoundingClientRect().width > 0,
     );
+  const chip = document.querySelector<HTMLElement>("[data-hm-picks]:not([hidden]) button");
+  const control =
+    own.map(controlIn).find(Boolean) ??
+    chip ??
+    [...visible, ...hosts].map(controlIn).find(Boolean) ??
+    [...hosts]
+      .flatMap((h) => [...h.querySelectorAll<HTMLElement>(".hm-pick-b:not([disabled])")])
+      .find((b) => b.checkVisibility());
   control?.focus();
+}
+
+function cardOf(element: Element): string | undefined {
+  return element.closest("[aria-labelledby]")?.getAttribute("aria-labelledby") ?? undefined;
 }
