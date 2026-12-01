@@ -637,9 +637,12 @@ function legend(
 export function lacksData(block: MapData, ctx: RenderContext, geography: Geography): boolean {
   const byId = new Map(block.regions.map((g) => [g.id, g]));
   const colors = mapColors(block, ctx);
-  return geography.regions.some(
-    (g) => !g.remote && regionFill(block, byId.get(g.id), colors) === undefined,
-  );
+  return geography.regions.some((g) => {
+    if (g.remote) return false;
+    const row = byId.get(g.id);
+    if (!g.dot) return regionFill(block, row, colors) === undefined;
+    return block.shape !== "symbols" && row !== undefined && regionColor(row, colors) === undefined;
+  });
 }
 
 function noDataKey(block: MapData, ctx: RenderContext, hollowDot = false): string {
