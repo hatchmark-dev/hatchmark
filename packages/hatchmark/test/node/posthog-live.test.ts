@@ -87,7 +87,7 @@ describe.skipIf(!LIVE)("posthog live", () => {
   toTimeZone(toDateTime64('2026-03-08 07:30:00', 6, 'UTC'), 'America/New_York') AS local_at,
   ['a', 'b'] AS tags,
   if(1 = 0, 1, NULL) AS gap,
-  true AS paid,
+  toBool(1) AS paid,
   'naïve ☕' AS text`);
     const { rows } = await read(
       file,
