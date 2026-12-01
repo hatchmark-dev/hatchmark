@@ -89,27 +89,30 @@ function pick<T>(random: () => number, items: readonly T[], weight: (item: T) =>
   return items[items.length - 1] as T;
 }
 
-const START = Date.UTC(2025, 10, 1);
-const DAYS = 365;
+const START = Date.UTC(2024, 10, 1);
+const DAYS = 730;
+const MONTH_DEMAND = [0.74, 0.7, 0.78, 0.8, 0.82, 0.76, 0.74, 0.79, 0.84, 0.88, 1, 0.97];
 
-export function sampleOrdersCsv(rows = 1500, seed = 20261127): string {
+export function sampleOrdersCsv(rows = 3200, seed = 20261127): string {
   const random = lcg(seed);
   const out = ["order_id,ordered_at,customer_id,region,state,plan,industry,status,amount"];
   const lines: [number, string][] = [];
+  const growth = (day: number) => 0.8 + (0.2 * day) / DAYS;
   for (let i = 0; i < rows; i++) {
     let day = Math.floor(random() * DAYS);
     for (;;) {
       const month = new Date(START + day * 86_400_000).getUTCMonth();
-      if (random() < (month === 10 || month === 11 ? 1 : 0.7)) break;
+      if (random() < (MONTH_DEMAND[month] ?? 1) * growth(day)) break;
       day = Math.floor(random() * DAYS);
     }
     const date = new Date(START + day * 86_400_000).toISOString().slice(0, 10);
     const [state, region] = pick(random, STATES, (s) => s[2]);
     const [plan, , low, high] = pick(random, PLANS, (p) => p[1]);
     const industry = INDUSTRIES[Math.floor(random() * INDUSTRIES.length)] ?? "Other";
-    const customer = `C${String(1 + Math.floor(random() * 600)).padStart(4, "0")}`;
+    const pool = Math.round(500 + (160 * day) / DAYS);
+    const customer = `C${String(1 + Math.floor(random() * pool)).padStart(4, "0")}`;
     const status = random() < 0.94 ? "paid" : "refunded";
-    const amount = (low + (high - low) * random() ** 2).toFixed(2);
+    const amount = ((low + (high - low) * random() ** 2) * (0.96 + (0.08 * day) / DAYS)).toFixed(2);
     lines.push([
       day,
       `${date},${customer},${region},${state},${plan},${industry},${status},${amount}`,
