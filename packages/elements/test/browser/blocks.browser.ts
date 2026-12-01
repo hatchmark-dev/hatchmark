@@ -5,7 +5,7 @@ import { page as html, type Payments, servePayments } from "./payments-server.js
 
 const BLOCKS: Record<string, string[]> = {
   global_payments: ["daily_volume", "decline_reasons", "auth_by_region", "by_region"],
-  regions: ["top_countries", "auth_by_region", "region_map"],
+  regions: ["volume", "top_countries", "auth_by_region", "region_map"],
 };
 
 let served: Payments;
@@ -36,7 +36,22 @@ function measure(root: Document | ShadowRoot, id: string) {
   const svgs = [...card.querySelectorAll("svg")].filter(
     (s) => s.getBoundingClientRect().width > 0 && !s.closest("button"),
   );
+  const strip = card.closest(".hm-strip");
+  const edges = strip ? getComputedStyle(strip) : null;
+  const phoneNote = card.querySelector<HTMLElement>(".hm-kpi-note-m");
+  const notes =
+    phoneNote && phoneNote.offsetParent !== null
+      ? [...phoneNote.querySelectorAll(":scope > span > span")].map((part) => part.textContent)
+      : [];
+  if (phoneNote) phoneNote.style.display = "none";
+  const text = (card as HTMLElement).innerText.replace(/\s+/g, " ").trim();
+  if (phoneNote) phoneNote.style.display = "";
   return {
+    host: edges
+      ? Math.round(
+          box.width + parseFloat(edges.borderLeftWidth) + parseFloat(edges.borderRightWidth),
+        )
+      : Math.round(box.width),
     width: Math.round(box.width),
     padding: style.padding,
     title: title ? getComputedStyle(title).fontSize : null,
@@ -45,7 +60,8 @@ function measure(root: Document | ShadowRoot, id: string) {
       const r = s.getBoundingClientRect();
       return `${Math.round(r.width)}x${Math.round(r.height)}:${s.querySelectorAll("text").length}`;
     }),
-    text: (card as HTMLElement).innerText.replace(/\s+/g, " ").trim(),
+    text,
+    notes,
   };
 }
 
@@ -106,7 +122,7 @@ describe.each([
                 const m = new Function(`return (${fn})`)() as typeof measure;
                 return m(chart.shadowRoot as ShadowRoot, id);
               },
-              { id, dashboard: dashboardName, width: own?.width as number, fn },
+              { id, dashboard: dashboardName, width: own?.host as number, fn },
             );
             expect(embedded, id).not.toBeNull();
             const pageLook = own as NonNullable<typeof own>;
@@ -115,10 +131,14 @@ describe.each([
               Object.entries(pageLook)
                 .filter(
                   ([k, v]) =>
+                    k !== "notes" &&
                     JSON.stringify(v) !== JSON.stringify(embedLook[k as keyof typeof embedLook]),
                 )
                 .map(([k, v]) => [k, [v, embedLook[k as keyof typeof embedLook]]]),
             );
+            let matched = 0;
+            for (const part of embedLook.notes) if (part === pageLook.notes[matched]) matched++;
+            if (matched < pageLook.notes.length) diff.notes = [pageLook.notes, embedLook.notes];
             if (Object.keys(diff).length > 0) diffs[id] = diff;
           }
           expect(diffs).toEqual({});
