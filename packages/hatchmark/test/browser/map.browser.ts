@@ -590,11 +590,7 @@ describe("map that switches values in a browser", () => {
     ] as const) {
       const page = await open(name, width);
       const boxes = async () =>
-        Promise.all(
-          [".hm-map-classes", ".hm-map-none", ".hm-map-frame"].map((s) =>
-            box(page, `${shown} ${s}`),
-          ),
-        );
+        Promise.all([".hm-map-classes", ".hm-map-frame"].map((s) => box(page, `${shown} ${s}`)));
       const first = await boxes();
       const buttons = page.locator(".hm-map-card .hm-seg button");
       for (const i of [1, 2]) {

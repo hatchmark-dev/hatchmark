@@ -137,7 +137,8 @@ Scales run from pale to dark in one hue, or through grey between two hues, never
 
 ## Behavior
 
-- A legend above the map labels every class boundary, plus a "No data" swatch.
+- A legend above the map labels every class boundary, plus a "No data" swatch while a region on
+  the map has no data.
 - Hovering a region or a bar list row highlights both, with the value, the rank and, for a total,
   the share. The arrow keys step through regions in rank order.
 - The US map puts Alaska, Hawaii and Puerto Rico in insets. On the world map, countries too small

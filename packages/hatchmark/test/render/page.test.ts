@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY, SALES } from "../../gallery/variants.js";
+import type { DashboardData } from "../../src/compiler/dashboard-data.js";
 import {
   type PageLink,
   pageLinks,
@@ -7,6 +8,7 @@ import {
   renderFragment,
 } from "../../src/render/index.js";
 import type { DashboardFilter } from "../../src/spec/dashboard.js";
+import TRENDS from "../fixtures/global-sales/trends.data.json" with { type: "json" };
 
 const ASSETS = { runtime: "../_hatchmark/hatchmark.js", fonts: {} };
 
@@ -33,6 +35,19 @@ describe("dashboard page", () => {
       const html = renderFragment(entry.data);
       expect(html, entry.variant).not.toMatch(/NaN|Infinity|undefined|\[object/);
     }
+  });
+
+  it("reads the header as title, description, then controls and the data-through line", () => {
+    const page = renderDashboardPage(TRENDS as unknown as DashboardData, { assets: ASSETS });
+    const header = page.slice(
+      page.indexOf('<header class="hm-header">'),
+      page.indexOf("</header>"),
+    );
+    const at = (needle: string) => header.indexOf(needle);
+    expect(at("<h1>")).toBeGreaterThan(-1);
+    expect(at("<h1>")).toBeLessThan(at('class="hm-description"'));
+    expect(at('class="hm-description"')).toBeLessThan(at('class="hm-header-side"'));
+    expect(at('class="hm-description"')).toBeLessThan(at('class="hm-asof"'));
   });
 
   it("gives every chart a text alternative and a data table", () => {

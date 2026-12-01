@@ -5,6 +5,7 @@ import { runAll } from "../../src/cli/commands/build.js";
 import type { DashboardData, KpiData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { runDashboard } from "../../src/compiler/run.js";
+import { US_STATE_ENTRIES } from "../../src/geo/aliases-us.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
 import { renderFragment } from "../../src/render/index.js";
@@ -179,6 +180,25 @@ describe("insets the data never names", () => {
     );
     expect(block(kept, "t").hiddenInsets).toBeUndefined();
     expect(html(kept)).toContain('data-hm-r="PR"');
+  });
+
+  it("shows the No data key only while a drawn region lacks data", async () => {
+    const states = US_STATE_ENTRIES.map((s) => s.usps).filter(
+      (id) => !["AS", "GU", "MP", "PR", "VI"].includes(id),
+    );
+    const rows = (ids: string[]) => [
+      "d,region,status",
+      ...ids.map((id) => `2026-06-02,${id},paid`),
+    ];
+    for (const extra of [{ shape: "tiles", tile: "hex" }, {}]) {
+      const full = await maps(rows(states), [map("t", "us-states", extra)]);
+      expect(block(full, "t").hiddenInsets).toEqual(["PR"]);
+      expect(html(full)).not.toContain("hm-map-none");
+      const gap = await maps(rows(states.filter((id) => id !== "WY")), [
+        map("t", "us-states", extra),
+      ]);
+      expect(html(gap)).toContain("hm-map-none");
+    }
   });
 
   it("works per inset on us-counties: an inset stays while any of its counties has rows", async () => {
