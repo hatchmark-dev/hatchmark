@@ -5,6 +5,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import type { SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 import { toYaml } from "../yaml.js";
@@ -104,7 +105,7 @@ async function embedded(name: string): Promise<SegmentData> {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  return JSON.parse(json?.[1] ?? "{}");
+  return readSegments(JSON.parse(json?.[1] ?? "{}"));
 }
 
 const shown = (data: DashboardData, metric: string) => {
@@ -167,6 +168,51 @@ describe("segment toggle", () => {
       await page.close();
     });
   }
+
+  it("opens on the page's own view when a requested combination can't be read", async () => {
+    const html = await readFile(path.join(root, "dist", "toggles", "index.html"), "utf8");
+    const tag = /(<script type="application\/json" data-hm-segments[^>]*>)(.*?)(<\/script>)/s;
+    const raw = JSON.parse(html.match(tag)?.[2] ?? "{}");
+    for (const name of ["paid_marketing", "americas"]) {
+      if (raw.states[name]?.from === undefined) throw new Error(`${name} is not a patch`);
+      raw.states[name].from = "missing";
+    }
+    const broken = JSON.stringify(raw).replaceAll("<", "\\u003c");
+    await writeFile(
+      path.join(root, "dist", "toggles", "broken.html"),
+      html.replace(tag, (_, open, __, close) => `${open}${broken}${close}`),
+    );
+    const { states } = await embedded("toggles");
+    const none = states[""]?.data;
+    if (!none) throw new Error("no default state");
+
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(
+      `${file("toggles").replace("index.html", "broken.html")}?segments=paid_marketing`,
+    );
+    await settled(page);
+    await expect.poll(() => new URL(page.url()).searchParams.get("segments")).toBeNull();
+    expect(await chip(page, "paid_marketing").getAttribute("aria-pressed")).toBe("false");
+    expect(await kpi(page, "Revenue")).toBe(shown(none, "revenue"));
+    await page.close();
+
+    const { page: live, errors: liveErrors } = await open("toggles", "?segments=americas");
+    await settled(live);
+    expect(await chip(live, "americas").getAttribute("aria-pressed")).toBe("true");
+    await live.evaluate((text) => {
+      const script = document.querySelector("script[data-hm-segments]");
+      if (script) script.textContent = text;
+      window.hatchmark?.refresh();
+    }, broken);
+    await expect.poll(() => new URL(live.url()).searchParams.get("segments")).toBeNull();
+    await settled(live);
+    expect(await chip(live, "americas").getAttribute("aria-pressed")).toBe("false");
+    await expect.poll(() => kpi(live, "Revenue")).toBe(shown(none, "revenue"));
+    expect([...errors, ...liveErrors]).toEqual([]);
+    await live.close();
+  });
 
   it("keeps the chosen preset when a segment turns on", async () => {
     const { states } = await embedded("periods");

@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { optionKey } from "../../src/compiler/params.js";
 import { type SegmentData, stateKey } from "../../src/compiler/segment-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 
@@ -34,7 +35,7 @@ async function built(rows: string[], blocks: unknown[], multiple = false) {
   const json = /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(
     html,
   )?.[1];
-  return JSON.parse(json ?? "{}") as SegmentData;
+  return readSegments(JSON.parse(json ?? "{}")) as SegmentData;
 }
 
 const map = (id: string, geo: string) => ({

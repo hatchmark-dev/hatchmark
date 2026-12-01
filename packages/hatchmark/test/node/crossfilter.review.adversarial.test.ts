@@ -7,6 +7,7 @@ import {
   type KpiData,
   type SegmentData,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 
@@ -35,7 +36,7 @@ async function segments(root: string, dashboard = "d"): Promise<SegmentData> {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  return JSON.parse(json?.[1] ?? "{}");
+  return readSegments(JSON.parse(json?.[1] ?? "{}"));
 }
 
 const kpi = (data: SegmentData, header: string, id: string, key: string) =>

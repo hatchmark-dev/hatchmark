@@ -11,6 +11,7 @@ import {
   type TextValue,
 } from "../../src/compiler/index.js";
 import { combinedState, customRangeDashboard } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { renderDashboardBlocks } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
@@ -294,7 +295,7 @@ beforeAll(async () => {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  segments = JSON.parse(json?.[1] ?? "{}");
+  segments = readSegments(JSON.parse(json?.[1] ?? "{}"));
 });
 
 afterAll(async () => {

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { plottedValues } from "../../src/render/line.js";
 import { renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -183,7 +184,9 @@ describe("HM4061 for a negative part only some states of the page show", () => {
     expect(found.every((d) => d.message.includes('"Solar"'))).toBe(true);
     expect(found.some((d) => d.file === "dashboards/ohio.yaml")).toBe(false);
     const html = await readFile(path.join(root, "dist", "picked", "index.html"), "utf8");
-    const segments = JSON.parse(html.match(/data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ?? "{}");
+    const segments = readSegments(
+      JSON.parse(html.match(/data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ?? "{}"),
+    );
     const texas = Object.entries<{ blocks: Record<string, DashboardData["blocks"]> }>(
       segments.picks,
     ).find(([key]) => key.includes("Texas"))?.[1];

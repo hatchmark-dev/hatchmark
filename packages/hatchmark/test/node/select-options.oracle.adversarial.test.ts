@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -148,9 +149,11 @@ let oracle: Oracle;
 const pages = new Map<string, string>();
 const q = (v: string) => "'" + v.replaceAll("'", "''") + "'";
 const seg = (html: string) =>
-  JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "null",
+  readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "null",
+    ),
   );
 function near(a: unknown, b: unknown) {
   if (a == null || b == null)

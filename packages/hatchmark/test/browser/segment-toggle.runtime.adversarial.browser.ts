@@ -9,6 +9,7 @@ import {
   type PeriodData,
   type SegmentData,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "../node/fixture.js";
@@ -119,7 +120,9 @@ afterAll(async () => {
 
 async function embedded(at: string): Promise<SegmentData> {
   const html = await readFile(path.join(at, "dist", "d", "index.html"), "utf8");
-  return JSON.parse(html.match(/data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ?? "{}");
+  return readSegments(
+    JSON.parse(html.match(/data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ?? "{}"),
+  );
 }
 
 function texts(data: DashboardData): Record<Name, string> {

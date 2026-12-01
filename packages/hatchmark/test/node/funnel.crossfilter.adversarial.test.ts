@@ -8,6 +8,7 @@ import type {
   SegmentData,
 } from "../../src/compiler/index.js";
 import { type CustomRangeData, customRangeDashboard } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { blockPayload, payloadDashboard, renderDashboardBlocks } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { blockValidator } from "../render/block-validator.js";
@@ -138,9 +139,11 @@ beforeAll(async () => {
   const built = await buildProject(root);
   expect(built.code, JSON.stringify(built.report).slice(0, 2000)).toBe(0);
   html = await readFile(path.join(root, "dist", "xf", "index.html"), "utf8");
-  page = JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "{}",
+  page = readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "{}",
+    ),
   );
 });
 afterAll(async () => {

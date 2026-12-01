@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, expect, it, vi } from "vitest";
 import { crossKey, type KpiData, type SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 
@@ -44,7 +45,7 @@ async function build(files: Record<string, string>, blocks: unknown[]) {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  const data: SegmentData = JSON.parse(json?.[1] ?? "{}");
+  const data: SegmentData = readSegments(JSON.parse(json?.[1] ?? "{}"));
   const value = (id: string, column?: string, key?: string) => {
     const own =
       column === undefined || key === undefined

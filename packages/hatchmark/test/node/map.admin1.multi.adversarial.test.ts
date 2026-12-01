@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { combinedState } from "../../src/compiler/period-data.js";
 import { type SegmentData, stateKey } from "../../src/compiler/segment-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -109,10 +110,12 @@ async function build() {
   const res = await buildProject(root);
   expect(res.code, JSON.stringify(res.report).slice(0, 2000)).toBe(0);
   const seg = async (n: string) =>
-    JSON.parse(
-      /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(
-        await readFile(path.join(root, "dist", n, "index.html"), "utf8"),
-      )![1]!,
+    readSegments(
+      JSON.parse(
+        /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(
+          await readFile(path.join(root, "dist", n, "index.html"), "utf8"),
+        )![1]!,
+      ),
     ) as SegmentData;
   return { root, ca: await seg("ca"), uk: await seg("uk") };
 }

@@ -10,6 +10,7 @@ import {
   type SegmentData,
   type TableData,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -284,7 +285,7 @@ beforeAll(async () => {
     const json = html.match(
       /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
     );
-    pages.set(name, JSON.parse(json?.[1] ?? "{}"));
+    pages.set(name, readSegments(JSON.parse(json?.[1] ?? "{}")));
   }
 });
 

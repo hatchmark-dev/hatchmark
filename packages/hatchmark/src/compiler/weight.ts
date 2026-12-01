@@ -2,6 +2,7 @@ import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project } from "../spec/index.js";
 import type { PeriodData } from "./period-data.js";
 import type { SegmentData } from "./segment-build.js";
+import { embedSegments } from "./state-patch.js";
 
 /**
  * The most a dashboard page should weigh, in bytes of HTML: everything the page carries, the
@@ -29,7 +30,7 @@ export function pageWeight(
   if (total <= PAGE_BUDGET) return undefined;
   const presets = periods ? bytes(JSON.stringify(periods.presets)) : 0;
   const custom = periods?.custom ? bytes(JSON.stringify(periods.custom)) : 0;
-  const segmented = segments ? bytes(JSON.stringify(segments.states)) : 0;
+  const segmented = segments ? bytes(JSON.stringify(embedSegments(segments).states)) : 0;
   const picked = segments?.picks ? bytes(JSON.stringify(segments.picks)) : 0;
   const combined = segments?.combine ? bytes(JSON.stringify(segments.combine)) : 0;
   const file = project.dashboards.get(dashboard);

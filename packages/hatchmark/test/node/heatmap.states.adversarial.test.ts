@@ -3,6 +3,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DashboardData, HeatmapData, SegmentData } from "../../src/compiler/index.js";
 import { combinedState, customRangeDashboard } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -437,10 +438,12 @@ beforeAll(async () => {
     const html = await readFile(path.join(root, "dist", name, "index.html"), "utf8");
     segs.set(
       name,
-      JSON.parse(
-        html.match(
-          /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
-        )?.[1] ?? "{}",
+      readSegments(
+        JSON.parse(
+          html.match(
+            /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
+          )?.[1] ?? "{}",
+        ),
       ),
     );
   }

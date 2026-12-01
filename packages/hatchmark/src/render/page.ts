@@ -20,6 +20,7 @@ import type {
 } from "../compiler/dashboard-data.js";
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
+import { embedSegments } from "../compiler/state-patch.js";
 import { focusGeography, foldParts } from "../geo/focus.js";
 import { withoutInsets } from "../geo/insets.js";
 import { tileGeography } from "../geo/us-tiles.js";
@@ -1638,7 +1639,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? `<script type="application/json" data-hm-periods>${scriptJson(options.periods)}</script>`
       : "",
     options.segments
-      ? `<script type="application/json" data-hm-segments${options.assets.periods ? ` data-hm-engine="${esc(options.assets.periods)}"` : ""}${geoAttr(geo)}>${scriptJson(options.segments)}</script>`
+      ? `<script type="application/json" data-hm-segments${options.assets.periods ? ` data-hm-engine="${esc(options.assets.periods)}"` : ""}${geoAttr(geo)}>${scriptJson(embedSegments(options.segments, data))}</script>`
       : "",
     options.periods || options.segments ? RANGES_SLOT : "",
     options.pages ? pageLinksScript(options.pages, data.name) : "",

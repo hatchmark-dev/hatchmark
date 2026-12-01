@@ -5,6 +5,7 @@ import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import { combinedState, type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import {
@@ -147,7 +148,7 @@ async function embedded(name: string): Promise<SegmentData> {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  return JSON.parse(json?.[1] ?? "{}");
+  return readSegments(JSON.parse(json?.[1] ?? "{}"));
 }
 
 const shown = (data: DashboardData | undefined, metric: string) => {
@@ -625,9 +626,12 @@ describe("listed selects with a period filter and two bands", () => {
 
   it("keeps the shared period for a listed value, from a link and after a choice", async () => {
     const html = await readFile(path.join(own, "dist", "periods", "index.html"), "utf8");
-    const segments = JSON.parse(
-      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-        "{}",
+    const segments = readSegments(
+      JSON.parse(
+        html.match(
+          /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
+        )?.[1] ?? "{}",
+      ),
     ) as SegmentData;
     expect(Object.values(segments.states).every((s) => s.periods !== undefined)).toBe(true);
     const { page, errors } = await visit(

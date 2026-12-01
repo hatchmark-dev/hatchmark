@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 
@@ -68,9 +69,11 @@ async function project(filters: unknown[], report?: string) {
 }
 
 const embedded = (html: string) =>
-  JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "null",
+  readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "null",
+    ),
   ) as SegmentData | null;
 
 const kpi = (state: SegmentData["states"][string] | undefined) =>

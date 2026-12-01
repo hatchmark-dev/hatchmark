@@ -10,6 +10,7 @@ import {
   type TextData,
 } from "../../src/compiler/index.js";
 import { combinedState, customRangeDashboard } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { renderDashboardBlocks, zoomCard } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
@@ -383,7 +384,7 @@ beforeAll(async () => {
     const json = html[d].match(
       /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
     );
-    segs[d] = JSON.parse(json?.[1] ?? "{}");
+    segs[d] = readSegments(JSON.parse(json?.[1] ?? "{}"));
   }
 });
 

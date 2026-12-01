@@ -10,6 +10,7 @@ import type {
   MapData,
 } from "../../src/compiler/dashboard-data.js";
 import { crossKey, type SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
@@ -57,7 +58,7 @@ async function embedded(): Promise<SegmentData> {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  return JSON.parse(json?.[1] ?? "{}");
+  return readSegments(JSON.parse(json?.[1] ?? "{}"));
 }
 
 function base(data: SegmentData): DashboardData {

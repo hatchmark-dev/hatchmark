@@ -5,6 +5,7 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import { combinedState, type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "../node/fixture.js";
@@ -70,9 +71,11 @@ afterAll(async () => {
 const file = (name: string) => `file://${path.join(root, "dist", name, "index.html")}`;
 async function embedded(name: string): Promise<SegmentData> {
   const html = await readFile(path.join(root, "dist", name, "index.html"), "utf8");
-  return JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "{}",
+  return readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "{}",
+    ),
   );
 }
 const shown = (data: DashboardData | undefined, m: string) => {

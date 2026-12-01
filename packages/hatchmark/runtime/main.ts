@@ -1,4 +1,5 @@
 import { pickHasRows } from "../src/compiler/pick-rows.js";
+import { readSegments } from "../src/compiler/state-patch.js";
 import { mountFind } from "./find.js";
 import {
   cardKey,
@@ -209,7 +210,7 @@ function mountStates(params: URLSearchParams): void {
     crossfilter?: PickColumn[];
     picks?: Record<string, PickState>;
   };
-  let parsed: Payload = JSON.parse(payload);
+  let parsed: Payload = readSegments(JSON.parse(payload));
   let { states, combine } = parsed;
   const columns = parsed.crossfilter ?? [];
   const group = document.querySelector<HTMLElement>("[data-hm-segment-filter]");
@@ -300,6 +301,13 @@ function mountStates(params: URLSearchParams): void {
     if (!same && chosen.length === 0 && hasEmpty(select.id)) writeBareParam(select.id);
     else writeParams(select.id, same ? undefined : chosen.length === 0 ? [""] : chosen);
   };
+  const restore = () => {
+    const on = initialSegments === "" ? [] : initialSegments.split(",");
+    for (const b of buttons)
+      b.setAttribute("aria-pressed", String(on.includes(b.dataset.hmSegment ?? "")));
+    for (const select of selects) select.set(initialSelects.get(select.id) ?? []);
+    setPick(undefined);
+  };
   const show = async (announce: string | undefined) => {
     const chosen = key();
     const grid = document.querySelector<HTMLElement>("main");
@@ -307,7 +315,14 @@ function mountStates(params: URLSearchParams): void {
     const state = await stateOf(chosen).finally(() => {
       if (key() === chosen) grid?.removeAttribute("aria-busy");
     });
-    if (state === undefined || key() !== chosen) return;
+    if (key() !== chosen) return;
+    if (state === undefined) {
+      if (chosen !== initial) {
+        restore();
+        void show("This view is not available, showing the page as it opens");
+      }
+      return;
+    }
     if (buttons.length > 0) {
       const segments = segmentKey();
       writeParam(segmentId, segments === initialSegments ? undefined : segments);
@@ -389,7 +404,7 @@ function mountStates(params: URLSearchParams): void {
     const next = script.textContent;
     if (!next || next === loaded) return;
     loaded = next;
-    parsed = JSON.parse(next);
+    parsed = readSegments(JSON.parse(next));
     ({ states, combine } = parsed);
     const nextColumns = parsed.crossfilter ?? [];
     for (const column of columns)

@@ -9,6 +9,7 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -138,7 +139,9 @@ function embedded<T>(html: string, attr: string): T | undefined {
   const m = html.match(
     new RegExp(`<script type="application/json" ${attr}[^>]*>(.*?)</script>`, "s"),
   );
-  return m ? (JSON.parse(m[1] ?? "null") as T) : undefined;
+  if (!m) return undefined;
+  const parsed = JSON.parse(m[1] ?? "null");
+  return (attr === "data-hm-segments" ? readSegments(parsed) : parsed) as T;
 }
 
 const states = (name: string) => {

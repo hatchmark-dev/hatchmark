@@ -8,6 +8,7 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { DEFAULT_THEME, seriesPaints } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";
@@ -226,7 +227,7 @@ describe("series groups across periods, filters and stacks", () => {
     for (const name of ["plain", "grouped"]) {
       const html = await readFile(path.join(scoped.root, "dist", name, "index.html"), "utf8");
       const states = /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s;
-      const filters = JSON.parse(html.match(states)?.[1] ?? "{}") as SegmentData;
+      const filters = readSegments(JSON.parse(html.match(states)?.[1] ?? "{}")) as SegmentData;
       const page = html.replace(states, "");
       expect(page, name).toContain("Partners");
       expect(page, name).not.toContain("EastOnlyChannel");

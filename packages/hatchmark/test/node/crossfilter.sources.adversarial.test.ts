@@ -2,6 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
 import type { SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, writeProject } from "./fixture.js";
 
@@ -9,9 +10,11 @@ vi.setConfig({ testTimeout: 300_000 });
 const PERIOD = { asOf: "2026-06-30", range: "last_12_months", compare: "previous_period" };
 const q = (v: string) => "'" + v.replaceAll("'", "''") + "'";
 const seg = (html: string): SegmentData =>
-  JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "{}",
+  readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "{}",
+    ),
   );
 const report = (b: any) =>
   JSON.stringify(
