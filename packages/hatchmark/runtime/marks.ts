@@ -91,7 +91,7 @@ function forgetDetached(): void {
   }
 }
 
-function redrawAll(): void {
+export function redrawAll(): void {
   forgetDetached();
   for (const [canvas, colors] of canvases) draw(canvas, colors);
 }

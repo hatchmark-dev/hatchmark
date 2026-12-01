@@ -1,0 +1,26 @@
+{
+  "name": "@hatchmark/elements",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The <hatchmark-chart> and <hatchmark-scope> custom elements: Hatchmark blocks in any web page.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=23.6.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "d3-array": "^3.2.5",
+    "d3-scale": "^4.0.3",
+    "d3-shape": "^3.2.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}
