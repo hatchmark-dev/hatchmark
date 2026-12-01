@@ -22,10 +22,10 @@ const VISITS = Array.from({ length: 28 }, (_, i) => ({
 
 type Diagnostic = { code: string; message: string; severity: string; pointer?: string };
 
-const LAST_COMPLETE_DAY = "2026-05-27";
+const WINDOW_START = "2026-05-02";
 
 const sumWhere = (channel: string) =>
-  ORDERS.filter((o) => o.channel === channel && o.day <= LAST_COMPLETE_DAY).reduce(
+  ORDERS.filter((o) => o.channel === channel && o.day >= WINDOW_START).reduce(
     (sum, o) => sum + o.amount,
     0,
   );
