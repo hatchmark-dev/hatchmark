@@ -225,18 +225,13 @@ describe("the No data key", () => {
       ).not.toContain("No data</span>");
   });
 
-  const regions0 = () =>
-    (GALLERY.find((v) => v.variant === "map-world-rate")?.data.blocks[0] as MapData)
-      .regions[0] as MapData["regions"][number];
-
   it("shows for a small country a choropleth draws as a hollow dot", () => {
     const dot = WORLD_COUNTRIES.regions.find((g) => g.dot && !g.remote);
     if (dot === undefined) throw new Error("no dot country");
-    const { class: _, ...hollow } = regions0();
-    const page = world("map-world-rate", (regions) => [
-      ...regions,
-      { ...hollow, id: dot.id, value: null },
-    ]);
+    const page = world("map-world-rate", (regions) => {
+      const { class: _, ...hollow } = regions[0] as MapData["regions"][number];
+      return [...regions, { ...hollow, id: dot.id, value: null }];
+    });
     expect(page).toContain("No data</span>");
     expect(world("map-world-rate", (regions) => regions.slice(1))).toContain("No data</span>");
   });
