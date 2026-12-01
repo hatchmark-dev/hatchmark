@@ -4,6 +4,7 @@
 
 import { pickHasRows } from "../src/compiler/pick-rows.js";
 import { attachCohort } from "./cohort.js";
+import { mountFind } from "./find.js";
 import { wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
@@ -862,6 +863,7 @@ function start(): void {
   readZooms(params);
   mount(document);
   mountNav(document);
+  mountFind(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
     refreshers.push(mountPeriod(root, redraw));
   }

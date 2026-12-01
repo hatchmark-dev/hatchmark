@@ -174,6 +174,98 @@ describe("navigation", () => {
     await page.close();
   });
 
+  it("finds a page from Ctrl+K or Cmd+K by title or group, and opens it with Enter", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(`${url("trends")}?theme=dark`);
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    const input = finder.getByRole("combobox", { name: "Find a page" });
+    const options = finder.getByRole("option");
+    expect(await finder.isVisible()).toBe(false);
+    await page.keyboard.press("Control+k");
+    expect(await finder.isVisible()).toBe(true);
+    expect(await input.evaluate((e) => e === document.activeElement)).toBe(true);
+    expect(await options.allTextContents()).toEqual([
+      "Global sales",
+      "Sales trendsFinance",
+      "October reviewFinance",
+    ]);
+    const selected = finder.locator("[aria-selected=true]");
+    expect(await selected.textContent()).toBe("Sales trendsFinance");
+    expect(await selected.getAttribute("aria-current")).toBe("page");
+    expect(await input.getAttribute("aria-activedescendant")).toBe(
+      await selected.getAttribute("id"),
+    );
+    await page.keyboard.press("Meta+k");
+    expect(await finder.isVisible()).toBe(false);
+    await page.keyboard.press("Meta+k");
+    expect(await input.inputValue()).toBe("");
+    await input.fill("octrev");
+    expect(await options.allTextContents()).toEqual(["October reviewFinance"]);
+    expect(await options.first().getAttribute("href")).toBe("../2026-10/index.html?theme=dark");
+    await input.fill("fin");
+    expect(await options.allTextContents()).toEqual([
+      "Sales trendsFinance",
+      "October reviewFinance",
+    ]);
+    expect(await options.first().locator("mark").allTextContents()).toEqual(["Fin"]);
+    await input.fill("zzz");
+    expect(await options.count()).toBe(0);
+    expect(await finder.getByText("No matching pages").isVisible()).toBe(true);
+    await input.fill("sal");
+    expect(await options.allTextContents()).toEqual(["Sales trendsFinance", "Global sales"]);
+    await page.keyboard.press("ArrowUp");
+    expect(await selected.textContent()).toBe("Global sales");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/sales\/index\.html\?theme=dark$/);
+    await page.close();
+  });
+
+  it("opens from the sidebar button, returns focus on Escape, and leaves Ctrl+K to a focused field", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(url("sales"));
+    const button = page.locator("nav.hm-nav").getByRole("button", { name: "Find a page" });
+    expect(await button.locator("kbd").textContent()).toBe(
+      process.platform === "darwin" ? "\u2318K" : "Ctrl K",
+    );
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    await button.click();
+    expect(await finder.isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    expect(await finder.isVisible()).toBe(false);
+    expect(await button.evaluate((e) => e === document.activeElement)).toBe(true);
+    await page.evaluate(() => {
+      const field = document.createElement("input");
+      document.body.prepend(field);
+      field.focus();
+    });
+    await page.keyboard.press("Control+k");
+    expect(await finder.isVisible()).toBe(false);
+    await page.emulateMedia({ media: "print" });
+    expect(await button.isVisible()).toBe(false);
+    await page.close();
+  });
+
+  it("opens from the bar's search button on a phone and follows a tapped page", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto(url("sales"));
+    const button = page.getByRole("button", { name: "Find a page" });
+    expect(await button.count()).toBe(1);
+    expect((await button.boundingBox())?.height).toBe(44);
+    await button.tap();
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    expect((await finder.boundingBox())?.width).toBe(374);
+    await finder.getByRole("combobox").fill("oct");
+    await finder.getByRole("option", { name: /October review/ }).tap();
+    await page.waitForURL(/\/2026-10\/index\.html$/);
+    expect(await page.locator(".hm-navbar-page").textContent()).toBe("October review");
+    await context.close();
+  });
+
   it("hides every part of the navigation in print and keeps the header brand", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(url("2026-10"));
