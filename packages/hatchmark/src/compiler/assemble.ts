@@ -2175,7 +2175,7 @@ class Assembler {
         (a, b) => b.cells - a.cells || compareKey(a.key, b.key, this.compareText),
       );
       const rank = new Map(ranked.map((r, i) => [id(r.key), i]));
-      const won = new Map<string, number>();
+      const winners: Key[] = [];
       const split: string[] = [];
       for (const [cell, { x, y, counts }] of tallies) {
         const total = [...counts.values()].reduce((s, n) => s + n, 0);
@@ -2187,7 +2187,7 @@ class Assembler {
           continue;
         }
         const [c, rows] = best;
-        won.set(c, (won.get(c) ?? 0) + 1);
+        winners.push(ranked[rank.get(c) ?? 0]?.key ?? null);
         if (total > rows) split.push(`${label(y)} · ${label(x)}`);
         cellsAt.set(cell, {
           category: rank.get(c) ?? 0,
@@ -2195,14 +2195,8 @@ class Assembler {
           ...(total > rows ? { others: total - rows } : {}),
         });
       }
-      const order = ranked
-        .map((r) => ({ ...r, cells: won.get(id(r.key)) ?? 0 }))
-        .filter((r) => r.cells > 0)
-        .sort(
-          (a, b) => b.cells - a.cells || (rank.get(id(a.key)) ?? 0) - (rank.get(id(b.key)) ?? 0),
-        );
-      const own = order.length > SCATTER_COLORS ? order.slice(0, SCATTER_COLORS - 1) : order;
-      const index = new Map(order.map((r, i) => [id(r.key), i]));
+      const key = this.colorKey(winners, (a, b) => (rank.get(id(a)) ?? 0) - (rank.get(id(b)) ?? 0));
+      const index = new Map(key.ranked.map((r, i) => [id(r.key), i]));
       const old = ranked.map((r) => index.get(id(r.key)));
       for (const cell of cellsAt.values()) {
         if (cell.category === undefined) continue;
@@ -2210,11 +2204,11 @@ class Assembler {
         if (next === undefined) delete cell.category;
         else cell.category = next;
       }
-      categories = order.map((r, i) => ({
+      categories = key.ranked.map((r, i) => ({
         key: r.key as string | number | boolean,
-        label: label(r.key),
-        slot: i < own.length ? i + 1 : 0,
-        cells: r.cells,
+        label: (i < key.own ? key.entries[i]?.label : undefined) ?? label(r.key),
+        slot: i < key.own ? i + 1 : 0,
+        cells: r.points,
       }));
       const file = this.project.dashboards.get(this.plan.dashboard);
       const pointer = `${plan.pointer}/value`;
@@ -3041,14 +3035,18 @@ class Assembler {
 
   /**
    * The key of a column's values coloured one per value: the values most frequent first, then by
-   * key, each in palette slot 1 to 8 with a unique label; past eight, the seventh on share one grey
-   * Other in slot 0. slots maps a value's JSON to its entry; values in Other have none, and own is
-   * Other's index.
+   * tie, then by key, each in palette slot 1 to 8 with a unique label; past eight, the seventh on
+   * share one grey Other in slot 0. slots maps a value's JSON to its entry; values in Other have
+   * none, and own is Other's index. ranked lists every value in that order with its count.
    */
-  private colorKey(values: Key[]): {
+  private colorKey(
+    values: Key[],
+    tie: (a: Key, b: Key) => number = () => 0,
+  ): {
     entries: { key?: Key; label: string; slot: number; count: number }[];
     slots: Map<string, number>;
     own: number;
+    ranked: { key: Key; points: number }[];
   } {
     const counts = new Map<string, { key: Key; points: number }>();
     for (const value of values) {
@@ -3058,7 +3056,8 @@ class Assembler {
       counts.set(id, found);
     }
     const ranked = [...counts.values()].sort(
-      (a, b) => b.points - a.points || compareKey(a.key, b.key, this.compareText),
+      (a, b) =>
+        b.points - a.points || tie(a.key, b.key) || compareKey(a.key, b.key, this.compareText),
     );
     const own = ranked.length > SCATTER_COLORS ? ranked.slice(0, SCATTER_COLORS - 1) : ranked;
     const rest = ranked.slice(own.length);
@@ -3102,6 +3101,7 @@ class Assembler {
       ],
       slots,
       own: own.length,
+      ranked,
     };
   }
 

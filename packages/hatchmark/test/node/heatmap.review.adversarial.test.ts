@@ -222,6 +222,31 @@ describe("heatmap edges", () => {
     await removeProjects();
   });
 
+  it("labels a category whose text is (empty) in quotes, as maps and scatter plots do", async () => {
+    const { root, project } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Quoted",
+        sources: { s: { type: "csv", path: "data/s.csv" } },
+      },
+      "data/s.csv":
+        "region,product,status\nNorth,Alpha,(empty)\nSouth,Beta,Live\nSouth,Alpha,Live\n",
+      "dashboards/quoted.yaml": {
+        title: "Quoted",
+        period: PERIOD,
+        blocks: [{ type: "heatmap", id: "grid", y: "region", x: "product", value: "status" }],
+      },
+    });
+    const b = (await run(root, project, "quoted")).data?.blocks.find(
+      (x) => x.id === "grid",
+    ) as HeatmapData;
+    expect(b.categories?.map((c) => [c.key, c.label, c.slot])).toEqual([
+      ["Live", "Live", 1],
+      ["(empty)", '"(empty)"', 2],
+    ]);
+    await removeProjects();
+  });
+
   it("tells a pair with only blank categories (No value) from a missing pair (No data), and names the split cell", async () => {
     const { result, html } = await open("blank");
     expect(html).toContain('data-hm-h="B · North" data-hm-v="No value" data-hm-n="2 rows"');
