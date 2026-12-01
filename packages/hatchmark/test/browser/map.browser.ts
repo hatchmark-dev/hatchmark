@@ -529,6 +529,27 @@ describe("map in a browser", () => {
     },
   );
 
+  for (const engine of ["chromium", "webkit"] as const)
+    it(`makes each US inset frame its state's tap target in ${engine} at 390 px`, async () => {
+      const page = await open(
+        "map-us-narrow",
+        390,
+        true,
+        undefined,
+        engine === "webkit" ? safari : browser,
+      );
+      for (const [id, name] of [
+        ["AK", "Alaska"],
+        ["HI", "Hawaii"],
+        ["PR", "Puerto Rico"],
+      ] as const) {
+        const frame = await box(page, `svg[data-hm-kind=map] .hm-inset-hit[data-hm-r="${id}"]`);
+        await page.touchscreen.tap(frame.x + 2, frame.y + 2);
+        expect(await page.locator(".hm-tip-h").textContent(), id).toBe(name);
+      }
+      await page.close();
+    });
+
   it("makes a named inset frame its region's target and anchors the tooltip to the frame", async () => {
     const page = await open("map-japan-prefectures", 1440);
     const frame = await box(page, "svg[data-hm-kind=map] .hm-inset-hit");

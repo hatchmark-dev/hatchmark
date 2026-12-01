@@ -195,6 +195,12 @@ function mapScaleAt(geography: Geography, width: number): number {
  * its viewBox: each region filled with its value's class colour, or left open over the no-data
  * layer underneath. Borders and inset frames keep their width in pixels at any scale.
  */
+/** The region an inset frame stands for when it holds exactly one: the frame is that region's target. */
+function insetRegion(geography: Geography, inset: string): GeoRegion | undefined {
+  const inside = geography.regions.filter((g) => g.inset === inset);
+  return inside.length === 1 ? inside[0] : undefined;
+}
+
 export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geography): string {
   const { paint } = ctx;
   const byId = new Map(block.regions.map((g) => [g.id, g]));
@@ -219,8 +225,7 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
       );
   }
   const frames = geography.insets.map((f) => {
-    const target =
-      f.caption === undefined ? undefined : geography.regions.find((g) => g.inset === f.id);
+    const target = insetRegion(geography, f.id);
     const hit =
       target === undefined
         ? ""
@@ -704,9 +709,9 @@ function legend(
   );
   const thinning =
     thin > 0
-      ? `<style>@container (width < ${r(thin)}px){[data-hm-map="${esc(block.id)}"] .hm-lg-t{display:none}}</style>`
+      ? `<style>@container (width < ${r(thin)}px){#hm-${esc(block.id)}-cl .hm-lg-t{display:none}}</style>`
       : "";
-  const classes = `<div class="hm-map-classes" style="width:${width + 2 * pad}px;padding:0 ${pad}px"><div class="hm-map-strip">${boxes.join("")}</div><div class="hm-map-ticks"${langAttr(ctx.data.locale)}>${ticks.join("")}</div></div>${thinning}`;
+  const classes = `<div class="hm-map-classes" id="hm-${esc(block.id)}-cl" style="width:${width + 2 * pad}px;padding:0 ${pad}px"><div class="hm-map-strip">${boxes.join("")}</div><div class="hm-map-ticks"${langAttr(ctx.data.locale)}>${ticks.join("")}</div></div>${thinning}`;
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
   const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
   return `<div class="hm-map-legend" aria-hidden="true">${classes}${(frame.noData ?? lacksData(block, ctx, geography)) ? noDataKey(block, ctx, hollow) : ""}</div>`;
@@ -1003,7 +1008,7 @@ export function mapBody(
   const reachable = (g: GeoRegion) =>
     dense ||
     g.leader !== undefined ||
-    geography.insets.some((f) => f.caption !== undefined && f.id === g.inset);
+    (g.inset !== undefined && insetRegion(geography, g.inset) === g);
   const noData = geography.regions.flatMap((g) =>
     withRows.has(g.id) || g.remote || !reachable(g) ? [] : [g.id],
   );
