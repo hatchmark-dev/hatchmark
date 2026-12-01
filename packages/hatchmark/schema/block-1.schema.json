@@ -252,6 +252,10 @@
         "previous": {
           "$ref": "#/$defs/DateSpan"
         },
+        "throughAt": {
+          "type": "string",
+          "description": "Set instead of current when the window has no start (all time) and its data stops partway through the last day: the local date-time it reads to."
+        },
         "previousValue": {
           "$ref": "#/$defs/Value",
           "description": "Value over the previous window; absent when there is no comparison."
@@ -1463,6 +1467,10 @@
         "through": {
           "type": "string"
         },
+        "throughAt": {
+          "type": "string",
+          "description": "Set with through when the data stops partway through that day: the local date-time it reads to."
+        },
         "empty": {
           "$ref": "#/$defs/EmptyWindow"
         }
@@ -2057,11 +2065,22 @@
           "type": "string",
           "description": "Set instead of window when the period has no start (all time): the last day, inclusive, that most dated metrics read. throughs lists dated metrics that read through another day."
         },
+        "throughAt": {
+          "type": "string",
+          "description": "Set with through when the data stops partway through that day: the local date-time it reads to."
+        },
         "throughs": {
           "type": "object",
           "additionalProperties": {
             "type": "string"
           }
+        },
+        "throughsAt": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "For a metric in throughs whose data stops partway through its day: the local date-time it reads to."
         },
         "allTime": {
           "type": "array",
@@ -2274,6 +2293,10 @@
         "through": {
           "type": "string",
           "description": "Set instead of window when the period has no start (all time): the last day, inclusive, that the dated metrics read."
+        },
+        "throughAt": {
+          "type": "string",
+          "description": "Set with through when the data stops partway through that day: the local date-time it reads to."
         },
         "allTime": {
           "type": "array",
@@ -3179,7 +3202,7 @@
         },
         "asOfTime": {
           "type": "string",
-          "description": "The instant the newest data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it falls partway through the as-of date (RFC 0001 section 6.6); absent when the data is complete through the whole date."
+          "description": "The instant the page's data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it is before the end of the as-of date (RFC 0001 section 6.6): partway through that date, or on an earlier date when a fixed as-of is later than the data. Absent when the data is complete through the whole date."
         },
         "horizons": {
           "type": "array",
