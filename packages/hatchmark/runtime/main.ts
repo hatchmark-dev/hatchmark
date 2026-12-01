@@ -779,6 +779,38 @@ function segmented(group: HTMLElement, choose: (key: string) => void): void {
 
 const grains: { page?: string; cards: Map<string, string> } = { cards: new Map() };
 const cardKey = (card: Element) => card.getAttribute("aria-labelledby") ?? "";
+const METRIC = "metric.";
+const METRIC_KEY = "metric:";
+
+/**
+ * Reads the metric each switching map shows from the query, as `metric.<block id>=<metric>`. Of
+ * several values for one map the last one it offers counts, and the query keeps only that one.
+ */
+function readMetrics(params: URLSearchParams): void {
+  const cards = [...document.querySelectorAll<HTMLElement>("[data-hm-values]")];
+  for (const card of cards) grains.cards.delete(cardKey(card));
+  for (const name of new Set(params.keys())) {
+    if (!name.startsWith(METRIC)) continue;
+    const card = cards.find((c) => c.dataset.hmValues === name.slice(METRIC.length));
+    const keys = [...(card?.querySelectorAll<HTMLElement>(".hm-seg button") ?? [])].map(
+      (b) => b.dataset.hmGrain,
+    );
+    const values = params.getAll(name);
+    const metric = values.findLast((v) => keys.includes(`${METRIC_KEY}${v}`));
+    if (card && metric !== undefined) grains.cards.set(cardKey(card), `${METRIC_KEY}${metric}`);
+    const kept = metric === undefined || keys[0] === `${METRIC_KEY}${metric}` ? undefined : metric;
+    if (kept === undefined || values.length > 1) writeParam(name, kept);
+  }
+}
+
+function followMetrics(): void {
+  readMetrics(new URLSearchParams(location.search));
+  for (const card of document.querySelectorAll<HTMLElement>("[data-hm-values]")) {
+    const first = card.querySelector<HTMLElement>(".hm-seg button")?.dataset.hmGrain;
+    const key = grains.cards.get(cardKey(card)) ?? first;
+    if (key !== undefined) selectGrain(card, key);
+  }
+}
 
 function mount(root: ParentNode): void {
   tagPicks(root);
@@ -792,8 +824,13 @@ function mount(root: ParentNode): void {
     if (own !== undefined) selectGrain(card, own);
     const group = card.querySelector<HTMLElement>(".hm-seg");
     if (group) {
+      const first = group.querySelector<HTMLElement>("button")?.dataset.hmGrain;
       segmented(group, (key) => {
-        if (selectGrain(card, key)) grains.cards.set(cardKey(card), key);
+        if (!selectGrain(card, key)) return;
+        grains.cards.set(cardKey(card), key);
+        const id = card.dataset.hmValues;
+        if (id !== undefined)
+          writeParam(`${METRIC}${id}`, key === first ? undefined : key.slice(METRIC_KEY.length));
       });
     }
   }
@@ -863,6 +900,8 @@ function start(): void {
   }
   wireKpiAbout();
   readZooms(params);
+  readMetrics(params);
+  addEventListener("popstate", followMetrics);
   mount(document);
   mountNav(document);
   mountFind(document);

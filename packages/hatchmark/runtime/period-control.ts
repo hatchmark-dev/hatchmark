@@ -46,17 +46,16 @@ const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 function rewriteQuery(name: string, tokens: readonly string[], inPlace: boolean): void {
   try {
     const url = new URL(location.href);
-    const key = new URLSearchParams([[name, ""]]).toString().slice(0, -1);
     const parts = url.search
       .slice(1)
       .split("&")
       .filter((part) => part !== "");
-    const own = (part: string) => part === key || part.startsWith(`${key}=`);
+    const own = (part: string) => new URLSearchParams(`&${part}`).keys().next().value === name;
     const at = inPlace ? parts.findIndex(own) : -1;
     const kept = parts.filter((part) => !own(part));
     const spot = at < 0 ? kept.length : parts.slice(0, at).filter((part) => !own(part)).length;
     kept.splice(spot, 0, ...tokens);
-    url.search = kept.join("&");
+    url.search = kept.length === 0 ? "" : `?${kept.join("&")}`;
     history.replaceState(history.state, "", url);
   } catch {
     // file:// pages in some browsers refuse replaceState; the choice still applies.

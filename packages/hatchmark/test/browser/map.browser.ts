@@ -43,6 +43,12 @@ async function open(
     hasTouch: touch,
     isMobile: touch && engine === browser,
   });
+  await page.setContent(pageHtml(data));
+  await page.addScriptTag({ path: RUNTIME });
+  return page;
+}
+
+function pageHtml(data: DashboardData): string {
   const styles = pageStyles({ runtime: "", fonts: {} }, DEFAULT_THEME, {
     maps: true,
     tiles: true,
@@ -50,11 +56,7 @@ async function open(
     focus: true,
     countryDots: true,
   });
-  await page.setContent(
-    `<!doctype html><html><head><style>${styles}</style></head><body>${renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks))}</body></html>`,
-  );
-  await page.addScriptTag({ path: RUNTIME });
-  return page;
+  return `<!doctype html><html><head><style>${styles}</style></head><body>${renderFragment(data, DEFAULT_THEME, usedGeographies(data.blocks))}</body></html>`;
 }
 
 const box = async (page: Page, selector: string) => {
@@ -815,6 +817,113 @@ describe("map that switches values in a browser", () => {
       "Chargeback rate, ranked",
     );
     await page.close();
+  });
+
+  it("keeps the chosen metric in the URL and opens a shared link on it", async () => {
+    const html = pageHtml(variant("map-world-switch"));
+    const at = async (query: string, engine: Browser = browser) => {
+      const page = await engine.newPage({ viewport: { width: 1440, height: 1000 } });
+      await page.route("http://hm.test/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: html }),
+      );
+      await page.goto(`http://hm.test/${query}`);
+      await page.addScriptTag({ path: RUNTIME });
+      return page;
+    };
+    const search = (page: Page) => page.evaluate(() => location.search);
+    const checked = (page: Page) =>
+      page.locator(".hm-map-card .hm-seg button[aria-checked=true]").textContent();
+
+    const page = await at("");
+    const buttons = page.locator(".hm-map-card .hm-seg button");
+    await buttons.nth(2).click();
+    expect(await search(page)).toBe("?metric.map_payments=chargeback_rate");
+    await buttons.nth(0).click();
+    expect(await search(page)).toBe("");
+    await page.close();
+
+    const shared = await at("?metric.map_payments=auth_rate");
+    expect(await checked(shared)).toBe("Authorization rate");
+    expect(await shared.locator(`${shown} .hm-map-list`).getAttribute("aria-label")).toBe(
+      "Authorization rate, ranked",
+    );
+    await shared.close();
+
+    const stale = await at(
+      "?metric.map_payments=chargeback_rate&metric.map_payments=gone&metric.nothing=auth_rate",
+    );
+    expect(await checked(stale)).toBe("Chargeback rate");
+    expect(await search(stale)).toBe("?metric.map_payments=chargeback_rate");
+    await stale.close();
+
+    const encoded = await at(
+      "?metric%2Emap_payments=auth_rate&metric.map_payments=gone&metric%2Enothing=auth_rate&keep%2Eme=1",
+    );
+    expect(await checked(encoded)).toBe("Authorization rate");
+    expect(await search(encoded)).toBe("?metric.map_payments=auth_rate&keep%2Eme=1");
+    await encoded.locator(".hm-map-card .hm-seg button").nth(0).click();
+    expect(await search(encoded)).toBe("?keep%2Eme=1");
+    await encoded.reload();
+    await encoded.addScriptTag({ path: RUNTIME });
+    expect(await checked(encoded)).toBe("Payment volume");
+    await encoded.close();
+
+    const lookalike = await at("?unrelated&?metric.map_payments=external&other%2Eparam=1");
+    await lookalike.locator(".hm-map-card .hm-seg button").nth(1).click();
+    expect(await search(lookalike)).toBe(
+      "?unrelated&?metric.map_payments=external&other%2Eparam=1&metric.map_payments=auth_rate",
+    );
+    await lookalike.close();
+
+    for (const engine of [browser, safari]) {
+      const leading = await at("??metric.map_payments=external&bare&other%2Eparam=1", engine);
+      await leading.locator(".hm-map-card .hm-seg button").nth(1).click();
+      expect(await search(leading)).toBe(
+        "??metric.map_payments=external&bare&other%2Eparam=1&metric.map_payments=auth_rate",
+      );
+      await leading.close();
+
+      const exposed = await at(
+        "?metric.map_payments=gone&?metric.map_payments=external&bare",
+        engine,
+      );
+      expect(await search(exposed)).toBe("??metric.map_payments=external&bare");
+      expect(await checked(exposed)).toBe("Payment volume");
+      await exposed.close();
+    }
+
+    const explicit = await at("?metric.map_payments=payment_volume");
+    expect(await checked(explicit)).toBe("Payment volume");
+    expect(await search(explicit)).toBe("");
+    await explicit.close();
+  });
+
+  it("follows the metric in the address on Back and Forward within the page", async () => {
+    const html = pageHtml(variant("map-world-switch"));
+    for (const engine of [browser, safari]) {
+      const page = await engine.newPage({ viewport: { width: 1440, height: 1000 } });
+      await page.route("http://hm.test/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: html }),
+      );
+      await page.goto("http://hm.test/");
+      await page.addScriptTag({ path: RUNTIME });
+      const checked = () =>
+        page.locator(".hm-map-card .hm-seg button[aria-checked=true]").textContent();
+      await page.evaluate(() => {
+        location.hash = "detail";
+      });
+      await page.locator(".hm-map-card .hm-seg button").nth(1).click();
+      expect(await page.evaluate(() => location.search)).toBe("?metric.map_payments=auth_rate");
+      await page.goBack();
+      expect(await page.evaluate(() => location.search)).toBe("");
+      expect(await checked()).toBe("Payment volume");
+      expect(await page.locator(`${shown} .hm-map-list`).getAttribute("aria-label")).toBe(
+        "Payment volume, ranked",
+      );
+      await page.goForward();
+      expect(await checked()).toBe("Authorization rate");
+      await page.close();
+    }
   });
 
   it("keeps the switch in the card head at 390 px", async () => {

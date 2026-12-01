@@ -44,7 +44,8 @@ values: [payment_volume, auth_rate, chargeback_rate]
 ```
 
 The card gets one button per metric. Each is drawn as its own map would be, with its own classes,
-legend and bar list, all built ahead of time.
+legend and bar list, all built ahead of time. The chosen metric is kept in the URL as
+`?metric.<block id>=<metric>`, so a reload or a shared link opens on it; the first metric is left out.
 
 ### A region of the world
 
