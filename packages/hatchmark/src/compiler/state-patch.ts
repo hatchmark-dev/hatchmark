@@ -117,7 +117,7 @@ export function embedSegments(segments: SegmentData, data?: unknown): EmbeddedSe
   );
   for (const [key, state] of Object.entries(states)) {
     if (!("from" in state)) continue;
-    const target = states[state.from];
+    const target = Object.hasOwn(states, state.from) ? states[state.from] : undefined;
     if (target === undefined || "from" in target)
       throw new Error(
         `filter state ${key} is written from ${state.from}, which the page doesn't hold whole`,
@@ -134,7 +134,7 @@ export function readSegments<T>(embedded: T): T {
   if (!isObject(embedded) || !isObject(embedded.states)) return embedded;
   const states = embedded.states;
   const whole = (key: string) => {
-    const state = states[key];
+    const state = Object.hasOwn(states, key) ? states[key] : undefined;
     return isObject(state) && !Object.hasOwn(state, "from") ? state : undefined;
   };
   return {

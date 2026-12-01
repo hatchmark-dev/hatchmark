@@ -140,6 +140,10 @@ describe("JSON patches between filter states", () => {
     expect(Object.keys(read.states)).toEqual(
       Object.keys(segments.states).filter((key) => key !== missing && key !== unreadable),
     );
+    const inherited = readSegments(
+      JSON.parse('{"states":{"bad":{"from":"__proto__","patch":{"k":{"selected":[["x"]]}}}}}'),
+    ) as SegmentData;
+    expect(Object.keys(inherited.states)).toEqual([]);
     for (const key of Object.keys(read.states))
       expect(text(read.states[key])).toBe(text(segments.states[key]));
   });
