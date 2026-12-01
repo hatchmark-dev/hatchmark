@@ -311,7 +311,7 @@ async function revealedPicks() {
   return { built, runs: runs.count };
 }
 
-async function oneCountryPerClub() {
+async function oneCountryPerClub({ aisle = false } = {}) {
   const clubs = Array.from({ length: 35 }, (_, i) => `Club ${String(i + 1).padStart(2, "0")}`);
   const countries = clubs.map((_, i) => `Land ${String(i + 1).padStart(2, "0")}`);
   const roster = clubs.flatMap((club, i) =>
@@ -329,8 +329,33 @@ async function oneCountryPerClub() {
       sources: {
         roster: { type: "csv", path: "data/roster.csv" },
         stats: { type: "csv", path: "data/stats.csv" },
+        ...(aisle
+          ? {
+              aisle: { type: "csv", path: "data/aisle.csv" },
+              labels: { type: "csv", path: "data/labels.csv" },
+            }
+          : {}),
       },
     },
+    ...(aisle
+      ? {
+          "data/aisle.csv": "ordered_at,aisle\n2026-05-02T10:00:00Z,a\n",
+          "data/labels.csv": `ordered_at,aisle,label,lane,amount\n2026-05-02T10:00:00Z,a,${"x".repeat(60_000)},first,1\n2026-05-02T10:00:00Z,,short,last,100\n`,
+          "metrics/aisles.yaml": metric({
+            type: "aggregate",
+            table: "aisle",
+            time: "ordered_at",
+            aggregate: "count",
+          }),
+          "metrics/label_amount.yaml": metric({
+            type: "aggregate",
+            table: "labels",
+            time: "ordered_at",
+            aggregate: "sum",
+            column: "amount",
+          }),
+        }
+      : {}),
     "data/roster.csv": `ordered_at,club,country\n${roster.join("\n")}\n`,
     "data/stats.csv": `ordered_at,country,amount,region\n${stats.join("\n")}\n`,
     "metrics/rows.yaml": metric({
@@ -363,6 +388,19 @@ async function oneCountryPerClub() {
           limit: 1,
         },
         { type: "kpi", id: "k_amount", metric: "amount" },
+        ...(aisle
+          ? [
+              { type: "bar", id: "by_aisle", metrics: ["aisles"], by: "aisle" },
+              {
+                type: "table",
+                id: "labels",
+                by: ["label", "lane"],
+                metrics: ["label_amount"],
+                limit: 1,
+                sort: { by: "label_amount", order: "desc" },
+              },
+            ]
+          : []),
       ],
     },
   });
@@ -376,10 +414,25 @@ describe("picks shared across choices of a select that can't reach them", () => 
   it("builds each choice on its own when sharing would need more runs", async () => {
     const { built, data } = await oneCountryPerClub();
     expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
-    const codes = (built.report as { diagnostics: { code: string }[] }).diagnostics.map(
-      (d) => d.code,
-    );
-    expect(codes).not.toContain("HM4027");
+    const left = (built.report as { diagnostics: { code: string; message: string }[] }).diagnostics
+      .filter((d) => d.code === "HM4027")
+      .map((d) => d.message);
+    expect(left).toEqual([
+      'dashboard "d" leaves out 62 picks of "country" in "top_country", past the 256 a page builds',
+    ]);
+    expect(Object.keys(data.states)).toHaveLength(108);
+    expect(Object.keys(data.picks ?? {})).toHaveLength(148);
+  });
+
+  it("doesn't count a probe it refuses for size against the 256 a page builds", async () => {
+    const { built, data } = await oneCountryPerClub({ aisle: true });
+    expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
+    const left = (built.report as { diagnostics: { code: string; message: string }[] }).diagnostics
+      .filter((d) => d.code === "HM4027")
+      .map((d) => d.message);
+    expect(left).toHaveLength(2);
+    expect(left.find((m) => m.includes('"aisle"'))).toContain("MB the page has left for picks");
+    expect(left.find((m) => m.includes('"country"'))).toContain("past the 256 a page builds");
     expect(Object.keys(data.states)).toHaveLength(108);
     expect(Object.keys(data.picks ?? {})).toHaveLength(148);
   });
@@ -389,6 +442,10 @@ describe("picks shared across choices of a select that can't reach them", () => 
     expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
     expect(runs).toBeGreaterThan(41);
     expect(runs).toBeLessThanOrEqual(256);
+    const left = (built.report as { diagnostics: { code: string; message: string }[] }).diagnostics
+      .filter((d) => d.code === "HM4027")
+      .map((d) => d.message);
+    expect(left.join("\n")).toContain("past the 256 a page builds");
   });
 
   it("counts every pick it runs towards the 256 a page builds", async () => {

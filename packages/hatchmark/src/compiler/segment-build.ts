@@ -497,8 +497,8 @@ export async function runSegmentData(
  * fewest first, while the page stays within MAX_FILTER_STATES states and its picks within room
  * bytes; a column past either is left out with an HM4027 warning. A column whose blocks show more
  * than MAX_PICK_VALUES values offers no pick, without a warning. Values that only another pick
- * shows go in while both hold, and are left out without a warning past them: their rows show
- * without a pick. segments is the page's SegmentData, undefined without other filters; page is
+ * shows go in while both hold; past room they are left out without a warning, and past
+ * MAX_FILTER_STATES with an HM4027 warning per column. Their rows show without a pick. segments is the page's SegmentData, undefined without other filters; page is
  * the data and presets it shows then.
  */
 export async function runCrossfilterStates(
@@ -620,19 +620,26 @@ export async function runCrossfilterStates(
     const pointer = plan.blocks.find((b) => b.blockId === id)?.pointer ?? "";
     return file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {};
   };
+  const cutWarning = (param: (typeof params)[number], message: string): Diagnostic => ({
+    code: "HM4027",
+    severity: "warning",
+    message,
+    ...located(param.crossfilter?.[0] ?? ""),
+    help: `a page computes the other blocks ahead for every value a reader can pick; show fewer "${param.column}" values in those blocks (a limit), drop a header filter, or move blocks to another dashboard`,
+    docs: docsCommand("HM4027"),
+  });
+  const blocksOf = (param: (typeof params)[number]) =>
+    param.crossfilter?.map((b) => `"${b}"`).join(", ");
   const leftOut = (
     param: (typeof params)[number],
     values: number,
     states: number,
     why: string,
-  ): Diagnostic => ({
-    code: "HM4027",
-    severity: "warning",
-    message: `dashboard "${dashboard}" offers no pick of "${param.column}" in ${param.crossfilter?.map((b) => `"${b}"`).join(", ")}: ${values} values${headers.length > 1 ? ` × ${headers.length} combinations of the other filters` : ""} would need ${states} more states, ${why}`,
-    ...located(param.crossfilter?.[0] ?? ""),
-    help: `a page computes the other blocks ahead for every value a reader can pick; show fewer "${param.column}" values in those blocks (a limit), drop a header filter, or move blocks to another dashboard`,
-    docs: docsCommand("HM4027"),
-  });
+  ): Diagnostic =>
+    cutWarning(
+      param,
+      `dashboard "${dashboard}" offers no pick of "${param.column}" in ${blocksOf(param)}: ${values} values${headers.length > 1 ? ` × ${headers.length} combinations of the other filters` : ""} would need ${states} more states, ${why}`,
+    );
   const first = unique(
     headers.flatMap(([header, state]) =>
       shownIn(
@@ -766,7 +773,8 @@ export async function runCrossfilterStates(
     return { runs, copy };
   };
   const live: typeof params = [];
-  const built = () => headers.length + ran;
+  let refused = 0;
+  const built = () => headers.length + ran - refused;
   for (const { param, pending } of columns) {
     if (pending.length === 0) continue;
     const values = new Set(pending.map(([, c]) => c.option.key)).size;
@@ -808,6 +816,7 @@ export async function runCrossfilterStates(
       );
     const estimate = bytes(pickState(first[1].state, first[2])) * runs.length;
     if (used + estimate > room) {
+      refused += 1;
       diagnostics.push(tooLarge(estimate));
       continue;
     }
@@ -881,6 +890,19 @@ export async function runCrossfilterStates(
   ]);
   while (revealed.length > 0) {
     const left = Math.max(0, MAX_FILTER_STATES - built());
+    if (left === 0 && used <= room) {
+      for (const param of live) {
+        const cut = revealed.filter(([, c]) => c.id === param.id).length;
+        if (cut > 0)
+          diagnostics.push(
+            cutWarning(
+              param,
+              `dashboard "${dashboard}" leaves out ${cut} picks of "${param.column}" in ${blocksOf(param)}, past the ${MAX_FILTER_STATES} a page builds`,
+            ),
+          );
+      }
+      break;
+    }
     const batch = used > room ? [] : revealed.slice(0, left);
     if (batch.length === 0) break;
     for (const [key] of batch) tried.add(key);

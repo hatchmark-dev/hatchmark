@@ -353,7 +353,9 @@ fixes: a column with fewer values, or a split page. The page carries one combina
 and, for every other one, only what differs from it, so a block no filter changes is written once.
 Picks stay within 256 states and the page
 budget: columns with the most states are left out first, each named with HM4027 and its arithmetic,
-such as "43 values × 12 combinations of the other filters would need 516 more states". Show fewer
+such as "43 values × 12 combinations of the other filters would need 516 more states". Values that
+only show once another value is picked come last, and past 256 states HM4027 counts the picks left
+out, such as `leaves out 62 picks of "country"`. Show fewer
 values in those blocks (`limit`), drop a header filter, or move blocks to another dashboard. Above
 3 MB, build warns (HM5002) and names what weighs the most.
 
