@@ -47,6 +47,13 @@
   "contextual": {
     "options": ["copy", "view", "chatgpt", "claude"]
   },
+  "integrations": {
+    "posthog": {
+      "apiKey": "phc_oHqDtbJLa5tv2T8TDhkfbJnKBEGtqF7XTpCpPT6d6AgS",
+      "apiHost": "https://us.i.posthog.com",
+      "sessionRecording": false
+    }
+  },
   "redirects": [
     { "source": "/quickstart", "destination": "/get-started/quickstart" },
     { "source": "/concepts", "destination": "/get-started/concepts" },
