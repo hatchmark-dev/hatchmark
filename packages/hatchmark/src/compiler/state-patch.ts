@@ -108,28 +108,47 @@ export function embedSegments(segments: SegmentData, data?: unknown): EmbeddedSe
     entries[0]?.[0];
   if (from === undefined) return segments;
   const base = segments.states[from];
-  return {
-    ...segments,
-    states: Object.fromEntries(
-      entries.map(([key, state]): [string, EmbeddedState] => {
-        if (key === from) return [key, state];
-        const patch = diffJson(base, state);
-        return [key, patch === undefined ? { from, patch: { k: {} } } : { from, patch }];
-      }),
-    ),
-  };
+  const states = Object.fromEntries(
+    entries.map(([key, state]): [string, EmbeddedState] => {
+      if (key === from) return [key, state];
+      const patch = diffJson(base, state);
+      return [key, patch === undefined ? { from, patch: { k: {} } } : { from, patch }];
+    }),
+  );
+  for (const [key, state] of Object.entries(states)) {
+    if (!("from" in state)) continue;
+    const target = states[state.from];
+    if (target === undefined || "from" in target)
+      throw new Error(
+        `filter state ${key} is written from ${state.from}, which the page doesn't hold whole`,
+      );
+  }
+  return { ...segments, states };
 }
 
-/** The SegmentData a page embeds (embedSegments), with every state whole; other values as they are. */
+/**
+ * The SegmentData a page embeds (embedSegments), with every state whole; other values as they are.
+ * A state whose patch can't be applied is left out, so the page treats it as not built.
+ */
 export function readSegments<T>(embedded: T): T {
   if (!isObject(embedded) || !isObject(embedded.states)) return embedded;
   const states = embedded.states;
+  const whole = (key: string) => {
+    const state = states[key];
+    return isObject(state) && !Object.hasOwn(state, "from") ? state : undefined;
+  };
   return {
     ...embedded,
     states: Object.fromEntries(
-      Object.entries(states).map(([key, state]) => {
-        if (!isObject(state) || typeof state.from !== "string") return [key, state];
-        return [key, applyJson(states[state.from], state.patch as JsonPatch)];
+      Object.entries(states).flatMap(([key, state]) => {
+        if (!isObject(state) || !Object.hasOwn(state, "from")) return [[key, state]];
+        const from = typeof state.from === "string" ? whole(state.from) : undefined;
+        if (from === undefined) return [];
+        try {
+          return [[key, applyJson(from, state.patch as JsonPatch)]];
+        } catch {
+          return [];
+        }
       }),
     ),
   } as T;

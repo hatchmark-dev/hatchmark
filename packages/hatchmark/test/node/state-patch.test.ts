@@ -129,5 +129,18 @@ describe("JSON patches between filter states", () => {
     expect(text(embedded).length).toBeLessThan(text(segments).length * 0.6);
     const back = readSegments(JSON.parse(text(embedded)));
     expect(text(back)).toBe(text(segments));
+
+    const broken = JSON.parse(text(embedded));
+    const [missing, unreadable] = Object.keys(broken.states).filter(
+      (key) => "from" in broken.states[key],
+    );
+    broken.states[missing as string].from = "nowhere";
+    broken.states[unreadable as string].patch = { a: { 0: [1] } };
+    const read = readSegments(broken) as SegmentData;
+    expect(Object.keys(read.states)).toEqual(
+      Object.keys(segments.states).filter((key) => key !== missing && key !== unreadable),
+    );
+    for (const key of Object.keys(read.states))
+      expect(text(read.states[key])).toBe(text(segments.states[key]));
   });
 });
