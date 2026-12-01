@@ -173,6 +173,11 @@ const value = (page: Page, id: string) =>
       `[data-hm-select="${id}"] :is([data-hm-select-value], [role=radio][aria-checked=true])`,
     )
     .textContent();
+const barBottom = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.querySelector(".hm-nav")?.getBoundingClientRect();
+    return box && box.width === window.innerWidth ? box.bottom : 0;
+  });
 const option = (page: Page, id: string, key: string) =>
   page.locator(`[data-hm-select="${id}"] [data-hm-option="${key}"]`);
 
@@ -440,7 +445,7 @@ describe("select filter", () => {
           const card = document.querySelector('[aria-labelledby="hm-months-t"]');
           window.scrollTo(0, (card?.getBoundingClientRect().top ?? 0) + window.scrollY - 40);
         });
-        await expect.poll(async () => (await bands.boundingBox())?.y).toBe(0);
+        await expect.poll(async () => (await bands.boundingBox())?.y).toBe(await barBottom(page));
       }
       expect(errors).toEqual([]);
     }
@@ -706,7 +711,7 @@ describe("listed selects with a period filter and two bands", () => {
         await settled(page);
         await expect.poll(() => number(page, "Revenue")).toBe(revenue("Paid", "2026-03-03"));
         expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(before);
-        expect((await band.boundingBox())?.y).toBe(0);
+        expect((await band.boundingBox())?.y).toBe(await barBottom(page));
         expect(errors).toEqual([]);
         await page.close();
       }
