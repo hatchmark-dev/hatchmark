@@ -284,9 +284,13 @@ function storageError(
       "set storage.region to the bucket's region",
     );
   }
+  const azureCode = /\bfailed with code '([A-Za-z]+)'/.exec(text)?.[1] ?? "";
   if (
-    /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed|AuthorizationPermissionMismatch|AuthorizationFailure|NoAuthenticationInformation|InvalidAuthenticationInfo/i.test(
+    /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed/i.test(
       text,
+    ) ||
+    /^(AuthorizationPermissionMismatch|AuthorizationFailure|NoAuthenticationInformation|InvalidAuthenticationInfo)$/.test(
+      azureCode,
     )
   ) {
     return new DatabaseError(
