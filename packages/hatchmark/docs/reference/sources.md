@@ -301,12 +301,12 @@ the environment of the command, never from the project, and are read as curl rea
 only from lower-case `http_proxy` (curl ignores `HTTP_PROXY`, which a CGI request can set), and
 `ALL_PROXY` is not read:
 
-| Variable            | Meaning                                                                                                                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HTTPS_PROXY`       | The `http://` proxy for `https://` stores, STS and the Microsoft Entra token endpoint, such as `http://proxy.example.com:3128`; a user and password go in the URL, percent-encoded |
-| `http_proxy`        | The `http://` proxy for `http://` stores and DuckDB's extension downloads, in the same form; set both when one proxy carries everything                                            |
-| `NO_PROXY`          | Hosts reached directly, separated by commas or spaces: `host`, `.domain` or `*.domain` (the domain and every host under it), `host:port`, or `*` for all                           |
-| `HATCHMARK_CA_FILE` | A PEM file of the certificate authorities to trust; it replaces the system's trusted roots for cloud storage and credential requests                                               |
+| Variable            | Meaning                                                                                                                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTPS_PROXY`       | The `http://` proxy for `https://` stores, STS and the Microsoft Entra token endpoint, such as `http://proxy.example.com:3128`; a user and password go in the URL, percent-encoded                                                                                                     |
+| `http_proxy`        | The `http://` proxy for `http://` stores and DuckDB's extension downloads, in the same form; set both when one proxy carries everything                                                                                                                                                |
+| `NO_PROXY`          | Hosts reached directly, separated by commas or spaces: `host`, `.domain` or `*.domain` (the domain and every host under it), `host:port`, an IP range such as `10.0.0.0/8` or `fd00::/8`, or `*` for all. A range matches IP addresses only; a host name is never resolved to check it |
+| `HATCHMARK_CA_FILE` | A PEM file of the certificate authorities to trust; it replaces the system's trusted roots for cloud storage and credential requests                                                                                                                                                   |
 
 The local proxy that guards each source passes the requests it allows on to the corporate proxy
 (plain HTTP to `http_proxy` as an absolute URL, HTTPS to `HTTPS_PROXY` with `CONNECT`), so the

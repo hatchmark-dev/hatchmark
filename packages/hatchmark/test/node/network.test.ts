@@ -190,6 +190,49 @@ describe("network settings", () => {
     expect(all?.bypass("example.com", 80)).toBe(true);
   });
 
+  it("bypasses the proxy for IP literals inside NO_PROXY CIDR ranges, never for host names", () => {
+    const bypass = (noProxy: string, host: string, port = 443) =>
+      networkSettings({
+        HTTPS_PROXY: "http://proxy.example.com:3128",
+        NO_PROXY: noProxy,
+      }).proxies.https?.bypass(host, port);
+    const cases: [string, string, number, boolean][] = [
+      ["10.0.0.0/8", "10.1.2.3", 443, true],
+      ["10.0.0.0/8", "10.255.255.255", 443, true],
+      ["10.0.0.0/8", "11.0.0.0", 443, false],
+      ["10.0.0.0/8", "9.255.255.255", 443, false],
+      ["10.0.0.0/8", "10.example.com", 443, false],
+      ["10.0.0.0/8", "::ffff:10.1.2.3", 443, false],
+      ["192.168.1.0/24:9000", "192.168.1.77", 9000, true],
+      ["192.168.1.0/24:9000", "192.168.1.77", 443, false],
+      ["0.0.0.0/0", "203.0.113.9", 443, true],
+      ["0.0.0.0/0", "storage.example.com", 443, false],
+      ["0.0.0.0/0", "2001:db8::1", 443, false],
+      ["10.1.2.3/32", "10.1.2.3", 443, true],
+      ["10.1.2.3/32", "10.1.2.4", 443, false],
+      ["fd00::/8", "fd12:3456::1", 443, true],
+      ["fd00::/8", "[fd12:3456::1]", 443, true],
+      ["fd00::/8", "fe80::1", 80, true],
+      ["fd00::/8", "fc00::1", 443, false],
+      ["fd00::/8", "10.1.2.3", 443, false],
+      ["[fd00::]/8:9000", "fd00::5", 9000, true],
+      ["[fd00::]/8:9000", "fd00::5", 443, false],
+      ["::/0", "2001:db8::1", 443, true],
+      ["::/0", "10.1.2.3", 443, false],
+      ["2001:db8::1/128", "2001:db8::1", 443, true],
+      ["2001:db8::1/128", "2001:db8::2", 443, false],
+      ["10.0.0.0/33", "10.1.2.3", 443, false],
+      ["2001:db8::/129", "2001:db8::1", 443, false],
+      ["10.0.0/8", "10.1.2.3", 443, false],
+      ["10.0.0.0/x", "10.1.2.3", 443, false],
+      ["storage.example.com/8", "storage.example.com", 443, false],
+      ["10.0.0.0/8", "169.254.169.254", 80, true],
+    ];
+    for (const [noProxy, host, port, expected] of cases) {
+      expect(bypass(noProxy, host, port), `${noProxy} ${host}:${port}`).toBe(expected);
+    }
+  });
+
   it("forbids ambient credentials when HATCHMARK_NO_AMBIENT_CREDENTIALS has any value", () => {
     expect(networkSettings({ HATCHMARK_NO_AMBIENT_CREDENTIALS: "1" }).ambientForbidden).toBe(true);
     expect(networkSettings({ HATCHMARK_NO_AMBIENT_CREDENTIALS: "true" }).ambientForbidden).toBe(
