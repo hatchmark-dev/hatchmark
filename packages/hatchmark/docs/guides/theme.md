@@ -5,7 +5,8 @@ the page with a 1px border and rounded corners, and all text is set in IBM Plex 
 sets type, colour, spacing and chart styling, each in light and dark. Its tokens live in
 [src/render/themes/west-coast.json](../../src/render/themes/west-coast.json), and the renderer reads
 them through `src/render/theme.ts`. A project gives its dashboards its own colours with `palette`
-and its own mark with `brand.logo` ([Palettes](#palettes)). Light and dark follow the viewer's
+and its own mark with `brand.logo` ([Palettes](#palettes)) and its own browser icon with a
+`favicon.svg` next to hatchmark.yaml ([Favicon](#favicon)). Light and dark follow the viewer's
 system setting; `?theme=light` or `?theme=dark` on a page forces one.
 
 The fonts ship with every build, covered by the SIL Open Font License
@@ -89,6 +90,45 @@ most 160 px wide. It is inlined into every page as an image, so scripts and exte
 it never run or load; it must be a well-formed SVG document of at most 64 KiB. The path must lead to a regular file
 inside the project, after following links (`HM2060` otherwise); `HM2061` reports a file that is not
 well-formed, has no `<svg>` root in the SVG namespace (`xmlns="http://www.w3.org/2000/svg"`) or is too large. Pick a logo that reads on both the light and the dark card.
+
+## Favicon
+
+Put icon files next to hatchmark.yaml and every page uses them as its browser tab icon; there is
+nothing to set. `hatchmark build`, `hatchmark dev` and `hatchmark serve` pick up any of these
+files:
+
+| File                   | Used for                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `favicon.svg`          | The tab icon in current browsers, sharp at every size.                            |
+| `favicon.png`          | The tab icon in browsers that don't draw SVG icons. Square, 32 × 32 or larger.    |
+| `favicon.ico`          | Older browsers and tools that read only ICO, usually holding 16 and 32 px images. |
+| `apple-touch-icon.png` | The home screen icon on iPhone and iPad. 180 × 180 on an opaque background.       |
+
+Any subset works. A `favicon.svg` covers most readers; add a `favicon.ico` for the rest and an
+`apple-touch-icon.png` if readers pin the dashboards to a phone's home screen. An SVG icon can
+switch colours with the browser's light and dark mode through a media query in its own styles:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    path { fill: #171717 }
+    @media (prefers-color-scheme: dark) { path { fill: #ededed } }
+  </style>
+  <path d="M4 4h24v24H4z"/>
+</svg>
+```
+
+Build copies each file into `_hatchmark/` under a name that carries a hash of its content, so
+readers get a changed icon on their next visit instead of the one their browser cached. `hatchmark
+dev` reloads open pages when an icon file is added, changed or removed. Without any of these files
+the pages link no icon and the browser shows its default. Images and PDFs from `hatchmark render`
+have no browser tab, so they don't use the icons.
+
+`hatchmark check` reports an icon file that can't be used as an error (`HM2066`): one larger
+than 256 KiB, a link that leads outside the project, or a file that doesn't hold what its name says
+(a well-formed SVG with an `<svg>` root in the SVG namespace, a PNG image or an ICO image). It
+warns (`HM2067`) about a file named like an icon that no page links, such as `favicon.jpg` or
+`Favicon.svg`.
 
 ## Block heights
 

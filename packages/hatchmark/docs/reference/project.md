@@ -44,6 +44,10 @@ sources:
 | `sources`       | Tables by name. Metrics refer to these names in their `table` field.                       |
 | `query`         | Optional. Columns metric queries may use. See [Metric queries](#metric-queries).           |
 
+Icon files next to hatchmark.yaml (`favicon.svg`, `favicon.png`, `favicon.ico` and
+`apple-touch-icon.png`) become every page's browser icon with no setting; see
+[theme.md](../guides/theme.md#favicon).
+
 ## Navigation
 
 When a project has more than one page, every page links to all the others. From a 1256 px wide

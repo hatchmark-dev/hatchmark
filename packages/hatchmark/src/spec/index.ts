@@ -2,6 +2,7 @@ export * from "./common.js";
 export * from "./config.js";
 export * from "./dashboard.js";
 export * from "./expr.js";
+export * from "./favicon.js";
 export * from "./graph.js";
 export * from "./json-schema.js";
 export * from "./metric.js";

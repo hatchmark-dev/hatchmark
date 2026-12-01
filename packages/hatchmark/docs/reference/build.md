@@ -25,8 +25,8 @@ While you edit, `hatchmark dev` serves the same pages locally and updates them o
    local copies of cloud storage and database sources; see [project.md](sources.md)), and resolves
    `asOf: "latest_data"` or `"latest_common_data"` once per dashboard from the source horizons.
    The build machine's clock is read only to warn about future-dated rows (`HM4012`).
-3. Renders each dashboard with the theme, the project's `palette` and `brand.logo`, and
-   writes the output directory.
+3. Renders each dashboard with the theme, the project's `palette`, `brand.logo` and icon files,
+   and writes the output directory.
 
 ## Output
 
@@ -39,6 +39,8 @@ dist/
     hatchmark.<hash>.js     the browser runtime (tooltips, crosshair, keyboard)
     IBMPlexSans-*.<hash>.woff2
     OFL.txt                 the font licence
+    favicon.<hash>.svg      the project's icon files, when it has any (favicon.svg, favicon.png,
+                            favicon.ico, apple-touch-icon.png)
     manifest.json           every file this build wrote
 ```
 
@@ -48,6 +50,8 @@ dist/
   screens. `nav` in hatchmark.yaml sets their order, groups and names
   ([project.md](project.md#navigation)).
 - Asset names carry a content hash, so they can be cached forever.
+- Icon files next to hatchmark.yaml are copied into `_hatchmark/` and linked from every page as its
+  browser icon ([theme.md](../guides/theme.md#favicon)).
 - With more than one dashboard, a link from one page to another (the navigation, or a relative
   link in a `text` block such as `[Markets](../../markets/)`) keeps the reader's choice for each
   filter the target page also has, with the same `type` and `id` (and, for `select`, the same
