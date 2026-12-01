@@ -84,7 +84,7 @@ const azureFields = () =>
 async function azurePut(container: string, key: string, body: string): Promise<void> {
   const fields = azureFields();
   const account = fields.AccountName ?? "";
-  const resource = key === "" ? "/" + container : "/" + container + "/" + key;
+  const resource = key === "" ? "/" + container : "/" + container + "/" + encodeKey(key);
   const headers: Record<string, string> = {
     "x-ms-date": new Date().toUTCString(),
     "x-ms-version": "2021-08-06",
@@ -182,6 +182,43 @@ async function proxy(
     endpoint: "127.0.0.1:" + (typeof address === "object" && address ? address.port : 0),
     log,
   };
+}
+
+async function encodedListingProxy(target: string) {
+  const [host, port] = target.split(":");
+  const server = createServer((req, res) => {
+    const upstream = httpRequest(
+      {
+        host,
+        port: Number(port),
+        method: req.method,
+        path: req.url,
+        headers: { ...req.headers, host: target },
+      },
+      (up) => {
+        const chunks: Buffer[] = [];
+        up.on("data", (chunk: Buffer) => chunks.push(chunk));
+        up.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          const body = text.includes("<ListBucketResult")
+            ? text.replace(
+                /<Key>([^<]*)<\/Key>/g,
+                (_, key: string) => `<Key>${encodeKey(key)}</Key>`,
+              )
+            : text;
+          const headers = { ...up.headers, "content-length": String(Buffer.byteLength(body)) };
+          delete headers["transfer-encoding"];
+          res.writeHead(up.statusCode ?? 502, headers);
+          res.end(body);
+        });
+      },
+    );
+    req.pipe(upstream);
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  return "127.0.0.1:" + (typeof address === "object" && address ? address.port : 0);
 }
 
 const csv = (rows: [string | number, string][], header = "amount,ts") =>
@@ -702,6 +739,66 @@ describe.skipIf(!EMULATORS)(
         else expect(built.kpi, seen).toBe(truth);
       });
     }
+
+    it("reads keys with a space, a plus and a literal %20 as three objects, by glob and by name", async () => {
+      const objects: [string, number][] = [
+        ["a b.csv", 1],
+        ["a+b.csv", 20],
+        ["a%20b.csv", 300],
+      ];
+      const s3Bucket = "hm-keys-" + randomUUID().slice(0, 8);
+      const gcsBucket = "hm-keys-" + randomUUID().slice(0, 8);
+      const container = "hm-keys-" + randomUUID().slice(0, 8);
+      await s3Put(s3Bucket, "", "");
+      await gcsPut(gcsBucket, "", "");
+      await azurePut(container, "", "");
+      for (const [key, amount] of objects) {
+        await s3Put(s3Bucket, "k/" + key, csv([[amount, T]]));
+        await gcsPut(gcsBucket, "k/" + key, csv([[amount, T]]));
+        await azurePut(container, "k/" + key, csv([[amount, T]]));
+      }
+      const gcsEnv = { G_KEY: "GOOG1KEY", G_SECRET: "gcs-secret" };
+      const gcsStorage = (endpoint: string) => ({
+        ...s3Storage(endpoint),
+        key_id_env: "G_KEY",
+        secret_env: "G_SECRET",
+      });
+      const stores = [
+        { label: "s3", prefix: "s3://" + s3Bucket, storage: s3Storage(), env: s3Env },
+        {
+          label: "gs encoded listing",
+          prefix: "gs://" + gcsBucket,
+          storage: gcsStorage(await encodedListingProxy(GCS)),
+          env: gcsEnv,
+        },
+        { label: "gs", prefix: "gs://" + gcsBucket, storage: gcsStorage(GCS), env: gcsEnv },
+        {
+          label: "az",
+          prefix: "az://" + container,
+          storage: { connection_string_env: "AZ_CONN" },
+          env: { AZ_CONN: AZURE },
+        },
+      ];
+      const reads: [string, string][] = [
+        ["k/*.csv", "321"],
+        ...objects.map(([key, amount]): [string, string] => ["k/" + key, String(amount)]),
+      ];
+      const expected: Record<string, string> = {};
+      const got: Record<string, string> = {};
+      for (const { label: store, prefix, storage, env } of stores) {
+        for (const [key, value] of reads) {
+          const label = store + " " + key;
+          const root = await project({ path: prefix + "/" + key, storage });
+          const built = await command(root, ["build"], env);
+          expected[label] = value;
+          got[label] = built.code === 0 ? String(built.kpi) : built.errors.join(" | ");
+        }
+      }
+      // fake-gcs-server lists keys without URL-encoding them and DuckDB URL-decodes a GCS listing, so all three keys list as "k/a b.csv" there: the glob must stop rather than read one object three times.
+      expected["gs k/*.csv"] =
+        `HM2049 gs://${gcsBucket}/k/a b.csv of source "s" changed while it was downloaded`;
+      expect(got).toEqual(expected);
+    });
 
     it("refuses an empty match and a missing bucket with HM2048", async () => {
       const empty = await project({ path: "s3://" + bucket + "/none/*.csv", storage: s3Storage() });
