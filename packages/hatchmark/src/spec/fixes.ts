@@ -1,5 +1,5 @@
 import { parse, stringify } from "yaml";
-import type { Applicability, Fix, SpecDocument } from "../diagnostics/index.js";
+import type { Applicability, Fix, Reread, SpecDocument } from "../diagnostics/index.js";
 
 export function yamlText(value: unknown): string {
   const json = JSON.stringify(value);
@@ -15,6 +15,11 @@ export function yamlText(value: unknown): string {
   return JSON.stringify(parse(text, options)) === json ? text : json;
 }
 
+/**
+ * Replaces the value at pointer, keeping the comments around it and its tag when the tag still
+ * fits. The edit is offered only when the edited document reads back as exactly the document
+ * with that one value replaced, with the same comments.
+ */
 export function replaceValueFix(
   document: SpecDocument,
   pointer: string,
@@ -24,15 +29,67 @@ export function replaceValueFix(
 ): Fix | undefined {
   const found = document.locate(pointer);
   if (!found?.exact) return undefined;
-  const before = document.text.slice(0, found.node.start);
-  const tag = /![^\s,[\]{}]*[ \t]+$/.exec(before.slice(before.search(/[^\r\n]*$/)));
-  const start = tag ? found.node.start - tag[0].length : found.node.start;
+  const { end, tag } = found.node;
+  const first = found.node.kind === "object" ? found.node.members[0]?.keyTag : undefined;
+  const start = Math.min(found.node.start, first?.start ?? found.node.start);
+  const written = yamlText(value);
+  const text = document.text[end] === "#" ? `${written} ` : written;
+  const edits: { from: number; to: number; text: string }[] = [];
+  if (tag === undefined) edits.push({ from: start, to: end, text });
+  else {
+    const source = document.text.slice(tag.start, tag.end);
+    const between = document.text.slice(tag.end, Math.max(tag.end, start));
+    const commented = between.includes("#");
+    const to = Math.max(tag.end, end);
+    edits.push(
+      { from: tag.start, to, text: `${source}${commented ? between : " "}${text}` },
+      { from: tag.start, to, text: `${commented ? between.replace(/^[ \t]+/, "") : ""}${text}` },
+    );
+  }
+  const want = JSON.stringify(withValue(document.value, pointer, value));
+  const before = rereadOf(document);
+  const comments = JSON.stringify(before.comments);
+  const edit = edits.find((e) => {
+    const after = document.reread(
+      document.text.slice(0, e.from) + e.text + document.text.slice(e.to),
+    );
+    return (
+      after.errors.length <= before.errors.length &&
+      JSON.stringify(after.value) === want &&
+      JSON.stringify(after.comments) === comments
+    );
+  });
+  if (edit === undefined) return undefined;
   return {
-    range: document.rangeAt(start, found.node.end),
-    text: yamlText(value),
+    range: document.rangeAt(edit.from, edit.to),
+    text: edit.text,
     applicability,
     description,
   };
+}
+
+const unedited = new WeakMap<SpecDocument, Reread>();
+
+function rereadOf(document: SpecDocument): Reread {
+  const known = unedited.get(document);
+  if (known !== undefined) return known;
+  const read = document.reread(document.text);
+  unedited.set(document, read);
+  return read;
+}
+
+function withValue(root: unknown, pointer: string, value: unknown): unknown {
+  const keys = pointer
+    .split("/")
+    .slice(1)
+    .map((k) => k.replaceAll("~1", "/").replaceAll("~0", "~"));
+  const last = keys.pop();
+  if (last === undefined) return value;
+  const copy = structuredClone(root);
+  let at = copy as Record<string, unknown>;
+  for (const key of keys) at = at[key] as Record<string, unknown>;
+  at[last] = value;
+  return copy;
 }
 
 export function addPropertyFix(
