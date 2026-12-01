@@ -412,7 +412,10 @@ class Assembler {
       });
       if (!fold) return values[0] ?? null;
       if (reaggregate === "none" && request === undefined) return null;
-      const filled = keys.map((key) => !indexed.rows.has(key));
+      const filled = keys.map((key) => {
+        const row = indexed.rows.get(key);
+        return row === undefined || (rowsAt !== undefined && row[rowsAt] === 0);
+      });
       if (filled.every(Boolean)) return values[0] ?? null;
       const exactly = (): Value => {
         const window = request?.window;
