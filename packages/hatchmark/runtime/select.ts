@@ -224,11 +224,6 @@ export function mountSelect(
   };
 }
 
-/**
- * Wires a select filter drawn as a row of buttons, one per choice, as a radio group: a click or
- * Space chooses a button, arrow keys move the choice to the next or previous one, Home and End to
- * the first or last. change runs after every choice, as for the list.
- */
 function mountSegmented(
   root: HTMLElement,
   group: HTMLElement,

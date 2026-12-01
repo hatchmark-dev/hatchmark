@@ -1,12 +1,19 @@
 /// <reference lib="dom" />
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import { combinedState, type SegmentData, stateKey } from "../../src/compiler/index.js";
 import { formatValue } from "../../src/render/index.js";
-import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
+import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import {
+  buildProject,
+  metric,
+  removeProjects,
+  writeExample,
+  writeProject,
+} from "../node/fixture.js";
 
 const KPIS = [
   { type: "kpi", id: "revenue", metric: "revenue" },
@@ -463,5 +470,201 @@ describe("select filter", () => {
     expect(first?.y).toBe(last?.y);
     expect((row?.x ?? -1) >= 0 && (row?.x ?? 0) + (row?.width ?? 0) <= 320).toBe(true);
     expect((panel?.x ?? -1) >= 0 && (panel?.x ?? 0) + (panel?.width ?? 0) <= 375).toBe(true);
+  });
+});
+
+describe("listed selects with a period filter and two bands", () => {
+  const CHANNELS = ["Email", "Social", "Paid"];
+  const DEVICES = ["Desktop", "Phone"];
+  const day = (i: number) =>
+    new Date(Date.UTC(2026, 2, 3) + i * 86_400_000).toISOString().slice(0, 10);
+  const ORDERS = Array.from({ length: 90 }, (_, i) => ({
+    day: day(i),
+    channel: CHANNELS[i % 3] as string,
+    amount: i + 1,
+  }));
+  const VISITS = Array.from({ length: 90 }, (_, i) => ({
+    day: day(i),
+    device: DEVICES[i % 2] as string,
+    visits: 100 + i,
+  }));
+  const revenue = (channel: string, from: string) =>
+    ORDERS.filter((o) => o.channel === channel && o.day >= from).reduce((s, o) => s + o.amount, 0);
+  const visits = (device: string) =>
+    VISITS.filter((v) => v.device === device).reduce((s, v) => s + v.visits, 0);
+  const PERIOD = { asOf: "2026-05-31", range: "last_90_days", compare: "none" };
+  const LISTED_CHANNEL = { type: "select", id: "channel", column: "channel", options: CHANNELS };
+  const LISTED_DEVICE = { type: "select", id: "device", column: "device", options: DEVICES };
+  let own: string;
+  let engines: Browser[];
+
+  beforeAll(async () => {
+    ({ root: own } = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "bands",
+        timezone: "UTC",
+        sources: {
+          orders: { type: "csv", path: "data/orders.csv" },
+          visits: { type: "csv", path: "data/visits.csv" },
+        },
+      },
+      "data/orders.csv": `day,channel,amount\n${ORDERS.map((o) => `${o.day},${o.channel},${o.amount}`).join("\n")}\n`,
+      "data/visits.csv": `day,device,visits\n${VISITS.map((v) => `${v.day},${v.device},${v.visits}`).join("\n")}\n`,
+      "metrics/revenue.yaml": metric({
+        type: "aggregate",
+        table: "orders",
+        time: "day",
+        aggregate: "sum",
+        column: "amount",
+        label: "Revenue",
+      }),
+      "metrics/visits.yaml": metric({
+        type: "aggregate",
+        table: "visits",
+        time: "day",
+        aggregate: "sum",
+        column: "visits",
+        label: "Visits",
+      }),
+      "dashboards/periods.yaml": {
+        title: "Periods",
+        period: PERIOD,
+        filters: [
+          {
+            type: "period",
+            id: "period",
+            options: ["last_30_days", "last_90_days"],
+            default: "last_90_days",
+            custom: false,
+          },
+          LISTED_CHANNEL,
+        ],
+        blocks: [{ type: "kpi", id: "revenue", metric: "revenue" }],
+      },
+      "reports/bands.md": [
+        "---",
+        "title: Bands",
+        "period: { asOf: 2026-05-31, range: last_90_days, compare: none }",
+        "filters:",
+        ...[LISTED_DEVICE, LISTED_CHANNEL].flatMap((f) => [
+          "  - type: select",
+          `    id: ${f.id}`,
+          `    column: ${f.column}`,
+          `    options: [${f.options.join(", ")}]`,
+        ]),
+        "---",
+        "",
+        "```hatchmark",
+        "type: kpi",
+        "id: revenue",
+        "metric: revenue",
+        "```",
+        "",
+        "```hatchmark",
+        "type: line",
+        "id: revenue_line",
+        "metrics: [revenue]",
+        "grain: week",
+        "```",
+        "",
+        "Visits follow their own control.",
+        "",
+        "```hatchmark",
+        "type: kpi",
+        "id: visits",
+        "metric: visits",
+        "```",
+        "",
+        "```hatchmark",
+        "type: line",
+        "id: visits_line",
+        "metrics: [visits]",
+        "grain: week",
+        "```",
+        "",
+      ].join("\n"),
+    }));
+    expect((await buildProject(own)).code).toBe(0);
+    engines = [await chromium.launch(), await webkit.launch()];
+  });
+
+  afterAll(async () => {
+    for (const engine of engines ?? []) await engine.close();
+  });
+
+  const visit = async (engine: Browser, name: string, query = "", width = 1280) => {
+    const page = await engine.newPage({ viewport: { width, height: 460 } });
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(`file://${path.join(own, "dist", name, "index.html")}${query}`);
+    return { page, errors };
+  };
+  const number = async (page: Page, label: string) =>
+    Number((await kpi(page, label))?.replace(/[^0-9.]/g, ""));
+
+  it("keeps the shared period for a listed value, from a link and after a choice", async () => {
+    const html = await readFile(path.join(own, "dist", "periods", "index.html"), "utf8");
+    const segments = JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "{}",
+    ) as SegmentData;
+    expect(Object.values(segments.states).every((s) => s.periods !== undefined)).toBe(true);
+    const { page, errors } = await visit(
+      engines[0] as Browser,
+      "periods",
+      "?period=last_30_days&channel=Paid",
+    );
+    await settled(page);
+    await expect.poll(() => number(page, "Revenue")).toBe(revenue("Paid", "2026-05-02"));
+    await option(page, "channel", "Social").click();
+    await settled(page);
+    await expect.poll(() => number(page, "Revenue")).toBe(revenue("Social", "2026-05-02"));
+    expect(new URL(page.url()).searchParams.get("period")).toBe("last_30_days");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keys each control by its filter, whatever order the bands draw them in", async () => {
+    const { page, errors } = await visit(engines[0] as Browser, "bands", "?channel=Paid");
+    await settled(page);
+    expect(await value(page, "channel")).toBe("Paid");
+    await expect.poll(() => number(page, "Revenue")).toBe(revenue("Paid", "2026-03-03"));
+    await expect.poll(() => number(page, "Visits")).toBe(visits("Desktop"));
+    await option(page, "channel", "Social").click();
+    await settled(page);
+    expect(await value(page, "channel")).toBe("Social");
+    await expect.poll(() => number(page, "Revenue")).toBe(revenue("Social", "2026-03-03"));
+    await option(page, "device", "Phone").click();
+    await settled(page);
+    expect(await value(page, "device")).toBe("Phone");
+    expect(await value(page, "channel")).toBe("Social");
+    await expect.poll(() => number(page, "Visits")).toBe(visits("Phone"));
+    expect(new URL(page.url()).searchParams.get("channel")).toBe("Social");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps a pinned control pinned when a choice redraws the page, in Chromium and WebKit", async () => {
+    for (const engine of engines)
+      for (const width of [320, 1280]) {
+        const { page, errors } = await visit(engine, "bands", "", width);
+        const band = page.locator('[data-hm-filter-band="channel"]');
+        const top = await band.evaluate((b) => b.getBoundingClientRect().top + window.scrollY);
+        await page.evaluate((y) => window.scrollTo(0, y + 40), top);
+        const before = await page.evaluate(() => window.scrollY);
+        expect(before).toBeGreaterThan(0);
+        const box = await option(page, "channel", "Paid").boundingBox();
+        await page.mouse.click(
+          (box?.x ?? 0) + (box?.width ?? 0) / 2,
+          (box?.y ?? 0) + (box?.height ?? 0) / 2,
+        );
+        await settled(page);
+        await expect.poll(() => number(page, "Revenue")).toBe(revenue("Paid", "2026-03-03"));
+        expect(await page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(before);
+        expect((await band.boundingBox())?.y).toBe(0);
+        expect(errors).toEqual([]);
+        await page.close();
+      }
   });
 });

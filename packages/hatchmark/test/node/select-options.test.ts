@@ -154,6 +154,66 @@ describe("select filter with options", () => {
       ["/filters/0/default", 'default "Social" is not one of options (Email, Paid, Email)'],
     ]);
   });
+
+  it("refuses an empty default and a blank option, which would show no listed value", async () => {
+    const { root } = await project([
+      {
+        type: "select",
+        id: "channel",
+        column: "channel",
+        options: ["", "Email"],
+        multiple: true,
+        default: [],
+      },
+    ]);
+    const built = await buildProject(root);
+    expect(built.code).not.toBe(0);
+    expect(
+      (built.report as { diagnostics: Diagnostic[] }).diagnostics
+        .filter((d) => d.code === "HM3007")
+        .map((d) => d.pointer),
+    ).toEqual(["/filters/0/options/0", "/filters/0/default"]);
+  });
+});
+
+it("refuses two spellings of one map region as two options", async () => {
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "states",
+      timezone: "UTC",
+      sources: { orders: { type: "csv", path: "data/orders.csv" } },
+    },
+    "data/orders.csv":
+      "ordered_at,state,amount\n2026-05-02T12:00:00Z,CA,1\n2026-05-03T12:00:00Z,California,2\n2026-05-04T12:00:00Z,TX,4\n",
+    "metrics/revenue.yaml": metric({
+      type: "aggregate",
+      time: "ordered_at",
+      table: "orders",
+      aggregate: "sum",
+      column: "amount",
+    }),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: { asOf: "2026-05-31", range: "last_30_days", compare: "none" },
+      filters: [
+        { type: "select", id: "state", column: "state", options: ["CA", "California", "TX"] },
+      ],
+      blocks: [
+        { type: "kpi", id: "k", metric: "revenue" },
+        { type: "map", id: "m", geo: "us-states", region: "state", value: "revenue" },
+      ],
+    },
+  });
+  const built = await buildProject(root);
+  expect(built.code).not.toBe(0);
+  expect(
+    (built.report as { diagnostics: Diagnostic[] }).diagnostics.find((d) => d.code === "HM3007"),
+  ).toMatchObject({
+    pointer: "/filters/0/options/1",
+    message:
+      'option "California" of filter "state" names the same region as "CA", so it would offer one choice twice',
+  });
 });
 
 describe("select filter on a report", () => {
@@ -225,5 +285,20 @@ describe("select filter on a report", () => {
           | undefined
       )?.value;
     for (const channel of CHANNELS) expect(revenue(channel)).toBe(sumWhere(channel));
+  });
+
+  it("starts the printed page at the control when the band starts one", async () => {
+    const broken = REPORT.replace("\n\n---\n\n", "\n\n").replace(
+      "Visits came to {{visits}}.\n",
+      "Visits came to {{visits}}.\n\n---\n",
+    );
+    const { root } = await project([], broken);
+    const built = await buildProject(root);
+    expect(built.code).toBe(0);
+    const html = await readFile(path.join(root, "dist", "r", "index.html"), "utf8");
+    expect(html).toContain(
+      '<div class="hm-band hm-break"><div class="hm-band-controls" data-hm-filter-band="channel">',
+    );
+    expect(html).not.toContain('<section class="hm-grid hm-break">');
   });
 });

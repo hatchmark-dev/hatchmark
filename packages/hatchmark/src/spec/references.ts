@@ -2801,6 +2801,17 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (filter.type === "select" && filter.options !== undefined) {
       const listed = filter.options.map(String);
       listed.forEach((value, j) => {
+        if (value.trim() === "") {
+          r.report(
+            "HM3007",
+            `/filters/${i}/options/${j}`,
+            "an option is blank, so its choice has no name",
+            {
+              help: "remove it, or write the value readers should see",
+            },
+          );
+          return;
+        }
         if (listed.indexOf(value) === j) return;
         r.report(
           "HM3007",
@@ -2815,6 +2826,16 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           : Array.isArray(filter.default)
             ? filter.default
             : [filter.default];
+      if (Array.isArray(filter.default) && filter.default.length === 0) {
+        r.report(
+          "HM3007",
+          `/filters/${i}/default`,
+          "default [] opens on no option, but a filter with options always shows at least one",
+          {
+            help: `pick one of them, such as [${JSON.stringify(filter.options[0])}], or remove the default to open on the first`,
+          },
+        );
+      }
       defaults.forEach((value) => {
         if (listed.includes(String(value))) return;
         r.report(

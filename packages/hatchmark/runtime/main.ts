@@ -46,18 +46,20 @@ function redraw(view: PeriodView): void {
     ]),
   );
   const focused = document.activeElement;
+  const scrolled = window.scrollY;
   grid.innerHTML = view.blocks;
   for (const empty of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
     const live = bands.get(empty.dataset.hmFilterBand);
     if (live) empty.replaceWith(live);
   }
+  mount(grid);
+  if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
   if (
     focused instanceof HTMLElement &&
     focused !== document.activeElement &&
     grid.contains(focused)
   )
     focused.focus({ preventScroll: true });
-  mount(grid);
   if (view.picks) redrawn?.(view.picks);
   const caption = document.querySelector("[data-hm-caption]");
   if (caption) caption.textContent = view.caption;
@@ -362,6 +364,9 @@ function mountStates(params: URLSearchParams): void {
       initialSelects.set(select.id, select.keys());
     }
   }
+  const order = (select: SelectHandle) =>
+    parsed.selects?.findIndex((s) => s.id === select.id) ?? -1;
+  selects.sort((a, b) => order(a) - order(b));
   initialSegments = segmentKey();
   const initial = key();
   for (const button of buttons) {

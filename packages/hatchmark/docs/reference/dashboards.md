@@ -237,9 +237,11 @@ Keeps the rows whose `column` equals the chosen value, in every block whose sour
 - With `options`, the choices are exactly those values, in that order, with no "All": every view is
   filtered to one of them. Use it when adding the values together means nothing, such as a scenario
   column (Budget, Forecast, Actual), a currency, or overlapping groups. Write each option as the
-  column holds it; build warns about one that no row holds (HM4028).
+  column holds it; build warns about one that no row holds (HM4028). A blank option, a repeated one
+  and an empty `default: []` are refused (HM3007).
 - When a `map` reads its regions from the column, every spelling of a region is one choice:
   `CA`, `ca` and `California` are listed once as "California" and choosing it keeps all three.
+  In `options`, list each region once: `[CA, California]` is refused (HM3007).
 - URL: `?region=West`, or `?region=West&region=East` with `multiple`. `?region=` means "All" when
   the default has a value and the filter has no `options`.
 

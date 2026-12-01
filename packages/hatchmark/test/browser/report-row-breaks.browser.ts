@@ -92,7 +92,10 @@ describe("a page break between blocks that would share a row", () => {
       expect(pages[0]).not.toContain(after);
       expect(pages[1]).toContain(after);
       const html = await readFile(path.join(root, `dist/${name.toLowerCase()}/index.html`), "utf8");
-      expect(html.match(/<section class="hm-grid">/g)?.length).toBe(2);
+      expect(html.match(/<section class="hm-grid(?: hm-break)?">/g)).toEqual([
+        '<section class="hm-grid">',
+        '<section class="hm-grid hm-break">',
+      ]);
     }, 120000);
   }
 });

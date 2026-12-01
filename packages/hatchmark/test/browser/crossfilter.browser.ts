@@ -201,8 +201,7 @@ describe("picking a category filters the other blocks", () => {
       throw new Error("every country is in every region");
     const { page, errors } = await open("filtered", `?country=${encodeURIComponent(key)}`);
     await settled(page);
-    await page.locator('[data-hm-select="region"] .hm-select-button').click();
-    await page.locator('[data-hm-select="region"] [role=option]', { hasText: other }).click();
+    await page.locator('[data-hm-select="region"] [role=radio]', { hasText: other }).click();
     await settled(page);
     expect(param(page, "country")).toBeNull();
     expect(param(page, "region")).toBe(other);

@@ -1429,7 +1429,9 @@ function reportSections(
     html += grids(items.slice(next, band.first));
     const ids = band.filters.map((f) => f.id).join(" ");
     const controls = control === undefined ? "" : band.filters.map(control).join("");
-    html += `<div class="hm-band"><div class="hm-band-controls" data-hm-filter-band="${esc(ids)}">${controls}</div>${grids(items.slice(band.first, band.last + 1))}</div>`;
+    const [head, ...rest] = items.slice(band.first, band.last + 1);
+    const starts = head?.starts === true;
+    html += `<div class="hm-band${starts ? " hm-break" : ""}"><div class="hm-band-controls" data-hm-filter-band="${esc(ids)}">${controls}</div>${grids([...(head ? [{ ...head, starts: false }] : []), ...rest])}</div>`;
     next = band.last + 1;
   }
   return html + grids(items.slice(next));

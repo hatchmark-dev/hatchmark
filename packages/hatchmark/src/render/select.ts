@@ -22,15 +22,10 @@ export function selectText(selected: readonly string[]): string {
 
 const SEGMENTED_MAX_WIDTH = 288;
 
-/** The texts a single select's buttons would show: "All" unless its options are listed, then each option. */
 function choiceTexts(choices: SelectChoices): string[] {
   return [...(choices.listed ? [] : ["All"]), ...choices.options.map((o) => o.key)];
 }
 
-/**
- * Whether a select draws as a row of buttons: a single select whose buttons fit one line of the
- * narrowest phone, so every reader sees every choice at once.
- */
 function selectSegmented(choices: SelectChoices, theme: Theme = DEFAULT_THEME): boolean {
   if (choices.multiple) return false;
   const texts = choiceTexts(choices);
