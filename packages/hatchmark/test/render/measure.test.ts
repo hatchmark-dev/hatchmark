@@ -56,6 +56,44 @@ describe("truncateDistinct", () => {
     expect(west).toMatch(/^Independent.*\u2026West$/);
   });
 
+  it("keeps the differing part when it sits in a long token, in scripts without spaces, or in an emoji", () => {
+    const style12 = { size: 12 };
+    const p = "Cross-border card-not-present payments from US merchants settled in";
+    for (const [width, texts] of [
+      [220, ["A", "B", "C"].map((x) => `${p} ${"a".repeat(55)}${x} Programme`)],
+      [200, ["東", "西", "北"].map((x) => `${"世界の売上高と取引件数".repeat(4)}${x}共同計画`)],
+      [200, ["א", "ב", "ג"].map((x) => `${"מדידתהפעילותהעסקית".repeat(4)}${x}תכניתמשותפת`)],
+      [38, ["💻", "🔬", "🚀"].map((x) => `${p} 👨‍${x} common suffix`)],
+    ] as const) {
+      const shown = truncateDistinct(texts, width, style12);
+      expect(new Set(shown).size, `${width}px ${shown.join(" | ")}`).toBe(3);
+      for (const s of shown) expect(textWidth(s, style12)).toBeLessThanOrEqual(width);
+    }
+    const [code] = truncateDistinct(
+      ["💻", "🔬"].map((x) => `${p} 👨‍${x} common suffix`),
+      38,
+      style12,
+    );
+    expect(code).toBe("\u2026👨‍💻\u2026");
+  });
+
+  it("never gives a cut text the shown text of another, and stays one ellipsis when nothing fits", () => {
+    const style12 = { size: 12 };
+    const p = "Cross-border card-not-present payments from US merchants settled in";
+    const literal = "Cross-border card-not-present pa\u2026West";
+    const shown = truncateDistinct([`${p} East`, `${p} West`, literal], 220, style12);
+    expect(shown[2]).toBe(literal);
+    expect(new Set(shown).size).toBe(3);
+    const tiny = truncateDistinct(
+      ["East", "West", "North"].map((x) => `${p} ${x}`),
+      10,
+      style12,
+    );
+    expect(tiny).toEqual(["\u2026", "\u2026", "\u2026"]);
+    for (const s of truncateDistinct(["(empty)", '"(empty)"', '""(empty)""'], 16, style12))
+      expect(textWidth(s, style12)).toBeLessThanOrEqual(16);
+  });
+
   it("leaves identical texts and texts that fit alone", () => {
     expect(truncateDistinct(["Same", "Same"], 200, style)).toEqual(["Same", "Same"]);
     const long = `${prefix} East`;

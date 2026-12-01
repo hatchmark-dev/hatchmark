@@ -85,4 +85,29 @@ describe("text measurer vs Chromium", () => {
     );
     expect(failures).toEqual([]);
   });
+
+  it("never measures emoji narrower than the fallback font draws them", async () => {
+    const page = await browser.newPage();
+    await page.setContent(
+      `<svg width="2000" height="100" font-family="IBM Plex Sans, system-ui, sans-serif"></svg>`,
+    );
+    const texts = ["😀😺🤖", "…👨‍💻…", "👩🏽‍🔬 lab", "🇺🇸 🇯🇵", "✈️ Travel"];
+    const measured = await page.evaluate(
+      (all) =>
+        all.map((text) => {
+          const svg = document.querySelector("svg") as SVGSVGElement;
+          const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          node.setAttribute("font-size", "12");
+          node.textContent = text;
+          svg.append(node);
+          const width = node.getComputedTextLength();
+          node.remove();
+          return width;
+        }),
+      texts,
+    );
+    for (const [i, text] of texts.entries()) {
+      expect(textWidth(text, { size: 12 }), text).toBeGreaterThanOrEqual(measured[i] as number);
+    }
+  });
 });
