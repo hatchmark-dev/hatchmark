@@ -1,16 +1,41 @@
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { createApi } from "../../src/serve/api.js";
 import { EXAMPLES, serveBuild } from "./built.js";
 
+interface Pick {
+  id: string;
+  keys: (string | null)[];
+}
+
+async function withSeveralNetworks(): Promise<string> {
+  const root = await mkdtemp(path.join(tmpdir(), "hatchmark-picks-"));
+  const source = path.join(EXAMPLES, "meridian-pay");
+  await cp(source, root, {
+    recursive: true,
+    filter: (file) => !file.startsWith(path.join(source, "dist")),
+  });
+  const file = path.join(root, "dashboards", "global_payments.yaml");
+  const yaml = await readFile(file, "utf8");
+  await writeFile(
+    file,
+    yaml.replace("    column: network\n", "    column: network\n    multiple: true\n"),
+  );
+  return root;
+}
+
 it.each([
-  ["juniper-co", 0],
-  ["meridian-pay", 1],
-])(
-  "%s: offers in a block's payload only a pick its dashboard accepts",
-  async (name, least) => {
-    const out = await serveBuild(path.join(EXAMPLES, name));
+  ["juniper-co", 0, [""]],
+  ["meridian-pay", 1, [""]],
+  ["meridian-pay with several networks", 1, ["", "network=Visa&network=Mastercard"]],
+] as const)(
+  "%s: every pick a block's payload offers applies in that state",
+  async (name, least, states) => {
+    const copy = name.includes("several") ? await withSeveralNetworks() : undefined;
+    const out = await serveBuild(copy ?? path.join(EXAMPLES, name));
     const api = createApi(
       { current: () => out, build: () => "b", freshness: () => undefined },
       { tokens: [], allowedOrigins: [] },
@@ -29,22 +54,28 @@ it.each([
       for (const d of (await get("/dashboards")).body.dashboards) {
         const info = (await get(`/dashboards/${d.name}`)).body;
         const accepted = new Set((info.filters.picks ?? []).map((p: { id: string }) => p.id));
-        for (const block of info.blocks) {
-          const payload = (await get(`/dashboards/${d.name}/blocks/${block.id}`)).body;
-          const pick = payload.block.pick as { id: string; keys: (string | null)[] } | undefined;
-          if (pick === undefined) continue;
-          expect(accepted.has(pick.id), `${d.name}/${block.id}`).toBe(true);
-          const key = pick.keys.find((k) => k !== null) ?? "";
-          const picked = await get(
-            `/dashboards/${d.name}/blocks/${block.id}?${new URLSearchParams({ [pick.id]: key })}`,
-          );
-          expect(picked.status, `${d.name}/${block.id}`).toBe(200);
-          offered.push(`${d.name}/${block.id}`);
+        for (const state of states) {
+          for (const block of info.blocks) {
+            const at = `/dashboards/${d.name}/blocks/${block.id}`;
+            const pick = (await get(`${at}?${state}`)).body.block.pick as Pick | undefined;
+            if (pick === undefined) continue;
+            expect(accepted.has(pick.id), at).toBe(true);
+            for (const key of pick.keys.filter((k) => k !== null).slice(0, 3)) {
+              const query = new URLSearchParams(state);
+              query.set(pick.id, key);
+              const picked = await get(`${at}?${query}`);
+              expect(picked.status, `${at}?${query}`).toBe(200);
+              expect(picked.body.state.cleared, `${at}?${query}`).toBeUndefined();
+              expect(picked.body.state.picks, `${at}?${query}`).toEqual({ [pick.id]: key });
+            }
+            offered.push(`${at}?${state}`);
+          }
         }
       }
       expect(offered.length).toBeGreaterThanOrEqual(least);
     } finally {
       await new Promise((r) => server.close(r));
+      if (copy) await rm(copy, { recursive: true, force: true });
     }
   },
   300_000,

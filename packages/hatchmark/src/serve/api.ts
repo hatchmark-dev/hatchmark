@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { DashboardData } from "../compiler/dashboard-data.js";
-import { type PageState, resolvePageState, type StateProblem } from "../compiler/page-state.js";
+import {
+  type PageState,
+  pickApplies,
+  resolvePageState,
+  type StateProblem,
+} from "../compiler/page-state.js";
 import { closestMatch, createReport, type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { usedGeographies } from "../geo/index.js";
 import {
@@ -330,10 +335,8 @@ export function createApi(
             },
           };
     }
-    const offered = new Set(
-      [...(page.segments?.crossfilter ?? []), ...(page.data.selectFilters ?? [])].map((f) => f.id),
-    );
-    return { value: payloadOf(resolved, id, look, meta, offered) };
+    const applies = (pick: string, key: string) => pickApplies(page, params, bare, pick, key);
+    return { value: payloadOf(resolved, id, look, meta, applies) };
   };
 
   return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
@@ -453,11 +456,13 @@ function payloadOf(
   id: string,
   look: BlockLook,
   { build, freshness }: Meta,
-  offered: ReadonlySet<string>,
+  applies: (pick: string, key: string) => boolean,
 ) {
   const blocks = resolved.data.blocks.map((block) => {
     if (block.id !== id || !("pick" in block) || block.pick === undefined) return block;
-    if (offered.has(block.pick.id)) return block;
+    const { pick } = block;
+    const keys = pick.keys.map((key) => (key !== null && applies(pick.id, key) ? key : null));
+    if (keys.some((key) => key !== null)) return { ...block, pick: { ...pick, keys } };
     const { pick: _, ...unpicked } = block;
     return unpicked;
   });
