@@ -37,12 +37,17 @@ self.addEventListener("fetch", (event) => {
 });
 `;
 
+/** Columns of 12 each block takes on a wide page, as the dashboard lays them out. */
+const SPANS: Record<string, number> = {
+  volume_by_country: 8,
+  top_countries: 4,
+  decline_reasons: 6,
+  auth_by_region: 6,
+};
+
 function page(blocks: readonly string[], elements: string): string {
-  const chart = (id: string) => `<hatchmark-chart block="${DASHBOARD}.${id}"></hatchmark-chart>`;
-  const [kpis, rest] = [
-    blocks.filter((b) => b.startsWith("kpi_")),
-    blocks.filter((b) => !b.startsWith("kpi_")),
-  ];
+  const chart = (id: string) =>
+    `<hatchmark-chart block="${DASHBOARD}.${id}" class="${id.startsWith("kpi_") ? "kpi" : ""}" style="--span:${SPANS[id] ?? (id.startsWith("kpi_") ? 3 : 12)}"></hatchmark-chart>`;
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -52,28 +57,22 @@ function page(blocks: readonly string[], elements: string): string {
     <style>
       html { color-scheme: light; }
       html[data-theme="dark"] { color-scheme: dark; }
-      body { margin: 0 auto; max-width: 1100px; padding: 24px 16px; font-family: system-ui, sans-serif; }
-      hatchmark-scope { display: grid; gap: 16px; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-      .wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+      body { margin: 0 auto; max-width: 1280px; padding: 24px 16px; font-family: system-ui, sans-serif; }
+      .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+      .grid > * { grid-column: span var(--span); }
+      @media (width < 1024px) { .grid > * { grid-column: span 12; } .grid > .kpi { grid-column: span 6; } }
+      @media (width < 600px) { .grid > .kpi { grid-column: span 12; } }
       p { margin: 0 0 16px; }
     </style>
   </head>
   <body>
     <h1>Meridian Pay payments</h1>
-    <p>Charts from a dashboard placed in a plain HTML page with <code>&lt;hatchmark-chart&gt;</code>. Click a country or a region to filter the other charts.</p>
-    <p>Picked: <output id="picked">nothing</output></p>
+    <p>Charts from a dashboard placed in a plain HTML page with <code>&lt;hatchmark-chart&gt;</code>. Click a country, a bar or a row to filter the other charts.</p>
     <hatchmark-scope theme="auto">
-      <div class="grid">${kpis.map(chart).join("")}</div>
-      <div class="wide">${rest.map(chart).join("")}</div>
+      <div class="grid">${[...blocks.filter((b) => b.startsWith("kpi_")), ...blocks.filter((b) => !b.startsWith("kpi_"))].map(chart).join("")}</div>
     </hatchmark-scope>
     <script type="module">
       const scope = document.querySelector("hatchmark-scope");
-      const picked = document.getElementById("picked");
-      scope.addEventListener("hatchmark-pick", (event) => {
-        const picks = Object.entries(event.detail.picks.${DASHBOARD} ?? {});
-        picked.textContent = picks.map(([id, value]) => id + ": " + value).join(", ") || "nothing";
-      });
       await navigator.serviceWorker.register("./worker.js");
       if (!navigator.serviceWorker.controller)
         await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
