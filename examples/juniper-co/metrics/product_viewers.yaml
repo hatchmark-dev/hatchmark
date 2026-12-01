@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Product viewers
+description: Sessions that viewed a product page.
+type: aggregate
+table: funnel_daily
+aggregate: sum
+column: sessions
+filters:
+  - { column: step, op: eq, value: Viewed a product }
+time: date
+format:
+  type: number
+  compact: true
+better: up

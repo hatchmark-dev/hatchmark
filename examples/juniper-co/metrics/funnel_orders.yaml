@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Orders
+description: Sessions that placed an order, the last step of the checkout funnel.
+type: aggregate
+table: funnel_daily
+aggregate: sum
+column: sessions
+filters:
+  - { column: step, op: eq, value: Ordered }
+time: date
+format:
+  type: number
+  compact: true
+better: up
