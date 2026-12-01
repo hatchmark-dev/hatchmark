@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { DuckDBInstance } from "@duckdb/node-api";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
@@ -12,6 +13,16 @@ vi.setConfig({ testTimeout: 120_000 });
 
 const roots: string[] = [];
 const servers: Server[] = [];
+beforeAll(async () => {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  try {
+    await connection.run("INSTALL httpfs");
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+});
 afterAll(async () => {
   await closeFakes();
   for (const server of servers.splice(0)) await new Promise<void>((r) => server.close(() => r()));
