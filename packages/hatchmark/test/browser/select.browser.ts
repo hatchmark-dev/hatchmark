@@ -443,6 +443,7 @@ describe("select filter", () => {
       if (width < 600) {
         await page.evaluate(() => {
           const card = document.querySelector('[aria-labelledby="hm-months-t"]');
+          document.body.style.paddingBottom = `${window.innerHeight}px`;
           window.scrollTo(0, (card?.getBoundingClientRect().top ?? 0) + window.scrollY - 40);
         });
         await expect.poll(async () => (await bands.boundingBox())?.y).toBe(await barBottom(page));

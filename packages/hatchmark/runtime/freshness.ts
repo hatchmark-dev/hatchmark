@@ -79,7 +79,7 @@ export function mountFreshness(): void {
       }
     }
     if (updated && status.updated_at !== null && isSameBuild(status, page)) {
-      updated.textContent = ` \u00B7 Updated ${when(status.updated_at, updated.dataset.hmLocale)}`;
+      updated.textContent = `${updated.previousSibling ? " \u00B7 " : ""}Updated ${when(status.updated_at, updated.dataset.hmLocale)}`;
       updated.title = status.updated_at;
       updated.hidden = false;
     }

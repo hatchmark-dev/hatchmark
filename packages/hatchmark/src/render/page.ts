@@ -1643,14 +1643,19 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     options.periods || options.segments ? RANGES_SLOT : "",
     options.pages ? pageLinksScript(options.pages, data.name) : "",
   ].join("");
-  const sources = options.sources?.length
-    ? `Source: ${options.sources.join(", ")}`
-    : `Source: ${data.project}`;
+  const sources = data.report
+    ? ""
+    : options.sources?.length
+      ? `Source: ${options.sources.join(", ")}`
+      : `Source: ${data.project}`;
   const updated =
     options.status === undefined
       ? ""
       : `<span data-hm-updated data-hm-locale="${esc(locale)}" hidden></span>`;
-  const footer = `<footer class="hm-footer"><span>${esc(sources)}${updated}</span></footer>`;
+  const footer =
+    sources || updated
+      ? `<footer class="hm-footer"><span>${esc(sources)}${updated}</span></footer>`
+      : "";
   const engine =
     options.assets.periods && data.blocks.some(zoomable)
       ? ` data-hm-engine="${esc(options.assets.periods)}"${options.periods || options.segments ? geoAttr(geo) : ""}`
