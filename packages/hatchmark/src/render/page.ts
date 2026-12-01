@@ -1338,15 +1338,20 @@ function reportStyles(theme: Theme): string {
   ].join("");
 }
 
-function reportSections(data: DashboardData, ctx: RenderContext): string {
-  const breaks = new Set(data.report?.breaks ?? []);
+export function pageSections(data: DashboardData): BlockData[][] {
+  if (data.report === undefined) return [data.blocks];
+  const breaks = new Set(data.report.breaks);
   const sections: BlockData[][] = [];
   for (const block of data.blocks) {
     const last = sections.at(-1);
     if (last === undefined || breaks.has(block.id)) sections.push([block]);
     else last.push(block);
   }
-  return sections
+  return sections;
+}
+
+function reportSections(data: DashboardData, ctx: RenderContext): string {
+  return pageSections(data)
     .map(
       (blocks) =>
         `<section class="hm-grid">${gridItems(blocks, ctx)

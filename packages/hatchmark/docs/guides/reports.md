@@ -56,7 +56,10 @@ next to the dashboards, at `dist/2026-10/index.html`.
 
 - **Frontmatter**, between two `---` lines at the top, is YAML with a dashboard's `title`,
   `description` and `period` ([dashboards.md](../reference/dashboards.md)), plus `pdf` below. A report has no
-  `filters`: it is one fixed reading of the data, so it prints the same for everyone who opens it.
+  `filters`: it is one fixed reading of the data. A reader can still
+  [pick a category](../reference/dashboards.md#picking-a-category) in a block to filter the rest
+  of the page; the pick goes into the page's address, and printing the page from the browser
+  prints what the pick shows.
 - **Prose** is the Markdown of a [text block](../components/text.md#markdown), with `{{metric}}`
   references, plus `##` and `###` section headings. The report's own heading is its `title`, so a
   `#` heading is an error (HM3020), and so are images, tables and HTML.
@@ -101,4 +104,5 @@ arguments to `render`.
 
 `hatchmark build` writes each report as a page in a single reading column, listed in the
 project's navigation with the dashboards. It has no period picker or filter controls; the period
-in the header is the report's own.
+in the header is the report's own. Picking a category in a block filters the other blocks, as on a
+dashboard.

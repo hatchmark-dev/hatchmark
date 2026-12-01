@@ -43,6 +43,7 @@ import {
   pageHead,
   pageLinks,
   pageLinksScript,
+  pageSections,
   renderDashboardPage,
   renderRootPage,
   scriptJson,
@@ -58,6 +59,7 @@ import {
   type Project,
   type ProjectConfig,
   parseDiagnostics,
+  REPORTS_DIR,
   UNREAD_CONFIG_FILES,
 } from "../spec/index.js";
 import { NAV_LAYOUTS } from "../spec/layout.js";
@@ -104,6 +106,7 @@ export function waitForWatcher(watcher: EventEmitter, timeoutMs: number): Promis
 }
 
 export interface CardUpdate {
+  section?: number;
   index: number;
   kpi?: number;
   html: string;
@@ -147,7 +150,7 @@ interface Rendered {
   shell: string;
   periods: string;
   segments: string;
-  items: GridItem[];
+  sections: GridItem[][];
   html: string;
 }
 
@@ -171,23 +174,33 @@ const internal = (error: unknown): Diagnostic => ({
 });
 
 export function diffPages(before: Rendered, after: Rendered): CardUpdate[] | undefined {
-  if (before.shell !== after.shell || before.items.length !== after.items.length) return undefined;
+  if (
+    before.shell !== after.shell ||
+    before.sections.length !== after.sections.length ||
+    before.sections.some((items, s) => items.length !== after.sections[s]?.length)
+  ) {
+    return undefined;
+  }
   const open = (html: string) => html.slice(0, html.indexOf(">") + 1);
+  const report = after.data.report !== undefined;
   const cards: CardUpdate[] = [];
-  for (const [index, a] of before.items.entries()) {
-    const b = after.items[index];
-    if (b === undefined || a.blocks.join("\0") !== b.blocks.join("\0")) return undefined;
-    if (a.html === b.html) continue;
-    if (open(a.html) !== open(b.html)) return undefined;
-    if (a.kpis === undefined || b.kpis === undefined) {
-      cards.push({ index, html: b.html });
-      continue;
-    }
-    for (const [kpi, html] of b.kpis.entries()) {
-      const was = a.kpis[kpi] ?? "";
-      if (html === was) continue;
-      if (open(html) !== open(was)) return undefined;
-      cards.push({ index, kpi, html });
+  for (const [s, items] of before.sections.entries()) {
+    const where = report ? { section: s } : {};
+    for (const [index, a] of items.entries()) {
+      const b = after.sections[s]?.[index];
+      if (b === undefined || a.blocks.join("\0") !== b.blocks.join("\0")) return undefined;
+      if (a.html === b.html) continue;
+      if (open(a.html) !== open(b.html)) return undefined;
+      if (a.kpis === undefined || b.kpis === undefined) {
+        cards.push({ ...where, index, html: b.html });
+        continue;
+      }
+      for (const [kpi, html] of b.kpis.entries()) {
+        const was = a.kpis[kpi] ?? "";
+        if (html === was) continue;
+        if (open(html) !== open(was)) return undefined;
+        cards.push({ ...where, index, kpi, html });
+      }
     }
   }
   return cards;
@@ -225,6 +238,7 @@ export async function startDevServer(
   let nav: ReturnType<typeof siteNav> = { groups: [], grouped: false };
   const hasNav = () => nav.groups.flatMap((g) => g.links).length > 1;
   const watched = new Set<string>();
+  const removedFiles = new Map<string, { file: string; report: boolean }>();
   let vite: ViteDevServer | undefined;
   let booted = false;
   let watcherReady: Promise<void> | undefined;
@@ -260,19 +274,26 @@ export async function startDevServer(
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
     });
-    const items = gridItems(data.blocks, {
+    const ctx = {
       data,
       theme: project ? pageLook(project).theme : DEFAULT_THEME,
       paint: cssPaint,
       geographies,
       ...(hasNav() ? { layouts: NAV_LAYOUTS } : {}),
-    });
-    const grid = items.map((i) => i.html).join("");
-    const at = html.indexOf(grid);
-    const cut = at < 0 ? html : `${html.slice(0, at)}${html.slice(at + grid.length)}`;
+    };
+    const sections = pageSections(data).map((blocks) => gridItems(blocks, ctx));
+    let cut = html;
+    let from = 0;
+    for (const items of sections) {
+      const grid = items.map((i) => i.html).join("");
+      const at = cut.indexOf(grid, from);
+      if (at < 0) continue;
+      cut = `${cut.slice(0, at)}${cut.slice(at + grid.length)}`;
+      from = at;
+    }
     const [withoutPeriods, periodsJson] = scriptBody(cut, "data-hm-periods");
     const [shell, segmentsJson] = scriptBody(withoutPeriods, "data-hm-segments");
-    return { data, shell, periods: periodsJson, segments: segmentsJson, items, html };
+    return { data, shell, periods: periodsJson, segments: segmentsJson, sections, html };
   };
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
@@ -337,7 +358,12 @@ export async function startDevServer(
         ...pages.keys(),
         ...runDiagnostics.keys(),
       ])) {
-        if (next.dashboards.has(name)) continue;
+        if (next.dashboards.has(name)) {
+          removedFiles.delete(name);
+          continue;
+        }
+        const file = previous?.dashboards.get(name);
+        if (file) removedFiles.set(name, { file: file.file, report: file.report !== undefined });
         updates.push({ event: "hatchmark:reload", data: { dashboard: name } });
         pages.delete(name);
         plans.delete(name);
@@ -498,6 +524,7 @@ export async function startDevServer(
     const dirs = [
       config?.metricsDir ?? "metrics",
       config?.dashboardsDir ?? "dashboards",
+      REPORTS_DIR,
       config?.segmentsDir ?? "segments",
       config?.dataDir ?? "data",
     ];
@@ -519,6 +546,7 @@ export async function startDevServer(
   booted = true;
 
   const page = (name: string | undefined, removed = false): string => {
+    const gone = name === undefined ? undefined : removedFiles.get(name);
     const state = `<script type="application/json" id="hm-dev">${scriptJson({ dashboard: name ?? INDEX })}</script>`;
     const client = `${state}<script type="module" src="/@vite/client"></script><script type="module" src="/@id/${CLIENT_ID}"></script>`;
     let html: string;
@@ -533,9 +561,9 @@ export async function startDevServer(
     } else {
       html = statePage(
         name === undefined ? assets.assetsFrom("") : assets.assetsFrom("../"),
-        removed ? "Dashboard removed" : "Waiting for a good build",
+        removed ? `${gone?.report ? "Report" : "Dashboard"} removed` : "Waiting for a good build",
         removed
-          ? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml does not exist. This page reloads when it comes back.`
+          ? `${gone?.file ?? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml`} does not exist. This page reloads when it comes back.`
           : "This page reloads when the dashboard builds.",
       );
     }
