@@ -26,10 +26,10 @@ async function firstLoad(): Promise<{ files: string[]; bytes: number }> {
 }
 
 describe("the served <hatchmark-chart> script", () => {
-  it("loads within its gzipped budget before any palette, map or cohort is drawn", async () => {
+  it("loads within its gzipped budget before any palette, map, cohort or heatmap is drawn", async () => {
     const { files, bytes } = await firstLoad();
     expect(
-      files.some((f) => /-(map|cohort|palettes)\./.test(f)),
+      files.some((f) => /-(map|cohort|heatmap|palettes)\./.test(f)),
       files.join(" "),
     ).toBe(false);
     expect(bytes).toBeLessThanOrEqual(BUDGET);

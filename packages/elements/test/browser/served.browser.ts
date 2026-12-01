@@ -31,6 +31,7 @@ beforeAll(async () => {
         blocks: [
           { type: "kpi", id: "revenue", metric: "revenue" },
           { type: "map", id: "world", geo: "world-countries", region: "country", value: "revenue" },
+          { type: "heatmap", id: "grid", y: "country", x: "channel", value: "revenue", limit: 8 },
         ],
       },
     },
@@ -49,7 +50,9 @@ beforeAll(async () => {
     const charts =
       req.url === "/one"
         ? '<hatchmark-chart block="sales.revenue"></hatchmark-chart>'
-        : '<hatchmark-chart block="sales.revenue"></hatchmark-chart><hatchmark-chart block="sales.world"></hatchmark-chart>';
+        : req.url === "/heat"
+          ? '<hatchmark-chart block="sales.grid"></hatchmark-chart>'
+          : '<hatchmark-chart block="sales.revenue"></hatchmark-chart><hatchmark-chart block="sales.world"></hatchmark-chart>';
     res.end(`<!doctype html><html><body>
 <hatchmark-scope endpoint="${origin}/api/v1">${charts}</hatchmark-scope>
 <script type="module" src="${origin}/_hatchmark/static/elements.js"></script>
@@ -107,6 +110,25 @@ describe.each([
     ).toBe(true);
     expect(loaded.some((p) => p.endsWith(".woff2"))).toBe(true);
     expect(loaded.filter((p) => !p.startsWith("/_hatchmark/static/"))).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("draws a heatmap from its own chunk and the map colours it shares, loaded on demand", async () => {
+    served.length = 0;
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e.stack)));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    await page.goto(`${appOrigin}/heat`);
+    await expect.poll(() => page.locator("hatchmark-chart td.hm-hx-c").count()).toBeGreaterThan(0);
+    const loaded = served.filter((p) => p.startsWith("/_hatchmark/static/"));
+    for (const part of ["heatmap", "map"])
+      expect(
+        loaded.some((p) => p.startsWith(`/_hatchmark/static/hatchmark-elements-${part}.`)),
+      ).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });

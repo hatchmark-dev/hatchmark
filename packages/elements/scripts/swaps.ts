@@ -7,13 +7,15 @@ const LAZY_DIR = path.join(import.meta.dirname, "../src/lazy");
 /** An import a bundle resolves to another module: its specifier, the importer's path ending and the module. */
 export type Swap = [RegExp, string, string];
 
-/** Palette, map and cohort drawing, which a browser bundle loads on first use instead of carrying. */
+/** Palette, map, cohort and heatmap drawing, which a browser bundle loads on first use instead of carrying. */
 export const LAZY: Swap[] = [
   [/^\.\/drawing\.js$/, "/elements/src/geo.ts", path.join(LAZY_DIR, "drawing.ts")],
   [/^\.\/themes\/palettes\.json$/, "/render/theme.ts", path.join(LAZY_DIR, "palettes.ts")],
   [/^\.\/map\.js$/, "/render/page.ts", path.join(LAZY_DIR, "map.ts")],
   [/^\.\/map\.js$/, "/render/cohort.ts", path.join(LAZY_DIR, "map.ts")],
   [/^\.\/cohort\.js$/, "/render/page.ts", path.join(LAZY_DIR, "cohort.ts")],
+  [/^\.\/map\.js$/, "/render/heatmap.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/heatmap\.js$/, "/render/page.ts", path.join(LAZY_DIR, "heatmap.ts")],
 ];
 
 export function swapping(swaps: Swap[]): Plugin {

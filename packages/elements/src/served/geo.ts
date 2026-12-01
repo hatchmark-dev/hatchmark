@@ -28,8 +28,8 @@ function load(id: GeographyId): Promise<Geography> {
 }
 
 /**
- * What a payload needs before it is drawn: its palette, map or cohort drawing when the script left
- * them out, and the boundaries its map draws, from the build's geography scripts.
+ * What a payload needs before it is drawn: its palette, map, cohort or heatmap drawing when the
+ * script left them out, and the boundaries its map draws, from the build's geography scripts.
  */
 export async function prepare(payload: BlockPayload): Promise<Geographies> {
   await loadDrawing(payload);
