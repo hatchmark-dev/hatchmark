@@ -706,7 +706,7 @@ const GALLERY_SCRIPT = `<script>
     document.documentElement.dataset.theme = theme;
     const style = document.createElement("style");
     style.textContent =
-      "section > h2, .copy, footer { display: none; } main { padding: 16px; } .tile { border: 0; padding: 0; }" +
+      "section > h2, .copy, footer { display: none; } main { padding: 16px 4px; } .tile { border: 0; padding: 0; } .tile .hm-page { width: auto; max-width: none; }" +
       (variant ? " .entry:not(#" + CSS.escape(component + "--" + variant) + ") { display: none; }" : "");
     document.head.append(style);
   }
