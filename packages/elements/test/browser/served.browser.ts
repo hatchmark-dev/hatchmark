@@ -44,13 +44,14 @@ beforeAll(async () => {
     build: () => "build-1",
     freshness: () => ({ updatedAt: "2026-11-30T12:00:00.000Z", late: false }),
   };
-  app = createServer((_, res) => {
+  app = createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html" });
+    const charts =
+      req.url === "/one"
+        ? '<hatchmark-chart block="sales.revenue"></hatchmark-chart>'
+        : '<hatchmark-chart block="sales.revenue"></hatchmark-chart><hatchmark-chart block="sales.world"></hatchmark-chart>';
     res.end(`<!doctype html><html><body>
-<hatchmark-scope endpoint="${origin}/api/v1">
-  <hatchmark-chart block="sales.revenue"></hatchmark-chart>
-  <hatchmark-chart block="sales.world"></hatchmark-chart>
-</hatchmark-scope>
+<hatchmark-scope endpoint="${origin}/api/v1">${charts}</hatchmark-scope>
 <script type="module" src="${origin}/_hatchmark/elements.js"></script>
 </body></html>`);
   });
@@ -108,4 +109,48 @@ describe.each([
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("keeps drawing the block it shows now when an earlier block's map chunk arrives late", async () => {
+    const page = await browser.newPage();
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let asked = () => {};
+    const requested = new Promise<void>((r) => {
+      asked = r;
+    });
+    await page.route(/hatchmark-elements-map\.[0-9a-f]{10}\.js$/, async (route) => {
+      asked();
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${appOrigin}/one`);
+    const chart = page.locator("hatchmark-chart");
+    await expect.poll(() => chart.locator(".hm-kpi-value").count()).toBe(1);
+    await chart.evaluate((el) => el.setAttribute("block", "sales.world"));
+    await requested;
+    await chart.evaluate((el) => el.setAttribute("block", "sales.revenue"));
+    await expect
+      .poll(() =>
+        chart.evaluate((el) => (el as { payload?: { block: { id: string } } }).payload?.block.id),
+      )
+      .toBe("revenue");
+    release();
+    await page.waitForTimeout(500);
+    expect(
+      await chart.evaluate(
+        (el) => (el as { payload?: { block: { id: string } } }).payload?.block.id,
+      ),
+    ).toBe("revenue");
+    expect(await chart.locator("figure[data-hm-map]").count()).toBe(0);
+    expect(await chart.locator(".hm-kpi-value").count()).toBe(1);
+    await page.close();
+  });
+});
+
+it("redirects to the current script beside the alias, so a gateway's path prefix stays", async () => {
+  const response = await fetch(`${origin}/_hatchmark/elements.js`, { redirect: "manual" });
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toMatch(/^\.\/hatchmark-elements\.[0-9a-f]{10}\.js$/);
 });

@@ -60,7 +60,7 @@ export class HatchmarkScope extends Base {
   attributeChangedCallback(name: string, before: string | null, after: string | null): void {
     if (before === after || !this.#connected) return;
     if (name === "theme") retheme();
-    else for (const chart of this.#charts()) void chart.load();
+    else for (const chart of this.#charts()) chart.load();
   }
 
   picksOf(dashboard: string): Record<string, string> {
@@ -86,7 +86,7 @@ export class HatchmarkScope extends Base {
         (d) => !sameJson(before[d], this.#picks[d]),
       ),
     );
-    for (const chart of this.#charts()) if (changed.has(chart.dashboard)) void chart.load();
+    for (const chart of this.#charts()) if (changed.has(chart.dashboard)) chart.load();
   }
 
   #report(detail: PickDetail): void {
@@ -127,7 +127,7 @@ export class HatchmarkScope extends Base {
     if (payload.build === undefined || payload.build === this.#build) return true;
     const first = this.#build === undefined;
     this.#build = payload.build;
-    if (!first) for (const other of this.#charts()) if (other !== chart) void other.load();
+    if (!first) for (const other of this.#charts()) if (other !== chart) other.load();
     return true;
   }
 }

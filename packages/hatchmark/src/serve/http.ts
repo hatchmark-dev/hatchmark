@@ -104,7 +104,7 @@ export function createHandler(view: ServeView) {
         return;
       }
       send(res, 302, TYPES[".txt"] as string, "", {
-        location: `/_hatchmark/${name}`,
+        location: `./${name}`,
         "cache-control": "no-cache",
         "access-control-allow-origin": "*",
       });

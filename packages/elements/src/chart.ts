@@ -42,7 +42,7 @@ export class HatchmarkChart extends Base {
   #period: Period | undefined;
   #filters: Filters = {};
   #given: BlockPayload | undefined;
-  #givenPicks = "";
+  #givenFor = "";
   #payload: BlockPayload | undefined;
   #geographies: Geographies = {};
   #request: AbortController | undefined;
@@ -52,6 +52,7 @@ export class HatchmarkChart extends Base {
   #drawn = false;
   #unmount: (() => void) | undefined;
   #ready = false;
+  #scheduled = false;
 
   get block(): string {
     return this.getAttribute("block") ?? "";
@@ -72,7 +73,7 @@ export class HatchmarkChart extends Base {
   set period(value: Period | undefined) {
     if (JSON.stringify(value) === JSON.stringify(this.#period)) return;
     this.#period = value;
-    void this.load();
+    this.load();
   }
 
   get filters(): Filters {
@@ -81,28 +82,37 @@ export class HatchmarkChart extends Base {
   set filters(value: Filters | undefined) {
     if (JSON.stringify(value ?? {}) === JSON.stringify(this.#filters)) return;
     this.#filters = value ?? {};
-    void this.load();
+    this.load();
   }
 
   /**
-   * A payload fetched elsewhere for the chart's period and filters: the chart draws it instead of
-   * fetching, until a pick in its scope changes.
+   * A payload fetched elsewhere for the chart's block, period, filters and picks: the chart draws
+   * it instead of fetching while they stay the same. Set period and filters first.
    */
   get payload(): BlockPayload | undefined {
     return this.#payload ?? this.#given;
   }
   set payload(value: BlockPayload | undefined) {
     this.#give(value);
-    void this.load();
+    this.load();
   }
 
   #give(value: BlockPayload | undefined): void {
     this.#given = value;
-    this.#givenPicks = this.#picksKey();
+    this.#givenFor = this.#query();
   }
 
-  #picksKey(): string {
-    return JSON.stringify(this.scope()?.picksOf(this.dashboard) ?? {});
+  #query(): string {
+    return JSON.stringify([this.#period ?? null, this.#filters]);
+  }
+
+  #givenFits(given: BlockPayload): boolean {
+    const picks = this.scope()?.picksOf(this.dashboard) ?? {};
+    return (
+      this.#givenFor === this.#query() &&
+      `${given.dashboard}.${given.block.id}` === this.block &&
+      JSON.stringify(given.state.picks ?? {}) === JSON.stringify(picks)
+    );
   }
 
   scope(): HatchmarkScope | null {
@@ -114,7 +124,7 @@ export class HatchmarkChart extends Base {
     if (name === "theme") retheme();
     else {
       if (name === "period") this.#period = after ?? undefined;
-      void this.load();
+      this.load();
     }
   }
 
@@ -140,7 +150,7 @@ export class HatchmarkChart extends Base {
       this.#drawn = true;
       this.#give(JSON.parse(rendered) as BlockPayload);
     }
-    queueMicrotask(() => void this.load());
+    this.load();
   }
 
   disconnectedCallback(): void {
@@ -175,22 +185,35 @@ export class HatchmarkChart extends Base {
       : undefined;
   }
 
-  /** Fetches the block again for the current filters and picks, or draws the given payload. */
-  async load(): Promise<void> {
+  /**
+   * Fetches the block again for the current block, period, filters and picks, or draws the given
+   * payload, once the changes made in the current task are all in.
+   */
+  load(): void {
+    if (this.#scheduled) return;
+    this.#scheduled = true;
+    queueMicrotask(() => {
+      this.#scheduled = false;
+      void this.#run();
+    });
+  }
+
+  async #run(): Promise<void> {
     if (!this.#ready) return;
     this.#request?.abort();
-    if (this.#given !== undefined && this.#givenPicks === this.#picksKey())
-      return this.#show(this.#given);
-    const url = this.#url();
-    if (url === undefined) return;
     const request = new AbortController();
     this.#request = request;
-    this.#state({ status: "loading" });
-    if (this.#payload === undefined && !this.#drawn) this.#paint(waiting());
+    const current = () => this.#request === request && !request.signal.aborted && this.isConnected;
     try {
+      if (this.#given !== undefined && this.#givenFits(this.#given))
+        return await this.#show(this.#given, current);
+      const url = this.#url();
+      if (url === undefined) return;
+      this.#state({ status: "loading" });
+      if (this.#payload === undefined && !this.#drawn) this.#paint(waiting());
       const response = await fetch(url, { credentials: "include", signal: request.signal });
       const body: unknown = await response.json().catch(() => null);
-      if (request.signal.aborted) return;
+      if (!current()) return;
       if (!response.ok) {
         const error = problemOf(body, response.status);
         this.#payload = undefined;
@@ -198,17 +221,18 @@ export class HatchmarkChart extends Base {
         this.#state({ status: "error", error });
         return;
       }
-      await this.#show(body as BlockPayload);
+      await this.#show(body as BlockPayload, current);
     } catch (error) {
-      if (request.signal.aborted) return;
+      if (!current()) return;
       const problem = { code: "network", message: String((error as Error).message ?? error) };
       this.#paint(failed(problem.code, problem.message));
       this.#state({ status: "error", error: problem });
     }
   }
 
-  async #show(payload: BlockPayload): Promise<void> {
+  async #show(payload: BlockPayload, current: () => boolean): Promise<void> {
     const geographies = await prepare(payload);
+    if (!current()) return;
     const scope = this.scope();
     if (scope && !scope.accept(this, payload)) return;
     this.#payload = payload;
