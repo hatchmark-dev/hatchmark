@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,6 +53,12 @@ async function build(frontMatter: string[], body: string[]) {
       "",
     ].join("\n"),
   );
+  const revenue = await readFile(path.join(root, "metrics/revenue.yaml"), "utf8");
+  expect(revenue).toMatch(/^time: ordered_at$/m);
+  await writeFile(
+    path.join(root, "metrics/revenue_untimed.yaml"),
+    revenue.replace(/^time: ordered_at\n/m, ""),
+  );
   await mkdir(path.join(root, "reports"), { recursive: true });
   await writeFile(
     path.join(root, "reports/monthly.md"),
@@ -102,6 +108,22 @@ describe("a page that reads no data", { timeout: 30_000 }, () => {
     const fixed = await build([suggestedPeriod(failed.help)], body);
     expect(fixed.code).toBe(0);
     expect(fixed.found).toEqual([]);
+  });
+
+  it("builds once a block's metric has a time column on a source with dates, and not before", async () => {
+    const kpi = (metric: string) => [
+      "```hatchmark",
+      "type: kpi",
+      `metric: ${metric}`,
+      "compare: none",
+      "```",
+    ];
+    const untimed = await build([], ["Notes.", "", ...kpi("revenue_untimed")]);
+    expect(untimed.code).toBe(1);
+    expect(untimed.found.map((d) => d.slice(0, 2))).toEqual([["HM4011", "error"]]);
+    const timed = await build([], ["Notes.", "", ...kpi("revenue")]);
+    expect(timed.code).toBe(0);
+    expect(timed.found).toEqual([]);
   });
 
   it("asks only for a date when the page already sets a period", async () => {
