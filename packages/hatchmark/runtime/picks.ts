@@ -29,7 +29,6 @@ interface PickContext {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const contexts = new WeakMap<Node, PickContext>();
-const wired = new WeakSet<Element>();
 
 /** The picks of the document or shadow root a node is in: each one picks on its own. */
 function contextOf(node: Node): PickContext {
@@ -161,13 +160,6 @@ function paintRows(root: HTMLElement, id: string, rows: HTMLElement[], label: st
     button.removeAttribute("disabled");
     button.setAttribute("aria-pressed", String(on));
   }
-  if (wired.has(root)) return;
-  wired.add(root);
-  root.addEventListener("click", (event) => {
-    const row = (event.target as Element).closest<HTMLElement>("[data-hm-k]");
-    if (row && root.contains(row) && row.classList.contains("hm-pickable"))
-      toggle(id, row.dataset.hmK, row);
-  });
 }
 
 function paintChart(figure: HTMLElement, id: string): void {
@@ -205,11 +197,6 @@ function paintChart(figure: HTMLElement, id: string): void {
     }
     svg.insertBefore(band, svg.firstChild);
   }
-  if (wired.has(figure)) return;
-  wired.add(figure);
-  figure.addEventListener("hm-pick", (event) => {
-    toggle(id, keys[(event as CustomEvent<number>).detail], figure);
-  });
 }
 
 function paintMap(figure: HTMLElement, id: string): void {
@@ -239,11 +226,40 @@ function paintMap(figure: HTMLElement, id: string): void {
   for (const li of figure.querySelectorAll<HTMLElement>(".hm-map-list li[data-hm-r]")) {
     li.classList.toggle("hm-picked", regions.includes(li.getAttribute("data-hm-r") ?? ""));
   }
-  if (wired.has(figure)) return;
-  wired.add(figure);
-  figure.addEventListener("hm-pick", (event) => {
-    toggle(id, keys[(event as CustomEvent<string>).detail], figure);
-  });
+}
+
+/** Makes the categories of a block tagged with a pick column pick, until signal aborts. */
+export function listenForPicks(host: HTMLElement, signal: AbortSignal): void {
+  const id = () => host.dataset.hmPick ?? "";
+  if (host.matches("[data-hm-chart]")) {
+    host.addEventListener(
+      "hm-pick",
+      (event) => {
+        const keys = runtimeJson<{ keys?: (string | null)[] }>(host)?.keys ?? [];
+        toggle(id(), keys[(event as CustomEvent<number>).detail], host);
+      },
+      { signal },
+    );
+  } else if (host.matches("[data-hm-map]")) {
+    host.addEventListener(
+      "hm-pick",
+      (event) => {
+        const keys = runtimeJson<{ keys?: Record<string, string> }>(host)?.keys ?? {};
+        toggle(id(), keys[(event as CustomEvent<string>).detail], host);
+      },
+      { signal },
+    );
+  } else {
+    host.addEventListener(
+      "click",
+      (event) => {
+        const row = (event.target as Element).closest<HTMLElement>("[data-hm-k]");
+        if (row && host.contains(row) && row.classList.contains("hm-pickable"))
+          toggle(id(), row.dataset.hmK, row);
+      },
+      { signal },
+    );
+  }
 }
 
 let parsedFrom: string | undefined;

@@ -1,6 +1,9 @@
 const OPEN = "hm-about-open";
 const pinned = new WeakSet<HTMLElement>();
-const wiredRoots = new WeakMap<Document | ShadowRoot, AbortSignal>();
+const wirings = new WeakMap<
+  Document | ShadowRoot,
+  { root: AbortController; users: Set<AbortSignal> }
+>();
 
 const kpiOf = (node: EventTarget | null): HTMLElement | null =>
   node instanceof Element ? node.closest<HTMLElement>(".hm-kpi") : null;
@@ -51,13 +54,43 @@ function closeAll(root: ParentNode, only?: (desc: HTMLElement) => boolean): void
   }
 }
 
+/** Closes the open KPI descriptions in node and inside it. */
+export function closeKpis(node: ParentNode): void {
+  if (node instanceof HTMLElement && node.matches(`.hm-kpi.${OPEN}`)) close(node);
+  closeAll(node);
+}
+
 /**
  * Wires every KPI label that carries a description, present and future, through listeners on the
- * document or shadow root, once per root until signal aborts.
+ * document or shadow root while any signal it was wired with stays live and the root is connected.
  */
 export function wireKpiAbout(root: Document | ShadowRoot, signal: AbortSignal): void {
-  if (wiredRoots.get(root)?.aborted === false) return;
-  wiredRoots.set(root, signal);
+  if (signal.aborted) return;
+  let wiring = wirings.get(root);
+  if (wiring === undefined || wiring.root.signal.aborted) {
+    wiring = { root: new AbortController(), users: new Set() };
+    wirings.set(root, wiring);
+    listen(root, wiring.root);
+  }
+  const { users } = wiring;
+  const shared = wiring.root;
+  users.add(signal);
+  signal.addEventListener(
+    "abort",
+    () => {
+      users.delete(signal);
+      if (users.size === 0) shared.abort();
+    },
+    { once: true, signal: shared.signal },
+  );
+}
+
+function listen(root: Document | ShadowRoot, controller: AbortController): void {
+  const { signal } = controller;
+  const connected = () => {
+    if (!root.isConnected) controller.abort();
+    return root.isConnected;
+  };
   root.addEventListener(
     "click",
     (event) => {
@@ -125,10 +158,10 @@ export function wireKpiAbout(root: Document | ShadowRoot, signal: AbortSignal): 
     },
     { signal },
   );
-  window.addEventListener("scroll", () => closeAll(root, floating), {
+  window.addEventListener("scroll", () => connected() && closeAll(root, floating), {
     signal,
     capture: true,
     passive: true,
   });
-  window.addEventListener("resize", () => closeAll(root, floating), { signal });
+  window.addEventListener("resize", () => connected() && closeAll(root, floating), { signal });
 }

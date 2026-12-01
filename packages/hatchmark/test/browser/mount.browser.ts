@@ -16,7 +16,12 @@ let script = "";
 beforeAll(async () => {
   const out = await build({
     stdin: {
-      contents: 'import { mount, release } from "./mount.ts"; globalThis.hm = { mount, release };',
+      contents: [
+        'import { mount, release } from "./mount.ts";',
+        'import { wirePicks } from "./picks.ts";',
+        'import { readZooms } from "./zoom.ts";',
+        "globalThis.hm = { mount, release, wirePicks, readZooms };",
+      ].join("\n"),
       resolveDir: new URL("../../runtime", import.meta.url).pathname,
       loader: "ts",
     },
@@ -29,8 +34,17 @@ beforeAll(async () => {
 
 declare global {
   var hm: {
-    mount(root: ParentNode): () => void;
+    mount(root: ParentNode, parent?: AbortSignal): () => void;
     release(root: ParentNode): void;
+    wirePicks(
+      wiring: {
+        columns: { id: string; label: string; blocks: string[]; options: { key: string }[] }[];
+        has(): boolean;
+        choose(): void;
+      },
+      root: ShadowRoot,
+    ): void;
+    readZooms(params: URLSearchParams): void;
   };
   var shadow: (html: string, inShadow?: boolean) => ShadowRoot | HTMLElement;
   interface Window {
@@ -222,6 +236,168 @@ describe.each([
       };
     }, GRAIN);
     expect(found).toEqual({ first: "month", second: "day", tag: null });
+    await page.close();
+  });
+
+  it("never mounts under a parent that has already let go", async () => {
+    const page = await blank(browser);
+    const live = await page.evaluate((chart) => {
+      const root = shadow(chart);
+      const parent = new AbortController();
+      parent.abort();
+      hm.mount(root, parent.signal);
+      return root.querySelectorAll("[aria-live]").length;
+    }, CHART);
+    expect(live).toBe(0);
+    await page.close();
+  });
+
+  it("keeps KPI help working in a subtree when a sibling subtree is disposed", async () => {
+    const page = await blank(browser);
+    const found = await page.evaluate((kpi) => {
+      const root = shadow(`<div>${kpi}</div><div>${kpi}</div>`);
+      const [first, second] = [...root.children];
+      const offFirst = hm.mount(first as HTMLElement);
+      const offSecond = hm.mount(second as HTMLElement);
+      const about = second?.querySelector("button") as HTMLButtonElement;
+      offFirst();
+      about.click();
+      const sibling = about.getAttribute("aria-expanded");
+      offSecond();
+      const disposed = about.getAttribute("aria-expanded");
+      hm.mount(second as HTMLElement);
+      about.click();
+      return { sibling, disposed, remounted: about.getAttribute("aria-expanded") };
+    }, KPI);
+    expect(found).toEqual({ sibling: "true", disposed: "false", remounted: "true" });
+    await page.close();
+  });
+
+  it("stops reading a root's KPIs once the root leaves the document", async () => {
+    const page = await blank(browser);
+    const reads = await page.evaluate((kpi) => {
+      const root = shadow(kpi) as ShadowRoot;
+      hm.mount(root);
+      let count = 0;
+      const query = root.querySelectorAll.bind(root);
+      root.querySelectorAll = ((selector: string) => {
+        count++;
+        return query(selector);
+      }) as typeof root.querySelectorAll;
+      root.host.remove();
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new Event("resize"));
+      return count;
+    }, KPI);
+    expect(reads).toBe(0);
+    await page.close();
+  });
+
+  it("stops picks and canvas redraws once disposed or released", async () => {
+    const page = await blank(browser);
+    const found = await page.evaluate(
+      ([chart, table]) => {
+        const rows = table.replace(
+          '<tr><td data-v="b">b</td></tr>',
+          '<tr data-hm-k="b"><th scope="row"><span>b</span></th></tr>',
+        );
+        const root = shadow(
+          `<section aria-labelledby="hm-sales-t">${rows}</section>`,
+        ) as ShadowRoot;
+        let picks = 0;
+        hm.wirePicks(
+          {
+            columns: [
+              { id: "region", label: "Region", blocks: ["sales"], options: [{ key: "b" }] },
+            ],
+            has: () => true,
+            choose: () => picks++,
+          },
+          root,
+        );
+        const off = hm.mount(root);
+        const button = root.querySelector("button.hm-pick-b") as HTMLButtonElement;
+        const counts: number[] = [];
+        button.click();
+        counts.push(picks);
+        off();
+        button.click();
+        counts.push(picks);
+        hm.mount(root);
+        button.click();
+        counts.push(picks);
+        hm.release(root);
+        button.click();
+        counts.push(picks);
+
+        const marks = shadow(chart.replace("</svg>", '</svg><canvas class="hm-marks"></canvas>'));
+        const svg = marks.querySelector("svg") as SVGSVGElement;
+        const canvas = marks.querySelector("canvas") as HTMLCanvasElement;
+        const dispose = hm.mount(marks);
+        const drawn = canvas.width;
+        dispose();
+        svg.setAttribute("width", "160");
+        window.dispatchEvent(new Event("beforeprint"));
+        window.dispatchEvent(new Event("afterprint"));
+        return { counts, redrawn: canvas.width !== drawn };
+      },
+      [CHART, TABLE] as const,
+    );
+    expect(found).toEqual({ counts: [1, 1, 2, 2], redrawn: false });
+    await page.close();
+  });
+
+  it("cancels a zoom in flight and its reset button when disposed", async () => {
+    const page = await browser.newPage();
+    const range = "2026-01-01..2026-01-02";
+    let allow = () => {};
+    const gate = new Promise<void>((resolve) => {
+      allow = resolve;
+    });
+    await page.route("http://hatchmark.test/**", async (route) => {
+      if (route.request().url().endsWith("/engine.js")) {
+        await gate;
+        const html = JSON.stringify(`<section id="replaced">${CHART}</section>`);
+        await route.fulfill({
+          contentType: "application/javascript",
+          body: `window.hatchmarkPeriods={zoom:()=>${html}};`,
+        });
+      } else {
+        await route.fulfill({
+          contentType: "text/html",
+          body: '<main data-hm-engine="/engine.js"></main>',
+        });
+      }
+    });
+    await page.goto(`http://hatchmark.test/?zoom.sales=${range}`);
+    await page.addScriptTag({ content: script });
+    const buttons = await page.evaluate(
+      ([chart, range]) => {
+        hm.readZooms(new URLSearchParams(location.search));
+        const card = document.createElement("section");
+        card.dataset.hmZoom = "sales";
+        card.dataset.hmZoomed = range;
+        const head = '<header class="hm-card-head"><h2>Chart</h2><p>Time</p></header>';
+        const payload =
+          '<script type="application/json" data-hm-zoom>{"block":{"id":"sales","axis":{"window":"Jan 2026"}},"data":{"locale":"en-US"}}</script>';
+        card.innerHTML = head + payload + chart;
+        document.querySelector("main")?.append(card);
+        const dispose = hm.mount(card);
+        card.querySelector<HTMLButtonElement>(".hm-zoom-reset")?.click();
+        dispose();
+        const disposed = card.querySelectorAll(".hm-zoom-reset").length;
+        hm.mount(card);
+        return [disposed, card.querySelectorAll(".hm-zoom-reset").length];
+      },
+      [CHART, range] as const,
+    );
+    allow();
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => ({
+      replaced: document.querySelector("#replaced") !== null,
+      zoom: new URL(location.href).searchParams.get("zoom.sales"),
+    }));
+    expect({ buttons, ...after }).toEqual({ buttons: [0, 1], replaced: false, zoom: range });
     await page.close();
   });
 

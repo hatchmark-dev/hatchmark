@@ -3,13 +3,13 @@
 // makes .hm-root its containing block.
 
 import { attachCohort } from "./cohort.js";
-import { wireKpiAbout } from "./kpi-about.js";
+import { closeKpis, wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
 import { writeParam } from "./period-control.js";
-import { canPick, paintPicks, tagPicks } from "./picks.js";
+import { canPick, listenForPicks, paintPicks, tagPicks } from "./picks.js";
 import { wireTable } from "./table.js";
-import { attachZoom, prepareZoom, type Remount, resetZoom, zoomLabel, zoomTo } from "./zoom.js";
+import { attachZoom, type Lifetime, prepareZoom, resetZoom, zoomLabel, zoomTo } from "./zoom.js";
 
 interface RuntimeSeries {
   label: string;
@@ -78,8 +78,9 @@ function attach(
   figure: HTMLElement,
   chart: RuntimeChart,
   signal: AbortSignal,
-  remount: Remount,
+  remount: Lifetime["remount"],
 ): void {
+  const life: Lifetime = { signal, remount };
   const n = chart.headers.length;
   const zooms =
     figure.closest("[data-hm-zoom]") !== null && (chart.kind === "line" || chart.kind === "bar");
@@ -570,7 +571,7 @@ function attach(
     const hi = Math.max(brush.anchor, brush.head);
     clearBrush();
     hide();
-    zoomTo(figure, lo, hi, remount);
+    zoomTo(figure, lo, hi, life);
   };
 
   if (zooms) {
@@ -635,7 +636,7 @@ function attach(
     figure.addEventListener(
       "dblclick",
       (event) => {
-        if ((event.target as Element).closest?.("svg[data-hm-kind]")) resetZoom(figure, remount);
+        if ((event.target as Element).closest?.("svg[data-hm-kind]")) resetZoom(figure, life);
       },
       { signal },
     );
@@ -707,7 +708,7 @@ function attach(
       }
       if (event.key === "Escape" && current) return hide();
       if (event.key === "Escape") {
-        resetZoom(figure, remount);
+        resetZoom(figure, life);
         return;
       }
       if (event.key === "Enter" && brush?.svg === svg && brush.anchor !== brush.head) {
@@ -853,6 +854,7 @@ const WIRED = {
   cohort: "[data-hm-cohort]",
   table: "section.hm-table",
   wrap: ".hm-table-wrap",
+  picks: "[data-hm-pick]",
 } as const;
 
 type Wired = keyof typeof WIRED;
@@ -871,14 +873,17 @@ export function release(node: ParentNode): void {
 }
 
 /**
- * Wires the interactions of every block in root: tooltips, keyboard, picks, tables, maps and zoom.
- * Each element is wired once, until the returned function, release, or parent's abort removes it;
- * an element taken out of its document without release is removed at the next print or press.
+ * Wires the interactions of every block in root, a document, an open shadow root or an element in
+ * one: tooltips, keyboard, picks, tables, maps and zoom. Each element is wired once, until the
+ * returned function, release, or parent's abort removes it with everything it started; an element
+ * taken out of its document without release is removed at the next print or press.
  */
 export function mount(root: ParentNode, parent?: AbortSignal): () => void {
+  if (parent?.aborted) return () => {};
   const controller = new AbortController();
   const { signal } = controller;
   parent?.addEventListener("abort", () => controller.abort(), { once: true, signal });
+  signal.addEventListener("abort", () => closeKpis(root), { once: true });
   const owner = root instanceof Node ? root.getRootNode() : root;
   if (owner instanceof Document || owner instanceof ShadowRoot) wireKpiAbout(owner, signal);
   const claim = (kind: Wired): [HTMLElement, AbortSignal][] =>
@@ -896,7 +901,7 @@ export function mount(root: ParentNode, parent?: AbortSignal): () => void {
       owners.set(element, held);
       return [[element, own.signal]];
     });
-  const remount: Remount = (next, replaced) => {
+  const remount: Lifetime["remount"] = (next, replaced) => {
     release(replaced);
     mount(next, signal);
   };
@@ -927,12 +932,13 @@ export function mount(root: ParentNode, parent?: AbortSignal): () => void {
     if (!source?.textContent) continue;
     const chart = JSON.parse(source.textContent) as RuntimeChart;
     attach(figure, chart, own, remount);
-    attachMarks(figure, chart.colors);
+    attachMarks(figure, chart.colors, own);
   }
-  for (const [card] of claim("zoom")) attachZoom(card, remount);
+  for (const [card, own] of claim("zoom")) attachZoom(card, { signal: own, remount });
   for (const [figure, own] of claim("map")) attachMap(figure, own);
   for (const [grid, own] of claim("cohort")) attachCohort(grid, own);
   for (const [card, own] of claim("table")) wireTable(card, own);
+  for (const [host, own] of claim("picks")) listenForPicks(host, own);
   paintPicks(root);
   for (const [wrap, own] of claim("wrap")) {
     wrap.addEventListener(

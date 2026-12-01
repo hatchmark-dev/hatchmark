@@ -159,6 +159,7 @@ function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
   let queued = false;
   const update = () => {
     queued = false;
+    if (signal.aborted) return;
     const box = table.getBoundingClientRect();
     const room = Math.max(
       0,
@@ -240,6 +241,7 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal
   observer.observe(wrap);
   signal.addEventListener("abort", () => observer.disconnect(), { once: true });
   document.fonts?.ready.then(() => {
+    if (signal.aborted) return;
     room = -1;
     fit();
   });

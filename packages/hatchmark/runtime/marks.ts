@@ -128,7 +128,11 @@ function watch(): ResizeObserver {
   return observer;
 }
 
-export function attachMarks(figure: HTMLElement, colors: number[] | undefined): void {
+export function attachMarks(
+  figure: HTMLElement,
+  colors: number[] | undefined,
+  signal: AbortSignal,
+): void {
   forgetDetached();
   for (const canvas of figure.querySelectorAll<HTMLCanvasElement>("canvas.hm-marks")) {
     watching ??= watch();
@@ -139,5 +143,13 @@ export function attachMarks(figure: HTMLElement, colors: number[] | undefined): 
       watching.observe(canvas);
     }
     draw(canvas, colors ?? []);
+    signal.addEventListener(
+      "abort",
+      () => {
+        canvases.delete(canvas);
+        watching?.unobserve(canvas);
+      },
+      { once: true },
+    );
   }
 }
