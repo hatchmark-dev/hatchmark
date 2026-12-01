@@ -4,9 +4,7 @@ import { withRanges } from "./format.js";
 import { blockFeatures, gridItems, PHONE_WIDTH, pageStyles } from "./page.js";
 import { type BlockPayload, payloadDashboard } from "./payload.js";
 import { cssPaint, themeFor } from "./theme.js";
-
-/** The narrowest width a block is laid out at; narrower containers scale that layout down. */
-export const MIN_BLOCK_WIDTH = 200;
+import { exclusiveEdges } from "./tiers.js";
 
 /**
  * The widths a block is drawn at before its element knows its own. Each tier holds from its width up
@@ -41,7 +39,7 @@ export interface BlockOptions {
 
 function blockTiers(width: BlockWidth): readonly LayoutTier[] {
   if (width === "tiers") return BLOCK_TIERS;
-  const content = Math.max(MIN_BLOCK_WIDTH, Math.floor(width));
+  const content = Math.max(1, Math.floor(width));
   return [{ min: 0, content, page: 0, grid: false, mobile: content < PHONE_WIDTH }];
 }
 
@@ -57,19 +55,22 @@ export function renderBlock(payload: BlockPayload, { width, geographies }: Block
       theme: themeFor(payload.look.palette),
       paint: cssPaint,
       layouts: blockTiers(width),
+      alone: true,
       ...(geographies ? { geographies } : {}),
     }),
   );
-  return `<div class="hm-root">${items.map((item) => item.html).join("")}</div>`;
+  return exclusiveEdges(`<div class="hm-root">${items.map((item) => item.html).join("")}</div>`);
 }
 
 /** The styles of a block drawn by renderBlock at a width, for a shadow root whose host carries the theme. */
 export function blockStyles(payload: BlockPayload, width: BlockWidth): string {
   const data = payloadDashboard(payload);
-  return pageStyles(
-    { runtime: "", fonts: {} },
-    themeFor(payload.look.palette),
-    { ...blockFeatures(data), picks: payload.block.pick !== undefined },
-    { root: "host", tiers: blockTiers(width) },
+  return exclusiveEdges(
+    pageStyles(
+      { runtime: "", fonts: {} },
+      themeFor(payload.look.palette),
+      { ...blockFeatures(data), picks: payload.block.pick !== undefined },
+      { root: "host", tiers: blockTiers(width) },
+    ),
   );
 }

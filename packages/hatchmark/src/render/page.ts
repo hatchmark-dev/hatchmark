@@ -736,7 +736,8 @@ function strip(
   outerWidths: readonly number[],
   stacks: readonly number[] = [],
 ): GridItem {
-  const period = stripPeriod(kpis, ctx.data);
+  const lone = ctx.alone === true && kpis.length === 1;
+  const period = lone ? undefined : stripPeriod(kpis, ctx.data);
   const parts = kpis.map((k) => renderKpi(k, ctx, period !== undefined));
   const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
   const kpiRules = (h: BlockHeight, scope: string) =>
@@ -755,7 +756,7 @@ function strip(
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${period === undefined ? "" : `<div class="hm-strip-period">${esc(period)}</div>`}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${lone ? ";--cols:1" : ""}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${period === undefined ? "" : `<div class="hm-strip-period">${esc(period)}</div>`}${parts.join("")}</section>`,
     kpis: parts,
   };
 }

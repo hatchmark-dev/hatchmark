@@ -10,7 +10,6 @@ import {
   cssPaint,
   formatRange,
   gridItems,
-  MIN_BLOCK_WIDTH,
   payloadDashboard,
   recordRanges,
   renderBlock,
@@ -20,7 +19,7 @@ import type { LayoutTier } from "../../src/spec/layout.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const LOOK = { palette: "bluebell" } as const;
-const WIDTHS = [MIN_BLOCK_WIDTH, 333, 599, 600, 1111, 1600];
+const WIDTHS = [190, 333, 599, 600, 1111, 1600];
 
 const dashboards: DashboardData[] = [
   ...GALLERY.map((e) => e.data),
@@ -109,12 +108,25 @@ describe("renderBlock", () => {
     expect(renderBlock(dated, { width: "tiers" })).not.toContain("server range");
   });
 
-  it("draws a chart at the exact width it is given, never under the narrowest", () => {
+  it("draws a chart at the exact width it is given, however narrow", () => {
     const [, line] = payloads.find(([, p]) => p.block.type === "line") as [string, BlockPayload];
     const inset = 2 * themeFor(line.look.palette).density.cardPadding + 2;
     const width = (html: string) => Number(/<svg [^>]*width="(\d+)"/.exec(html)?.[1]);
     expect(width(renderBlock(line, { width: 640.7 }))).toBe(640 - inset);
-    expect(width(renderBlock(line, { width: 90 }))).toBe(MIN_BLOCK_WIDTH - inset);
+    expect(width(renderBlock(line, { width: 190 }))).toBe(190 - inset);
+  });
+
+  it("draws a lone KPI across its whole card with its own comparison note", () => {
+    const [, kpi] = payloads.find(([, p]) => p.block.type === "kpi" && p.block.previous) as [
+      string,
+      BlockPayload,
+    ];
+    for (const width of ["tiers", 333] as const) {
+      const html = renderBlock(kpi, { width });
+      expect(html).toMatch(/class="hm-strip[^"]*" style="--span:\d+;--cols:1/);
+      expect(html).not.toContain("hm-strip-period");
+      expect(html).toMatch(/<div class="hm-kpi-note-m"><span>/);
+    }
   });
 });
 
@@ -138,11 +150,16 @@ describe("blockStyles", () => {
       const upper = BLOCK_TIERS[i - 1];
       const query = [
         ...(tier.min > 0 ? [`(min-width:${tier.min}px)`] : []),
-        ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
+        ...(upper ? [`(not (min-width:${upper.min}px))`] : []),
       ].join(" and ");
       const start = tiers.indexOf(`@container hm ${query}{.hm-page{`);
       expect(start, query).toBeGreaterThanOrEqual(0);
       expect(tiers.slice(start, tiers.indexOf("}}", start))).toContain(`.hm-l${i}{display:block}`);
+    }
+    for (const [id, p] of payloads) {
+      expect(blockStyles(p, "tiers") + renderBlock(p, { width: "tiers" }), id).not.toMatch(
+        /max-width:\d+\.98px/,
+      );
     }
     const exact = blockStyles(payload, 500);
     expect(exact).toContain("}.hm-l0{display:block}");

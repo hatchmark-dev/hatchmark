@@ -6,9 +6,11 @@ import { GALLERY } from "../../gallery/variants.js";
 import type { DashboardData } from "../../src/compiler/dashboard-data.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import {
+  BLOCK_TIERS,
   type BlockOptions,
   type BlockPayload,
   blockPayload,
+  blockStyles,
   renderBlock,
 } from "../../src/render/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
@@ -75,6 +77,61 @@ describe.each([
     );
     for (const [i, { id, payload, options }] of cases.entries()) {
       expect(drawn[i], id).toBe(renderBlock(payload, options));
+    }
+  });
+
+  it("shows exactly one drawing of each chart at any fractional width, and a lone KPI fills its card", async () => {
+    const pick = (test: (p: BlockPayload) => boolean) =>
+      cases.find(({ payload }) => test(payload))?.payload as BlockPayload;
+    const charts = [
+      pick((p) => p.block.type === "line" && !p.block.facet && !p.block.grains),
+      pick((p) => p.block.type === "bar" && p.block.facet !== undefined),
+    ].map((p) => `<style>${blockStyles(p, "tiers")}</style>${renderBlock(p, { width: "tiers" })}`);
+    const kpi = pick((p) => p.block.type === "kpi" && p.block.previous !== undefined);
+    const kpis = ["tiers", 333].map(
+      (width) =>
+        `<style>${blockStyles(kpi, width as BlockOptions["width"])}</style>${renderBlock(kpi, { width: width as BlockOptions["width"] })}`,
+    );
+    const widths = BLOCK_TIERS.filter((t) => t.min > 0).flatMap((t) => [
+      t.min - 1,
+      t.min - 1 / 64,
+      t.min,
+    ]);
+    const page = await browser.newPage();
+    const result = await page.evaluate(
+      ({ charts, kpis, widths }) => {
+        const mount = (markup: string) => {
+          const host = document.body.appendChild(document.createElement("div"));
+          (host.attachShadow({ mode: "open" }) as ShadowRoot).innerHTML = markup;
+          return host;
+        };
+        const shown = charts.map(mount).flatMap((host) =>
+          widths.map((width) => {
+            host.style.width = `${width}px`;
+            const figure = host.shadowRoot?.querySelector("figure.hm-chart");
+            const visible = [...(figure?.querySelectorAll(".hm-v") ?? [])].filter(
+              (v) => getComputedStyle(v).display !== "none",
+            );
+            return { width, count: visible.length };
+          }),
+        );
+        const tiles = kpis.map(mount).map((host) => {
+          host.style.width = "333px";
+          const root = host.shadowRoot as ShadowRoot;
+          return {
+            card: host.getBoundingClientRect().width,
+            tile: root.querySelector(".hm-kpi")?.getBoundingClientRect().width ?? 0,
+            period: root.querySelector(".hm-strip-period") !== null,
+          };
+        });
+        return { shown, tiles };
+      },
+      { charts, kpis, widths },
+    );
+    expect(result.shown.filter(({ count }) => count !== 1)).toEqual([]);
+    for (const tile of result.tiles) {
+      expect(tile.card - tile.tile).toBeLessThanOrEqual(4);
+      expect(tile.period).toBe(false);
     }
   });
 });

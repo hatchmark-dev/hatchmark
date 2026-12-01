@@ -1,6 +1,17 @@
 import { type LayoutTier, NAV_SIDEBAR_MIN, NAV_TIER } from "../spec/layout.js";
 
 /**
+ * Turns the page's tier and phone edges, which end 0.02 px below the next width, into the negation
+ * of the next width's own query, so a container at any fractional width falls in exactly one tier.
+ */
+export function exclusiveEdges(css: string): string {
+  return css.replace(
+    /\(max-width:(\d+)\.98px\)/g,
+    (_, below) => `(not (min-width:${Number(below) + 1}px))`,
+  );
+}
+
+/**
  * Rules that hold while the hm container is within one tier of a ladder: from the tier's minimum
  * width up to the next tier's. A ladder of one tier holds at every width. Extra rules are written
  * after the tier's, outside its query.

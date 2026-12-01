@@ -23,6 +23,8 @@ export interface RenderContext {
   geographies?: Geographies;
   /** The layout tiers blocks are drawn for; LAYOUTS unless the page has the navigation sidebar. */
   layouts?: readonly LayoutTier[];
+  /** Set when one block is drawn on its own: a lone KPI fills its card and carries its own note. */
+  alone?: boolean;
   /**
    * Set while drawing one panel of a faceted chart: its title, drawn in place of the key; the
    * values of every panel, which the value axis spans so all panels share one scale; whether it
