@@ -185,7 +185,15 @@ jobs:
 
   test-22:
     name: test (node 22)
-    needs: [quick-22, test-22-shard-1, test-22-shard-2, test-22-shard-3, test-22-shard-4, test-22-shard-5]
+    needs:
+      [
+        quick-22,
+        test-22-shard-1,
+        test-22-shard-2,
+        test-22-shard-3,
+        test-22-shard-4,
+        test-22-shard-5,
+      ]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     env:
@@ -204,7 +212,15 @@ jobs:
 
   test-lts:
     name: test (node lts/*)
-    needs: [quick-lts, test-lts-shard-1, test-lts-shard-2, test-lts-shard-3, test-lts-shard-4, test-lts-shard-5]
+    needs:
+      [
+        quick-lts,
+        test-lts-shard-1,
+        test-lts-shard-2,
+        test-lts-shard-3,
+        test-lts-shard-4,
+        test-lts-shard-5,
+      ]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     env:
