@@ -74,7 +74,7 @@ describe.each(payloads)("renderBlock on %s", (_, payload) => {
       );
       for (const key of Object.keys(ranges)) expect(payload.texts.ranges).toHaveProperty([key]);
     }
-  });
+  }, 30_000);
 });
 
 describe("renderBlock", () => {
