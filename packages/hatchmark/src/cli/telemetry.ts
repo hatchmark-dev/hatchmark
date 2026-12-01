@@ -4,6 +4,7 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/prom
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
+import { operatorEnvironment } from "../node/network.js";
 import { CONFIG_FILE } from "../spec/index.js";
 import { VERSION } from "../version.js";
 import type { CliIO } from "./io.js";
@@ -307,6 +308,7 @@ export function sendInBackground(batch: TelemetryBatch): void {
   try {
     const sender = fileURLToPath(new URL("./telemetry-send.js", import.meta.url));
     const child = spawn(process.execPath, [sender, TELEMETRY_URL, VERSION], {
+      env: operatorEnvironment(process.env),
       detached: true,
       stdio: ["pipe", "ignore", "ignore"],
       windowsHide: true,
