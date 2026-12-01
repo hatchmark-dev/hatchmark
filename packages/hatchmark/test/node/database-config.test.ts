@@ -121,6 +121,21 @@ describe("redact", () => {
     );
   });
 
+  it("keeps hiding a password that another option's text repeats, and quoted ADO values", () => {
+    const cases: [string, string][] = [
+      ["host=db password=fakePrefix application_name='tag;pwd=fakePrefix tail'", "fakePrefix"],
+      ['host=db user=r password=fakePrefix database="tag;pwd=fakePrefix tail"', "fakePrefix"],
+      ["Server=db;Password='fake'' spaced fixture';Encrypt=no", "fake' spaced fixture"],
+      [
+        'Server=db;pAsSwOrD="fake;inside=""fixture"" spaces";Encrypt=no',
+        'fake;inside="fixture" spaces',
+      ],
+    ];
+    for (const [connection, password] of cases) {
+      expect(redact(`auth failed: ${password}`, connection), connection).toBe("auth failed: ***");
+    }
+  });
+
   it("masks URL and keyword passwords even from another connection string", () => {
     const out = redact(
       "tried postgresql://admin:other-pw@10.0.0.1/db and password=other-pw2 too",

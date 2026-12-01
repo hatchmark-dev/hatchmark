@@ -209,21 +209,28 @@ export function secretsOf(connection: string): string[] {
     const param = url.searchParams.get("password");
     if (param) out.add(param);
   } catch {}
-  const semicolonValues: string[] = [];
+  const semicolonValues = new Map<number, string>();
   for (const match of connection.matchAll(
-    /(?:^|;)\s*(?:password|pwd)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)/gi,
+    /(?:^|;)\s*(?:password|pwd)\s*=\s*(\{(?:[^}]|\}\})*\}|'(?:[^']|'')*'|"(?:[^"]|"")*"|[^;]*)/gi,
   )) {
-    const value = (match[1] ?? "").trim();
+    const raw = match[1] ?? "";
+    const value = raw.trim();
     out.add(value);
-    semicolonValues.push(value);
+    semicolonValues.set(match.index + match[0].length - raw.length, value);
     if (value.startsWith("{")) out.add(value.slice(1, -1).replaceAll("}}", "}"));
+    const q = value[0];
+    if ((q === "'" || q === '"') && value.length > 1 && value.endsWith(q)) {
+      out.add(value.slice(1, -1).replaceAll(q + q, q));
+    }
   }
   for (const match of connection.matchAll(PASSWORD_PARAM)) {
     const value = match[2] ?? "";
-    const firstWordOfSpacedPassword = semicolonValues.some(
-      (whole) =>
-        whole !== value && whole.startsWith(value) && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole),
-    );
+    const whole = semicolonValues.get((match.index ?? 0) + (match[1] ?? "").length);
+    const firstWordOfSpacedPassword =
+      whole !== undefined &&
+      whole !== value &&
+      whole.startsWith(value) &&
+      !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
     if (firstWordOfSpacedPassword) continue;
     out.add(value);
     if (value.startsWith("'")) out.add(value.slice(1, -1).replace(/\\(.)/g, "$1"));
