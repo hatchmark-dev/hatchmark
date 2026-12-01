@@ -1376,12 +1376,6 @@ function inPage(data: DashboardData, filter: PageSelect): boolean {
   return data.report !== undefined && (filter.blocks?.length ?? 0) > 0;
 }
 
-/**
- * A report's sections, each a grid that starts a printed page. A select filter's control sits
- * above the first item that shows one of its blocks, in a band that runs to the last such item and
- * keeps the control in view while the band is on screen. Filters whose bands overlap share one.
- * Without control, the bands are drawn empty, for the page to keep the controls it has.
- */
 function reportSections(
   data: DashboardData,
   ctx: RenderContext,
