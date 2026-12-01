@@ -80,7 +80,8 @@ describe("navigation", () => {
     expect(await page.locator(".hm-page").evaluate((e) => getComputedStyle(e).width)).toBe(
       "1160px",
     );
-    expect(await page.locator(".hm-navbar").isVisible()).toBe(false);
+    const menu = page.getByRole("button", { name: "Pages" });
+    expect(await menu.isVisible()).toBe(false);
     expect(await page.locator(".hm-page > .hm-header .hm-brand").isVisible()).toBe(false);
     const current = sidebar.locator("a[aria-current=page]");
     expect(await current.textContent()).toBe("Sales trends");
@@ -94,7 +95,8 @@ describe("navigation", () => {
     expect(await width(page)).toBe("976px");
     await page.setViewportSize({ width: 1255, height: 900 });
     expect(await sidebar.locator(".hm-nav-list").isVisible()).toBe(false);
-    expect(await page.locator(".hm-navbar").isVisible()).toBe(true);
+    expect(await menu.isVisible()).toBe(true);
+    expect((await sidebar.boundingBox())?.height).toBe(56);
     expect(await width(page)).toBe("976px");
     await page.setViewportSize({ width: 1208, height: 900 });
     expect(await width(page)).toBe("976px");
@@ -108,10 +110,16 @@ describe("navigation", () => {
     await open.click();
     const sheet = page.locator("dialog.hm-sheet");
     await page.getByRole("button", { name: "Close" }).focus();
-    await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Global sales");
     await page.keyboard.press("Shift+Tab");
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Close");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe(
+      "Find a page",
+    );
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("October review");
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe(
+      "Find a page",
+    );
     await page.emulateMedia({ media: "print" });
     expect(await sheet.isVisible()).toBe(false);
     await page.emulateMedia({ media: "screen" });
@@ -155,37 +163,90 @@ describe("navigation", () => {
     await page.close();
   });
 
-  it("puts only reports under a heading without nav, with the title alone in the bar", async () => {
+  it("puts only reports under a heading without nav", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.goto(url("sales", automatic));
-    expect(await page.locator(".hm-navbar-group").count()).toBe(0);
     await page.getByRole("button", { name: "Pages" }).click();
     const sheet = page.locator("dialog.hm-sheet");
     expect(await sheet.locator(".hm-nav-group").allTextContents()).toEqual(["Reports"]);
+    await sheet.evaluate((d) =>
+      Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)),
+    );
     expect((await sheet.locator("a[aria-current=page]").boundingBox())?.height).toBe(44);
     await page.close();
   });
 
-  it("opens the Pages sheet as a modal, focuses the current page, and closes on Escape", async () => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  it("keeps a top bar with the menu on a phone and drops the page list from the top", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
     await page.goto(url("2026-10"));
-    expect(await page.locator(".hm-navbar-group").textContent()).toBe("Finance");
-    expect(await page.locator(".hm-navbar-page").textContent()).toBe("October review");
+    const bar = page.locator("nav.hm-nav");
+    expect(await bar.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 56 });
+    expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom)).toBe("0px");
+    await page.goto(url("trends"));
+    const heading = page.locator(".hm-page h1");
+    while (
+      ((await heading.boundingBox())?.y ?? 0) + ((await heading.boundingBox())?.height ?? 0) >
+      50
+    ) {
+      await page.mouse.wheel(0, 8);
+      await page.waitForTimeout(30);
+    }
+    await expect.poll(() => bar.getAttribute("data-hm-scrolled")).toBe("");
+    await page.evaluate(() => scrollTo(0, 600));
+    expect((await bar.boundingBox())?.y).toBe(0);
+    await expect.poll(() => bar.getAttribute("data-hm-scrolled")).toBe("");
+    expect(await bar.locator(".hm-nav-here").textContent()).toBe("Sales trends");
+    expect(await bar.locator(".hm-nav-here").isVisible()).toBe(true);
+    expect(await bar.locator(".hm-nav-here").getAttribute("aria-hidden")).toBe("true");
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(() => bar.getAttribute("data-hm-scrolled")).toBeNull();
+    expect(await bar.locator(".hm-nav-here").isVisible()).toBe(false);
+    await page.goto(url("2026-10"));
     const open = page.getByRole("button", { name: "Pages" });
-    await open.click();
+    expect(await open.boundingBox()).toMatchObject({ width: 44, height: 44 });
+    await open.tap();
     const sheet = page.getByRole("dialog", { name: "Pages" });
     expect(await sheet.isVisible()).toBe(true);
     expect(await open.getAttribute("aria-expanded")).toBe("true");
     expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("October review");
-    expect((await sheet.boundingBox())?.width).toBe(390);
+    const box = await sheet.boundingBox();
+    expect([box?.x, box?.y, box?.width]).toEqual([0, 0, 390]);
+    const close = page.getByRole("button", { name: "Close" });
+    expect(await close.boundingBox()).toEqual(await open.boundingBox());
+    expect(await sheet.locator(".hm-nav-group").allTextContents()).toEqual(["Finance"]);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe(
+      "hidden",
+    );
     await page.keyboard.press("Escape");
     await expect.poll(() => open.getAttribute("aria-expanded")).toBe("false");
     expect(await sheet.isVisible()).toBe(false);
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Pages");
-    await open.click();
-    await page.getByRole("button", { name: "Close" }).click();
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe(
+      "Pages",
+    );
+    await open.tap();
+    await close.tap();
     expect(await sheet.isVisible()).toBe(false);
-    await page.close();
+    await open.tap();
+    await page.mouse.click(195, 800);
+    expect(await sheet.isVisible()).toBe(false);
+    await page.setViewportSize({ width: 390, height: 300 });
+    await open.tap();
+    expect((await sheet.locator(".hm-sheet-head").boundingBox())?.height).toBe(56);
+    const panel = await sheet.locator(".hm-sheet-list").boundingBox();
+    expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBeLessThanOrEqual(300 - 56);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await sheet.getByRole("link", { name: "Sales trends" }).tap();
+    await page.waitForURL(/\/trends\/index\.html$/);
+    await page.goBack();
+    await page.waitForURL(/\/2026-10\/index\.html$/);
+    expect(await sheet.isVisible()).toBe(false);
+    await context.close();
   });
 
   it("finds a page from Ctrl+K or Cmd+K by title or group, and opens it with Enter", async () => {
@@ -288,11 +349,27 @@ describe("navigation", () => {
     expect((await button.boundingBox())?.height).toBe(44);
     await button.tap();
     const finder = page.getByRole("dialog", { name: "Find a page" });
-    expect((await finder.boundingBox())?.width).toBe(374);
-    await finder.getByRole("combobox").fill("oct");
+    expect(await finder.locator(".hm-find-field").boundingBox()).toEqual({
+      x: 0,
+      y: 0,
+      width: 390,
+      height: 56,
+    });
+    const input = finder.getByRole("combobox");
+    expect(await input.evaluate((e) => getComputedStyle(e).fontSize)).toBe("16px");
+    await finder.getByRole("button", { name: "Cancel" }).tap();
+    expect(await finder.isVisible()).toBe(false);
+    expect(await button.evaluate((e) => e === document.activeElement)).toBe(true);
+    await page.getByRole("button", { name: "Pages" }).tap();
+    const sheet = page.getByRole("dialog", { name: "Pages" });
+    await sheet.getByRole("button", { name: "Find a page" }).tap();
+    await expect.poll(() => sheet.isVisible()).toBe(false);
+    expect(await finder.isVisible()).toBe(true);
+    expect(await input.evaluate((e) => e === document.activeElement)).toBe(true);
+    await input.fill("oct");
     await finder.getByRole("option", { name: /October review/ }).tap();
     await page.waitForURL(/\/2026-10\/index\.html$/);
-    expect(await page.locator(".hm-navbar-page").textContent()).toBe("October review");
+    expect(await page.locator("nav.hm-nav .hm-nav-here").textContent()).toBe("October review");
     await context.close();
   });
 
@@ -465,7 +542,7 @@ describe("navigation", () => {
         .getAttribute("href"),
     ).toBe("../sales/index.html");
     await page.emulateMedia({ media: "print" });
-    for (const part of [".hm-nav", ".hm-navbar", ".hm-skip"]) {
+    for (const part of [".hm-nav", ".hm-skip"]) {
       expect(await page.locator(part).isVisible()).toBe(false);
     }
     expect(await page.locator(".hm-page > .hm-header .hm-brand").isVisible()).toBe(true);

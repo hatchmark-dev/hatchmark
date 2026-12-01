@@ -318,9 +318,7 @@ export async function build(
       assets: assetsFrom("../"),
       ...look,
       ...(links ? { pages: links } : {}),
-      ...(pages.length > 1
-        ? { nav: { groups: nav.groups, grouped: nav.grouped, current: data.name } }
-        : {}),
+      ...(pages.length > 1 ? { nav: { groups: nav.groups, current: data.name } } : {}),
       sources,
       ...(flags.freshness ? { status: `../${STATUS}` } : {}),
       geographies: usedGeographies(data.blocks),
@@ -669,7 +667,6 @@ export function faviconAssets(project: Project | undefined): {
 /** The project's navigation, and the page the site root opens. */
 export function siteNav(project: Project): {
   groups: NavGroup[];
-  grouped: boolean;
   first?: { name: string; title: string };
 } {
   const config = project.config.spec?.nav;
@@ -683,11 +680,10 @@ export function siteNav(project: Project): {
       )
       .sort((a, b) => (a.name < b.name ? -1 : 1)),
   );
-  const grouped = config !== undefined && groups.some((g) => g.label !== undefined);
   const first = groups[0]?.links[0];
   return first === undefined
-    ? { groups, grouped }
-    : { groups, grouped, first: { name: first.name, title: first.label } };
+    ? { groups }
+    : { groups, first: { name: first.name, title: first.label } };
 }
 
 /** The theme in the project's palette and the logo its pages are drawn with. */

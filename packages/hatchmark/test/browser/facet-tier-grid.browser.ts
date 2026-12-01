@@ -9,7 +9,6 @@ it("uses the same navigation tier for the facet grid and its SVG variants", asyn
   const html = renderDashboardPage(data, {
     assets: { runtime: "data:text/javascript,", fonts: {} },
     nav: {
-      grouped: false,
       current: "sales",
       groups: [
         {

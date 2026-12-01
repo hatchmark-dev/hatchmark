@@ -245,7 +245,7 @@ export async function startDevServer(
   let errors: DiagnosticReport | undefined;
   let logged = "";
   let indexKey = "";
-  let nav: ReturnType<typeof siteNav> = { groups: [], grouped: false };
+  let nav: ReturnType<typeof siteNav> = { groups: [] };
   const hasNav = () => nav.groups.flatMap((g) => g.links).length > 1;
   const watched = new Set<string>();
   const removedFiles = new Map<string, { file: string; report: boolean }>();
@@ -278,9 +278,7 @@ export async function startDevServer(
       ...(links ? { pages: links } : {}),
       sources: config ? sourceNames(config) : [],
       geographies,
-      ...(hasNav()
-        ? { nav: { groups: nav.groups, grouped: nav.grouped, current: data.name } }
-        : {}),
+      ...(hasNav() ? { nav: { groups: nav.groups, current: data.name } } : {}),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
     });

@@ -52,7 +52,7 @@ Icon files next to hatchmark.yaml (`favicon.svg`, `favicon.png`, `favicon.ico` a
 
 When a project has more than one page, every page links to all the others. From a 1256 px wide
 window they sit in a sidebar beside the page, under the project name; on narrower screens and
-phones, a bar at the bottom names the current page and opens the list from a Pages button. Without
+phones, a bar at the top holds the project name and a menu button that drops the list down. Without
 `nav`, the list holds every dashboard and then every report, under a Reports heading when there are
 both, each by its `title`, in file-name order. The site root opens the first page it lists.
 

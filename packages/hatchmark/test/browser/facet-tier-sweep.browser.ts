@@ -22,7 +22,6 @@ const WIDTHS = FULL
     ].sort((a, b) => a - b)
   : [360, 390, 768, 1023, 1024, 1207, 1208, 1255, 1256, 1279, 1280, 1440];
 const NAV = {
-  grouped: false,
   current: "sales",
   groups: [
     {
