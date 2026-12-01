@@ -99,6 +99,9 @@ Vertical bars with `grain` take `annotations` too: days and spans of days marked
   Stacked bars print the total.
 - Long category names wrap to two lines on horizontal bars, and are cut with the full name on hover
   when they still don't fit.
+- On phones, a category name under a vertical bar breaks onto at most two lines. When a name still
+  doesn't fit, on vertical or horizontal bars, the chart is drawn as labelled rows instead: the full
+  name above each bar, never cut. Small multiples keep their layout.
 - A horizontal chart grows with its number of bars rather than scrolling. Set `limit` to show fewer;
   the subtitle then says "top 10 of 51".
 - Hover, tap or the arrow keys show every series of a category in a tooltip. Stacked tooltips add
