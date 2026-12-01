@@ -175,7 +175,8 @@ const maxAgeMs = (source: DatabaseSource): number | undefined => {
   return age.days * 86_400_000;
 };
 
-const PASSWORD_PARAM = /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|\S+)/gi;
+const PASSWORD_PARAM =
+  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)/gi;
 
 function urlPassword(connection: string): string | undefined {
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
@@ -192,13 +193,79 @@ function hasPassword(connection: string): boolean {
   return [...connection.matchAll(PASSWORD_PARAM)].some((m) => !/^(''|"")?$/.test(m[2] ?? ""));
 }
 
-/** The secret parts of a connection string: the whole string and any password in it. */
-export function secretsOf(connection: string): string[] {
+const LIBPQ_NEXT_KEYWORD = new RegExp(
+  `^(?:\\s*$|\\s+(?:${[
+    "host",
+    "hostaddr",
+    "port",
+    "dbname",
+    "user",
+    "password",
+    "passfile",
+    "require_auth",
+    "channel_binding",
+    "connect_timeout",
+    "client_encoding",
+    "options",
+    "application_name",
+    "fallback_application_name",
+    "keepalives",
+    "keepalives_idle",
+    "keepalives_interval",
+    "keepalives_count",
+    "tcp_user_timeout",
+    "replication",
+    "gssencmode",
+    "sslmode",
+    "requiressl",
+    "sslnegotiation",
+    "sslcompression",
+    "sslcert",
+    "sslkey",
+    "sslkeylogfile",
+    "sslpassword",
+    "sslcertmode",
+    "sslrootcert",
+    "sslcrl",
+    "sslcrldir",
+    "sslsni",
+    "requirepeer",
+    "ssl_min_protocol_version",
+    "ssl_max_protocol_version",
+    "min_protocol_version",
+    "max_protocol_version",
+    "krbsrvname",
+    "gsslib",
+    "gssdelegation",
+    "service",
+    "target_session_attrs",
+    "load_balance_hosts",
+    "oauth_issuer",
+    "oauth_client_id",
+    "oauth_client_secret",
+    "oauth_scope",
+  ].join("|")})\\s*=)`,
+);
+
+/**
+ * The secret parts of a connection string: the whole string and any password in it, as the driver of
+ * the source type reads it, or as any of them when the type is not given.
+ */
+export function secretsOf(connection: string, type?: DatabaseSource["type"]): string[] {
   const out = new Set<string>([connection]);
   const raw = urlPassword(connection);
   if (raw !== undefined) {
     out.add(raw);
     for (const piece of raw.split(/[@/]/)) if (piece.length >= 4) out.add(piece);
+  }
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
+  const userinfo = /^([^@/]*)@/.exec(connection.slice(scheme?.[0].length ?? 0))?.[1];
+  if (scheme !== null && userinfo !== undefined && userinfo.includes(":")) {
+    const libpqPassword = userinfo.slice(userinfo.indexOf(":") + 1);
+    out.add(libpqPassword);
+    try {
+      out.add(decodeURIComponent(libpqPassword));
+    } catch {}
   }
   try {
     const url = new URL(connection);
@@ -206,9 +273,21 @@ export function secretsOf(connection: string): string[] {
       out.add(url.password);
       out.add(decodeURIComponent(url.password));
     }
-    const param = url.searchParams.get("password");
-    if (param) out.add(param);
+    for (const param of url.searchParams.getAll("password")) out.add(param);
   } catch {}
+  for (const pair of (/\?([^#]*)/.exec(connection)?.[1] ?? "").split("&")) {
+    const equals = pair.indexOf("=");
+    let key = pair.slice(0, Math.max(equals, 0));
+    try {
+      key = decodeURIComponent(key);
+    } catch {}
+    if (key.toLowerCase() !== "password") continue;
+    const value = pair.slice(equals + 1);
+    out.add(value);
+    try {
+      out.add(decodeURIComponent(value));
+    } catch {}
+  }
   const semicolonValues = new Map<number, string>();
   for (const match of connection.matchAll(
     /(?:^|;)\s*(?:password|pwd)\s*=\s*(\{(?:[^}]|\}\})*\}|'(?:[^']|'')*'|"(?:[^"]|"")*"|[^;]*)/gi,
@@ -223,6 +302,10 @@ export function secretsOf(connection: string): string[] {
       out.add(value.slice(1, -1).replaceAll(q + q, q));
     }
   }
+  const semicolonDelimited =
+    type === "sqlserver" ||
+    (type === undefined &&
+      connection.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "").includes(";"));
   for (const match of connection.matchAll(PASSWORD_PARAM)) {
     const value = match[2] ?? "";
     const whole = semicolonValues.get((match.index ?? 0) + (match[1] ?? "").length);
@@ -233,16 +316,30 @@ export function secretsOf(connection: string): string[] {
       !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
     if (firstWordOfSpacedPassword) continue;
     out.add(value);
-    if (value.startsWith("'")) out.add(value.slice(1, -1).replace(/\\(.)/g, "$1"));
+    const quoted = /^(['"]).*\1$/s.test(value);
+    const semicolonEntry =
+      semicolonDelimited && whole !== undefined && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
+    if (semicolonEntry) continue;
+    out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
+    if (type !== undefined && type !== "postgres") continue;
+    const start = (match.index ?? 0) + (match[1] ?? "").length;
+    const malformedForLibpq =
+      value.startsWith('"') || !LIBPQ_NEXT_KEYWORD.test(connection.slice(start + value.length));
+    if (malformedForLibpq)
+      for (const word of connection.slice(start).split(/[\s="]+/)) out.add(word);
   }
   return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
 }
 
 /** Replaces the connection string and every password in a message with "***". */
-export function redact(message: string, connection: string | undefined): string {
+export function redact(
+  message: string,
+  connection: string | undefined,
+  type?: DatabaseSource["type"],
+): string {
   let out = message;
   if (connection !== undefined) {
-    for (const secret of secretsOf(connection)) out = out.split(secret).join("***");
+    for (const secret of secretsOf(connection, type)) out = out.split(secret).join("***");
   }
   return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
 }
@@ -916,7 +1013,7 @@ async function openDatabase<T>(
   const credential =
     source.type === "bigquery" ? await bigqueryCredential(name, source.env, secret) : undefined;
   const clean = (text: string) => {
-    let out = redact(text, secret);
+    let out = redact(text, secret, source.type);
     for (const hidden of credential?.hidden ?? []) {
       if (hidden.length >= 4) out = out.split(hidden).join("***");
     }
@@ -1542,6 +1639,7 @@ export function createDatabaseStore(options: {
                 redact(
                   `a query pushed to database source "${name}" failed: ${message(error)}`,
                   secret,
+                  source.type,
                 ),
                 "set read: window on the source to run this metric on a local copy",
               );
