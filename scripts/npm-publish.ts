@@ -66,8 +66,8 @@ export function releaseVersion(packages: readonly Manifest[], releaseTag: string
   return version;
 }
 
-const stableCore = (version: string): [number, number, number] | undefined => {
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
+const versionCore = (version: string): [number, number, number] | undefined => {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+]|$)/.exec(version);
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
 };
 
@@ -78,8 +78,8 @@ export function distTag(
   registryLatest?: string,
 ): string {
   if (prerelease || version.includes("-")) return "next";
-  const core = stableCore(version);
-  const current = registryLatest ? stableCore(registryLatest) : undefined;
+  const core = versionCore(version);
+  const current = registryLatest ? versionCore(registryLatest) : undefined;
   const behindRegistry =
     core && current && (current[0] - core[0] || current[1] - core[1] || current[2] - core[2]) > 0;
   if (

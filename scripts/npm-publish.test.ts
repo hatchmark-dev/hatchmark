@@ -80,6 +80,8 @@ describe("distTag", () => {
     expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.2.0")).toBe("latest-0.1");
     expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.1.0")).toBe("latest");
     expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.0.0")).toBe("latest");
+    expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.2.0-rc.1")).toBe("latest-0.1");
+    expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.1.0-rc.1")).toBe("latest");
   });
 
   it("puts prereleases on next", () => {
