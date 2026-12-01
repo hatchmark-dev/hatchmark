@@ -1,4 +1,4 @@
-import type { SegmentData, SegmentState } from "./segment-build.js";
+import type { PickState, SegmentData, SegmentState } from "./segment-build.js";
 
 /**
  * A JSON value written as its changes from a reference value: [value] replaces it, a patch with
@@ -88,11 +88,48 @@ export function applyJson(ref: unknown, patch: JsonPatch | undefined): unknown {
   );
 }
 
+/**
+ * A pick as a page embeds it: whole, or as another pick of the same value whose blocks it shares,
+ * with its own combination's segments and select values.
+ */
+export type EmbeddedPick = PickState | { like: string };
+
 /** A built state as a page embeds it: whole, or as its patch from another state written whole. */
 export type EmbeddedState = SegmentState | { from: string; patch: JsonPatch };
 
-export interface EmbeddedSegmentData extends Omit<SegmentData, "states"> {
+export interface EmbeddedSegmentData extends Omit<SegmentData, "states" | "picks"> {
   states: Record<string, EmbeddedState>;
+  picks?: Record<string, EmbeddedPick>;
+}
+
+function likePick(states: SegmentData["states"], key: string, like: PickState): PickState {
+  const [header = "", id = ""] = JSON.parse(key) as string[];
+  const state = Object.hasOwn(states, header) ? states[header] : undefined;
+  return {
+    ...like,
+    selected: state?.selected ?? [],
+    select: { ...(state?.select ?? {}), [id]: like.select?.[id] ?? [] },
+  };
+}
+
+function embedPicks(
+  states: SegmentData["states"],
+  picks: Record<string, PickState>,
+): Record<string, EmbeddedPick> {
+  const whole = new Map<string, string[]>();
+  return Object.fromEntries(
+    Object.entries(picks).map(([key, pick]): [string, EmbeddedPick] => {
+      const [, id, option] = JSON.parse(key) as string[];
+      const value = JSON.stringify([id, option]);
+      const text = JSON.stringify(pick);
+      const like = (whole.get(value) ?? []).find(
+        (other) => JSON.stringify(likePick(states, key, picks[other] as PickState)) === text,
+      );
+      if (like !== undefined) return [key, { like }];
+      whole.set(value, [...(whole.get(value) ?? []), key]);
+      return [key, pick];
+    }),
+  );
 }
 
 /**
@@ -123,7 +160,16 @@ export function embedSegments(segments: SegmentData, data?: unknown): EmbeddedSe
         `filter state ${key} is written from ${state.from}, which the page doesn't hold whole`,
       );
   }
-  return { ...segments, states };
+  const picks = segments.picks ? embedPicks(segments.states, segments.picks) : undefined;
+  for (const [key, pick] of Object.entries(picks ?? {})) {
+    if (!("like" in pick)) continue;
+    const target = picks && Object.hasOwn(picks, pick.like) ? picks[pick.like] : undefined;
+    if (target === undefined || "like" in target)
+      throw new Error(
+        `pick ${key} is written like ${pick.like}, which the page doesn't hold whole`,
+      );
+  }
+  return { ...segments, ...(picks ? { picks } : {}), states };
 }
 
 /**
@@ -132,24 +178,41 @@ export function embedSegments(segments: SegmentData, data?: unknown): EmbeddedSe
  */
 export function readSegments<T>(embedded: T): T {
   if (!isObject(embedded) || !isObject(embedded.states)) return embedded;
-  const states = embedded.states;
+  const embeddedStates = embedded.states;
   const whole = (key: string) => {
-    const state = Object.hasOwn(states, key) ? states[key] : undefined;
+    const state = Object.hasOwn(embeddedStates, key) ? embeddedStates[key] : undefined;
     return isObject(state) && !Object.hasOwn(state, "from") ? state : undefined;
   };
+  const states = Object.fromEntries(
+    Object.entries(embeddedStates).flatMap(([key, state]) => {
+      if (!isObject(state) || !Object.hasOwn(state, "from")) return [[key, state]];
+      const from = typeof state.from === "string" ? whole(state.from) : undefined;
+      if (from === undefined) return [];
+      try {
+        return [[key, applyJson(from, state.patch as JsonPatch)]];
+      } catch {
+        return [];
+      }
+    }),
+  ) as SegmentData["states"];
+  const picks = isObject(embedded.picks) ? embedded.picks : undefined;
   return {
     ...embedded,
-    states: Object.fromEntries(
-      Object.entries(states).flatMap(([key, state]) => {
-        if (!isObject(state) || !Object.hasOwn(state, "from")) return [[key, state]];
-        const from = typeof state.from === "string" ? whole(state.from) : undefined;
-        if (from === undefined) return [];
-        try {
-          return [[key, applyJson(from, state.patch as JsonPatch)]];
-        } catch {
-          return [];
+    states,
+    ...(picks
+      ? {
+          picks: Object.fromEntries(
+            Object.entries(picks).flatMap(([key, pick]) => {
+              if (!isObject(pick) || !Object.hasOwn(pick, "like")) return [[key, pick]];
+              const like =
+                typeof pick.like === "string" && Object.hasOwn(picks, pick.like)
+                  ? picks[pick.like]
+                  : undefined;
+              if (!isObject(like) || Object.hasOwn(like, "like")) return [];
+              return [[key, likePick(states, key, like as unknown as PickState)]];
+            }),
+          ),
         }
-      }),
-    ),
+      : {}),
   } as T;
 }

@@ -1,0 +1,218 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { crossKey, type KpiData, type SegmentData, stateKey } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
+import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
+import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
+
+vi.setConfig({ testTimeout: 300_000 });
+afterAll(removeProjects);
+
+const CLUBS = ["EU", "NATO", "EEA"];
+const PERIOD = { asOf: "2026-06-30", range: "last_12_months", compare: "previous_period" };
+
+type Row = { club: string; member: string };
+type Stat = { country: string; amount: number; day: number };
+type Roster = { club: string; country: string };
+
+function dataset(countries: number) {
+  const names = Array.from(
+    { length: countries },
+    (_, i) => `Country ${String(i + 1).padStart(2, "0")}`,
+  );
+  const members: Row[] = names.flatMap((member, i) =>
+    CLUBS.filter((_, c) => (i + c) % (c + 2) !== 0).map((club) => ({ club, member })),
+  );
+  const stats: Stat[] = names.flatMap((country, i) =>
+    Array.from({ length: 1 + (i % 3) }, (_, k) => ({
+      country,
+      amount: 7 * i + 3 * k + 1,
+      day: 1 + ((i + k) % 27),
+    })),
+  );
+  const roster: Roster[] = names.flatMap((country, i) =>
+    CLUBS.filter((_, c) => (i * (c + 1)) % 3 !== 1).map((club) => ({ club, country })),
+  );
+  return { names, members, stats, roster };
+}
+
+async function build(countries: number, extra: unknown[], filters: unknown[] = []) {
+  const { names, members, stats, roster } = dataset(countries);
+  const day = (d: number) => `2026-05-${String(d).padStart(2, "0")}T10:00:00Z`;
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "shared",
+      timezone: "UTC",
+      sources: {
+        members: { type: "csv", path: "data/members.csv" },
+        stats: { type: "csv", path: "data/stats.csv" },
+        roster: { type: "csv", path: "data/roster.csv" },
+      },
+    },
+    "data/members.csv": `ordered_at,club,member\n${members.map((r) => `${day(2)},${r.club},${r.member}`).join("\n")}\n`,
+    "data/stats.csv": `ordered_at,country,amount\n${stats.map((s) => `${day(s.day)},${s.country},${s.amount}`).join("\n")}\n`,
+    "data/roster.csv": `ordered_at,club,country\n${roster.map((r) => `${day(3)},${r.club},${r.country}`).join("\n")}\n`,
+    "metrics/members.yaml": metric({
+      type: "aggregate",
+      table: "members",
+      time: "ordered_at",
+      aggregate: "count",
+    }),
+    "metrics/amount.yaml": metric({
+      type: "aggregate",
+      table: "stats",
+      time: "ordered_at",
+      aggregate: "sum",
+      column: "amount",
+    }),
+    "metrics/roster.yaml": metric({
+      type: "aggregate",
+      table: "roster",
+      time: "ordered_at",
+      aggregate: "count",
+    }),
+    "dashboards/d.yaml": {
+      title: "D",
+      period: PERIOD,
+      filters: [{ type: "select", id: "club", column: "club" }, ...filters],
+      blocks: [
+        { type: "kpi", id: "k_members", metric: "members" },
+        { type: "bar", id: "by_country", metrics: ["amount"], by: "country" },
+        { type: "kpi", id: "k_amount", metric: "amount" },
+        ...extra,
+      ],
+    },
+  });
+  const built = await buildProject(root, ["--no-cache"]);
+  const html = await readFile(path.join(root, "dist/d/index.html"), "utf8").catch(() => "");
+  const raw = JSON.parse(
+    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+      "null",
+  );
+  const data = readSegments(raw) as SegmentData | null;
+  return { built, raw, data, names, members, stats, roster };
+}
+
+const kpi = (data: SegmentData, header: string, id: string, pick?: [string, string]) => {
+  const own = pick ? data.picks?.[crossKey(header, pick[0], pick[1])]?.blocks[""] : undefined;
+  return (own?.find((b) => b.id === id) ??
+    data.states[header]?.data.blocks.find((b) => b.id === id)) as KpiData | undefined;
+};
+
+function oracle(
+  set: ReturnType<typeof dataset>,
+  club: string | undefined,
+  country: string | undefined,
+) {
+  return {
+    members: set.members.filter((r) => club === undefined || r.club === club).length,
+    amount: set.stats
+      .filter((s) => country === undefined || s.country === country)
+      .reduce((n, s) => n + s.amount, 0),
+    roster: set.roster.filter(
+      (r) =>
+        (club === undefined || r.club === club) && (country === undefined || r.country === country),
+    ).length,
+  };
+}
+
+function check(result: Awaited<ReturnType<typeof build>>, ids: string[]) {
+  const data = result.data as SegmentData;
+  const column = data.crossfilter?.find((c) => c.blocks.includes("by_country"));
+  expect(column, "country pick offered").toBeDefined();
+  const problems: string[] = [];
+  let checked = 0;
+  for (const club of [undefined, ...CLUBS]) {
+    const header = stateKey([club === undefined ? [] : [club]], "");
+    expect(data.states[header], header).toBeDefined();
+    for (const country of [undefined, ...result.names]) {
+      const pick =
+        country === undefined ? undefined : ([column?.id ?? "", country] as [string, string]);
+      if (pick && data.picks?.[crossKey(header, pick[0], pick[1])] === undefined) {
+        problems.push(`no pick ${header} ${country}`);
+        continue;
+      }
+      const want = oracle(result, club, country);
+      for (const id of ids) {
+        const got = kpi(data, header, id, pick)?.value;
+        const expected =
+          id === "k_members" ? want.members : id === "k_roster" ? want.roster : want.amount;
+        if ((got ?? 0) !== expected)
+          problems.push(`${id} club=${club} country=${country}: ${got} != ${expected}`);
+        checked++;
+      }
+      const state = pick ? data.picks?.[crossKey(header, pick[0], pick[1])] : undefined;
+      if (
+        state &&
+        JSON.stringify(state.select) !==
+          JSON.stringify({ club: club === undefined ? [] : [club], [pick?.[0] ?? ""]: [country] })
+      )
+        problems.push(`select of ${header} ${country}: ${JSON.stringify(state.select)}`);
+    }
+  }
+  expect(problems).toEqual([]);
+  return checked;
+}
+
+const likes = (raw: { picks?: Record<string, unknown> }) =>
+  Object.values(raw.picks ?? {}).filter((p) => typeof p === "object" && p !== null && "like" in p)
+    .length;
+
+describe("picks shared across choices of a select that can't reach them", () => {
+  it("shows every club × country exactly, building each country once", async () => {
+    const result = await build(12, []);
+    expect(result.built.code, JSON.stringify(result.built.report).slice(0, 1500)).toBe(0);
+    expect(check(result, ["k_members", "k_amount"])).toBeGreaterThan(100);
+    expect(likes(result.raw)).toBeGreaterThan(0);
+  });
+
+  it("builds per choice when a picked block also reads the select", async () => {
+    const result = await build(12, [{ type: "kpi", id: "k_roster", metric: "roster" }]);
+    expect(result.built.code, JSON.stringify(result.built.report).slice(0, 1500)).toBe(0);
+    check(result, ["k_members", "k_amount", "k_roster"]);
+    expect(likes(result.raw)).toBe(0);
+  });
+
+  it("builds per choice when a picked block's title reads the select", async () => {
+    const result = await build(12, [
+      {
+        type: "kpi",
+        id: "k_titled",
+        metric: "amount",
+        title: "Amount across {{members}} memberships",
+      },
+    ]);
+    expect(result.built.code, JSON.stringify(result.built.report).slice(0, 1500)).toBe(0);
+    check(result, ["k_members", "k_amount", "k_titled"]);
+    const data = result.data as SegmentData;
+    const column = data.crossfilter?.find((c) => c.blocks.includes("by_country"))?.id ?? "";
+    const problems: string[] = [];
+    for (const club of [undefined, ...CLUBS]) {
+      const header = stateKey([club === undefined ? [] : [club]], "");
+      for (const country of result.names) {
+        const title = kpi(data, header, "k_titled", [column, country])?.title ?? "";
+        const want = String(oracle(result, club, country).members);
+        if (!title.includes(` ${want} `))
+          problems.push(`club=${club} country=${country}: ${title}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it("fits 60 countries under four choices, where per-choice picks pass the 256 cap", async () => {
+    const shared = await build(60, []);
+    expect(shared.built.code).toBe(0);
+    const codes = (shared.built.report as { diagnostics: { code: string }[] }).diagnostics.map(
+      (d) => d.code,
+    );
+    expect(codes).not.toContain("HM4027");
+    check(shared, ["k_members", "k_amount"]);
+    const dependent = await build(60, [{ type: "kpi", id: "k_roster", metric: "roster" }]);
+    const left = (
+      dependent.built.report as { diagnostics: { code: string; message: string }[] }
+    ).diagnostics.filter((d) => d.code === "HM4027");
+    expect(left.map((d) => d.message).join("\n")).toContain("past the 256");
+  });
+});
