@@ -193,7 +193,9 @@ storage source; `build` does.
 Hatchmark sends storage requests through a proxy on `127.0.0.1` that forwards only to the
 source's allowed host and port. For S3 and GCS, `url_style: vhost` uses the bucket's virtual
 host under the endpoint (the S3 default), and `url_style: path` uses the endpoint itself
-(the GCS default). Azure uses the connection string's `BlobEndpoint` or, if it is unset or
+(the GCS default). Without `endpoint`, an S3 source reaches its region's endpoint,
+`s3.<region>.amazonaws.com`, so `region` must be the bucket's region: a bucket in another
+region stops the build with `HM2048`, which says to set `region`. Azure uses the connection string's `BlobEndpoint` or, if it is unset or
 empty, the account's blob host. A nonempty `BlobEndpoint` must be a valid `http://` or
 `https://` URL; a missing scheme, for example, gives `HM2015`.
 

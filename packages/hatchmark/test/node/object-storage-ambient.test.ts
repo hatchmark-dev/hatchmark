@@ -524,6 +524,82 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
   });
 });
 
+describe("S3 sources on AWS without storage.endpoint", () => {
+  const keys = { K: "AKIAEXAMPLEKEYID0001", S: "example-secret-value" };
+  const reach = async (storage: Record<string, unknown>, env: Record<string, string> = keys) => {
+    const corporate = await testProxy(() => 403);
+    const root = await project({ path: "s3://shop-orders/sales/*.csv", storage });
+    const built = await command(root, ["build"], { HTTPS_PROXY: corporate.url, ...env });
+    return { built, hosts: [...new Set(corporate.log.map((l) => l.line))] };
+  };
+  const named = { key_id_env: "K", secret_env: "S" };
+
+  it("connects to the bucket's regional virtual-host endpoint, the host DuckDB reaches", async () => {
+    const { built, hosts } = await reach({ ...named, region: "us-west-2" });
+    expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.us-west-2.amazonaws.com:443"]);
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
+  });
+
+  it("uses us-east-1's regional endpoint without a region and for the global endpoint", async () => {
+    for (const storage of [named, { ...named, endpoint: "s3.amazonaws.com" }]) {
+      const { built, hosts } = await reach(storage);
+      expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.us-east-1.amazonaws.com:443"]);
+    }
+  });
+
+  it("connects to the regional endpoint with path-style URLs", async () => {
+    const { built, hosts } = await reach({ ...named, region: "ap-southeast-2", url_style: "path" });
+    expect(hosts, said(built)).toEqual(["CONNECT s3.ap-southeast-2.amazonaws.com:443"]);
+  });
+
+  it("connects to the regional endpoint with the instance role", async () => {
+    const service = await imds("shop-reader", {
+      AccessKeyId: "ASIAEXAMPLEKEYID0001",
+      SecretAccessKey: "instance-secret-value",
+      Token: "instance-token-value",
+    });
+    const { built, hosts } = await reach(
+      { credentials: "ambient", chain: ["instance"], region: "eu-central-1" },
+      { AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url },
+    );
+    expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.eu-central-1.amazonaws.com:443"]);
+    expect(built.out).not.toContain("instance-secret-value");
+  });
+
+  it("connects to storage.googleapis.com for a gcs path", async () => {
+    const corporate = await testProxy(() => 403);
+    const root = await project({ path: "gs://shop-orders/sales/*.csv", storage: named });
+    const built = await command(root, ["build"], { HTTPS_PROXY: corporate.url, ...keys });
+    const hosts = [...new Set(corporate.log.map((l) => l.line))];
+    expect(hosts, said(built)).toEqual(["CONNECT storage.googleapis.com:443"]);
+  });
+
+  it("names storage.region when the store answers that the bucket is in another region", async () => {
+    const { createServer } = await import("node:http");
+    const store = createServer((_req, res) => {
+      res.writeHead(301, { "content-type": "application/xml", "x-amz-bucket-region": "eu-west-1" });
+      res.end(
+        "<Error><Code>PermanentRedirect</Code><Message>The bucket you are attempting to access must be addressed using the specified endpoint.</Message></Error>",
+      );
+    });
+    await new Promise<void>((resolve) => store.listen(0, "127.0.0.1", resolve));
+    afterAll(() => new Promise<void>((resolve) => store.close(() => resolve())));
+    const address = store.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const root = await project({
+      path: "s3://shop-orders/sales/*.csv",
+      storage: { ...named, endpoint: `127.0.0.1:${port}`, url_style: "path", use_ssl: false },
+    });
+    const built = await command(root, ["build"], keys);
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2048"]);
+    expect(said(built)).toContain("the bucket is not in region us-east-1");
+    expect(built.out).toContain("set storage.region to the bucket's region");
+  });
+});
+
 /** An HTTP store that forwards to target, except the requests answer handles itself. */
 async function proxyTo(
   target: string,
