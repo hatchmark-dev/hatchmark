@@ -45,11 +45,11 @@ pnpm test        # Vitest
 
 To try a change, run the CLI from the clone with `node packages/hatchmark/dist/cli/bin.js`. `init` and `skills install` then point the MCP server at that path.
 
-CI runs lint, typecheck with build, and tests on Node 22 and the current LTS for every pull request.
+On every pull request CI runs lint, typecheck with build, the docs build, the workerd check, the component preview and a quick test suite on Node 22 and the current LTS: every test file that takes under ten seconds in CI (`pnpm test:quick`). The merge queue runs the full suite on both Node versions, the browser, database, object-storage and Docker jobs, so nothing reaches main without them. To get the full results on a pull request before it is queued, run the CI workflow on its branch from the Actions tab or with `gh workflow run ci.yml --ref <branch>`.
 
 #### Test shards
 
-CI splits the Vitest files across four jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>` artifact, so refresh the durations from a recent green run when a shard grows much longer than the others:
+The full suite splits the Vitest files across four jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>` artifact, so refresh the durations from a recent green merge-queue run when a shard grows much longer than the others:
 
 ```sh
 gh run download <run-id> --pattern 'test-results-*' --dir .durations
