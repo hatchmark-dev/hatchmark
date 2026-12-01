@@ -56,7 +56,7 @@ const query = {
 it("fans a select filter over a source relation named like the query's own tables", async () => {
   const connection = await (await DuckDBInstance.create(":memory:")).connect();
   const choices = [["East", "West"], ["North"], ["East", "North", "West"]];
-  for (const table of ["hm_keys", "hm_values", "__hm_source_t"]) {
+  for (const table of ["hm_keys", "hm_values", "__hm_keys", "__hm_values", "__hm_source_t"]) {
     await connection.run(
       `CREATE TABLE "${table}" (ordered_at TIMESTAMPTZ, region VARCHAR, amount DOUBLE, __hm_ord BIGINT)`,
     );
@@ -66,7 +66,7 @@ it("fans a select filter over a source relation named like the query's own table
   }
   const rows = async (built: BuiltQuery) =>
     (await connection.runAndReadAll(printSql(built))).getRows().map((row) => row.map(String));
-  for (const table of ["hm_keys", "hm_values"]) {
+  for (const table of ["hm_keys", "hm_values", "__hm_keys", "__hm_values"]) {
     const source: SqlSource = {
       name: "t",
       relation: `"${table}"`,
