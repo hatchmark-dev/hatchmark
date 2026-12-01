@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meridian Pay payments</title>
+    <script type="module" src="http://localhost:4000/_hatchmark/elements.js"></script>
+    <style>
+      body { margin: 0 auto; max-width: 1100px; padding: 24px; font-family: system-ui, sans-serif; }
+      hatchmark-scope { display: grid; gap: 16px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>Meridian Pay payments</h1>
+    <p>Picked: <output id="picked">nothing</output></p>
+    <hatchmark-scope endpoint="http://localhost:4000/api/v1" theme="auto">
+      <div class="grid">
+        <hatchmark-chart block="global_payments.kpi_2"></hatchmark-chart>
+        <hatchmark-chart block="global_payments.kpi_3"></hatchmark-chart>
+      </div>
+      <hatchmark-chart block="global_payments.daily_volume"></hatchmark-chart>
+      <div class="grid">
+        <hatchmark-chart block="global_payments.top_countries"></hatchmark-chart>
+        <hatchmark-chart block="global_payments.auth_by_region"></hatchmark-chart>
+      </div>
+      <hatchmark-chart block="global_payments.volume_by_country"></hatchmark-chart>
+      <hatchmark-chart block="global_payments.by_region"></hatchmark-chart>
+    </hatchmark-scope>
+    <script type="module">
+      const scope = document.querySelector("hatchmark-scope");
+      scope.addEventListener("hatchmark-pick", (event) => {
+        const picks = event.detail.picks.global_payments ?? {};
+        document.getElementById("picked").textContent =
+          Object.entries(picks).map(([id, value]) => `${id}: ${value}`).join(", ") || "nothing";
+      });
+    </script>
+  </body>
+</html>
