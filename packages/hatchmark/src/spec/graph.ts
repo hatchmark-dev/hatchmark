@@ -1,3 +1,4 @@
+import { hasColumn } from "./columns.js";
 import { normalizePath } from "./common.js";
 import { isFileSource, type Source } from "./config.js";
 import { type LeafBlock, leafBlocks } from "./dashboard.js";
@@ -32,7 +33,7 @@ function metricRefs(project: Project, name: string): string[] {
     else if (block.type === "scatter") {
       out.push(block.x, block.y, ...(block.size === undefined ? [] : [block.size]));
     } else if (block.type === "map") {
-      out.push(...mapValues(block));
+      if (mapCategory(project, block) === undefined) out.push(...mapValues(block));
     } else if (block.type === "text") {
       out.push(...textMetrics(block.markdown));
     } else if (block.type === "waterfall") {
@@ -43,6 +44,40 @@ function metricRefs(project: Project, name: string): string[] {
     out.push(...titleMetrics(block.title));
   }
   return out;
+}
+
+/**
+ * The file and database sources whose columns include both a map's region column and its value,
+ * when value names no metric: the sources a category map could read. Sources with unknown columns
+ * are left out.
+ */
+export function mapCategorySources(project: Project, block: LeafBlock): string[] {
+  if (block.type !== "map" || block.value === undefined || project.metrics.has(block.value)) {
+    return [];
+  }
+  const { region, value } = block;
+  return Object.entries(project.config.spec?.sources ?? {})
+    .filter(
+      ([name, source]) =>
+        source.type !== "lookup" &&
+        hasColumn(project.columns.get(name), region) === true &&
+        hasColumn(project.columns.get(name), value) === true,
+    )
+    .map(([name]) => name)
+    .sort();
+}
+
+/**
+ * The source and column a category map colours its regions by: set when value names a column
+ * rather than a metric and exactly one source has both it and the region column.
+ */
+export function mapCategory(
+  project: Project,
+  block: LeafBlock,
+): { source: string; column: string } | undefined {
+  const [source, ...others] = mapCategorySources(project, block);
+  if (source === undefined || others.length > 0 || block.type !== "map") return undefined;
+  return { source, column: block.value as string };
 }
 
 /** The sources a metric reads, through ratios, formulas and per_entity; cycle-safe. */
@@ -120,6 +155,10 @@ export function dashboardDependencies(project: Project, dashboard: string): Dash
     for (const dep of metricDeps(metric)) visit(dep);
   };
   for (const name of metricRefs(project, dashboard)) visit(name);
+  for (const { block } of leafBlocks(project.dashboards.get(dashboard)?.spec?.blocks ?? [])) {
+    const category = mapCategory(project, block);
+    if (category !== undefined) sources.add(category.source);
+  }
   const specs = new Map<string, Metric>();
   for (const [name, file] of project.metrics) if (file.spec) specs.set(name, file.spec);
   for (const { block } of leafBlocks(project.dashboards.get(dashboard)?.spec?.blocks ?? [])) {

@@ -4,6 +4,7 @@ import {
   blockMetricNames,
   hasColumn,
   leafBlocks,
+  mapCategory,
   metricSources,
   type Project,
 } from "../spec/index.js";
@@ -99,10 +100,12 @@ export function crossfilterColumns(project: Project, dashboard: string): Crossfi
               ? block.region
               : undefined;
     if (column === undefined || selected.has(column.toLowerCase()) || clockTime(column)) continue;
+    const category = mapCategory(project, block);
     const kinds = new Set(
-      blockMetricNames(block)
-        .flatMap((name) => [...metricSources(project, name)])
-        .flatMap((source) => columnKind(project, source, column) ?? []),
+      [
+        ...blockMetricNames(block).flatMap((name) => [...metricSources(project, name)]),
+        ...(category ? [category.source] : []),
+      ].flatMap((source) => columnKind(project, source, column) ?? []),
     );
     if (kinds.size > 1) continue;
     const [kind] = kinds;

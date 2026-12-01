@@ -672,7 +672,7 @@ const mapBlock = z
     }),
     value: metricName.optional().meta({
       description:
-        "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040). Use either value or values.",
+        "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040). Or a text or yes/no column of the source that has the region column, such as status: each region in its value's colour, one colour per value. Use either value or values.",
     }),
     values: z
       .array(metricName)

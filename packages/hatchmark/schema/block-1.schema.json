@@ -2564,6 +2564,13 @@
             "type": "string"
           },
           "description": "The geography's inset frames, by inset id, that no row of the block's sources names a region of, drawn or not, over all time and before any filter, while some row names a region the map draws: the map draws neither the frames nor their regions. Absent when every inset has rows."
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MapCategory"
+          },
+          "description": "Set when value names a category column instead of a metric: the key, most regions first, then by key, with Other last. metric is then the column, every region's value is null, additive is false and scale has one class."
         }
       },
       "required": [
@@ -2656,6 +2663,14 @@
         "class": {
           "type": "number",
           "description": "The colour class, 0 for the lowest; absent when value is null (drawn as no data)."
+        },
+        "category": {
+          "type": "number",
+          "description": "On a category map, the index of the region's entry in MapData.categories; value is then null and class is absent. Absent when the region's category is null (drawn as no data)."
+        },
+        "label": {
+          "type": "string",
+          "description": "On a category map, the region's own value when its colour is Other; absent otherwise."
         }
       },
       "required": [
@@ -2796,6 +2811,37 @@
       ],
       "additionalProperties": false,
       "description": "One metric of a map that switches between metrics, read and classed on its own scale."
+    },
+    "MapCategory": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "The column's value; absent for Other, which groups the values past the 8th colour."
+        },
+        "label": {
+          "type": "string"
+        },
+        "slot": {
+          "type": "number",
+          "description": "The categorical palette slot, 1 to 8; 0 for Other."
+        },
+        "regions": {
+          "type": "number",
+          "description": "Regions drawn in this colour."
+        }
+      },
+      "required": [
+        "label",
+        "slot",
+        "regions"
+      ],
+      "additionalProperties": false,
+      "description": "One colour of a category map's key: a value of the category column, or Other."
     },
     "TextData": {
       "type": "object",

@@ -37,14 +37,23 @@ export type ColorKey =
 type ClassIndex = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /**
- * A colour only maps paint with: land under regions without data, and the fill of class k (1 for
- * the lowest) of a classed map scale with n classes, sequential for 3 to 7 classes and diverging
- * around a midpoint for 4 to 7.
+ * A colour maps paint with: land under regions without data, the fill of class k (1 for the
+ * lowest) of a classed map scale with n classes, sequential for 3 to 7 classes and diverging
+ * around a midpoint for 4 to 7, and the fills of a category map.
  */
 export type MapColor =
   | "land"
   | `seq${3 | 4 | 5 | 6 | 7}-${ClassIndex}`
-  | `div${4 | 5 | 6 | 7}-${ClassIndex}`;
+  | `div${4 | 5 | 6 | 7}-${ClassIndex}`
+  | CategoryMapColor;
+
+/** The fill of a category map's value: a categorical fill slot, or the context grey for Other. */
+export type CategoryMapColor = "context" | `f${Slot}`;
+
+export const CATEGORY_MAP_COLORS: CategoryMapColor[] = [
+  ...([1, 2, 3, 4, 5, 6, 7, 8] as const).map((n) => `f${n}` as const),
+  "context",
+];
 
 /** Every map colour: land, then the class colours in the order the theme lists them. */
 export const MAP_COLORS: MapColor[] = [

@@ -1552,7 +1552,7 @@
           "description": "Column naming the region of each row: a code (ISO 3166 alpha-2, alpha-3 or numeric, ISO 3166-2, USPS, FIPS, a national statistics code; 5-digit FIPS for counties) or a name in English or the local language (for counties with the state, as \"Los Angeles County, CA\"), matched case- and accent-insensitively."
         },
         "value": {
-          "description": "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040). Use either value or values.",
+          "description": "Metric that colours each region. A rate, ratio or average reads well on a filled map; a sum or count mostly shows where people are (HM5040). Or a text or yes/no column of the source that has the region column, such as status: each region in its value's colour, one colour per value. Use either value or values.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
         },

@@ -5,6 +5,7 @@ import {
   foldColumn,
   hasColumn,
   leafBlocks,
+  mapCategory,
   metricSources,
   type Project,
 } from "../spec/index.js";
@@ -24,7 +25,7 @@ const names = (value: unknown): string[] =>
 
 /**
  * The columns a project shows, per source: every column a dashboard block groups, splits, facets,
- * maps or colours by, every column a dashboard select, a segment or a metric filters on, and the columns
+ * maps or colours by (a category map's value column included), every column a dashboard select, a segment or a metric filters on, and the columns
  * query.columns in hatchmark.yaml adds. A query may group and filter only by these, so an agent
  * reaches no column the project's own pages don't already show.
  */
@@ -66,6 +67,10 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
         sourcesOf(metrics),
         COLUMN_FIELDS.flatMap((f) => names(block[f])),
       );
+      const category = mapCategory(project, leaf);
+      if (category !== undefined && leaf.type === "map") {
+        add([category.source], [leaf.region, category.column]);
+      }
     }
     const selects = (file.spec?.filters ?? []).flatMap((f) =>
       f.type === "select" ? [f.column] : [],

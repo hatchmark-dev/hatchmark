@@ -50,6 +50,8 @@ import {
 import {
   blockTarget,
   filterTables,
+  mapCategory,
+  mapCategorySources,
   metricSources,
   proratedTargetNote,
   readSources,
@@ -1863,6 +1865,66 @@ function checkFocus(r: Reporter, block: Block & { type: "map" }, base: string): 
   }
 }
 
+/**
+ * Whether a map's value names a column of some source that also has its region column rather than
+ * a metric, so the map colours regions by category and value is checked as a column.
+ */
+function mapCategoryColumn(project: Project, block: Block & { type: "map" }): boolean {
+  return mapCategorySources(project, block).length > 0;
+}
+
+function checkMapCategory(
+  r: Reporter,
+  project: Project,
+  block: Block & { type: "map" },
+  base: string,
+): void {
+  const sources = mapCategorySources(project, block);
+  if (sources.length === 0) return;
+  const pointer = `${base}/value`;
+  const column = block.value as string;
+  if (sources.length > 1) {
+    r.report(
+      "HM2068",
+      pointer,
+      `sources ${sources.map((s) => `"${s}"`).join(", ")} all have "${block.region}" and "${column}", so the map cannot tell which to read`,
+      { help: `keep "${column}" in one of them, or name a metric in value` },
+    );
+    return;
+  }
+  const source = sources[0] as string;
+  const type = project.columnTypes.get(source)?.find((c) => sameColumn(c.name, column))?.type;
+  if (type !== undefined && NUMERIC_TYPE.test(type)) {
+    r.report(
+      "HM2069",
+      pointer,
+      `column "${column}" of source "${source}" is ${type}, a number, so it cannot colour regions as a category`,
+      {
+        help: `define a metric over "${column}", such as its average, and name it in value to colour regions in classes`,
+      },
+    );
+  }
+  const numeric = [
+    ...(block.scale === undefined ? [] : ["scale"]),
+    ...(block.shape === "symbols" ? ["shape"] : []),
+  ];
+  for (const key of numeric) {
+    r.report(
+      "HM3007",
+      `${base}/${key}`,
+      key === "scale"
+        ? `"${column}" is a category column, so the map has one colour per value and no classes to scale`
+        : `"${column}" is a category column, so there is no amount to size a symbol by`,
+      {
+        help:
+          key === "scale"
+            ? 'remove "scale"'
+            : "remove shape: symbols, or name a sum or count metric in value",
+      },
+    );
+  }
+}
+
 function checkMap(
   r: Reporter,
   block: Block & { type: "map" },
@@ -2143,6 +2205,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
     for (const ref of blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
+      if (block.type === "map" && ref.pointer === "/value" && mapCategoryColumn(project, block)) {
+        continue;
+      }
       if (!checkRef(pointer, ref.name)) continue;
       if (!needsTime(block, dashboard) || metricHasTime(ref.name, metrics)) continue;
       const untimed = untimedSources(ref.name, metrics);
@@ -2246,7 +2311,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     if (block.type === "line" || block.type === "area" || block.type === "bar") {
       checkGroups(r, file, block, base);
     }
-    if (block.type === "map") checkMap(r, block, base, metrics);
+    if (block.type === "map") {
+      checkMap(r, block, base, metrics);
+      checkMapCategory(r, project, block, base);
+    }
 
     if ((block.type === "table" || block.type === "bar") && block.sort) {
       const allowed = [
@@ -2391,10 +2459,12 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   const configured = project.config.spec?.sources ?? {};
   const blockSources = leaves.map(({ block }) => {
     const names = [...blockMetricNames(block), ...titleMetrics(block.title)];
+    const category = mapCategory(project, block)?.source;
     return new Set(
-      names
-        .flatMap((name) => [...metricSources(project, name)])
-        .filter((s) => Object.hasOwn(configured, s)),
+      [
+        ...names.flatMap((name) => [...metricSources(project, name)]),
+        ...(category === undefined ? [] : [category]),
+      ].filter((s) => Object.hasOwn(configured, s)),
     );
   });
   const read = [...new Set(blockSources.flatMap((s) => [...s]))].sort();

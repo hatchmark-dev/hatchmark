@@ -10,6 +10,7 @@ import {
   hasColumn,
   leafBlocks,
   type Metric,
+  mapCategory,
   metricSources,
   type Project,
   parseExpr,
@@ -385,15 +386,19 @@ export function listDashboards(project: Project): DashboardList {
       type: placed.block.type,
       title:
         "title" in placed.block && placed.block.title !== undefined ? placed.block.title : null,
-      metrics: [...new Set(blockMetricNames(placed.block))],
+      metrics:
+        mapCategory(project, placed.block) === undefined
+          ? [...new Set(blockMetricNames(placed.block))]
+          : [],
     }));
-    const sources = new Set(
-      blocks
+    const sources = new Set([
+      ...blocks
         .filter((b) => b.type !== "text")
         .flatMap((b) =>
           b.metrics.flatMap((m) => (project.metrics.has(m) ? [...metricSources(project, m)] : [])),
         ),
-    );
+      ...leafBlocks(spec.blocks).flatMap(({ block }) => mapCategory(project, block)?.source ?? []),
+    ]);
     dashboards.push({
       name,
       title: spec.title,
