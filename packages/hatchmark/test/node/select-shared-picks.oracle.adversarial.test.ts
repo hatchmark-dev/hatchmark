@@ -410,7 +410,59 @@ async function oneCountryPerClub({ aisle = false } = {}) {
   return { built, data: readSegments(JSON.parse(raw)) as SegmentData };
 }
 
+async function disjointReveals() {
+  const day = "2026-06-29T10:00:00Z";
+  const clubs = Array.from({ length: 64 }, (_, i) => `Club ${String(i).padStart(2, "0")}`);
+  const rows = clubs.flatMap((club, i) => {
+    const n = String(i).padStart(2, "0");
+    return [
+      `${day},${club},top,V${n},100`,
+      `${day},${club},Y${n},primary,90`,
+      `${day},${club},Z${n},primary,80`,
+    ];
+  });
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "reveals",
+      timezone: "UTC",
+      sources: { facts: { type: "csv", path: "data/facts.csv" } },
+    },
+    "data/facts.csv": `day,club,country,flag,amount\n${rows.join("\n")}\n`,
+    "metrics/amount.yaml": metric({
+      type: "aggregate",
+      table: "facts",
+      time: "day",
+      aggregate: "sum",
+      column: "amount",
+    }),
+    "dashboards/d.yaml": {
+      title: "Reveals",
+      period: { asOf: "2026-06-30", range: "last_90_days", compare: "none" },
+      filters: [{ type: "select", id: "club", column: "club", options: clubs }],
+      blocks: [
+        { type: "bar", id: "by_country", metrics: ["amount"], by: "country", limit: 1 },
+        { type: "bar", id: "by_flag", metrics: ["amount"], by: "flag", limit: 1 },
+        { type: "kpi", id: "amount", metric: "amount" },
+      ],
+    },
+  });
+  return buildProject(root, ["--no-cache"]);
+}
+
 describe("picks shared across choices of a select that can't reach them", () => {
+  it("names every revealed pick it cuts at the 256 a page builds", async () => {
+    const built = await disjointReveals();
+    expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);
+    const left = (built.report as { diagnostics: { code: string; message: string }[] }).diagnostics
+      .filter((d) => d.code === "HM4027")
+      .map((d) => d.message);
+    expect(left.sort()).toEqual([
+      'dashboard "d" leaves out 32 picks of "country" in "by_country", past the 256 a page builds',
+      'dashboard "d" leaves out 32 picks of "flag" in "by_flag", past the 256 a page builds',
+    ]);
+  });
+
   it("builds each choice on its own when sharing would need more runs", async () => {
     const { built, data } = await oneCountryPerClub();
     expect(built.code, JSON.stringify(built.report).slice(0, 1500)).toBe(0);

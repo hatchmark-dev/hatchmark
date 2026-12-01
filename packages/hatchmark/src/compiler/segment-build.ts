@@ -498,8 +498,9 @@ export async function runSegmentData(
  * bytes; a column past either is left out with an HM4027 warning. A column whose blocks show more
  * than MAX_PICK_VALUES values offers no pick, without a warning. Values that only another pick
  * shows go in while both hold; past room they are left out without a warning, and past
- * MAX_FILTER_STATES with an HM4027 warning per column. Their rows show without a pick. segments is the page's SegmentData, undefined without other filters; page is
- * the data and presets it shows then.
+ * MAX_FILTER_STATES with an HM4027 warning per column. Their rows show without a pick. segments
+ * is the page's SegmentData, undefined without other filters; page is the data and presets it
+ * shows then.
  */
 export async function runCrossfilterStates(
   project: Project,
@@ -888,22 +889,13 @@ export async function runCrossfilterStates(
     ),
     ...survivors(),
   ]);
+  const cut = new Map<string, Set<string>>();
   while (revealed.length > 0) {
     const left = Math.max(0, MAX_FILTER_STATES - built());
-    if (left === 0 && used <= room) {
-      for (const param of live) {
-        const cut = revealed.filter(([, c]) => c.id === param.id).length;
-        if (cut > 0)
-          diagnostics.push(
-            cutWarning(
-              param,
-              `dashboard "${dashboard}" leaves out ${cut} picks of "${param.column}" in ${blocksOf(param)}, past the ${MAX_FILTER_STATES} a page builds`,
-            ),
-          );
-      }
-      break;
-    }
     const batch = used > room ? [] : revealed.slice(0, left);
+    if (used <= room)
+      for (const [key, c] of revealed.slice(left))
+        cut.set(c.id, (cut.get(c.id) ?? new Set()).add(key));
     if (batch.length === 0) break;
     for (const [key] of batch) tried.add(key);
     const done = await build(batch);
@@ -925,6 +917,16 @@ export async function runCrossfilterStates(
       ),
       ...survivors(),
     ]);
+  }
+  for (const param of live) {
+    const count = cut.get(param.id)?.size ?? 0;
+    if (count > 0)
+      diagnostics.push(
+        cutWarning(
+          param,
+          `dashboard "${dashboard}" leaves out ${count} picks of "${param.column}" in ${blocksOf(param)}, past the ${MAX_FILTER_STATES} a page builds`,
+        ),
+      );
   }
   const compare = compareOptions(page.data.locale);
   const crossfilter = live.flatMap((param): CrossfilterChoices[] => {
