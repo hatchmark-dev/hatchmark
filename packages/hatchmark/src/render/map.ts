@@ -190,17 +190,16 @@ function mapScaleAt(geography: Geography, width: number): number {
   return Math.min(width / geography.width, MAX_HEIGHT / geography.height);
 }
 
-/**
- * A choropleth's regions, drawn once in the geography's own coordinates and scaled to the plot by
- * its viewBox: each region filled with its value's class colour, or left open over the no-data
- * layer underneath. Borders and inset frames keep their width in pixels at any scale.
- */
-/** The region an inset frame stands for when it holds exactly one: the frame is that region's target. */
 function insetRegion(geography: Geography, inset: string): GeoRegion | undefined {
   const inside = geography.regions.filter((g) => g.inset === inset);
   return inside.length === 1 ? inside[0] : undefined;
 }
 
+/**
+ * A choropleth's regions, drawn once in the geography's own coordinates and scaled to the plot by
+ * its viewBox: each region filled with its value's class colour, or left open over the no-data
+ * layer underneath. Borders and inset frames keep their width in pixels at any scale.
+ */
 export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geography): string {
   const { paint } = ctx;
   const byId = new Map(block.regions.map((g) => [g.id, g]));
