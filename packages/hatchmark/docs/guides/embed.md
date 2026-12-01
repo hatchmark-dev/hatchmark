@@ -16,9 +16,10 @@ HATCHMARK_ALLOWED_ORIGINS=https://app.example.com hatchmark serve
 
 The browser then sends the viewer's cookies to serve, so your gateway decides who sees the numbers,
 as it does for the pages ([calling from another origin](../reference/api.md#calling-from-another-origin)).
-Let `/_hatchmark/elements.js` and the other files under `/_hatchmark/` through without a sign-in:
-browsers load them without cookies from another origin, and they hold code, fonts and map
-boundaries, never your data.
+Let `/_hatchmark/static/` through without a sign-in, and nothing else: browsers load the script
+from there without cookies from another origin. That path serves only the script, its chunks, fonts
+and map boundaries, which never change once built and hold none of your data. The API, the pages
+and the other files under `/_hatchmark/` stay behind your sign-in.
 
 ## 2. Add charts to a plain HTML page
 
@@ -27,7 +28,7 @@ Load the script serve hands out and place a chart per block, named `<dashboard>.
 ```html
 <script
   type="module"
-  src="https://bi.example.com/_hatchmark/elements.js"
+  src="https://bi.example.com/_hatchmark/static/elements.js"
 ></script>
 
 <hatchmark-scope endpoint="https://bi.example.com/api/v1">

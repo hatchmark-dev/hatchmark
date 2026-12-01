@@ -52,7 +52,7 @@ beforeAll(async () => {
         : '<hatchmark-chart block="sales.revenue"></hatchmark-chart><hatchmark-chart block="sales.world"></hatchmark-chart>';
     res.end(`<!doctype html><html><body>
 <hatchmark-scope endpoint="${origin}/api/v1">${charts}</hatchmark-scope>
-<script type="module" src="${origin}/_hatchmark/elements.js"></script>
+<script type="module" src="${origin}/_hatchmark/static/elements.js"></script>
 </body></html>`);
   });
   appOrigin = await listen(app);
@@ -97,15 +97,16 @@ describe.each([
       .poll(() => page.locator('hatchmark-chart figure[data-hm-map="world"] path').count())
       .toBeGreaterThan(50);
     const loaded = served.filter((p) => p.startsWith("/_hatchmark/"));
-    expect(loaded).toContain("/_hatchmark/elements.js");
+    expect(loaded).toContain("/_hatchmark/static/elements.js");
     for (const part of ["map", "palettes"])
-      expect(loaded.some((p) => p.startsWith(`/_hatchmark/hatchmark-elements-${part}.`))).toBe(
-        true,
-      );
+      expect(
+        loaded.some((p) => p.startsWith(`/_hatchmark/static/hatchmark-elements-${part}.`)),
+      ).toBe(true);
     expect(
-      loaded.some((p) => /^\/_hatchmark\/geo-world-countries\.[0-9a-f]{10}\.js$/.test(p)),
+      loaded.some((p) => /^\/_hatchmark\/static\/geo-world-countries\.[0-9a-f]{10}\.js$/.test(p)),
     ).toBe(true);
     expect(loaded.some((p) => p.endsWith(".woff2"))).toBe(true);
+    expect(loaded.filter((p) => !p.startsWith("/_hatchmark/static/"))).toEqual([]);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -150,7 +151,7 @@ describe.each([
 });
 
 it("redirects to the current script beside the alias, so a gateway's path prefix stays", async () => {
-  const response = await fetch(`${origin}/_hatchmark/elements.js`, { redirect: "manual" });
+  const response = await fetch(`${origin}/_hatchmark/static/elements.js`, { redirect: "manual" });
   expect(response.status).toBe(302);
   expect(response.headers.get("location")).toMatch(/^\.\/hatchmark-elements\.[0-9a-f]{10}\.js$/);
 });

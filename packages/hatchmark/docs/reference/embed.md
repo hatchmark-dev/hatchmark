@@ -3,11 +3,11 @@
 Charts for your own pages, drawn from [serve's API](api.md) by the same renderer as the dashboard
 pages. [embed.md](../guides/embed.md) walks through a first chart.
 
-| Package               | Use it for                                                              |
-| --------------------- | ----------------------------------------------------------------------- |
-| The served script     | Any page: `<script type="module" src="<serve>/_hatchmark/elements.js">` |
-| `@hatchmark/elements` | The same elements from npm, bundled with your app                       |
-| `@hatchmark/react`    | React components and hooks, built on `@hatchmark/elements`              |
+| Package               | Use it for                                                                     |
+| --------------------- | ------------------------------------------------------------------------------ |
+| The served script     | Any page: `<script type="module" src="<serve>/_hatchmark/static/elements.js">` |
+| `@hatchmark/elements` | The same elements from npm, bundled with your app                              |
+| `@hatchmark/react`    | React components and hooks, built on `@hatchmark/elements`                     |
 
 The packages are released with `hatchmark` at the same version; install the version your serve runs,
 so the payloads and the renderer match. The served script always matches its serve. Palettes other
@@ -19,25 +19,26 @@ than the default, map and cohort drawing, and map boundaries load on first use.
 
 Charts inside share its endpoint and theme, filter each other with picks and show one build.
 
-| Attribute or property | Value                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------- |
-| `endpoint`            | serve's API, such as `https://bi.example.com/api/v1`                               |
-| `theme`               | `auto` (default), `light` or `dark`                                                |
-| `picks` (property)    | The picks on screen by dashboard, then pick id: `{ sales: { channel: "Social" } }` |
+| Attribute or property | Value                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `endpoint`            | serve's API, such as `https://bi.example.com/api/v1`                                                         |
+| `theme`               | `auto` (default), `light` or `dark`                                                                          |
+| `picks`               | The picks on screen by dashboard, then pick id: `{ sales: { channel: "Social" } }`, as JSON in the attribute |
 
 Setting `picks` makes the scope controlled: a click then only fires `hatchmark-pick`, and the app
-sets `picks` to apply it.
+sets `picks` to apply it. A page drawn on the server with picks sets the `picks` attribute, so the
+charts take over the drawn payloads without fetching them again.
 
 ### `<hatchmark-chart>`
 
-| Attribute or property | Value                                                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `block`               | `<dashboard>.<block id>`                                                                                                     |
-| `period`              | For a period filter with the id `period`: a preset key, or `{ start, end }` dates as a property; set another id in `filters` |
-| `filters` (property)  | Values by filter id, as the page URL takes them ([api.md](api.md#filters))                                                   |
-| `payload` (property)  | A payload fetched elsewhere: the chart draws it and doesn't fetch                                                            |
-| `endpoint`            | serve's API, for a chart outside a scope                                                                                     |
-| `theme`               | `light` or `dark`; without it the chart follows its scope or the page                                                        |
+| Attribute or property | Value                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `block`               | `<dashboard>.<block id>`                                                                                                       |
+| `period`              | For a period filter with the id `period`: a preset key, or `{ start, end }` dates as a property; set another id in `filters`   |
+| `filters` (property)  | Values by filter id, as the page URL takes them ([api.md](api.md#filters))                                                     |
+| `payload` (property)  | A payload fetched elsewhere: the chart draws it and doesn't fetch while its block, period, filters and its scope's picks match |
+| `endpoint`            | serve's API, for a chart outside a scope                                                                                       |
+| `theme`               | `light` or `dark`; without it the chart follows its scope or the page                                                          |
 
 A chart draws at the width its container gives it, in the dashboard's phone layout at phone widths,
 and redraws when the width changes.

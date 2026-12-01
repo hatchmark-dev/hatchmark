@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
+import { API_DIR } from "./api-files.js";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -18,8 +19,15 @@ const TYPES: Record<string, string> = {
 
 export const STATUS_FILE = "_hatchmark/status.json";
 
+/**
+ * The one path prefix that serves only the immutable scripts and fonts an embedded chart loads,
+ * none of which holds dashboard data, so a gateway may let it through without a session.
+ */
+export const PUBLIC_PREFIX = "/_hatchmark/static/";
+const PUBLIC_FILE = /^[A-Za-z0-9-]+\.[0-9a-f]{10}\.(js|woff2)$/;
+
 /** The stable address of the <hatchmark-chart> script, redirecting to the current build's file. */
-export const ELEMENTS_ALIAS = "/_hatchmark/elements.js";
+export const ELEMENTS_ALIAS = `${PUBLIC_PREFIX}elements.js`;
 const ELEMENTS_FILE = /^hatchmark-elements\.[0-9a-f]{10}\.js$/;
 
 export interface ServeView {
@@ -90,8 +98,20 @@ export function createHandler(view: ServeView) {
       send(res, 400, TYPES[".txt"] as string, "Bad request\n");
       return;
     }
-    const parts = relative.split("/").filter((p) => p !== "");
-    if (relative.includes("\0") || parts.some((p) => p === ".." || p === "." || p.includes("\\"))) {
+    const shared = relative.startsWith(PUBLIC_PREFIX)
+      ? relative.slice(PUBLIC_PREFIX.length)
+      : undefined;
+    if (shared !== undefined && relative !== ELEMENTS_ALIAS && !PUBLIC_FILE.test(shared)) {
+      send(res, 404, TYPES[".txt"] as string, "Not found\n");
+      return;
+    }
+    const parts =
+      shared === undefined ? relative.split("/").filter((p) => p !== "") : ["_hatchmark", shared];
+    if (
+      relative.includes("\0") ||
+      parts.some((p) => p === ".." || p === "." || p.includes("\\")) ||
+      `${parts.join("/")}/`.startsWith(`${API_DIR}/`)
+    ) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
     }
