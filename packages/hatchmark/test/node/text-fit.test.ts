@@ -133,6 +133,7 @@ describe("HM5051 at build beside charts, measured as drawn at the card's width",
       { type: "bar", metrics: ["revenue"], grain: "month", span: 8 },
       { type: "area", metrics: ["revenue"], grain: "month", span: 8 },
       { type: "bar", metrics: ["revenue", "orders"], by: "region", span: 8 },
+      { ...line(8), title: Array(12).fill("{{revenue}}").join(" ") },
     ]) {
       expect(await fits([chart, text(bullets(8), { title: "Notes" })]), chart.type).toHaveLength(1);
     }
@@ -177,7 +178,7 @@ describe("HM5051 at build beside charts, measured as drawn at the card's width",
     expect(diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
   });
 
-  it("draws each chart once however many text cards sit beside it, and not for a custom range", async () => {
+  it("draws each chart once however many text cards sit beside it, and not for other period presets or a custom range", async () => {
     const written = await project({
       "dashboards/sales.yaml": {
         title: "Sales",
@@ -203,6 +204,7 @@ describe("HM5051 at build beside charts, measured as drawn at the card's width",
       draw.mockClear();
       const { code } = await buildProject(written.root);
       expect(code).toBe(0);
+      expect(draw).toHaveBeenCalledTimes(1);
       const html = await readFile(path.join(written.root, "dist", "sales", "index.html"), "utf8");
       const periods = JSON.parse(
         /<script type="application\/json" data-hm-periods>(.*?)<\/script>/s.exec(html)?.[1] ?? "{}",

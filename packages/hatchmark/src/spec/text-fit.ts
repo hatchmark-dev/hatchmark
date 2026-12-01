@@ -8,7 +8,7 @@ import type {
 import { isFaceted } from "../render/facet.js";
 import { textWidth } from "../render/measure.js";
 import { blockHeading, cardWidth, LAYOUTS, renderChartSvg } from "../render/page.js";
-import { textContentHeight } from "../render/text.js";
+import { readTitle, textContentHeight } from "../render/text.js";
 import { DEFAULT_THEME, hexPaint, type Theme } from "../render/theme.js";
 import {
   type GroupLayout,
@@ -121,7 +121,11 @@ type DrawnChart = LineData | BarData | ScatterData;
 /** Whether the card's head is one title line and one subtitle line, as cardHead counts it. */
 function plainHead(block: DrawnChart, data: DashboardData, width: number, theme: Theme): boolean {
   if (block.type !== "scatter" && (block.grains !== undefined || isFaceted(block))) return false;
-  const { title, subtitle } = blockHeading(block, { data, theme, paint: hexPaint(theme, "light") });
+  const { title, subtitle } = blockHeading(readTitle(block, { data }), {
+    data,
+    theme,
+    paint: hexPaint(theme, "light"),
+  });
   return (
     textWidth(title, theme.type.title) <= width && textWidth(subtitle, theme.type.caption) <= width
   );

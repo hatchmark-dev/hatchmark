@@ -3026,6 +3026,7 @@ export function assembleWith(
   pointMetrics: ReadonlySet<string>,
   textOrder?: readonly string[],
   queried = true,
+  textFit = true,
 ): {
   data?: DashboardData;
   diagnostics: Diagnostic[];
@@ -3171,7 +3172,7 @@ export function assembleWith(
       ? {}
       : { report: { breaks: pageBreaks(file.report.breaks, leaves) } }),
   };
-  if (queried) {
+  if (queried && textFit) {
     assembler.textFits(
       data,
       new Set(
