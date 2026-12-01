@@ -50,7 +50,7 @@ A report is one line of JSON on stdout:
 | `frame`    | no       | `{ text, column, more }`: the source line at `range.start.line`, as a window from `column` on long lines.      |
 | `label`    | no       | Short text under the caret.                                                                                    |
 | `expected` | no       | The valid values, when there is a closed set.                                                                  |
-| `help`     | no       | Advice. When there are several options, line breaks (`\n` in JSON) separate them.                            |
+| `help`     | no       | Advice. When there are several options, line breaks (`\n` in JSON) separate them.                              |
 | `fix`      | no       | A proposed repair. See [Fixes](#fixes).                                                                        |
 | `suggest`  | no       | On codes for a feature Hatchmark doesn't offer: the start of the `hatchmark suggest` command that asks for it. |
 

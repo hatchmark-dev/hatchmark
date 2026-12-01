@@ -103,6 +103,6 @@ A stacked area or bar draws the total's target over the stack ([line](line.md#ta
 | HM4062 | Error. Stacked metrics in different units or currencies.                                                                                      |
 | HM4061 | Warning. A 100% stack has negative values, so the shares no longer add up to 100%.                                                            |
 | HM4063 | Note. A SQL metric that isn't 0 or NULL over no rows shows no shares.                                                                         |
-| HM3007 | `orientation`, `sort`, `limit`, `target` or `facet` on one bar of shares.                                                                      |
+| HM3007 | `orientation`, `sort`, `limit`, `target` or `facet` on one bar of shares.                                                                     |
 
 `hatchmark explain <code>` explains a check and how to fix it.

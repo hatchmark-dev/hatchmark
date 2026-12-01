@@ -36,7 +36,7 @@ sources:
 | `outDir`        | Where `hatchmark build` writes the site. See [build.md](build.md).                         |
 | `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale).       |
 | `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.                 |
-| `timezone`      | IANA time zone for date buckets. See [Time zone](#time-zone).                             |
+| `timezone`      | IANA time zone for date buckets. See [Time zone](#time-zone).                              |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts.       |
 | `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                          |
 | `palette`       | Optional. Colour palette, default `bluebell`. See [theme.md](../guides/theme.md#palettes). |

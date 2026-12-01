@@ -171,7 +171,7 @@ values take the good colour.
 | HM2036 | `scale` on a symbol map.                                                                        |
 | HM2037 | `shape: symbols` on `us-counties`.                                                              |
 | HM2057 | `focus` names an unknown preset or country, or one twice.                                       |
-| HM2058 | `focus` on a map other than `world-countries`, or on a tile map.                                 |
+| HM2058 | `focus` on a map other than `world-countries`, or on a tile map.                                |
 | HM3001 | Neither `value` nor `values`.                                                                   |
 | HM3007 | Both `value` and `values`, `breaks` or `midpoint` with `values`, or scale fields that disagree. |
 
