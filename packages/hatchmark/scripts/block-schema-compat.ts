@@ -103,6 +103,26 @@ export function breakingChanges(before: Schema, after: Schema, specs?: SpecSchem
         ? `${at.doc}${at.node.$ref}`
         : at.node.$ref
       : undefined;
+  const closestAlternative = (
+    a0: Schema,
+    options: unknown[],
+    path: string,
+    da: string,
+    db: string,
+  ): string[] => {
+    const before = [...seen];
+    let best: string[] | undefined;
+    for (const [name, option] of alternativeKeys(options)) {
+      const outer = found.length;
+      walk(a0, option, `${path}<${name}>`, da, db);
+      const changes = found.splice(outer);
+      seen.clear();
+      for (const key of before) seen.add(key);
+      if (best === undefined || changes.length < best.length) best = changes;
+      if (changes.length === 0) break;
+    }
+    return best ?? [`${path}: no longer an object`];
+  };
   const walk = (a0: unknown, b0: unknown, path: string, da: string, db: string): void => {
     if (!isSchema(a0)) return;
     if (!isSchema(b0)) {
@@ -134,21 +154,21 @@ export function breakingChanges(before: Schema, after: Schema, specs?: SpecSchem
     const { node: b, doc: nb } = rb;
     const ta = types(a);
     const tb = types(b);
+    const options = b.anyOf ?? b.oneOf;
+    if (ta?.includes("object") && !tb && Array.isArray(options)) {
+      found.push(...closestAlternative(a0, options, path, da, nb));
+      return;
+    }
     if (ta && tb) for (const t of ta) if (!tb.includes(t)) found.push(`${path}: no longer a ${t}`);
     if (!ta && tb) found.push(`${path}: newly restricted to ${tb.join(" or ")}`);
     if (ta && !tb)
       for (const t of ta)
         if (!accepts({ node: b, doc: nb }, t, a)) found.push(`${path}: no longer a ${t}`);
-    if (a.const !== undefined && JSON.stringify(a.const) !== JSON.stringify(b.const))
-      found.push(`${path}: const ${JSON.stringify(a.const)} changed`);
-    if (a.const === undefined && b.const !== undefined)
-      found.push(`${path}: newly restricted to ${JSON.stringify(b.const)}`);
-    if (Array.isArray(a.enum))
-      for (const v of a.enum)
-        if (!Array.isArray(b.enum) || !b.enum.some((w) => JSON.stringify(w) === JSON.stringify(v)))
-          found.push(`${path}: value ${JSON.stringify(v)} removed`);
-    if (a.enum === undefined && a.const === undefined && Array.isArray(b.enum))
-      found.push(`${path}: newly restricted to ${b.enum.map((v) => JSON.stringify(v)).join(", ")}`);
+    const had = values(a);
+    const allowed = values(b);
+    for (const v of had ?? []) if (!allowed?.includes(v)) found.push(`${path}: value ${v} removed`);
+    if (had === undefined && allowed !== undefined)
+      found.push(`${path}: newly restricted to ${allowed.join(", ")}`);
     const pa = isSchema(a.properties) ? a.properties : {};
     const pb = isSchema(b.properties) ? b.properties : {};
     for (const [name, sub] of Object.entries(pa))

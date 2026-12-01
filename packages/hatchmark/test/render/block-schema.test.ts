@@ -130,6 +130,31 @@ describe("block payload schema compatibility", () => {
     ).toContain("payload.block<KpiData>.title: no longer a string");
   });
 
+  it("accepts a field made nullable, whether a primitive or an object", () => {
+    expect(
+      changed((defs) => {
+        defs.KpiData.properties.title = { type: ["string", "null"] };
+      }),
+    ).toEqual([]);
+    expect(
+      changed((defs) => {
+        defs.KpiData.properties.current = {
+          anyOf: [{ $ref: "#/$defs/DateSpan" }, { type: "null" }],
+        };
+      }),
+    ).toEqual([]);
+  });
+
+  it("refuses an object field replaced by a union of other objects", () => {
+    expect(
+      changed((defs) => {
+        defs.KpiData.properties.current = {
+          anyOf: [{ $ref: "#/$defs/KpiTarget" }, { type: "null" }],
+        };
+      }).some((c) => c.startsWith("payload.block<KpiData>.current")),
+    ).toBe(true);
+  });
+
   it("refuses a value newly restricted by enum or const", () => {
     expect(
       changed((defs) => {
