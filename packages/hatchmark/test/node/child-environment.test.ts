@@ -115,6 +115,14 @@ describe("environments handed to child processes", () => {
           error === null ? resolve(stdout.trim()) : reject(error),
         ),
       );
+    const baseline = await run({
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      K: "child-fixture-key",
+      S: "child-fixture-secret",
+      HM_S3: store.host,
+    });
+    expect(baseline).toBe("HM2048");
     const names = ["NO_PROXY", "no_proxy", "http_proxy", "HTTPS_PROXY", "K", "S", "HM_S3"];
     const before = Object.fromEntries(names.map((name) => [name, process.env[name]]));
     Object.assign(process.env, {
@@ -134,7 +142,7 @@ describe("environments handed to child processes", () => {
         raw = await run(Object.assign({}, process.env));
         const contacts = corporate.log.length;
         normalized = await run(operatorEnvironment(process.env));
-        expect(corporate.log.length).toBe(contacts);
+        expect(corporate.log.map((l) => l.line)).toHaveLength(contacts);
       } finally {
         release();
       }
