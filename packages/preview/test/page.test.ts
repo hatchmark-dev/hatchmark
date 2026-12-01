@@ -149,31 +149,18 @@ describe("preview site", () => {
   ])("opens %s at %s", (hash, src) => {
     const shell = renderSite(empty).get("index.html") ?? "";
     const script = [...shell.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
-    const dom: object = new Proxy(() => {}, {
-      get: (_, key) => (key === Symbol.iterator ? function* () {} : dom),
-      apply: () => dom,
-      construct: () => dom,
-      set: () => true,
-    });
-    const page = {
-      ...{ document: dom, window: dom, history: dom, navigator: dom, localStorage: dom, CSS: dom },
-      ...{ IntersectionObserver: dom, ResizeObserver: dom, MutationObserver: dom, fetch: dom },
-      ...{
-        URL,
-        URLSearchParams,
-        addEventListener() {},
-        setTimeout() {},
-        requestAnimationFrame() {},
-      },
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      location: {
-        hash,
-        search: "",
-        origin: "https://preview.test",
-        href: `https://preview.test/${hash}`,
-      },
+    const definitions = script.slice(0, script.indexOf("\nfunction shown()"));
+    const nav = {
+      querySelector: (selector: string) => (shell.includes(selector.slice(2, -1)) ? {} : null),
     };
-    expect(runInNewContext(`${script}\n;read(); frameSrc();`, page)).toBe(src);
+    const page = {
+      document: { getElementById: (id: string) => (id === "nav" ? nav : {}) },
+      CSS: { escape: String },
+      matchMedia: () => ({ matches: false }),
+      location: { hash, search: "" },
+      URLSearchParams,
+    };
+    expect(runInNewContext(`${definitions}\n;read(); frameSrc();`, page)).toBe(src);
   });
 
   it("lists every entry and page in the navigation with its own link", () => {
