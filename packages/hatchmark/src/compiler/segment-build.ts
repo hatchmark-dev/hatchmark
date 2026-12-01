@@ -182,7 +182,7 @@ async function selectChoices(
     const param = plan.params.find((p) => p.kind === "select" && p.id === filter.id);
     if (param?.kind !== "select") continue;
     const options = new Map<string, SelectOption>();
-    const types = new Set<string>(param.default.map((value) => typeof value));
+    const types = new Set<string>();
     let empty = false;
     let blank = false;
     const add = (value: unknown) => {
@@ -278,7 +278,10 @@ async function selectChoices(
       });
       continue;
     }
-    for (const value of param.default) {
+    const text = types.size === 1 && types.has("string");
+    for (const written of param.default) {
+      const value = text ? String(written) : written;
+      types.add(typeof value);
       const key = optionKey(value, param.geos);
       if (!options.has(key)) options.set(key, { key, value });
     }

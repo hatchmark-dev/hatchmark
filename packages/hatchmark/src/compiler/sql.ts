@@ -175,9 +175,10 @@ function anyEqual(
   context: ExecutionContext,
   sql: Sql,
 ): string {
+  const text = column(source, name).type === "VARCHAR";
   return `(${values
     .map((v) => {
-      const [left, right] = sides(source, name, v, context, sql);
+      const [left, right] = sides(source, name, text ? String(v) : v, context, sql);
       return `${left} = ${right}`;
     })
     .join(" OR ")})`;
