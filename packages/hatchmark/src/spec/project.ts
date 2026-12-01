@@ -686,6 +686,14 @@ function typedSources(project: Project): Set<string> {
     ),
   );
   for (const column of categories) for (const source of having(column)) out.add(source);
+  for (const d of project.dashboards.values()) {
+    for (const filter of d.spec?.filters ?? []) {
+      if (filter.type !== "select" || filter.default === undefined) continue;
+      const defaults = Array.isArray(filter.default) ? filter.default : [filter.default];
+      if (!defaults.some((value) => typeof value === "number")) continue;
+      for (const source of having(filter.column)) out.add(source);
+    }
+  }
   return out;
 }
 

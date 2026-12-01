@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, describe, expect, it } from "vitest";
+import { run as cli } from "../../src/cli/main.js";
 import { type PageData, resolvePageState } from "../../src/compiler/page-state.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
@@ -182,16 +183,17 @@ describe("a select default written as a number that reads as other text", {
     "0",
   ];
 
-  for (const [written, pointer] of [
-    ["94103.0", "/filters/0/default"],
-    ["1.0", "/filters/0/default"],
-    ["1e3", "/filters/0/default"],
-    ["1.50", "/filters/0/default"],
-    ["-0", "/filters/0/default"],
-    ["1e21", "/filters/0/default"],
-    ["[1000, 1e3]", "/filters/0/default/1"],
+  for (const [filter, pointer] of [
+    ["default: 94103.0", "/filters/0/default"],
+    ["default: 1.0", "/filters/0/default"],
+    ["default: 1e3", "/filters/0/default"],
+    ["default: 1.50", "/filters/0/default"],
+    ["default: -0", "/filters/0/default"],
+    ["default: 1e21", "/filters/0/default"],
+    ["multiple: true, default: [1000, 1e3]", "/filters/0/default/1"],
+    ["options: ['1.0', '1'], default: 1.0", "/filters/0/default"],
   ] as const) {
-    it(`stops the build for default: ${written}`, async () => {
+    it(`stops check and build for ${filter}`, async () => {
       const { root } = await writeProject({
         "hatchmark.yaml": {
           ...PROJECT_DEFAULTS,
@@ -207,14 +209,28 @@ describe("a select default written as a number that reads as other text", {
           column: "amount",
           time: "day",
         }),
-        "dashboards/d.yaml": `title: D\nperiod: { asOf: '2026-04-18', range: all_time, compare: none }\nfilters:\n  - { type: select, id: zip, column: zip, multiple: ${written.startsWith("[")}, default: ${written} }\nblocks:\n  - { type: kpi, id: revenue, metric: revenue }\n`,
+        "dashboards/d.yaml": `title: D\nperiod: { asOf: '2026-04-18', range: all_time, compare: none }\nfilters:\n  - { type: select, id: zip, column: zip, ${filter} }\nblocks:\n  - { type: kpi, id: revenue, metric: revenue }\n`,
       });
-      const built = await buildProject(root, ["--out", path.join(root, "out")]);
-      const errors = (built.report as Diagnostics).diagnostics.filter(
-        (d) => d.severity === "error",
-      );
-      expect(built.code).not.toBe(0);
-      expect(errors.map((d) => [d.code, d.pointer])).toEqual([["HM4098", pointer]]);
+      for (const command of ["check", "build"]) {
+        let stdout = "";
+        const code = await cli([command, "--json", "--cwd", root], {
+          stdout: (text) => {
+            stdout += text;
+          },
+          stderr: () => {},
+          cwd: root,
+          env: {},
+          stdoutIsTTY: false,
+          isAgent: async () => false,
+        });
+        const report = JSON.parse(stdout.trim().split("\n").pop() ?? "null") as Diagnostics;
+        const errors = report.diagnostics.filter((d) => d.severity === "error");
+        expect(code, command).not.toBe(0);
+        expect(
+          errors.map((d) => [d.code, d.pointer]),
+          command,
+        ).toEqual([["HM4098", pointer]]);
+      }
     });
   }
 });
