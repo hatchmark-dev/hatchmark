@@ -214,6 +214,25 @@ export function recordRanges<T>(render: () => T): { result: T; ranges: Record<st
   }
 }
 
+/**
+ * Runs a synchronous render with the range texts a server formatted, then restores the texts in use
+ * before, so renders for different requests never share them.
+ */
+export function withRanges<T>(ranges: Record<string, string>, render: () => T): T {
+  const saved = [...rangeTexts];
+  const wasRecording = recording;
+  rangeTexts.clear();
+  for (const [key, text] of Object.entries(ranges)) rangeTexts.set(key, text);
+  recording = false;
+  try {
+    return render();
+  } finally {
+    recording = wasRecording;
+    rangeTexts.clear();
+    for (const [key, text] of saved) rangeTexts.set(key, text);
+  }
+}
+
 export function useRanges(ranges: Record<string, string>): void {
   rangeTexts.clear();
   for (const [key, text] of Object.entries(ranges)) rangeTexts.set(key, text);

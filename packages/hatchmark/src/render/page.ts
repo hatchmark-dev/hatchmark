@@ -35,7 +35,6 @@ import {
   MIN_CHART_SPAN,
   NAV_LAYOUTS,
   NAV_SIDEBAR_MIN,
-  NAV_TIER,
   nestBlocks,
   rowWidths,
   stripFits,
@@ -100,12 +99,16 @@ import {
   hexPaint,
   MAP_COLORS,
   type Mode,
+  modeRules,
   onMapColor,
   sizeCss,
   type Theme,
+  type ThemeRoot,
   themeFor,
+  themeSelectors,
   typeCss,
 } from "./theme.js";
+import { BLOCK_EDGES, type Edges, PAGE_EDGES, tierRule } from "./tiers.js";
 import { type ZoomBlock, type ZoomRange, zoomable, zoomBlock } from "./zoom.js";
 
 export { LAYOUTS };
@@ -113,19 +116,23 @@ export type Layout = LayoutTier;
 
 const WEEK_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 
-export const PHONE_QUERY = `(max-width:${Math.min(...LAYOUTS.filter((l) => !l.mobile).map((l) => l.min)) - 0.02}px)`;
+/** The container width below which blocks are drawn for phones. */
+export const PHONE_WIDTH = Math.min(...LAYOUTS.filter((l) => !l.mobile).map((l) => l.min));
 
 const GRID_QUERY = `(min-width:${Math.min(...LAYOUTS.filter((l) => l.grid).map((l) => l.min))}px)`;
+
+const edgesOf = (ctx: RenderContext): Edges => (ctx.alone ? BLOCK_EDGES : PAGE_EDGES);
 
 export function heightStyle(
   theme: Theme,
   preset: HeightPreset,
   rules: (h: BlockHeight, scope: string) => string,
   print = "",
+  edges: Edges = PAGE_EDGES,
 ): string {
   const scope = `[data-hm-height=${preset}]`;
   const { desktop, phone } = theme.height[preset];
-  return `<style>${rules(desktop, scope)}@container hm ${PHONE_QUERY}{${rules(phone, scope)}}${print ? `@media print{${print.replaceAll("&", scope)}}` : ""}</style>`;
+  return `<style>${rules(desktop, scope)}@container hm ${edges.below(PHONE_WIDTH)}{${rules(phone, scope)}}${print ? `@media print{${print.replaceAll("&", scope)}}` : ""}</style>`;
 }
 
 export interface FontFile {
@@ -518,6 +525,7 @@ function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): strin
     (h, scope) =>
       `.hm-table-wrap${scope}.hm-tall${foot}{max-height:${row - 4 + Math.round(h.tableRows * row) + footer}px}`,
     `.hm-table-wrap&.hm-tall${foot}{max-height:none}`,
+    edgesOf(ctx),
   );
 }
 
@@ -733,7 +741,8 @@ function strip(
   outerWidths: readonly number[],
   stacks: readonly number[] = [],
 ): GridItem {
-  const period = stripPeriod(kpis, ctx.data);
+  const lone = ctx.alone === true && kpis.length === 1;
+  const period = lone ? undefined : stripPeriod(kpis, ctx.data);
   const parts = kpis.map((k) => renderKpi(k, ctx, period !== undefined));
   const fit = deltaFit(kpis, ctx, height, span, direction, grouped, outerWidths, stacks);
   const kpiRules = (h: BlockHeight, scope: string) =>
@@ -741,7 +750,9 @@ function strip(
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
   const tiles = presets
     .filter((p) => p !== "default")
-    .map((p) => heightStyle(ctx.theme, p, (h, scope) => kpiRules(h, `.hm-kpi${scope}`)));
+    .map((p) =>
+      heightStyle(ctx.theme, p, (h, scope) => kpiRules(h, `.hm-kpi${scope}`), "", edgesOf(ctx)),
+    );
   const level =
     presets.length > 1
       ? `<style>@container hm ${GRID_QUERY}{${kpiRules(ctx.theme.height[height].desktop, `.hm-strip[data-hm-height=${height}] .hm-kpi`)}}</style>`
@@ -752,7 +763,7 @@ function strip(
       : ` data-hm-height="${height}">${tiles.join("")}${level}`;
   return {
     blocks: kpis.map((k) => k.id),
-    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${period === undefined ? "" : `<div class="hm-strip-period">${esc(period)}</div>`}${parts.join("")}</section>`,
+    html: `<section class="hm-strip${direction === "column" ? " hm-strip-col" : ""}${grouped && kpis.length === 1 ? " hm-strip-one" : ""}${stacks.map((i) => ` hm-ss${i}`).join("")}${fit.classes.map((c) => ` ${c}`).join("")}" style="--span:${span}${lone ? ";--cols:1" : ""}${fit.vars.map((v) => `;${v}`).join("")}" aria-label="Key metrics"${sized}${period === undefined ? "" : `<div class="hm-strip-period">${esc(period)}</div>`}${parts.join("")}</section>`,
     kpis: parts,
   };
 }
@@ -795,7 +806,7 @@ function deltaFit(
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
-      : layout.mobile || (grouped && kpis.length === 1);
+      : layout.mobile || ((grouped || ctx.alone === true) && kpis.length === 1);
     const sizes = figures.map(({ kpi, value, delta }) => {
       const preset = layout.grid ? height : (kpi.height ?? "default");
       const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
@@ -1015,15 +1026,13 @@ function themeVariables(theme: Theme, mode: Mode, maps: boolean): string {
   ].join(";");
 }
 
-function groupStyles(theme: Theme): string {
+function groupStyles(theme: Theme, root: ThemeRoot): string {
   const keys = groupColorKeys(theme);
   if (keys.length === 0) return "";
   const vars = (mode: Mode) =>
     keys.map((k) => `${cssVar(k)}:${colorValue(theme, mode, k)}`).join(";");
   return [
-    `:root{${vars("light")}}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${vars("dark")}}}`,
-    `:root[data-theme=dark]{${vars("dark")}}`,
+    ...modeRules(root, vars("light"), vars("dark")),
     keys
       .map(
         (k) =>
@@ -1043,14 +1052,12 @@ function layoutGroupStyles(theme: Theme): string {
   ].join("");
 }
 
-function tileStyles(theme: Theme): string {
+function tileStyles(theme: Theme, root: ThemeRoot): string {
   const keys = MAP_COLORS.filter((k) => k !== "land");
   const vars = (mode: Mode) =>
     keys.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
   return [
-    `:root{${vars("light")}}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${vars("dark")}}}`,
-    `:root[data-theme=dark]{${vars("dark")}}`,
+    ...modeRules(root, vars("light"), vars("dark")),
     keys.map((k) => `.hm-on-${k}{fill:var(--hm-on-${k})}`).join(""),
   ].join("\n");
 }
@@ -1138,6 +1145,12 @@ export interface PageFeatures {
   picks?: boolean;
 }
 
+/** Where styles apply: the theme root they declare variables on, and the tiers blocks are drawn at. */
+export interface StyleFrame {
+  root: ThemeRoot;
+  tiers: readonly LayoutTier[];
+}
+
 export function pageStyles(
   assets: PageAssets,
   theme: Theme = DEFAULT_THEME,
@@ -1165,8 +1178,13 @@ export function pageStyles(
     facets = false,
     notes = false,
   }: PageFeatures = {},
+  frame?: StyleFrame,
 ): string {
   const d = theme.density;
+  const bodyFont = `font:${theme.type.body.weight} ${theme.type.body.size}px/${theme.type.body.lineHeight}px var(--hm-font);font-variant-numeric:tabular-nums`;
+  const root = frame?.root ?? "page";
+  const edges = root === "host" ? BLOCK_EDGES : PAGE_EDGES;
+  const s = themeSelectors(root);
   const fonts = FONT_FILES.filter((f) => assets.fonts[f.file] !== undefined)
     .map(
       (f) =>
@@ -1178,14 +1196,9 @@ export function pageStyles(
   ).join("");
   const light = themeVariables(theme, "light", maps || cohorts);
   const dark = themeVariables(theme, "dark", maps || cohorts);
-  const ladder = nav ? NAV_LAYOUTS : LAYOUTS;
+  const ladder = frame?.tiers ?? (nav ? NAV_LAYOUTS : LAYOUTS);
   const layouts = ladder
     .map((layout, i) => {
-      const upper = ladder[i - 1];
-      const query = [
-        ...(layout.min > 0 ? [`(min-width:${layout.min}px)`] : []),
-        ...(upper ? [`(max-width:${upper.min - 0.02}px)`] : []),
-      ].join(" and ");
       const width =
         layout.min === 0
           ? `width:${layout.content}px;max-width:calc(100% - ${2 * layout.page}px)`
@@ -1208,21 +1221,22 @@ export function pageStyles(
         : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
       const phone =
         layout.min === 0
-          ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
+          ? `@container hm ${edges.below(layout.content + 2 * layout.page)}{.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
           : "";
-      const rules = `{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${rows}${title}${mapSide}}`;
-      const tier = `@container hm ${query}${rules}${phone}`;
-      if (layout === NAV_TIER) return `@media (min-width:${NAV_SIDEBAR_MIN}px){${tier}}`;
-      if (upper !== NAV_TIER) return tier;
-      return `${tier}@media (max-width:${NAV_SIDEBAR_MIN - 0.02}px){@container hm (min-width:${NAV_TIER.min}px)${rules}}`;
+      const rules = `.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${rows}${title}${mapSide}`;
+      return tierRule(ladder, i, rules, phone, edges);
     })
     .join("");
   return [
     fonts,
-    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark};--hm-shadow:none}}`,
-    `:root[data-theme=dark]{color-scheme:dark;${dark};--hm-shadow:none}`,
-    `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);font:${theme.type.body.weight} ${theme.type.body.size}px/${theme.type.body.lineHeight}px var(--hm-font);font-variant-numeric:tabular-nums}`,
+    ...modeRules(
+      root,
+      `color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}`,
+      `color-scheme:dark;${dark};--hm-shadow:none`,
+    ),
+    root === "page"
+      ? `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);${bodyFont}}`
+      : `*{box-sizing:border-box}:host{display:block;color:var(--hm-text);${bodyFont}}`,
     `.hm-root{container:hm/inline-size}.hm-root :where(h1,h2,p,ul,li,section,header,footer,main,figure,figcaption){margin:0;padding:0;border:0;max-width:none}.hm-page{margin:0 auto;display:flex;flex-direction:column;gap:${d.gap}px}`,
     `.hm-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:12px;padding:4px 0 8px}.hm-header>.hm-titles{grid-row:1;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){grid-row:1;grid-column:2}.hm-header>.hm-description{grid-row:2;grid-column:1/-1;margin-top:2px}.hm-asof{white-space:nowrap}`,
     `.hm-titles{display:flex;flex-direction:column;gap:12px}.hm-brand{display:flex;align-items:center;gap:8px;font-weight:600}.hm-logo{width:16px;height:16px;border-radius:3px;background:var(--hm-accent);flex-shrink:0}img.hm-logo{width:auto;max-width:160px;height:20px;border-radius:0;background:none;object-fit:contain}`,
@@ -1234,7 +1248,7 @@ export function pageStyles(
     `.hm-card-head{display:flex;flex-direction:column;gap:2px}.hm-root h2{${typeCss(theme.type.title)}}.hm-card-head p{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`,
     `.hm-strip{--cols:var(--span);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));overflow:hidden}`,
     `.hm-kpi{grid-column:span var(--span);position:relative;display:flex;flex-direction:column;gap:4px;padding:${d.kpiPadding}px;box-shadow:-1px 0 0 var(--hm-border),0 -1px 0 var(--hm-border);min-width:0}`,
-    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}@container hm ${PHONE_QUERY}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
+    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}@container hm ${edges.below(PHONE_WIDTH)}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
     `.hm-kpi-value{font-size:${d.kpiSize}px;line-height:${d.kpiLineHeight}px;letter-spacing:-0.02em;white-space:nowrap}.hm-kpi-value.hm-null{color:var(--hm-text-subtle)}`,
     `.hm-delta{font-weight:500;white-space:nowrap}.hm-good{color:var(--hm-good)}.hm-bad{color:var(--hm-bad)}.hm-neutral{color:var(--hm-text-muted)}`,
     `.hm-kpi-note,.hm-kpi-note-m{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-kpi-note-m{display:none;flex-direction:column}.hm-kpi-note-m>span>span{display:inline-block;max-width:100%}.hm-strip-period{display:none;grid-column:1/-1;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);padding:12px 16px;border-bottom:1px solid var(--hm-border)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
@@ -1244,7 +1258,7 @@ export function pageStyles(
     `.hm-chart{position:relative}.hm-v{display:none}.hm-v svg{display:block;max-width:100%;height:auto;overflow:visible;touch-action:pan-y}.hm-v svg:focus,.hm-spark:focus{outline:none}.hm-v svg:focus-visible,.hm-spark:focus-visible,.hm-table-wrap:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}`,
     ...(zoom
       ? [
-          `.hm-brush{fill:var(--hm-text);fill-opacity:.05}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hm-brush{fill-opacity:.12}}:root[data-theme=dark] .hm-brush{fill-opacity:.12}.hm-brush-edge{stroke:var(--hm-text-muted);stroke-width:1px}.hm-brush-label{fill:var(--hm-text-muted);font-size:${theme.type.caption.size}px}.hm-brushing .hm-tip,.hm-brushing .hm-hover{display:none!important}@media (pointer:fine){[data-hm-zoom] .hm-v svg{cursor:crosshair}}.hm-zoom-reset{font:inherit;padding:0;border:0;background:none;color:var(--hm-text-muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.hm-zoom-reset:hover{color:var(--hm-text)}.hm-zoom-reset:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:2px}@media print{.hm-zoom-act{display:none}}`,
+          `.hm-brush{fill:var(--hm-text);fill-opacity:.05}@media (prefers-color-scheme:dark){${s.auto} .hm-brush{fill-opacity:.12}}${s.dark} .hm-brush{fill-opacity:.12}.hm-brush-edge{stroke:var(--hm-text-muted);stroke-width:1px}.hm-brush-label{fill:var(--hm-text-muted);font-size:${theme.type.caption.size}px}.hm-brushing .hm-tip,.hm-brushing .hm-hover{display:none!important}@media (pointer:fine){[data-hm-zoom] .hm-v svg{cursor:crosshair}}.hm-zoom-reset{font:inherit;padding:0;border:0;background:none;color:var(--hm-text-muted);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.hm-zoom-reset:hover{color:var(--hm-text)}.hm-zoom-reset:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:2px}@media print{.hm-zoom-act{display:none}}`,
         ]
       : []),
     `.hm-chart text{font-variant-numeric:tabular-nums}.hm-dim .hm-slice:not(.hm-on){opacity:.35}.hm-b-context{background:var(--hm-context)}`,
@@ -1277,13 +1291,13 @@ export function pageStyles(
             (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-bg-${k}{background:var(${cssVar(k)})}`,
           ).join(""),
           mapStyles(theme),
-          `@container hm ${PHONE_QUERY}{${denseMapPhoneStyles(theme)}}`,
+          `@container hm ${edges.below(PHONE_WIDTH)}{${denseMapPhoneStyles(theme)}}`,
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
-    ...(cohorts ? [cohortStyles(theme)] : []),
+    ...(cohorts ? [cohortStyles(theme, root)] : []),
     ...(funnels ? [funnelStyles(theme)] : []),
-    ...(facets ? [facetStyles(ladder)] : []),
+    ...(facets ? [facetStyles(ladder, edges)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -1292,13 +1306,13 @@ export function pageStyles(
       .join(""),
     ...(layoutGroups ? [layoutGroupStyles(theme)] : []),
     layouts,
-    ...(groups ? [groupStyles(theme)] : []),
+    ...(groups ? [groupStyles(theme, root)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
     ...(selects ? [selectStyles(theme)] : []),
-    ...(picks ? [pickStyles(theme)] : []),
-    ...(tiles ? [tileStyles(theme)] : []),
+    ...(picks ? [pickStyles(theme, edges)] : []),
+    ...(tiles ? [tileStyles(theme, root)] : []),
     ...(symbols ? [symbolStyles()] : []),
-    ...(focus ? [focusStyles(theme)] : []),
+    ...(focus ? [focusStyles(theme, root)] : []),
     ...(countryDots
       ? [countryDotStyles(), MAP_COLORS.map((k) => `.hm-s-${k}{stroke:var(${cssVar(k)})}`).join("")]
       : []),
@@ -1307,7 +1321,7 @@ export function pageStyles(
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
     ...(pages ? [PAGE_STYLES] : []),
-    printStyles(theme, light),
+    printStyles(theme, light, root),
   ].join("\n");
 }
 
@@ -1348,12 +1362,12 @@ function reportSections(data: DashboardData, ctx: RenderContext): string {
     .join("");
 }
 
-function printStyles(theme: Theme, light: string): string {
+function printStyles(theme: Theme, light: string, root: ThemeRoot): string {
   const plain =
     "padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted);font-weight:400";
   return [
-    `:root[data-theme],:root:not([data-theme]){color-scheme:light;${light};--hm-shadow:none}`,
-    `*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{background:none}.hm-page{padding:0}`,
+    `${themeSelectors(root).print}{color-scheme:light;${light};--hm-shadow:none}`,
+    `*{-webkit-print-color-adjust:exact;print-color-adjust:exact}${root === "page" ? "body{background:none}" : ""}.hm-page{padding:0}`,
     `.hm-header,.hm-card,.hm-strip,.hm-group-card,.hm-kpi,.hm-table tr{break-inside:avoid}.hm-root h2{break-after:avoid}`,
     `.hm-tip,.hm-hover{display:none!important}.hm-table-wrap{overflow:visible}.hm-table thead .hm-sort{display:contents}`,
     `.hm-table tr>:first-child,.hm-table thead th,.hm-tall tfoot th,.hm-tall tfoot td{position:static}.hm-table tfoot{display:table-row-group}.hm-tall thead th{border-bottom:1px solid var(--hm-border-strong);box-shadow:none}.hm-tall tfoot th,.hm-tall tfoot td{border-top:1px solid var(--hm-border-strong);box-shadow:none}`,
@@ -1572,35 +1586,41 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   return document(
     `${data.title} \u00B7 ${data.project}`,
     `${pageHead(options.assets, theme, {
-      groups: usesGroups(data),
+      ...blockFeatures(data),
       layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
       selects: (data.selectFilters?.length ?? 0) > 0,
       picks: options.segments?.crossfilter !== undefined,
-      maps: data.blocks.some((b) => b.type === "map"),
-      tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
-      symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),
-      focus: data.blocks.some((b) => b.type === "map" && b.focus !== undefined),
-      countryDots: data.blocks.some((b) => b.type === "map" && b.geo === "world-countries"),
-      targets: usesTargets(data),
-      text: data.blocks.some((b) => b.type === "text"),
-      barLists: data.blocks.some((b) => b.type === "bar_list"),
-      cohorts: data.blocks.some((b) => b.type === "cohort"),
-      funnels: data.blocks.some((b) => b.type === "funnel"),
       report: data.report !== undefined,
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,
-      zoom: data.blocks.some(zoomable),
       nav: options.nav !== undefined,
-      facets: data.blocks.some(
-        (b) =>
-          (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
-      ),
-      notes: usesNotes(data),
     })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,
   );
+}
+
+/** The styles a dashboard's blocks need, whichever page or element draws them. */
+export function blockFeatures(data: DashboardData): PageFeatures {
+  return {
+    groups: usesGroups(data),
+    maps: data.blocks.some((b) => b.type === "map"),
+    tiles: data.blocks.some((b) => b.type === "map" && b.shape === "tiles"),
+    symbols: data.blocks.some((b) => b.type === "map" && b.shape === "symbols"),
+    focus: data.blocks.some((b) => b.type === "map" && b.focus !== undefined),
+    countryDots: data.blocks.some((b) => b.type === "map" && b.geo === "world-countries"),
+    targets: usesTargets(data),
+    text: data.blocks.some((b) => b.type === "text"),
+    barLists: data.blocks.some((b) => b.type === "bar_list"),
+    cohorts: data.blocks.some((b) => b.type === "cohort"),
+    funnels: data.blocks.some((b) => b.type === "funnel"),
+    zoom: data.blocks.some(zoomable),
+    facets: data.blocks.some(
+      (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
+    ),
+    notes: usesNotes(data),
+  };
 }
 
 /** The page-link data a page embeds for the runtime; current is undefined on the index. */

@@ -363,6 +363,45 @@ function optionalGroups(groups: GroupTheme | undefined): { groups?: GroupTheme }
   return groups === undefined ? {} : { groups };
 }
 
+/** Where theme variables are declared: the page's root element, or the host of a block's shadow root. */
+export type ThemeRoot = "page" | "host";
+
+/**
+ * The selectors that declare theme variables: in every mode; in dark mode when the reader's system
+ * asks for it and data-theme does not say light; when data-theme says dark; and in print, which is
+ * always light.
+ */
+export function themeSelectors(root: ThemeRoot): {
+  all: string;
+  auto: string;
+  dark: string;
+  print: string;
+} {
+  return root === "page"
+    ? {
+        all: ":root",
+        auto: ":root:not([data-theme=light])",
+        dark: ":root[data-theme=dark]",
+        print: ":root[data-theme],:root:not([data-theme])",
+      }
+    : {
+        all: ":host",
+        auto: ":host(:not([data-theme=light]))",
+        dark: ":host([data-theme=dark])",
+        print: ":host([data-theme]),:host(:not([data-theme]))",
+      };
+}
+
+/** Declarations on the theme root: the light ones, replaced by the dark ones in dark mode. */
+export function modeRules(root: ThemeRoot, light: string, dark: string): string[] {
+  const s = themeSelectors(root);
+  return [
+    `${s.all}{${light}}`,
+    `@media (prefers-color-scheme:dark){${s.auto}{${dark}}}`,
+    `${s.dark}{${dark}}`,
+  ];
+}
+
 export function colorValue(theme: Theme, mode: Mode, key: ColorKey): string {
   const group = /^([cf])g(\d+)-(\d+)$/.exec(key);
   if (group) {

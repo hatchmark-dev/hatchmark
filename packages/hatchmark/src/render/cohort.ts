@@ -6,7 +6,15 @@ import { formatBucket, formatDate, formatSpan, formatValue } from "./format.js";
 import { classColors } from "./map.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";
-import { cssVar, MAP_COLORS, type Mode, onMapColor, type Theme } from "./theme.js";
+import {
+  cssVar,
+  MAP_COLORS,
+  type Mode,
+  modeRules,
+  onMapColor,
+  type Theme,
+  type ThemeRoot,
+} from "./theme.js";
 
 const MAX_CLASSES = 5;
 
@@ -253,7 +261,7 @@ export function renderCohort(block: CohortData, ctx: RenderContext): string {
 }
 
 /** Cohort grid styles: cells shaded from the theme's sequential ramp with ink picked per mode, a sticky cohort column, and on a narrow card the size folded under the cohort name. */
-export function cohortStyles(theme: Theme): string {
+export function cohortStyles(theme: Theme, root: ThemeRoot): string {
   const keys = MAP_COLORS.filter((k) => k.startsWith("seq"));
   const ink = (mode: Mode) =>
     keys.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
@@ -262,9 +270,7 @@ export function cohortStyles(theme: Theme): string {
   const rule = "inset 0 -1px 0 var(--hm-border-strong)";
   const edge = "inset -1px 0 0 var(--hm-border)";
   return [
-    `:root{${ink("light")}}`,
-    `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){${ink("dark")}}}`,
-    `:root[data-theme=dark]{${ink("dark")}}`,
+    ...modeRules(root, ink("light"), ink("dark")),
     keys
       .map(
         (k) =>
