@@ -3171,15 +3171,17 @@ export function assembleWith(
       ? {}
       : { report: { breaks: pageBreaks(file.report.breaks, leaves) } }),
   };
-  assembler.textFits(
-    data,
-    new Set(
-      leaves.flatMap(({ block: b, index: i }) =>
-        "split" in b && b.split !== undefined ? [blockId(b, i)] : [],
+  if (queried) {
+    assembler.textFits(
+      data,
+      new Set(
+        leaves.flatMap(({ block: b, index: i }) =>
+          "split" in b && b.split !== undefined ? [blockId(b, i)] : [],
+        ),
       ),
-    ),
-    layoutGroups,
-  );
+      layoutGroups,
+    );
+  }
   const others = [...assembler.requests.values()];
   return {
     data,

@@ -1,8 +1,12 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import type { Diagnostic } from "../../src/diagnostics/index.js";
+import * as page from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { TEXT_TOLERANCE, textFitHeight } from "../../src/spec/text-fit.js";
-import { metric, removeProjects, run, writeProject } from "./fixture.js";
+import { TEXT_TOLERANCE, textFitHeight, textFits } from "../../src/spec/text-fit.js";
+import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";
 
 afterAll(removeProjects);
 
@@ -45,9 +49,8 @@ const LAT =
 const bullets = (n: number, s = LAT) =>
   Array.from({ length: n }, (_, i) => `- Point ${i + 1}: ${s}`).join("\n");
 
-async function fits(blocks: unknown[], nav = false): Promise<Diagnostic[]> {
-  const page = { title: "Sales", period: PERIOD, blocks };
-  const project = await writeProject({
+function project(files: Record<string, unknown>) {
+  return writeProject({
     "hatchmark.yaml": {
       ...PROJECT_DEFAULTS,
       name: "Fit",
@@ -60,12 +63,19 @@ async function fits(blocks: unknown[], nav = false): Promise<Diagnostic[]> {
       { type: "currency", currency: "USD" },
     ),
     "metrics/orders.yaml": metric({ ...base, label: "Orders", aggregate: "count" }),
-    "dashboards/sales.yaml": page,
+    ...files,
+  });
+}
+
+async function fits(blocks: unknown[], nav = false): Promise<Diagnostic[]> {
+  const sales = { title: "Sales", period: PERIOD, blocks };
+  const written = await project({
+    "dashboards/sales.yaml": sales,
     ...(nav
-      ? { "dashboards/refunds.yaml": { ...page, title: "Refunds", blocks: [line(12)] } }
+      ? { "dashboards/refunds.yaml": { ...sales, title: "Refunds", blocks: [line(12)] } }
       : {}),
   });
-  const built = await run(project.root, project.project, "sales");
+  const built = await run(written.root, written.project, "sales");
   return built.diagnostics.filter((d) => d.code === "HM5051");
 }
 
@@ -130,8 +140,79 @@ describe("HM5051 at build beside charts, measured as drawn at the card's width",
       { type: "bar", metrics: ["revenue"], by: "region", orientation: "horizontal", span: 8 },
       { type: "line", metrics: ["revenue"], grain: "month", split: "region", span: 8 },
       { type: "pie", metric: "revenue", by: "region", span: 8 },
+      { type: "kpi", metric: "revenue", span: 8 },
+      { ...line(8), facet: "region" },
+      { ...line(8), title: LAT.repeat(3) },
     ]) {
       expect(await fits([other, text(bullets(8), { title: "Notes" })]), other.type).toEqual([]);
+    }
+  });
+
+  it("never compares a chart and a text card across a report page break", async () => {
+    const fence = (yaml: string) => `\`\`\`hatchmark\n${yaml}\n\`\`\`\n`;
+    const notes = bullets(11)
+      .split("\n")
+      .map((s) => `  ${s}`)
+      .join("\n");
+    const report = [
+      "---",
+      "title: Sales",
+      "period:",
+      "  asOf: latest_data",
+      "  range: last_12_months",
+      "  compare: previous_period",
+      "---",
+      "",
+      fence("type: line\nmetrics: [revenue]\ngrain: month\nspan: 6"),
+      "---",
+      "",
+      fence(`type: text\nspan: 6\ntitle: Notes\nmarkdown: |\n${notes}`),
+    ].join("\n");
+    const written = await project({ "reports/sales.md": report });
+    const built = await buildProject(written.root);
+    expect(built.code, JSON.stringify(built.report)).toBe(0);
+    const html = await readFile(path.join(written.root, "dist", "sales", "index.html"), "utf8");
+    expect(html.match(/<section class="hm-grid">/g)).toHaveLength(2);
+    const { diagnostics = [] } = built.report as { diagnostics?: Diagnostic[] };
+    expect(diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
+  });
+
+  it("draws each chart once however many text cards sit beside it, and not for a custom range", async () => {
+    const written = await project({
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period: PERIOD,
+        filters: [
+          {
+            type: "period",
+            id: "period",
+            options: ["last_30_days", "last_7_days"],
+            default: "last_30_days",
+            custom: true,
+          },
+        ],
+        blocks: [line(4), text("Short."), text("Also short.")],
+      },
+    });
+    const built = await run(written.root, written.project, "sales");
+    const data = built.data as NonNullable<typeof built.data>;
+    const draw = vi.spyOn(page, "renderChartSvg");
+    try {
+      expect(textFits(data, new Set())).toEqual([]);
+      expect(draw).toHaveBeenCalledTimes(1);
+      draw.mockClear();
+      const { code } = await buildProject(written.root);
+      expect(code).toBe(0);
+      const html = await readFile(path.join(written.root, "dist", "sales", "index.html"), "utf8");
+      const periods = JSON.parse(
+        /<script type="application\/json" data-hm-periods>(.*?)<\/script>/s.exec(html)?.[1] ?? "{}",
+      ) as PeriodData;
+      const custom = periods.custom as NonNullable<PeriodData["custom"]>;
+      draw.mockClear();
+      customRangeDashboard(custom, periods.filter, custom.span);
+      expect(draw).not.toHaveBeenCalled();
+    } finally {
+      draw.mockRestore();
     }
   });
 
