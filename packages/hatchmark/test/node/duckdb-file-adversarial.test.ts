@@ -219,7 +219,9 @@ describe("duckdb file sources: what the cache key does not see", () => {
           await sql(path.join(r, "data", "shop.duckdb"), [
             "INSTALL httpfs",
             "LOAD httpfs",
-            "CREATE VIEW v AS SELECT * FROM read_csv('http://127.0.0.1:" + port + "/rows.csv')",
+            "CREATE VIEW v AS SELECT * FROM read_csv('http://127.0.0.1:" +
+              port +
+              "/rows.csv?token=hm-view-url-marker')",
           ]);
         },
       );
@@ -228,6 +230,8 @@ describe("duckdb file sources: what the cache key does not see", () => {
       expect({ code: built.code, hits, value: built.values[0] }).toEqual(
         expect.objectContaining({ hits: 0 }),
       );
+      expect(built.out).toContain("HM2015");
+      expect(built.out).not.toContain("hm-view-url-marker");
     } finally {
       server.close();
     }
