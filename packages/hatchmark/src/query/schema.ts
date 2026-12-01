@@ -3,6 +3,7 @@ import {
   columnName,
   comparison,
   customIssue,
+  DASHBOARD_NAME_PATTERN,
   grainSchema,
   identifier,
   rangeSchema,
@@ -71,10 +72,16 @@ export const metricQuerySchema = z
       .meta({
         description: `Groups returned with by; the rest fold into one Other row. Default ${QUERY_DEFAULT_LIMIT}.`,
       }),
-    dashboard: identifier.optional().meta({
-      description:
-        "A dashboard name: read with its period and filter defaults, as that page shows its numbers.",
-    }),
+    dashboard: z
+      .string()
+      .regex(DASHBOARD_NAME_PATTERN, {
+        error: "dashboard names are lowercase letters, digits, _ and -, such as sales-overview",
+      })
+      .optional()
+      .meta({
+        description:
+          "A dashboard name: read with its period and filter defaults, as that page shows its numbers.",
+      }),
     project: z.string().min(1).optional(),
   })
   .superRefine((q, ctx) => {

@@ -1,4 +1,4 @@
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -58,6 +58,21 @@ describe("hatchmark query", () => {
       block: "revenue",
       metrics: ["revenue"],
     });
+
+    await copyFile(
+      path.join(root, "dashboards/sales.yaml"),
+      path.join(root, "dashboards/sales-overview.yaml"),
+    );
+    const hyphenated = await cli(["query", "revenue", "orders", "--dashboard", "sales-overview"]);
+    await rm(path.join(root, "dashboards/sales-overview.yaml"));
+    expect(hyphenated.code).toBe(0);
+    expect(hyphenated.json().values).toEqual(answer.values);
+    expect((await cli(["query", "revenue", "--dashboard", "Sales Overview"])).json()).toMatchObject(
+      {
+        ok: false,
+        diagnostics: [{ code: "HM3005", pointer: "/dashboard" }],
+      },
+    );
 
     const human = await cli(["query", "revenue", "orders", "--dashboard", "sales"], false);
     expect(human.code).toBe(0);
