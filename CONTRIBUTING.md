@@ -49,7 +49,7 @@ On every pull request CI runs lint, typecheck with build, the docs build, the wo
 
 #### Test shards
 
-The full suite splits the Vitest files across four jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>` artifact, so refresh the durations from a recent green merge-queue run when a shard grows much longer than the others:
+The full suite splits the Vitest files across five jobs per Node version, balancing them by the durations in `scripts/test-durations.json`; a file missing from it counts as one second. Every shard job uploads its Vitest results as a `test-results-<job>` artifact, so refresh the durations from a recent green merge-queue run when a shard grows much longer than the others:
 
 ```sh
 gh run download <run-id> --pattern 'test-results-*' --dir .durations
