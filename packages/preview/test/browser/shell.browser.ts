@@ -27,6 +27,12 @@ beforeAll(async () => {
     tall("pie", "donut"),
     { component: "pie", variant: "empty", title: "pie empty", html: "<p>No data</p>" },
     tall("omega"),
+    ...Array.from({ length: 40 }, (_, i) => ({
+      component: "sized",
+      variant: `v${i}`,
+      title: `sized ${i}`,
+      html: '<svg viewBox="0 0 100 50" width="100%"></svg>',
+    })),
     {
       component: "tiered",
       variant: "plain",
@@ -157,6 +163,36 @@ describe("preview shell links", () => {
       expect(desktop.content).toBe(Math.min(desktop.viewport, 1120) - 2 * 16 - 2 * 17);
       await page.close();
       await own?.close();
+    });
+  }
+
+  it("keeps the desktop gutters when a phone-width link opens on a narrow screen, and the link", async () => {
+    const page = await browser.newPage({ viewport: { width: 500, height: 800 } });
+    await page.goto(`${origin}/#/pie/donut?theme=light&width=mobile`);
+    await expect.poll(() => shown(page)).toBe("/components/pie/#pie--donut");
+    const tile = gallery(page).locator("#pie--donut .tile");
+    await expect
+      .poll(() =>
+        tile.evaluate((el) => [el.getBoundingClientRect().left, getComputedStyle(el).paddingLeft]),
+      )
+      .toEqual([16, "16px"]);
+    expect(hash(page).width).toBe("mobile");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect
+      .poll(() => tile.evaluate((el) => [el.getBoundingClientRect().left, window.innerWidth]))
+      .toEqual([0, 390]);
+    await page.close();
+  });
+
+  for (const engine of ["chromium", "webkit"] as const) {
+    it(`opens a phone-width deep link with its entry at the top in ${engine}`, async () => {
+      const instance = engine === "chromium" ? browser : await webkit.launch();
+      const page = await instance.newPage({ viewport: { width: 1280, height: 690 } });
+      await page.goto(`${origin}/#/sized/v30?theme=light&width=mobile`);
+      await expect.poll(() => shown(page)).toBe("/components/sized/#sized--v30");
+      await expect.poll(() => top(page, "sized--v30")).toBe(16);
+      await page.close();
+      if (instance !== browser) await instance.close();
     });
   }
 

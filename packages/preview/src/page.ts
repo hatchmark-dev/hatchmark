@@ -242,6 +242,7 @@ const LOCALES = ["en-US", "de-DE", "ja-JP"];
 const PALETTES = ${JSON.stringify(PREVIEW_PALETTES)};
 const PALETTE_ALIASES = ${JSON.stringify(PALETTE_ALIASES)};
 const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+const narrow = matchMedia("(max-width: 640px)");
 const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US", palette: "" };
 let openComponent = "";
 let userScrolled = false;
@@ -337,7 +338,13 @@ function paint() {
   const inner = frame.contentDocument?.documentElement;
   if (inner) {
     inner.dataset.theme = state.theme;
-    inner.dataset.width = state.width;
+    const width = narrow.matches ? "desktop" : state.width;
+    if (inner.dataset.width !== width) {
+      inner.dataset.width = width;
+      if (!userScrolled && state.route.includes("/")) {
+        frame.contentDocument.getElementById(anchorOf(state.route))?.scrollIntoView();
+      }
+    }
   }
   themeButton.setAttribute("aria-pressed", String(state.theme === "dark"));
   for (const button of document.querySelectorAll("button[data-width]")) {
@@ -545,6 +552,7 @@ frame.addEventListener("load", () => {
     });
   });
 });
+narrow.addEventListener("change", paint);
 addEventListener("hashchange", () => {
   read();
   setDrawer(false);
