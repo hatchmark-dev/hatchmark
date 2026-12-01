@@ -42,7 +42,6 @@ function chipStyles(): string {
 
 const scopes = new Set<HatchmarkScope>();
 
-/** Scopes by when a reader last picked in them: only the latest one's chips float on a phone. */
 const picked: HatchmarkScope[] = [];
 
 function forget(scope: HatchmarkScope): void {
@@ -50,7 +49,6 @@ function forget(scope: HatchmarkScope): void {
   if (at !== -1) picked.splice(at, 1);
 }
 
-/** Floats the latest picked scope's bar, and leaves its height free at the end of every scope. */
 function refloat(): void {
   const top =
     picked.findLast((scope) => scope.hasPicks()) ?? [...scopes].find((scope) => scope.hasPicks());
@@ -82,6 +80,7 @@ export class HatchmarkScope extends Base {
   #reserve: HTMLElement | undefined;
   #labels = new Map<string, string>();
   #sources = new Map<string, HatchmarkChart>();
+  #offers = new Map<string, HatchmarkChart>();
   #connected = false;
 
   get endpoint(): string {
@@ -134,24 +133,20 @@ export class HatchmarkScope extends Base {
     refloat();
   }
 
-  /** Whether any chart in the scope has a pick on. */
   hasPicks(): boolean {
     return Object.keys(this.#picks).length > 0;
   }
 
-  /** Lets the scope's pick chips float together in one bar at the bottom of a phone's screen. */
   float(on: boolean): void {
     this.#chips?.toggleAttribute("data-float", on);
   }
 
-  /** The height the floating bar covers from the bottom of the screen, or 0 when it is inline. */
   floatingHeight(): number {
     const bar = this.#chips;
     if (!bar || bar.hidden || getComputedStyle(bar).position !== "fixed") return 0;
     return Math.ceil(window.innerHeight - bar.getBoundingClientRect().top) + 16;
   }
 
-  /** Leaves room at the end of the scope so the floating bar can be scrolled off anything in it. */
   reserve(height: number): void {
     this.#reserve?.style.setProperty("--hm-reserve", `${height}px`);
   }
@@ -213,10 +208,6 @@ export class HatchmarkScope extends Base {
     }
   }
 
-  /**
-   * Gives focus back to a pick's chart once focus fell to the page, now and when the chart next
-   * draws, since the draw replaces the element that held it.
-   */
   #refocus(source: HatchmarkChart, keyboard: boolean): () => void {
     const move = () => {
       const lost = document.activeElement;
@@ -224,7 +215,7 @@ export class HatchmarkScope extends Base {
       const root = source.shadowRoot;
       const target =
         root?.getElementById(`hm-${source.block.slice(source.dashboard.length + 1)}-t`) ??
-        root?.querySelector<HTMLElement>(".hm-pick-b");
+        root?.querySelector<HTMLElement>(".hm-pick-b, h2, h3");
       if (target && !target.hasAttribute("tabindex") && !target.matches("button"))
         target.tabIndex = -1;
       target?.focus({ preventScroll: !keyboard });
@@ -238,11 +229,12 @@ export class HatchmarkScope extends Base {
     return move;
   }
 
-  /** The chart a pick came from: the one a reader picked in, else one that offers the pick. */
   #source(dashboard: string, id: string): HatchmarkChart | undefined {
     const known = this.#sources.get(dashboard);
     if (known?.isConnected) return known;
-    const charts = this.#charts().filter((chart) => chart.dashboard === dashboard);
+    const offered = this.#offers.get(JSON.stringify([dashboard, id]));
+    if (offered?.isConnected) return offered;
+    const charts = this.#charts(dashboard);
     return charts.find((chart) => chart.payload?.block.pick?.id === id) ?? charts[0];
   }
 
@@ -344,6 +336,7 @@ export class HatchmarkScope extends Base {
     },
   ): boolean {
     const pick = payload.block.pick;
+    if (pick) this.#offers.set(JSON.stringify([payload.dashboard, pick.id]), chart);
     const named = pick?.label && JSON.stringify([payload.dashboard, pick.id]);
     if (named && pick.label !== this.#labels.get(named)) {
       this.#labels.set(named, pick.label as string);

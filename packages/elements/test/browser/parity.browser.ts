@@ -289,25 +289,42 @@ describe.each([
       await page.close();
     });
 
-    it("gives focus back to the chart a pick came from when the server drops the pick its focused chip names", async () => {
-      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
-      await settle(page, `${origin}/app`);
-      await page
+    it("gives focus back to the chart that offered a saved pick when the server drops it while its chip has focus", async () => {
+      const first = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(first, `${origin}/app`);
+      await first
         .locator('hatchmark-chart[block="sales.countries"] .hm-pick-b:visible')
         .first()
-        .focus();
-      await page.keyboard.press("Enter");
+        .click();
+      await expect.poll(() => first.locator("hatchmark-scope .hm-picks").count()).toBe(1);
+      const picks = await first.evaluate(() =>
+        JSON.stringify((document.querySelector("hatchmark-scope") as { picks?: unknown }).picks),
+      );
+      await first.close();
+      const id = Object.keys((JSON.parse(picks) as { sales: object }).sales)[0];
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      let last: { state: Record<string, unknown>; block: Record<string, unknown> } | undefined;
+      page.on("response", async (response) => {
+        if (response.url().includes("/dashboards/sales/blocks/countries") && response.ok())
+          last = (await response.json().catch(() => undefined)) ?? last;
+      });
+      await settle(page, `${origin}/picked?picks=${encodeURIComponent(picks)}`);
       await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(1);
+      expect(last?.block.pick).toBeDefined();
+      let armed = true;
+      await page.route(/\/dashboards\/sales\/blocks\/countries/, async (route) => {
+        if (!armed || last === undefined) return route.continue();
+        armed = false;
+        const { pick: _, ...block } = last.block;
+        await route.fulfill({ json: { ...last, block, state: { ...last.state, cleared: id } } });
+      });
       await page.locator("hatchmark-scope .hm-picks-clear").focus();
       await page.evaluate(() => {
-        const scope = document.querySelector("hatchmark-scope") as unknown as {
-          picks: Record<string, Record<string, string>>;
-          cleared(dashboard: string, id: string): void;
-        };
-        const [id] = Object.keys(scope.picks.sales ?? {});
-        scope.cleared("sales", id as string);
+        const list = document.querySelector('hatchmark-chart[block="sales.countries"]');
+        (list as unknown as { load(): void }).load();
       });
       await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(0);
+      expect(armed).toBe(false);
       await expect
         .poll(() =>
           page.evaluate(() => {
