@@ -135,7 +135,7 @@ describe("targets follow every runtime update", () => {
     const { page, errors } = await open();
     const s = await state(page);
     expect(s.kpi).toMatch(/^(ahead|behind)$/);
-    expect(s.kpiText).toMatch(/\d+% of (target|pace)/);
+    expect(s.kpiText).toMatch(/\d+% of (\$[\d.,]+K? )?(target|pace)/);
     expect(s.path).toMatch(/^M/);
     expect(s.key).toContain("FY plan");
     const svg = card(page, "trend")
