@@ -1,10 +1,12 @@
 # yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
 label: Sessions
-description: Sessions that reached each checkout step.
+description: Sessions on the store, the first step of the checkout funnel.
 type: aggregate
 table: funnel_daily
 aggregate: sum
 column: sessions
+filters:
+  - { column: step, op: eq, value: Sessions }
 time: date
 format:
   type: number

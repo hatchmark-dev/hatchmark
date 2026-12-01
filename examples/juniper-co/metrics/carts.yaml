@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../../packages/hatchmark/schema/metric.schema.json
+label: Carts
+description: Sessions that added a product to the cart.
+type: aggregate
+table: funnel_daily
+aggregate: sum
+column: sessions
+filters:
+  - { column: step, op: eq, value: Added to cart }
+time: date
+format:
+  type: number
+  compact: true
+better: up

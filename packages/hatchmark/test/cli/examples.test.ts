@@ -15,21 +15,29 @@ const projects = existsSync(EXAMPLES)
       .filter((name) => existsSync(path.join(EXAMPLES, name, "hatchmark.yaml")))
   : [];
 
-const liveTitles: Record<string, { dashboard: string; titles: string[] }> = {
+const pageText: Record<string, { dashboard: string; texts: string[] }> = {
   "cedar-valley-health": {
     dashboard: "capacity",
-    titles: [
+    texts: [
       "Occupancy peaks at 94.8% at 3 pm",
       "The system is at 91.4%, not the 87.6% a plain average gives",
     ],
   },
+  "juniper-co": {
+    dashboard: "online_store",
+    texts: [
+      "Three in four product viewers never add to cart",
+      "23.6% of Product viewers · 76% drop off here",
+      "2.91% of Sessions overall",
+    ],
+  },
   "ridgeline-freight": {
     dashboard: "operations",
-    titles: ["Denver shipment change against a typical Monday: −30%"],
+    texts: ["Denver shipment change against a typical Monday: −30%"],
   },
   "the-ledger": {
     dashboard: "job-market",
-    titles: [
+    texts: [
       "Unemployment has eased to 4.1% from 4.5% last November",
       "South Dakota has the lowest rate, 2.0%; DC the highest, 5.4%",
       "Education and health added 59% of net payroll gains in the year to October 2026",
@@ -65,10 +73,10 @@ describe.runIf(projects.length > 0)("example projects", () => {
         const build = await json(["build", "--no-cache", "--out", out], root);
         expect(build.report).toMatchObject({ ok: true, diagnostics: [] });
         expect(build.code).toBe(0);
-        const live = liveTitles[name];
-        if (live) {
-          const html = await readFile(path.join(out, live.dashboard, "index.html"), "utf8");
-          for (const title of live.titles) expect(html).toContain(title);
+        const page = pageText[name];
+        if (page) {
+          const html = await readFile(path.join(out, page.dashboard, "index.html"), "utf8");
+          for (const text of page.texts) expect(html).toContain(text);
         }
       } finally {
         await rm(out, { recursive: true, force: true });
