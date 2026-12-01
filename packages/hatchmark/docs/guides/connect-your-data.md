@@ -73,6 +73,7 @@ hatchmark data describe refunds
 
 - `mysql`, `sqlserver` and `bigquery` work the same way;
   [database sources](../reference/sources.md#database-sources) has each connection string.
+- `posthog` reads the result of a HogQL query in PostHog; see [Use PostHog data](posthog.md).
 - `query` in place of `table` runs one `SELECT` in the database, to cast, filter or join first.
 - `max_age` reuses the local copy of the rows while it is younger than an hour, so `dev` doesn't fetch
   on every save.
