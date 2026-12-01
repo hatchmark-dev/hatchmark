@@ -747,13 +747,17 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
 
   it("names HATCHMARK_CA_FILE when the account's certificate does not verify", async () => {
     const other = await certificates([account]);
-    for (const at of ["az://orders/sales.csv", "azure://orders/sales.csv"]) {
+    for (const [at, listed] of [
+      ["az://orders/sales.csv", undefined],
+      ["azure://orders/sales.csv", undefined],
+      ["az://orders/*", ["a.csv"]],
+    ] as const) {
       const { built } = await azureAnswers(
         403,
         "This request is not authorized to perform this operation.",
         "AuthorizationPermissionMismatch",
         at,
-        { trusted: other.ca },
+        { trusted: other.ca, ...(listed !== undefined ? { listed: [...listed] } : {}) },
       );
       expect(
         built.errors.map((e) => e.code),
@@ -776,6 +780,90 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
         ).toEqual(["HM2015"]);
       }
     }
+    const unquoted = [
+      await azureAnswers(0, "", "", "az://orders/*", {
+        listed: ["TLS certificate SSL.csv"],
+        drop: true,
+      }),
+      await azureAnswers(500, "Internal Server Error", "", "azure://orders/*", {
+        listed: ["TLS certificate.csv"],
+      }),
+    ];
+    for (const { built } of unquoted) {
+      expect(
+        built.errors.map((e) => e.code),
+        `a key with TLS words: ${said(built)}`,
+      ).toEqual(["HM2015"]);
+    }
+    const { built: reason } = await azureAnswers(
+      403,
+      "SSL certificate required",
+      "",
+      "az://orders/sales.csv",
+    );
+    expect(
+      reason.errors.map((e) => e.code),
+      `a code-less 403 whose reason names a certificate: ${said(reason)}`,
+    ).not.toContain("HM2056");
+  });
+
+  it("keeps an endpoint host named tls or ssl, and the account key, out of the diagnosis", async () => {
+    const { createServer } = await import("node:http");
+    const build = async (host: string, key: string, drop: boolean) => {
+      const tls = await certificates([host]);
+      const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+        if (drop) {
+          res.socket?.destroy();
+          return;
+        }
+        res.writeHead(429, "Too Many Requests", { "x-ms-error-code": "ServerBusy" });
+        res.end();
+      });
+      const corporate = createServer();
+      corporate.on("connect", (_req, client: Socket, head: Buffer) => {
+        const upstream = connect(portOf(store), "127.0.0.1", () => {
+          client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+          if (head.length > 0) upstream.write(head);
+          upstream.pipe(client);
+          client.pipe(upstream);
+        });
+        upstream.on("error", () => client.destroy());
+        client.on("error", () => upstream.destroy());
+      });
+      for (const server of [store, corporate]) {
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      }
+      vi.mocked(lookup).mockImplementation((async (name: string, options: unknown) =>
+        name === host
+          ? [{ address: "203.0.113.10", family: 4 }]
+          : realLookup(name, options as never)) as typeof lookup);
+      try {
+        const root = await project({
+          path: "az://orders/sales.csv",
+          storage: { connection_string_env: "C" },
+        });
+        return await command(root, ["build"], {
+          C: `DefaultEndpointsProtocol=https;AccountName=shopdata;AccountKey=${key};BlobEndpoint=https://${host}:${portOf(store)}/`,
+          HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+          HATCHMARK_CA_FILE: tls.ca,
+        });
+      } finally {
+        vi.mocked(lookup).mockImplementation(realLookup);
+        for (const server of [store, corporate]) {
+          await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+      }
+    };
+    for (const host of ["tls.localhost", "ssl.localhost"]) {
+      const built = await build(host, "c2VjcmV0LWFjY291bnQta2V5", true);
+      expect(
+        built.errors.map((e) => e.code),
+        `${host}: ${said(built)}`,
+      ).not.toContain("HM2056");
+      expect(built.out).not.toContain("c2VjcmV0LWFjY291bnQta2V5");
+    }
+    const malformed = await build("shop.localhost", "NotBase64*SuperSecretKey", false);
+    expect(malformed.out).not.toContain("SuperSecretKey");
   });
 
   it("keeps a local file error under a folder named certificate out of the TLS diagnosis", async () => {

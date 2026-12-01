@@ -124,6 +124,36 @@ describe("Azure managed identity through the instance metadata service", () => {
     },
   );
 
+  it.each([
+    [3600, 60_000],
+    [90, 30_000],
+  ])(
+    "refreshes a token that expires in %s s at its cache cutoff (%s ms)",
+    async (seconds, cutoff) => {
+      const receivedAt = 1_800_000_000_000;
+      const clock = vi.spyOn(Date, "now").mockReturnValue(receivedAt);
+      let tokens = 0;
+      const service = await fake((req) => {
+        if (req.headers.metadata !== "true") return { status: 400 };
+        tokens += 1;
+        return tokens === 1
+          ? answer("first-token", { expires_in: seconds })
+          : answer("refreshed-token");
+      });
+      const env = envFor(service.url);
+      await expect(resolve(env)).resolves.toMatchObject({
+        token: "first-token",
+        expires: new Date(receivedAt + seconds * 1000),
+      });
+      clock.mockReturnValue(receivedAt + cutoff - 1);
+      await expect(resolve(env, "before-cutoff")).resolves.toMatchObject({ token: "first-token" });
+      expect(tokens).toBe(1);
+      clock.mockReturnValue(receivedAt + cutoff);
+      await expect(resolve(env, "refunds")).resolves.toMatchObject({ token: "refreshed-token" });
+      expect(tokens).toBe(2);
+    },
+  );
+
   it.each([{ expires_in: 0 }, { expires_on: 0 }, {}])(
     "keeps no token whose expiry is unknown (%o)",
     async (expiry) => {
