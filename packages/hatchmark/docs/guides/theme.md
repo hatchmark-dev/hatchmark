@@ -1,6 +1,6 @@
 # Theme
 
-Every dashboard renders with the West Coast theme: each block sits on a card, a surface a step off
+Every dashboard renders with the same theme: each block sits on a card, a surface a step off
 the page with a 1px border and rounded corners, and all text is set in IBM Plex Sans. The theme
 sets type, colour, spacing and chart styling, each in light and dark. Its tokens live in
 [src/render/themes/west-coast.json](../../src/render/themes/west-coast.json), and the renderer reads

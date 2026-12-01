@@ -49,7 +49,6 @@ describe("theme", () => {
 
   it("reads type, colour, spacing and chart styling from the tokens", () => {
     const theme = themeFor();
-    expect(theme.name).toBe(westCoast.name);
     expect(theme.type.title.size).toBe(westCoast.type.title.size);
     expect(theme.color.dark.card).toBe(westCoast.color.dark.card);
     expect(theme.density).toEqual(westCoast.density.compact);

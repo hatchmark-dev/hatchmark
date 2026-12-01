@@ -96,8 +96,6 @@ export interface TypeStyle {
 export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle>;
 
 export interface Theme {
-  name: string;
-  version: string;
   palette: PaletteName;
   font: { family: string; fallback: string };
   type: TypeScale;
@@ -216,8 +214,6 @@ function typeStyle({ size, lineHeight, weight, phone }: TypeTokens): TypeStyle {
 
 function tokenTheme(tokens: ThemeTokens): Theme {
   return {
-    name: tokens.name,
-    version: tokens.version,
     palette: "bluebell",
     font: { family: tokens.font.sans.family, fallback: tokens.font.sans.fallback },
     type: {

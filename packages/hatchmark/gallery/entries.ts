@@ -4,7 +4,6 @@ import {
   FONT_FILES,
   pageHead,
   renderFragment,
-  type Theme,
 } from "../src/render/index.js";
 import { GALLERY } from "./variants.js";
 
@@ -15,24 +14,24 @@ export interface GalleryEntry {
   html: string;
 }
 
-export function galleryEntries(theme: Theme = DEFAULT_THEME): GalleryEntry[] {
+export function galleryEntries(): GalleryEntry[] {
   return GALLERY.map((v) => ({
     component: v.component,
     variant: v.variant.startsWith(`${v.component}-`)
       ? v.variant.slice(v.component.length + 1)
       : v.variant,
     title: v.title,
-    html: renderFragment(v.data, theme, usedGeographies(v.data.blocks)),
+    html: renderFragment(v.data, DEFAULT_THEME, usedGeographies(v.data.blocks)),
   }));
 }
 
-export function galleryHead(base: string, theme: Theme = DEFAULT_THEME): string {
+export function galleryHead(base: string): string {
   return pageHead(
     {
       runtime: `${base}hatchmark.js`,
       fonts: Object.fromEntries(FONT_FILES.map((f) => [f.file, `${base}${f.file}`])),
     },
-    theme,
+    DEFAULT_THEME,
     {
       groups: true,
       maps: true,

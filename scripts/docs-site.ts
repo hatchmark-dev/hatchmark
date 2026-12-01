@@ -198,7 +198,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   },
   "guides/theme.md": {
     description:
-      "The West Coast theme every dashboard renders with: eight categorical series colors for light and dark, series groups that share a hue, curated palettes, the brand logo and block heights.",
+      "The theme every dashboard renders with: eight categorical series colors for light and dark, series groups that share a hue, curated palettes, the brand logo and block heights.",
   },
 };
 
