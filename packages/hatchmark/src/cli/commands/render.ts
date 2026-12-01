@@ -565,7 +565,7 @@ async function withPage<T>(
     page.setDefaultTimeout(READY_MS);
     await page.goto(url, { waitUntil: "load" });
     await page.waitForFunction(
-      '!document.querySelector("main.hm-grid")?.hasAttribute("aria-busy") && document.fonts.status === "loaded"',
+      '!document.querySelector("main")?.hasAttribute("aria-busy") && document.fonts.status === "loaded"',
     );
     await nextFrames(page);
     if (errors.length > 0) throw new Error(`the page failed while rendering: ${errors[0]}`);

@@ -819,7 +819,7 @@ function mount(root: ParentNode): void {
 let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 
 function redraw(view: PeriodView): void {
-  const grid = document.querySelector<HTMLElement>("main.hm-grid");
+  const grid = document.querySelector<HTMLElement>("main");
   if (!grid) return;
   grid.innerHTML = view.blocks;
   mount(grid);
@@ -1029,7 +1029,7 @@ function mountStates(params: URLSearchParams): void {
   };
   const show = async (announce: string | undefined) => {
     const chosen = key();
-    const grid = document.querySelector<HTMLElement>("main.hm-grid");
+    const grid = document.querySelector<HTMLElement>("main");
     if (states[chosen] === undefined) grid?.setAttribute("aria-busy", "true");
     const state = await stateOf(chosen).finally(() => {
       if (key() === chosen) grid?.removeAttribute("aria-busy");

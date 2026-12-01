@@ -1382,7 +1382,8 @@ export function renderDashboardBlocks(
   geographies?: Geographies,
   layouts?: readonly LayoutTier[],
 ): string {
-  return renderBlocks(data.blocks, context(data, theme, geographies, layouts));
+  const ctx = context(data, theme, geographies, layouts);
+  return data.report ? reportSections(data, ctx) : renderBlocks(data.blocks, ctx);
 }
 
 export function dashboardCards(
