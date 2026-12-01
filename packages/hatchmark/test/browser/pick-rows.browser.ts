@@ -62,7 +62,7 @@ interface RowLook {
   background: string;
   shadow: string;
   outline: string;
-  barLeft: number;
+  cells: number[][];
 }
 
 const looks = (rows: Locator): Promise<RowLook[]> =>
@@ -81,7 +81,10 @@ const looks = (rows: Locator): Promise<RowLook[]> =>
         background: style.backgroundColor,
         shadow: style.boxShadow,
         outline: `${style.outlineStyle} ${style.outlineWidth}`,
-        barLeft: li.querySelector(".hm-ml-bar")?.getBoundingClientRect().left ?? 0,
+        cells: [...li.children].map((c) => {
+          const r = c.getBoundingClientRect();
+          return [r.left, r.width];
+        }),
       };
     }),
   );
@@ -118,6 +121,7 @@ describe("a picked row in a bar list, a map's list and a table", () => {
   it("dims the other bars and sets the picked row's rank, name and value in ink at 600", async () => {
     const page = await open();
     const before = await looks(list(page).locator("li"));
+    const beforeMap = await looks(mapList(page).locator("li[data-hm-r]"));
     const picked = before[1]?.name ?? "";
     await pick(page, picked);
     const text = await ink(page);
@@ -143,9 +147,13 @@ describe("a picked row in a bar list, a map's list and a table", () => {
       }
     }
     expect(
-      (await looks(list(page).locator("li"))).map((r) => r.barLeft),
-      "bars keep their left edge",
-    ).toEqual(before.map((r) => r.barLeft));
+      (await looks(list(page).locator("li"))).map((r) => r.cells),
+      "bar list columns keep their place and width",
+    ).toEqual(before.map((r) => r.cells));
+    expect(
+      (await looks(mapList(page).locator("li[data-hm-r]"))).map((r) => r.cells),
+      "map list columns keep their place and width",
+    ).toEqual(beforeMap.map((r) => r.cells));
     const button = list(page).locator("li", { hasText: picked }).locator(".hm-pick-b");
     expect(await button.getAttribute("aria-pressed")).toBe("true");
     expect(await table(page).locator("tr.hm-picked").count()).toBe(1);
