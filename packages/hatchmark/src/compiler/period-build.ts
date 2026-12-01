@@ -532,6 +532,7 @@ export async function runPeriodDataMany(
     const ran = new Map(keys.map((key, k) => [key, presetRuns[next + k]]));
     next += keys.length;
     const diagnostics: Diagnostic[] = [];
+    const warnings: Diagnostic[] = [];
     const presets: Record<string, DashboardData> = {};
     for (const option of filter.options) {
       const key = rangeKey(option);
@@ -543,12 +544,14 @@ export async function runPeriodDataMany(
       const run = ran.get(key);
       if (run === undefined) continue;
       diagnostics.push(...run.diagnostics.filter((d) => d.severity === "error"));
+      warnings.push(...run.diagnostics.filter((d) => d.code === "HM4061"));
       if (run.data) presets[key] = run.data;
     }
     if (diagnostics.length > 0) {
       out.push({ diagnostics });
       continue;
     }
+    diagnostics.push(...warnings);
     const data: PeriodData = { version: PERIOD_DATA_VERSION, filter: filter.id, presets };
     const cubes = cubesOf[i];
     if (cubes === undefined) {

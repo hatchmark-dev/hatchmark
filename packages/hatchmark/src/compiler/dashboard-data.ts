@@ -254,6 +254,11 @@ export interface StackTotals {
   totals?: Value[];
   /** true when the block stacks to 100% (stack "percent"); series then carry share. */
   percent?: true;
+  /**
+   * true when the block shows no shares (HM4063): a part with no rows reads as the metric's value
+   * over no rows, so the parts cannot be told from data.
+   */
+  unshared?: true;
 }
 
 export interface TimeAxis {

@@ -790,7 +790,7 @@ export async function periodPage(
     { data: withSpan(data, periods.data), ...(periods.data ? { periods: periods.data } : {}) },
     pickRoom(states, periods.data),
     async (pages) => {
-      if (data.periodFilter === undefined) return [];
+      if (data.periodFilter === undefined) return pages.map(() => []);
       const runs = await runPeriodDataMany(
         project,
         name,
@@ -799,13 +799,15 @@ export async function periodPage(
         now,
         spanStart,
       );
-      return pages.flatMap(({ state }, i) => {
+      return pages.map(({ state }, i) => {
         const own = runs[i];
         if (own?.data) {
           state.periods = own.data;
           state.data = withSpan(state.data, own.data);
         }
-        return (own?.diagnostics ?? []).filter((d) => d.severity === "error");
+        return (own?.diagnostics ?? []).filter(
+          (d) => d.severity === "error" || d.code === "HM4061",
+        );
       });
     },
     now,

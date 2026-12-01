@@ -61,16 +61,41 @@ const LEGEND_GAP = 16;
 const LEGEND_ROW = LABEL_LINE + 4;
 
 export function stackBands(block: LineData): { lower: Value[][]; upper: Value[][] } {
-  const upper = block.series.map((s) => drawnValues(block, s));
-  if (!(block.type === "area" && block.stack)) return { lower: upper.map(() => []), upper };
-  const up = block.axis.buckets.map(() => 0);
-  const down = block.axis.buckets.map(() => 0);
-  const lower: Value[][] = [];
-  const stacked: Value[][] = [];
-  for (const values of upper) {
-    lower.push(values.map((v, i) => (isNumber(v) ? ((v < 0 ? down : up)[i] as number) : null)));
-    stacked.push(
+  const drawn = block.series.map((s) => drawnValues(block, s));
+  if (!(block.type === "area" && block.stack)) return { lower: drawn.map(() => []), upper: drawn };
+  const bands = stack(drawn);
+  if (!block.percent) return { lower: bands.lower, upper: bands.upper };
+  const positive = stack(
+    block.series.map((s) => s.values.map((v) => (isNumber(v) ? Math.max(0, v) : null))),
+  );
+  const shared = block.series.every((s) => s.share !== undefined);
+  const kept = block.axis.buckets.map(
+    (_, i) =>
+      shared && !block.series.some((s) => isNumber(s.values[i]) && (s.values[i] as number) < 0),
+  );
+  const shown = block.axis.buckets.map(
+    (_, i) =>
+      !block.unshared && (positive.up[i] as number) > 0 && !(shared && block.totals?.[i] === null),
+  );
+  const scale = (from: Value[][], legacy: Value[][]) =>
+    from.map((values, k) =>
       values.map((v, i) => {
+        if (kept[i]) return legacy[k]?.[i] ?? null;
+        return shown[i] && isNumber(v) ? v / (positive.up[i] as number) : null;
+      }),
+    );
+  return { lower: scale(positive.lower, bands.lower), upper: scale(positive.upper, bands.upper) };
+}
+
+function stack(values: Value[][]): { lower: Value[][]; upper: Value[][]; up: number[] } {
+  const up = (values[0] ?? []).map(() => 0);
+  const down = (values[0] ?? []).map(() => 0);
+  const lower: Value[][] = [];
+  const upper: Value[][] = [];
+  for (const series of values) {
+    lower.push(series.map((v, i) => (isNumber(v) ? ((v < 0 ? down : up)[i] as number) : null)));
+    upper.push(
+      series.map((v, i) => {
         if (!isNumber(v)) return null;
         const totals = v < 0 ? down : up;
         totals[i] = (totals[i] as number) + v;
@@ -78,7 +103,7 @@ export function stackBands(block: LineData): { lower: Value[][]; upper: Value[][
       }),
     );
   }
-  return { lower, upper: stacked };
+  return { lower, upper, up };
 }
 
 export function drawnValues(block: LineData, s: LineData["series"][number]): Value[] {
