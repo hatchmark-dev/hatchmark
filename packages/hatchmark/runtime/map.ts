@@ -23,7 +23,7 @@ function div(className: string, text?: string): HTMLDivElement {
   return node;
 }
 
-export function attachMap(figure: HTMLElement): void {
+export function attachMap(figure: HTMLElement, signal: AbortSignal): void {
   const source = figure.querySelector(":scope > script[type='application/json']");
   if (!source?.textContent) return;
   const data = JSON.parse(source.textContent) as RuntimeMap;
@@ -40,6 +40,15 @@ export function attachMap(figure: HTMLElement): void {
   figure.append(live);
   let tip: HTMLDivElement | undefined;
   let current: string | undefined;
+  signal.addEventListener(
+    "abort",
+    () => {
+      select(undefined, false);
+      live.remove();
+      tip?.remove();
+    },
+    { once: true },
+  );
 
   const outline = (svg: SVGSVGElement, id: string | undefined) => {
     const layer = svg.querySelector(".hm-hover");
@@ -126,7 +135,8 @@ export function attachMap(figure: HTMLElement): void {
     let dot: Element | undefined;
     let under: Element | undefined;
     let far = DOT_REACH;
-    for (const hit of document.elementsFromPoint(event.clientX, event.clientY)) {
+    const page = figure.getRootNode() as Document | ShadowRoot;
+    for (const hit of page.elementsFromPoint(event.clientX, event.clientY)) {
       const mark = hit.closest(".hm-dot");
       if (mark === null) {
         under ??= hit;
@@ -167,74 +177,94 @@ export function attachMap(figure: HTMLElement): void {
     [plot, true],
     [list, false],
   ] as const) {
-    area?.addEventListener("pointermove", (event) => point(event, scroll));
-    area?.addEventListener("pointerdown", (event) => {
-      if ((event.target as Element).closest(".hm-dot")) event.preventDefault();
-      if (event.pointerType === "touch") point(event, scroll);
-    });
-    area?.addEventListener("pointerleave", (event) => {
-      if (event.pointerType !== "touch") select(undefined, false);
-    });
+    area?.addEventListener("pointermove", (event) => point(event, scroll), { signal });
+    area?.addEventListener(
+      "pointerdown",
+      (event) => {
+        if ((event.target as Element).closest(".hm-dot")) event.preventDefault();
+        if (event.pointerType === "touch") point(event, scroll);
+      },
+      { signal },
+    );
+    area?.addEventListener(
+      "pointerleave",
+      (event) => {
+        if (event.pointerType !== "touch") select(undefined, false);
+      },
+      { signal },
+    );
     if (picks) {
-      area?.addEventListener("click", (event) => {
-        const id = target(event as PointerEvent);
-        if (id !== undefined) picked(id);
-      });
+      area?.addEventListener(
+        "click",
+        (event) => {
+          const id = target(event as PointerEvent);
+          if (id !== undefined) picked(id);
+        },
+        { signal },
+      );
     }
   }
-  document.addEventListener("pointerdown", (event) => {
-    if (current !== undefined && !figure.contains(event.target as Node)) select(undefined, false);
-  });
-  window.addEventListener("beforeprint", () => select(undefined, false));
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (current !== undefined && !event.composedPath().includes(figure)) select(undefined, false);
+    },
+    { signal },
+  );
+  window.addEventListener("beforeprint", () => select(undefined, false), { signal });
   for (const svg of figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind=map]")) {
     svg.setAttribute("tabindex", "0");
-    svg.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        select(undefined, false);
-        return;
-      }
-      if (picks && current !== undefined && (event.key === "Enter" || event.key === " ")) {
+    svg.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          select(undefined, false);
+          return;
+        }
+        if (picks && current !== undefined && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          picked(current);
+          return;
+        }
+        const step =
+          event.key === "ArrowRight" || event.key === "ArrowDown"
+            ? 1
+            : event.key === "ArrowLeft" || event.key === "ArrowUp"
+              ? -1
+              : 0;
+        if (step === 0 || order.length === 0) return;
         event.preventDefault();
-        picked(current);
-        return;
-      }
-      const step =
-        event.key === "ArrowRight" || event.key === "ArrowDown"
-          ? 1
-          : event.key === "ArrowLeft" || event.key === "ArrowUp"
-            ? -1
-            : 0;
-      if (step === 0 || order.length === 0) return;
-      event.preventDefault();
-      const at = current === undefined ? (step > 0 ? -1 : order.length) : order.indexOf(current);
-      const id = order[Math.max(0, Math.min(order.length - 1, at + step))] as string;
-      select(id, true);
-      const row = rows.get(id);
-      const anchor =
-        svg.querySelector(`.hm-inset-hit[data-hm-r="${CSS.escape(id)}"]`) ??
-        svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`) ??
-        [...figure.querySelectorAll(`.hm-map-dots [data-hm-r="${CSS.escape(id)}"] .hm-dot-v`)].find(
-          shown,
-        ) ??
-        (row?.checkVisibility() ? row : undefined);
-      const box = anchor?.getBoundingClientRect();
-      if (box) {
-        tooltip(id);
-        place(box.left + box.width / 2, box.top + box.height / 2);
-      } else if (tip) tip.style.display = "none";
-      const region = data.regions[id];
-      live.textContent = [
-        region?.n ?? id,
-        region?.v ?? data.none,
-        region?.k,
-        region?.s,
-        picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id])
-          ? "Enter filters the page"
-          : undefined,
-      ]
-        .filter(Boolean)
-        .join(", ");
-    });
-    svg.addEventListener("blur", () => select(undefined, false));
+        const at = current === undefined ? (step > 0 ? -1 : order.length) : order.indexOf(current);
+        const id = order[Math.max(0, Math.min(order.length - 1, at + step))] as string;
+        select(id, true);
+        const row = rows.get(id);
+        const anchor =
+          svg.querySelector(`.hm-inset-hit[data-hm-r="${CSS.escape(id)}"]`) ??
+          svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`) ??
+          [
+            ...figure.querySelectorAll(`.hm-map-dots [data-hm-r="${CSS.escape(id)}"] .hm-dot-v`),
+          ].find(shown) ??
+          (row?.checkVisibility() ? row : undefined);
+        const box = anchor?.getBoundingClientRect();
+        if (box) {
+          tooltip(id);
+          place(box.left + box.width / 2, box.top + box.height / 2);
+        } else if (tip) tip.style.display = "none";
+        const region = data.regions[id];
+        live.textContent = [
+          region?.n ?? id,
+          region?.v ?? data.none,
+          region?.k,
+          region?.s,
+          picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id], figure)
+            ? "Enter filters the page"
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(", ");
+      },
+      { signal },
+    );
+    svg.addEventListener("blur", () => select(undefined, false), { signal });
   }
 }
