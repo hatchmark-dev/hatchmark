@@ -26,6 +26,7 @@ describe("gallery entries", () => {
         "card-title",
         "cohort",
         "waterfall",
+        "annotation",
       ]),
     );
     for (const e of entries) {

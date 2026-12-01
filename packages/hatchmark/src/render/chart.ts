@@ -36,6 +36,8 @@ export interface RenderContext {
     labels: { value: boolean };
     /** Every panel's bar labels, so each panel leaves the same room beside its bars. */
     marks?: readonly number[];
+    /** Whether it labels the annotations (panels in the first row); every panel draws their marks. */
+    notes?: boolean;
   };
 }
 

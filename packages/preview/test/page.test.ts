@@ -31,6 +31,7 @@ describe("preview site", () => {
         "text",
         "card-title",
         "waterfall",
+        "annotation",
       ]),
     );
     expect(renderSite({ entries, head, build }).get("components/kpi/index.html")).toContain(

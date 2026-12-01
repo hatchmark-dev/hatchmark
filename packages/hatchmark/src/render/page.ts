@@ -1027,6 +1027,15 @@ function targetStyles(theme: Theme): string {
   ].join("");
 }
 
+/** Whether a chart lists annotations, so the page needs their tooltip styles. */
+export function usesNotes(data: DashboardData): boolean {
+  return data.blocks.some((b) => "annotations" in b && b.annotations !== undefined);
+}
+
+function noteStyles(theme: Theme): string {
+  return `.hm-tip-note{${sizeCss(theme.type.caption)};display:flex;flex-direction:column;gap:2px;padding-top:6px;border-top:1px solid var(--hm-border);white-space:normal;overflow-wrap:anywhere}.hm-tip>.hm-tip-note:first-child{padding-top:0;border-top:0}.hm-tip-nh{font-weight:500;color:var(--hm-text)}.hm-tip-nw{font-weight:400;margin-left:6px;color:var(--hm-text-muted)}.hm-tip-nt{color:var(--hm-text-muted)}`;
+}
+
 export function usesGroups(data: DashboardData): boolean {
   return data.blocks.some((b) => "groups" in b && b.groups !== undefined);
 }
@@ -1054,6 +1063,7 @@ export interface PageFeatures {
   /** The page sits beside the navigation sidebar, so it uses NAV_LAYOUTS. */
   nav?: boolean;
   facets?: boolean;
+  notes?: boolean;
 }
 
 export function pageStyles(
@@ -1079,6 +1089,7 @@ export function pageStyles(
     zoom = false,
     nav = false,
     facets = false,
+    notes = false,
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
@@ -1227,6 +1238,7 @@ export function pageStyles(
       ? [countryDotStyles(), MAP_COLORS.map((k) => `.hm-s-${k}{stroke:var(${cssVar(k)})}`).join("")]
       : []),
     ...(targets ? [targetStyles(theme)] : []),
+    ...(notes ? [noteStyles(theme)] : []),
     ...(text ? [textStyles(theme)] : []),
     ...(report ? [reportStyles(theme)] : []),
     ...(pages ? [PAGE_STYLES] : []),
@@ -1502,6 +1514,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
         (b) =>
           (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,
       ),
+      notes: usesNotes(data),
     })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,

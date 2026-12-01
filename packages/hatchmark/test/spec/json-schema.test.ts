@@ -18,6 +18,7 @@ const DEFINITIONS: Record<SpecKind, string[]> = {
   ],
   segment: ["Filter"],
   dashboard: [
+    "Annotation",
     "AreaBlock",
     "BarBlock",
     "BarListBlock",

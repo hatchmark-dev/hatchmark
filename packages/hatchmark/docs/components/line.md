@@ -87,6 +87,49 @@ target: plan
 - A target a filter, segment or grain can't follow draws nothing, and the key says why.
 - The tooltip adds the target, the pace and the attainment.
 
+## Annotations
+
+`annotations` marks days and spans of days on the time axis: a holiday, a launch, a gap in the
+data, a recession.
+
+```yaml
+type: line
+title: Black Friday brought in three times a usual day
+metrics: [revenue]
+grain: day
+annotations:
+  - date: 2026-11-27
+    label: Black Friday
+    description: Doorbuster prices ran from midnight to noon Eastern.
+  - from: 2026-11-16
+    to: 2026-11-29
+    label: Holiday sale
+```
+
+| Field         | Meaning                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `date`        | The day marked. Use either `date`, or `from` and `to`.                                 |
+| `from`, `to`  | First and last day of a span, both inclusive.                                          |
+| `label`       | Short text beside the mark, up to 60 characters.                                       |
+| `description` | Optional. A sentence the tooltip, the keyboard readout and the screen-reader text add. |
+
+At most 20 per chart. They work on line and area charts and on vertical bars with `grain`.
+
+- A day is a dashed rule through the bucket that holds it; a span shades every bucket it covers,
+  from the start of the first to the end of the last. On a bar chart the rule stops above the bar
+  and its value.
+- Labels sit in a row above the plot, beside the rule or at the start of the band, on the side with
+  room. Labels that would collide take a second row. When a label still doesn't fit whole, as on a
+  narrow card or a phone, every mark is numbered instead and the full labels, each with its date,
+  are listed under the chart, or under the grid of small multiples.
+- Hovering, tapping or stepping with the arrow keys onto a marked bucket shows the label, its date
+  and the description in the tooltip, also on charts that otherwise show their values in the
+  readout above the plot, and adds them to what a screen reader announces. The chart's description
+  lists every mark in the window.
+- The marks follow the chart: a grain switch, a period preset, a custom range or a zoom places them
+  on the buckets shown, and marks outside the window are left out. Small multiples draw them
+  in every panel and label them in the first row.
+
 ## Behavior
 
 - Up to six lines are labelled at their ends with name and latest value. More lines, or a narrow

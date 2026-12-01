@@ -1,5 +1,15 @@
 import { area as d3area, line as d3line } from "d3-shape";
 import type { LineData, Value } from "../compiler/dashboard-data.js";
+import {
+  NOTE_ROW,
+  type NotePlan,
+  noteBands,
+  noteKey,
+  noteMarks,
+  type PlacedNote,
+  placeNotes,
+  planNotes,
+} from "./annotations.js";
 import { timeLabels } from "./axis.js";
 import {
   CAPTION,
@@ -356,21 +366,72 @@ export function renderLine(
     readout = `<g class="hm-readout"${key.height > 0 ? ` transform="translate(0,${key.height})"` : ""}>${parts.join("")}</g>`;
   }
 
+  const notes = placeNotes(block.axis, block.annotations);
+  const noteAnchor = (from: number, to: number) => (p: PlacedNote) => {
+    const at = (i: number) => (n > 1 ? from + (i * (to - from)) / (n - 1) : (from + to) / 2);
+    if (!p.span) return at(p.first);
+    return p.first > 0 ? (at(p.first - 1) + at(p.first)) / 2 : from;
+  };
   const above = legendHeight > 0 ? legendHeight + 16 : top0;
-  const top = above + key.height;
-  const height = above + size.height - top0;
-  const plotBottom = height - bottomBand;
-  const axis = valueAxis(plotBottom - top);
-  const [d0, d1] = axis.domain;
-  const y = (v: number) => plotBottom - fraction(v, d0, d1) * (plotBottom - top);
-  const targets = series.map((_, k) => {
-    const v = (plotted[k] as Value[])[lastIndex[k] ?? -1];
-    return isNumber(v) ? y(v) : plotBottom;
-  });
-  const centres = direct ? stackLabels(targets, LABEL_LINE, 2, 0, plotBottom + 4) : [];
-  const moved = centres.some((c, k) => Math.abs(c - (targets[k] as number)) > 0.5);
-  const plotLeft = blank ? 0 : axis.labelWidth + 8;
-  const plotRight = size.width - (direct ? directWidth + (moved ? 6 : 0) : 4);
+  const frame = (plan: NotePlan) => {
+    const footnotes = noteKey(ctx, notes, plan.numbered && ctx.panel === undefined, size.width);
+    const top = above + key.height + plan.rows * NOTE_ROW;
+    const height = above + size.height - top0 + footnotes.height;
+    const plotBottom = height - bottomBand - footnotes.height;
+    const axis = valueAxis(plotBottom - top);
+    const [d0, d1] = axis.domain;
+    const y = (v: number) => plotBottom - fraction(v, d0, d1) * (plotBottom - top);
+    const targets = series.map((_, k) => {
+      const v = (plotted[k] as Value[])[lastIndex[k] ?? -1];
+      return isNumber(v) ? y(v) : plotBottom;
+    });
+    const centres = direct ? stackLabels(targets, LABEL_LINE, 2, 0, plotBottom + 4) : [];
+    const moved = centres.some((c, k) => Math.abs(c - (targets[k] as number)) > 0.5);
+    const plotLeft = blank ? 0 : axis.labelWidth + 8;
+    const plotRight = size.width - (direct ? directWidth + (moved ? 6 : 0) : 4);
+    const fit = planNotes(notes, noteAnchor(plotLeft, plotRight), plotLeft, plotRight);
+    return {
+      plan,
+      fit,
+      footnotes,
+      top,
+      height,
+      plotBottom,
+      axis,
+      d0,
+      d1,
+      y,
+      targets,
+      centres,
+      moved,
+      plotLeft,
+      plotRight,
+    };
+  };
+  const roughRight = size.width - (direct ? directWidth : 4);
+  let settled = frame(planNotes(notes, noteAnchor(left, roughRight), left, roughRight));
+  while ((settled.fit.numbered && !settled.plan.numbered) || settled.fit.rows > settled.plan.rows) {
+    settled = frame({
+      numbered: settled.plan.numbered || settled.fit.numbered,
+      rows: Math.max(settled.plan.rows, settled.fit.rows),
+    });
+  }
+  const {
+    plan,
+    footnotes,
+    top,
+    height,
+    plotBottom,
+    axis,
+    d0,
+    d1,
+    y,
+    targets,
+    centres,
+    moved,
+    plotLeft,
+    plotRight,
+  } = settled;
   const plotWidth = plotRight - plotLeft;
   const step = n > 1 ? plotWidth / (n - 1) : 0;
   const x = (i: number) => (n > 1 ? plotLeft + i * step : plotLeft + plotWidth / 2);
@@ -436,9 +497,17 @@ export function renderLine(
     );
   }
   parts.push(
+    noteBands(ctx, notes, slot, top, plotBottom),
     blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
       : drawYAxis(paint, axis, y, plotLeft, plotRight, valueLabels),
+    noteMarks(
+      ctx,
+      notes,
+      noteAnchor(plotLeft, plotRight),
+      { top, bottom: plotBottom, left: plotLeft, right: plotRight, plan },
+      ctx.panel === undefined || ctx.panel.notes === true,
+    ),
   );
 
   const stacked = block.type === "area" && block.stack === true;
@@ -529,6 +598,7 @@ export function renderLine(
         lang: locale,
       }),
     ),
+    footnotes.svg(plotBottom + bottomBand),
   );
 
   if (empty)
@@ -579,6 +649,7 @@ export function renderLine(
       y: `${d0},${d1},${r(plotBottom)},${r(top)}`,
       plot: `${r(plotLeft)},${r(top)},${r(plotRight)},${r(plotBottom)}`,
       ...(direct || (ctx.panel !== undefined && series.length > 1) ? {} : { readout: 1 }),
+      ...(plan.numbered ? { notes: "n" } : {}),
     },
     parts.join(""),
     standalone,

@@ -11,6 +11,7 @@ import type {
   Value,
 } from "../src/compiler/dashboard-data.js";
 import { HEIGHT_PRESETS, type HeightPreset } from "../src/spec/layout.js";
+import { ANNOTATIONS } from "./annotations.js";
 import { BAR_LISTS } from "./bar-lists.js";
 import { COHORTS } from "./cohorts.js";
 import { FACETS } from "./facets.js";
@@ -95,7 +96,8 @@ export interface GalleryVariant {
     | "map"
     | "text"
     | "card-title"
-    | "waterfall";
+    | "waterfall"
+    | "annotation";
   variant: string;
   title: string;
   data: DashboardData;
@@ -1903,6 +1905,7 @@ export const GALLERY: GalleryVariant[] = [
   ...TEXTS,
   ...CARD_TITLES,
   ...WATERFALLS,
+  ...ANNOTATIONS,
 ].map((v) => ({ ...v, data: withCurrencies(v.data) }));
 
 export type { KpiData };

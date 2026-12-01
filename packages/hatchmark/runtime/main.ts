@@ -55,7 +55,11 @@ interface RuntimeChart {
   status?: string[];
   totalStatus?: string[];
   targets?: { label: string; text: string[]; pace?: string[]; att?: string[] }[];
+  notes?: { label: string; when: string; text?: string; at: [number, number] }[];
 }
+
+const notesAt = (chart: RuntimeChart, index: number) =>
+  (chart.notes ?? []).filter((note) => note.at[0] <= index && index <= note.at[1]);
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -169,6 +173,26 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     });
   };
 
+  const noteBlocks = (index: number) =>
+    notesAt(chart, index).map((note) => {
+      const block = element("div", "hm-tip-note");
+      const head = element("div", "hm-tip-nh", note.label);
+      head.append(element("span", "hm-tip-nw", note.when));
+      block.append(head);
+      if (note.text) block.append(element("div", "hm-tip-nt", note.text));
+      return block;
+    });
+
+  const noteTip = (index: number) => {
+    if (!tip) {
+      tip = element("div", chart.swatch === "square" ? "hm-tip hm-tip-sq" : "hm-tip");
+      tip.setAttribute("aria-hidden", "true");
+      figure.append(tip);
+    }
+    tip.replaceChildren(...noteBlocks(index));
+    tip.style.display = "flex";
+  };
+
   const tooltip = (index: number): HTMLDivElement => {
     if (!tip) {
       tip = element("div", chart.swatch === "square" ? "hm-tip hm-tip-sq" : "hm-tip");
@@ -242,6 +266,7 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       detail("Pace to date", target.pace?.[index]);
       detail("Attained", target.att?.[index]);
     }
+    tip.append(...noteBlocks(index));
     tip.style.display = "flex";
     return tip;
   };
@@ -365,6 +390,12 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
       svg.append(overlay);
       if (svg.hasAttribute("data-hm-readout")) {
         fillReadout(svg, index);
+        if (quiet || notesAt(chart, index).length === 0) {
+          if (tip) tip.style.display = "none";
+          return;
+        }
+        noteTip(index);
+        place(svg, x, top);
         return;
       }
       if (quiet) return;
@@ -648,6 +679,9 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
             `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,
           ]
         : []),
+      ...notesAt(chart, index).map(
+        (note) => `${note.label}, ${note.when}${note.text ? `: ${note.text}` : ""}`,
+      ),
       ...(lo < hi ? [`selected ${chart.headers[lo]} to ${chart.headers[hi]}, Enter zooms in`] : []),
     ].join(", ");
   });

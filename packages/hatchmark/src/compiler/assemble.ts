@@ -1825,7 +1825,17 @@ class Assembler {
   ): T {
     const built = build(block, plan);
     const facet = this.facet(block, plan, built);
-    const data = facet === undefined ? built : { ...built, facet };
+    const notes = block.annotations?.map(({ date, from, to, label, description }) => ({
+      label,
+      ...(description === undefined ? {} : { description }),
+      from: (date ?? from) as string,
+      to: (date ?? to) as string,
+    }));
+    const data = {
+      ...built,
+      ...(facet === undefined ? {} : { facet }),
+      ...(notes === undefined || built.axis.kind !== "time" ? {} : { annotations: notes }),
+    };
     const variants = (plan.grains ?? []).map((g) => {
       const { axis, series, totals, target } = build(
         { ...block, grain: g.grain },

@@ -1,5 +1,14 @@
 import { scaleBand } from "d3-scale";
 import type { BarData, Value } from "../compiler/dashboard-data.js";
+import {
+  NOTE_ROW,
+  noteBands,
+  noteKey,
+  noteMarks,
+  type PlacedNote,
+  placeNotes,
+  planNotes,
+} from "./annotations.js";
 import { timeLabels } from "./axis.js";
 import {
   BODY,
@@ -498,16 +507,49 @@ export function renderBar(
     totalText !== undefined &&
     n <= 24 &&
     totalText.every((t) => textWidth(t, valueStyle) <= step - 2);
-  const top = provisionalTop + (showValues ? LABEL_LINE : 0);
+  const gap = (step - bw) / 2;
+  const slot = (i: number): [number, number] => [
+    (band(i) as number) - gap,
+    (band(i) as number) + bw + gap,
+  ];
+  const middle = (i: number) => (band(i) as number) + bw / 2;
+  const notes = placeNotes(block.axis, block.annotations);
+  const noteAnchor = (p: PlacedNote) => (p.span ? slot(p.first)[0] : middle(p.first));
+  const plan = planNotes(notes, noteAnchor, plotLeft, plotRight);
+  const footnotes = noteKey(ctx, notes, plan.numbered && ctx.panel === undefined, size.width);
+  const top = provisionalTop + (showValues ? LABEL_LINE : 0) + plan.rows * NOTE_ROW;
   const plotBottom = size.height - bottomBand;
   const axis = valueAxis(plotBottom - top);
   const [d0, d1] = axis.domain;
   const y = (v: number) => plotBottom - fraction(v, d0, d1) * (plotBottom - top);
   parts.push(defs(plotLeft, top));
   parts.push(
+    noteBands(ctx, notes, slot, top, plotBottom),
     blank
       ? svgLine(paint, plotLeft, plotBottom, plotRight, plotBottom, "baseline")
       : drawYAxis(paint, axis, y, plotLeft, plotRight, valueLabels),
+    noteMarks(
+      ctx,
+      notes,
+      noteAnchor,
+      {
+        top,
+        bottom: (p) => {
+          const tops = ext.flatMap((e) => {
+            const [a, b] = e[p.first] ?? [0, 0];
+            return a === b ? [] : [Math.min(y(a), y(b))];
+          });
+          if (tops.length === 0) return plotBottom;
+          const total = totals?.[p.first];
+          const labelled = showValues && isNumber(total) && total >= 0;
+          return Math.min(...tops) - (labelled ? LABEL_LINE + 6 : 3);
+        },
+        left: plotLeft,
+        right: plotRight,
+        plan,
+      },
+      ctx.panel === undefined || ctx.panel.notes === true,
+    ),
   );
   const inner = scaleBand<number>()
     .domain(series.map((_, k) => k))
@@ -620,14 +662,16 @@ export function renderBar(
         block.withheld,
       ),
     );
+  parts.push(footnotes.svg(size.height));
   return svgRoot(
-    size,
+    { width: size.width, height: size.height + footnotes.height },
     label,
     {
       kind: "bar",
       o: "v",
       band: `${r((band(0) ?? plotLeft) - (step - bw) / 2)},${r((band(0) ?? plotLeft) - (step - bw) / 2 + n * step)},${n}`,
       plot: `${r(plotLeft)},${r(top)},${r(plotRight)},${r(plotBottom)}`,
+      ...(plan.numbered ? { notes: "n" } : {}),
     },
     parts.join(""),
     standalone,

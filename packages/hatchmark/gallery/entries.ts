@@ -45,6 +45,7 @@ export function galleryHead(base: string, theme: Theme = DEFAULT_THEME): string 
       barLists: true,
       cohorts: true,
       facets: true,
+      notes: true,
     },
   );
 }
