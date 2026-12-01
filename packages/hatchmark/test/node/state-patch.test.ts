@@ -147,4 +147,38 @@ describe("JSON patches between filter states", () => {
     for (const key of Object.keys(read.states))
       expect(text(read.states[key])).toBe(text(segments.states[key]));
   });
+
+  it("writes a pick once per value when its blocks are the same under every combination", () => {
+    const blocks = { "": [{ id: "trend", type: "kpi", value: 7 }] };
+    const state = (club: string) => ({
+      selected: [],
+      select: { club: club === "" ? [] : [club] },
+      data: { blocks: [] } as unknown as SegmentData["states"][string]["data"],
+    });
+    const headers = ["", "EU", "NATO"].map(
+      (club) => [JSON.stringify([club === "" ? [] : [club], ""]), state(club)] as const,
+    );
+    const picks: NonNullable<SegmentData["picks"]> = {};
+    for (const [header, own] of headers)
+      for (const country of ["France", "Norway"])
+        picks[JSON.stringify([header, "country", country])] = {
+          selected: own.selected,
+          select: { ...own.select, country: [country] },
+          blocks:
+            country === "Norway" && header.includes("EU")
+              ? ({ "": [{ id: "trend", type: "kpi", value: 9 }] } as never)
+              : (blocks as never),
+        };
+    const segments = { version: 1, states: Object.fromEntries(headers), picks } as SegmentData;
+    const embedded = embedSegments(segments, headers[0]?.[1].data);
+    const likes = Object.values(embedded.picks ?? {}).filter((p) => "like" in p);
+    expect(likes).toHaveLength(3);
+    expect(text(readSegments(JSON.parse(text(embedded))))).toBe(text(segments));
+
+    const broken = JSON.parse(text(embedded));
+    const [key] = Object.entries(broken.picks).find(([, p]) => "like" in (p as object)) ?? [];
+    broken.picks[key as string].like = "nowhere";
+    const read = readSegments(broken) as SegmentData;
+    expect(Object.keys(read.picks ?? {})).toEqual(Object.keys(picks).filter((k) => k !== key));
+  });
 });
