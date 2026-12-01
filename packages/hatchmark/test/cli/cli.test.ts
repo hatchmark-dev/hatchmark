@@ -702,7 +702,7 @@ describe("schema, explain, version, doctor", () => {
     const cwd = await tempDir();
     expect((await cli(["version"], { cwd })).json()).toMatchObject({
       format_version: "1",
-      version: "0.0.0",
+      version: VERSION,
     });
     const doctor = await cli(["doctor"], { cwd });
     expect(doctor.code).toBe(0);

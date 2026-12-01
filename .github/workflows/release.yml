@@ -9,6 +9,8 @@ on:
       - .dockerignore
       - .github/workflows/release.yml
       - scripts/release-image-tags.ts
+      - scripts/npm-publish.ts
+      - packages/*/package.json
 
 permissions: {}
 
@@ -19,6 +21,7 @@ concurrency:
 env:
   IMAGE: ghcr.io/hatchmark-dev/hatchmark
   DESCRIPTION: Agent-first dashboards from YAML specs. Runs hatchmark serve to rebuild and serve them on a schedule.
+  NPM_PACKAGES: hatchmark @hatchmark/elements @hatchmark/react
 
 jobs:
   version:
@@ -94,6 +97,68 @@ jobs:
           [ "$architectures" = "$ARCH" ]
           grep -q 'spdx.dev/Document' <<< "$predicates"
           grep -q 'slsa.dev/provenance' <<< "$predicates"
+
+  npm-dry-run:
+    if: github.event_name == 'pull_request'
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter hatchmark build
+      - run: node scripts/npm-publish.ts --dry-run
+      - name: Install the packed tarballs in an empty project and run them
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarballs" "$RUNNER_TEMP/app"
+          for name in $NPM_PACKAGES; do pnpm --filter "$name" pack --pack-destination "$RUNNER_TEMP/tarballs"; done
+          cd "$RUNNER_TEMP/app"
+          echo '{"private":true,"type":"module"}' > package.json
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/tarballs/*.tgz react@19 react-dom@19
+          npx hatchmark version
+          npx hatchmark init shop
+          npx hatchmark check --cwd shop
+          node -e 'const m = await import("@hatchmark/elements/server"); if (typeof m.renderChartHtml !== "function") process.exit(1)'
+          node -e 'const m = await import("@hatchmark/react"); if (typeof m.HatchmarkChart !== "function") process.exit(1)'
+          node -e 'const m = await import("@hatchmark/react/server"); if (typeof m.fetchBlock !== "function") process.exit(1)'
+
+  npm-publish:
+    if: github.event_name == 'release' && github.repository == 'hatchmark-dev/hatchmark'
+    needs: version
+    concurrency:
+      group: release-npm
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter hatchmark build
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -o pipefail
+          PUBLISHED_RELEASES=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | {tag_name, draft, prerelease}')
+          PUBLISHED_RELEASES="$PUBLISHED_RELEASES" node scripts/npm-publish.ts
 
   build:
     name: build (${{ matrix.arch }})
