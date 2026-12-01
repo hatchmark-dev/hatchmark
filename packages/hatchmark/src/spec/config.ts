@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { THEME_NAMES } from "../render/theme.js";
 import paletteTokens from "../render/themes/palettes.json" with { type: "json" };
 import {
   type Anchors,
@@ -689,7 +688,6 @@ export const PROJECT_DEFAULTS = {
   locale: "en-US",
   currency: "USD",
   timezone: "UTC",
-  theme: "west-coast",
   telemetry: true,
   sources: {},
 } as const;
@@ -765,9 +763,6 @@ export const projectConfigSchema = z
         description:
           "Where week, quarter and year buckets begin. A fiscal year is a year anchor; a week start is the week anchor.",
       }),
-    theme: z.enum(THEME_NAMES).meta({
-      description: `Theme: type, colour, spacing and chart styling. One of ${THEME_NAMES.join(", ")}.`,
-    }),
     palette: z
       .preprocess(
         (name) =>

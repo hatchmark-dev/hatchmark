@@ -10,7 +10,6 @@ timezone: America/New_York
 anchors:
   week: sunday
   year: 01-01
-theme: east-coast
 palette: bluebell
 brand:
   logo: assets/logo.svg

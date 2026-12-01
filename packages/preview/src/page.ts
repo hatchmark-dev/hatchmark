@@ -1,4 +1,3 @@
-import { DEFAULT_THEME } from "../../hatchmark/src/render/theme.js";
 import { PALETTE_ALIASES, PALETTE_NAMES } from "../../hatchmark/src/spec/config.js";
 import type { GalleryEntry } from "./entries.js";
 
@@ -21,13 +20,6 @@ export interface SiteInput {
   examples?: readonly Example[];
   head: string;
   build: BuildInfo;
-  /** The gallery in other themes, each written under <name>/components/. */
-  themes?: readonly {
-    name: string;
-    label: string;
-    entries: readonly GalleryEntry[];
-    head: string;
-  }[];
 }
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -240,12 +232,11 @@ const copyButton = document.getElementById("copy");
 const menuButton = document.getElementById("menu");
 const localeSelect = document.getElementById("locale");
 const paletteSelect = document.getElementById("palette");
-const lookSelect = document.getElementById("look");
 const LOCALES = ["en-US", "de-DE", "ja-JP"];
 const PALETTES = ${JSON.stringify(PREVIEW_PALETTES)};
 const PALETTE_ALIASES = ${JSON.stringify(PALETTE_ALIASES)};
 const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US", palette: "", look: "" };
+const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US", palette: "" };
 let openComponent = "";
 let userScrolled = false;
 function link(route) {
@@ -262,12 +253,10 @@ function anchorOf(route) {
   return route.replace("/", "--");
 }
 function componentPage(component) {
-  const base = state.look ? state.look + "/components/" : "components/";
-  return component ? base + component + "/" : base;
+  return component ? "components/" + component + "/" : "components/";
 }
-function localize(path, locale, palette, look) {
+function localize(path, locale, palette) {
   if (!path.startsWith("dashboard/")) return path;
-  if (look) return "dashboard-theme-" + look + path.slice("dashboard".length);
   if (palette) return "dashboard-palette-" + palette + path.slice("dashboard".length);
   return locale !== "en-US" ? "dashboard-" + locale + path.slice("dashboard".length) : path;
 }
@@ -287,22 +276,15 @@ function read() {
   const palette = Object.hasOwn(PALETTE_ALIASES, asked) ? PALETTE_ALIASES[asked] : asked;
   state.palette = PALETTES.includes(palette) ? palette : "";
   if (state.palette) state.locale = "en-US";
-  const look = params.get("look");
-  state.look = LOOKS.includes(look) ? look : "";
-  if (state.look) {
-    state.locale = "en-US";
-    state.palette = "";
-  }
 }
 function params() {
   const params = new URLSearchParams({ theme: state.theme, width: state.width });
   if (state.locale !== "en-US") params.set("locale", state.locale);
   if (state.palette) params.set("palette", state.palette);
-  if (state.look) params.set("look", state.look);
   return "?" + params;
 }
 function frameSrc() {
-  if (isPage(state.route)) return localize(PAGES[state.route], state.locale, state.palette, state.look) + location.search;
+  if (isPage(state.route)) return localize(PAGES[state.route], state.locale, state.palette) + location.search;
   const page = componentPage(state.route.split("/")[0]) + location.search;
   return state.route.includes("/") ? page + "#" + anchorOf(state.route) : page;
 }
@@ -359,8 +341,6 @@ function paint() {
   localeSelect.hidden = !(isPage(state.route) && PAGES[state.route].startsWith("dashboard/"));
   paletteSelect.value = state.palette;
   paletteSelect.hidden = localeSelect.hidden;
-  lookSelect.value = state.look;
-  lookSelect.hidden = LOOKS.length === 0 || (isPage(state.route) && localeSelect.hidden);
   paintCrumb();
   paintNav();
   history.replaceState(null, "", "#/" + state.route + params());
@@ -380,37 +360,24 @@ function follow(inner) {
   const path = inner.location.pathname.slice(1);
   for (const [route, base] of Object.entries(PAGES)) {
     for (const locale of LOCALES) {
-      if (path !== localize(base, locale, "", "")) continue;
+      if (path !== localize(base, locale, "")) continue;
       state.route = route;
       if (base.startsWith("dashboard/")) {
         state.locale = locale;
         state.palette = "";
-        state.look = "";
       }
       return;
     }
-    for (const look of LOOKS) {
-      if (path !== localize(base, "en-US", "", look)) continue;
-      state.route = route;
-      state.locale = "en-US";
-      state.palette = "";
-      state.look = look;
-      return;
-    }
     for (const palette of PALETTES) {
-      if (path !== localize(base, "en-US", palette, "")) continue;
+      if (path !== localize(base, "en-US", palette)) continue;
       state.route = route;
       state.locale = "en-US";
       state.palette = palette;
-      state.look = "";
       return;
     }
   }
-  const look = LOOKS.find((name) => path.startsWith(name + "/components/")) ?? "";
-  const rest = look ? path.slice(look.length + 1) : path;
-  if (!rest.startsWith("components/")) return;
-  state.look = look;
-  const component = rest.slice("components/".length).split("/")[0];
+  if (!path.startsWith("components/")) return;
+  const component = path.slice("components/".length).split("/")[0];
   state.route = routeOf(inner.location.hash.slice(1)) || (link(component) ? component : "");
 }
 function copy(button, clipboard) {
@@ -515,19 +482,11 @@ for (const button of document.querySelectorAll("button[data-width]")) {
 localeSelect.addEventListener("change", () => {
   state.locale = localeSelect.value;
   state.palette = "";
-  state.look = "";
   apply();
 });
 paletteSelect.addEventListener("change", () => {
   state.palette = paletteSelect.value;
   state.locale = "en-US";
-  state.look = "";
-  apply();
-});
-lookSelect.addEventListener("change", () => {
-  state.look = lookSelect.value;
-  state.locale = "en-US";
-  state.palette = "";
   apply();
 });
 copyButton.addEventListener("click", () => copy(copyButton, navigator.clipboard));
@@ -623,10 +582,6 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
   const pages = Object.fromEntries(
     [...PAGES, ...examplePages(examples)].map(([id, , path]) => [id, path]),
   );
-  const looks = (input.themes ?? []).map((t) => t.name);
-  const lookOptions = (input.themes ?? []).map(
-    (t) => `<option value="${t.name}">${escapeHtml(t.label)}</option>`,
-  );
   const body = `<header>
 <button type="button" id="menu" aria-label="Menu" aria-controls="nav" aria-expanded="false">${icon("menu")}</button>
 <strong class="brand"><img class="light" src="/_brand/hatchmark-mark-light.svg" alt="Hatchmark" width="16" height="20"><img class="dark" src="/_brand/hatchmark-mark-dark.svg" alt="Hatchmark" width="16" height="20"><span>preview</span></strong>
@@ -635,7 +590,6 @@ function shell(input: SiteInput, groups: Map<string, GalleryEntry[]>): string {
 <span id="crumb"></span>
 <select id="locale" aria-label="Dashboard locale" hidden>${locales.join("")}</select>
 <select id="palette" aria-label="Dashboard palette" hidden><option value="">No brand</option>${palettes.join("")}</select>
-<select id="look" aria-label="Theme" hidden><option value="">${escapeHtml(DEFAULT_THEME.name)}</option>${lookOptions.join("")}</select>
 <button type="button" id="theme" aria-label="Dark theme" aria-pressed="false" title="Dark theme (T)">${icon("sun")}${icon("moon")}</button>
 <div role="group" aria-label="Width"><button type="button" data-width="desktop" aria-label="Desktop" aria-pressed="false" title="Desktop">${icon("desktop")}</button><button type="button" data-width="mobile" aria-label="390 px" aria-pressed="false" title="390 px wide">${icon("phone")}</button></div>
 <button type="button" id="copy" aria-label="Copy link" title="Copy a link that reopens this view">${icon("link")}<span>Copy link</span></button>
@@ -644,7 +598,6 @@ ${navigation(groups, examples)}
 <main><iframe id="frame" title="Preview" src="components/"></iframe></main>
 <script>
 const PAGES = ${JSON.stringify(pages)};
-const LOOKS = ${JSON.stringify(looks)};
 ${SHELL_SCRIPT}
 </script>`;
   return htmlDocument(`Hatchmark preview · ${label}`, SHELL_STYLE, body);
@@ -692,9 +645,8 @@ const GALLERY_SCRIPT = `<script>
   const theme = pinned === "dark" ? "dark" : "light";
   params.delete("embed");
   params.delete("theme");
-  const [prefix, inner] = location.pathname.split("/components/");
+  const inner = location.pathname.split("/components/")[1];
   const component = inner?.split("/")[0] ?? "";
-  const look = prefix?.slice(1) ?? "";
   if (window.top === window.self) {
     const route = location.hash
       ? location.hash.slice(1).replace("--", "/")
@@ -704,7 +656,6 @@ const GALLERY_SCRIPT = `<script>
     const search = params.size > 0 ? "?" + params : "";
     const hashParams = new URLSearchParams();
     if (pinned === "dark" || pinned === "light") hashParams.set("theme", pinned);
-    if (look) hashParams.set("look", look);
     const query = hashParams.size > 0 ? "?" + hashParams : "";
     location.replace("/" + search + "#/" + route + query);
   } else if (embed) {
@@ -811,17 +762,6 @@ export function renderSite(input: SiteInput): Map<string, string> {
   if (examples.length > 0) site.set("examples/index.html", exampleIndex(input, examples));
   for (const [component, variants] of groups) {
     site.set(`components/${component}/index.html`, componentGallery(input, component, variants));
-  }
-  for (const theme of input.themes ?? []) {
-    const themed = { ...input, entries: theme.entries, head: theme.head };
-    const themeGroups = groupByComponent(theme.entries);
-    site.set(`${theme.name}/components/index.html`, componentIndex(themed, themeGroups));
-    for (const [component, variants] of themeGroups) {
-      site.set(
-        `${theme.name}/components/${component}/index.html`,
-        componentGallery(themed, component, variants),
-      );
-    }
   }
   site.set("404.html", notice("Not found", '<a href="/">Back to the preview</a>'));
   return site;

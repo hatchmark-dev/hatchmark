@@ -17,7 +17,7 @@ let origin: string;
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "hatchmark-preview-embed-"));
   const table = entries.filter((entry) => entry.component === "table");
-  const site = renderSite({ entries: table, themes: [], head, build: { pr: 12, sha: "local" } });
+  const site = renderSite({ entries: table, head, build: { pr: 12, sha: "local" } });
   for (const [file, html] of site) {
     await mkdir(path.dirname(path.join(dir, file)), { recursive: true });
     await writeFile(path.join(dir, file), html);

@@ -10,7 +10,6 @@ currency: USD
 timezone: America/New_York
 anchors:
   week: sunday
-theme: west-coast
 palette: fern
 brand:
   logo: assets/logo.svg

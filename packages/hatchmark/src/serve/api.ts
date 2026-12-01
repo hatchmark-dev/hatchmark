@@ -289,7 +289,7 @@ export function createApi(
     if (page === undefined)
       return { problem: notFound(`there is no dashboard "${name}"`, names, name) };
     const look: BlockLook = { palette: state.index.palette };
-    const theme = themeFor("west-coast", look.palette);
+    const theme = themeFor(look.palette);
     const draw =
       pageDraw || blockDraw ? drawOptions(...(route.slice(-2) as [string, string])) : undefined;
     if (draw !== undefined && "problem" in draw) return draw;

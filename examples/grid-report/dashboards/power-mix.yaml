@@ -56,7 +56,8 @@ blocks:
         description: The law extended and expanded federal tax credits for wind and solar.
   - type: text
     id: story
-    span: 5
+    title: From coal to gas, wind and sun
+    span: 4
     markdown: |
       Coal's fall is the biggest change in American power this century. Plants that made **{{coal_share_2001}}** of the country's electricity in 2001 made **{{coal_share}}** in 2025, and most of that share went to natural gas, which rose from **{{gas_share_2001}}** to **{{gas_share}}**.
 
@@ -75,7 +76,8 @@ blocks:
       - date: 2022-08-16
         label: Inflation Reduction Act
         description: The law extended and expanded federal tax credits for wind and solar.
-    span: 7
+    span: 8
+    height: compact
   - type: map
     id: states
     title: The Plains run on wind, 2025
@@ -86,9 +88,9 @@ blocks:
     scale:
       type: threshold
       breaks: [0.1, 0.2, 0.3, 0.45]
-    span: 7
+    span: 6
   - type: group
-    span: 5
+    span: 6
     direction: column
     card: false
     blocks:
@@ -97,7 +99,7 @@ blocks:
         title: Highest shares
         metric: wind_solar_share
         by: state
-        limit: 8
+        limit: 11
       - type: text
         id: states_note
         markdown: |

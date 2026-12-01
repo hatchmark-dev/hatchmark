@@ -36,7 +36,6 @@ const FILES = {
     locale: "en-US",
     currency: "EUR",
     timezone: "UTC",
-    theme: "west-coast",
     telemetry: false,
     query: { columns: { orders: ["customer"] } },
     sources: { orders: { type: "csv", path: "data/orders.csv" } },

@@ -49,7 +49,6 @@ beforeAll(async () => {
     locale: "en-US",
     timezone: "America/New_York",
     currency: "USD",
-    theme: "west-coast",
     telemetry: false,
     dataDir: "data",
     metricsDir: "metrics",

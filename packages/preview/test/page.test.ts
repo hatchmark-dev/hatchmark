@@ -98,37 +98,6 @@ describe("preview site", () => {
     ).toThrow(/preview page/);
   });
 
-  it("writes the gallery again under each other theme and offers a theme select", () => {
-    const site = renderSite({
-      ...empty,
-      entries: [kpi("plain")],
-      themes: [
-        {
-          name: "east-coast",
-          label: "East Coast",
-          entries: [kpi("plain", "East Coast plain")],
-          head: "<style>e</style>",
-        },
-      ],
-    });
-    expect([...site.keys()]).toEqual([
-      "index.html",
-      "components/index.html",
-      "components/kpi/index.html",
-      "east-coast/components/index.html",
-      "east-coast/components/kpi/index.html",
-      "404.html",
-    ]);
-    expect(site.get("east-coast/components/kpi/index.html")).toContain("East Coast plain");
-    expect(site.get("east-coast/components/kpi/index.html")).toContain("<style>e</style>");
-    expect(site.get("components/kpi/index.html")).not.toContain("<style>e</style>");
-    const shell = site.get("index.html") ?? "";
-    expect(shell).toContain('<select id="look" aria-label="Theme" hidden>');
-    expect(shell).toContain('<option value="east-coast">East Coast</option>');
-    expect(shell).toContain('const LOOKS = ["east-coast"];');
-    expect(renderSite(empty).get("index.html")).toContain("const LOOKS = [];");
-  });
-
   it("frames the gallery and offers the theme, width and locale controls", () => {
     const shell = renderSite(empty).get("index.html") ?? "";
     expect(shell).toContain('<iframe id="frame" title="Preview" src="components/">');

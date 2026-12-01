@@ -10,7 +10,6 @@ timezone: America/Denver
 anchors:
   week: monday
   quarter: 01-01
-theme: west-coast
 palette: berry
 brand:
   logo: assets/logo.svg

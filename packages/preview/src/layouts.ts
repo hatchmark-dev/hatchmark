@@ -588,7 +588,6 @@ export function layoutProject(): string {
       currency: "USD",
       timezone: "UTC",
       anchors: { week: "sunday" },
-      theme: "west-coast",
       telemetry: false,
       sources: {
         payments: { type: "csv", path: "data/payments.csv", freshness: { column: "day" } },

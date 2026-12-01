@@ -53,7 +53,6 @@ async function regionProject(regions: string[]): Promise<string> {
         metricsDir: "metrics",
         dashboardsDir: "dashboards",
         outDir: "dist",
-        theme: "west-coast",
         locale: "en-US",
         currency: "USD",
         timezone: "UTC",

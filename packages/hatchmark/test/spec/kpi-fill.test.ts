@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { themeFor } from "../../src/render/theme.js";
+import { DEFAULT_THEME } from "../../src/render/theme.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { kpiShapeHeight } from "../../src/spec/kpi-fit.js";
-import { CONFIG, DASHBOARD, METRICS, projectFrom } from "./helpers.js";
+import { DASHBOARD, METRICS, projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
 
@@ -30,14 +30,12 @@ const group = (blocks: unknown[], extra: Record<string, unknown> = {}) => ({
 const { time: _, ...UNTIMED } = METRICS.orders as Record<string, unknown>;
 
 interface Options {
-  theme?: string;
   nav?: boolean;
   period?: unknown;
 }
 
-function check(blocks: unknown[], { theme, nav = false, period = PERIOD }: Options = {}) {
+function check(blocks: unknown[], { nav = false, period = PERIOD }: Options = {}) {
   const project = projectFrom({
-    ...(theme === undefined ? {} : { config: { ...CONFIG, theme } }),
     metrics: { ...METRICS, untimed: UNTIMED },
     dashboards: {
       sales: { title: "Sales", period, blocks },
@@ -162,26 +160,16 @@ describe("KPIs that leave most of their row empty (HM5080)", () => {
     ).toEqual([]);
     expect(fills([group(pair()), line({ split: "region", height: "tall" })])).toEqual([]);
   });
-
-  it("measures the narrower east-coast cells", () => {
-    const blocks = [...pair({ span: 2 }), line({ height: "compact" })];
-    expect(fills(blocks, { theme: "east-coast" })).toHaveLength(1);
-    expect(fills(blocks)).toEqual([]);
-  });
 });
 
 describe("KPI height estimate", () => {
   const tile = { sparkline: false, target: false };
   const spark = { sparkline: true, target: false };
   it("equals the single-line cell heights the browser draws at 1440 px", () => {
-    const west = themeFor("west-coast");
-    const east = themeFor("east-coast");
-    const height = (tiles: (typeof tile)[], stacked: boolean, theme: typeof west) =>
-      kpiShapeHeight({ tiles, stacked }, "default", false, theme);
-    expect(height([tile], false, west)).toBe(106);
-    expect(height([spark], false, west)).toBe(142);
-    expect(height([tile, tile], true, west)).toBe(210);
-    expect(height([tile], false, east)).toBe(85);
-    expect(height([spark], false, east)).toBe(121);
+    const height = (tiles: (typeof tile)[], stacked: boolean) =>
+      kpiShapeHeight({ tiles, stacked }, "default", false, DEFAULT_THEME);
+    expect(height([tile], false)).toBe(106);
+    expect(height([spark], false)).toBe(142);
+    expect(height([tile, tile], true)).toBe(210);
   });
 });

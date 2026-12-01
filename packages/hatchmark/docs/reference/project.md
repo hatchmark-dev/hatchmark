@@ -18,7 +18,6 @@ currency: USD
 timezone: America/New_York
 anchors:
   week: sunday
-theme: west-coast
 telemetry: true
 sources:
   orders:
@@ -38,7 +37,6 @@ sources:
 | `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.                 |
 | `timezone`      | IANA time zone for date buckets. See [Time zone](#time-zone).                              |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts.       |
-| `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                          |
 | `palette`       | Optional. Colour palette, default `bluebell`. See [theme.md](../guides/theme.md#palettes). |
 | `brand`         | Optional. `logo`: an SVG file shown before the project name in the page header.            |
 | `nav`           | Optional. Page order, groups and names. See [Navigation](#navigation).                     |

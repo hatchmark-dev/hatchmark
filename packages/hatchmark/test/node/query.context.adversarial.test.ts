@@ -46,7 +46,6 @@ const FILES = {
     outDir: "dist",
     locale: "en-US",
     currency: "USD",
-    theme: "west-coast",
     telemetry: false,
     timezone: "America/Los_Angeles",
     sources: {

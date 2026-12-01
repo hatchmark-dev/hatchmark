@@ -29,7 +29,7 @@ const TARGET_MARGIN = 8;
 export function kpiTileHeight(tile: KpiTile, preset: HeightPreset, theme: Theme): number {
   const size = theme.height[preset].desktop;
   const caption = theme.type.caption.lineHeight;
-  const padding = theme.frame ? 0 : 2 * theme.density.kpiPadding;
+  const padding = 2 * theme.density.kpiPadding;
   const spark = tile.sparkline ? KPI_GAP + SPARK_MARGIN + size.sparkline : 0;
   const target = tile.target
     ? KPI_GAP + TARGET_MARGIN + caption + KPI_GAP + theme.target.meterHeight + KPI_GAP + caption
@@ -44,16 +44,10 @@ export function kpiShapeHeight(
   title: boolean,
   theme: Theme,
 ): number {
-  const frame = theme.frame ? theme.frame.width + theme.frame.paddingTop : 2;
-  const head = title
-    ? theme.type.title.lineHeight + (theme.frame ? 14 : theme.density.cardPadding)
-    : 0;
+  const head = title ? theme.type.title.lineHeight + theme.density.cardPadding : 0;
   const cells = shape.tiles.map((tile) => kpiTileHeight(tile, preset, theme));
-  const between = theme.frame ? theme.frame.kpi.phoneRowGap : 0;
-  const body = shape.stacked
-    ? cells.reduce((sum, h) => sum + h, 0) + between * (cells.length - 1)
-    : Math.max(...cells);
-  return frame + head + body;
+  const body = shape.stacked ? cells.reduce((sum, h) => sum + h, 0) : Math.max(...cells);
+  return 2 + head + body;
 }
 
 export type KpiOption = "stack" | "sparklines" | "row";
@@ -107,8 +101,7 @@ export function kpiFills(
     if (charts.length === 0) return [];
     const row = Math.max(...charts);
     const grouped = item.kind === "group";
-    const width =
-      columnsWidth(measure, item.span) - (grouped && item.card === true && !measure.ruled ? 2 : 0);
+    const width = columnsWidth(measure, item.span) - (grouped && item.card === true ? 2 : 0);
     const tiles = strip.blocks.map((i) => ({
       sparkline: blocks[i]?.sparkline === true,
       target: blocks[i]?.target !== undefined,

@@ -16,4 +16,4 @@ title from the data. Say plainly that October 2025 has no household survey value
 The data (all seasonally adjusted): `unemployment` (date, rate) is the monthly national rate from
 January 2007; `state_unemployment` (date, state, rate) has every state and DC since January 2025;
 `payrolls` (date, sector, jobs, jobs_year_ago, jobs_change) has the eleven CES supersectors since
-January 2024 with the same month a year earlier. Use the West Coast theme with the fern palette.
+January 2024 with the same month a year earlier. Use the fern palette.

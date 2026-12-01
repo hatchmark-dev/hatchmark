@@ -38,7 +38,6 @@ const config = (query?: unknown) => ({
   locale: "en-US",
   currency: "USD",
   timezone: "UTC",
-  theme: "west-coast",
   telemetry: false,
   sources: {
     orders: { type: "csv", path: "data/orders.csv" },

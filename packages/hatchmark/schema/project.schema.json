@@ -75,14 +75,6 @@
       },
       "additionalProperties": false
     },
-    "theme": {
-      "type": "string",
-      "enum": [
-        "west-coast",
-        "east-coast"
-      ],
-      "description": "Theme: type, colour, spacing and chart styling. One of west-coast, east-coast."
-    },
     "palette": {
       "enum": [
         "bluebell",
@@ -249,7 +241,6 @@
     "outDir",
     "locale",
     "timezone",
-    "theme",
     "telemetry",
     "sources"
   ],

@@ -1,12 +1,8 @@
 import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
 import type { FontWeight } from "./measure.js";
-import eastCoastTokens from "./themes/east-coast.json" with { type: "json" };
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
 import westCoastTokens from "./themes/west-coast.json" with { type: "json" };
-
-export const THEME_NAMES = ["west-coast", "east-coast"] as const;
-export type ThemeName = (typeof THEME_NAMES)[number];
 
 export const CHROME_COLORS = [
   "page",
@@ -92,40 +88,17 @@ export interface TypeStyle {
   size: number;
   lineHeight: number;
   weight: FontWeight;
-  /** Set in the theme's display face instead of its text face. */
-  display: boolean;
   /** Size and line height on phone layouts, when they differ. */
   phone?: { size: number; lineHeight: number };
 }
 
-/**
- * Type roles of the page chrome: captions, labels, body text, card titles and the page title, plus
- * whether KPI figures use the display face (their sizes come from the block height presets).
- */
-export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle> & {
-  kpi: { display: boolean };
-};
-
-/** A rule across the top of each block in place of the card's surface, border and radius. */
-export interface RuleFrame {
-  width: number;
-  color: ChromeColor;
-  paddingTop: number;
-  /** Space between rows of blocks, in px; columns are density.gap apart. */
-  rowGap: Record<Device, number>;
-  /** KPI cells: padding beside the divider between cells on desktop, and the grid gaps on phone. */
-  kpi: { dividerPadding: number; phoneColumnGap: number; phoneRowGap: number };
-}
+/** Type roles of the page chrome: captions, labels, body text, card titles and the page title. */
+export type TypeScale = Record<"caption" | "label" | "body" | "title" | "page", TypeStyle>;
 
 export interface Theme {
-  id: ThemeName;
-  name: string;
-  version: string;
   palette: PaletteName;
-  font: { family: string; fallback: string; display?: { family: string; fallback: string } };
+  font: { family: string; fallback: string };
   type: TypeScale;
-  /** Blocks framed by a top rule; without it they sit on cards. */
-  frame?: RuleFrame;
   color: Record<Mode, Record<ChromeColor | "land" | "scrim", string>>;
   categorical: Record<Mode, string[]>;
   categoricalFill?: Record<Mode, string[]>;
@@ -223,30 +196,11 @@ interface TypeTokens {
   size: number;
   lineHeight: number;
   weight: number;
-  font?: string;
   phone?: { size: number; lineHeight: number };
 }
 
-interface FrameTokens {
-  style: string;
-  width: number;
-  color: string;
-  paddingTop: number;
-  gap: { desktop: number; phone: number };
-  columnGap: number;
-  kpi: {
-    desktop: { dividerPadding: number };
-    phone: { columnGap: number; rowGap: number };
-  };
-}
-
 type ThemeTokens = Omit<typeof westCoastTokens, "changelog" | "finalized" | "checks"> & {
-  font: { display?: { family: string; fallback: string } };
-  type: Record<
-    "page" | "title" | "kpi",
-    { font?: string; phone?: NonNullable<TypeTokens["phone"]> }
-  >;
-  card: { frame?: FrameTokens };
+  type: Record<"page" | "title", { phone?: NonNullable<TypeTokens["phone"]> }>;
 };
 
 function fontWeight(weight: number): FontWeight {
@@ -254,56 +208,20 @@ function fontWeight(weight: number): FontWeight {
   throw new Error(`type tokens use font weight ${weight}, but only 400, 500 and 600 are bundled`);
 }
 
-function typeStyle({ size, lineHeight, weight, font, phone }: TypeTokens): TypeStyle {
-  return {
-    size,
-    lineHeight,
-    weight: fontWeight(weight),
-    display: font === "display",
-    ...(phone ? { phone } : {}),
-  };
+function typeStyle({ size, lineHeight, weight, phone }: TypeTokens): TypeStyle {
+  return { size, lineHeight, weight: fontWeight(weight), ...(phone ? { phone } : {}) };
 }
 
-function ruleFrame(frame: FrameTokens | undefined): { frame?: RuleFrame } {
-  if (frame?.style !== "rule") return {};
+function tokenTheme(tokens: ThemeTokens): Theme {
   return {
-    frame: {
-      width: frame.width,
-      color: frame.color as ChromeColor,
-      paddingTop: frame.paddingTop,
-      rowGap: frame.gap,
-      kpi: {
-        dividerPadding: frame.kpi.desktop.dividerPadding,
-        phoneColumnGap: frame.kpi.phone.columnGap,
-        phoneRowGap: frame.kpi.phone.rowGap,
-      },
-    },
-  };
-}
-
-function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
-  return {
-    id,
-    name: tokens.name,
-    version: tokens.version,
     palette: "bluebell",
-    font: {
-      family: tokens.font.sans.family,
-      fallback: tokens.font.sans.fallback,
-      ...(tokens.font.display
-        ? {
-            display: { family: tokens.font.display.family, fallback: tokens.font.display.fallback },
-          }
-        : {}),
-    },
-    ...ruleFrame(tokens.card.frame),
+    font: { family: tokens.font.sans.family, fallback: tokens.font.sans.fallback },
     type: {
       caption: typeStyle(tokens.type.caption),
       label: typeStyle(tokens.type.label),
       body: typeStyle(tokens.type.body),
       title: typeStyle(tokens.type.title),
       page: typeStyle(tokens.type.page),
-      kpi: { display: tokens.type.kpi.font === "display" },
     },
     color: tokens.color,
     categorical: {
@@ -362,10 +280,7 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
         halo: tokens.map.symbols.halo.width,
       },
     },
-    density: {
-      ...tokens.density.compact,
-      gap: tokens.card.frame?.columnGap ?? tokens.density.compact.gap,
-    },
+    density: tokens.density.compact,
     height: {
       compact: tokens.blockHeight.compact,
       default: tokens.blockHeight.default,
@@ -404,19 +319,14 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
   };
 }
 
-const THEMES: Record<ThemeName, Theme> = {
-  "west-coast": tokenTheme("west-coast", westCoastTokens),
-  "east-coast": tokenTheme("east-coast", eastCoastTokens),
-};
-
-export const DEFAULT_THEME: Theme = THEMES["west-coast"];
+export const DEFAULT_THEME: Theme = tokenTheme(westCoastTokens);
 
 /**
- * A theme with one of the curated palettes: its series strokes and fills, group families,
+ * The theme with one of the curated palettes: its series strokes and fills, group families,
  * sequential map classes and the accent. Type, radius, density and every other colour stay the theme's.
  */
-export function themeFor(name: ThemeName, palette: PaletteName = "bluebell"): Theme {
-  const base = THEMES[name];
+export function themeFor(palette: PaletteName = "bluebell"): Theme {
+  const base = DEFAULT_THEME;
   if (palette === "bluebell") return base;
   const p = paletteTokens.palettes[palette];
   const color = (mode: Mode) => ({
@@ -446,7 +356,7 @@ export function sizeCss(style: TypeStyle): string {
 
 /** Font size, line height and weight of a type role, as CSS declarations. */
 export function typeCss(style: TypeStyle): string {
-  return `${sizeCss(style)};font-weight:${style.weight}${style.display ? ";font-family:var(--hm-font-display)" : ""}`;
+  return `${sizeCss(style)};font-weight:${style.weight}`;
 }
 
 function optionalGroups(groups: GroupTheme | undefined): { groups?: GroupTheme } {

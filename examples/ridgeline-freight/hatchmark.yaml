@@ -9,7 +9,6 @@ currency: USD
 timezone: America/Chicago
 anchors:
   week: sunday
-theme: west-coast
 palette: bluebell
 brand:
   logo: assets/logo.svg

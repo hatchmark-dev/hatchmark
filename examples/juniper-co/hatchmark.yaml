@@ -10,7 +10,6 @@ currency: USD
 timezone: America/Denver
 anchors:
   week: tuesday
-theme: west-coast
 palette: berry
 brand:
   logo: assets/logo.svg

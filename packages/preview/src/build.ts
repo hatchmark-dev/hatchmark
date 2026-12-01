@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
 import { crossfilterProject } from "./crossfilter.js";
-import { entries, head, themes } from "./entries.js";
+import { entries, head } from "./entries.js";
 import { funnelProject } from "./funnels.js";
 import { layoutProject } from "./layouts.js";
 import { navProject } from "./nav.js";
@@ -83,7 +83,7 @@ function exampleProjects(): Example[] {
 
 const examples = exampleProjects();
 const site = join(DIST, "site");
-write(site, renderSite({ entries, head, themes, examples, build: buildInfo(process.env) }));
+write(site, renderSite({ entries, head, examples, build: buildInfo(process.env) }));
 writeFileSync(
   join(site, "_headers"),
   ["woff2", "js"]
@@ -210,7 +210,7 @@ for (const palette of PREVIEW_PALETTES) {
     writeFileSync(
       config,
       readFileSync(config, "utf8").replace(
-        /^theme: .*$/m,
+        /^telemetry: .*$/m,
         (line) => `${line}
 palette: ${palette}
 brand:
@@ -218,20 +218,6 @@ brand:
       ),
     );
     buildDashboards(copy, join(site, `dashboard-palette-${palette}`));
-  } finally {
-    rmSync(copy, { recursive: true, force: true });
-  }
-}
-for (const { name } of themes) {
-  const copy = mkdtempSync(join(tmpdir(), `hatchmark-preview-theme-${name}-`));
-  try {
-    cpSync(example, copy, {
-      recursive: true,
-      filter: (path) => !path.includes(join(example, "dist")),
-    });
-    const config = join(copy, "hatchmark.yaml");
-    writeFileSync(config, readFileSync(config, "utf8").replace(/^theme: .*$/m, `theme: ${name}`));
-    buildDashboards(copy, join(site, `dashboard-theme-${name}`));
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
@@ -291,5 +277,5 @@ try {
   rmSync(linked, { recursive: true, force: true });
 }
 console.log(
-  `Preview site written to ${site}: ${entries.length} gallery entries, ${examples.length} example projects and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes and in ${themes.length + 1} themes.`,
+  `Preview site written to ${site}: ${entries.length} gallery entries, ${examples.length} example projects and the example dashboard in en-US, de-DE and ja-JP, in ${PREVIEW_PALETTES.length} palettes.`,
 );

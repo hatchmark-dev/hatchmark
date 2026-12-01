@@ -44,7 +44,7 @@ afterAll(async () => {
 describe("text measurer vs Chromium", () => {
   it("matches SVG text widths within 0.5 px or 0.5%", async () => {
     const faces = await Promise.all(
-      FONT_FILES.filter((f) => f.face === "sans").map(async (f) => {
+      FONT_FILES.map(async (f) => {
         const data = (
           await readFile(new URL(`../../assets/fonts/${f.file}`, import.meta.url))
         ).toString("base64");

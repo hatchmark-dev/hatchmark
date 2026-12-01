@@ -243,7 +243,6 @@ export function funnelProject(): string {
       locale: "en-US",
       currency: "USD",
       timezone: "America/New_York",
-      theme: "west-coast",
       telemetry: false,
       sources: {
         store_daily: { type: "csv", path: "data/store_daily.csv", freshness: { column: "date" } },

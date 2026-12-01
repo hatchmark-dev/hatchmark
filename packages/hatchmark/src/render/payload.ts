@@ -154,7 +154,7 @@ export function blockPayload(
   ) as BlockContext;
   const metrics = namedMetrics(block, data.metrics);
   const one: DashboardData = { ...context, metrics, blocks: [block] };
-  const theme = themeFor("west-coast", look.palette);
+  const theme = themeFor(look.palette);
   const { ranges } = recordRanges(() =>
     gridItems(one.blocks, {
       data: one,
