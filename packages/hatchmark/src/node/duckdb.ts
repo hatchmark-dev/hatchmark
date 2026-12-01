@@ -108,7 +108,8 @@ import { installExtension, networkSettings } from "./network.js";
  * finite magnitude is above that is reported in QueryResult.imprecise, and a displayed float sum
  * or average that reaches ±1e13, where 15 significant digits no longer hold cents, in
  * QueryResult.large, computed in SQL over every result row (both HM4004; NaN and ±Infinity are
- * left out). Raw SQL metrics cannot be rewritten, so their queries run on one thread. A sum of no values is 0; a
+ * left out). A SQL metric whose result is floating-point joins QueryResult.large on the same
+ * ±1e13 rule, read from its result rows; integer and DECIMAL results stay exact. Raw SQL metrics cannot be rewritten, so their queries run on one thread. A sum of no values is 0; a
  * non-finite result (a SQL metric dividing by zero) is null, an undefined value. Dimension values:
  * DECIMAL as numbers, integers as numbers when they are safe integers and as decimal strings
  * otherwise, dates as YYYY-MM-DD, timestamps as local "YYYY-MM-DD HH:MM:SS" text, other types as
@@ -1173,11 +1174,22 @@ function resultOf(
       .map((value, i) => (i < dimCount ? toValue(value) : measureValue(value, types[i] ?? "")));
   });
   const windows = groupingAt + (grouped ? 1 : 0);
-  const large = shownMetrics.flatMap((metric, i) => {
+  const shownLarge = shownMetrics.flatMap((metric, i) => {
     const value = all[0]?.[windows + i];
     const maxAbs = typeof value === "number" ? canonicalFloat(value) : null;
     return maxAbs !== null && maxAbs >= FLOAT_CENTS_LIMIT ? [{ metric, maxAbs }] : [];
   });
+  const sqlLarge = query.measures.flatMap(({ metric, combine }) => {
+    if (combine.op !== "identity") return [];
+    const j = components.findIndex((c) => c.id === combine.component);
+    if (components[j]?.aggregate !== "sql" || !isFloat(types[dimCount + j])) return [];
+    const maxAbs = rows.reduce((max, row) => {
+      const value = row[dimCount + j];
+      return typeof value === "number" ? Math.max(max, Math.abs(value)) : max;
+    }, 0);
+    return maxAbs >= FLOAT_CENTS_LIMIT ? [{ metric, maxAbs }] : [];
+  });
+  const large = [...shownLarge, ...sqlLarge];
   const floats = components
     .filter((_, j) => ["DOUBLE", "FLOAT"].includes(types[dimCount + j] ?? ""))
     .map((c) => c.id);

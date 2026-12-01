@@ -500,7 +500,8 @@ export interface QueryResult {
    */
   imprecise?: { column: string; maxAbs: number }[];
   /**
-   * Metrics of this query that sum or average a floating column and whose displayed value reaches
+   * Metrics of this query that sum or average a floating column, or SQL metrics with a floating
+   * result, and whose displayed value reaches
    * ±1e13 in some row (a group, a time bucket or a total), ignoring NaN and ±Infinity: shown with
    * 15 significant digits, such values lose their cents. Run reports each metric and block that
    * shows one as an HM4004 warning.

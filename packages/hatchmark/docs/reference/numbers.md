@@ -196,7 +196,10 @@ block. Both checks leave out NaN and infinite values. A table whose rows stay be
 Store such values in a larger unit, such as thousands, or as DECIMAL in Parquet.
 
 SQL metrics run on one thread, since their SQL cannot be rewritten. A SQL result that is not a
-number (division by zero) is empty, never 0.
+number (division by zero) is empty, never 0. A SQL metric whose result is an integer or DECIMAL,
+such as `sum(CAST(amount AS DECIMAL(18, 2)))`, stays exact. One whose result is floating-point,
+such as the SUM or MAX of a DOUBLE column, keeps 15 significant digits like any float result, and
+run warns with HM4004 when the value a block shows reaches ±1e13.
 
 ## Plans
 
