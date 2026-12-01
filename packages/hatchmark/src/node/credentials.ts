@@ -763,8 +763,12 @@ function sharedImdsAnswer(
     if (outcome instanceof Unavailable || outcome.reply.status !== 200) return forget();
     const json = parseJson(outcome.reply.body);
     if (field(json, "access_token") === undefined) return forget();
-    const expires = azureExpiry(json, outcome.receivedAt)?.getTime() ?? Number.POSITIVE_INFINITY;
-    const until = Math.min(outcome.receivedAt + IMDS_SHARE_MS, expires - IMDS_EXPIRY_MARGIN_MS);
+    const expires = azureExpiry(json, outcome.receivedAt);
+    if (expires === undefined) return forget();
+    const until = Math.min(
+      outcome.receivedAt + IMDS_SHARE_MS,
+      expires.getTime() - IMDS_EXPIRY_MARGIN_MS,
+    );
     if (until <= Date.now()) return forget();
     entry.until = until;
   }, forget);

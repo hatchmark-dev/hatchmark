@@ -124,6 +124,21 @@ describe("Azure managed identity through the instance metadata service", () => {
     },
   );
 
+  it.each([{ expires_in: 0 }, { expires_on: 0 }, {}])(
+    "keeps no token whose expiry is unknown (%o)",
+    async (expiry) => {
+      let tokens = 0;
+      const service = await fake((req) => {
+        if (req.headers.metadata !== "true") return { status: 400 };
+        tokens += 1;
+        return answer(`token-${tokens}`, expiry);
+      });
+      const env = envFor(service.url);
+      await expect(resolve(env)).resolves.toMatchObject({ token: "token-1" });
+      await expect(resolve(env, "refunds")).resolves.toMatchObject({ token: "token-2" });
+    },
+  );
+
   it("asks once per doctor run, even when the command's environment is reused", async () => {
     let tokens = 0;
     const validUntil = [4_070_908_800, 4_070_912_400];
