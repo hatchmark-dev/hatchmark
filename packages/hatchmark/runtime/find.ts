@@ -169,7 +169,6 @@ export function mountFind(doc: Document): void {
   const status = Object.assign(doc.createElement("p"), { className: "hm-sr" });
   status.setAttribute("aria-live", "polite");
   dialog.append(field, options, empty, status);
-  doc.body.append(dialog);
 
   let links: HTMLAnchorElement[] = [];
   let active = -1;
@@ -235,6 +234,7 @@ export function mountFind(doc: Document): void {
     doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]")?.close();
     back = from ?? (doc.activeElement instanceof HTMLElement ? doc.activeElement : undefined);
     input.value = "";
+    if (!dialog.isConnected) doc.body.append(dialog);
     fit();
     dialog.showModal();
     render();

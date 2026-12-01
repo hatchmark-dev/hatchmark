@@ -242,6 +242,7 @@ describe("navigation", () => {
       process.platform === "darwin" ? "\u2318K" : "Ctrl K",
     );
     const finder = page.getByRole("dialog", { name: "Find a page" });
+    expect(await page.locator(".hm-find-dialog").count()).toBe(0);
     await button.click();
     expect(await finder.isVisible()).toBe(true);
     await page.keyboard.press("Escape");
