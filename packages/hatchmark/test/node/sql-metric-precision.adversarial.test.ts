@@ -159,7 +159,7 @@ describe("HM4004 for sql metrics, adversarial", () => {
       ].sort(),
     );
   });
-  it("matches DuckDB for the cast the docs recommend, and shows why a cast on the result is not exact", async () => {
+  it("matches DuckDB for a cast on the inputs, and shows why a cast on the result is not exact", async () => {
     expect(Number(await exact("SELECT sum(CAST(amount AS DECIMAL(18, 2))) FROM big"))).toBe(
       kpi("types", "k_big_dec"),
     );
@@ -169,7 +169,9 @@ describe("HM4004 for sql metrics, adversarial", () => {
     expect(await exact("SELECT sum(CAST(amount AS DECIMAL(18, 2))) FROM drift")).toBe(
       "50000000000010.00",
     );
-    expect(kpi("types", "k_drift_after")).toBe(50000000000007.81);
+    expect(kpi("types", "k_drift_after")).toBe(
+      Number(await exact("SELECT CAST(sum(amount) AS DECIMAL(38, 2)) FROM drift")),
+    );
   });
   it("warns in tables (via the total), time series and compare windows", () => {
     expect(blocksWarned(runs.table?.diagnostics ?? [])).toEqual(["l_sql", "t_native", "t_sql"]);
