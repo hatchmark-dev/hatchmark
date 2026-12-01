@@ -404,6 +404,7 @@ jobs:
       options: --ipc=host
     steps:
       - uses: actions/checkout@v5
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
