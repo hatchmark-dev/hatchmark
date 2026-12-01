@@ -175,16 +175,24 @@ network, or put it behind the access control you already use: a VPN such as Tail
 proxy such as Cloudflare Access or oauth2-proxy in front of it. If you'd rather not run that
 yourself, use the hosted version of Hatchmark.
 
+The [API](../reference/api.md) at `/api/v1` shows what the pages show, so the same access control
+covers it, and your apps call it with the viewer's sign-in. `/embed/v1` is for servers outside that
+access control: it answers only requests with a token, like `/mcp`, so exempt `/embed/` the same
+way (see [behind a sign-in proxy](#agents-over-mcp)).
+
 ## Agents over MCP
 
 serve can also answer AI agents, such as Claude Code or Codex, on the same port at `/mcp`: the same
 four read-only tools as `hatchmark mcp` (see [cli.md](../reference/cli.md#mcp)), over MCP's Streamable HTTP
 transport. It stays off until you give it tokens. Put one named token per person or agent in
-`HATCHMARK_MCP_TOKENS`, comma separated:
+`HATCHMARK_TOKENS`, comma separated:
 
 ```sh
-HATCHMARK_MCP_TOKENS=alice=<64 hex characters>,ci=<64 hex characters>
+HATCHMARK_TOKENS=alice=<64 hex characters>,ci=<64 hex characters>
 ```
+
+The same tokens open the API at `/embed/v1`. serve still reads `HATCHMARK_MCP_TOKENS` when
+`HATCHMARK_TOKENS` isn't set.
 
 Generate each token with `openssl rand -hex 32`; serve refuses a token shorter than 32 characters
 or with characters a bearer token can't carry (only letters, digits and `- . _ ~ + /`, with `=` at
@@ -208,7 +216,8 @@ name revokes its token at the next restart; nothing else changes.
 **Behind a sign-in proxy.** A sign-in proxy such as Cloudflare Access or oauth2-proxy can't sign in
 an agent, so exempt `/mcp` from it and let the token protect that path. With oauth2-proxy, that's
 `--skip-auth-route=^/mcp$`. In Cloudflare Access, add a Bypass policy for the `/mcp` path, and keep
-`/mcp` on HTTPS.
+`/mcp` on HTTPS. Exempt `/embed/` the same way (`--skip-auth-route=^/embed/`) when servers
+outside call the API.
 
 ## Docker Compose
 
@@ -242,7 +251,7 @@ volumes:
 For agents over MCP, add the tokens to `hatchmark.env`:
 
 ```sh
-HATCHMARK_MCP_TOKENS=alice=<token>,ci=<token>
+HATCHMARK_TOKENS=alice=<token>,ci=<token>
 ```
 
 ## Kubernetes

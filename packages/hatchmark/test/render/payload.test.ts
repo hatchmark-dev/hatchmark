@@ -105,7 +105,7 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
   it("draw every block byte-identical to the block drawn alone from the whole dashboard", () => {
     const { layoutGroups: _, ...whole } = data;
     for (const block of data.blocks) {
-      const payload = blockPayload(data, block.id, LOOK, geographies);
+      const payload = blockPayload(data, block.id, LOOK, { geographies });
       if (payload === undefined) throw new Error(block.id);
       const [alone] = render({ ...whole, blocks: [block] });
       const [again] = render(payloadDashboard(payload));
@@ -115,7 +115,7 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
 
   it("carry every range text drawing the block formats, and are deterministic", () => {
     for (const block of data.blocks) {
-      const payload = blockPayload(data, block.id, LOOK, geographies);
+      const payload = blockPayload(data, block.id, LOOK, { geographies });
       if (payload === undefined) throw new Error(block.id);
       expect(payload.schema).toBe(BLOCK_SCHEMA);
       expect(payload.dashboard).toBe(data.name);
@@ -123,7 +123,7 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
       expect(Object.keys(payload.metrics).every((m) => data.metrics[m] !== undefined)).toBe(true);
       const { ranges } = recordRanges(() => render(payloadDashboard(payload)));
       expect(ranges, block.id).toEqual(payload.texts.ranges);
-      expect(JSON.stringify(blockPayload(data, block.id, LOOK, geographies))).toBe(
+      expect(JSON.stringify(blockPayload(data, block.id, LOOK, { geographies }))).toBe(
         JSON.stringify(payload),
       );
     }

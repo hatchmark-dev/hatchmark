@@ -3228,6 +3228,17 @@
             }
           },
           "description": "Each select filter's selected values, by filter id; empty for all rows."
+        },
+        "picks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The pick applied, by its filter id."
+        },
+        "cleared": {
+          "type": "string",
+          "description": "The filter id of a requested pick these filters leave with no rows, so it was dropped."
         }
       },
       "additionalProperties": false,

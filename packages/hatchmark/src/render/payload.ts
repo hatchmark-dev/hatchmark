@@ -37,6 +37,10 @@ export interface BlockState {
   segments?: string[];
   /** Each select filter's selected values, by filter id; empty for all rows. */
   selects?: Record<string, string[]>;
+  /** The pick applied, by its filter id. */
+  picks?: Record<string, string>;
+  /** The filter id of a requested pick these filters leave with no rows, so it was dropped. */
+  cleared?: string;
 }
 
 /** The project's look, as hatchmark.yaml sets it. */
@@ -138,8 +142,9 @@ export function blockPayload(
   data: DashboardData,
   blockId: string,
   look: BlockLook,
-  geographies?: Geographies,
+  options: Pick<BlockState, "picks" | "cleared"> & { geographies?: Geographies } = {},
 ): BlockPayload | undefined {
+  const { geographies, ...picked } = options;
   const block = data.blocks.find((b) => b.id === blockId);
   if (block === undefined) return undefined;
   const context = Object.fromEntries(
@@ -167,6 +172,6 @@ export function blockPayload(
     metrics,
     look: { palette: look.palette },
     texts: { ranges },
-    state: filterState(data),
+    state: { ...filterState(data), ...picked },
   };
 }
