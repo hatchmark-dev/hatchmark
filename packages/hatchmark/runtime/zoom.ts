@@ -58,7 +58,7 @@ export function readZooms(params: URLSearchParams): void {
  * chart can show is dropped, from then on too.
  */
 export function settleZooms(): void {
-  const grid = document.querySelector<HTMLElement>("main.hm-grid");
+  const grid = document.querySelector<HTMLElement>("main");
   const idle = () => !grid?.hasAttribute("aria-busy");
   const check = () =>
     setTimeout(() => {

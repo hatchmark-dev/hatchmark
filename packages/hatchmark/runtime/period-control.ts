@@ -341,7 +341,7 @@ export function mountPeriod(
       close(announce);
       return;
     }
-    const grid = document.querySelector<HTMLElement>("main.hm-grid");
+    const grid = document.querySelector<HTMLElement>("main");
     const src = root.dataset.hmEngine;
     if (!src) return;
     wanted = key;
