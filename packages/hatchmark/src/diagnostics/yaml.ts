@@ -16,12 +16,16 @@ interface NodeBase {
   start: number;
   /** UTF-16 offset just past the last character of the value. */
   end: number;
+  /** Where the tag written on this value (such as !!str) is, when it has one. */
+  tag?: TagRange;
 }
 
 export interface SpecMember {
   key: string;
   keyStart: number;
   keyEnd: number;
+  /** Where the tag written on the key is, when it has one. */
+  keyTag?: TagRange;
   value: SpecNode;
 }
 
@@ -58,6 +62,11 @@ const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
 const CORE_TAGS = new Set(
   ["str", "int", "float", "bool", "null", "map", "seq"].map((t) => `tag:yaml.org,2002:${t}`),
 );
+
+function tagName(source: string): string {
+  if (source.startsWith("!<")) return source.slice(2, -1);
+  return source.startsWith("!!") ? `tag:yaml.org,2002:${source.slice(2)}` : source;
+}
 
 const STYLES: Readonly<Record<string, ScalarStyle>> = {
   PLAIN: "plain",
@@ -117,10 +126,20 @@ class Builder {
     this.props = propTokens(text);
   }
 
-  get tags(): TagRange[] {
-    return this.props
-      .filter((p) => p.type === "tag")
-      .map((p) => ({ start: p.offset, end: p.offset + p.source.length }));
+  private readonly claimed = new Set<PropToken>();
+
+  private claimTag(node: Node, start: number): TagRange | undefined {
+    if (!node.tag) return undefined;
+    const token = this.props.findLast(
+      (p) =>
+        p.type === "tag" &&
+        p.offset <= start &&
+        !this.claimed.has(p) &&
+        tagName(p.source) === node.tag,
+    );
+    if (token === undefined) return undefined;
+    this.claimed.add(token);
+    return { start: token.offset, end: token.offset + token.source.length };
   }
 
   private propBefore(type: PropToken["type"], at: number, source?: string): PropToken | undefined {
@@ -261,6 +280,13 @@ class Builder {
   }
 
   private build(node: Node | null, at: number): Built {
+    const built = this.buildUntagged(node, at);
+    const tag = node ? this.claimTag(node, built.node.start) : undefined;
+    if (tag !== undefined) built.node.tag = tag;
+    return built;
+  }
+
+  private buildUntagged(node: Node | null, at: number): Built {
     if (node === null || node === undefined) {
       return { node: { kind: "null", value: null, start: at, end: at }, value: null };
     }
@@ -293,6 +319,7 @@ class Builder {
         }
         const [keyStart, keyEnd] = key.range;
         this.checkNode(key);
+        const keyTag = this.claimTag(key, keyStart);
         if (typeof key.value !== "string") {
           const source = this.text.slice(keyStart, keyEnd);
           this.unsupported(
@@ -326,7 +353,13 @@ class Builder {
         }
         const built = this.build(pair.value as Node | null, keyEnd);
         if (name === "sql") this.checkSql(built.node);
-        members.push({ key: name, keyStart, keyEnd, value: built.node });
+        members.push({
+          key: name,
+          keyStart,
+          keyEnd,
+          ...(keyTag === undefined ? {} : { keyTag }),
+          value: built.node,
+        });
         Object.defineProperty(value, name, {
           value: built.value,
           enumerable: true,
@@ -400,7 +433,6 @@ export class SpecDocument {
   /** The parsed value as plain data (YAML 1.2 core schema); undefined when the file did not parse. */
   readonly value: unknown;
   readonly errors: readonly SpecSyntaxError[];
-  readonly tags: readonly TagRange[];
   private readonly lineStarts: number[] = [0];
   private readonly astral: number[] = [];
 
@@ -411,20 +443,18 @@ export class SpecDocument {
   constructor(
     readonly file: string,
     readonly text: string,
-    parsed?: { root: SpecNode | undefined; value: unknown; tags?: readonly TagRange[] },
+    parsed?: { root: SpecNode | undefined; value: unknown },
   ) {
     if (parsed !== undefined) {
       this.root = parsed.root;
       this.value = parsed.value;
       this.errors = [];
-      this.tags = parsed.tags ?? [];
     } else {
       const builder = new Builder(text);
       const built = builder.parse();
       this.root = built?.node;
       this.value = built?.value;
       this.errors = builder.errors;
-      this.tags = builder.tags;
     }
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
@@ -437,13 +467,6 @@ export class SpecDocument {
         if (low >= 0xdc00 && low <= 0xdfff) this.astral.push(i);
       }
     }
-  }
-
-  /** The tag written on the value that starts at offset, before it on its line or a line above. */
-  tagOf(offset: number): TagRange | undefined {
-    const tag = this.tags.findLast((t) => t.end <= offset);
-    if (tag === undefined) return undefined;
-    return /^(?:\s|#[^\r\n]*)*$/.test(this.text.slice(tag.end, offset)) ? tag : undefined;
   }
 
   /** 1-based line and column; columns count Unicode code points, so emoji count once. O(log n). */

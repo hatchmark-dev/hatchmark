@@ -197,6 +197,15 @@ function contexts(): { name: string; text: string; pointer: string }[] {
       pointer: "/0/x",
     });
   }
+  for (const text of [
+    "x: !!str # note\ny: 1\n",
+    "x: !!str # c\n  old\ny: 1\n",
+    "x: !!map\n  !!str a: 1\ny: 1\n",
+    "x: !!seq # c\n  - a\ny: 1\n",
+    "x: !!seq\n  - !!str # c\ny: 1\n",
+  ]) {
+    out.push({ name: `tag and comment ${JSON.stringify(text)}`, text, pointer: "/x" });
+  }
   for (const old of ["old", "'old'", '"old"', "[a, b]", "{a: 1}", "5"]) {
     out.push({ name: `flow map ${old}`, text: `{x: ${old}, y: 1}\n`, pointer: "/x" });
     out.push({ name: `flow map last ${old}`, text: `z: {y: 1, x: ${old}}\n`, pointer: "/z/x" });
@@ -246,6 +255,20 @@ describe("fixes read back as exactly the value they write", () => {
       }
     }
     expect(failures.slice(0, 10)).toEqual([]);
+  });
+
+  it("keeps comments and a tag that still fits, and drops only the tag that does not", () => {
+    for (const [text, value, want] of [
+      ["x: !!str # type\n  LINE\n", "line", "x: !!str # type\n  line\n"],
+      ["x: !!seq # region\n  - West\n", "West", "x: # region\n  West\n"],
+      ["x: !!str # note\ny: 1\n", 42, "x: 42 # note\ny: 1\n"],
+      ["x: !!seq\n  - !!str # region\n", "", 'x: \n  "" # region\n'],
+      ["x: !!map\n  !!str a: 1\n", 42, "x: \n  42\n"],
+      ["x: !!map\n  !!str a: 1\n", { b: 2 }, "x: !!map\n  {b: 2}\n"],
+    ] as const) {
+      const doc = new SpecDocument("x.yaml", text);
+      expect(applyFix(text, replaceValueFix(doc, "/x", value, "safe", "replace")), text).toBe(want);
+    }
   });
 
   it("adds a property after every kind of last value, without changing it", () => {

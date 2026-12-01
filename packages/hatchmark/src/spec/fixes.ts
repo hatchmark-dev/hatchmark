@@ -1,4 +1,4 @@
-import { parse, stringify } from "yaml";
+import { parse, parseDocument, stringify } from "yaml";
 import type { Applicability, Fix, SpecDocument } from "../diagnostics/index.js";
 
 export function yamlText(value: unknown): string {
@@ -24,15 +24,35 @@ export function replaceValueFix(
 ): Fix | undefined {
   const found = document.locate(pointer);
   if (!found?.exact) return undefined;
+  const { end, tag } = found.node;
+  const first = found.node.kind === "object" ? found.node.members[0]?.keyTag : undefined;
+  const start = Math.min(found.node.start, first?.start ?? found.node.start);
+  const written = yamlText(value);
+  const text = document.text[end] === "#" ? `${written} ` : written;
+  if (tag === undefined) {
+    return { range: document.rangeAt(start, end), text, applicability, description };
+  }
+  const source = document.text.slice(tag.start, tag.end);
+  const between = document.text.slice(tag.end, Math.max(tag.end, start));
+  const kept = tagFits(`${source} ${written}`, value)
+    ? `${source}${between}`
+    : between.replace(/^[ \t]+/, "");
   return {
-    range: document.rangeAt(
-      document.tagOf(found.node.start)?.start ?? found.node.start,
-      found.node.end,
-    ),
-    text: yamlText(value),
+    range: document.rangeAt(tag.start, Math.max(tag.end, end)),
+    text: `${kept}${text}`,
     applicability,
     description,
   };
+}
+
+function tagFits(text: string, value: unknown): boolean {
+  const options = { version: "1.2", schema: "core" } as const;
+  const doc = parseDocument(text, options);
+  return (
+    doc.errors.length === 0 &&
+    doc.warnings.length === 0 &&
+    JSON.stringify(doc.toJS()) === JSON.stringify(value)
+  );
 }
 
 export function addPropertyFix(
