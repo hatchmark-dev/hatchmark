@@ -165,17 +165,32 @@ const DASHBOARDS: Record<string, unknown> = {
     filters: [{ ...REGION, options: ["Americas", "EMEA", "APAC"] }],
     blocks: [...KPIS, REGION_LINE, CHANNEL_BARS, COUNTRIES],
   },
+  "listed-markets": {
+    title: "Six listed markets as buttons",
+    description:
+      "options: [US, UK, DE, FR, JP, BR]. Six short choices fit one line of a 390 px phone, so they are buttons; a narrower phone wraps them to a second line.",
+    filters: [
+      {
+        type: "select",
+        id: "market",
+        label: "Market",
+        column: "market",
+        options: ["US", "UK", "DE", "FR", "JP", "BR"],
+      },
+    ],
+    blocks: [...KPIS, REGION_LINE, CHANNEL_BARS],
+  },
   "listed-channels": {
     title: "Listed channels, too long for buttons",
     description:
-      "options with four channels whose names don't fit one line of a phone: a list without All, opening on Email.",
+      "options with six channels whose names don't fit one line of a phone: a list without All, opening on Email.",
     filters: [
       {
         type: "select",
         id: "channel",
         label: "Channel",
         column: "channel",
-        options: ["Organic search", "Paid search", "Email", "Social"],
+        options: ["Organic search", "Paid search", "Email", "Social", "Affiliate", "Direct"],
         default: "Email",
       },
     ],
@@ -298,12 +313,20 @@ export default function project(example: string): string {
   const columns = header.split(",");
   const customer = columns.indexOf("customer_id");
   const country = columns.indexOf("country");
+  const markets: Record<string, string> = {
+    "United States": "US",
+    "United Kingdom": "UK",
+    Germany: "DE",
+    France: "FR",
+    Japan: "JP",
+    Brazil: "BR",
+  };
   const accounts = rows.map((row) => {
     const cells = row.split(",");
     const id = cells[customer] ? `${cells[customer]}-${cells[country]}` : "";
-    return `${row},${id}`;
+    return `${row},${id},${markets[cells[country] ?? ""] ?? ""}`;
   });
-  writeFileSync(orders, `${[`${header},account_id`, ...accounts].join("\n")}\n`);
+  writeFileSync(orders, `${[`${header},account_id,market`, ...accounts].join("\n")}\n`);
   writeFileSync(
     join(root, "metrics", "accounts.yaml"),
     stringify({

@@ -1,5 +1,6 @@
 import type { DashboardData } from "../compiler/dashboard-data.js";
 import type { SelectChoices } from "../compiler/segment-build.js";
+import { LAYOUTS } from "../spec/layout.js";
 import { textWidth } from "./measure.js";
 import { esc } from "./svg.js";
 import { DEFAULT_THEME, sizeCss, type Theme, typeCss } from "./theme.js";
@@ -20,15 +21,18 @@ export function selectText(selected: readonly string[]): string {
   return selected.length === 0 ? "All" : selected.join(", ");
 }
 
-const SEGMENTED_MAX_WIDTH = 288;
+const SEGMENTED_MAX_WIDTH = Math.min(...LAYOUTS.filter((l) => l.min > 0).map((l) => l.content));
 
 function choiceTexts(choices: SelectChoices): string[] {
   return [...(choices.listed ? [] : ["All"]), ...choices.options.map((o) => o.key)];
 }
 
+const SEGMENTED_MAX_CHOICES = 7;
+
 function selectSegmented(choices: SelectChoices, theme: Theme = DEFAULT_THEME): boolean {
   if (choices.multiple) return false;
   const texts = choiceTexts(choices);
+  if (texts.length > SEGMENTED_MAX_CHOICES) return false;
   const style = { size: theme.type.label.size, weight: 500 as const };
   const width = texts.reduce((sum, text) => sum + textWidth(text, style) + 20, 0);
   return width + 2 * (texts.length - 1) + 6 <= SEGMENTED_MAX_WIDTH;
@@ -48,8 +52,8 @@ function segmentedControl(filter: SelectFilter, choices: SelectChoices): string 
 }
 
 /**
- * A select filter. A single select whose choices fit one line draws as a row of buttons, one per
- * choice. Otherwise it is a button naming the filter and the values the page shows, which opens a
+ * A select filter. A single select of at most seven choices that fit one line of a 390 px phone
+ * draws as a row of buttons, one per choice, which wraps on narrower screens. Otherwise it is a button naming the filter and the values the page shows, which opens a
  * list of "All" (unless the filter lists its options) and every value, with a search field above
  * long lists. Both state the applied values on a page without scripts and in print. Without
  * choices (a page built without them) only the statement is drawn.
