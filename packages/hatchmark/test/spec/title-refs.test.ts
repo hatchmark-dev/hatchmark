@@ -83,8 +83,12 @@ describe("card title references", () => {
     const none = check([kpi("none", "{{revenue.previous}}")]);
     expect(none.map((d) => [d.code, d.pointer])).toEqual([["HM2011", "/blocks/0/title"]]);
     expect(none[0]?.message).toContain("this KPI's compare");
+    expect(none[0]?.help).toBe("remove compare: none from this KPI, or use {{metric}} alone");
     const both = check([kpi("none", "{{revenue.previous}}")], { ...PERIOD, compare: "none" });
     expect(both[0]?.message).toContain("this KPI's compare");
+    expect(both[0]?.help).toBe(
+      'set this KPI\'s compare to "previous_period" or "previous_year", or use {{metric}} alone',
+    );
     const inherited = check([{ type: "kpi", metric: "revenue", title: "{{revenue.previous}}" }], {
       ...PERIOD,
       compare: "none",

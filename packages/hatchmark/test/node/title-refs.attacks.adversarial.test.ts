@@ -334,7 +334,34 @@ beforeAll(async () => {
           compare: "previous_year",
           title: "Revenue {{revenue.change_pct}} ({{revenue.previous}} before)",
         },
-        { type: "kpi", id: "k_page", metric: "revenue", title: "Revenue {{revenue.change_pct}}" },
+        {
+          type: "kpi",
+          id: "k_bal",
+          metric: "balance",
+          compare: "previous_year",
+          title: "Balance {{balance.change_pct}} ({{balance.previous}} before, {{balance.change}})",
+        },
+        {
+          type: "kpi",
+          id: "k_rate",
+          metric: "refund_rate",
+          compare: "previous_year",
+          title: "Refunds {{refund_rate.change_pct}} ({{refund_rate.previous}})",
+        },
+        {
+          type: "kpi",
+          id: "k_page",
+          metric: "orders",
+          title: "Orders {{orders.change_pct}} ({{orders.previous}})",
+        },
+        { type: "text", id: "prose", markdown: "{{revenue.change_pct}} {{revenue.previous}}" },
+        {
+          type: "bar",
+          id: "bar",
+          title: "Revenue {{revenue.change_pct}} ({{revenue.previous}})",
+          metrics: ["orders"],
+          by: "status",
+        },
       ],
     },
   });
@@ -387,20 +414,132 @@ describe("card title references under attack", () => {
     expect(diffs).toEqual([]);
   });
 
-  it("a KPI's title compares as its tile does, with its own compare or the page's", () => {
-    const st = Object.values((segs.kpicmp as SegmentData).states)[0];
-    const d = st?.periods?.presets?.month_to_date ?? st?.data;
-    for (const id of ["k_yoy", "k_page"]) {
-      const k = byId<KpiData>(d as DashboardData, id);
-      expect(k?.changePct, id).not.toBeNull();
-      expect(k?.titleValues?.revenue?.changePct, id).toBeCloseTo(k?.changePct as number, 9);
-      expect(k?.titleValues?.revenue?.previousValue, id).toBeCloseTo(k?.previousValue as number, 9);
+  it("a KPI's title equals its tile in every state, preset, custom range and combined select", async () => {
+    const s = segs.kpicmp as SegmentData;
+    const problems: string[] = [];
+    const kpis = [
+      ["k_yoy", "revenue"],
+      ["k_bal", "balance"],
+      ["k_rate", "refund_rate"],
+      ["k_page", "orders"],
+    ] as const;
+    let sqlChecks = 0;
+    const check = (d: DashboardData, label: string) => {
+      for (const [id, m] of kpis) {
+        const k = byId<KpiData>(d, id);
+        const t = k?.titleValues?.[m];
+        if (!k || !t) {
+          problems.push(`${label} ${id} missing`);
+          continue;
+        }
+        if (t.presetOnly || k.presetOnly) {
+          if (!(t.presetOnly && k.presetOnly)) {
+            problems.push(`${label} ${id} presetOnly title ${t.presetOnly} KPI ${k.presetOnly}`);
+          }
+          continue;
+        }
+        for (const f of ["value", "previousValue", "change", "changePct", "changeKind"] as const) {
+          const a = (t as unknown as Record<string, unknown>)[f];
+          const b = (k as unknown as Record<string, unknown>)[f];
+          if (typeof a === "string" || typeof b === "string" ? a !== b : !near(a, b)) {
+            problems.push(`${label} ${id}.${f}: title ${a} != KPI ${b}`);
+          }
+        }
+      }
+      const bar = byId(d, "bar")?.titleValues?.revenue;
+      const prose = byId<TextData>(d, "prose")?.values?.revenue;
+      if (JSON.stringify(bar) !== JSON.stringify(prose)) {
+        problems.push(`${label} bar ${JSON.stringify(bar)} != text ${JSON.stringify(prose)}`);
+      }
+    };
+    const yearBefore = (at: string) => {
+      if (at.slice(5, 10) === "02-29") throw new Error(`no year-before day for ${at}`);
+      return `${Number(at.slice(0, 4)) - 1}${at.slice(4)}`;
+    };
+    const vs = async (
+      d: DashboardData,
+      regions: string[],
+      big: boolean,
+      label: string,
+      range?: { start: string; end: string },
+    ) => {
+      check(d, label);
+      const f = (t: "orders" | "balances") => where(regions, big, t);
+      for (const [id, m] of kpis.slice(0, 3)) {
+        const k = byId<KpiData>(d, id);
+        const t = k?.titleValues?.[m];
+        if (!k?.current || !t || t.presetOnly) continue;
+        if (range && (k.current.start !== range.start || k.current.end > range.end)) {
+          problems.push(
+            `${label} ${id} current ${JSON.stringify(k.current)} is not the picked range`,
+          );
+        }
+        sqlChecks++;
+        const prev = await sql(f, {
+          start: yearBefore(k.current.start),
+          end: yearBefore(k.current.end),
+          ...(k.current.endAt ? { endAt: yearBefore(k.current.endAt) } : {}),
+        });
+        if (!near(t.previousValue, prev[m])) {
+          problems.push(
+            `${label} ${id} previous: title ${t.previousValue} != SQL ${prev[m]} ${JSON.stringify(k.previous)}`,
+          );
+        }
+      }
+    };
+    const ranges = [
+      { start: "2026-06-01", end: "2026-06-18" },
+      { start: "2026-02-10", end: "2026-04-03" },
+      { start: "2025-11-15", end: "2026-01-20" },
+    ];
+    for (const [key, st] of Object.entries(s.states)) {
+      const regions = regionsOf(st as never);
+      const big = st.selected.includes("big");
+      check(st.data, `${key} default`);
+      for (const [p, d] of Object.entries(st.periods?.presets ?? {})) {
+        await vs(d, regions, big, `${key} ${p}`);
+      }
+      if (!st.periods?.custom) continue;
+      for (const range of ranges) {
+        const d = customRangeDashboard(st.periods.custom, st.periods.filter, range);
+        await vs(d, regions, big, `${key} ${range.start}`, range);
+      }
     }
-    const yoy = byId<KpiData>(d as DashboardData, "k_yoy");
-    const page = byId<KpiData>(d as DashboardData, "k_page");
-    expect(yoy?.titleValues?.revenue?.previousValue).not.toBe(
-      page?.titleValues?.revenue?.previousValue,
-    );
+    const combine = s.combine;
+    if (combine === undefined) throw new Error("no combine");
+    for (const big of [false, true]) {
+      for (const regions of [
+        ["Americas", "Europe"],
+        ["Americas", "Asia", "Europe"],
+      ]) {
+        const values = (s.selects?.[0]?.options ?? []).filter((o) => regions.includes(o.key));
+        const st = combinedState(
+          combine,
+          stateKey([[]], big ? "big" : ""),
+          { region: regions },
+          { region: values.map((o) => o.value) },
+        );
+        const label = regions.join("+") + (big ? " big" : "");
+        if (!st) {
+          problems.push(`${label} no state`);
+          continue;
+        }
+        for (const [p, d] of Object.entries(st.periods?.presets ?? {})) {
+          await vs(d, regions, big, `${label} ${p}`);
+        }
+        if (!st.periods?.custom) continue;
+        for (const range of ranges) {
+          const d = customRangeDashboard(st.periods.custom, st.periods.filter, range);
+          await vs(d, regions, big, `${label} ${range.start}`, range);
+        }
+      }
+    }
+    const first = Object.values(s.states)[0]?.periods?.presets?.month_to_date;
+    expect(
+      byId<KpiData>(first as DashboardData, "k_yoy")?.titleValues?.revenue?.previousValue,
+    ).not.toBe(byId(first as DashboardData, "bar")?.titleValues?.revenue?.previousValue);
+    expect(sqlChecks).toBeGreaterThan(SWEEP ? 400 : 100);
+    expect(problems.slice(0, 30)).toEqual([]);
   });
 
   it("zoomed card keeps the read title of every state and preset", () => {
