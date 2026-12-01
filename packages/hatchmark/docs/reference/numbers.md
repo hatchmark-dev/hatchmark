@@ -48,7 +48,10 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   source lags inside the unit. The comparison covers the same elapsed time of its own window, in local days and time
   of day, never past that window's end (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
   2:03 p.m.; a complete Feb 28 month-to-date against Jan 1 to Jan 28). When the comparison window
-  is shorter, it is read whole instead (Mar 1 to Mar 31, 2:03 p.m. against all of February). An
+  is shorter, it is read whole instead (Mar 1 to Mar 31, 2:03 p.m. against all of February). That
+  holds for flows. A point-in-time metric (`over_time` `last` or `first`) compares at the same
+  calendar point instead: its cutoff moves by the shift, a month end stays a month end (a reading
+  through Sep 30 compares with one through Aug 31), and a cutoff inside a day keeps its time. An
   explicit `{start, end}` range names whole days, so in every block it ends at the last complete
   day, the local midnight at or before the horizon, and its comparison covers the same number of
   days, except that a complete range of whole months compares with whole months (February 2025

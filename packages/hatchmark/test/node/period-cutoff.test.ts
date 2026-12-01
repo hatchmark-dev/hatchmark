@@ -169,3 +169,39 @@ it("a source with a later horizon still marks the bucket cut by the page horizon
   expect(l.series[0]?.values).toEqual([4]);
   expect(l.series[0]?.partial?.[0]).toMatchObject({ index: 0, elapsed: 0.5 });
 });
+
+it("a lagging point-in-time KPI compares with the calendar month before its own last reading", async () => {
+  const { block } = await dashboard({
+    sources: {
+      orders: rows(["2026-10-31T12:00:00Z", 1]),
+      levels: rows(["2026-07-31", 70], ["2026-08-31", 80], ["2026-09-30", 90]),
+    },
+    metrics: {
+      levels_last: metric({
+        type: "aggregate",
+        table: "levels",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+        over_time: "last",
+      }),
+    },
+    period: { asOf: "latest_data", range: "last_12_months", compare: "none" },
+    blocks: [
+      { type: "kpi", id: "o", metric: "orders" },
+      {
+        type: "kpi",
+        id: "k",
+        metric: "levels_last",
+        compare: { shift: { unit: "month", by: -1 } },
+      },
+    ],
+  });
+  const k = block<KpiData>("k");
+  expect([k.value, k.currentAt, k.previousValue, k.previousAt]).toEqual([
+    90,
+    "2026-09-30",
+    80,
+    "2026-08-31",
+  ]);
+});

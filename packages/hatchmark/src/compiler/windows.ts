@@ -469,7 +469,16 @@ function endedWindow(
   const range = queryRange(query, context);
   const time = query.dimensions.find((d) => d.kind === "time");
   const grain = time?.kind === "time" && window.edges !== "clip" ? time.grain : undefined;
-  return rangeWindow(range, window.shift, context, horizon, grain, own);
+  const pick = query.evaluation?.pick;
+  return rangeWindow(
+    range,
+    window.shift,
+    context,
+    horizon,
+    grain,
+    own,
+    pick === "last" || pick === "first",
+  );
 }
 
 function rangeWindow(
@@ -479,6 +488,7 @@ function rangeWindow(
   page: bigint | undefined,
   grain?: ResolvedGrain,
   own?: bigint,
+  calendar = false,
 ): WindowBounds | undefined {
   const { anchors } = context;
   const target = resolveRange(range, shift, context.asOf, anchors);
@@ -499,7 +509,10 @@ function rangeWindow(
     if (horizon >= boundInstant(unit.end, tz)) return previous;
     const elapsed = toLocal(horizon, tz) - parseInstant(unit.start);
     if (elapsed <= 0n) return { ...previous, end: previous.start };
-    return cutAt(previous, parseInstant(previous.start) + elapsed, tz);
+    const cut = calendar
+      ? shiftedWall(unit.start, previous.start, toLocal(horizon, tz))
+      : parseInstant(previous.start) + elapsed;
+    return cutAt(previous, cut, tz);
   }
   const hw = toLocal(horizon, tz);
   const day = startedDay(horizon, tz);
@@ -514,7 +527,9 @@ function rangeWindow(
     const last = complete ? base.end : day;
     if (last <= base.start) return shift === "none" ? empty : { ...target, end: target.start };
     if (shift === "none") return { kind: "bounded", start: base.start, end: last };
-    const end = format(addDays(parse(target.start), daysBetween(base.start, last)));
+    const end = calendar
+      ? formatWall(shiftedWall(base.start, target.start, parseInstant(last))).slice(0, 10)
+      : format(addDays(parse(target.start), daysBetween(base.start, last)));
     return end < target.end ? { kind: "bounded", start: target.start, end } : target;
   }
 
@@ -526,11 +541,22 @@ function rangeWindow(
   }
   const start = parseInstant(base.start);
   if (horizon <= boundInstant(base.start, tz)) return { ...target, end: target.start };
-  return cutAt(
-    target,
-    parseInstant(target.start) + ((complete ? parseInstant(base.end) : hw) - start),
-    tz,
-  );
+  const read = complete ? parseInstant(base.end) : hw;
+  const cut = calendar
+    ? shiftedWall(base.start, target.start, read)
+    : parseInstant(target.start) + (read - start);
+  return cutAt(target, cut, tz);
+}
+
+function shiftedWall(from: string, to: string, wall: bigint): bigint {
+  const a = parse(from);
+  const b = parse(to);
+  const date = formatWall(wall).slice(0, 10);
+  const moved =
+    a.d === b.d
+      ? addMonths(parse(date), (b.y - a.y) * 12 + (b.m - a.m))
+      : addDays(parse(date), daysBetween(from, to));
+  return parseInstant(format(moved)) + (wall - parseInstant(date));
 }
 
 function wholeMonths(window: { start: string; end: string }): boolean {
