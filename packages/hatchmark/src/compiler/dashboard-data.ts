@@ -163,9 +163,15 @@ export interface BlockCommon {
    * slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category
    * cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but
    * that the block leaves out, past its limit or folded into Other, so keys and more together are
-   * every value the block's rows have.
+   * every value the block's rows have. label is the filter's label, which serve's API adds to a
+   * block payload.
    */
-  pick?: { id: string; keys: (string | null)[]; more?: (string | number | boolean)[] };
+  pick?: {
+    id: string;
+    keys: (string | null)[];
+    more?: (string | number | boolean)[];
+    label?: string;
+  };
 }
 
 export interface KpiData extends BlockCommon {

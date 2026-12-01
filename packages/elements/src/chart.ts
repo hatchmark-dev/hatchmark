@@ -1,7 +1,7 @@
 import { redrawAll } from "../../hatchmark/runtime/marks.js";
 import { mount } from "../../hatchmark/runtime/mount.js";
 import { type Pick, setPick, wirePicks } from "../../hatchmark/runtime/picks.js";
-import { blockStyles, renderBlock } from "../../hatchmark/src/render/block.js";
+import { blockStyles, PHONE_VIEWPORT, renderBlock } from "../../hatchmark/src/render/block.js";
 import type { Geographies } from "../../hatchmark/src/render/chart.js";
 import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
 import { registerFonts } from "./fonts.js";
@@ -22,6 +22,8 @@ export const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
 
 const charts = new Set<HatchmarkChart>();
 
+const phoneViewport = typeof matchMedia === "undefined" ? undefined : matchMedia(PHONE_VIEWPORT);
+
 /** Every connected chart takes its theme again, for a theme set on an ancestor. */
 export function retheme(): void {
   for (const chart of charts) chart.applyTheme();
@@ -38,6 +40,12 @@ if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") 
 /** One Hatchmark block, fetched from serve's API or given as a payload, drawn at its own width. */
 export class HatchmarkChart extends Base {
   static observedAttributes = ["block", "period", "endpoint", "theme"];
+
+  static {
+    phoneViewport?.addEventListener("change", () => {
+      for (const chart of charts) chart.#draw();
+    });
+  }
 
   #period: Period | undefined;
   #filters: Filters = {};
@@ -249,8 +257,9 @@ export class HatchmarkChart extends Base {
     if (payload === undefined || !root) return;
     const measured = this.#width ?? Math.floor(this.getBoundingClientRect().width);
     const width = measured > 0 ? measured : "tiers";
+    const phone = phoneViewport?.matches ?? false;
     this.#paint(
-      `<style>${blockStyles(payload, width)}</style>${lateNotice(payload)}${renderBlock(payload, { width, geographies: this.#geographies })}`,
+      `<style>${blockStyles(payload, width, phone)}</style>${lateNotice(payload)}${renderBlock(payload, { width, phone, geographies: this.#geographies })}`,
     );
     this.#wirePicks(payload, root);
     this.#unmount = mount(root);
@@ -266,7 +275,7 @@ export class HatchmarkChart extends Base {
   #wirePicks(payload: BlockPayload, root: ShadowRoot): void {
     const offered = payload.block.pick;
     if (offered === undefined) return;
-    const label = offered.id.replaceAll("_", " ");
+    const label = offered.label ?? offered.id.replaceAll("_", " ");
     const keys = offered.keys.filter((k): k is string => k !== null);
     wirePicks(
       {

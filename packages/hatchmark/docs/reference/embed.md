@@ -25,9 +25,13 @@ Charts inside share its endpoint and theme, filter each other with picks and sho
 | `theme`               | `auto` (default), `light` or `dark`                                                                          |
 | `picks`               | The picks on screen by dashboard, then pick id: `{ sales: { channel: "Social" } }`, as JSON in the attribute |
 
-Setting `picks` makes the scope controlled: a click then only fires `hatchmark-pick`, and the app
-sets `picks` to apply it. A page drawn on the server with picks sets the `picks` attribute, so the
-charts take over the drawn payloads without fetching them again.
+While a pick holds, the scope shows it as a chip with a button that clears it, above its charts or
+floating at the bottom of a phone's screen, as a dashboard's header does; style it with
+`hatchmark-scope::part(picks)`.
+
+Setting `picks` makes the scope controlled: a click or the chip's clear button then only fires
+`hatchmark-pick`, and the app sets `picks` to apply it. A page drawn on the server with picks sets
+the `picks` attribute, so the charts take over the drawn payloads without fetching them again.
 
 ### `<hatchmark-chart>`
 
@@ -40,8 +44,9 @@ charts take over the drawn payloads without fetching them again.
 | `endpoint`            | serve's API, for a chart outside a scope                                                                                       |
 | `theme`               | `light` or `dark`; without it the chart follows its scope or the page                                                          |
 
-A chart draws at the width its container gives it, in the dashboard's phone layout at phone widths,
-and redraws when the width changes.
+A chart draws at the width its container gives it and redraws when the width changes. It takes the
+dashboard's phone layout when the screen is a phone's, as a dashboard does, whatever the chart's own
+width. Its card fills the element's height, so charts in a row your layout stretches line up.
 
 ### Events
 

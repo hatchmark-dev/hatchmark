@@ -1,4 +1,8 @@
 import type { Pick } from "../../hatchmark/runtime/picks.js";
+import { PHONE_VIEWPORT } from "../../hatchmark/src/render/block.js";
+import { themeVariables } from "../../hatchmark/src/render/page.js";
+import { pickChipStyles } from "../../hatchmark/src/render/pick.js";
+import { themeFor } from "../../hatchmark/src/render/theme.js";
 import { Base, HatchmarkChart, retheme } from "./chart.js";
 
 /** The pick of each dashboard in a scope, by dashboard and then by pick filter id. */
@@ -20,6 +24,28 @@ function parsePicks(json: string): Picks {
   }
 }
 
+const CLEAR_ICON =
+  '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+function chipStyles(): string {
+  const theme = themeFor();
+  const { weight, size, lineHeight } = theme.type.body;
+  const dark = `${themeVariables(theme, "dark", false)};--hm-shadow:none`;
+  return [
+    `.hm-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;font:${weight} ${size}px/${lineHeight}px var(--hm-font);--hm-font:"${theme.font.family}",${theme.font.fallback};${themeVariables(theme, "light", false)};--hm-shadow:0 4px 12px rgba(0,0,0,.08)}`,
+    `.hm-chips[hidden]{display:none}.hm-chips[data-mode=dark]{${dark}}@media (prefers-color-scheme:dark){.hm-chips:not([data-mode]){${dark}}}`,
+    pickChipStyles(theme, `@media ${PHONE_VIEWPORT}`),
+  ].join("");
+}
+
+const scopes = new Set<HatchmarkScope>();
+
+if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
+  new MutationObserver(() => {
+    for (const scope of scopes) scope.applyTheme();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+}
+
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
 /** Charts inside one scope share an endpoint and a theme, filter each other and show one build. */
@@ -30,6 +56,8 @@ export class HatchmarkScope extends Base {
   #controlled = false;
   #build: string | undefined;
   #live: HTMLElement | undefined;
+  #chips: HTMLElement | undefined;
+  #labels = new Map<string, string>();
   #connected = false;
 
   get endpoint(): string {
@@ -61,20 +89,82 @@ export class HatchmarkScope extends Base {
 
   connectedCallback(): void {
     this.#connected = true;
+    scopes.add(this);
     retheme();
-    if (this.shadowRoot) return;
-    const root = this.attachShadow({ mode: "open" });
-    root.innerHTML =
-      '<slot></slot><p aria-live="polite" style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></p>';
-    this.#live = root.querySelector("p") ?? undefined;
+    if (!this.shadowRoot) {
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = `<style>${chipStyles()}</style><div class="hm-chips" part="picks" hidden></div><slot></slot><p aria-live="polite" style="position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></p>`;
+      this.#live = root.querySelector("p") ?? undefined;
+      this.#chips = root.querySelector<HTMLElement>(".hm-chips") ?? undefined;
+    }
+    this.applyTheme();
+    this.#paintChips();
+  }
+
+  disconnectedCallback(): void {
+    scopes.delete(this);
+  }
+
+  /** Takes the scope's theme, or for auto the nearest ancestor's data-theme, for the pick chips. */
+  applyTheme(): void {
+    const own = this.theme;
+    const inherited = this.parentElement?.closest("[data-theme]")?.getAttribute("data-theme");
+    const mode =
+      own !== "auto" ? own : inherited === "light" || inherited === "dark" ? inherited : "";
+    if (mode === "") this.#chips?.removeAttribute("data-mode");
+    else this.#chips?.setAttribute("data-mode", mode);
+  }
+
+  #label(dashboard: string, id: string): string {
+    return this.#labels.get(JSON.stringify([dashboard, id])) ?? id.replaceAll("_", " ");
+  }
+
+  #paintChips(): void {
+    const bar = this.#chips;
+    if (!bar) return;
+    const chips = Object.entries(this.#picks).flatMap(([dashboard, picks]) =>
+      Object.entries(picks).map(([id, key]) => {
+        const label = this.#label(dashboard, id);
+        const chip = document.createElement("div");
+        chip.className = "hm-picks";
+        const text = document.createElement("span");
+        text.className = "hm-picks-text";
+        const value = document.createElement("b");
+        value.textContent = key;
+        text.append(`${label}: `, value);
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "hm-picks-clear";
+        clear.setAttribute("aria-label", `Clear ${label}: ${key}`);
+        clear.innerHTML = CLEAR_ICON;
+        clear.addEventListener("click", () => this.#clear(dashboard, label, key));
+        chip.append(text, clear);
+        return chip;
+      }),
+    );
+    bar.replaceChildren(...chips);
+    bar.hidden = chips.length === 0;
+  }
+
+  #clear(dashboard: string, label: string, key: string): void {
+    const next = { ...this.#picks };
+    delete next[dashboard];
+    if (!this.#controlled) {
+      this.#apply(next);
+      if (this.#live)
+        this.#live.textContent = `Cleared ${label}: ${key}, showing every ${label.toLowerCase()}`;
+    }
+    this.#report({ dashboard, picks: next, source: { block: "" } });
   }
 
   attributeChangedCallback(name: string, before: string | null, after: string | null): void {
     if (before === after) return;
     if (name === "picks") this.picks = after ?? undefined;
     else if (!this.#connected) return;
-    else if (name === "theme") retheme();
-    else for (const chart of this.#charts()) chart.load();
+    else if (name === "theme") {
+      this.applyTheme();
+      retheme();
+    } else for (const chart of this.#charts()) chart.load();
   }
 
   picksOf(dashboard: string): Record<string, string> {
@@ -101,6 +191,7 @@ export class HatchmarkScope extends Base {
       ),
     );
     for (const chart of this.#charts()) if (changed.has(chart.dashboard)) chart.load();
+    this.#paintChips();
   }
 
   #report(detail: PickDetail): void {
@@ -137,7 +228,20 @@ export class HatchmarkScope extends Base {
    * Whether a chart may show a payload. A payload from another build than the one on screen
    * makes every other chart fetch again, so one screen never mixes two builds for long.
    */
-  accept(chart: HatchmarkChart, payload: { build?: string }): boolean {
+  accept(
+    chart: HatchmarkChart,
+    payload: {
+      build?: string;
+      dashboard: string;
+      block: { pick?: { id: string; label?: string } };
+    },
+  ): boolean {
+    const pick = payload.block.pick;
+    const named = pick?.label && JSON.stringify([payload.dashboard, pick.id]);
+    if (named && pick.label !== this.#labels.get(named)) {
+      this.#labels.set(named, pick.label as string);
+      this.#paintChips();
+    }
     if (payload.build === undefined || payload.build === this.#build) return true;
     const first = this.#build === undefined;
     this.#build = payload.build;

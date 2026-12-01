@@ -335,9 +335,12 @@ export function createApi(
             },
           };
     }
-    const applies = (pick: string, key: string) => pickApplies(page, params, bare, pick, key);
-    if (!("deferred" in first)) return { value: payloadOf(resolved, id, look, meta, applies) };
-    const payload = await gate(() => payloadOf(resolved, id, look, meta, applies));
+    const picks = {
+      applies: (pick: string, key: string) => pickApplies(page, params, bare, pick, key),
+      label: (pick: string) => page.segments?.crossfilter?.find((c) => c.id === pick)?.label,
+    };
+    if (!("deferred" in first)) return { value: payloadOf(resolved, id, look, meta, picks) };
+    const payload = await gate(() => payloadOf(resolved, id, look, meta, picks));
     return payload ?? { problem: BUSY };
   };
 
@@ -458,13 +461,18 @@ function payloadOf(
   id: string,
   look: BlockLook,
   { build, freshness }: Meta,
-  applies: (pick: string, key: string) => boolean,
+  picks: {
+    applies: (pick: string, key: string) => boolean;
+    label: (pick: string) => string | undefined;
+  },
 ) {
   const blocks = resolved.data.blocks.map((block) => {
     if (block.id !== id || !("pick" in block) || block.pick === undefined) return block;
     const { pick } = block;
-    const keys = pick.keys.map((key) => (key !== null && applies(pick.id, key) ? key : null));
-    if (keys.some((key) => key !== null)) return { ...block, pick: { ...pick, keys } };
+    const keys = pick.keys.map((key) => (key !== null && picks.applies(pick.id, key) ? key : null));
+    const label = picks.label(pick.id);
+    if (keys.some((key) => key !== null))
+      return { ...block, pick: { ...pick, keys, ...(label === undefined ? {} : { label }) } };
     const { pick: _, ...unpicked } = block;
     return unpicked;
   });
