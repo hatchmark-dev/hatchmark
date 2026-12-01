@@ -209,4 +209,24 @@ describe("shared category key review", () => {
       tooltip: "&quot;(empty)&quot; (Other)",
     });
   });
+
+  it("keeps the two distinct overflow categories (empty) and its quoted spelling distinguishable", async () => {
+    const values = [..."ABCDEFG", ..."ABCDEFG", "(empty)", '"(empty)"'];
+    const { data, heat } = await compile(
+      values.map((value, i) => ({
+        state: states[i] as string,
+        x: `X${i % 4}`,
+        y: `Y${Math.floor(i / 4)}`,
+        colors: [value],
+      })),
+    );
+    const overflow = heat.categories?.filter((c) => c.slot === 0) ?? [];
+    expect(new Set(overflow.map((c) => c.key))).toEqual(new Set(values.slice(-2)));
+    const html = renderDashboardPage(data, { assets: { runtime: "", fonts: {} } });
+    const tooltips = [...html.matchAll(/data-hm-v="([^"]*\(empty\)[^"]*\(Other\)[^"]*)"/g)].map(
+      ([, value]) => value,
+    );
+    expect(tooltips).toHaveLength(2);
+    expect(tooltips[0]).not.toBe(tooltips[1]);
+  });
 });

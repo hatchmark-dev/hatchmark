@@ -2206,9 +2206,7 @@ class Assembler {
       }
       categories = key.ranked.map((r, i) => ({
         key: r.key as string | number | boolean,
-        label:
-          (i < key.own ? key.entries[i]?.label : undefined) ??
-          (String(r.key) === "(empty)" ? '"(empty)"' : label(r.key)),
+        label: r.label,
         slot: i < key.own ? i + 1 : 0,
         cells: r.points,
       }));
@@ -3039,7 +3037,8 @@ class Assembler {
    * The key of a column's values coloured one per value: the values most frequent first, then by
    * tie, then by key, each in palette slot 1 to 8 with a unique label; past eight, the seventh on
    * share one grey Other in slot 0. slots maps a value's JSON to its entry; values in Other have
-   * none, and own is Other's index. ranked lists every value in that order with its count.
+   * none, and own is Other's index. ranked lists every value in that order with its count and a
+   * label unique across the key, values in Other included.
    */
   private colorKey(
     values: Key[],
@@ -3048,7 +3047,7 @@ class Assembler {
     entries: { key?: Key; label: string; slot: number; count: number }[];
     slots: Map<string, number>;
     own: number;
-    ranked: { key: Key; points: number }[];
+    ranked: { key: Key; points: number; label: string }[];
   } {
     const counts = new Map<string, { key: Key; points: number }>();
     for (const value of values) {
@@ -3083,27 +3082,36 @@ class Assembler {
           ? unique('"(empty)"')
           : String(c.key),
     );
+    const entries = [
+      ...own.map((c, i) => ({
+        key: c.key,
+        label: labels[i] ?? unique("(empty)"),
+        slot: i + 1,
+        count: c.points,
+      })),
+      ...(rest.length === 0
+        ? []
+        : [
+            {
+              label: unique(`Other (${rest.length} more)`, `Other (${rest.length} more values)`),
+              slot: 0,
+              count: rest.reduce((n, c) => n + c.points, 0),
+            },
+          ]),
+    ];
     return {
-      entries: [
-        ...own.map((c, i) => ({
-          key: c.key,
-          label: labels[i] ?? unique("(empty)"),
-          slot: i + 1,
-          count: c.points,
-        })),
-        ...(rest.length === 0
-          ? []
-          : [
-              {
-                label: unique(`Other (${rest.length} more)`, `Other (${rest.length} more values)`),
-                slot: 0,
-                count: rest.reduce((n, c) => n + c.points, 0),
-              },
-            ]),
-      ],
+      entries,
       slots,
       own: own.length,
-      ranked,
+      ranked: [
+        ...own.map((c, i) => ({ ...c, label: entries[i]?.label ?? "" })),
+        ...rest.map((c) => ({
+          ...c,
+          label: unique(
+            c.key === null ? "(empty)" : String(c.key) === "(empty)" ? '"(empty)"' : String(c.key),
+          ),
+        })),
+      ],
     };
   }
 
