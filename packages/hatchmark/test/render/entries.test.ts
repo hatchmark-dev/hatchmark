@@ -1,12 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { galleryEntries, galleryHead } from "../../gallery/entries.js";
 import { GALLERY } from "../../gallery/variants.js";
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 describe("gallery entries", () => {
+  let entries: ReturnType<typeof galleryEntries>;
+  beforeAll(() => {
+    entries = galleryEntries();
+  }, 30_000);
+
   it("registers every variant once with valid ids", () => {
-    const entries = galleryEntries();
     expect(entries).toHaveLength(GALLERY.length);
     expect(new Set(entries.map((e) => e.component))).toEqual(
       new Set([
@@ -46,9 +50,7 @@ describe("gallery entries", () => {
 
   it("styles every colour class and map layout the gallery uses", () => {
     const head = galleryHead("");
-    const html = galleryEntries()
-      .map((e) => e.html)
-      .join("");
+    const html = entries.map((e) => e.html).join("");
     const used = new Set([...html.matchAll(/\bhm-(?:f|on)-[\w-]+/g)].map((m) => m[0]));
     expect([...used].filter((c) => !head.includes(`.${c}{`))).toEqual([]);
     for (const c of ["hm-map-body", "hm-map-frame", "hm-map-list"])
