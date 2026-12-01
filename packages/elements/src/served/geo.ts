@@ -2,10 +2,8 @@ import type { Geography } from "../../../hatchmark/src/geo/types.js";
 import type { Geographies } from "../../../hatchmark/src/render/chart.js";
 import type { BlockPayload } from "../../../hatchmark/src/render/payload.js";
 import type { GeographyId } from "../../../hatchmark/src/spec/units.js";
+import { loadDrawing } from "../lazy/drawing.js";
 import { ASSETS, assetUrl } from "./assets.js";
-import { loadCohort } from "./lazy/cohort.js";
-import { loadMap } from "./lazy/map.js";
-import { loadPalettes } from "./lazy/palette-store.js";
 
 declare global {
   var hatchmarkGeo: Partial<Record<GeographyId, Geography>> | undefined;
@@ -34,12 +32,8 @@ function load(id: GeographyId): Promise<Geography> {
  * them out, and the boundaries its map draws, from the build's geography scripts.
  */
 export async function prepare(payload: BlockPayload): Promise<Geographies> {
+  await loadDrawing(payload);
   const { block } = payload;
-  await Promise.all([
-    payload.look.palette === "bluebell" ? undefined : loadPalettes(),
-    block.type === "map" ? loadMap() : undefined,
-    block.type === "cohort" ? loadCohort() : undefined,
-  ]);
   if (block.type !== "map" || block.shape === "tiles") return {};
   const id = block.geo;
   const known = globalThis.hatchmarkGeo?.[id];

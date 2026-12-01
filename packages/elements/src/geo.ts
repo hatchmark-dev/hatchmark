@@ -2,6 +2,7 @@ import type { Geography } from "../../hatchmark/src/geo/types.js";
 import type { Geographies } from "../../hatchmark/src/render/chart.js";
 import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
 import type { GeographyId } from "../../hatchmark/src/spec/units.js";
+import { loadDrawing } from "./drawing.js";
 
 const LOADERS: Record<GeographyId, () => Promise<Geography>> = {
   "us-states": () => import("../../hatchmark/src/geo/us-states.js").then((m) => m.US_STATES),
@@ -30,8 +31,12 @@ const LOADERS: Record<GeographyId, () => Promise<Geography>> = {
 
 const loaded = new Map<GeographyId, Promise<Geography>>();
 
-/** What a payload needs before it is drawn: the boundaries its map draws, each loaded once. */
+/**
+ * What a payload needs before it is drawn: the drawing code the bundle left out, and the boundaries
+ * its map draws, each loaded once.
+ */
 export async function prepare(payload: BlockPayload): Promise<Geographies> {
+  await loadDrawing(payload);
   const { block } = payload;
   if (block.type !== "map" || block.shape === "tiles") return {};
   const id = block.geo;

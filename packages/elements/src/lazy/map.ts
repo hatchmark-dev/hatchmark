@@ -1,4 +1,4 @@
-import type * as MapModule from "../../../../hatchmark/src/render/map.js";
+import type * as MapModule from "../../../hatchmark/src/render/map.js";
 
 let real: typeof MapModule | undefined;
 let loading: Promise<void> | undefined;
@@ -12,7 +12,7 @@ export let MAP_LIST_WIDTH = 0;
 
 /** Fetches map drawing once, before a map or a cohort is drawn. */
 export function loadMap(): Promise<void> {
-  loading ??= import("../../../../hatchmark/src/render/map.js").then((m) => {
+  loading ??= import("../../../hatchmark/src/render/map.js").then((m) => {
     real = m;
     MAP_LIST_WIDTH = m.MAP_LIST_WIDTH;
   });

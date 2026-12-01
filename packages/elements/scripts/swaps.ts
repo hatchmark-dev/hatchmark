@@ -1,0 +1,34 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { Plugin } from "esbuild";
+
+const LAZY_DIR = path.join(import.meta.dirname, "../src/lazy");
+
+/** An import a bundle resolves to another module: its specifier, the importer's path ending and the module. */
+export type Swap = [RegExp, string, string];
+
+/** Palette, map and cohort drawing, which a browser bundle loads on first use instead of carrying. */
+export const LAZY: Swap[] = [
+  [/^\.\/drawing\.js$/, "/elements/src/geo.ts", path.join(LAZY_DIR, "drawing.ts")],
+  [/^\.\/themes\/palettes\.json$/, "/render/theme.ts", path.join(LAZY_DIR, "palettes.ts")],
+  [/^\.\/map\.js$/, "/render/page.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/map\.js$/, "/render/cohort.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/cohort\.js$/, "/render/page.ts", path.join(LAZY_DIR, "cohort.ts")],
+];
+
+export function swapping(swaps: Swap[]): Plugin {
+  return {
+    name: "hatchmark-swaps",
+    setup(b) {
+      b.onLoad({ filter: /[\\/]lazy[\\/]palettes\.ts$/ }, async (args) => ({
+        contents: await readFile(args.path, "utf8"),
+        loader: "ts",
+      }));
+      for (const [filter, importer, target] of swaps) {
+        b.onResolve({ filter }, (args) =>
+          args.importer.split(path.sep).join("/").endsWith(importer) ? { path: target } : undefined,
+        );
+      }
+    },
+  };
+}

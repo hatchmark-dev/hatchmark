@@ -1,4 +1,4 @@
-import type * as Cohort from "../../../../hatchmark/src/render/cohort.js";
+import type * as Cohort from "../../../hatchmark/src/render/cohort.js";
 import { loadMap } from "./map.js";
 
 let real: typeof Cohort | undefined;
@@ -13,7 +13,7 @@ const loaded = (): typeof Cohort => {
 export function loadCohort(): Promise<void> {
   loading ??= Promise.all([
     loadMap(),
-    import("../../../../hatchmark/src/render/cohort.js").then((m) => {
+    import("../../../hatchmark/src/render/cohort.js").then((m) => {
       real = m;
     }),
   ]).then(() => undefined);
