@@ -796,6 +796,11 @@ export const CODES = {
     explanation:
       "A funnel reads every step over the dashboard's period, so each share compares counts from the same days. A step whose metric has no time column counts every row it has ever had, while the other steps count only the period, which makes its share meaningless. Give the step's metric a time column.",
   },
+  HM4098: {
+    title: "select default written as an unquoted number",
+    explanation:
+      'A select filter on a text column reads a default written as a number as text. YAML reads some numbers differently from how they are written: 1.0 is the number 1, 1e3 is 1000 and -0 is 0, so the page would open on another value than the one in the file. Build stops when the default would change this way. Quote it, such as default: "1.0", to keep it exactly as written.',
+  },
   HM4097: {
     title: "heatmap cell with several categories",
     explanation:

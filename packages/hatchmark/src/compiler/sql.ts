@@ -183,6 +183,15 @@ function anyEqual(
     .join(" OR ")})`;
 }
 
+function chosen(
+  source: SqlSource,
+  param: Parameters<typeof selectValues>[0],
+  bindings: Parameters<typeof selectValues>[1],
+): (string | number | boolean)[] {
+  const values = selectValues(param, bindings);
+  return column(source, param.column).type === "VARCHAR" ? values.map(String) : values;
+}
+
 function sameRegion(
   source: SqlSource,
   name: string,
@@ -573,7 +582,7 @@ function builtQuery(
       fanParam = param;
       continue;
     }
-    const values = selectValues(param, context.bindings);
+    const values = chosen(source, param, context.bindings);
     if (values.length === 0) continue;
     bound.push(
       param.geos === undefined
@@ -638,7 +647,7 @@ function builtQuery(
   const fanValues =
     fan === undefined || fanParam === undefined
       ? []
-      : fan.contexts.map((at) => selectValues(fanParam, at.bindings));
+      : fan.contexts.map((at) => chosen(source, fanParam, at.bindings));
   const cased =
     fanParam?.geos === undefined &&
     fanValues.every((values) => values.length === 1) &&
@@ -657,7 +666,7 @@ function builtQuery(
     const geoRefs = geos.map((_, g) => free(`hm_g${g}`));
     const keyOf = (geo: GeographyId) => geoRefs[geos.indexOf(geo)] ?? "NULL";
     const keeps = fan.contexts.map((at, i) => {
-      const values = selectValues(param, at.bindings);
+      const values = chosen(source, param, at.bindings);
       const on =
         values.length === 0
           ? "TRUE"

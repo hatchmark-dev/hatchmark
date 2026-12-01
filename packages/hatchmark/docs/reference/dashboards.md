@@ -375,6 +375,7 @@ values in those blocks (`limit`), drop a header filter, or move blocks to anothe
 | HM4026 | More than 16 filter combinations.                                                      |
 | HM4028 | A select option that no row of the column holds.                                       |
 | HM4041 | A metric can't be added up over a custom range.                                        |
+| HM4098 | A number default on a text column that YAML reads other than written.                  |
 | HM5002 | The page is over 3 MB.                                                                 |
 
 `hatchmark explain <code>` explains a check and how to fix it.

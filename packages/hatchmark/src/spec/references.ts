@@ -80,6 +80,7 @@ import {
 } from "./metric.js";
 import { hasNav, navEntryPage } from "./nav.js";
 import type { Project, SpecFile } from "./project.js";
+import { misreadDefault } from "./select-default.js";
 import {
   currencyUnit,
   exprCurrency,
@@ -2542,6 +2543,15 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       });
     });
   }
+
+  (dashboard.filters ?? []).forEach((filter, i) => {
+    if (filter.type !== "select") return;
+    const typeIn = (source: string) =>
+      project.columnTypes.get(source)?.find((c) => sameColumn(c.name, filter.column))?.type;
+    if (!read.some((source) => typeIn(source) === "VARCHAR")) return;
+    const misread = misreadDefault(file, i, filter);
+    if (misread !== undefined) out.push(misread);
+  });
 
   leaves.forEach(({ index, pointer }) => {
     const sources = blockSources[index] ?? new Set<string>();
