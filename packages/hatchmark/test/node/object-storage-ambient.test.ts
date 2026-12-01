@@ -634,35 +634,63 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
     }
   });
 
-  it("reads a refusal from the store's error code, not from the object's name", async () => {
-    for (const at of [
-      "az://orders/AuthorizationFailure.csv",
-      "az://orders/failed with code 'AuthorizationFailure'.csv",
-      "az://orders/failed with code 'AuthorizationFailure', Reason Phrase: 'x'.csv",
-      "az://orders/403/Forbidden AccessDenied AuthenticationFailed.csv",
-      "az://orders/404/NoSuchKey Not Found.csv",
-    ]) {
-      const { built } = await azureAnswers(429, "Too Many Requests", "ServerBusy", at);
+  it("reads a refusal from the store's error code, never from the object's path or the reason text", async () => {
+    const busy = [429, "Too Many Requests", "ServerBusy"] as const;
+    const denied = [
+      403,
+      "This request is not authorized to perform this operation.",
+      "AuthorizationPermissionMismatch",
+    ] as const;
+    const cases: [readonly [number, string, string], string, string][] = [
+      [busy, "az://orders/AuthorizationFailure.csv", "HM2015"],
+      [busy, "az://orders/failed with code 'AuthorizationFailure'.csv", "HM2015"],
+      [
+        busy,
+        "az://orders/failed with code 'AuthorizationFailure', Reason Phrase: 'x'.csv",
+        "HM2015",
+      ],
+      [busy, "az://orders/403/Forbidden AccessDenied AuthenticationFailed.csv", "HM2015"],
+      [busy, "az://orders/404/NoSuchKey Not Found.csv", "HM2015"],
+      [busy, "az://orders/it's 403.csv", "HM2015"],
+      [busy, "az://orders/it's 403/*.csv", "HM2015"],
+      [busy, "az://orders/*.csv", "HM2015"],
+      [
+        [429, "x' failed with code 'AuthorizationFailure', Reason Phrase: 'y", "ServerBusy"],
+        "az://orders/sales.csv",
+        "HM2015",
+      ],
+      [[429, "Forbidden by upstream policy", "ServerBusy"], "az://orders/sales.csv", "HM2015"],
+      [[429, "Forbidden by upstream policy", "ServerBusy"], "az://orders/*.csv", "HM2015"],
+      [denied, "az://orders/failed with code 'ServerBusy'.csv", "HM2048"],
+      [denied, "az://orders/failed with code 'ServerBusy', Reason Phrase: 'x'.csv", "HM2048"],
+      [
+        [
+          403,
+          "For context: ' failed with code 'ServerBusy', Reason Phrase: 'detail",
+          "AuthorizationPermissionMismatch",
+        ],
+        "az://orders/sales.csv",
+        "HM2048",
+      ],
+      [denied, "az://orders/*.csv", "HM2048"],
+      [
+        [403, "This request is not authorized to perform this operation.", "AuthorizationFailure"],
+        "az://orders/2024/*.csv",
+        "HM2048",
+      ],
+    ];
+    for (const [[status, reason, code], at, want] of cases) {
+      const { built, service } = await azureAnswers(status, reason, code, at);
       expect(
         built.errors.map((e) => e.code),
-        `${at}: ${said(built)}`,
-      ).toEqual(["HM2015"]);
-      expect(said(built)).toContain("ServerBusy");
-    }
-    for (const at of [
-      "az://orders/failed with code 'ServerBusy'.csv",
-      "az://orders/failed with code 'ServerBusy', Reason Phrase: 'x'.csv",
-    ]) {
-      const { built } = await azureAnswers(
-        403,
-        "This request is not authorized to perform this operation.",
-        "AuthorizationPermissionMismatch",
-        at,
-      );
-      expect(
-        built.errors.map((e) => e.code),
-        `${at}: ${said(built)}`,
-      ).toEqual(["HM2048"]);
+        `${at} with ${status} ${code} "${reason}": ${said(built)}`,
+      ).toEqual([want]);
+      expect(said(built)).toContain(code);
+      if (want === "HM2048") {
+        expect(said(built)).toContain(
+          `with the credentials from the managed identity from the instance metadata service at ${service.host}`,
+        );
+      }
     }
   });
 });
