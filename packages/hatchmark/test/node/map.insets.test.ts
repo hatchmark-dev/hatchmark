@@ -1,9 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { runAll } from "../../src/cli/commands/build.js";
 import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
+import { planDashboard } from "../../src/compiler/planner.js";
+import { runDashboard } from "../../src/compiler/run.js";
 import { usedGeographies } from "../../src/geo/index.js";
+import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
 import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
@@ -178,6 +182,60 @@ describe("insets the data never names", () => {
     expect(page).toContain('id="hm-c-72153"');
     expect(page).not.toMatch(/id="hm-c-02\d{3}"/);
     expect(page).not.toMatch(/id="hm-c-15\d{3}"/);
+  });
+
+  it("counts a retired county code toward its state's inset", async () => {
+    const data = await maps(
+      ["d,region,status", "2026-06-02,06037,paid", "2025-05-10,02261,old"],
+      [map("c", "us-counties")],
+    );
+    expect(block(data, "c").hiddenInsets).toEqual(["HI", "PR"]);
+  });
+
+  it("runs the inset query once in a build with presets, a select and a custom range", async () => {
+    const { root, project } = await dashboard(
+      [...US, "2026-06-03,36061,shipped"],
+      [map("m", "us-states")],
+      {
+        filters: [
+          { type: "select", id: "status", column: "status", default: "paid" },
+          {
+            type: "period",
+            id: "period",
+            options: [{ to_date: "month" }, { last: 90, unit: "day" }],
+            default: { to_date: "month" },
+          },
+        ],
+      },
+    );
+    const id = planDashboard(project, "m").plan?.blocks[0]?.insetRows?.[0];
+    expect(id).toBeTruthy();
+    const config = project.config.spec as NonNullable<typeof project.config.spec>;
+    let runs = 0;
+    const databases = createDatabaseStore({ root, env: {} });
+    const built = await runAll(
+      root,
+      project,
+      config,
+      {
+        createExecutor: async (options) => {
+          const inner = await createDuckDbExecutor(options);
+          const execute = inner.execute.bind(inner);
+          inner.execute = (query, context) => {
+            if (query.id === id) runs++;
+            return execute(query, context);
+          };
+          return inner;
+        },
+        runDashboard,
+      },
+      false,
+      [],
+      databases,
+    );
+    expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(block(built.pages[0]?.data as DashboardData, "m").hiddenInsets).toEqual(["PR"]);
+    expect(runs).toBe(1);
   });
 
   it("works on france-regions and japan-prefectures", async () => {

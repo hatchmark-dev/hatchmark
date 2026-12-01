@@ -739,8 +739,8 @@ export interface MapData extends BlockCommon {
   empty?: EmptyWindow;
   /**
    * The geography's inset frames, by inset id, that no row of the block's sources names a region
-   * of, over all time and before any filter, while some row names a region: the map draws neither
-   * the frames nor their regions. Absent when every inset has rows.
+   * of, drawn or not, over all time and before any filter, while some row names a region the map
+   * draws: the map draws neither the frames nor their regions. Absent when every inset has rows.
    */
   hiddenInsets?: string[];
 }

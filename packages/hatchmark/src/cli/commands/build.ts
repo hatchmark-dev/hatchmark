@@ -23,6 +23,7 @@ import {
   type PeriodData,
   pageWeight,
   projectColumns,
+  reusingInvariantQueries,
   runCubeData,
   runDashboard,
   runPeriodData,
@@ -874,7 +875,9 @@ export async function runAll(
         databases,
       })
     : undefined;
-  const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
+  const executor = reusingInvariantQueries(
+    cached ?? (await deps.createExecutor({ root, config, databases })),
+  );
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {
       const now = new Date();

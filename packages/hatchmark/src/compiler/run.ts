@@ -453,6 +453,32 @@ export async function executionContext(
 }
 
 /**
+ * The executor with every query that reads all of its sources' rows under no filter (an all-time
+ * window with no time column and no params) run once and its result reused, since no binding or
+ * as-of date changes it: for the runs of one build, over one state of the data.
+ */
+export function reusingInvariantQueries<E extends DashboardExecutor>(executor: E): E {
+  const results = new Map<string, Promise<QueryResult>>();
+  const execute: QueryExecutor["execute"] = (query, context) => {
+    if (query.params.length > 0 || query.window.range !== "all_time" || query.window.column)
+      return executor.execute(query, context);
+    const found = results.get(query.id);
+    if (found) return found;
+    const result = executor.execute(query, context);
+    results.set(query.id, result);
+    result.catch(() => results.delete(query.id));
+    return result;
+  };
+  return new Proxy(executor, {
+    get(target, property) {
+      if (property === "execute") return execute;
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/**
  * Plans a dashboard, runs its queries and assembles DashboardData, with the filter defaults bound.
  * The project is checked first: any error in hatchmark.yaml, a metric, or this dashboard is
  * returned without running anything. The as-of date resolves once, before any query runs, from the

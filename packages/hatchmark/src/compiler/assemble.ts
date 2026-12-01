@@ -1,4 +1,5 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { notDrawnIds } from "../geo/aliases.js";
 import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
 import { INSETS, insetOf } from "../geo/insets.js";
@@ -2133,7 +2134,8 @@ class Assembler {
       ids.map((queryId): MeasureExpression => ({ op: "ref", queryId, metric: "__rows" })),
       0,
     ).flatMap((keys) => (typeof keys[0] === "string" ? [keys[0]] : []));
-    if (named.length === 0) return [];
+    const notDrawn = new Set(notDrawnIds(geo));
+    if (named.every((id) => notDrawn.has(id))) return [];
     const used = new Set(named.map((id) => insetOf(geo, id)));
     return (INSETS[geo] ?? []).filter((inset) => !used.has(inset));
   }

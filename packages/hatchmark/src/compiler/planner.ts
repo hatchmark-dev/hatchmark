@@ -519,7 +519,7 @@ function regionRows(
       source,
       input,
       measures: [ROWS_MEASURE],
-      dimensions: [region],
+      dimensions: [{ ...region, unmatched: "keep" }],
       groupingSets: [[0]],
       window: { range: "all_time", shift: "none" },
       params: [],
