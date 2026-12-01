@@ -83,27 +83,30 @@ function tile(shape: TileShape, column: number, row: number): Pick<GeoRegion, "d
   return { d: `M${points.join("L")}Z`, label: [round(cx), round(cy)] };
 }
 
-const cache = new Map<TileShape, Geography>();
+const cache = new Map<string, Geography>();
 
 /**
  * The US as a grid of equal tiles, one per state, DC and Puerto Rico, arranged roughly as they lie
  * on the map: square tiles in a 12 by 8 grid, or pointy-top hexagons with every other row shifted
  * by half a tile. Every region gets the same area, so small states read as clearly as large ones.
+ * The hidden ids name tiles left out, such as the insets a map's data never names.
  */
-export function tileGeography(shape: TileShape): Geography {
-  const known = cache.get(shape);
+export function tileGeography(shape: TileShape, hidden: readonly string[] = []): Geography {
+  const key = [shape, ...[...hidden].sort()].join(",");
+  const known = cache.get(key);
   if (known !== undefined) return known;
-  const regions = Object.entries(GRID)
+  const tiles = Object.entries(GRID).filter(([id]) => !hidden.includes(id));
+  const regions = tiles
     .map(([id, [column, row]]): GeoRegion => {
       const { d, label } = tile(shape, column, row);
       const name = US_STATE_ENTRIES.find((s) => s.usps === id)?.name ?? id;
       return { id, name, d, label, area: PITCH * PITCH };
     })
     .sort((a, b) => (a.id < b.id ? -1 : 1));
-  const rows = Math.max(...Object.values(GRID).map(([, row]) => row)) + 1;
+  const rows = Math.max(...tiles.map(([, [, row]]) => row)) + 1;
   const geography: Geography = {
     id: "us-states",
-    version: `tiles-${shape}`,
+    version: `tiles-${key}`,
     source: "Hatchmark",
     projection: shape === "square" ? "square tile grid" : "hex tile grid",
     width: 12 * PITCH + (shape === "hex" ? PITCH / 2 : 0),
@@ -114,6 +117,6 @@ export function tileGeography(shape: TileShape): Geography {
     notDrawn: [],
     labels: "inside",
   };
-  cache.set(shape, geography);
+  cache.set(key, geography);
   return geography;
 }

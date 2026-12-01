@@ -166,10 +166,19 @@ describe("insets the data never names", () => {
     expect(block(data, "m").hiddenInsets).toEqual(["AK", "HI"]);
   });
 
-  it("leaves tile maps alone", async () => {
-    const data = await maps(US, [map("t", "us-states", { shape: "tiles" })]);
-    expect(block(data, "t").hiddenInsets).toBeUndefined();
-    expect(html(data)).toContain("Puerto Rico");
+  it("leaves out the tiles of insets the data never names, and keeps the others", async () => {
+    const data = await maps(US, [map("t", "us-states", { shape: "tiles", tile: "hex" })]);
+    expect(block(data, "t").hiddenInsets).toEqual(["PR"]);
+    const page = html(data);
+    expect(page).not.toContain('data-hm-r="PR"');
+    expect(page).toContain('data-hm-r="AK"');
+    expect(page).toContain('data-hm-r="HI"');
+    const kept = await maps(
+      [...US, "2024-02-01,PR,paid"],
+      [map("t", "us-states", { shape: "tiles", tile: "hex" })],
+    );
+    expect(block(kept, "t").hiddenInsets).toBeUndefined();
+    expect(html(kept)).toContain('data-hm-r="PR"');
   });
 
   it("works per inset on us-counties: an inset stays while any of its counties has rows", async () => {

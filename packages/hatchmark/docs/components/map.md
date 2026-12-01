@@ -148,7 +148,9 @@ Scales run from pale to dark in one hue, or through grey between two hues, never
   shows no Puerto Rico box, and a France map of mainland data shows no overseas column. An inset
   that has rows, but none in the current period or under the current filters, stays on the map as
   "No data". On `us-counties` an inset stays while any of its counties, current or retired, has
-  rows. When no row names a region the map draws, every inset stays. Tile maps keep every tile.
+  rows. When no row names a region the map draws, every inset stays. A tile map follows the same
+  rule for the Alaska, Hawaii and Puerto Rico tiles, so data without Puerto Rico has no Puerto Rico
+  tile.
 - A note under the map counts the rows that aren't on it: "Not on the map: 15 rows with Guam, Narnia."
 - `build --json` and `check --json` carry the full match report under `maps`.
 
