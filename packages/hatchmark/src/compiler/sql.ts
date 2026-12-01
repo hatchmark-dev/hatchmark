@@ -643,7 +643,6 @@ function builtQuery(
   );
   const fanRef = fanParam === undefined ? undefined : free("hm_tag");
   let relation = source.relation;
-  let keys = "";
   const fanValues =
     fan === undefined || fanParam === undefined
       ? []
@@ -676,8 +675,9 @@ function builtQuery(
       return `(${fanRef} = ${i} AND ${on})`;
     });
     const tags = fan.contexts.map((_, i) => `(${i})`).join(", ");
-    keys = `WITH "hm_values" AS MATERIALIZED (SELECT ${named}${geos.map((geo, g) => `, ${regionKeySql(geo, named)} AS ${geoRefs[g]}`).join("")} FROM (SELECT DISTINCT ${named} FROM ${unkeyed.relation})), "hm_keys" AS MATERIALIZED (SELECT ${named} AS "hm_v", ${fanRef} FROM "hm_values" CROSS JOIN (VALUES ${tags}) AS "hm_t"(${fanRef}) WHERE ${keeps.join(" OR ")})\n`;
-    relation = `(SELECT "hm_r".*, "hm_k".${fanRef} FROM ${source.relation} AS "hm_r" JOIN "hm_keys" AS "hm_k" ON "hm_r".${named} IS NOT DISTINCT FROM "hm_k"."hm_v")`;
+    const values = '"__hm_values"';
+    const keys = '"__hm_keys"';
+    relation = `(WITH ${values} AS MATERIALIZED (SELECT ${named}${geos.map((geo, g) => `, ${regionKeySql(geo, named)} AS ${geoRefs[g]}`).join("")} FROM (SELECT DISTINCT ${named} FROM ${unkeyed.relation})), ${keys} AS MATERIALIZED (SELECT ${named} AS "hm_v", ${fanRef} FROM ${values} CROSS JOIN (VALUES ${tags}) AS "hm_t"(${fanRef}) WHERE ${keeps.join(" OR ")}) SELECT "hm_r".*, "hm_k".${fanRef} FROM ${source.relation} AS "hm_r" JOIN ${keys} AS "hm_k" ON "hm_r".${named} IS NOT DISTINCT FROM "hm_k"."hm_v")`;
   }
   const cohort = query.dimensions.some((d) => d.kind === "cohort");
   query.dimensions.forEach((d, i) => {
@@ -769,7 +769,7 @@ function builtQuery(
           free,
         })
       : [
-          `${keys}SELECT ${select.join(", ")}`,
+          `SELECT ${select.join(", ")}`,
           `FROM ${from}`,
           ...whereSql([...where, ...metricWhere]),
           ...groupBy,
