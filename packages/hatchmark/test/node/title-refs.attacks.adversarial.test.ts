@@ -452,15 +452,34 @@ describe("card title references under attack", () => {
         problems.push(`${label} bar ${JSON.stringify(bar)} != text ${JSON.stringify(prose)}`);
       }
     };
-    const vs = async (d: DashboardData, regions: string[], big: boolean, label: string) => {
+    const yearBefore = (at: string) => {
+      if (at.slice(5, 10) === "02-29") throw new Error(`no year-before day for ${at}`);
+      return `${Number(at.slice(0, 4)) - 1}${at.slice(4)}`;
+    };
+    const vs = async (
+      d: DashboardData,
+      regions: string[],
+      big: boolean,
+      label: string,
+      range?: { start: string; end: string },
+    ) => {
       check(d, label);
       const f = (t: "orders" | "balances") => where(regions, big, t);
       for (const [id, m] of kpis.slice(0, 3)) {
         const k = byId<KpiData>(d, id);
         const t = k?.titleValues?.[m];
-        if (!k?.previous || !t || t.presetOnly) continue;
+        if (!k?.current || !t || t.presetOnly) continue;
+        if (range && (k.current.start !== range.start || k.current.end > range.end)) {
+          problems.push(
+            `${label} ${id} current ${JSON.stringify(k.current)} is not the picked range`,
+          );
+        }
         sqlChecks++;
-        const prev = await sql(f, k.previous);
+        const prev = await sql(f, {
+          start: yearBefore(k.current.start),
+          end: yearBefore(k.current.end),
+          ...(k.current.endAt ? { endAt: yearBefore(k.current.endAt) } : {}),
+        });
         if (!near(t.previousValue, prev[m])) {
           problems.push(
             `${label} ${id} previous: title ${t.previousValue} != SQL ${prev[m]} ${JSON.stringify(k.previous)}`,
@@ -483,7 +502,7 @@ describe("card title references under attack", () => {
       if (!st.periods?.custom) continue;
       for (const range of ranges) {
         const d = customRangeDashboard(st.periods.custom, st.periods.filter, range);
-        await vs(d, regions, big, `${key} ${range.start}`);
+        await vs(d, regions, big, `${key} ${range.start}`, range);
       }
     }
     const combine = s.combine;
@@ -511,7 +530,7 @@ describe("card title references under attack", () => {
         if (!st.periods?.custom) continue;
         for (const range of ranges) {
           const d = customRangeDashboard(st.periods.custom, st.periods.filter, range);
-          await vs(d, regions, big, `${label} ${range.start}`);
+          await vs(d, regions, big, `${label} ${range.start}`, range);
         }
       }
     }
