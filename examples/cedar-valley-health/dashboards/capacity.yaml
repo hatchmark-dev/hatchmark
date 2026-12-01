@@ -32,7 +32,7 @@ blocks:
           order: desc
         span: 4
       - type: bar
-        title: Occupancy peaks at 94.8% at 3 pm
+        title: Occupancy peaks at {{occupancy_3pm}} at 3 pm
         metrics: [occupancy_by_hour]
         by: hour
         target: ceiling
@@ -51,7 +51,7 @@ blocks:
       order: desc
     span: 6
   - type: table
-    title: The system is at 91.4%, not the 87.6% a plain average gives
+    title: The system is at {{occupancy}}, not the {{occupancy_plain_average}} a plain average gives
     by: [hospital]
     metrics: [staffed_beds, occupancy, ed_wait]
     sort:

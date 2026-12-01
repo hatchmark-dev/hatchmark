@@ -1,0 +1,12 @@
+label: Education and health share of jobs added
+description: Jobs added by education and health services as a share of all payroll jobs added over the 12 months to the latest month of the period.
+type: ratio
+numerator: education_health_jobs_added
+denominator: jobs_added
+format:
+  type: percent
+  decimals: 0
+better: neutral
+tests:
+  - at: 2026-10-31
+    expect: 0.59322

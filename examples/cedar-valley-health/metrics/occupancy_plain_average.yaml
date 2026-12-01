@@ -1,0 +1,19 @@
+label: Plain average occupancy
+description: The unweighted average of each hospital's daily occupancy, so a small hospital counts as much as a large one.
+type: sql
+table: census_daily
+sql: avg(occupied_bed_hours / nullif(staffed_bed_hours, 0))
+additive: false
+filters:
+  - column: population
+    op: eq
+    value: Adult
+time: date
+format:
+  type: percent
+  decimals: 1
+better: down
+tests:
+  - name: Quarter to date, Nov 29, 2026
+    window: [2026-10-01, 2026-11-29]
+    expect: 0.87636

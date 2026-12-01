@@ -1,0 +1,19 @@
+label: Denver shipped vs typical
+description: Shipments that left the Denver hub compared with the typical count for the same hours, as a relative difference.
+type: sql
+table: hub_hours
+sql: sum(shipped) / nullif(sum(typical_shipped), 0) - 1
+additive: false
+filters:
+  - column: hub
+    op: eq
+    value: Denver
+time: hour
+format:
+  type: percent
+  decimals: 0
+better: up
+tests:
+  - name: Week to Nov 29, 2026
+    window: [2026-11-23, 2026-11-29]
+    expect: -0.005617

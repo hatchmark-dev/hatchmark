@@ -10,7 +10,8 @@ how many are at 5% or more? Which sectors are adding jobs and which are shrinkin
 
 Lead with the national rate over time and put the three headline numbers in a column beside it.
 Then a state tile map with each state's rate, the 12-month job change by sector, and a sector
-table. Say plainly that October 2025 has no household survey value, and end with the sources.
+table. Mark the two recessions and the 2025 shutdown on the rate chart, and take every number in a
+title from the data. Say plainly that October 2025 has no household survey value, and end with the sources.
 
 The data (all seasonally adjusted): `unemployment` (date, rate) is the monthly national rate from
 January 2007; `state_unemployment` (date, state, rate) has every state and DC since January 2025;

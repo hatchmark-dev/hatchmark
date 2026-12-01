@@ -60,7 +60,10 @@ blocks:
     groups:
       - label: Payment volume
         series: [payment_volume, prior_volume]
-    span: 4
+    annotations:
+      - date: 2026-11-27
+        label: Black Friday
+        description: The day after US Thanksgiving. Volume rose most in North America.
   - type: bar_list
     id: decline_reasons
     title: Insufficient funds is the top reason for declines

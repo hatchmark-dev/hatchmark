@@ -1,0 +1,17 @@
+label: Education and health, change over 12 months
+description: Payroll jobs added by education and health services over the 12 months to the latest month of the period (CES).
+type: aggregate
+table: payrolls
+aggregate: sum
+column: jobs_change
+filters:
+  - { column: sector, op: eq, value: Education and health services }
+time: date
+over_time: last
+format:
+  type: number
+  compact: true
+better: up
+tests:
+  - at: 2026-10-31
+    expect: 525000

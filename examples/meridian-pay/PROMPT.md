@@ -2,7 +2,7 @@
 
 I run payments analytics at Meridian Pay, a card processor for merchants around the world. I need one dashboard page for our weekly business review and for the risk team, refreshed every day.
 
-Show the last 30 days against the 30 days before, with a last 7 days option, and let people narrow everything to one card network or to online or in-store payments. The headline numbers are payment volume, authorization rate, chargeback rate and number of payments. I want to see where volume comes from by card-issuing country on a world map, the daily volume next to the previous 30 days so Black Friday stands out, why payments get declined, whether bigger markets authorize better, and a table by region and country.
+Show the last 30 days against the 30 days before, with a last 7 days option, and let people narrow everything to one card network or to online or in-store payments. The headline numbers are payment volume, authorization rate, chargeback rate and number of payments. I want to see where volume comes from by card-issuing country on a world map, the daily volume next to the previous 30 days with Black Friday marked, why payments get declined, whether bigger markets authorize better, and a table by region and country.
 
 The data is in `data/`:
 
