@@ -814,3 +814,27 @@ describe("posthog inconsistent answers", () => {
     expect(reply.error?.help).not.toContain(KEY);
   });
 });
+
+describe("posthog secrets and egress", () => {
+  it("does not print part of the key when an error body echoes it across the cut", async () => {
+    const body = `<html>${"x".repeat(227)}Authorization: Bearer ${KEY}</html>`;
+    const reply = await failure(() => ({
+      status: 502,
+      text: body,
+      headers: { "content-type": "text/html" },
+    }));
+    expect(reply.error?.code).toBe("HM2041");
+    expect(reply.error?.message).not.toContain(KEY.slice(0, 12));
+  });
+
+  it("refuses a link-local host without connecting", async () => {
+    const reply = await failure(() => ({ json: {} }), { host: "http://169.254.169.254" });
+    expect(reply.error?.code).toBe("HM2041");
+    expect(reply.error?.message).toMatch(/link-local/);
+    expect(reply.requests).toHaveLength(0);
+  });
+
+  it("rounds a fractional Retry-After up to whole seconds", () => {
+    expect(retryAfterSeconds("1.5")).toBe(2);
+  });
+});

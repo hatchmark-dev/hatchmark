@@ -94,7 +94,8 @@ interface Answer {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function detailOf(body: string): string {
+function detailOf(reply: string, key: string): string {
+  const body = reply.replaceAll(key, "***");
   try {
     const json = JSON.parse(body) as Record<string, unknown>;
     for (const key of ["detail", "error", "message"]) {
@@ -112,7 +113,7 @@ export function retryAfterSeconds(
 ): number | undefined {
   const value = header?.trim() ?? "";
   if (value === "") return undefined;
-  if (/^\d+$/.test(value)) return Number(value);
+  if (/^\d+(\.\d+)?$/.test(value)) return Math.ceil(Number(value));
   const at = Date.parse(value);
   return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
 }
@@ -152,7 +153,7 @@ async function send(
     refresh: "force_blocking",
     name: `hatchmark source ${name}`,
   });
-  const guard = await startEgressGuard([authority(url)], network.proxies);
+  const guard = await startEgressGuard([authority(url)], network.proxies, { blockLinkLocal: true });
   let reply: Reply;
   try {
     reply = await sendThrough(
@@ -170,16 +171,19 @@ async function send(
       timeoutMs: REQUEST_TIMEOUT_MS,
     });
   } catch (error) {
+    const refused = guard.refused[0];
     throw new DatabaseError(
       "HM2041",
-      `cannot reach PostHog at ${origin} for source "${name}": ${message(error)}`,
+      refused === undefined
+        ? `cannot reach PostHog at ${origin} for source "${name}": ${message(error)}`
+        : `Hatchmark does not send source "${name}"'s API key to ${refused}`,
       "check host, and that this machine can reach it",
     );
   } finally {
     await guard.close();
   }
   const { status } = reply;
-  const detail = detailOf(reply.body);
+  const detail = detailOf(reply.body, key);
   if (status === 401) {
     throw new DatabaseError(
       "HM2041",
