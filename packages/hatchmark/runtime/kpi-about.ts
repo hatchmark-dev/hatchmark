@@ -1,5 +1,6 @@
 const OPEN = "hm-about-open";
 const pinned = new WeakSet<HTMLElement>();
+const wiredRoots = new WeakMap<Document | ShadowRoot, AbortSignal>();
 
 const kpiOf = (node: EventTarget | null): HTMLElement | null =>
   node instanceof Element ? node.closest<HTMLElement>(".hm-kpi") : null;
@@ -52,55 +53,82 @@ function closeAll(root: ParentNode, only?: (desc: HTMLElement) => boolean): void
 
 /**
  * Wires every KPI label that carries a description, present and future, through listeners on the
- * document or shadow root, so remounting part of it never adds a second listener to a label.
+ * document or shadow root, once per root until signal aborts.
  */
-export function wireKpiAbout(root: Document | ShadowRoot = document): void {
-  root.addEventListener("click", (event) => {
-    const about = aboutOf(event.target);
-    const kpi = kpiOf(about);
-    if (about && kpi) {
-      const hovered = kpi.classList.contains(OPEN) && !pinned.has(kpi) && about.matches(":hover");
-      if (hovered) pinned.add(kpi);
-      else if (kpi.classList.contains(OPEN)) close(kpi);
-      else {
-        open(kpi);
-        pinned.add(kpi);
+export function wireKpiAbout(root: Document | ShadowRoot, signal: AbortSignal): void {
+  if (wiredRoots.get(root)?.aborted === false) return;
+  wiredRoots.set(root, signal);
+  root.addEventListener(
+    "click",
+    (event) => {
+      const about = aboutOf(event.target);
+      const kpi = kpiOf(about);
+      if (about && kpi) {
+        const hovered = kpi.classList.contains(OPEN) && !pinned.has(kpi) && about.matches(":hover");
+        if (hovered) pinned.add(kpi);
+        else if (kpi.classList.contains(OPEN)) close(kpi);
+        else {
+          open(kpi);
+          pinned.add(kpi);
+        }
+        return;
       }
-      return;
-    }
-    if (event.target instanceof Element && event.target.closest(".hm-kpi-desc")) return;
-    closeAll(root);
-  });
-  root.addEventListener("pointerover", (event) => {
-    if ((event as PointerEvent).pointerType !== "mouse") return;
-    const kpi = kpiOf(aboutOf(event.target));
-    const desc = kpi && descOf(kpi);
-    if (kpi && desc && floating(desc) && !kpi.classList.contains(OPEN)) open(kpi);
-  });
-  root.addEventListener("pointerout", (event) => {
-    if ((event as PointerEvent).pointerType !== "mouse") return;
-    const kpi = kpiOf(event.target);
-    const desc = kpi && descOf(kpi);
-    if (!kpi || !desc || !floating(desc) || !kpi.classList.contains(OPEN)) return;
-    if (kpiOf((event as PointerEvent).relatedTarget) === kpi || pinned.has(kpi)) return;
-    if (!kpi.querySelector(".hm-kpi-about")?.matches(":focus-visible")) close(kpi);
-  });
-  root.addEventListener("focusin", (event) => {
-    const about = aboutOf(event.target);
-    const kpi = kpiOf(about);
-    if (about && kpi && about.matches(":focus-visible")) open(kpi);
-  });
-  root.addEventListener("focusout", (event) => {
-    const kpi = kpiOf(aboutOf(event.target));
-    const desc = kpi && descOf(kpi);
-    if (kpi && desc && floating(desc)) close(kpi);
-  });
-  root.addEventListener("keydown", (event) => {
-    if ((event as KeyboardEvent).key === "Escape") closeAll(root);
-  });
+      if (event.target instanceof Element && event.target.closest(".hm-kpi-desc")) return;
+      closeAll(root);
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "pointerover",
+    (event) => {
+      if ((event as PointerEvent).pointerType !== "mouse") return;
+      const kpi = kpiOf(aboutOf(event.target));
+      const desc = kpi && descOf(kpi);
+      if (kpi && desc && floating(desc) && !kpi.classList.contains(OPEN)) open(kpi);
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "pointerout",
+    (event) => {
+      if ((event as PointerEvent).pointerType !== "mouse") return;
+      const kpi = kpiOf(event.target);
+      const desc = kpi && descOf(kpi);
+      if (!kpi || !desc || !floating(desc) || !kpi.classList.contains(OPEN)) return;
+      if (kpiOf((event as PointerEvent).relatedTarget) === kpi || pinned.has(kpi)) return;
+      if (!kpi.querySelector(".hm-kpi-about")?.matches(":focus-visible")) close(kpi);
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "focusin",
+    (event) => {
+      const about = aboutOf(event.target);
+      const kpi = kpiOf(about);
+      if (about && kpi && about.matches(":focus-visible")) open(kpi);
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "focusout",
+    (event) => {
+      const kpi = kpiOf(aboutOf(event.target));
+      const desc = kpi && descOf(kpi);
+      if (kpi && desc && floating(desc)) close(kpi);
+    },
+    { signal },
+  );
+  root.addEventListener(
+    "keydown",
+    (event) => {
+      if ((event as KeyboardEvent).key === "Escape") closeAll(root);
+    },
+    { signal },
+  );
   window.addEventListener("scroll", () => closeAll(root, floating), {
+    signal,
     capture: true,
     passive: true,
   });
-  window.addEventListener("resize", () => closeAll(root, floating));
+  window.addEventListener("resize", () => closeAll(root, floating), { signal });
 }

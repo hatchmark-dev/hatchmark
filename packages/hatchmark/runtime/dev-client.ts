@@ -56,6 +56,7 @@ if (hot) {
           location.reload();
           return;
         }
+        window.hatchmark?.release(target);
         target.replaceWith(next);
         window.hatchmark?.mount(next);
         keepGrains(target, next);

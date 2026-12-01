@@ -3,12 +3,13 @@
 // makes .hm-root its containing block.
 
 import { attachCohort } from "./cohort.js";
+import { wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
 import { writeParam } from "./period-control.js";
 import { canPick, paintPicks, tagPicks } from "./picks.js";
 import { wireTable } from "./table.js";
-import { attachZoom, prepareZoom, resetZoom, zoomLabel, zoomTo } from "./zoom.js";
+import { attachZoom, prepareZoom, type Remount, resetZoom, zoomLabel, zoomTo } from "./zoom.js";
 
 interface RuntimeSeries {
   label: string;
@@ -73,7 +74,12 @@ function svgElement(tag: string, attrs: Record<string, string | number>): SVGEle
   return node;
 }
 
-function attach(figure: HTMLElement, chart: RuntimeChart): void {
+function attach(
+  figure: HTMLElement,
+  chart: RuntimeChart,
+  signal: AbortSignal,
+  remount: Remount,
+): void {
   const n = chart.headers.length;
   const zooms =
     figure.closest("[data-hm-zoom]") !== null && (chart.kind === "line" || chart.kind === "bar");
@@ -99,6 +105,16 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
   let tip: HTMLDivElement | undefined;
   let overlay: SVGElement | undefined;
   let current: { svg: SVGSVGElement; index: number; quiet: boolean } | undefined;
+  signal.addEventListener(
+    "abort",
+    () => {
+      hide(true);
+      clearBrush();
+      live.remove();
+      tip?.remove();
+    },
+    { once: true },
+  );
 
   const grid = figure.closest(".hm-facets");
   const sync = (index: number) => {
@@ -554,49 +570,75 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     const hi = Math.max(brush.anchor, brush.head);
     clearBrush();
     hide();
-    zoomTo(figure, lo, hi, mount);
+    zoomTo(figure, lo, hi, remount);
   };
 
   if (zooms) {
-    figure.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "touch" || event.button !== 0) return;
-      const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
-      if (!svg) return;
-      prepareZoom();
-      clearBrush();
-      const at = column(svg, event);
-      brush = { svg, anchor: at, head: at };
-      drag = { pointerId: event.pointerId, x: event.clientX, moved: false };
-      svg.setPointerCapture(event.pointerId);
-    });
-    figure.addEventListener("pointermove", (event) => {
-      if (!drag || !brush || event.pointerId !== drag.pointerId) return;
-      if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;
-      drag.moved = true;
-      figure.classList.add("hm-brushing");
-      brush.head = column(brush.svg, event);
-      drawBrush(brush);
-    });
-    figure.addEventListener("pointerup", (event) => {
-      if (!drag || event.pointerId !== drag.pointerId) return;
-      const moved = drag.moved;
-      drag = undefined;
-      if (moved) zoomBrush();
-      else clearBrush();
-    });
-    for (const type of ["pointercancel", "lostpointercapture"]) {
-      figure.addEventListener(type, () => {
-        if (!drag) return;
-        drag = undefined;
+    figure.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.pointerType === "touch" || event.button !== 0) return;
+        const svg = (event.target as Element).closest?.(
+          "svg[data-hm-kind]",
+        ) as SVGSVGElement | null;
+        if (!svg) return;
+        prepareZoom();
         clearBrush();
-      });
+        const at = column(svg, event);
+        brush = { svg, anchor: at, head: at };
+        drag = { pointerId: event.pointerId, x: event.clientX, moved: false };
+        svg.setPointerCapture(event.pointerId);
+      },
+      { signal },
+    );
+    figure.addEventListener(
+      "pointermove",
+      (event) => {
+        if (!drag || !brush || event.pointerId !== drag.pointerId) return;
+        if (!drag.moved && Math.abs(event.clientX - drag.x) < 4) return;
+        drag.moved = true;
+        figure.classList.add("hm-brushing");
+        brush.head = column(brush.svg, event);
+        drawBrush(brush);
+      },
+      { signal },
+    );
+    figure.addEventListener(
+      "pointerup",
+      (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        const moved = drag.moved;
+        drag = undefined;
+        if (moved) zoomBrush();
+        else clearBrush();
+      },
+      { signal },
+    );
+    for (const type of ["pointercancel", "lostpointercapture"]) {
+      figure.addEventListener(
+        type,
+        () => {
+          if (!drag) return;
+          drag = undefined;
+          clearBrush();
+        },
+        { signal },
+      );
     }
-    figure.addEventListener("selectstart", (event) => {
-      if (drag) event.preventDefault();
-    });
-    figure.addEventListener("dblclick", (event) => {
-      if ((event.target as Element).closest?.("svg[data-hm-kind]")) resetZoom(figure, mount);
-    });
+    figure.addEventListener(
+      "selectstart",
+      (event) => {
+        if (drag) event.preventDefault();
+      },
+      { signal },
+    );
+    figure.addEventListener(
+      "dblclick",
+      (event) => {
+        if ((event.target as Element).closest?.("svg[data-hm-kind]")) resetZoom(figure, remount);
+      },
+      { signal },
+    );
   }
 
   const onPointer = (event: PointerEvent) => {
@@ -611,98 +653,122 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     else show(svg, index);
   };
   for (const type of ["pointermove", "pointerdown", "pointerleave", "pointercancel"]) {
-    figure.addEventListener(type, onPointer as EventListener);
+    figure.addEventListener(type, onPointer as EventListener, { signal });
   }
   if (picks) {
-    figure.addEventListener("click", (event) => {
-      const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
-      if (!svg) return;
-      const index = pick(svg, event as PointerEvent);
-      if (index >= 0) picked(index);
-    });
-  }
-  window.addEventListener("beforeprint", () => hide());
-  figure.addEventListener("hm-sync", (event) => {
-    const index = (event as CustomEvent<number>).detail;
-    const svg = [...figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind]")].find(
-      (s) => s.getBoundingClientRect().width > 0,
+    figure.addEventListener(
+      "click",
+      (event) => {
+        const svg = (event.target as Element).closest?.(
+          "svg[data-hm-kind]",
+        ) as SVGSVGElement | null;
+        if (!svg) return;
+        const index = pick(svg, event as PointerEvent);
+        if (index >= 0) picked(index);
+      },
+      { signal },
     );
-    if (index < 0 || !svg) hide(true);
-    else show(svg, index, true);
-  });
+  }
+  window.addEventListener("beforeprint", () => hide(), { signal });
+  figure.addEventListener(
+    "hm-sync",
+    (event) => {
+      const index = (event as CustomEvent<number>).detail;
+      const svg = [...figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind]")].find(
+        (s) => s.getBoundingClientRect().width > 0,
+      );
+      if (index < 0 || !svg) hide(true);
+      else show(svg, index, true);
+    },
+    { signal },
+  );
 
-  figure.addEventListener("keydown", (event) => {
-    const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
-    if (!svg || n === 0) return;
-    const at = current?.svg === svg ? current.index : -1;
-    const moves: Record<string, number> = {
-      ArrowRight: at < 0 ? 0 : at + 1,
-      ArrowDown: at < 0 ? 0 : at + 1,
-      ArrowLeft: at < 0 ? n - 1 : at - 1,
-      ArrowUp: at < 0 ? n - 1 : at - 1,
-      Home: 0,
-      End: n - 1,
-    };
-    if (picks && (event.key === "Enter" || event.key === " ") && current?.svg === svg) {
-      event.preventDefault();
-      return picked(current.index);
-    }
-    if (event.key === "Escape" && brush) {
-      drag = undefined;
-      return clearBrush();
-    }
-    if (event.key === "Escape" && current) return hide();
-    if (event.key === "Escape") {
-      resetZoom(figure, mount);
-      return;
-    }
-    if (event.key === "Enter" && brush?.svg === svg && brush.anchor !== brush.head) {
-      event.preventDefault();
-      return zoomBrush();
-    }
-    const next = moves[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    const index = Math.max(0, Math.min(n - 1, next));
-    show(svg, index);
-    if (zooms && event.shiftKey) {
-      if (brush?.svg !== svg) {
-        prepareZoom();
-        clearBrush();
-        brush = { svg, anchor: at < 0 ? index : at, head: index };
+  figure.addEventListener(
+    "keydown",
+    (event) => {
+      const svg = (event.target as Element).closest?.("svg[data-hm-kind]") as SVGSVGElement | null;
+      if (!svg || n === 0) return;
+      const at = current?.svg === svg ? current.index : -1;
+      const moves: Record<string, number> = {
+        ArrowRight: at < 0 ? 0 : at + 1,
+        ArrowDown: at < 0 ? 0 : at + 1,
+        ArrowLeft: at < 0 ? n - 1 : at - 1,
+        ArrowUp: at < 0 ? n - 1 : at - 1,
+        Home: 0,
+        End: n - 1,
+      };
+      if (picks && (event.key === "Enter" || event.key === " ") && current?.svg === svg) {
+        event.preventDefault();
+        return picked(current.index);
       }
-      brush.head = index;
-      drawBrush(brush);
-    } else if (brush) clearBrush();
-    const lo = brush ? Math.min(brush.anchor, brush.head) : 0;
-    const hi = brush ? Math.max(brush.anchor, brush.head) : 0;
-    live.textContent = [
-      chart.headers[index],
-      ...(chart.status?.[index] ? [chart.status[index]] : []),
-      ...chart.series
-        .filter((s) => s.text[index] !== "")
-        .map((s) => `${s.name ?? s.label} ${s.text[index]}${s.pct ? `, ${s.pct[index]}` : ""}`),
-      ...(chart.total
-        ? [
-            `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,
-          ]
-        : []),
-      ...notesAt(chart, index).map(
-        (note) => `${note.label}, ${note.when}${note.text ? `: ${note.text}` : ""}`,
-      ),
-      ...(lo < hi ? [`selected ${chart.headers[lo]} to ${chart.headers[hi]}, Enter zooms in`] : []),
-      ...(picks && canPick(figure.dataset.hmPick ?? "", chart.keys?.[index], figure)
-        ? ["Enter filters the page"]
-        : []),
-    ].join(", ");
-  });
-  figure.addEventListener("focusout", (event) => {
-    if (!grid?.contains(event.relatedTarget as Node | null)) hide();
-    if (!drag) clearBrush();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (current && !(grid ?? figure).contains(event.target as Node)) hide(true);
-  });
+      if (event.key === "Escape" && brush) {
+        drag = undefined;
+        return clearBrush();
+      }
+      if (event.key === "Escape" && current) return hide();
+      if (event.key === "Escape") {
+        resetZoom(figure, remount);
+        return;
+      }
+      if (event.key === "Enter" && brush?.svg === svg && brush.anchor !== brush.head) {
+        event.preventDefault();
+        return zoomBrush();
+      }
+      const next = moves[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      const index = Math.max(0, Math.min(n - 1, next));
+      show(svg, index);
+      if (zooms && event.shiftKey) {
+        if (brush?.svg !== svg) {
+          prepareZoom();
+          clearBrush();
+          brush = { svg, anchor: at < 0 ? index : at, head: index };
+        }
+        brush.head = index;
+        drawBrush(brush);
+      } else if (brush) clearBrush();
+      const lo = brush ? Math.min(brush.anchor, brush.head) : 0;
+      const hi = brush ? Math.max(brush.anchor, brush.head) : 0;
+      live.textContent = [
+        chart.headers[index],
+        ...(chart.status?.[index] ? [chart.status[index]] : []),
+        ...chart.series
+          .filter((s) => s.text[index] !== "")
+          .map((s) => `${s.name ?? s.label} ${s.text[index]}${s.pct ? `, ${s.pct[index]}` : ""}`),
+        ...(chart.total
+          ? [
+              `Total ${chart.total[index]}${chart.totalStatus?.[index] ? `, ${chart.totalStatus[index]}` : ""}`,
+            ]
+          : []),
+        ...notesAt(chart, index).map(
+          (note) => `${note.label}, ${note.when}${note.text ? `: ${note.text}` : ""}`,
+        ),
+        ...(lo < hi
+          ? [`selected ${chart.headers[lo]} to ${chart.headers[hi]}, Enter zooms in`]
+          : []),
+        ...(picks && canPick(figure.dataset.hmPick ?? "", chart.keys?.[index], figure)
+          ? ["Enter filters the page"]
+          : []),
+      ].join(", ");
+    },
+    { signal },
+  );
+  figure.addEventListener(
+    "focusout",
+    (event) => {
+      if (!grid?.contains(event.relatedTarget as Node | null)) hide();
+      if (!drag) clearBrush();
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (current && !event.composedPath().includes(grid ?? figure)) hide(true);
+    },
+    { signal },
+  );
 }
 
 export function selectGrain(card: Element, key: string): boolean {
@@ -723,75 +789,162 @@ export function checkButton(buttons: HTMLButtonElement[], key: string): void {
   }
 }
 
-export function segmented(group: HTMLElement, choose: (key: string) => void): void {
+export function segmented(
+  group: HTMLElement,
+  choose: (key: string) => void,
+  signal: AbortSignal,
+): void {
   const buttons = [...group.querySelectorAll<HTMLButtonElement>("button")];
-  group.addEventListener("click", (event) => {
-    const key = (event.target as Element).closest("button")?.dataset.hmGrain;
-    if (key !== undefined) choose(key);
-  });
-  group.addEventListener("keydown", (event) => {
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const at = buttons.findIndex((b) => b.getAttribute("aria-checked") === "true");
-    const next = buttons[(at + step + buttons.length) % buttons.length];
-    if (next?.dataset.hmGrain === undefined) return;
-    choose(next.dataset.hmGrain);
-    next.focus();
-  });
+  group.addEventListener(
+    "click",
+    (event) => {
+      const key = (event.target as Element).closest("button")?.dataset.hmGrain;
+      if (key !== undefined) choose(key);
+    },
+    { signal },
+  );
+  group.addEventListener(
+    "keydown",
+    (event) => {
+      const step =
+        event.key === "ArrowRight" || event.key === "ArrowDown"
+          ? 1
+          : event.key === "ArrowLeft" || event.key === "ArrowUp"
+            ? -1
+            : 0;
+      if (step === 0) return;
+      event.preventDefault();
+      const at = buttons.findIndex((b) => b.getAttribute("aria-checked") === "true");
+      const next = buttons[(at + step + buttons.length) % buttons.length];
+      if (next?.dataset.hmGrain === undefined) return;
+      choose(next.dataset.hmGrain);
+      next.focus();
+    },
+    { signal },
+  );
 }
 
-export const grains: { page?: string; cards: Map<string, string> } = { cards: new Map() };
+export interface Grains {
+  page?: string;
+  cards: Map<string, string>;
+}
+
+const grainStates = new WeakMap<Node, Grains>();
+
+/** The grain choices of the document or shadow root a node is in: each one chooses on its own. */
+export function grainsOf(node: Node): Grains {
+  const root = node.getRootNode();
+  const known = grainStates.get(root);
+  if (known) return known;
+  const fresh: Grains = { cards: new Map() };
+  grainStates.set(root, fresh);
+  return fresh;
+}
+
 export const cardKey = (card: Element) => card.getAttribute("aria-labelledby") ?? "";
 export const METRIC = "metric.";
 export const METRIC_KEY = "metric:";
 
-/** Wires the interactions of every block in root: tooltips, keyboard, picks, tables, maps and zoom. */
-export function mount(root: ParentNode): void {
+const WIRED = {
+  grains: "[data-hm-grains]",
+  chart: "[data-hm-chart]",
+  zoom: "section[data-hm-zoom]",
+  map: "[data-hm-map]",
+  cohort: "[data-hm-cohort]",
+  table: "section.hm-table",
+  wrap: ".hm-table-wrap",
+} as const;
+
+type Wired = keyof typeof WIRED;
+
+const owners = new WeakMap<Element, Partial<Record<Wired, AbortController>>>();
+
+const within = (node: ParentNode, selector: string): HTMLElement[] => [
+  ...(node instanceof HTMLElement && node.matches(selector) ? [node] : []),
+  ...node.querySelectorAll<HTMLElement>(selector),
+];
+
+/** Removes what mount wired in node and inside it, so the elements can be dropped or mounted again. */
+export function release(node: ParentNode): void {
+  for (const element of within(node, Object.values(WIRED).join(",")))
+    for (const owner of Object.values(owners.get(element) ?? {})) owner.abort();
+}
+
+/**
+ * Wires the interactions of every block in root: tooltips, keyboard, picks, tables, maps and zoom.
+ * Each element is wired once, until the returned function, release, or parent's abort removes it;
+ * an element taken out of its document without release is removed at the next print or press.
+ */
+export function mount(root: ParentNode, parent?: AbortSignal): () => void {
+  const controller = new AbortController();
+  const { signal } = controller;
+  parent?.addEventListener("abort", () => controller.abort(), { once: true, signal });
+  const owner = root instanceof Node ? root.getRootNode() : root;
+  if (owner instanceof Document || owner instanceof ShadowRoot) wireKpiAbout(owner, signal);
+  const claim = (kind: Wired): [HTMLElement, AbortSignal][] =>
+    within(root, WIRED[kind]).flatMap((element): [HTMLElement, AbortSignal][] => {
+      const held = owners.get(element) ?? {};
+      if (held[kind]?.signal.aborted === false) return [];
+      const own = new AbortController();
+      signal.addEventListener("abort", () => own.abort(), { once: true, signal: own.signal });
+      const dropped = () => {
+        if (!element.isConnected) own.abort();
+      };
+      for (const type of ["beforeprint", "pointerdown"])
+        window.addEventListener(type, dropped, { capture: true, signal: own.signal });
+      held[kind] = own;
+      owners.set(element, held);
+      return [[element, own.signal]];
+    });
+  const remount: Remount = (next, replaced) => {
+    release(replaced);
+    mount(next, signal);
+  };
   tagPicks(root);
-  const all = (selector: string): HTMLElement[] => [
-    ...(root instanceof HTMLElement && root.matches(selector) ? [root] : []),
-    ...root.querySelectorAll<HTMLElement>(selector),
-  ];
-  for (const card of all("[data-hm-grains]")) {
+  const grains = root instanceof Node ? grainsOf(root) : { cards: new Map<string, string>() };
+  for (const [card, own] of claim("grains")) {
     if (grains.page !== undefined) selectGrain(card, grains.page);
-    const own = grains.cards.get(cardKey(card));
-    if (own !== undefined) selectGrain(card, own);
+    const chosen = grains.cards.get(cardKey(card));
+    if (chosen !== undefined) selectGrain(card, chosen);
     const group = card.querySelector<HTMLElement>(".hm-seg");
     if (group) {
       const first = group.querySelector<HTMLElement>("button")?.dataset.hmGrain;
-      segmented(group, (key) => {
-        if (!selectGrain(card, key)) return;
-        grains.cards.set(cardKey(card), key);
-        const id = card.dataset.hmValues;
-        if (id !== undefined && card.getRootNode() === document)
-          writeParam(`${METRIC}${id}`, key === first ? undefined : key.slice(METRIC_KEY.length));
-      });
+      segmented(
+        group,
+        (key) => {
+          if (!selectGrain(card, key)) return;
+          grains.cards.set(cardKey(card), key);
+          const id = card.dataset.hmValues;
+          if (id !== undefined && card.getRootNode() === document)
+            writeParam(`${METRIC}${id}`, key === first ? undefined : key.slice(METRIC_KEY.length));
+        },
+        own,
+      );
     }
   }
-  for (const figure of all("[data-hm-chart]")) {
+  for (const [figure, own] of claim("chart")) {
     const source = figure.querySelector(":scope > script[type='application/json']");
     if (!source?.textContent) continue;
     const chart = JSON.parse(source.textContent) as RuntimeChart;
-    attach(figure, chart);
+    attach(figure, chart, own, remount);
     attachMarks(figure, chart.colors);
   }
-  for (const card of all("section[data-hm-zoom]")) attachZoom(card, mount);
-  for (const figure of all("[data-hm-map]")) attachMap(figure);
-  for (const grid of all("[data-hm-cohort]")) attachCohort(grid);
-  for (const card of all("section.hm-table")) wireTable(card);
+  for (const [card] of claim("zoom")) attachZoom(card, remount);
+  for (const [figure, own] of claim("map")) attachMap(figure, own);
+  for (const [grid, own] of claim("cohort")) attachCohort(grid, own);
+  for (const [card, own] of claim("table")) wireTable(card, own);
   paintPicks(root);
-  for (const wrap of all(".hm-table-wrap")) {
-    wrap.addEventListener("keydown", (event) => {
-      const step = event.key === "ArrowRight" ? 40 : event.key === "ArrowLeft" ? -40 : 0;
-      if (step === 0) return;
-      event.preventDefault();
-      wrap.scrollLeft += step;
-    });
+  for (const [wrap, own] of claim("wrap")) {
+    wrap.addEventListener(
+      "keydown",
+      (event) => {
+        const step = event.key === "ArrowRight" ? 40 : event.key === "ArrowLeft" ? -40 : 0;
+        if (step === 0) return;
+        event.preventDefault();
+        wrap.scrollLeft += step;
+      },
+      { signal: own },
+    );
   }
+  return () => controller.abort();
 }

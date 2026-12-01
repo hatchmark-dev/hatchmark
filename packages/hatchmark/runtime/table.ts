@@ -133,23 +133,27 @@ function download(name: string, text: string): void {
 
 // The browser's focus scrolling ignores the pinned key column, so a focused header can stay
 // under it.
-function revealFocus(wrap: HTMLElement, table: HTMLTableElement): void {
-  wrap.addEventListener("focusin", (event) => {
-    const target = event.target as HTMLElement;
-    const pinned = [...(table.tHead?.rows[0]?.cells ?? [])].filter(
-      (cell) => getComputedStyle(cell).left !== "auto",
-    );
-    if (target === wrap || pinned.length === 0 || pinned.some((cell) => cell.contains(target)))
-      return;
-    const edge = Math.max(...pinned.map((cell) => cell.getBoundingClientRect().right));
-    const covered = edge - target.getBoundingClientRect().left;
-    if (covered > 0) wrap.scrollLeft -= covered + 8;
-  });
+function revealFocus(wrap: HTMLElement, table: HTMLTableElement, signal: AbortSignal): void {
+  wrap.addEventListener(
+    "focusin",
+    (event) => {
+      const target = event.target as HTMLElement;
+      const pinned = [...(table.tHead?.rows[0]?.cells ?? [])].filter(
+        (cell) => getComputedStyle(cell).left !== "auto",
+      );
+      if (target === wrap || pinned.length === 0 || pinned.some((cell) => cell.contains(target)))
+        return;
+      const edge = Math.max(...pinned.map((cell) => cell.getBoundingClientRect().right));
+      const covered = edge - target.getBoundingClientRect().left;
+      if (covered > 0) wrap.scrollLeft -= covered + 8;
+    },
+    { signal },
+  );
 }
 
 // CSS sticky cannot pin to the viewport here: on a phone the card scrolls sideways, so it
 // becomes the sticky container.
-function pinToViewport(table: HTMLTableElement): void {
+function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
   const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const foot = [...(table.tFoot?.rows[0]?.cells ?? [])];
   let queued = false;
@@ -172,8 +176,8 @@ function pinToViewport(table: HTMLTableElement): void {
     queued = true;
     requestAnimationFrame(update);
   };
-  addEventListener("scroll", queue, { passive: true, capture: true });
-  addEventListener("resize", queue);
+  addEventListener("scroll", queue, { signal, passive: true, capture: true });
+  addEventListener("resize", queue, { signal });
   update();
 }
 
@@ -194,7 +198,7 @@ function naturalWidth(table: HTMLTableElement, th: HTMLTableCellElement): number
   return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
 }
 
-function fitKeys(table: HTMLTableElement, wrap: HTMLElement): void {
+function fitKeys(table: HTMLTableElement, wrap: HTMLElement, signal: AbortSignal): void {
   const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const keys = head.filter((th) => th.classList.contains("hm-key"));
   if (keys.length < 2) return;
@@ -232,24 +236,27 @@ function fitKeys(table: HTMLTableElement, wrap: HTMLElement): void {
     });
   };
   fit();
-  new ResizeObserver(fit).observe(wrap);
+  const observer = new ResizeObserver(fit);
+  observer.observe(wrap);
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
   document.fonts?.ready.then(() => {
     room = -1;
     fit();
   });
 }
 
-export function wireTable(card: HTMLElement): void {
+export function wireTable(card: HTMLElement, signal: AbortSignal): void {
   const table = card.querySelector<HTMLTableElement>("table.hm-table");
   if (!table) return;
   const wrap = table.closest<HTMLElement>(".hm-table-wrap");
-  if (wrap) revealFocus(wrap, table);
-  if (wrap) fitKeys(table, wrap);
-  if (wrap?.classList.contains("hm-grow")) pinToViewport(table);
+  if (wrap) revealFocus(wrap, table, signal);
+  if (wrap) fitKeys(table, wrap, signal);
+  if (wrap?.classList.contains("hm-grow")) pinToViewport(table, signal);
   const live = document.createElement("div");
   live.className = "hm-sr";
   live.setAttribute("aria-live", "polite");
   card.append(live);
+  signal.addEventListener("abort", () => live.remove(), { once: true });
   const marks = [...table.querySelectorAll<HTMLButtonElement>("button.hm-win")];
   const close = () => {
     for (const mark of marks) mark.parentElement?.classList.remove("hm-open");
@@ -273,60 +280,92 @@ export function wireTable(card: HTMLElement): void {
       place(box);
       requestAnimationFrame(() => place(box));
     };
-    mark.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const open = !box.classList.contains("hm-open");
-      close();
-      box.classList.toggle("hm-shut", !open);
-      box.classList.toggle("hm-open", open);
-      show();
-    });
-    mark.addEventListener("mousemove", () => box.classList.remove("hm-shut"));
-    box.addEventListener("mouseenter", show);
-    box.addEventListener("mouseleave", () => box.classList.remove("hm-shut"));
-    mark.addEventListener("focus", () => {
-      box.classList.remove("hm-shut");
-      show();
-    });
-    mark.addEventListener("blur", () => {
-      box.classList.remove("hm-shut");
-      box.classList.remove("hm-open");
-    });
+    mark.addEventListener(
+      "click",
+      (event) => {
+        event.stopPropagation();
+        const open = !box.classList.contains("hm-open");
+        close();
+        box.classList.toggle("hm-shut", !open);
+        box.classList.toggle("hm-open", open);
+        show();
+      },
+      { signal },
+    );
+    mark.addEventListener("mousemove", () => box.classList.remove("hm-shut"), { signal });
+    box.addEventListener("mouseenter", show, { signal });
+    box.addEventListener("mouseleave", () => box.classList.remove("hm-shut"), { signal });
+    mark.addEventListener(
+      "focus",
+      () => {
+        box.classList.remove("hm-shut");
+        show();
+      },
+      { signal },
+    );
+    mark.addEventListener(
+      "blur",
+      () => {
+        box.classList.remove("hm-shut");
+        box.classList.remove("hm-open");
+      },
+      { signal },
+    );
   }
   if (marks.length > 0) {
-    wrap?.addEventListener("scroll", () => {
-      for (const mark of marks) if (mark.parentElement) place(mark.parentElement);
-    });
-    document.addEventListener("click", close);
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape") return;
-      for (const mark of marks) {
-        const box = mark.parentElement;
-        const tip = box?.querySelector<HTMLElement>(".hm-win-tip");
-        if (box && tip && getComputedStyle(tip).display !== "none") box.classList.add("hm-shut");
-      }
-      close();
-    });
+    wrap?.addEventListener(
+      "scroll",
+      () => {
+        for (const mark of marks) if (mark.parentElement) place(mark.parentElement);
+      },
+      { signal },
+    );
+    document.addEventListener("click", close, { signal });
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape") return;
+        for (const mark of marks) {
+          const box = mark.parentElement;
+          const tip = box?.querySelector<HTMLElement>(".hm-win-tip");
+          if (box && tip && getComputedStyle(tip).display !== "none") box.classList.add("hm-shut");
+        }
+        close();
+      },
+      { signal },
+    );
   }
   const headers = [...(table.tHead?.querySelectorAll<HTMLTableCellElement>("th") ?? [])];
   for (const th of headers) {
     const button = th.querySelector<HTMLButtonElement>("button.hm-sort");
-    button?.addEventListener("click", () => {
-      const numeric = th.dataset.hmNum === "1";
-      const state = th.getAttribute("aria-sort");
-      const order =
-        state === "descending" ? "asc" : state === "ascending" ? "desc" : numeric ? "desc" : "asc";
-      sortRows(table, th.cellIndex, order, numeric);
-      for (const other of headers) other.setAttribute("aria-sort", "none");
-      th.setAttribute("aria-sort", order === "asc" ? "ascending" : "descending");
-      live.textContent = `Sorted by ${button.textContent?.trim() ?? ""}, ${order === "asc" ? "ascending" : "descending"}`;
-    });
+    button?.addEventListener(
+      "click",
+      () => {
+        const numeric = th.dataset.hmNum === "1";
+        const state = th.getAttribute("aria-sort");
+        const order =
+          state === "descending"
+            ? "asc"
+            : state === "ascending"
+              ? "desc"
+              : numeric
+                ? "desc"
+                : "asc";
+        sortRows(table, th.cellIndex, order, numeric);
+        for (const other of headers) other.setAttribute("aria-sort", "none");
+        th.setAttribute("aria-sort", order === "asc" ? "ascending" : "descending");
+        live.textContent = `Sorted by ${button.textContent?.trim() ?? ""}, ${order === "asc" ? "ascending" : "descending"}`;
+      },
+      { signal },
+    );
   }
   const csv = card.querySelector<HTMLButtonElement>("button[data-hm-csv]");
   if (csv) {
     csv.hidden = false;
-    csv.addEventListener("click", () =>
-      download(`${csv.dataset.hmCsv ?? "table"}.csv`, tableCsv(table)),
+    csv.addEventListener(
+      "click",
+      () => download(`${csv.dataset.hmCsv ?? "table"}.csv`, tableCsv(table)),
+      { signal },
     );
   }
 }

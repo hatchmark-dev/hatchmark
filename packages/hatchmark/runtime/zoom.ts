@@ -11,6 +11,9 @@ import {
 } from "../src/render/zoom.js";
 import { loadEngine, writeParam } from "./period-control.js";
 
+/** Wires next, which has replaced a card, and releases the card. */
+export type Remount = (next: HTMLElement, replaced: HTMLElement) => void;
+
 const PARAM = "zoom.";
 
 interface Payload {
@@ -138,7 +141,7 @@ function spanOf(card: Element, payload: Payload, range: ZoomRange | undefined): 
 
 async function draw(
   card: HTMLElement,
-  mount: (root: ParentNode) => void,
+  mount: Remount,
   range: ZoomRange | undefined,
   said?: string,
 ): Promise<void> {
@@ -163,12 +166,13 @@ async function draw(
   if (range) zooms.set(id, range);
   else zooms.delete(id);
   write(id);
-  const inside = card.contains(document.activeElement);
-  const focused = document.activeElement?.closest<HTMLElement>("[data-hm-chart]");
+  const active = (card.getRootNode() as Document | ShadowRoot).activeElement;
+  const inside = card.contains(active);
+  const focused = active?.closest<HTMLElement>("[data-hm-chart]");
   const chart = focused && inside ? focused.dataset.hmChart : undefined;
   next.dataset.hmZoomed = range ? zoomText(range) : "";
   card.replaceWith(next);
-  mount(next);
+  mount(next, card);
   if (chart !== undefined) {
     const figure = [...next.querySelectorAll<HTMLElement>("[data-hm-chart]")].find(
       (f) => f.dataset.hmChart === chart && f.getClientRects().length > 0,
@@ -178,7 +182,7 @@ async function draw(
   if (said !== undefined) announce(`${said} ${spanOf(next, payload, range)}`);
 }
 
-function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void {
+function resetButton(card: HTMLElement, mount: Remount): void {
   const head = card.querySelector(".hm-card-head");
   if (!head) return;
   let line = head.querySelector("p");
@@ -198,7 +202,7 @@ function resetButton(card: HTMLElement, mount: (root: ParentNode) => void): void
 }
 
 /** Shows every bucket of the chart's card again; false when the card was not zoomed. */
-export function resetZoom(figure: HTMLElement, mount: (root: ParentNode) => void): boolean {
+export function resetZoom(figure: HTMLElement, mount: Remount): boolean {
   const card = figure.closest<HTMLElement>("[data-hm-zoom]");
   if (!card || !zooms.has(card.dataset.hmZoom ?? "")) return false;
   void draw(card, mount, undefined, "Showing");
@@ -206,7 +210,7 @@ export function resetZoom(figure: HTMLElement, mount: (root: ParentNode) => void
 }
 
 /** Wires a time chart's card: draws it over its zoom when one is set, and offers a reset. */
-export function attachZoom(card: HTMLElement, mount: (root: ParentNode) => void): void {
+export function attachZoom(card: HTMLElement, mount: Remount): void {
   const id = card.dataset.hmZoom ?? "";
   const range = zooms.get(id);
   const wanted = range ? zoomText(range) : "";
@@ -246,12 +250,7 @@ function choice(figure: HTMLElement, first: number, last: number) {
  * Zooms the card holding a chart to the buckets first to last as that chart shows them. A range
  * that keeps every bucket, or fewer than two, changes nothing.
  */
-export function zoomTo(
-  figure: HTMLElement,
-  first: number,
-  last: number,
-  mount: (root: ParentNode) => void,
-): void {
+export function zoomTo(figure: HTMLElement, first: number, last: number, mount: Remount): void {
   const chosen = choice(figure, first, last);
   if (chosen) void draw(chosen.card, mount, chosen.range, "Zoomed to");
 }

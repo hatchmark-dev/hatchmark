@@ -259,7 +259,11 @@ function pageColumns(): PickColumn[] {
 }
 
 export function tagPicks(root: Node & ParentNode): void {
-  for (const column of contextOf(root).wiring?.columns ?? pageColumns()) {
+  const columns =
+    root.getRootNode() instanceof ShadowRoot
+      ? (contextOf(root).wiring?.columns ?? [])
+      : pageColumns();
+  for (const column of columns) {
     for (const block of column.blocks) {
       const selector = `[aria-labelledby="hm-${CSS.escape(block)}-t"]`;
       const cards = [

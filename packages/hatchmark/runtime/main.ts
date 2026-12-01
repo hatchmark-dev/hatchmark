@@ -1,13 +1,13 @@
 import { pickHasRows } from "../src/compiler/pick-rows.js";
 import { mountFind } from "./find.js";
-import { wireKpiAbout } from "./kpi-about.js";
 import {
   cardKey,
   checkButton,
-  grains,
+  grainsOf,
   METRIC,
   METRIC_KEY,
   mount,
+  release,
   segmented,
   selectGrain,
 } from "./mount.js";
@@ -38,6 +38,7 @@ let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 function redraw(view: PeriodView): void {
   const grid = document.querySelector<HTMLElement>("main");
   if (!grid) return;
+  release(grid);
   grid.innerHTML = view.blocks;
   mount(grid);
   if (view.picks) redrawn?.(view.picks);
@@ -59,6 +60,7 @@ function redraw(view: PeriodView): void {
  * several values for one map the last one it offers counts, and the query keeps only that one.
  */
 function readMetrics(params: URLSearchParams): void {
+  const grains = grainsOf(document);
   const cards = [...document.querySelectorAll<HTMLElement>("[data-hm-values]")];
   for (const card of cards) grains.cards.delete(cardKey(card));
   for (const name of new Set(params.keys())) {
@@ -77,6 +79,7 @@ function readMetrics(params: URLSearchParams): void {
 
 function followMetrics(): void {
   readMetrics(new URLSearchParams(location.search));
+  const grains = grainsOf(document);
   for (const card of document.querySelectorAll<HTMLElement>("[data-hm-values]")) {
     const first = card.querySelector<HTMLElement>(".hm-seg button")?.dataset.hmGrain;
     const key = grains.cards.get(cardKey(card)) ?? first;
@@ -94,18 +97,18 @@ function start(): void {
     const choose = (key: string) => {
       if (!buttons.some((b) => b.dataset.hmGrain === key)) return;
       checkButton(buttons, key);
+      const grains = grainsOf(document);
       grains.page = key;
       for (const card of cards()) if (selectGrain(card, key)) grains.cards.delete(cardKey(card));
       writeParam(id, key === initial ? undefined : key);
     };
-    segmented(group, choose);
+    segmented(group, choose, new AbortController().signal);
     const requested = params.get(id);
     if (requested !== null) {
       if (buttons.some((b) => b.dataset.hmGrain === requested)) choose(requested);
       else writeParam(id, undefined);
     }
   }
-  wireKpiAbout();
   readZooms(params);
   readMetrics(params);
   addEventListener("popstate", followMetrics);
@@ -426,10 +429,10 @@ function refresh(): void {
 
 declare global {
   interface Window {
-    hatchmark?: { mount(root: ParentNode): void; refresh(): void };
+    hatchmark?: { mount(root: ParentNode): void; release(root: ParentNode): void; refresh(): void };
   }
 }
 
-window.hatchmark = { mount, refresh };
+window.hatchmark = { mount, release, refresh };
 start();
 linkPages();
