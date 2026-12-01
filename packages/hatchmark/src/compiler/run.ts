@@ -233,6 +233,24 @@ export async function executionContext(
       .filter((v): v is bigint => v !== undefined)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const picked = asOfRule === "latest_data" ? voted[voted.length - 1] : voted[0];
+    if (picked === undefined && plan.queries.length === 0) {
+      const page = project.dashboards.get(plan.dashboard);
+      return {
+        diagnostics: [
+          {
+            code: "HM4011",
+            severity: "error",
+            message: `${asOfRule} needs a source to resolve from, but no block on this page reads data`,
+            ...(page ? { file: page.file } : {}),
+            help:
+              page?.spec?.period === undefined
+                ? "give the page a fixed period, such as period: { asOf: 2026-01-31, range: last_12_months, compare: previous_period }, or add a block whose metric has a time column on a source with dates and without freshness through: as_of"
+                : "set period.asOf to a date, or add a block whose metric has a time column on a source with dates and without freshness through: as_of",
+            docs: docsCommand("HM4011"),
+          },
+        ],
+      };
+    }
     if (picked === undefined) {
       const empty = plan.horizons.filter((h) => votes(h) && h.column !== undefined);
       return {

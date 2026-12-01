@@ -568,7 +568,7 @@ export const CODES = {
   HM4011: {
     title: "nothing to resolve latest_data from",
     explanation:
-      'period.asOf is "latest_data" or "latest_common_data", which resolve to the newest or the oldest source horizon, but no source can vote: the dashboard\'s metrics have no time column, their time columns are empty, or every source says {through: as_of}. Set period.asOf to a date, or give a source a freshness rule with a column or a date.',
+      'period.asOf is "latest_data" or "latest_common_data", which resolve to the newest or the oldest source horizon, but no source can vote: the dashboard\'s metrics have no time column, their time columns are empty, or every source says {through: as_of}. Set period.asOf to a date, or give a source a freshness rule with a column or a date. When nothing on the page reads data (every block is left out, or the page has none), no source is read, so a freshness rule cannot help: give the page a full fixed period, such as period: {asOf: 2026-01-31, range: last_12_months, compare: previous_period}, or add a block whose metric has a time column on a source with dates and without {through: as_of}.',
   },
   HM4012: {
     title: "data after the build machine's clock",
