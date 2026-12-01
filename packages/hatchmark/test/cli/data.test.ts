@@ -270,7 +270,7 @@ describe("hatchmark data query", () => {
     ]) {
       const result = await cli(["data", "query", `SELECT count(*) AS n FROM ${table}`]);
       expect(result.code, table).toBe(0);
-      expect(result.json().rows, table).toEqual([[1500]]);
+      expect(result.json().rows, table).toEqual([[3200]]);
     }
   });
 
@@ -309,7 +309,7 @@ describe("hatchmark data query", () => {
       );
       expect(shadow.json().rows).toEqual([[2]]);
       expect((await cli(["data", "query", "SELECT count(*) FROM orders"], p)).json().rows).toEqual([
-        [1500],
+        [3200],
       ]);
     });
   });
@@ -325,7 +325,7 @@ describe("hatchmark data query", () => {
         ),
       );
       const other = await cli(["data", "query", "SELECT count(*) FROM orders"], p);
-      expect(other.json()).toMatchObject({ rows: [[1500]], sources: ["orders"] });
+      expect(other.json()).toMatchObject({ rows: [[3200]], sources: ["orders"] });
       const broken = await cli(["data", "query", "SELECT * FROM broken"], p);
       expect(broken.json().diagnostics[0].code).toBe("HM2015");
     });

@@ -137,7 +137,7 @@ describe("hatchmark init and check", () => {
     expect(csv.split("\n")[0]).toBe(
       "order_id,ordered_at,customer_id,region,state,plan,industry,status,amount",
     );
-    expect(csv.trim().split("\n")).toHaveLength(1501);
+    expect(csv.trim().split("\n")).toHaveLength(3201);
   });
 
   it("refuses to overwrite without --force and writes nothing", async () => {
