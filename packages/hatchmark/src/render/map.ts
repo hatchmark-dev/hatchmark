@@ -1,5 +1,5 @@
 import type { MapData, MapMatch, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
-import type { Geography } from "../geo/types.js";
+import type { Geography, GeoRegion } from "../geo/types.js";
 import type { Format } from "../spec/index.js";
 import { rankedListStyles, rankedRow } from "./bar-list.js";
 import { CAPTION, isNumber, lowerFirst, metricOf, type RenderContext, SHARE } from "./chart.js";
@@ -12,7 +12,7 @@ import {
 } from "./format.js";
 import { textWidth } from "./measure.js";
 import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";
-import { type MapColor, onMapColor, sizeCss, type Theme } from "./theme.js";
+import { cssVar, type MapColor, onMapColor, sizeCss, type Theme } from "./theme.js";
 
 /** At or above this card width the bar list sits beside the map, else below it. */
 export const MAP_SIDE_MIN = 640;
@@ -20,6 +20,8 @@ export const MAP_LIST_WIDTH = 260;
 export const MAP_LIST_GAP = 24;
 const MAX_HEIGHT = 520;
 const LEADER_SWATCH = 8;
+const LEADER_LINES = 3;
+const INSET_CAPTION = { size: 12, pad: 6 };
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
 const SYMBOL_NARROW = 400;
@@ -189,6 +191,11 @@ function mapScaleAt(geography: Geography, width: number): number {
   return Math.min(width / geography.width, MAX_HEIGHT / geography.height);
 }
 
+function insetRegion(geography: Geography, inset: string): GeoRegion | undefined {
+  const inside = geography.regions.filter((g) => g.inset === inset);
+  return inside.length === 1 ? inside[0] : undefined;
+}
+
 /**
  * A choropleth's regions, drawn once in the geography's own coordinates and scaled to the plot by
  * its viewBox: each region filled with its value's class colour, or left open over the no-data
@@ -217,10 +224,14 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
         `<path id="${id}" d="${g.d}" data-hm-r="${esc(g.id)}"${paint.attrs(undefined, "card", "hm-region hm-nodata")}${stroke}/>`,
       );
   }
-  const frames = geography.insets.map(
-    (f) =>
-      `<rect x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}"${paint.attrs("none", "borderStrong")} stroke-width="${ctx.theme.map.insetStroke}" vector-effect="non-scaling-stroke"/>`,
-  );
+  const frames = geography.insets.map((f) => {
+    const target = insetRegion(geography, f.id);
+    const hit =
+      target === undefined
+        ? ""
+        : `<rect class="hm-inset-hit" x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}" data-hm-r="${esc(target.id)}" fill="transparent"/>`;
+    return `${hit}<rect x="${f.x}" y="${f.y}" width="${f.width}" height="${f.height}"${paint.attrs("none", "borderStrong")} stroke-width="${ctx.theme.map.insetStroke}" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+  });
   const outlines =
     geography.outlines === undefined
       ? ""
@@ -265,18 +276,115 @@ export function mapLayers(
     .flatMap((g) => (g.leader === undefined ? [] : [g.leader.y]))
     .sort((a, b) => a - b);
   const pitch = Math.min(...rows.slice(1).map((y, i) => y - (rows[i] as number))) * s;
+  const dropped = pitch < leader.size || s < (geography.leaderScale ?? 0);
+  const leaderStyle = { size: leader.size } as const;
+  const margin = geography.context === undefined ? (width - geography.width * s) / 2 : 0;
+  const lineHeight = Math.round(leader.size * 1.25);
+  const leaderLines = (g: GeoRegion): string[] => {
+    const text = g.id.includes("-") ? g.name : g.id;
+    const room =
+      (g.leader?.side === "left" ? g.leader.x : geography.width - (g.leader?.x ?? 0)) * s +
+      margin -
+      LEADER_SWATCH -
+      leader.gap;
+    const wrapped: string[] = [];
+    for (const word of text.split(" ")) {
+      const line = wrapped.length === 0 ? word : `${wrapped.at(-1)} ${word}`;
+      if (wrapped.length > 0 && textWidth(line, leaderStyle) <= room)
+        wrapped[wrapped.length - 1] = line;
+      else wrapped.push(word);
+    }
+    return wrapped.length <= LEADER_LINES && wrapped.every((l) => textWidth(l, leaderStyle) <= room)
+      ? wrapped
+      : [];
+  };
+  const lines = new Map(
+    geography.regions.flatMap((g) =>
+      g.leader === undefined ? [] : [[g.id, leaderLines(g)] as const],
+    ),
+  );
+  const span = (g: GeoRegion) => {
+    const top = (g.leader?.y ?? 0) * s - lineHeight / 2;
+    return [top, top + (lines.get(g.id)?.length || 1) * lineHeight] as const;
+  };
+  const crowds = (g: GeoRegion) =>
+    geography.regions.some((o) => {
+      if (o === g || o.leader === undefined || g.leader === undefined) return false;
+      if ((o.leader.side === "left") !== (g.leader.side === "left")) return false;
+      const [a0, a1] = span(g);
+      const [b0, b1] = span(o);
+      return a0 < b1 && b0 < a1;
+    });
   const labels = geography.regions.flatMap((g) => {
-    if (symbols || g.leader === undefined || pitch < leader.size) return [];
+    if (symbols || g.leader === undefined) return [];
+    const text = lines.get(g.id) ?? [];
+    if (dropped || text.length === 0 || (text.length > 1 && crowds(g))) {
+      return [
+        `<g class="hm-dot hm-hit" data-hm-r="${esc(g.id)}" stroke-linecap="round"><path class="hm-dot-h" d="M${g.label[0]} ${g.label[1]}h0" stroke="transparent" stroke-width="${DOT_HIT}" pointer-events="stroke" vector-effect="non-scaling-stroke"/></g>`,
+      ];
+    }
     const fill = regionColor(byId.get(g.id), colors);
     const sw = u(LEADER_SWATCH);
     const { x, y } = g.leader;
+    const left = g.leader.side === "left";
+    const sx = left ? r(x - sw) : x;
     const swatch = fill
-      ? `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
-      : `<rect x="${x}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+      ? `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}"${paint.attrs(fill)}/>`
+      : `<rect x="${sx}" y="${r(y - sw / 2)}" width="${sw}" height="${sw}" rx="${u(1)}" fill="url(#${hatch}-k)"${paint.attrs(undefined, "textSubtle")} stroke-width="0.5" vector-effect="non-scaling-stroke"/>`;
+    const end = left ? r(x + u(leader.gap)) : r(x - u(leader.gap));
+    const tx = left ? r(x - sw - u(leader.gap)) : r(x + sw + u(leader.gap));
+    const label = text
+      .map((line, i) =>
+        svgText(paint, tx, r(y + u(i * lineHeight)), line, {
+          size: u(leader.size),
+          color: "textMuted",
+          lang: ctx.data.locale,
+          ...(left ? { anchor: "end" } : {}),
+        }),
+      )
+      .join("");
     return [
-      `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${r(x - u(leader.gap))},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${svgText(paint, r(x + sw + u(leader.gap)), y, g.id, { size: u(leader.size), color: "textMuted" })}</g>`,
+      `<g class="hm-leader" data-hm-r="${esc(g.id)}"><path d="M${g.label[0]},${g.label[1]}L${end},${y}"${paint.attrs("none", "textSubtle")} stroke-width="${leader.lineWidth}" vector-effect="non-scaling-stroke"/><circle cx="${g.label[0]}" cy="${g.label[1]}" r="${u(leader.dot)}"${paint.attrs("textSubtle")}/>${swatch}${label}</g>`,
     ];
   });
+  const captions = geography.insets.flatMap((f) => {
+    const name = geography.regions.find((g) => g.inset === f.id)?.name;
+    if (f.caption === undefined || name === undefined) return [];
+    const style = {
+      size: u(INSET_CAPTION.size),
+      color: "textMuted",
+      lang: ctx.data.locale,
+    } as const;
+    if (f.caption === "inside")
+      return [
+        svgText(
+          paint,
+          r(f.x + u(INSET_CAPTION.pad)),
+          r(f.y + u(INSET_CAPTION.pad + INSET_CAPTION.size / 2)),
+          name,
+          style,
+        ),
+      ];
+    const bottom = f.y + f.height;
+    const room = Math.min(
+      geography.height - bottom,
+      ...geography.insets.filter((o) => o.y >= bottom).map((o) => o.y - bottom),
+    );
+    if (room * s < INSET_CAPTION.size + INSET_CAPTION.pad) return [];
+    return [
+      svgText(
+        paint,
+        f.x,
+        r(bottom + u(INSET_CAPTION.pad / 2 + INSET_CAPTION.size / 2)),
+        name,
+        style,
+      ),
+    ];
+  });
+  const named =
+    captions.length === 0
+      ? ""
+      : `<svg class="hm-map-layer hm-map-insets" ${box}>${captions.join("")}</svg>`;
   const over =
     geography.labels === "inside"
       ? tileLabels(
@@ -290,9 +398,11 @@ export function mapLayers(
         ? `<svg class="hm-map-layer hm-map-symbols" ${box}>${symbolMarks(block, ctx, geography, width)}</svg>`
         : (labels.length === 0
             ? ""
-            : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`) +
+            : dropped
+              ? `<svg class="hm-map-layer hm-map-hits" ${box}>${labels.join("")}</svg>`
+              : `<svg class="hm-map-layer hm-map-labels" ${box}><defs>${noDataPattern(ctx, `${hatch}-k`, s)}</defs>${labels.join("")}</svg>`) +
           countryDots(block, ctx, geography, box);
-  return { under, over };
+  return { under, over: over + named };
 }
 
 /**
@@ -515,8 +625,8 @@ export function denseMapPhoneStyles(theme: Theme): string {
 export function mapStyles(theme: Theme): string {
   const [list, item] = rankedListStyles(theme);
   return [
-    `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{display:block;max-width:100%;height:auto}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
-    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-labels .hm-leader{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
+    `.hm-map{display:flex;flex-direction:column;gap:12px}.hm-map-legend{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 16px;${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-map-classes{box-sizing:border-box;max-width:100%;min-width:0;container-type:inline-size}.hm-map-strip{display:flex;gap:1px;height:10px;margin-right:1px}.hm-map-strip i{flex:1}.hm-map-ticks{position:relative;height:16px;margin-top:4px;line-height:16px}.hm-map-ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.hm-map-none{display:inline-flex;align-items:center;gap:6px;padding-top:0}.hm-nd-line{stroke-opacity:var(--hm-nodata)}`,
+    `.hm-map-body{display:grid;grid-template-columns:minmax(0,1fr);gap:16px ${MAP_LIST_GAP}px}.hm-map-plot{position:relative;min-width:0}.hm-map-frame{position:relative;margin:0 auto}.hm-map-svg{display:block;width:100%;height:auto;overflow:visible}.hm-map-svg:focus{outline:none}.hm-map-svg:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px}.hm-map-layers{position:absolute;inset:0;pointer-events:none}.hm-map-layers svg{display:block;width:100%;height:100%;overflow:visible}.hm-map-layers .hm-map-insets{position:absolute;inset:0}.hm-map-labels .hm-leader,.hm-map-hits .hm-dot{pointer-events:auto}.hm-map-empty{position:absolute;left:0;right:0;top:45%;text-align:center;color:var(--hm-text-muted)}`,
     `.hm-map .hm-region,.hm-map .hm-leader{cursor:default}.hm-map .hm-hover path{fill:none;pointer-events:none}.hm-hover .hm-halo{stroke:var(--hm-card)}.hm-hover .hm-outline{stroke:var(--hm-text)}`,
     `.hm-map-side{min-width:0}.hm-map-side-in{display:flex;flex-direction:column;gap:8px}${list}`,
     item,
@@ -571,7 +681,7 @@ export function mapHeading(
 
 const SWATCH_MIN = 36;
 const SWATCH_MAX = 64;
-const LEGEND_STAGGER = 320;
+const LEGEND_LABEL_GAP = 6;
 
 /** The geometry of a map's legend: swatch width, the indent for half a label, and strip width. */
 export interface LegendFrame {
@@ -609,25 +719,49 @@ function legend(
   geography: Geography,
   frame = legendFrame(block, ctx),
 ): string {
-  const { paint } = ctx;
   const colors = mapColors(block, ctx);
   const labels = breakLabels(block, ctx);
   const style = { size: CAPTION } as const;
   const { swatch, pad, width } = frame;
-  const stagger = width > LEGEND_STAGGER;
-  const top = stagger ? 16 : 0;
-  const height = top + 10 + 4 + 16;
-  const boxes = colors.map(
-    (c, k) =>
-      `<rect x="${pad + k * swatch}" y="${top}" width="${swatch - 1}" height="10"${paint.attrs(c)}/>`,
-  );
-  const ticks = labels.map((l, k) => {
-    const x = pad + (k + 1) * swatch - 0.5;
-    const up = stagger && k % 2 === 1;
-    return `${svgText(paint, x, up ? 8 : top + 10 + 4 + 8, l, { ...style, anchor: "middle", color: "textMuted", lang: ctx.data.locale })}`;
+  const boxes = colors.map((c) => `<i style="background:var(${cssVar(c)})"></i>`);
+  const widths = labels.map((l) => textWidth(l, style));
+  const clear = (i: number, j: number) =>
+    Math.abs(i - j) * swatch >=
+    ((widths[i] as number) + (widths[j] as number)) / 2 + LEGEND_LABEL_GAP;
+  const last = labels.length - 1;
+  const crowded = widths.some((_, k) => k > 0 && !clear(k - 1, k));
+  const shown = new Set<number>();
+  for (const k of crowded ? [0, last, Math.round(last / 2)] : labels.keys())
+    if ([...shown].every((j) => clear(j, k))) shown.add(k);
+  const order = [...shown].sort((a, b) => a - b);
+  const needs = (set: number[]) =>
+    colors.length *
+    Math.max(
+      0,
+      ...set.slice(1).map((k, i) => {
+        const j = set[i] as number;
+        return (((widths[j] as number) + (widths[k] as number)) / 2 + LEGEND_LABEL_GAP) / (k - j);
+      }),
+    );
+  const first = order[0];
+  const final = order.at(-1);
+  const middle = order[Math.floor(order.length / 2)];
+  const trio = [...new Set([first, middle, final])].filter((k) => k !== undefined);
+  const tiers = [
+    { tier: "a", width: needs(order), drops: order.filter((k) => !trio.includes(k)) },
+    { tier: "b", width: needs(trio), drops: trio.slice(1, -1) },
+  ].filter((t) => t.drops.length > 0);
+  const tierOf = new Map(tiers.flatMap((t) => t.drops.map((k) => [k, t.tier] as const)));
+  const ticks = order.map((k) => {
+    const tier = tierOf.get(k);
+    return `<span${tier ? ` class="hm-lg-${tier}"` : ""} style="left:calc(${r(((k + 1) * 100) / colors.length)}% - 0.5px)">${esc(labels[k] as string)}</span>`;
   });
-  const svgWidth = width + 2 * pad;
-  const classes = `<svg class="hm-map-classes" width="${svgWidth}" height="${height}" viewBox="0 0 ${svgWidth} ${height}" aria-hidden="true">${boxes.join("")}${ticks.join("")}</svg>`;
+  const scope = `#hm-${esc(block.id)}-cl`;
+  const thinning =
+    tiers.length === 0
+      ? ""
+      : `<style>${tiers.map((t) => `@container (width < ${r(t.width)}px){${scope} .hm-lg-${t.tier}${t.tier === "b" ? `,${scope} .hm-lg-a` : ""}{display:none}}`).join("")}</style>`;
+  const classes = `<div class="hm-map-classes" id="hm-${esc(block.id)}-cl" style="width:${width + 2 * pad}px;padding:0 ${pad}px"><div class="hm-map-strip">${boxes.join("")}</div><div class="hm-map-ticks"${langAttr(ctx.data.locale)}>${ticks.join("")}</div></div>${thinning}`;
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
   const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
   return `<div class="hm-map-legend" aria-hidden="true">${classes}${(frame.noData ?? lacksData(block, ctx, geography)) ? noDataKey(block, ctx, hollow) : ""}</div>`;
@@ -921,14 +1055,24 @@ export function mapBody(
   const names = new Map(geography.regions.map((g) => [g.id, g.name]));
   const dense = geography.regions.length > DENSE_REGIONS;
   const withRows = new Set(block.regions.map((g) => g.id));
-  const noData = dense
-    ? geography.regions.flatMap((g) => (withRows.has(g.id) || g.remote ? [] : [g.id]))
-    : [];
+  const reachable = (g: GeoRegion) =>
+    dense ||
+    g.leader !== undefined ||
+    (g.inset !== undefined && insetRegion(geography, g.inset) === g);
+  const noData = geography.regions.flatMap((g) =>
+    withRows.has(g.id) || g.remote || !reachable(g) ? [] : [g.id],
+  );
   const variants = new Map<
     number,
     { under: string; over: string; key: string; layouts: number[] }
   >();
   const side: number[] = [];
+  const narrowest = new Map<number, number>();
+  for (const width of widths) {
+    const { mapWidth } = mapLayout(block, width);
+    const s = mapScaleAt(geography, mapWidth);
+    narrowest.set(s, Math.min(narrowest.get(s) ?? mapWidth, mapWidth));
+  }
   widths.forEach((width, index) => {
     const layout = mapLayout(block, width);
     if (layout.side) side.push(index);
@@ -939,7 +1083,7 @@ export function mapBody(
       return;
     }
     variants.set(s, {
-      ...mapLayers(block, ctx, geography, layout.mapWidth, String(index)),
+      ...mapLayers(block, ctx, geography, narrowest.get(s) ?? layout.mapWidth, String(index)),
       key: block.shape === "symbols" ? symbolKey(block, ctx, geography, layout.mapWidth) : "",
       layouts: [index],
     });

@@ -154,7 +154,11 @@ export function attachMap(figure: HTMLElement): void {
     select(id, scroll);
     if (id === undefined) return;
     tooltip(id);
-    place(event.clientX, event.clientY);
+    const inset = (event.target as Element | null)
+      ?.closest(".hm-inset-hit")
+      ?.getBoundingClientRect();
+    if (inset) place(inset.right, inset.top);
+    else place(event.clientX, event.clientY);
   };
   const picks = figure.hasAttribute("data-hm-pick");
   const picked = (id: string) => figure.dispatchEvent(new CustomEvent("hm-pick", { detail: id }));
@@ -207,6 +211,7 @@ export function attachMap(figure: HTMLElement): void {
       select(id, true);
       const row = rows.get(id);
       const anchor =
+        svg.querySelector(`.hm-inset-hit[data-hm-r="${CSS.escape(id)}"]`) ??
         svg.querySelector(`.hm-regions [data-hm-r="${CSS.escape(id)}"]`) ??
         [...figure.querySelectorAll(`.hm-map-dots [data-hm-r="${CSS.escape(id)}"] .hm-dot-v`)].find(
           shown,
@@ -219,8 +224,8 @@ export function attachMap(figure: HTMLElement): void {
       } else if (tip) tip.style.display = "none";
       const region = data.regions[id];
       live.textContent = [
-        region?.n,
-        region?.v,
+        region?.n ?? id,
+        region?.v ?? data.none,
         region?.k,
         region?.s,
         picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id])

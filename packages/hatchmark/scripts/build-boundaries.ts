@@ -548,6 +548,115 @@ const MAP_RIGHT = 868;
 const INSET_PAD = 6;
 const INSET_GAP = 10;
 const LEADER_GAP = 21;
+const LEADER_COLUMN = 60;
+const LEADER_OFFSET = 14;
+
+const LEADER_START = 6;
+const LEADER_LABEL = { width: 56, height: 18, clear: 3, scale: 0.42 };
+
+function nearLeaders(built: Built[], ids: string[], width: number, height: number) {
+  const rings = built
+    .filter((b) => b.region.inset === undefined)
+    .flatMap((b) => b.rings)
+    .map((ring) => {
+      const xs = ring.map((p) => p[0] / 10);
+      const ys = ring.map((p) => p[1] / 10);
+      return {
+        ring,
+        x0: Math.min(...xs),
+        x1: Math.max(...xs),
+        y0: Math.min(...ys),
+        y1: Math.max(...ys),
+      };
+    });
+  const land = (x: number, y: number) => {
+    let inside = false;
+    for (const r of rings) {
+      if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) continue;
+      const pts = r.ring;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = [(pts[i] as Point)[0] / 10, (pts[i] as Point)[1] / 10];
+        const [xj, yj] = [(pts[j] as Point)[0] / 10, (pts[j] as Point)[1] / 10];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    return inside;
+  };
+  const taken: [number, number, number, number][] = [];
+  const lw = LEADER_LABEL.width / LEADER_LABEL.scale;
+  const lh = LEADER_LABEL.height / LEADER_LABEL.scale;
+  const clear = LEADER_LABEL.clear / LEADER_LABEL.scale;
+  for (const id of ids) {
+    const region = built.find((b) => b.region.id === id)?.region as GeoRegion;
+    const [cx, cy] = region.label;
+    const overSea = (x: number, y: number) => {
+      const steps = Math.ceil(Math.hypot(x - cx, y - cy) / 2);
+      for (let i = 0; i <= steps; i++) {
+        const px = cx + ((x - cx) * i) / steps;
+        const py = cy + ((y - cy) * i) / steps;
+        if (Math.hypot(px - cx, py - cy) <= LEADER_START) continue;
+        for (const [ox, oy] of [
+          [0, 0],
+          [clear, 0],
+          [-clear, 0],
+          [0, clear],
+          [0, -clear],
+        ] as const)
+          if (land(px + ox, py + oy)) return false;
+      }
+      return true;
+    };
+    let best: { x: number; y: number; left: boolean } | undefined;
+    for (const sea of [true, false])
+      for (let d = 20; d <= 500 && best === undefined; d += 4)
+        for (let k = 0; k < 16 && best === undefined; k++) {
+          const a = (k * Math.PI) / 8;
+          const x = Math.round(cx + d * Math.cos(a));
+          const y = Math.round(cy + d * Math.sin(a));
+          const left = x < cx;
+          const bx0 = (left ? x - lw : x) - clear;
+          const bx1 = (left ? x : x + lw) + clear;
+          const by0 = y - lh / 2 - clear;
+          const by1 = y + lh / 2 + clear;
+          if (bx0 < 0 || by0 < 0 || bx1 > width || by1 > height) continue;
+          if (sea && !overSea(x, y)) continue;
+          if (taken.some(([a0, b0, a1, b1]) => bx0 < a1 && bx1 > a0 && by0 < b1 && by1 > b0))
+            continue;
+          let free = true;
+          for (let px = bx0; px <= bx1 && free; px += 4)
+            for (let py = by0; py <= by1 && free; py += 4) if (land(px, py)) free = false;
+          if (free) {
+            best = { x, y, left };
+            taken.push([bx0, by0, bx1, by1]);
+          }
+        }
+    if (best === undefined) throw new Error(`no free spot for the leader label of ${id}`);
+    region.leader = { x: best.x, y: best.y };
+    if (best.left) region.leader.side = "left";
+  }
+}
+
+function placeLeaders(built: Built[], ids: string[], side: "left" | "right"): number {
+  const main = built.filter((b) => b.region.inset === undefined).flatMap((b) => b.rings.flat());
+  const xs = main.map((p) => p[0] / 10);
+  const column =
+    side === "right"
+      ? Math.ceil(Math.max(...xs) + LEADER_OFFSET)
+      : Math.floor(Math.min(...xs) - LEADER_OFFSET);
+  const small = ids
+    .map((id) => built.find((b) => b.region.id === id)?.region as GeoRegion)
+    .sort((a, b) => a.label[1] - b.label[1]);
+  const ys = small.map((r) => r.label[1]);
+  for (let i = 1; i < ys.length; i++)
+    ys[i] = Math.max(ys[i] as number, (ys[i - 1] as number) + LEADER_GAP);
+  const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
+  const shift = mean(small.map((r) => r.label[1])) - mean(ys);
+  small.forEach((r, i) => {
+    r.leader = { x: column, y: Math.round((ys[i] as number) + shift) };
+    if (side === "left") r.leader.side = "left";
+  });
+  return column;
+}
 const SMALL_STATES = ["VT", "NH", "MA", "RI", "CT", "NJ", "DE", "MD", "DC"];
 
 type UsInset = "AK" | "HI" | "PR";
@@ -669,23 +778,9 @@ function usGeography(topology: unknown): { geography: Geography; frame: UsFrame 
   const built = build(inputs, 0.6, 1.5);
   checkInsets(built, insets, (b) => b.region.inset);
 
-  const mainPoints = built
-    .filter((b) => b.region.inset === undefined)
-    .flatMap((b) => b.rings.flat());
-  const right = Math.max(...mainPoints.map((p) => p[0] / 10));
-  const column = Math.ceil(right + 14);
-  if (W - column < 60) throw new Error(`leader column at x=${column} leaves too little room`);
-  const small = SMALL_STATES.map(
-    (id) => built.find((b) => b.region.id === id)?.region as GeoRegion,
-  ).sort((a, b) => a.label[1] - b.label[1]);
-  const ys = small.map((r) => r.label[1]);
-  for (let i = 1; i < ys.length; i++)
-    ys[i] = Math.max(ys[i] as number, (ys[i - 1] as number) + LEADER_GAP);
-  const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
-  const shift = mean(small.map((r) => r.label[1])) - mean(ys);
-  small.forEach((r, i) => {
-    r.leader = { x: column, y: Math.round((ys[i] as number) + shift) };
-  });
+  const column = placeLeaders(built, SMALL_STATES, "right");
+  if (W - column < LEADER_COLUMN)
+    throw new Error(`leader column at x=${column} leaves too little room`);
 
   const geography: Geography = {
     id: "us-states",
@@ -1096,6 +1191,8 @@ interface Admin1Spec {
   drop?: Box[];
   move?: { box: Box; to: string }[];
   insets?: { layout: "column" | "corner"; ids: string[] };
+  leaders?: string[];
+  leaderRoom?: number;
 }
 
 const ISO_RENAMES: Record<string, string> = {
@@ -1221,6 +1318,7 @@ const ADMIN1_SPECS: Admin1Spec[] = [
     regionOf: isoOf,
     skip: ["AU-X02~", "AU-X03~"],
     drop: [[158, -32, 160, -31]],
+    leaders: ["AU-ACT"],
   },
   {
     geo: "india-states",
@@ -1230,6 +1328,8 @@ const ADMIN1_SPECS: Admin1Spec[] = [
     projection: "Albers equal-area conic, standard parallels 12° and 28° N, centred on 80° E",
     project: conic([12, 28], 80),
     regionOf: isoOf,
+    leaders: ["IN-CH", "IN-DL", "IN-DH", "IN-LD"],
+    leaderRoom: 40,
   },
   {
     geo: "brazil-states",
@@ -1240,6 +1340,7 @@ const ADMIN1_SPECS: Admin1Spec[] = [
     project: () => geoAzimuthalEqualArea().rotate([54, 14]),
     regionOf: isoOf,
     drop: [[-34.7, -30, -25, 5]],
+    leaders: ["BR-DF"],
   },
   {
     geo: "mexico-states",
@@ -1254,6 +1355,7 @@ const ADMIN1_SPECS: Admin1Spec[] = [
       [-119, 28, -117.6, 30],
       [-115.5, 18, -110, 19.5],
     ],
+    leaders: ["MX-CMX"],
   },
   {
     geo: "japan-prefectures",
@@ -1386,6 +1488,7 @@ function admin1Shapes(spec: Admin1Spec, ne: NaturalEarthAdmin1): Map<string, Sha
 }
 
 const ADMIN1_INSET_COLUMN = 130;
+const INSET_CAPTION_GAP = 30;
 
 function fitInset(id: string, shape: Shape, x: number, y: number, width: number, height: number) {
   const projection = geoAzimuthalEqualArea()
@@ -1406,7 +1509,9 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
   const insetIds = new Set(spec.insets?.ids ?? []);
   const main = [...shapes].filter(([id]) => !insetIds.has(id)).map(([, s]) => s);
   const collection = { type: "FeatureCollection" as const, features: main };
-  const left = spec.insets?.layout === "column" ? MARGIN + ADMIN1_INSET_COLUMN + INSET_GAP : MARGIN;
+  const left =
+    (spec.insets?.layout === "column" ? MARGIN + ADMIN1_INSET_COLUMN + INSET_GAP : MARGIN) +
+    (spec.leaderRoom ?? 0);
   const projection = spec
     .project()
     .precision(0)
@@ -1425,13 +1530,19 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
   const placed = new Map<string, { projection: GeoProjection; inset: GeoInset }>();
   const ids = spec.insets?.ids ?? [];
   if (spec.insets?.layout === "column") {
-    const box = (height - 2 * MARGIN - (ids.length - 1) * INSET_GAP) / ids.length;
+    const box = (height - 2 * MARGIN - ids.length * INSET_CAPTION_GAP) / ids.length;
     ids.forEach((id, i) => {
-      const y = Math.round(MARGIN + i * (box + INSET_GAP));
-      placed.set(
+      const y = Math.round(MARGIN + i * (box + INSET_CAPTION_GAP));
+      const fit = fitInset(
         id,
-        fitInset(id, shapes.get(id) as Shape, MARGIN, y, ADMIN1_INSET_COLUMN, Math.floor(box)),
+        shapes.get(id) as Shape,
+        MARGIN,
+        y,
+        ADMIN1_INSET_COLUMN,
+        Math.floor(box),
       );
+      fit.inset.caption = "below";
+      placed.set(id, fit);
     });
   } else if (spec.insets?.layout === "corner") {
     for (const id of ids) {
@@ -1441,10 +1552,16 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
         .rotate(geoCentroid(shape).map((v) => -v) as [number, number])
         .fitWidth(boxWidth - 2 * INSET_PAD, shape);
       const [[, py0], [, py1]] = geoPath(probe).bounds(shape);
-      placed.set(
+      const fit = fitInset(
         id,
-        fitInset(id, shape, MARGIN, MARGIN, boxWidth, Math.ceil(py1 - py0 + 2 * INSET_PAD)),
+        shape,
+        MARGIN,
+        MARGIN,
+        boxWidth,
+        Math.ceil(py1 - py0 + 2 * INSET_PAD),
       );
+      fit.inset.caption = "inside";
+      placed.set(id, fit);
     }
   }
   const names = new Map(ADMIN1[spec.geo].regions.map((r) => [r.id, r.name]));
@@ -1462,6 +1579,7 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
   const built = build(inputs, 0.5, 1.5);
   const insets = [...placed.values()].map((p) => p.inset);
   checkInsets(built, insets, (b) => b.region.inset);
+  if (spec.leaders) nearLeaders(built, spec.leaders, width, height);
   return {
     id: spec.geo,
     version: "natural-earth@5.1.2+hm1",
@@ -1472,6 +1590,7 @@ function admin1Geography(spec: Admin1Spec, ne: NaturalEarthAdmin1): Geography {
     regions: built.map((b) => b.region).sort((a, b) => (a.id < b.id ? -1 : 1)),
     insets,
     notDrawn: ADMIN1[spec.geo].notDrawn.map((r) => ({ id: r.id, name: r.name })),
+    ...(spec.leaders ? { leaderScale: LEADER_LABEL.scale } : {}),
   };
 }
 
@@ -1490,7 +1609,11 @@ function geographyModule(name: string, from: string, g: Geography): string {
       ...(r.population === undefined ? [] : [`population: ${r.population}`]),
       `area: ${r.area}`,
       `label: [${r.label[0]}, ${r.label[1]}]`,
-      ...(r.leader ? [`leader: { x: ${r.leader.x}, y: ${r.leader.y} }`] : []),
+      ...(r.leader
+        ? [
+            `leader: { x: ${r.leader.x}, y: ${r.leader.y}${r.leader.side ? `, side: "${r.leader.side}"` : ""} }`,
+          ]
+        : []),
       ...(r.dot ? ["dot: true"] : []),
       `d: ${JSON.stringify(r.d)}`,
     ];
@@ -1545,6 +1668,7 @@ function geographyFields(g: Geography): string[] {
     `  insets: ${JSON.stringify(g.insets)},`,
     `  notDrawn: [${g.notDrawn.map((n) => JSON.stringify(n)).join(", ")}],`,
     ...(g.outlines === undefined ? [] : [`  outlines: ${JSON.stringify(g.outlines)},`]),
+    ...(g.leaderScale === undefined ? [] : [`  leaderScale: ${g.leaderScale},`]),
   ];
 }
 

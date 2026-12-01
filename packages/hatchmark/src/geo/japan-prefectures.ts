@@ -11,7 +11,7 @@ export const JAPAN_PREFECTURES: Geography = {
     "Albers equal-area conic, standard parallels 33° and 43° N, centred on 137° E; Okinawa Island and its neighbours in a boxed inset; the Daitō, Miyako and Yaeyama Islands omitted, and the Amami Islands drawn with Kagoshima",
   width: 763,
   height: 975,
-  insets: [{ id: "JP-47", x: 10, y: 10, width: 366, height: 255 }],
+  insets: [{ id: "JP-47", x: 10, y: 10, width: 366, height: 255, caption: "inside" }],
   notDrawn: [],
   regions: [
     {

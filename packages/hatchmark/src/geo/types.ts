@@ -16,8 +16,8 @@ export interface GeoRegion {
   area: number;
   /** The inset frame the region is drawn in, when it is not drawn on the main map. */
   inset?: string;
-  /** Where the label of a region too small to label in place sits, outside the map. */
-  leader?: { x: number; y: number };
+  /** Where the label of a region too small to label in place sits, outside the map: it starts at x, or ends there when side is "left". */
+  leader?: { x: number; y: number; side?: "left" };
   /** Drawn as a dot at its label point, too small to have a boundary at the geography's scale; its d is empty. */
   dot?: true;
   /** On a focus map, a dot too far from the focus to fit its frame: a region with no mark. */
@@ -31,6 +31,8 @@ export interface GeoInset {
   y: number;
   width: number;
   height: number;
+  /** Where the name of the region drawn in the frame goes: inside its top-left corner, or under the frame. */
+  caption?: "inside" | "below";
 }
 
 /** A set of regions drawn together in one viewBox. */
@@ -52,4 +54,6 @@ export interface Geography {
   labels?: "inside";
   /** SVG path data, open lines in viewBox units: the borders between groups of regions, such as the state lines of us-counties. */
   outlines?: string;
+  /** The smallest drawing scale, in pixels per viewBox unit, at which the leader labels stay clear of the regions. */
+  leaderScale?: number;
 }

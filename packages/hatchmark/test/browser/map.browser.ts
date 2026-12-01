@@ -453,6 +453,209 @@ describe("map in a browser", () => {
       await page.close();
     },
   );
+
+  const hitPoint = async (page: Page, id: string) => {
+    const point = await page.evaluate((region) => {
+      const path = [...document.querySelectorAll(`.hm-map-hits [data-hm-r="${region}"] path`)].find(
+        (p) => p.closest<HTMLElement>(".hm-map-layers")?.checkVisibility(),
+      );
+      const b = path?.getBoundingClientRect();
+      return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : undefined;
+    }, id);
+    if (point === undefined) throw new Error(`no fallback target for ${id}`);
+    return point;
+  };
+
+  for (const [engine, width] of [
+    ["chromium", 320],
+    ["chromium", 390],
+    ["webkit", 320],
+    ["webkit", 390],
+  ] as const)
+    it(`gives a small region's 24 px fallback target to that region in ${engine} at ${width} px`, async () => {
+      const engineBrowser = engine === "webkit" ? safari : browser;
+      const us = await open("map-us-narrow", width, true, undefined, engineBrowser);
+      for (const id of ["CT", "RI", "DC"]) {
+        const at = await hitPoint(us, id);
+        await us.touchscreen.tap(at.x, at.y);
+        expect(await us.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r"), id).toBe(id);
+      }
+      await us.close();
+      const india = await open("map-india-states", width, false, undefined, engineBrowser);
+      const delhi = await hitPoint(india, "IN-DL");
+      await india.mouse.move(delhi.x + 11, delhi.y);
+      expect(await india.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("IN-DL");
+      await india.mouse.move(delhi.x, delhi.y + 40);
+      expect(await india.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).not.toBe(
+        "IN-DL",
+      );
+      await india.close();
+    });
+
+  it.each([
+    ["map-france-regions", 320, 12],
+    ["map-us-diverging", 320, 12],
+    ["map-us-tiles-narrow", 320, 12],
+    ["map-france-regions", 1024, 3],
+    ["map-world-switch-narrow", 1024, 3],
+  ] as const)(
+    "%s at %i px, span %i: the legend keeps its text size and stays inside the card",
+    async (name, width, span) => {
+      const page = await open(name, width, false, (block) => ({ ...block, span }));
+      const card = await box(page, ".hm-card");
+      for (const part of [".hm-map-strip i", ".hm-map-ticks span"]) {
+        const right = await page.$$eval(`${part} >> visible=true`, (els) =>
+          Math.max(...els.map((e) => e.getBoundingClientRect().right)),
+        );
+        expect(right, part).toBeLessThanOrEqual(card.x + card.width + 0.5);
+      }
+      const ticks = await page.$$eval(".hm-map-ticks span", (spans) =>
+        spans
+          .filter((s) => s.checkVisibility())
+          .map((s) => {
+            const b = s.getBoundingClientRect();
+            return {
+              left: b.left,
+              right: b.right,
+              size: Number.parseFloat(getComputedStyle(s).fontSize),
+            };
+          }),
+      );
+      expect(Math.min(...ticks.map((t) => t.size))).toBeGreaterThanOrEqual(12);
+      ticks.sort((a, b) => a.left - b.left);
+      for (let i = 1; i < ticks.length; i++)
+        expect(ticks[i]?.left).toBeGreaterThanOrEqual(ticks[i - 1]?.right as number);
+      await page.close();
+    },
+  );
+
+  it("names leader labels where a code isn't a familiar short form and keeps US postal codes", async () => {
+    const leaders = async (name: string) => {
+      const page = await open(name, 1440);
+      const texts = await page.$$eval(".hm-map-labels .hm-leader", (groups) =>
+        groups
+          .filter((g) => g.checkVisibility())
+          .map((g) => [...g.querySelectorAll("text")].map((t) => t.textContent).join(" ")),
+      );
+      await page.close();
+      return texts;
+    };
+    expect(await leaders("map-india-states")).toEqual(
+      expect.arrayContaining([
+        "Chandigarh",
+        "Delhi",
+        "Lakshadweep",
+        "Dadra and Nagar Haveli and Daman and Diu",
+      ]),
+    );
+    expect(await leaders("map-us-rate")).toEqual(expect.arrayContaining(["CT", "RI", "DC"]));
+  });
+
+  it.each(["map-india-states", "map-us-rate"])(
+    "%s at 1440 px: no leader label takes the pointer over a region",
+    async (name) => {
+      const page = await open(name, 1440);
+      const stolen = await page.evaluate(() => {
+        const svg = document.querySelector<SVGSVGElement>("svg[data-hm-kind=map]");
+        const regions = [
+          ...document.querySelectorAll<SVGPathElement>(
+            "svg[data-hm-kind=map] .hm-regions path[data-hm-r]",
+          ),
+        ];
+        const matrix = svg?.getScreenCTM()?.inverse();
+        if (!svg || !matrix) return ["no map"];
+        const out: string[] = [];
+        for (const text of document.querySelectorAll(".hm-map-labels .hm-leader text")) {
+          if (!text.checkVisibility()) continue;
+          const b = text.getBoundingClientRect();
+          for (let x = b.left + 1; x < b.right; x += 2)
+            for (let y = b.top + 1; y < b.bottom; y += 2) {
+              const p = new DOMPoint(x, y).matrixTransform(matrix);
+              const under = regions.find((r) => r.isPointInFill(p));
+              if (!under) continue;
+              const hit = document.elementFromPoint(x, y)?.closest("[data-hm-r]");
+              if (hit?.closest(".hm-leader"))
+                out.push(`${under.dataset.hmR} at ${Math.round(x)},${Math.round(y)}`);
+            }
+        }
+        return out;
+      });
+      expect(stolen).toEqual([]);
+      await page.close();
+    },
+  );
+
+  it("shows every break label on a wide legend", async () => {
+    const page = await open("map-india-states", 1440);
+    const shown = await page.$$eval(".hm-map-ticks span", (spans) =>
+      spans.filter((s) => s.checkVisibility()).map((s) => s.textContent),
+    );
+    expect(shown).toHaveLength(4);
+    await page.close();
+  });
+
+  for (const engine of ["chromium", "webkit"] as const)
+    it(`makes each US inset frame its state's tap target in ${engine} at 390 px`, async () => {
+      const page = await open(
+        "map-us-narrow",
+        390,
+        true,
+        undefined,
+        engine === "webkit" ? safari : browser,
+      );
+      for (const [id, name] of [
+        ["AK", "Alaska"],
+        ["HI", "Hawaii"],
+        ["PR", "Puerto Rico"],
+      ] as const) {
+        const frame = await box(page, `svg[data-hm-kind=map] .hm-inset-hit[data-hm-r="${id}"]`);
+        await page.touchscreen.tap(frame.x + 2, frame.y + 2);
+        expect(await page.locator(".hm-tip-h").textContent(), id).toBe(name);
+      }
+      await page.close();
+    });
+
+  it("makes a named inset frame its region's target and anchors the tooltip to the frame", async () => {
+    const page = await open("map-japan-prefectures", 1440);
+    const frame = await box(page, "svg[data-hm-kind=map] .hm-inset-hit");
+    await page.mouse.move(frame.x + 2, frame.y + 2);
+    expect(await page.locator(".hm-map-list li.hm-on").getAttribute("data-hm-r")).toBe("JP-47");
+    expect(await page.locator(".hm-tip-h").textContent()).toBe("Okinawa");
+    const tip = await box(page, ".hm-tip");
+    await page.mouse.move(frame.x + frame.width - 2, frame.y + frame.height - 2);
+    expect(await box(page, ".hm-tip")).toEqual(tip);
+    await page.close();
+  });
+
+  it.each([
+    ["map-japan-prefectures", "JP-47", "Okinawa"],
+    ["map-india-states", "IN-DL", "Delhi"],
+  ] as const)(
+    "%s: the keyboard reaches %s without rows through its frame or label",
+    async (name, id, label) => {
+      const page = await open(name, 1440, false, (block) => ({
+        ...block,
+        regions: block.regions.filter((r) => r.id !== id),
+      }));
+      const steps = await page.evaluate(
+        () =>
+          (
+            JSON.parse(document.querySelector(".hm-map > script")?.textContent ?? "{}") as {
+              order: string[];
+            }
+          ).order,
+      );
+      expect(steps).toContain(id);
+      await page.locator("svg[data-hm-kind=map]").first().focus();
+      const heard: string[] = [];
+      for (let i = 0; i < steps.length; i++) {
+        await page.keyboard.press("ArrowDown");
+        heard.push((await page.locator(".hm-map .hm-sr[aria-live]").textContent()) ?? "");
+      }
+      expect(heard).toContain(`${label}, No data`);
+      await page.close();
+    },
+  );
 });
 
 describe("symbol map in a browser", () => {
