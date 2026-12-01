@@ -28,7 +28,10 @@ ${KPIS.map((id) => `<hatchmark-chart block="sales.${id}" class="kpi"></hatchmark
 <script type="module" src="/_hatchmark/static/elements.js"></script>
 </body></html>`;
 
-const TWO = `<!doctype html><html><body style="margin:0;padding:16px">${["a", "b"]
+const TWO = `<!doctype html><html><body style="margin:0;padding:16px"><div style="height:600px"></div>${[
+  "a",
+  "b",
+]
   .map(
     (id) =>
       `<hatchmark-scope id="${id}" endpoint="/api/v1"><hatchmark-chart block="sales.revenue"></hatchmark-chart><hatchmark-chart block="sales.countries"></hatchmark-chart></hatchmark-scope>`,
@@ -286,6 +289,36 @@ describe.each([
       await page.close();
     });
 
+    it("gives focus back to the chart a pick came from when the server drops the pick its focused chip names", async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(page, `${origin}/app`);
+      await page
+        .locator('hatchmark-chart[block="sales.countries"] .hm-pick-b:visible')
+        .first()
+        .focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(1);
+      await page.locator("hatchmark-scope .hm-picks-clear").focus();
+      await page.evaluate(() => {
+        const scope = document.querySelector("hatchmark-scope") as unknown as {
+          picks: Record<string, Record<string, string>>;
+          cleared(dashboard: string, id: string): void;
+        };
+        const [id] = Object.keys(scope.picks.sales ?? {});
+        scope.cleared("sales", id as string);
+      });
+      await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const host = document.activeElement;
+            return `${host?.getAttribute("block")} ${host?.shadowRoot?.activeElement?.id}`;
+          }),
+        )
+        .toBe("sales.countries hm-countries-t");
+      await page.close();
+    });
+
     it("keeps focus off the page body when a pointer clears a pick from its chip", async () => {
       const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
       await settle(page, `${origin}/app`);
@@ -372,6 +405,34 @@ describe.each([
         });
         expect(hit, id).toBe(true);
       }
+      const reachable = await page.evaluate(async () => {
+        const bar = document.getElementById("b")?.shadowRoot?.querySelector(".hm-chips") as Element;
+        const top = bar.getBoundingClientRect().top;
+        const targets = [
+          document.getElementById("a")?.shadowRoot?.querySelector(".hm-picks-clear"),
+          [...document.querySelectorAll("#b hatchmark-chart")]
+            .at(-1)
+            ?.shadowRoot?.querySelectorAll(".hm-pick-b")
+            .item(-1),
+          ...([...document.querySelectorAll("#b hatchmark-chart")]
+            .at(-1)
+            ?.shadowRoot?.querySelectorAll(".hm-pick-b") ?? []),
+        ].filter((el): el is Element => el instanceof Element);
+        const last = targets.at(-1) as Element;
+        const hits: boolean[] = [];
+        for (const el of [targets[0] as Element, last]) {
+          window.scrollBy(0, el.getBoundingClientRect().bottom - (top - 8));
+          await new Promise((r) => requestAnimationFrame(r));
+          const box = el.getBoundingClientRect();
+          const hit = (el.getRootNode() as ShadowRoot).elementFromPoint(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+          );
+          hits.push(box.bottom <= top && (hit === el || el.contains(hit)));
+        }
+        return hits;
+      });
+      expect(reachable).toEqual([true, true]);
       await page.locator("#a .hm-picks-clear").click();
       await expect.poll(() => page.locator("#a .hm-picks").count()).toBe(0);
       expect(await page.locator("#b .hm-picks").count()).toBe(1);
