@@ -332,6 +332,9 @@ describe("a dev tab with a pick", () => {
       const live = connected(page);
       await page.goto(new URL("/sales/", own.server.url).href);
       await live;
+      await page.evaluate(() => {
+        (window as unknown as { hmMarker: boolean }).hmMarker = true;
+      });
       const revenue = page.locator(".hm-kpi").first().locator(".hm-kpi-value");
       const whole = await revenue.textContent();
       await page.locator(".hm-bar svg[data-hm-kind]:visible").first().focus();
@@ -356,6 +359,9 @@ describe("a dev tab with a pick", () => {
       await expect.poll(() => new URL(page.url()).searchParams.get("country")).not.toBeNull();
       await expect.poll(() => revenue.textContent()).not.toBe(whole);
       expect(new URL(page.url()).searchParams.get("channel")).toBeNull();
+      expect(
+        await page.evaluate(() => (window as unknown as { hmMarker?: boolean }).hmMarker),
+      ).toBe(true);
     } finally {
       await page.close();
       await own.close();
