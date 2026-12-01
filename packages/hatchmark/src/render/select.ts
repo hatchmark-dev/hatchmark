@@ -53,10 +53,11 @@ function segmentedControl(filter: SelectFilter, choices: SelectChoices): string 
 
 /**
  * A select filter. A single select of at most seven choices that fit one line of a 390 px phone
- * draws as a row of buttons, one per choice, which wraps on narrower screens. Otherwise it is a button naming the filter and the values the page shows, which opens a
- * list of "All" (unless the filter lists its options) and every value, with a search field above
- * long lists. Both state the applied values on a page without scripts and in print. Without
- * choices (a page built without them) only the statement is drawn.
+ * draws as a row of buttons, one per choice, which wraps on narrower screens. Otherwise it is a
+ * button naming the filter and the values the page shows, which opens a list of "All" (unless the
+ * filter lists its options) and every value, with a search field above long lists. Both state the
+ * applied values on a page without scripts and in print. Without choices (a page built without
+ * them) only the statement is drawn.
  */
 export function selectControl(
   filter: SelectFilter,
