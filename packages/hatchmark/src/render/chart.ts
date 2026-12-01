@@ -199,7 +199,7 @@ export function withheldText(singleOnly: string | undefined, labels?: readonly s
   if (singleOnly === undefined) return `Pick a preset to see ${labels?.join(", ") ?? "this"}`;
   return labels === undefined
     ? `Can't add up across ${singleOnly}. Pick one.`
-    : `Can't add up ${labels.map(lowerFirst).join(", ")} across ${singleOnly}. Pick one.`;
+    : `Can't add up ${labels.join(", ")} across ${singleOnly}. Pick one.`;
 }
 
 export const withheldLabels = (metrics: readonly string[], ctx: RenderContext) =>

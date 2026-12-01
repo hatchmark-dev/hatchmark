@@ -511,6 +511,29 @@ export interface WaterfallData extends BlockCommon {
   empty?: EmptyWindow;
 }
 
+/** One step of a funnel: what reaches it over the block's window. */
+export interface FunnelStep {
+  metric: string;
+  value: Value;
+  /** value over the previous step's value; null when either is null or the previous is 0. Absent on the first step. */
+  fromPrevious?: Value;
+}
+
+/**
+ * A funnel: each step's metric over one shared window, the share of each step that reaches the
+ * next, and overall, the last step over the first (null when either is null or the first is 0).
+ */
+export interface FunnelData extends BlockCommon {
+  type: "funnel";
+  steps: FunnelStep[];
+  overall: Value;
+  window?: DateSpan;
+  /** Set when the window is empty: every value and share is then null. */
+  empty?: EmptyWindow;
+  /** The step whose source ends first, when it ends before the window starts and so empties it. */
+  lagging?: string;
+}
+
 export interface TableRow {
   /**
    * One value per by column, in order. null is a real group (shown as "(empty)"). A subtotal row
@@ -844,7 +867,8 @@ export type BlockData =
   | ScatterData
   | MapData
   | TextData
-  | WaterfallData;
+  | WaterfallData
+  | FunnelData;
 
 /** One preset of a period filter. */
 export interface PeriodOption {

@@ -5,6 +5,7 @@ import type {
   CohortData,
   DashboardData,
   DateSpan,
+  FunnelData,
   GrainOption,
   GrainSwitch,
   KpiData,
@@ -47,6 +48,7 @@ import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
+import { funnelHeading, funnelStyles, renderFunnel } from "./funnel.js";
 import { kpiFigure, renderKpi, stripPeriod } from "./kpi.js";
 import { lineHeight, renderLine } from "./line.js";
 import {
@@ -523,6 +525,12 @@ function barListCard(block: BarListData, ctx: RenderContext): string {
   return `<section class="hm-card hm-bar-list-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderBarList(block, ctx)}</section>`;
 }
 
+function funnelCard(block: FunnelData, ctx: RenderContext): string {
+  const { title, subtitle } = funnelHeading(block, ctx);
+  const id = `hm-${block.id}-t`;
+  return `<section class="hm-card hm-funnel-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderFunnel(block, ctx)}</section>`;
+}
+
 function cohortCard(block: CohortData, ctx: RenderContext): string {
   const { title, subtitle } = cohortHeading(block, ctx);
   const id = `hm-${block.id}-t`;
@@ -562,6 +570,8 @@ export function renderedHeading(
       return barListHeading(block, ctx, humanize);
     case "cohort":
       return cohortHeading(block, ctx);
+    case "funnel":
+      return funnelHeading(block, ctx);
     case "map":
       return mapHeading(metricViews(block, ctx)[0]?.view ?? block, ctx);
     case "line":
@@ -920,7 +930,9 @@ function gridItem(
             ? barListCard(block, ctx)
             : block.type === "cohort"
               ? cohortCard(block, ctx)
-              : card(block, ctx, item.alone, item.height, slot),
+              : block.type === "funnel"
+                ? funnelCard(block, ctx)
+                : card(block, ctx, item.alone, item.height, slot),
   };
 }
 
@@ -1114,6 +1126,7 @@ export interface PageFeatures {
   text?: boolean;
   barLists?: boolean;
   cohorts?: boolean;
+  funnels?: boolean;
   report?: boolean;
   freshness?: boolean;
   pages?: boolean;
@@ -1145,6 +1158,7 @@ export function pageStyles(
     text = false,
     barLists = false,
     cohorts = false,
+    funnels = false,
     report = false,
     freshness = false,
     pages = false,
@@ -1279,6 +1293,7 @@ export function pageStyles(
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
     ...(cohorts ? [cohortStyles(theme)] : []),
+    ...(funnels ? [funnelStyles(theme)] : []),
     ...(facets ? [facetStyles(ladder)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
@@ -1571,6 +1586,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       text: data.blocks.some((b) => b.type === "text"),
       barLists: data.blocks.some((b) => b.type === "bar_list"),
       cohorts: data.blocks.some((b) => b.type === "cohort"),
+      funnels: data.blocks.some((b) => b.type === "funnel"),
       report: data.report !== undefined,
       freshness: options.status !== undefined,
       pages: options.pages !== undefined,

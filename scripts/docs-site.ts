@@ -96,6 +96,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "How a balance got from its start to its end: ARR at the start of the year, the new, expansion, contraction and churned ARR that moved it, and ARR at the end.",
   },
+  "components/funnel.md": {
+    sidebarTitle: "Funnel",
+    description:
+      "The funnel block counts what reaches each step of a path, such as sessions to orders, with the share of each step that reaches the next and of the first step that reaches the last.",
+  },
   "components/text.md": {
     description:
       "Notes or a headline sentence between the charts. Its numbers come from the same queries as the rest of the page, so the prose and the charts never disagree.",

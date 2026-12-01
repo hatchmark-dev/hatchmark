@@ -52,6 +52,8 @@ import {
   type EmptyWindow,
   type Facet,
   type FacetPanel,
+  type FunnelData,
+  type FunnelStep,
   type GrainOption,
   type KpiData,
   type KpiTarget,
@@ -2058,6 +2060,54 @@ class Assembler {
     };
   }
 
+  funnel(block: Block & { type: "funnel" }, plan: BlockPlan, common: Common): FunnelData {
+    const first = plan.measures[block.steps[0] as string];
+    const emptyWindow = this.empty(first);
+    const values = block.steps.map((metric) => {
+      const expression = plan.measures[metric];
+      return emptyWindow || this.empty(expression) ? null : this.evaluate(expression, 0, []);
+    });
+    const steps: FunnelStep[] = block.steps.map((metric, i) => ({
+      metric,
+      value: values[i] ?? null,
+      ...(i === 0 ? {} : { fromPrevious: divide(values[i] ?? null, values[i - 1] ?? null) }),
+    }));
+    const window = span(this.bounds(first), this.context.timezone);
+    const horizons = block.steps.map((metric) => {
+      const expression = plan.measures[metric];
+      const all = this.context.horizons ?? [];
+      return (expression ? refs(expression) : [])
+        .map((id) => {
+          const query = this.queries.get(id)?.query;
+          const h =
+            all.find((x) => x.source === query?.source && x.column === query.window.column) ??
+            all.find((x) => x.source === query?.source);
+          return h === undefined ? undefined : parseInstant(h.through);
+        })
+        .reduce<bigint | undefined>(
+          (low, h) => (h !== undefined && (low === undefined || h < low) ? h : low),
+          undefined,
+        );
+    });
+    const earliest = horizons.reduce<bigint | undefined>(
+      (low, h) => (h !== undefined && (low === undefined || h < low) ? h : low),
+      undefined,
+    );
+    const lagging =
+      emptyWindow === "no_data" && horizons.some((h) => h !== earliest)
+        ? block.steps[horizons.indexOf(earliest)]
+        : undefined;
+    return {
+      ...common,
+      type: "funnel",
+      steps,
+      overall: divide(values.at(-1) ?? null, values[0] ?? null),
+      ...(lagging === undefined ? {} : { lagging }),
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
+  }
+
   barList(block: Block & { type: "bar_list" }, plan: BlockPlan, common: Common): BarListData {
     const expression = plan.measures[block.metric];
     const order = block.order ?? "desc";
@@ -3016,6 +3066,9 @@ export function assembleWith(
       shown.add(block.metric);
       for (const m of block.steps) shown.add(m);
       blocks.push(assembler.waterfall(block, blockPlan, common));
+    } else if (block.type === "funnel") {
+      for (const m of block.steps) shown.add(m);
+      blocks.push(assembler.funnel(block, blockPlan, common));
     }
   }
 

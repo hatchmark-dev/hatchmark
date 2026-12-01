@@ -315,6 +315,8 @@ function amountMetrics(block: BlockData): string[] {
       return [block.metric, ...(block.values ?? []).map((v) => v.metric)];
     case "waterfall":
       return [block.metric, ...block.steps.map((s) => s.metric)];
+    case "funnel":
+      return block.steps.map((s) => s.metric);
     case "text":
       return textReferences(block.markdown).flatMap((r) =>
         r.name === undefined || r.field === "change_pct" ? [] : [r.name],

@@ -31,7 +31,7 @@ interface Def {
 }
 
 type Defs = Record<"BlockData" | "BlockPayload" | "KpiData" | "PaletteName" | "Value", Def> & {
-  FunnelData?: unknown;
+  SankeyData?: unknown;
 };
 
 describe("block payload schema compatibility", () => {
@@ -47,8 +47,8 @@ describe("block payload schema compatibility", () => {
     expect(
       changed((defs) => {
         defs.KpiData.properties.note = { type: "string" };
-        defs.BlockData.anyOf.push({ $ref: "#/$defs/FunnelData" });
-        defs.FunnelData = { type: "object", properties: { type: { const: "funnel" } } };
+        defs.BlockData.anyOf.push({ $ref: "#/$defs/SankeyData" });
+        defs.SankeyData = { type: "object", properties: { type: { const: "sankey" } } };
         defs.PaletteName.enum.push("heather");
       }),
     ).toEqual([]);

@@ -95,6 +95,8 @@ function ownMetrics(block: BlockData): string[] {
         );
     case "waterfall":
       return [block.metric, ...block.steps.map((s) => s.metric)];
+    case "funnel":
+      return block.steps.map((s) => s.metric);
     case "table":
       return block.metrics;
     case "scatter":

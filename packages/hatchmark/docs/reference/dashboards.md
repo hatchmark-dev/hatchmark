@@ -103,6 +103,7 @@ window by whole units.
 | `map`          | One metric per region.                                     | [Map](../components/map.md)             |
 | `cohort`       | Entities by their first period, with the share kept after. | [Cohort](../components/cohort.md)       |
 | `waterfall`    | A balance at the start, the changes, and the end.          | [Waterfall](../components/waterfall.md) |
+| `funnel`       | How many reach each step, and the share kept at each.      | [Funnel](../components/funnel.md)       |
 | `text`         | Notes with live metric values.                             | [Text](../components/text.md)           |
 | `group`        | Blocks in a row or a column inside one grid cell.          | [Group](../components/layout.md)        |
 
@@ -135,8 +136,8 @@ and segments, so a finding stays true whichever the reader picks. See
 - **Default:** `3` for `kpi`, `12` for the rest
 
 Width in the 12-column grid. Line, area, bar, pie, donut, scatter, map and waterfall charts, bar
-lists and cohort grids take at least 3 columns. A smaller `span` outside a group gets HM2024 and is
-drawn 3 columns wide. Below 1024 px wide, every block takes the full width.
+lists, cohort grids and funnels take at least 3 columns. A smaller `span` outside a group gets
+HM2024 and is drawn 3 columns wide. Below 1024 px wide, every block takes the full width.
 
 ### Heights
 
@@ -147,7 +148,7 @@ drawn 3 columns wide. Below 1024 px wide, every block takes the full width.
 
 A preset, not pixels: the theme sets each preset for desktop and phone, so labels and figures stay
 legible ([theme.md](../guides/theme.md#block-heights)). Every block takes it except `text`, `bar_list`,
-`cohort` and `group`.
+`cohort`, `funnel` and `group`.
 
 | Block                                     | What `height` sets                                                             |
 | ----------------------------------------- | ------------------------------------------------------------------------------ |
@@ -161,8 +162,8 @@ Cards side by side end level: on wide screens, the charts in one grid row are dr
 preset among them, and a KPI strip at the tallest preset of its KPIs (HM2028). A group is as tall as
 its row. Tables keep their own height. On phones, cards stack and keep their own preset.
 
-A pixel value is an error that lists the presets. `height` on a `text`, `bar_list` or `cohort`
-block is an error with a fix that removes it, and on a table with `overflow: page` it is HM2031.
+A pixel value is an error that lists the presets. `height` on a `text`, `bar_list`, `cohort` or
+`funnel` block is an error with a fix that removes it, and on a table with `overflow: page` it is HM2031.
 
 ### Series, facets and targets
 

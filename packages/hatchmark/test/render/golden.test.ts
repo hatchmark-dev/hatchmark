@@ -84,7 +84,7 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
         return;
       }
       if (
-        ["kpi", "table", "map", "text", "card-title", "bar-list", "cohort"].includes(
+        ["kpi", "table", "map", "text", "card-title", "bar-list", "cohort", "funnel"].includes(
           entry.component,
         )
       ) {

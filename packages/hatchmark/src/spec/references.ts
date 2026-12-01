@@ -1302,6 +1302,8 @@ function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] 
         { pointer: "/metric", name: block.metric },
         ...block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name })),
       ];
+    case "funnel":
+      return block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name }));
   }
 }
 
@@ -1650,6 +1652,79 @@ function checkWaterfall(
         help: "bridge with steps in the metric's own unit",
       },
     );
+  }
+}
+
+const SQL_AVERAGE = /^\s*(avg|mean|median|quantile\w*|percentile\w*|mode)\s*\(/i;
+
+function funnelNotCount(name: string, metrics: ReadonlyMap<string, Metric>): string | undefined {
+  const metric = metrics.get(name);
+  if (metric === undefined) return undefined;
+  if (metric.format.type === "percent") return `"${name}" is a percentage`;
+  switch (metric.type) {
+    case "aggregate":
+      if (!["sum", "count", "count_distinct"].includes(metric.aggregate)) {
+        return `"${name}" is ${metric.aggregate === "avg" ? "an average" : `a ${metric.aggregate}`}`;
+      }
+      return metric.over_time === "avg" || metric.over_time === "min" || metric.over_time === "max"
+        ? `"${name}" reads the ${metric.over_time === "avg" ? "average" : metric.over_time} snapshot of the period (over_time ${metric.over_time})`
+        : undefined;
+    case "sql":
+      return SQL_AVERAGE.test(metric.sql) ? `"${name}" is an average or a quantile` : undefined;
+    default:
+      return `"${name}" is a ${metric.type} metric`;
+  }
+}
+
+function checkFunnel(
+  r: Reporter,
+  block: Block & { type: "funnel" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+  projectCurrency: string,
+): void {
+  const counts = block.steps.map((name) => funnelNotCount(name, metrics) === undefined);
+  block.steps.forEach((name, i) => {
+    const label = funnelNotCount(name, metrics);
+    if (label === undefined) return;
+    r.report("HM4093", `${base}/steps/${i}`, `step "${name}" is not a count of what reaches it`, {
+      label,
+      help: "make each step an aggregate or SQL metric that counts what reaches it: a sum, count or distinct count of sessions, users or orders",
+    });
+  });
+  const units = block.steps.flatMap((name, i) => {
+    const m = metrics.get(name);
+    return m && counts[i] ? [currencyUnit(m, projectCurrency) ?? m.format.type] : [];
+  });
+  const distinct = [...new Set(units)];
+  if (distinct.length > 1) {
+    r.report(
+      "HM4094",
+      `${base}/steps`,
+      `the steps are in different units (${distinct.join(", ")})`,
+      {
+        label: "a share of a step in another unit means nothing",
+        help: "count every step in one unit, such as sessions or users",
+      },
+    );
+  }
+  const timed = block.steps.map((name) => {
+    const nature = timeNature(name, metrics);
+    return nature === undefined ? undefined : nature !== "static";
+  });
+  if (timed.includes(true)) {
+    timed.forEach((t, i) => {
+      if (t !== false) return;
+      r.report(
+        "HM4095",
+        `${base}/steps/${i}`,
+        `step "${block.steps[i]}" has no time column, so it would count every row while the other steps count the period`,
+        {
+          label: "not placed in time",
+          help: "give the step's metric a time column, so every step reads the same period",
+        },
+      );
+    });
   }
 }
 
@@ -2043,7 +2118,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "map" ||
         block.type === "bar_list" ||
         block.type === "cohort" ||
-        block.type === "waterfall") &&
+        block.type === "waterfall" ||
+        block.type === "funnel") &&
       !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
@@ -2051,7 +2127,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       r.report(
         "HM2024",
         `${base}/span`,
-        `${block.type === "bar_list" || block.type === "cohort" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
+        `${block.type === "bar_list" || block.type === "cohort" || block.type === "funnel" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
         {
           severity: "warning",
           label: `drawn ${MIN_CHART_SPAN} columns wide`,
@@ -2165,6 +2241,10 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
 
     if (block.type === "waterfall") {
       checkWaterfall(r, block, base, metrics, project.config.spec?.currency ?? "USD");
+    }
+
+    if (block.type === "funnel") {
+      checkFunnel(r, block, base, metrics, project.config.spec?.currency ?? "USD");
     }
 
     if (block.type === "line" || block.type === "area" || block.type === "bar") {

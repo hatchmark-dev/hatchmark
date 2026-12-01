@@ -816,6 +816,36 @@ const waterfallBlock = z
       "How a metric got from its value at the start of the period to its value at the end, one bar per change.",
   });
 
+/** At most this many steps: past it the rows stop reading as one path. */
+export const FUNNEL_MAX_STEPS = 8;
+
+const funnelBlock = z
+  .strictObject({
+    ...blockCommon,
+    type: z.literal("funnel"),
+    steps: z
+      .array(metricName)
+      .min(2)
+      .max(FUNNEL_MAX_STEPS)
+      .meta({
+        description: `Aggregate or SQL metrics with a time column that count what reaches each step (a sum, count or distinct count), in the order people pass through them, such as [sessions, product_viewers, carts, checkouts, orders]. Every step is counted on its own over the same window, filters and segments, and each share divides one step's total by the total before it; people are not followed from step to step. The card also shows the share of the first step that reaches the last. Label each metric with a plural noun ("Product viewers"), since the rows read "23.6% of Product viewers". 2 to ${FUNNEL_MAX_STEPS}.`,
+      }),
+  })
+  .superRefine((b, ctx) => {
+    b.steps.forEach((step, i) => {
+      if (b.steps.indexOf(step) !== i) {
+        ctx.addIssue(
+          customIssue("HM3007", ["steps", i], `steps lists "${step}" twice; list each metric once`),
+        );
+      }
+    });
+  })
+  .meta({
+    id: "FunnelBlock",
+    description:
+      "How many reach each step of a path, such as sessions to orders, with the share of each step that reaches the next and of the first that reaches the last.",
+  });
+
 const textBlock = z
   .strictObject({
     ...blockCommon,
@@ -845,6 +875,7 @@ const leafBlocksSchemas = [
   textBlock,
   cohortBlock,
   waterfallBlock,
+  funnelBlock,
 ] as const;
 
 export const GROUP_DIRECTIONS = ["row", "column"] as const satisfies readonly GroupDirection[];

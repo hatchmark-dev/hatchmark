@@ -474,6 +474,9 @@
           "$ref": "#/$defs/WaterfallBlock"
         },
         {
+          "$ref": "#/$defs/FunnelBlock"
+        },
+        {
           "$ref": "#/$defs/GroupBlock"
         }
       ]
@@ -1813,6 +1816,47 @@
       "additionalProperties": false,
       "description": "How a metric got from its value at the start of the period to its value at the end, one bar per change."
     },
+    "FunnelBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding. {{metric}} inserts the metric's current value under the page's filters, as in a text block, so the finding stays true when a reader changes them; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert its comparison.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "funnel"
+        },
+        "steps": {
+          "minItems": 2,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "A metric name, the file name under metrics/."
+          },
+          "description": "Aggregate or SQL metrics with a time column that count what reaches each step (a sum, count or distinct count), in the order people pass through them, such as [sessions, product_viewers, carts, checkouts, orders]. Every step is counted on its own over the same window, filters and segments, and each share divides one step's total by the total before it; people are not followed from step to step. The card also shows the share of the first step that reaches the last. Label each metric with a plural noun (\"Product viewers\"), since the rows read \"23.6% of Product viewers\". 2 to 8."
+        }
+      },
+      "required": [
+        "type",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "How many reach each step of a path, such as sessions to orders, with the share of each step that reaches the next and of the first that reaches the last."
+    },
     "GroupBlock": {
       "type": "object",
       "properties": {
@@ -1885,6 +1929,9 @@
               },
               {
                 "$ref": "#/$defs/WaterfallBlock"
+              },
+              {
+                "$ref": "#/$defs/FunnelBlock"
               },
               {
                 "$ref": "#/$defs/NestedGroupBlock"
@@ -1965,6 +2012,9 @@
               },
               {
                 "$ref": "#/$defs/WaterfallBlock"
+              },
+              {
+                "$ref": "#/$defs/FunnelBlock"
               }
             ]
           },

@@ -90,6 +90,7 @@
           "components/cohort",
           "components/text",
           "components/waterfall",
+          "components/funnel",
           "components/layout"
         ]
       },

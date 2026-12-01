@@ -226,7 +226,7 @@ export const CODES = {
   HM2024: {
     title: "chart narrower than 3 columns",
     explanation:
-      'A line, area, bar, pie, donut, scatter, map, bar_list, cohort or waterfall block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
+      'A line, area, bar, pie, donut, scatter, map, bar_list, cohort, waterfall or funnel block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
   },
   HM2026: {
     title: "table grows with the page in a shared row",
@@ -735,6 +735,21 @@ export const CODES = {
     title: "waterfall steps do not explain the change",
     explanation:
       'A waterfall reads its metric at the start and the end of the period from the data, and its steps over the period, and the start plus the steps does not equal the end. Hatchmark never adjusts a number to close the gap: it draws the difference as its own "Unexplained" bar and states it in this warning. The steps miss a kind of change (such as reactivations or price changes), count something twice, or read rows the metric does not (different filters, a source that is less complete, rows that change after the fact). Add the missing step, or align the filters of the metric and its steps.',
+  },
+  HM4093: {
+    title: "funnel step is not a count",
+    explanation:
+      "A funnel shows how many reach each step and what share of one step reaches the next, which needs every step to count something: an aggregate or SQL metric that is a sum, a count or a distinct count, such as sessions, users or orders. An average, a median, a ratio, a percentage, a formula, or a snapshot read with over_time avg, min or max is not a number of anything, so a share of it means nothing. A SQL metric is checked by its expression: one that starts with avg, median or a quantile is rejected, and any other is taken as a count. Count each step, such as count_distinct of user_id over the step's events.",
+  },
+  HM4094: {
+    title: "funnel steps in different units",
+    explanation:
+      "A funnel divides each step by the step before it, which only means something when they count in one unit. A step in dollars next to a step in sessions gives a share that is neither. Count every step in one unit, such as sessions or users.",
+  },
+  HM4095: {
+    title: "funnel step without a time column",
+    explanation:
+      "A funnel reads every step over the dashboard's period, so each share compares counts from the same days. A step whose metric has no time column counts every row it has ever had, while the other steps count only the period, which makes its share meaningless. Give the step's metric a time column.",
   },
   HM4041: {
     title: "metric needs a preset",

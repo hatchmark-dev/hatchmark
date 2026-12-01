@@ -37,6 +37,8 @@ function metricRefs(project: Project, name: string): string[] {
       out.push(...textMetrics(block.markdown));
     } else if (block.type === "waterfall") {
       out.push(block.metric, ...block.steps);
+    } else if (block.type === "funnel") {
+      out.push(...block.steps);
     } else out.push(...block.metrics);
     out.push(...titleMetrics(block.title));
   }

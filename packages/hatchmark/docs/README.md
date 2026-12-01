@@ -31,8 +31,8 @@ One page per block type, each with an example, its options and its checks:
 [small multiples](components/facet.md), [pie and donut](components/pie.md),
 [bar list](components/bar-list.md), [scatter](components/scatter.md),
 [table](components/table.md), [map](components/map.md), [cohort](components/cohort.md),
-[text](components/text.md), [waterfall](components/waterfall.md) and
-[group](components/layout.md).
+[text](components/text.md), [waterfall](components/waterfall.md),
+[funnel](components/funnel.md) and [group](components/layout.md).
 
 ## Reference
 
