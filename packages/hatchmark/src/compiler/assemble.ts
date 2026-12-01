@@ -865,7 +865,11 @@ class Assembler {
         ...s,
         share: s.values.map((v, i) => (unshared || noise[i] ? null : divide(v, totals[i] ?? null))),
       })),
-      extra: { totals, ...(stack === "percent" ? { percent: true as const } : {}) },
+      extra: {
+        totals,
+        ...(stack === "percent" ? { percent: true as const } : {}),
+        ...(unshared ? { unshared: true as const } : {}),
+      },
     };
   }
 

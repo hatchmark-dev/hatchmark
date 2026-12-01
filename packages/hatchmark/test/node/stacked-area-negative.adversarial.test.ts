@@ -74,6 +74,7 @@ beforeAll(async () => {
         monthly: { type: "csv", path: "data/monthly.csv" },
         even: { type: "csv", path: "data/even.csv" },
         mixed: { type: "csv", path: "data/mixed.csv" },
+        cancel: { type: "csv", path: "data/cancel.csv" },
       },
     },
     "data/yearly.csv": `date,state,source,mwh\n${YEARLY.map(([y, s, k, v]) => `${y}-12-31,${s},${k},${v}`).join("\n")}\n`,
@@ -84,6 +85,16 @@ beforeAll(async () => {
     "data/mixed.csv": `date,source,mwh\n${Array.from({ length: 10 }, (_, k) => `2020-06-30,Part ${k},1`).join("\n")}\n2020-06-30,Storage,-2\n`,
     "metrics/even.yaml": generation("even"),
     "metrics/mixed.yaml": generation("mixed"),
+    "data/cancel.csv":
+      "date,source,mwh\n2020-06-30,Coal,5\n2020-06-30,Solar,-5\n2020-06-30,Gas,0\n",
+    "metrics/cancel.yaml": generation("cancel"),
+    "metrics/offset.yaml": metric({
+      type: "sql",
+      table: "cancel",
+      time: "date",
+      sql: "coalesce(sum(mwh), 0) + 1",
+      additive: true,
+    }),
     "dashboards/texas.yaml": {
       title: "Texas",
       period: YEARS,
@@ -93,6 +104,14 @@ beforeAll(async () => {
       title: "Mixed",
       period: YEARS,
       blocks: [{ ...MIX, metrics: ["mixed"] }],
+    },
+    "dashboards/cancel.yaml": {
+      title: "Cancel",
+      period: { asOf: "2020-12-31", range: { last: 1, unit: "year" }, compare: "none" },
+      blocks: [
+        { ...MIX, metrics: ["cancel"] },
+        { ...MIX, id: "offset", metrics: ["offset"] },
+      ],
     },
     "dashboards/even.yaml": {
       title: "Even",
@@ -159,6 +178,30 @@ describe("a 100% stacked area whose bucket total is zero or negative", () => {
     });
     expect(wrong).toEqual([]);
     expect(renderFragment(data as DashboardData)).toMatch(/data-hm-y="0,1,/);
+  });
+
+  it("draws a bucket whose parts cancel out, even as the chart's only bucket", async () => {
+    const { data } = await run(root, project, "cancel");
+    const block = area(data as DashboardData);
+    expect(block.totals).toEqual([0]);
+    expect(block.series.map((s) => s.share?.[0] ?? null)).toEqual([null, null, null]);
+    const coal = block.series.findIndex((s) => s.label === "Coal");
+    const plotted = plottedValues(block);
+    expect(plotted[coal]?.[0]).toBe(1);
+    expect(Math.max(...plotted.map((s) => s[0] ?? 0))).toBe(1);
+  });
+
+  it("draws nothing for a block whose metric cannot show shares (HM4063)", async () => {
+    const { data, diagnostics } = await run(root, project, "cancel");
+    const block = (data as DashboardData).blocks.find((b) => b.id === "offset");
+    if (block?.type !== "area") throw new Error("no area");
+    expect(diagnostics.map((d) => d.code)).toContain("HM4063");
+    expect(block.unshared).toBe(true);
+    expect(
+      plottedValues(block)
+        .flat()
+        .every((v) => v === null),
+    ).toBe(true);
   });
 
   it("keeps the exact shares of a bucket without negative parts", async () => {

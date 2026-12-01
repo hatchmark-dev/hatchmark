@@ -69,14 +69,13 @@ export function stackBands(block: LineData): { lower: Value[][]; upper: Value[][
     block.series.map((s) => s.values.map((v) => (isNumber(v) ? Math.max(0, v) : null))),
   );
   const shared = block.series.every((s) => s.share !== undefined);
-  const withheld = shared && drawn.every((v) => v.every((share) => share === null));
   const kept = block.axis.buckets.map(
     (_, i) =>
       shared && !block.series.some((s) => isNumber(s.values[i]) && (s.values[i] as number) < 0),
   );
   const shown = block.axis.buckets.map(
     (_, i) =>
-      !withheld && (positive.up[i] as number) > 0 && !(shared && block.totals?.[i] === null),
+      !block.unshared && (positive.up[i] as number) > 0 && !(shared && block.totals?.[i] === null),
   );
   const scale = (from: Value[][], legacy: Value[][]) =>
     from.map((values, k) =>
