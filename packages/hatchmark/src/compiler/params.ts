@@ -107,7 +107,7 @@ export function resolveParams(
         },
       ];
     }
-    const fallback = filter.default;
+    const fallback = filter.default ?? filter.options?.slice(0, 1);
     const geos = geosOf(filter.id, filter.column);
     return [
       {
@@ -117,6 +117,7 @@ export function resolveParams(
         operator: "in",
         multiple: filter.multiple === true,
         default: fallback === undefined ? [] : Array.isArray(fallback) ? fallback : [fallback],
+        ...(filter.options === undefined ? {} : { options: filter.options }),
         sources: bound(filter.column),
         ...(geos.length === 0 ? {} : { geos }),
       },

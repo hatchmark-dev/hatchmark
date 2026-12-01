@@ -39,8 +39,27 @@ function redraw(view: PeriodView): void {
   const grid = document.querySelector<HTMLElement>("main");
   if (!grid) return;
   release(grid);
+  const bands = new Map(
+    [...grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")].map((b) => [
+      b.dataset.hmFilterBand,
+      b,
+    ]),
+  );
+  const focused = document.activeElement;
+  const scrolled = window.scrollY;
   grid.innerHTML = view.blocks;
+  for (const empty of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
+    const live = bands.get(empty.dataset.hmFilterBand);
+    if (live) empty.replaceWith(live);
+  }
   mount(grid);
+  if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
+  if (
+    focused instanceof HTMLElement &&
+    focused !== document.activeElement &&
+    grid.contains(focused)
+  )
+    focused.focus({ preventScroll: true });
   if (view.picks) redrawn?.(view.picks);
   const caption = document.querySelector("[data-hm-caption]");
   if (caption) caption.textContent = view.caption;
@@ -184,6 +203,7 @@ function mountStates(params: URLSearchParams): void {
       id: string;
       options: { key: string; value: string | number | boolean }[];
       blanks?: true;
+      listed?: true;
     }[];
     combine?: { selects: string[]; bases: Record<string, unknown> };
     crossfilter?: PickColumn[];
@@ -326,7 +346,7 @@ function mountStates(params: URLSearchParams): void {
     const select: SelectHandle | undefined = mountSelect(
       root,
       keys,
-      choices?.blanks !== true,
+      choices?.blanks !== true && choices?.listed !== true,
       () => {
         if (select === undefined) return false;
         const pick = currentPick();
@@ -344,6 +364,9 @@ function mountStates(params: URLSearchParams): void {
       initialSelects.set(select.id, select.keys());
     }
   }
+  const order = (select: SelectHandle) =>
+    parsed.selects?.findIndex((s) => s.id === select.id) ?? -1;
+  selects.sort((a, b) => order(a) - order(b));
   initialSegments = segmentKey();
   const initial = key();
   for (const button of buttons) {

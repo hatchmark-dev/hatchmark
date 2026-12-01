@@ -122,9 +122,24 @@ describe("Markdown reports", () => {
     expect(file.spec).toBeUndefined();
   });
 
-  it("refuses dashboard filters in the frontmatter and needs a title", () => {
-    const filtered = load(REPORT.replace("---\n\n", "filters: []\n---\n\n"));
-    expect(filtered.found.map((d) => d.code)).toEqual(["HM3002"]);
+  it("takes select filters only in the frontmatter and needs a title", () => {
+    const selects = load(
+      REPORT.replace(
+        "---\n\n",
+        "filters:\n  - type: select\n    id: region\n    column: region\n    options: [West, East]\n---\n\n",
+      ),
+    );
+    expect(selects.found).toEqual([]);
+    expect(selects.file.spec?.filters).toHaveLength(1);
+    const grain = load(
+      REPORT.replace(
+        "---\n\n",
+        "filters:\n  - type: grain\n    id: grain\n    options: [day, week]\n    default: day\n---\n\n",
+      ),
+    );
+    expect(grain.found.map((d) => [d.code, d.message])).toEqual([
+      ["HM3004", 'invalid type "grain"'],
+    ]);
     const untitled = load(REPORT.replace("title: October review\n", ""));
     expect(untitled.found.map((d) => d.code)).toContain("HM3001");
   });

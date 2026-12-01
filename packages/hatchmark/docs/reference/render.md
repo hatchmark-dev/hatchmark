@@ -45,6 +45,7 @@ filter's `id` in the dashboard file (see [dashboards.md](dashboards.md)).
 | period  | A preset the filter lists, such as `last_30_days`, or a custom range `<first>..<last>` of days, such as `2026-08-01..2026-09-30`, when it offers one. |
 | grain   | A grain key the filter lists, such as `day`, `week:sunday` or `month`.                                                                                |
 | segment | Segment names separated by commas, such as `americas,paid_marketing`, or an empty value for all rows.                                                 |
+| select  | One value the filter offers, such as `EMEA`. A filter without `options` also takes an empty value for all rows.                                       |
 
 A browser silently falls back to the default for a value it does not know. Render refuses it
 instead, with `HM0002` and the values the filter accepts, so an agent can correct the call.

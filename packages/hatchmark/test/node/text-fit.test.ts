@@ -173,7 +173,10 @@ describe("HM5051 at build beside charts, measured as drawn at the card's width",
     const built = await buildProject(written.root);
     expect(built.code, JSON.stringify(built.report)).toBe(0);
     const html = await readFile(path.join(written.root, "dist", "sales", "index.html"), "utf8");
-    expect(html.match(/<section class="hm-grid">/g)).toHaveLength(2);
+    expect(html.match(/<section class="hm-grid(?: hm-break)?">/g)).toEqual([
+      '<section class="hm-grid">',
+      '<section class="hm-grid hm-break">',
+    ]);
     const { diagnostics = [] } = built.report as { diagnostics?: Diagnostic[] };
     expect(diagnostics.filter((d) => d.code === "HM5051")).toEqual([]);
   });

@@ -158,6 +158,29 @@ const DASHBOARDS: Record<string, unknown> = {
       { ...COUNTRIES, span: 6 },
     ],
   },
+  "listed-regions": {
+    title: "Listed regions, no All",
+    description:
+      "options: [Americas, EMEA, APAC]. Exactly these, in this order, as buttons. The page opens on the first.",
+    filters: [{ ...REGION, options: ["Americas", "EMEA", "APAC"] }],
+    blocks: [...KPIS, REGION_LINE, CHANNEL_BARS, COUNTRIES],
+  },
+  "listed-channels": {
+    title: "Listed channels, too long for buttons",
+    description:
+      "options with four channels whose names don't fit one line of a phone: a list without All, opening on Email.",
+    filters: [
+      {
+        type: "select",
+        id: "channel",
+        label: "Channel",
+        column: "channel",
+        options: ["Organic search", "Paid search", "Email", "Social"],
+        default: "Email",
+      },
+    ],
+    blocks: [...KPIS, REGION_LINE, CHANNEL_BARS],
+  },
   explorer: {
     title: "Select with every filter",
     description:
@@ -177,6 +200,87 @@ const DASHBOARDS: Record<string, unknown> = {
     ],
     blocks: [...KPIS, { ...REGION_LINE, grains: ["week", "month"] }, CHANNEL_BARS, COUNTRIES],
   },
+};
+
+const fence = (block: Record<string, unknown>) => `\`\`\`hatchmark\n${stringify(block)}\`\`\``;
+
+const report = (front: Record<string, unknown>, body: string[]) =>
+  `---\n${stringify(front)}---\n\n${body.join("\n\n")}\n`;
+
+const REPORTS: Record<string, string> = {
+  "region-report": report(
+    {
+      title: "Report with a region choice",
+      description:
+        "The buttons sit above the first block that reads the region and stay at the top while those blocks are on screen. Store sessions has no region, so it shows every region.",
+      period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
+      filters: [{ ...REGION, options: ["Americas", "EMEA", "APAC"] }],
+    },
+    [
+      "This report reads the same for each region. Pick one; the numbers, the map and the charts follow.",
+      "## How the region did",
+      "Revenue was **{{revenue}}** over the last twelve months, {{revenue.change_pct}} against the twelve months before.",
+      fence({ type: "group", blocks: KPIS.slice(0, 3).map(({ id: _, ...kpi }) => kpi) }),
+      "## Where customers buy",
+      fence({ ...MAP, id: undefined, span: undefined }),
+      fence({ ...CHANNEL_BARS, id: undefined, span: undefined }),
+      fence({
+        ...REGION_LINE,
+        id: undefined,
+        split: undefined,
+        span: undefined,
+        title: "Revenue by month",
+      }),
+      "## Store traffic, every region",
+      "Store sessions are counted for the whole store, so the region choice above leaves them alone.",
+      fence({
+        type: "line",
+        title: "Store sessions by month",
+        metrics: ["sessions"],
+        grain: "month",
+      }),
+    ],
+  ),
+  "country-report": report(
+    {
+      title: "Report with a country list",
+      description:
+        "Ten countries don't fit one line of a phone, so the choice is a list, opening on Canada.",
+      period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
+      filters: [
+        {
+          type: "select",
+          id: "country",
+          label: "Country",
+          column: "country",
+          options: [
+            "United States",
+            "Canada",
+            "Mexico",
+            "Brazil",
+            "United Kingdom",
+            "Germany",
+            "France",
+            "Japan",
+            "Australia",
+            "India",
+          ],
+          default: "Canada",
+        },
+      ],
+    },
+    [
+      "Revenue in the country picked was **{{revenue}}**, from {{orders}} orders.",
+      fence({ ...CHANNEL_BARS, id: undefined, span: undefined }),
+      fence({
+        ...REGION_LINE,
+        id: undefined,
+        split: undefined,
+        span: undefined,
+        title: "Revenue by month",
+      }),
+    ],
+  ),
 };
 
 /** A copy of the global-sales example with the select filter variants added; remove it when done. */
@@ -217,6 +321,40 @@ export default function project(example: string): string {
   );
   for (const [name, spec] of Object.entries(DASHBOARDS)) {
     writeFileSync(join(root, "dashboards", `${name}.yaml`), stringify(spec));
+  }
+  const days = new Map<string, number>();
+  for (const row of rows) {
+    const day = row.split(",")[columns.indexOf("ordered_at")]?.slice(0, 10) ?? "";
+    days.set(day, (days.get(day) ?? 0) + 1);
+  }
+  writeFileSync(
+    join(root, "data", "sessions.csv"),
+    `date,sessions\n${[...days]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([day, n], i) => `${day},${n * 41 + ((i * 37) % 90)}`)
+      .join("\n")}\n`,
+  );
+  writeFileSync(
+    join(root, "hatchmark.yaml"),
+    `${readFileSync(join(root, "hatchmark.yaml"), "utf8").trimEnd()}\n  sessions:\n    type: csv\n    path: data/sessions.csv\n`,
+  );
+  writeFileSync(
+    join(root, "metrics", "sessions.yaml"),
+    stringify({
+      label: "Store sessions",
+      description: "Visits to the online store, from every region.",
+      type: "aggregate",
+      table: "sessions",
+      aggregate: "sum",
+      column: "sessions",
+      time: "date",
+      format: { type: "number", compact: true },
+      better: "up",
+    }),
+  );
+  mkdirSync(join(root, "reports"));
+  for (const [name, text] of Object.entries(REPORTS)) {
+    writeFileSync(join(root, "reports", `${name}.md`), text);
   }
   return root;
 }

@@ -35,6 +35,8 @@ export interface SelectChoices {
    * out. Without them, every value of a multiple select is "All".
    */
   blanks?: true;
+  /** The options are the filter's own list, in its order, and there is no "All". */
+  listed?: true;
 }
 
 export interface SegmentState {
@@ -155,11 +157,18 @@ async function selectChoices(
   dashboard: string,
   executor: DashboardExecutor,
   base: DashboardData,
-): Promise<{ selects: SelectChoices[]; mixed: string[]; diagnostics: Diagnostic[] }> {
+): Promise<{
+  selects: SelectChoices[];
+  mixed: string[];
+  unmatched: Diagnostic[];
+  diagnostics: Diagnostic[];
+}> {
   const shown = base.selectFilters ?? [];
-  if (shown.length === 0) return { selects: [], mixed: [], diagnostics: [] };
+  if (shown.length === 0) return { selects: [], mixed: [], unmatched: [], diagnostics: [] };
   const { plan, diagnostics } = planDashboard(project, dashboard);
-  if (plan === undefined) return { selects: [], mixed: [], diagnostics };
+  if (plan === undefined) return { selects: [], mixed: [], unmatched: [], diagnostics };
+  const file = project.dashboards.get(dashboard);
+  const unmatched: Diagnostic[] = [];
   const context: ExecutionContext = {
     asOf: base.asOf,
     timezone: base.timezone,
@@ -213,6 +222,7 @@ async function selectChoices(
         return {
           selects: [],
           mixed: [],
+          unmatched: [],
           diagnostics: [
             dataFailure(
               `reading the values of filter "${filter.id}" from source "${source}" failed: `,
@@ -221,6 +231,52 @@ async function selectChoices(
           ],
         };
       }
+    }
+    if (param.options !== undefined) {
+      const at = file?.spec?.filters?.findIndex((f) => f.id === filter.id) ?? -1;
+      const listed = new Map<string, SelectOption>();
+      param.options.forEach((value, j) => {
+        const key = optionKey(value, param.geos);
+        if (listed.has(key)) {
+          const first = param.options?.find((o) => optionKey(o, param.geos) === key);
+          if (String(first) === String(value)) return;
+          const pointer = `/filters/${at}/options/${j}`;
+          unmatched.push({
+            code: "HM3007",
+            severity: "error",
+            message: `option ${JSON.stringify(value)} of filter "${filter.id}" names the same region as ${JSON.stringify(first)}, so it would offer one choice twice`,
+            ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+            help: "list each region once",
+            docs: docsCommand("HM3007"),
+          });
+          return;
+        }
+        listed.set(key, { key, value: options.get(key)?.value ?? value });
+        if (options.has(key)) return;
+        const pointer = `/filters/${at}/options/${j}`;
+        unmatched.push({
+          code: "HM4028",
+          severity: "warning",
+          message: `option ${JSON.stringify(value)} of filter "${filter.id}" matches no row of column "${param.column}", so the page shows no data for it`,
+          ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+          help: `write it as the column holds it${
+            options.size > 0
+              ? `, such as ${[...options.keys()]
+                  .slice(0, 3)
+                  .map((k) => JSON.stringify(k))
+                  .join(", ")}`
+              : ""
+          }, or remove it`,
+          docs: docsCommand("HM4028"),
+        });
+      });
+      selects.push({
+        id: filter.id,
+        multiple: param.multiple,
+        options: [...listed.values()],
+        listed: true,
+      });
+      continue;
     }
     for (const value of param.default) {
       const key = optionKey(value, param.geos);
@@ -236,7 +292,7 @@ async function selectChoices(
         : {}),
     });
   }
-  return { selects, mixed, diagnostics: [] };
+  return { selects, mixed, unmatched, diagnostics: [] };
 }
 
 function negativeShareWarnings(diagnostics: readonly Diagnostic[] | undefined): Diagnostic[] {
@@ -278,7 +334,7 @@ export async function runSegmentData(
   if (segment === undefined && (base.selectFilters ?? []).length === 0) return { diagnostics: [] };
   const choices = await selectChoices(project, dashboard, executor, base);
   if (choices.diagnostics.length > 0) return { diagnostics: choices.diagnostics };
-  const { selects, mixed } = choices;
+  const { selects, mixed, unmatched } = choices;
   const order = segment?.segments ?? [];
   const { plan } = planDashboard(project, dashboard);
   const sharesRegion = (s: SelectChoices) => {
@@ -299,6 +355,7 @@ export async function runSegmentData(
     .filter(
       (s) =>
         s.multiple &&
+        s.listed === undefined &&
         !mixed.includes(s.id) &&
         !sharesRegion(s) &&
         plan?.queries.every(
@@ -309,8 +366,13 @@ export async function runSegmentData(
     )
     .map((s) => s.id);
   const whole = (s: SelectChoices, chosen: readonly SelectOption[]) =>
-    s.multiple && s.blanks === undefined && chosen.length > 0 && chosen.length === s.options.length;
+    s.multiple &&
+    s.listed === undefined &&
+    s.blanks === undefined &&
+    chosen.length > 0 &&
+    chosen.length === s.options.length;
   const choiceCounts = selects.map((s) => {
+    if (s.listed) return s.multiple ? 2 ** s.options.length - 1 : s.options.length;
     const all = s.multiple && s.blanks === undefined && s.options.length > 0 ? 1 : 0;
     if (combined.includes(s.id)) return s.options.length + 1 - (s.options.length === 1 ? all : 0);
     return s.multiple ? 2 ** s.options.length - all : s.options.length + 1;
@@ -337,10 +399,14 @@ export async function runSegmentData(
   });
   if (total > MAX_FILTER_STATES) return { diagnostics: [combinationsDiagnostic(true)] };
   const lists: SelectOption[][][] = selects.map((s) =>
-    (s.multiple && !combined.includes(s.id)
-      ? subsets(s.options)
-      : [[], ...s.options.map((o) => [o])]
-    ).filter((set) => !whole(s, set)),
+    s.listed
+      ? s.multiple
+        ? subsets(s.options).filter((set) => set.length > 0)
+        : s.options.map((o) => [o])
+      : (s.multiple && !combined.includes(s.id)
+          ? subsets(s.options)
+          : [[], ...s.options.map((o) => [o])]
+        ).filter((set) => !whole(s, set)),
   );
   type Combination = { select: SelectOption[][]; segments: string[] };
   let combinations: Combination[] = subsets(order).map((segments) => ({ select: [], segments }));
@@ -403,7 +469,7 @@ export async function runSegmentData(
     if (run?.data) states[keyOf(c)] = { selected: c.segments, ...selectOf(c), data: run.data };
   });
   if (diagnostics.length > 0) return { diagnostics };
-  diagnostics.push(...warnings);
+  diagnostics.push(...unmatched, ...warnings);
   if (total > QUIET_FILTER_STATES) diagnostics.push(combinationsDiagnostic(false));
   const sorted = Object.fromEntries(
     Object.entries(states).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),

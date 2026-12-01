@@ -218,23 +218,35 @@ the same view, and links between a project's pages carry it to pages with the sa
 
 Keeps the rows whose `column` equals the chosen value, in every block whose sources have the column.
 
-| Field      | Type                             | Default  | Description                            |
-| ---------- | -------------------------------- | -------- | -------------------------------------- |
-| `column`   | column                           | required | The column to filter on.               |
-| `multiple` | boolean                          | `false`  | Let the reader pick any set of values. |
-| `default`  | value, or a list with `multiple` | All      | The value the page shows first.        |
+| Field      | Type                             | Default                       | Description                            |
+| ---------- | -------------------------------- | ----------------------------- | -------------------------------------- |
+| `column`   | column                           | required                      | The column to filter on.               |
+| `options`  | 1–64 values                      | every value, with "All" first | The values the reader picks from.      |
+| `multiple` | boolean                          | `false`                       | Let the reader pick any set of values. |
+| `default`  | value, or a list with `multiple` | the first option, else All    | The value the page shows first.        |
 
-- The button names the filter and what the page shows: "Region West", or "Region All".
-- The list holds "All" and every value of the column across those sources: numbers ascending, text
-  in the project locale's order. Rows with a null or empty value show under "All" only. Lists of 9
-  values or more have a search field. The list works with the keyboard and screen readers.
+- When the choices fit on one line of a phone screen, a single select is a row of buttons, one per
+  choice, and one click switches the page. The arrow keys move between the buttons, and screen
+  readers announce them as a group of radio buttons.
+- Otherwise it's a button that names the filter and what the page shows, "Region West" or "Region
+  All", and opens a list. Lists of 9 values or more have a search field. The list works with the
+  keyboard and screen readers.
+- Without `options`, the choices are "All" and every value of the column across those sources:
+  numbers ascending, text in the project locale's order. Rows with a null or empty value show under
+  "All" only.
+- With `options`, the choices are exactly those values, in that order, with no "All": every view is
+  filtered to one of them. Use it when adding the values together means nothing, such as a scenario
+  column (Budget, Forecast, Actual), a currency, or overlapping groups. Write each option as the
+  column holds it; build warns about one that no row holds (HM4028). A blank option, a repeated one
+  and an empty `default: []` are refused (HM3007).
 - When a `map` reads its regions from the column, every spelling of a region is one choice:
   `CA`, `ca` and `California` are listed once as "California" and choosing it keeps all three.
+  In `options`, list each region once: `[CA, California]` is refused (HM3007).
 - URL: `?region=West`, or `?region=West&region=East` with `multiple`. `?region=` means "All" when
-  the default has a value.
+  the default has a value and the filter has no `options`.
 
-Build runs the dashboard once for "All" and once for each value, so every single-value number is
-exact. See [Build runs and page size](#build-runs-and-page-size).
+Build runs the dashboard once for "All" (unless the filter has `options`) and once for each value, so
+every single-value number is exact. See [Build runs and page size](#build-runs-and-page-size).
 
 ### Multiple values
 
@@ -331,7 +343,8 @@ The built page stays static, so build computes what each choice needs:
 
 - one run per combination of segments (at most 16), with each combination's period presets and
   day-level totals;
-- within each, one run for "All" and one per value of each `select` filter;
+- within each, one run for "All" and one per value of each `select` filter (one per option with
+  `options`);
 - within each, one run per value a reader can pick in a block.
 
 Past 16 combinations, build warns with the count (HM4026); past 256 it stops (HM4025). Both name the
@@ -354,10 +367,11 @@ values in those blocks (`limit`), drop a header filter, or move blocks to anothe
 | HM2030 | A segment or `select` filter uses a column none of the dashboard's sources have.       |
 | HM2031 | `height` on a table with `overflow: page`.                                             |
 | HM2050 | A filter uses the reserved id `theme`.                                                 |
-| HM3007 | A second `period`, `grain` or `segment` filter, or a `default` not in `options`.       |
+| HM3007 | A second `period`, `grain` or `segment` filter, a repeated option, or a bad `default`. |
 | HM4023 | A segment uses a `lookup` key table, which isn't evaluated yet; the block is left out. |
 | HM4025 | More than 256 filter combinations; build stops.                                        |
 | HM4026 | More than 16 filter combinations.                                                      |
+| HM4028 | A select option that no row of the column holds.                                       |
 | HM4041 | A metric can't be added up over a custom range.                                        |
 | HM5002 | The page is over 3 MB.                                                                 |
 

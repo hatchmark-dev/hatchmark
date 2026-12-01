@@ -1035,24 +1035,35 @@ export type GroupBlock = Extract<Block, { type: "group" }>;
 export type NestedGroupBlock = z.infer<typeof nestedGroupBlock>;
 export type LeafBlock = Exclude<Block, { type: "group" }>;
 
+const SELECT_MAX_OPTIONS = 64;
+
+const selectFilterSchema = z.strictObject({
+  type: z.literal("select"),
+  id: identifier,
+  label: z.string().optional(),
+  column: columnName.meta({
+    description: "Filters every block whose metric table has this column.",
+  }),
+  options: z.array(scalar).min(1).max(SELECT_MAX_OPTIONS).optional().meta({
+    description:
+      'The values the reader picks from, in this order, with no "All": every view is filtered to one of them. Default: every value of the column, with "All" first.',
+  }),
+  multiple: z.boolean().optional().meta({
+    description:
+      "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
+  }),
+  default: z
+    .union([scalar, z.array(scalar)])
+    .optional()
+    .meta({
+      description:
+        "The value the page shows first. Default: the first of options, else no filter (all).",
+    }),
+});
+
 export const dashboardFilterSchema = z
   .discriminatedUnion("type", [
-    z.strictObject({
-      type: z.literal("select"),
-      id: identifier,
-      label: z.string().optional(),
-      column: columnName.meta({
-        description: "Filters every block whose metric table has this column.",
-      }),
-      multiple: z.boolean().optional().meta({
-        description:
-          "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
-      }),
-      default: z
-        .union([scalar, z.array(scalar)])
-        .optional()
-        .meta({ description: "The value the page shows first. Default: no filter (all)." }),
-    }),
+    selectFilterSchema,
     z.strictObject({
       type: z.literal("period"),
       id: identifier,
@@ -1142,6 +1153,13 @@ export type ReportPdf = z.infer<typeof reportPdfSchema>;
 
 /** The frontmatter of a Markdown report in reports/, with its blocks read from the body. */
 export const reportSchema = dashboardSchema.omit({ $schema: true, filters: true }).extend({
+  filters: z
+    .array(z.discriminatedUnion("type", [selectFilterSchema]))
+    .optional()
+    .meta({
+      description:
+        "Select filters. Each control sits above the first block it filters and stays in view while its blocks are on screen.",
+    }),
   pdf: reportPdfSchema.optional(),
 });
 

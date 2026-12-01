@@ -1354,7 +1354,7 @@ function reportStyles(theme: Theme): string {
     `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:${REPORT_TYPE.size}px;line-height:${REPORT_TYPE.lineHeight}px}`,
     `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
     `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 ${REPORT_HEADING_GAP}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):last-child{margin-bottom:${REPORT_HEADING_GAP - theme.density.gap}px}.hm-sections>.hm-grid:first-child>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
-    `.hm-sections{display:flex;flex-direction:column;gap:${theme.density.gap}px}@media print{.hm-sections>.hm-grid+.hm-grid{break-before:page}}`,
+    `.hm-sections,.hm-band{display:flex;flex-direction:column;gap:${theme.density.gap}px}.hm-band-controls{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:-8px;padding:8px 0;background:var(--hm-page)}.hm-band-controls .hm-select-panel{left:0;right:auto}@media (max-width:${NAV_SIDEBAR_MIN - 0.02}px){.hm-shell:has(>.hm-nav) .hm-band-controls{top:${BAR_HEIGHT}px}}@media print{.hm-sections .hm-break{break-before:page}.hm-band-controls{position:static}}`,
   ].join("");
 }
 
@@ -1370,15 +1370,69 @@ export function pageSections(data: DashboardData): BlockData[][] {
   return sections;
 }
 
-function reportSections(data: DashboardData, ctx: RenderContext): string {
-  return pageSections(data)
-    .map(
-      (blocks) =>
-        `<section class="hm-grid">${gridItems(blocks, ctx)
-          .map((item) => item.html)
-          .join("")}</section>`,
-    )
-    .join("");
+type PageSelect = NonNullable<DashboardData["selectFilters"]>[number];
+
+function inPage(data: DashboardData, filter: PageSelect): boolean {
+  return data.report !== undefined && (filter.blocks?.length ?? 0) > 0;
+}
+
+function reportSections(
+  data: DashboardData,
+  ctx: RenderContext,
+  control?: (filter: PageSelect) => string,
+): string {
+  const items = pageSections(data).flatMap((blocks, section) =>
+    gridItems(blocks, ctx).map((item, i) => ({ ...item, starts: section > 0 && i === 0 })),
+  );
+  const reach = (filter: PageSelect) => {
+    const at = items.flatMap((item, i) =>
+      item.blocks.some((id) => filter.blocks?.includes(id)) ? [i] : [],
+    );
+    return { filter, first: at[0] ?? -1, last: at.at(-1) ?? -1 };
+  };
+  const bands: { first: number; last: number; filters: PageSelect[] }[] = [];
+  for (const { filter, first, last } of (data.selectFilters ?? [])
+    .filter((f) => inPage(data, f))
+    .map(reach)
+    .filter((r) => r.first >= 0)
+    .sort((a, b) => a.first - b.first)) {
+    const open = bands.at(-1);
+    if (open !== undefined && first <= open.last) {
+      open.last = Math.max(open.last, last);
+      open.filters.push(filter);
+    } else bands.push({ first, last, filters: [filter] });
+  }
+  const grids = (run: typeof items) => {
+    const out: string[] = [];
+    let html = "";
+    let starts = false;
+    for (const item of run) {
+      if (item.starts && html !== "") {
+        out.push(gridSection(html, starts));
+        html = "";
+      }
+      if (html === "") starts = item.starts;
+      html += item.html;
+    }
+    if (html !== "") out.push(gridSection(html, starts));
+    return out.join("");
+  };
+  let html = "";
+  let next = 0;
+  for (const band of bands) {
+    html += grids(items.slice(next, band.first));
+    const ids = band.filters.map((f) => f.id).join(" ");
+    const controls = control === undefined ? "" : band.filters.map(control).join("");
+    const [head, ...rest] = items.slice(band.first, band.last + 1);
+    const starts = head?.starts === true;
+    html += `<div class="hm-band${starts ? " hm-break" : ""}"><div class="hm-band-controls" data-hm-filter-band="${esc(ids)}">${controls}</div>${grids([...(head ? [{ ...head, starts: false }] : []), ...rest])}</div>`;
+    next = band.last + 1;
+  }
+  return html + grids(items.slice(next));
+}
+
+function gridSection(html: string, starts: boolean): string {
+  return `<section class="hm-grid${starts ? " hm-break" : ""}">${html}</section>`;
 }
 
 function printStyles(theme: Theme, light: string, root: ThemeRoot): string {
@@ -1564,12 +1618,15 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
         )
       : "",
     data.segmentFilter ? segmentControl(data.segmentFilter) : "",
-    ...(data.selectFilters ?? []).map((filter) =>
-      selectControl(
-        filter,
-        options.segments?.selects?.find((s) => s.id === filter.id),
+    ...(data.selectFilters ?? [])
+      .filter((filter) => !inPage(data, filter))
+      .map((filter) =>
+        selectControl(
+          filter,
+          options.segments?.selects?.find((s) => s.id === filter.id),
+          theme,
+        ),
       ),
-    ),
     options.segments?.crossfilter ? PICK_SLOT : "",
   ].join("");
   const note = data.periodFilter
@@ -1599,7 +1656,13 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? ` data-hm-engine="${esc(options.assets.periods)}"${options.periods || options.segments ? geoAttr(geo) : ""}`
       : "";
   const main = data.report
-    ? `<main class="hm-sections"${engine}>${reportSections(data, ctx)}</main>`
+    ? `<main class="hm-sections"${engine}>${reportSections(data, ctx, (filter) =>
+        selectControl(
+          filter,
+          options.segments?.selects?.find((s) => s.id === filter.id),
+          theme,
+        ),
+      )}</main>`
     : `<main class="hm-grid"${engine}>${renderBlocks(data.blocks, ctx)}</main>`;
   const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(

@@ -753,12 +753,12 @@ export async function periodPage(
     all === undefined || states === undefined
       ? undefined
       : await runPeriodData(project, name, executor, all.data, now, stateBindings(states, all));
-  const spanStart = widest?.data?.custom?.span.start;
+  let spanStart = widest?.data?.custom?.span.start;
   const shown =
     segments.page === undefined || states === undefined
       ? undefined
       : Object.values(states.states).find((state) => state.data === data);
-  const periods =
+  let periods =
     widest !== undefined && all?.data === data
       ? widest
       : await runPeriodData(
@@ -771,28 +771,45 @@ export async function periodPage(
           spanStart,
         );
   const distinct = await distinctChecks(project, name, executor, now);
-  const diagnostics = [...periods.diagnostics, ...segments.diagnostics, ...distinct.diagnostics];
-  if (states !== undefined && all !== undefined) {
-    for (const state of Object.values(states.states)) {
-      const own =
+  const owns = new Map<SegmentData["states"][string], Awaited<ReturnType<typeof runPeriodData>>>();
+  if (states !== undefined && data.periodFilter !== undefined) {
+    const run = (state: SegmentData["states"][string]) =>
+      runPeriodData(
+        project,
+        name,
+        executor,
+        state.data,
+        now,
+        stateBindings(states, state),
+        spanStart,
+      );
+    for (const state of Object.values(states.states))
+      owns.set(
+        state,
         state.data === data
           ? periods
           : state === all && widest !== undefined
             ? widest
-            : await runPeriodData(
-                project,
-                name,
-                executor,
-                state.data,
-                now,
-                stateBindings(states, state),
-                spanStart,
-              );
-      diagnostics.push(...(state.data === data ? [] : own.diagnostics));
-      if (own.data) {
-        state.periods = own.data;
-        state.data = withSpan(state.data, own.data);
+            : await run(state),
+      );
+    if (spanStart === undefined) {
+      spanStart = [...owns.values()]
+        .flatMap((own) => (own.data?.custom ? [own.data.custom.span.start] : []))
+        .sort()[0];
+      for (const [state, own] of owns) {
+        if (spanStart === undefined || own.data?.custom?.span.start === spanStart) continue;
+        const again = await run(state);
+        owns.set(state, again);
+        if (state.data === data) periods = again;
       }
+    }
+  }
+  const diagnostics = [...periods.diagnostics, ...segments.diagnostics, ...distinct.diagnostics];
+  for (const [state, own] of owns) {
+    diagnostics.push(...(state.data === data ? [] : own.diagnostics));
+    if (own.data) {
+      state.periods = own.data;
+      state.data = withSpan(state.data, own.data);
     }
   }
   const views = [

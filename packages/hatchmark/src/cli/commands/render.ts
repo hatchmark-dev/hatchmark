@@ -170,6 +170,13 @@ function filterValueError(page: Page, id: string, value: string): CommandResult 
       ? undefined
       : reject(names, "pass segment names separated by commas, or an empty value for all rows");
   }
+  const select = page.segments?.selects?.find((s) => s.id === id);
+  if (select !== undefined) {
+    const keys = select.options.map((o) => o.key);
+    return keys.includes(value) || (value === "" && select.listed !== true)
+      ? undefined
+      : reject(keys, select.listed === true ? undefined : "or pass an empty value for all rows");
+  }
   const presets = Object.keys(periods?.presets ?? {});
   if (presets.includes(value)) return undefined;
   const span = periods?.custom?.span;
@@ -317,6 +324,7 @@ export async function render(
     page.data.periodFilter?.id,
     page.data.grainFilter?.id,
     page.data.segmentFilter?.id,
+    ...(page.data.selectFilters ?? []).map((f) => f.id),
   ].filter((id) => id !== undefined);
   for (const [id, value] of filters) {
     if (!filterIds.includes(id)) {

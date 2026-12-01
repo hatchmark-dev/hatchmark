@@ -196,12 +196,17 @@ export function resolvePageState(
     }
     const all =
       bare.has(select.id) || (wanted.length === 1 && wanted[0] === "" && !keys.includes(""));
+    if (all && choices?.listed) return invalid(select.id, "", keys);
     const picked = all ? [] : wanted;
     const unknown = picked.find((k) => !keys.includes(k));
     if (unknown !== undefined || new Set(picked).size !== picked.length)
       return invalid(select.id, unknown ?? picked.join(","), keys);
     if (!select.multiple && picked.length > 1) return invalid(select.id, picked.join(","), keys);
-    const whole = select.multiple && choices?.blanks !== true && picked.length === keys.length;
+    const whole =
+      select.multiple &&
+      choices?.listed !== true &&
+      choices?.blanks !== true &&
+      picked.length === keys.length;
     chosen.push(whole ? [] : keys.filter((k) => picked.includes(k)));
   }
 

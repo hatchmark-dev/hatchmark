@@ -159,7 +159,7 @@ describe("links between pages", () => {
     expect(url.searchParams.getAll("region")).toEqual(["EMEA"]);
     await page.waitForFunction(() => "hatchmark" in window);
     expect(
-      await page.locator('[data-hm-select="region"] [data-hm-select-value]').textContent(),
+      await page.locator('[data-hm-select="region"] [role=radio][aria-checked=true]').textContent(),
     ).toBe("EMEA");
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
     expect(errors).toEqual([]);
@@ -173,11 +173,9 @@ describe("links between pages", () => {
   it("follows a choice made on the page", async () => {
     const { page } = await open("orders/");
     expect(await href(page, "Regions")).toBe("../regions/#top");
-    await page.locator('[data-hm-select="region"] .hm-select-button').click();
     await page.locator('[data-hm-select="region"] [data-hm-option="APAC"]').click();
     await expect.poll(() => new URL(page.url()).searchParams.get("region")).toBe("APAC");
     expect(await href(page, "Regions")).toBe("../regions/?region=APAC#top");
-    await page.locator('[data-hm-select="region"] .hm-select-button').click();
     await page.locator('[data-hm-select="region"] [data-hm-all]').click();
     await expect.poll(() => href(page, "Regions")).toBe("../regions/#top");
   });

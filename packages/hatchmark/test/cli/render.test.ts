@@ -24,7 +24,21 @@ beforeAll(async () => {
   const explorer = await dashboard("explorer");
   const themed = structuredClone(explorer) as { filters: { id: string }[] };
   for (const filter of themed.filters) if (filter.id === "grain") filter.id = "theme";
-  root = await writeExample({}, { explorer, sales: await dashboard("sales"), themed });
+  const regions = {
+    title: "Regions",
+    period: { asOf: "latest_data", range: "last_12_months", compare: "none" },
+    filters: [
+      {
+        type: "select",
+        id: "region",
+        label: "Region",
+        column: "region",
+        options: ["Americas", "EMEA", "APAC"],
+      },
+    ],
+    blocks: [{ type: "kpi", id: "revenue", metric: "revenue" }],
+  };
+  root = await writeExample({}, { explorer, sales: await dashboard("sales"), themed, regions });
 });
 
 afterAll(removeProjects);
@@ -93,7 +107,7 @@ describe("hatchmark render arguments", { timeout: 30_000 }, () => {
     expect(code).toBe(2);
     expect(out.diagnostics[0]).toMatchObject({
       code: "HM0002",
-      expected: ["explorer", "sales", "themed"],
+      expected: ["explorer", "regions", "sales", "themed"],
       help: 'did you mean "sales"?',
     });
   });
@@ -250,6 +264,23 @@ describe("PDF bytes", () => {
 });
 
 describe("hatchmark render without a browser", { timeout: 30_000 }, () => {
+  it("takes a select filter's value, and refuses one it does not offer", async () => {
+    const wrong = await cli(["regions", "--filter", "region=Mars"]);
+    expect(wrong.code).toBe(2);
+    expect(wrong.out.diagnostics[0]).toMatchObject({
+      code: "HM0002",
+      expected: ["Americas", "EMEA", "APAC"],
+    });
+    const { deps: d } = deps();
+    const result = await render(
+      ctx(),
+      ["regions"],
+      { filters: ["region=EMEA"], installBrowser: false },
+      d,
+    );
+    expect(result.exitCode).toBe(3);
+  });
+
   it("exits 3 with HM0011 and offers --install-browser, downloading nothing", async () => {
     const { deps: d, installs } = deps();
     const result = await render(
