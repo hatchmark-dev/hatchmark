@@ -247,13 +247,15 @@ export async function createDuckDbExecutor(options: {
         sql: false,
       });
     }
-    const tables: Record<string, SqlSource> = {};
+    const loaded: Record<string, LoadedSource> = {};
     for (const [name, input] of Object.entries(query.tables ?? {})) {
-      tables[name] = await current(name, input);
+      loaded[name] = await current(name, input);
     }
     covered(query);
-    const read = source.empty ? typedEmpty(source, query, tables) : source;
-    return query.tables === undefined ? read : { ...read, tables };
+    const read = source.empty ? typedEmpty(source, query, loaded) : source;
+    return query.tables === undefined
+      ? read
+      : { ...read, tables: typedKeyTables(read, query, loaded) };
   };
 
   const pushable = (name: string) => {
@@ -584,10 +586,25 @@ const NUMERIC_AGGREGATES = new Set<MeasureComponent["aggregate"]>([
 ]);
 
 /**
+ * The filters of a query that compare one of its columns with another source's key column.
+ */
+function keyFilters(query: PlannedQuery): Extract<Filter, { op: "in_table" | "not_in_table" }>[] {
+  const components = query.measures.flatMap((m) => m.components);
+  return [
+    ...components.flatMap((c) => [...c.filters, ...(c.anyOf ?? []).flatMap((s) => s.filters)]),
+    ...query.params.flatMap((p) =>
+      p.kind === "segment" ? p.segments.flatMap((s) => s.filters) : [],
+    ),
+  ].flatMap((f) => (f.op === "in_table" || f.op === "not_in_table" ? [f] : []));
+}
+
+const isTime = (type: string) => type === "DATE" || isTimestamp(type);
+
+/**
  * A CSV or JSON source with no rows, such as a header-only CSV, as one query reads it. A reader
- * infers VARCHAR for a column with no values, so the time columns the query reads become DATE, a
- * column it compares with another source's key takes the key's type, and the other columns it
- * aggregates as numbers become BIGINT.
+ * infers VARCHAR for a column with no values, so a column the query compares with another source's
+ * key takes the key's type, a time column the query reads becomes DATE unless that key already made
+ * it a date or timestamp, and the other columns it aggregates as numbers become BIGINT.
  */
 function typedEmpty(
   source: LoadedSource,
@@ -595,26 +612,49 @@ function typedEmpty(
   tables: Readonly<Record<string, SqlSource>>,
 ): LoadedSource {
   const wanted = new Map<string, string>();
-  const components = query.measures.flatMap((m) => m.components);
-  for (const c of components) {
+  for (const c of query.measures.flatMap((m) => m.components)) {
     if (c.column !== undefined && NUMERIC_AGGREGATES.has(c.aggregate)) {
       wanted.set(column(source, c.column).name, "BIGINT");
     }
   }
-  const filters = [
-    ...components.flatMap((c) => [...c.filters, ...(c.anyOf ?? []).flatMap((s) => s.filters)]),
-    ...query.params.flatMap((p) =>
-      p.kind === "segment" ? p.segments.flatMap((s) => s.filters) : [],
-    ),
-  ];
-  for (const f of filters) {
-    if (f.op !== "in_table" && f.op !== "not_in_table") continue;
+  for (const f of keyFilters(query)) {
     const table = tables[f.table];
     if (table !== undefined) wanted.set(column(source, f.column).name, column(table, f.key).type);
   }
   for (const c of planTimeColumns({ queries: [query] })) {
-    if (c.source === query.source) wanted.set(column(source, c.column).name, "DATE");
+    if (c.source !== query.source) continue;
+    const name = column(source, c.column).name;
+    if (!isTime(wanted.get(name) ?? "")) wanted.set(name, "DATE");
   }
+  return cast(source, wanted);
+}
+
+/**
+ * The key tables of a query with each key column of an empty CSV or JSON key table read as the type
+ * of the column it is compared with.
+ */
+function typedKeyTables(
+  source: SqlSource,
+  query: PlannedQuery,
+  tables: Readonly<Record<string, LoadedSource>>,
+): Record<string, SqlSource> {
+  const wanted = new Map<string, Map<string, string>>();
+  for (const f of keyFilters(query)) {
+    const table = tables[f.table];
+    if (table === undefined || !table.empty) continue;
+    const keys = wanted.get(f.table) ?? new Map<string, string>();
+    keys.set(column(table, f.key).name, column(source, f.column).type);
+    wanted.set(f.table, keys);
+  }
+  return Object.fromEntries(
+    Object.entries(tables).map(([name, table]) => {
+      const keys = wanted.get(name);
+      return [name, keys === undefined ? table : cast(table, keys)];
+    }),
+  );
+}
+
+function cast<T extends SqlSource>(source: T, wanted: ReadonlyMap<string, string>): T {
   const retyped = source.columns.flatMap((c) => {
     const type = wanted.get(c.name);
     return type !== undefined && type !== "VARCHAR" && c.type === "VARCHAR" ? [{ ...c, type }] : [];

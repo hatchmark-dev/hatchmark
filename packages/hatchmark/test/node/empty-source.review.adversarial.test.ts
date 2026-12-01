@@ -1,5 +1,6 @@
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, expect, it } from "vitest";
+import { run as cli } from "../../src/cli/main.js";
 import {
   type ExecutionContext,
   type KpiData,
@@ -408,4 +409,85 @@ it("no phantom shares when table category groups come from another source", asyn
       share: { total: null, sessions: 1 / 3 },
     },
   ]);
+});
+
+async function checkProject(root: string) {
+  let out = "";
+  const code = await cli(["check", "--json", "--cwd", root], {
+    stdout: (text) => {
+      out += text;
+    },
+    stderr: () => {},
+    cwd: root,
+    env: {},
+    stdoutIsTTY: false,
+    isAgent: async () => false,
+  });
+  const report = JSON.parse(out);
+  return {
+    code,
+    errors: report.diagnostics
+      .filter((d: { severity: string }) => d.severity === "error")
+      .map((d: { code: string }) => d.code),
+  };
+}
+
+it("temporal table-filter key and query time keep one compatible type", async () => {
+  const count = agg("count", undefined, {
+    filters: [{ column: "ordered_at", op: "in_table", table: "allowlist", key: "allowed" }],
+  });
+  const opts = {
+    sources: { allowlist: { type: "csv", path: "allowlist.csv" } },
+    files: { "allowlist.csv": "allowed\n2026-05-01T10:11:12Z\n" },
+  };
+  const p = await fixture(
+    `${headers}2026-05-01T10:11:12Z,2026-05-02,East,1.375\n`,
+    { count },
+    [kpi("count")],
+    opts,
+  );
+  const e = await fixture(headers, { count }, [kpi("count")], opts);
+  const t = await fixture("", { count }, [kpi("count")], {
+    ...opts,
+    orders: { type: "duckdb", path: "orders.duckdb", table: "events" },
+  });
+  await sql(`${t.root}/orders.duckdb`, "CREATE TABLE events(ordered_at TIMESTAMP WITH TIME ZONE)");
+  expect(p.project.columnTypes.get("orders")?.find((c) => c.name === "ordered_at")?.type).toBe(
+    "TIMESTAMP WITH TIME ZONE",
+  );
+  const populated = await run(p.root, p.project, "d");
+  expect(errors(populated)).toEqual([]);
+  expect(values(populated)).toEqual({ count: 1 });
+  const declared = await run(t.root, t.project, "d");
+  expect(errors(declared)).toEqual([]);
+  expect(values(declared)).toEqual({ count: 0 });
+  const actual = await run(e.root, e.project, "d");
+  expect(errors(actual)).toEqual([]);
+  expect(values(actual)).toEqual({ count: 0 });
+});
+
+it.each([
+  ["in_table", 0],
+  ["not_in_table", 1],
+])("a header-only right-hand lookup keeps the %s empty-set result", async (op, wanted) => {
+  const count = agg("count", undefined, {
+    filters: [{ column: "amount", op, table: "allowlist", key: "allowed" }],
+  });
+  const data = `${headers}2026-05-01,2026-05-02,East,1.375\n`;
+  const csv = await fixture(data, { count }, [kpi("count")], {
+    sources: { allowlist: { type: "csv", path: "allowlist.csv" } },
+    files: { "allowlist.csv": "allowed\n" },
+  });
+  const typed = await fixture(data, { count }, [kpi("count")], {
+    sources: { allowlist: { type: "duckdb", path: "allowed.duckdb", table: "allowed" } },
+  });
+  await sql(`${typed.root}/allowed.duckdb`, "CREATE TABLE allowed(allowed DOUBLE)");
+  const expected = await run(typed.root, typed.project, "d");
+  expect(errors(expected)).toEqual([]);
+  expect(values(expected)).toEqual({ count: wanted });
+  const check = await checkProject(csv.root);
+  expect(check).toEqual({ code: 0, errors: [] });
+  const actual = await run(csv.root, csv.project, "d");
+  expect(errors(actual)).toEqual([]);
+  expect(values(actual)).toEqual({ count: wanted });
 });
