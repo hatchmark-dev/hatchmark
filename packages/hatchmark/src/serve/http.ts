@@ -110,7 +110,7 @@ export function createHandler(view: ServeView) {
     if (
       relative.includes("\0") ||
       parts.some((p) => p === ".." || p === "." || p.includes("\\")) ||
-      `${parts.join("/")}/`.startsWith(`${API_DIR}/`)
+      `${parts.join("/")}/`.toLowerCase().startsWith(`${API_DIR.toLowerCase()}/`)
     ) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;

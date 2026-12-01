@@ -185,6 +185,10 @@ describe("the serve HTTP handler", () => {
     for (const file of files.filter((f) => f.startsWith("_hatchmark/api/"))) {
       expect((await raw(base, `/${file}`)).status, file).toBe(404);
       expect((await raw(base, `/${encodeURI(file).replace("/api/", "/%61pi/")}`)).status).toBe(404);
+      for (const cased of ["_HATCHMARK/API/", "_hatchmark/Api/", "_Hatchmark/api/"])
+        expect((await raw(base, `/${file.replace("_hatchmark/api/", cased)}`)).status, cased).toBe(
+          404,
+        );
     }
     for (const attempt of [
       "api/dashboards.json",
