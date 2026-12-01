@@ -350,7 +350,6 @@ export function keyedResult(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(keyed.empty ? { empty: keyed.empty } : {}),
     ...(keyed.floats ? { floats: keyed.floats } : {}),
-    ...(keyed.decimals ? { decimals: keyed.decimals } : {}),
   };
 }
 

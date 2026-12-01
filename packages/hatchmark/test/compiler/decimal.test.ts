@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cellUnscaled, decimalNumber, numberUnscaled } from "../../src/compiler/decimal.js";
+import { keyedResult } from "../../src/compiler/period-data.js";
+import type { PlannedQuery } from "../../src/compiler/plan.js";
 
 describe("numberUnscaled", () => {
   it.each([
@@ -37,6 +39,31 @@ describe("numberUnscaled", () => {
       const unscaled = BigInt(text) * (next() % 2 === 0 ? 1n : -1n);
       expect(numberUnscaled(decimalNumber(unscaled, scale), scale)).toBe(unscaled);
     }
+  });
+});
+
+describe("keyedResult", () => {
+  it("does not mark a re-added sum as an exact DECIMAL, since its number is rounded", () => {
+    const query = {
+      dimensions: [],
+      groupingSets: [[]],
+      measures: [{ components: [{ id: "amount", aggregate: "sum", reaggregate: "sum" }] }],
+    } as unknown as PlannedQuery;
+    const out = keyedResult(
+      query,
+      {
+        columns: [{ name: "amount", type: "number" }],
+        rows: [[9007199254740992], [1]],
+        decimals: { amount: 0 },
+        scaled: { amount: [null, null] },
+        sets: [0],
+        keys: {},
+      },
+      {},
+    );
+    expect(out.rows).toEqual([[9007199254740992]]);
+    expect(out.decimals).toBeUndefined();
+    expect(out.scaled).toBeUndefined();
   });
 });
 
