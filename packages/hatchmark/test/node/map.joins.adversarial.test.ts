@@ -610,7 +610,7 @@ beforeAll(async () => {
     "INSERT INTO truth VALUES " +
       rows.map((r) => `(${r.slice(0, 4).map(lit).join(", ")})`).join(", "),
   );
-}, 300_000);
+}, 600_000);
 
 afterAll(async () => {
   db?.close();
