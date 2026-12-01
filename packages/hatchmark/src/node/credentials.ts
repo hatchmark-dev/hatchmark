@@ -70,6 +70,8 @@ export const authority = (url: URL) =>
   `${url.hostname}:${url.port || (url.protocol === "https:" ? "443" : "80")}`.toLowerCase();
 
 const IMDS_TIMEOUT_MS = 1_000;
+const IMDS_TOKEN_TIMEOUT_MS = 5_000;
+const IMDS_SHARE_MS = 60_000;
 const TOKEN_TIMEOUT_MS = 10_000;
 const STORAGE_SCOPE = "https://storage.azure.com/";
 
@@ -542,6 +544,7 @@ function azureToken(
   description: string,
   reply: Reply,
   extra: string[],
+  receivedAt = Date.now(),
 ): AmbientCredentials {
   const json = parseJson(reply.body);
   const token = field(json, "access_token");
@@ -563,7 +566,7 @@ function azureToken(
     Number.isFinite(on) && on > 0
       ? new Date(on * 1000)
       : Number.isFinite(within) && within > 0
-        ? new Date(Date.now() + within * 1000)
+        ? new Date(receivedAt + within * 1000)
         : undefined;
   return {
     cloud: "azure",
@@ -673,21 +676,84 @@ function azurePlan(name: string, source: AzureSource, env: Env): Plan | Unavaila
         endpoints: [url],
         direct: true,
         attempt: async (call) => {
-          let reply: Reply;
+          let answer: ImdsAnswer;
           try {
-            reply = await call({ url, headers: { metadata: "true" }, timeoutMs: IMDS_TIMEOUT_MS });
+            answer = await sharedImdsAnswer(env, url.href, () => imdsToken(call, url, service));
           } catch (error) {
-            if (unreachable(error)) return new Unavailable(`no answer from ${service}`);
             throw failure(name, description, (error as Error).message);
           }
+          if (answer instanceof Unavailable) return answer;
+          const { reply, receivedAt } = answer;
           if (reply.status === 400 && /identity not found/i.test(reply.body)) {
             return new Unavailable(`${service} has no managed identity${which} for this machine`);
           }
-          return azureToken(name, description, reply, []);
+          return azureToken(name, description, reply, [], receivedAt);
         },
       };
     }
   }
+}
+
+type ImdsAnswer = Unavailable | { reply: Reply; receivedAt: number };
+
+const imdsAnswers = new WeakMap<
+  Env,
+  Map<string, { askedAt: number; answer: Promise<ImdsAnswer> }>
+>();
+
+/**
+ * Asks Azure's instance metadata service for a token. A request without the Metadata header is
+ * answered at once and only shows the service is there; the token request after it can wait while
+ * the service fetches a token from Entra ID, so it gets a longer timeout and one retry.
+ */
+async function imdsToken(
+  call: (request: Call) => Promise<Reply>,
+  url: URL,
+  service: string,
+): Promise<ImdsAnswer> {
+  try {
+    await call({ url, timeoutMs: IMDS_TIMEOUT_MS });
+  } catch (error) {
+    if (unreachable(error)) return new Unavailable(`no answer from ${service}`);
+    throw error;
+  }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const reply = await call({
+        url,
+        headers: { metadata: "true" },
+        timeoutMs: IMDS_TOKEN_TIMEOUT_MS,
+      });
+      if (attempt === 2 || (reply.status !== 429 && reply.status < 500)) {
+        return { reply, receivedAt: Date.now() };
+      }
+    } catch (error) {
+      if (attempt === 2 || !unreachable(error)) throw error;
+    }
+  }
+}
+
+/** One answer per token URL for every source a run resolves within IMDS_SHARE_MS. */
+function sharedImdsAnswer(
+  env: Env,
+  key: string,
+  ask: () => Promise<ImdsAnswer>,
+): Promise<ImdsAnswer> {
+  let answers = imdsAnswers.get(env);
+  if (answers === undefined) {
+    answers = new Map();
+    imdsAnswers.set(env, answers);
+  }
+  const known = answers.get(key);
+  const now = Date.now();
+  if (known !== undefined && now - known.askedAt < IMDS_SHARE_MS) return known.answer;
+  const answer = ask();
+  answers.set(key, { askedAt: now, answer });
+  const run = answers;
+  answer.catch(() => {
+    if (run.get(key)?.answer === answer) run.delete(key);
+  });
+  return answer;
 }
 
 /** Throws HM2054 when HATCHMARK_NO_AMBIENT_CREDENTIALS forbids ambient credentials on this machine. */

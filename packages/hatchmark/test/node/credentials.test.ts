@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -379,6 +380,72 @@ describe("ambient Azure credentials", () => {
     expect(found.description).toBe(
       "the service principal c-3 in tenant t-3 from AZURE_CLIENT_SECRET",
     );
+  });
+
+  it("waits for a slow first token once the metadata service has answered", async () => {
+    const seen: string[] = [];
+    const service = createServer((req, res) => {
+      seen.push(req.headers.metadata === "true" ? "token" : "probe");
+      if (req.headers.metadata !== "true") {
+        res.writeHead(400).end();
+        return;
+      }
+      setTimeout(() => {
+        res.writeHead(200).end(JSON.stringify({ access_token: "slow-token", expires_in: 3600 }));
+      }, 2_500);
+    });
+    await new Promise<void>((resolve) => service.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = service.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      const found = await azure({ AZURE_POD_IDENTITY_AUTHORITY_HOST: `http://127.0.0.1:${port}` }, [
+        "managed_identity",
+      ]);
+      expect(found.cloud === "azure" && found.token).toBe("slow-token");
+      expect(seen).toEqual(["probe", "token"]);
+    } finally {
+      await new Promise<void>((resolve) => service.close(() => resolve()));
+    }
+  });
+
+  it("asks for the token again once when the metadata service fails the first request", async () => {
+    let tokens = 0;
+    const service = await fake((req) => {
+      if (req.headers.metadata !== "true") return { status: 400 };
+      tokens += 1;
+      return tokens === 1
+        ? { status: 500 }
+        : { body: JSON.stringify({ access_token: "second-token", expires_in: 3600 }) };
+    });
+    const found = await azure({ AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url }, [
+      "managed_identity",
+    ]);
+    expect(found.cloud === "azure" && found.token).toBe("second-token");
+    expect(service.log).toHaveLength(3);
+  });
+
+  it("asks the metadata service once for every source of a run", async () => {
+    const service = await fake((req) =>
+      req.headers.metadata === "true"
+        ? { body: JSON.stringify({ access_token: "mi-token", expires_in: 3600 }) }
+        : { status: 400 },
+    );
+    const env = { AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url };
+    const resolve = (name: string, run: Record<string, string>) =>
+      ambientCredentials({
+        name,
+        cloud: "azure",
+        chain: ["managed_identity"],
+        region: "us-east-1",
+        env: run,
+        network: networkSettings(run),
+      });
+    const sources = await Promise.all([resolve("orders", env), resolve("refunds", env)]);
+    expect(sources.map((s) => s.cloud === "azure" && s.token)).toEqual(["mi-token", "mi-token"]);
+    await resolve("customers", env);
+    expect(service.log).toHaveLength(2);
+    await resolve("orders", { ...env });
+    expect(service.log).toHaveLength(4);
   });
 
   it("moves on when the machine has no managed identity, and says so", async () => {

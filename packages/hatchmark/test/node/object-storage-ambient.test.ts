@@ -534,7 +534,10 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
     });
     expect(process.env.CURL_CA_INFO).toBe(before);
     expect(built.code).not.toBe(0);
-    expect(service.log, said(built)).toHaveLength(1);
+    expect(
+      service.log.map((r) => r.headers.metadata ?? "probe"),
+      said(built),
+    ).toEqual(["probe", "true"]);
     expect(corporate.log.map((l) => l.line)).toContain(
       "CONNECT shopdata.blob.core.windows.net:443",
     );
