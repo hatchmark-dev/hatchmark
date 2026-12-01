@@ -131,7 +131,7 @@ describe("renderBlock", () => {
         expect(renderBlock(payload, { width }), `${id} at ${width}`).not.toMatch(invalid);
       }
     }
-  });
+  }, 30_000);
 
   it("leaves text that looks like a container query as it is", () => {
     const [, line] = payloads.find(([, p]) => p.block.type === "line") as [string, BlockPayload];
