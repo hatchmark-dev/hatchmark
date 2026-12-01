@@ -187,6 +187,55 @@ describe("navigation", () => {
     await page.close();
   });
 
+  it("never changes the page width when the menu or the finder opens and closes", async () => {
+    const engines = [
+      ["chromium", browser],
+      [
+        "chromium with classic scrollbars",
+        await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] }),
+      ],
+      ["webkit", await webkit.launch()],
+    ] as const;
+    for (const [engine, other] of engines) {
+      for (const width of [360, 390, 768, 1280]) {
+        for (const [name, project, height, long] of [
+          ["p01", many, 3000, false],
+          ["trends", root, 400, true],
+        ] as const) {
+          const page = await other.newPage({
+            viewport: { width, height },
+            reducedMotion: "reduce",
+          });
+          await page.goto(url(name, project));
+          const where = `${engine} ${width}px ${long ? "long" : "short"}`;
+          expect(
+            await page.evaluate(() => [
+              document.documentElement.scrollHeight > innerHeight,
+              innerWidth > document.documentElement.clientWidth,
+            ]),
+            where,
+          ).toEqual([long, long && engine === "chromium with classic scrollbars"]);
+          const box = () =>
+            page.locator(".hm-page").evaluate((p) => p.getBoundingClientRect().toJSON());
+          const closed = await box();
+          if (width < 1256) {
+            await page.getByRole("button", { name: "Pages" }).click();
+            expect(await box(), `${where} menu open`).toEqual(closed);
+            await page.keyboard.press("Escape");
+            expect(await box(), `${where} menu closed`).toEqual(closed);
+          }
+          await page.keyboard.press("Control+k");
+          expect(await page.locator(".hm-find-dialog").isVisible()).toBe(true);
+          expect(await box(), `${where} finder open`).toEqual(closed);
+          await page.keyboard.press("Escape");
+          expect(await box(), `${where} finder closed`).toEqual(closed);
+          await page.close();
+        }
+      }
+      if (other !== browser) await other.close();
+    }
+  });
+
   it("puts only reports under a heading without nav", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.goto(url("sales", automatic));

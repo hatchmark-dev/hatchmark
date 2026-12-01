@@ -19,7 +19,9 @@ export function mountNav(doc: Document): void {
   const open = doc.querySelector<HTMLButtonElement>("[data-hm-sheet-open]");
   if (!sheet || !open) return;
   open.addEventListener("click", () => {
-    sheet.style.setProperty("--hm-sheet-w", `${doc.documentElement.clientWidth}px`);
+    const root = doc.documentElement;
+    root.toggleAttribute("data-hm-gutter", (doc.defaultView?.innerWidth ?? 0) > root.clientWidth);
+    sheet.style.setProperty("--hm-sheet-w", `${root.clientWidth}px`);
     open.removeAttribute("data-hm-closed");
     sheet.showModal();
     open.setAttribute("aria-expanded", "true");

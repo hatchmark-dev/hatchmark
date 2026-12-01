@@ -245,6 +245,8 @@ export function mountFind(doc: Document): void {
     if (back?.closest("dialog"))
       back = openers.find((o) => !o.closest("dialog") && o.getClientRects().length > 0);
     input.value = "";
+    const root = doc.documentElement;
+    root.toggleAttribute("data-hm-gutter", (view?.innerWidth ?? 0) > root.clientWidth);
     if (!dialog.isConnected) doc.body.append(dialog);
     fit();
     dialog.showModal();
