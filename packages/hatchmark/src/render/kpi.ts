@@ -1,13 +1,16 @@
-import type { KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
+import type { DashboardData, KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
 import { fraction, isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
 import {
   formatBucket,
   formatChange,
   formatPreviousSpan,
   formatReadAt,
+  formatRelation,
   formatSpan,
+  formatTrailingSpan,
   formatValue,
 } from "./format.js";
+import { wrapLines } from "./measure.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
 import { esc, langAttr, r, scriptJson } from "./svg.js";
 import { attainmentPercent, hiddenParts, kpiJudgement, kpiMeter, percentText } from "./target.js";
@@ -54,7 +57,94 @@ export function kpiFigure(
   return { value, change: change.text, arrow };
 }
 
-export function renderKpi(block: KpiData, ctx: RenderContext): string {
+/**
+ * The period line a strip of KPIs shares on phones, such as "12 months to Oct 30, 2026 · vs a year
+ * earlier", when every KPI covers the same span and compares with the same one.
+ */
+export function stripPeriod(kpis: readonly KpiData[], data: DashboardData): string | undefined {
+  const [first] = kpis;
+  const current = first?.current;
+  const previous = first?.previous;
+  if (current === undefined || previous === undefined) return undefined;
+  const same = kpis.every(
+    (k) =>
+      k.currentAt === undefined &&
+      k.previousAt === undefined &&
+      k.current?.start === current.start &&
+      k.current.end === current.end &&
+      k.previous?.start === previous.start &&
+      k.previous.end === previous.end,
+  );
+  if (!same) return undefined;
+  const relation = formatRelation(previous, current, data.locale).text;
+  const shown = data.period.current;
+  if (shown !== undefined && shown.start === current.start && shown.end === current.end) {
+    return `Compared with ${relation}`;
+  }
+  return `${formatTrailingSpan(current, data.asOf, data.locale)} \u00B7 vs ${relation}`;
+}
+
+/**
+ * A KPI's note on phones, as segments a line may break between. inStrip is true when the strip's
+ * period line already names the span and the comparison.
+ */
+export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boolean): string[][] {
+  const { data } = ctx;
+  const locale = data.locale;
+  const metric = metricOf(ctx, block.metric);
+  const lower = metric.better === "down" ? [["lower is better"]] : [];
+  if (block.presetOnly === true) return [[withheldText(block.singleOnly)], ...lower];
+  if (block.value === null) return [["No data in this period"], ...lower];
+  const { current, previous, previousValue, currentAt, previousAt } = block;
+  const compared = previous !== undefined && previousValue !== undefined;
+  const segments = inStrip
+    ? []
+    : currentAt !== undefined
+      ? [[formatReadAt(current, currentAt, locale).at]]
+      : current !== undefined
+        ? [[formatTrailingSpan(current, data.asOf, locale)]]
+        : compared
+          ? []
+          : [["All time"]];
+  const read =
+    compared && previousAt !== undefined
+      ? formatReadAt(previous, previousAt, locale, currentAt)
+      : undefined;
+  if (compared && previousValue === null) {
+    segments.push([
+      `No ${read?.at ?? formatPreviousSpan(previous, current, locale)} data to compare`,
+    ]);
+  } else if (compared) {
+    const value = formatValue(previousValue, metric, locale, "headline");
+    const relation =
+      read !== undefined
+        ? { text: read.phrase, range: false }
+        : current === undefined || currentAt !== undefined
+          ? { text: formatPreviousSpan(previous, current, locale), range: true }
+          : formatRelation(previous, current, locale);
+    segments.push(
+      inStrip ? [`vs ${value}`] : [`vs ${value}`, `${relation.range ? "in " : ""}${relation.text}`],
+    );
+  }
+  if (current?.endAt !== undefined) {
+    segments.push([`in progress (through ${timeOf(current.endAt, locale)})`]);
+  }
+  return [...segments, ...lower];
+}
+
+const CHECK_WIDTHS = [147, 326];
+const TILE_TEXT_AT_320 = 111;
+const TILE_WIDTHS = [TILE_TEXT_AT_320, ...CHECK_WIDTHS];
+
+const cutAt = (label: string, widths: readonly number[]) =>
+  widths.some((width) => wrapLines(label, width, { size: 12 }, 2).cut);
+
+/** Whether a KPI label needs more than two lines on phones at the widths `hatchmark check` measures. */
+export function kpiLabelOverflows(label: string): boolean {
+  return cutAt(label, CHECK_WIDTHS);
+}
+
+export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): string {
   const locale = ctx.data.locale;
   const lang = langAttr(locale);
   const metric = metricOf(ctx, block.metric);
@@ -178,14 +268,18 @@ export function renderKpi(block: KpiData, ctx: RenderContext): string {
       ],
     })}</script>`;
   }
+  const labelTitle = cutAt(label, TILE_WIDTHS) ? ` title="${esc(label)}"` : "";
   return [
     `<div class="hm-kpi" style="--span:${block.span}"${block.height && block.height !== "default" ? ` data-hm-height="${block.height}"` : ""}${runtime ? ` data-hm-chart="${esc(block.id)}"` : ""}>`,
     runtime,
     metric.description
-      ? `<div class="hm-kpi-label"><button type="button" class="hm-kpi-about" aria-describedby="hm-${esc(block.id)}-about" aria-controls="hm-${esc(block.id)}-about" aria-expanded="false">${esc(label)}</button></div><div class="hm-kpi-desc" role="tooltip" id="hm-${esc(block.id)}-about">${esc(metric.description)}</div>`
-      : `<div class="hm-kpi-label">${esc(label)}</div>`,
+      ? `<div class="hm-kpi-label"${labelTitle}><button type="button" class="hm-kpi-about" aria-describedby="hm-${esc(block.id)}-about" aria-controls="hm-${esc(block.id)}-about" aria-expanded="false"><span class="hm-kpi-lt">${esc(label)}</span></button></div><div class="hm-kpi-desc" role="tooltip" id="hm-${esc(block.id)}-about">${esc(metric.description)}</div>`
+      : `<div class="hm-kpi-label"${labelTitle}>${esc(label)}</div>`,
     `<div class="hm-kpi-figure"${lang}><span class="hm-kpi-value${block.value === null ? " hm-null" : ""}">${esc(value)}</span>${delta}</div>`,
     `<div class="hm-kpi-note">${esc(note)}</div>`,
+    `<div class="hm-kpi-note-m">${kpiNoteSegments(block, ctx, inStrip)
+      .map((parts) => `<span>${parts.map((part) => `<span>${esc(part)}</span>`).join(" ")}</span>`)
+      .join("")}</div>`,
     spark,
     kpiTarget(block, ctx),
     table,
@@ -204,27 +298,31 @@ function kpiTarget(block: KpiData, ctx: RenderContext): string {
   const shell = (
     state: string,
     lead: string,
-    goal: string,
+    goal: string[],
     extra: { fill?: string; spoken?: string } = {},
   ) => {
     const hide = extra.spoken === undefined ? "" : ' aria-hidden="true"';
+    const note = goal.join(" · ");
     return [
       `<div class="hm-kt" data-hm-t="${state}">`,
       extra.spoken === undefined ? "" : `<div class="hm-sr">${esc(extra.spoken)}</div>`,
       `<div class="hm-kt-row"${hide}><span class="hm-kt-lead">${lead}</span></div>`,
       `<div class="hm-kt-bar" aria-hidden="true">${extra.fill ?? ""}</div>`,
-      `<div class="hm-kt-note"${hide}${goal ? `${lang} title="${esc(goal)}"` : ""}>${esc(goal)}</div>`,
+      `<div class="hm-kt-note"${hide}${note ? `${lang} title="${esc(note)}"` : ""}>${goal.map((part) => `<span>${esc(part)}</span>`).join('<span class="hm-kt-sep"> · </span>')}</div>`,
       "</div>",
     ].join("");
   };
   if (target.hidden !== undefined) {
     const { lead, reason } = hiddenParts(target.label, target.hidden);
-    return shell("none", muted(lead), `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`);
+    return shell("none", muted(lead), [`${reason.charAt(0).toUpperCase()}${reason.slice(1)}`]);
   }
   if (!isNumber(target.value))
-    return shell("none", muted(`No ${target.label} for this period`), "");
+    return shell("none", muted(`No ${target.label} for this period`), []);
   const pace = target.pace;
-  const goal = `${isNumber(pace ?? null) ? `Pace ${value(pace as number)} · ` : ""}${target.label} ${value(target.value)}`;
+  const goal = [
+    ...(isNumber(pace ?? null) ? [`Pace ${value(pace as number)}`] : []),
+    `${target.label} ${value(target.value)}`,
+  ];
   const judged = kpiJudgement(block.value, target, metric.better);
   if (judged === undefined)
     return shell("none", muted("No value to compare with the target"), goal);

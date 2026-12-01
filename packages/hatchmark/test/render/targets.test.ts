@@ -334,7 +334,7 @@ describe("KPI target labels", () => {
           .replace(/\s+/g, " ")
           .trim(),
         tone: /class="hm-kt-att( hm-(good|bad))?"/.exec(lead)?.[2] ?? null,
-        note: /<div class="hm-kt-note"[^>]*>(.*)$/.exec(card)?.[1],
+        note: /<div class="hm-kt-note"[^>]*>(.*)$/.exec(card)?.[1]?.replace(/<[^>]+>/g, ""),
         spoken: /<div class="hm-sr">(.*?)<\/div>/.exec(card)?.[1],
       };
     });

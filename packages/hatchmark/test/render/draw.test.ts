@@ -459,10 +459,6 @@ describe("draw lists", () => {
   for (const { name, block, data } of kpis) {
     it(`${name}/${block.id} shows what the web KPI shows`, () => {
       const list = blockDrawList(block, data, { width: 160 }) as ChartDrawList | undefined;
-      if (block.target !== undefined) {
-        expect(list).toBeUndefined();
-        return;
-      }
       const tile = first(
         parseXml(
           renderKpi(readTitle(block, { data }), { data, theme: DEFAULT_THEME, paint: cssPaint }),
@@ -471,16 +467,22 @@ describe("draw lists", () => {
       ) as El;
       const shown = (cls: string) => {
         const part = first(tile, (e) => hasClass(e, cls));
-        return part ? words(part, (e) => hasClass(e, "hm-sr")) : "";
+        return part ? words(part, (e) => hasClass(e, "hm-sr") || hasClass(e, "hm-kt-sep")) : "";
       };
-      const texts = (list?.items ?? []).flatMap((i) =>
-        i.type === "text" ? [i.title ?? i.text] : [],
-      );
+      const items = list?.items ?? [];
+      const texts = items.flatMap((i, k) => {
+        if (i.type !== "text") return [];
+        const before = items[k - 1];
+        const sameTitle =
+          i.title !== undefined && before?.type === "text" && before.title === i.title;
+        return sameTitle ? [] : [i.title ?? i.text];
+      });
       const expected = [
         shown("hm-kpi-label"),
         shown("hm-kpi-value"),
         shown("hm-delta"),
-        shown("hm-kpi-note"),
+        shown("hm-kpi-note-m"),
+        shown("hm-kt"),
       ];
       expect(squash(texts.join(""))).toBe(squash(expected.join("")));
       const spark = first(tile, (e) => e.tag === "svg" && hasClass(e, "hm-spark"));
@@ -607,8 +609,7 @@ describe("draw lists", () => {
     const onTrack = dashboardDrawList(targets, { width: WIDTH }).blocks.find(
       (b) => b.id === "on_track",
     );
-    expect(onTrack).toMatchObject({ blockType: "kpi", status: "unsupported", reason: "target" });
-    expect(onTrack).not.toHaveProperty("list");
+    expect(onTrack).toMatchObject({ blockType: "kpi", status: "drawn" });
   });
 
   const texts = blocksOf<TextData>("text");
@@ -698,14 +699,30 @@ describe("draw lists", () => {
     }
   });
 
+  it("shows a KPI label on up to two lines on phones, with the full label as the title", () => {
+    const label = (title: string) => {
+      const block = { ...kpi("long", "revenue", 123, 120), title };
+      const data = dashboard("one", "One", [block]);
+      const list = blockDrawList(block, data, { width: 120, device: "phone" }) as ChartDrawList;
+      return list.items.filter(
+        (item) => item.type === "text" && item.fill === "textMuted" && item.size === 12,
+      );
+    };
+    const two = label("Revenue, no target named");
+    expect(two).toHaveLength(2);
+    expect(two.map((t) => t.type === "text" && t.text).join(" ")).toBe("Revenue, no target named");
+    expect(two.some((t) => t.type === "text" && t.title !== undefined)).toBe(false);
+    const long = "Net revenue after refunds, chargebacks, partner fees and regional sales tax";
+    const cut = label(long);
+    expect(cut).toHaveLength(2);
+    expect(cut.every((t) => t.type === "text" && t.title === long)).toBe(true);
+    expect(cut[1]?.type === "text" && cut[1].text.endsWith("…")).toBe(true);
+  });
+
   describe("KPI change placement", () => {
     const short = kpi("short", "revenue", 123, 120);
     const long = kpi("long", "revenue", 123_456_789, 1);
     const none = kpi("none", "revenue", 1_234_567_890, undefined);
-    const target = {
-      ...kpi("target", "revenue", 123_456_789, 1),
-      target: { id: "goal", label: "Goal", value: 120_000_000, attainment: 1.0288 },
-    } as KpiData;
     const dollars = (data: DashboardData): DashboardData => ({
       ...data,
       metrics: {
@@ -716,6 +733,11 @@ describe("draw lists", () => {
         },
       },
     });
+    const withTarget: KpiData = {
+      ...long,
+      target: (gallery("target-kpi-states").blocks.find((b) => b.id === "on_track") as KpiData)
+        .target as NonNullable<KpiData["target"]>,
+    };
     const beside = (other: KpiData) => dollars(dashboard("pair", "Pair", [short, other]));
     const spark = kpi("spark", "revenue", 123, 120, {
       sparkline: { grain: "month", buckets: ["2026-09-01", "2026-10-01"], values: [120, 123] },
@@ -792,6 +814,7 @@ describe("draw lists", () => {
       ["report", report([]), [["short", "long"]]],
       ["report with a break", report(["long"]), [["short"], ["long"]]],
       ["no comparison beside a change", beside(none), [["short", "none"]]],
+      ["a target KPI beside a change", beside(withTarget), [["short", "long"]]],
     ];
     const widths = Array.from({ length: 51 }, (_, i) => 279 + 3 * i);
 
@@ -813,7 +836,6 @@ describe("draw lists", () => {
       for (const width of widths) {
         const lone = alone(dollars(dashboard("one", "One", [short])), "short", width);
         expect(drawn(beside(none), width).get("short")?.at).toBe(lone);
-        expect(drawn(beside(target), width).get("short")?.at).toBe(lone);
         const split = drawn(report(["long"]), width);
         expect(split.get("short")?.at).toBe(lone);
         expect(split.get("long")?.at).toBe(alone(report([]), "long", width));

@@ -85,6 +85,8 @@ target: plan
   otherwise.
 - A period with no data shows `—` and "No data in this period". A real zero shows `$0`.
 - KPIs beside a taller chart stretch to its height. On phones, the strip wraps.
+- On phones a KPI's label shows on up to two lines, and a longer one ends with an ellipsis with the
+  full label as its title.
 - Hover, tap or focus the sparkline and use the arrow keys to read each month's value.
 
 ## Checks
@@ -93,5 +95,6 @@ target: plan
 | ------ | ------------------------------------------------------------------------------------- |
 | HM2028 | A KPI in a strip is set lower than the tallest `height` in it, so it is drawn taller. |
 | HM5080 | KPIs beside a taller chart leave most of their row empty. The help suggests a fix.    |
+| HM5081 | A KPI label wraps past two lines on phones, so its end is cut.                        |
 
 `hatchmark explain <code>` explains a check and how to fix it.

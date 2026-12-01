@@ -296,7 +296,10 @@ function attach(figure: HTMLElement, chart: RuntimeChart): void {
     const height = tip.offsetHeight;
     const right = innerWidth - 4;
     const bottom = innerHeight - 4;
-    const note = (figure.querySelector(".hm-kpi-note") ?? svg).getBoundingClientRect().bottom + 4;
+    const shown = [...figure.querySelectorAll(":is(.hm-kpi-note, .hm-kpi-note-m)")]
+      .map((n) => n.getBoundingClientRect())
+      .filter((b) => b.height > 0);
+    const note = (shown[0] ?? svg.getBoundingClientRect()).bottom + 4;
     let left = Math.max(4, Math.min(right - width, px - width / 2));
     let top = box.bottom + 8;
     if (top + height > bottom) {

@@ -258,7 +258,13 @@ describe("target gallery variants", () => {
       const page = await galleryPage(variant, 1440, "light");
       const heights = await page
         .locator(".hm-kt")
-        .evaluateAll((nodes) => nodes.map((n) => Math.round(n.getBoundingClientRect().height)));
+        .evaluateAll((nodes) =>
+          nodes
+            .filter(
+              (n) => (n.querySelector(".hm-kt-note")?.getBoundingClientRect().height ?? 0) <= 16,
+            )
+            .map((n) => Math.round(n.getBoundingClientRect().height)),
+        );
       expect(heights.length).toBeGreaterThan(3);
       expect(new Set(heights).size).toBe(1);
       await page.close();

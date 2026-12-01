@@ -337,6 +337,112 @@ export function formatReadAt(
   return { at, phrase: `on ${at}` };
 }
 
+const DAY = 86_400_000;
+const daysFrom = (a: Date, b: Date): number => Math.round((b.getTime() - a.getTime()) / DAY);
+
+function shiftMonths(date: Date, months: number): Date {
+  const shifted = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
+  const last = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, 0));
+  return new Date(
+    Date.UTC(
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      Math.min(date.getUTCDate(), last.getUTCDate()),
+    ),
+  );
+}
+
+function wholeMonths(span: DateSpan): number | undefined {
+  const start = parseDate(span.start);
+  const end = parseDate(span.end);
+  const months =
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
+  return months > 0 && start.getUTCDate() === end.getUTCDate() ? months : undefined;
+}
+
+const spanDays = (span: DateSpan): number => daysFrom(parseDate(span.start), parseDate(span.end));
+
+function monthToDate(span: DateSpan): boolean {
+  const start = parseDate(span.start);
+  const last = addDays(parseDate(span.end), -1);
+  return (
+    start.getUTCDate() === 1 &&
+    last.getUTCFullYear() === start.getUTCFullYear() &&
+    last.getUTCMonth() === start.getUTCMonth()
+  );
+}
+
+/**
+ * A span as a phone shows it: "12 months to Oct 30, 2026" or "30 days to Oct 30, 2026" when it
+ * trails the as-of date, otherwise as formatSpan.
+ */
+export function formatTrailingSpan(span: DateSpan, asOf: string, locale: string): string {
+  const last = addDays(parseDate(span.end), -1);
+  const lag = daysFrom(last, parseDate(asOf));
+  if (lag !== 0 && lag !== 1) return formatSpan(span, locale);
+  const months = wholeMonths(span);
+  if (months !== undefined && months >= 2) return `${months} months to ${formatDay(last, locale)}`;
+  const days = spanDays(span);
+  if (days >= 2 && days <= 120 && !monthToDate(span)) {
+    return `${days} days to ${formatDay(last, locale)}`;
+  }
+  return formatSpan(span, locale);
+}
+
+function yearEarlier(span: DateSpan): DateSpan {
+  const start = parseDate(span.start);
+  const end = parseDate(span.end);
+  const whole = start.getUTCDate() === 1 && end.getUTCDate() === 1;
+  return {
+    start: isoDay(shiftMonths(start, -12)),
+    end: isoDay(whole ? shiftMonths(end, -12) : addDays(shiftMonths(addDays(end, -1), -12), 1)),
+  };
+}
+const isoDay = (date: Date): string => date.toISOString().slice(0, 10);
+
+/**
+ * How a comparison span relates to the current one, such as "a year earlier" or "the 3 months
+ * before"; range is true when the text names the span itself, such as "Sep".
+ */
+export function formatRelation(
+  previous: DateSpan,
+  current: DateSpan,
+  locale: string,
+): { text: string; range: boolean } {
+  const shifted = yearEarlier(current);
+  if (previous.start === shifted.start && previous.end === shifted.end) {
+    return { text: "a year earlier", range: false };
+  }
+  if (monthToDate(current) && wholeMonths(current) === undefined) {
+    const start = parseDate(current.start);
+    const last = addDays(parseDate(current.end), -1);
+    if (
+      previous.start === isoDay(shiftMonths(start, -1)) &&
+      previous.end === isoDay(addDays(shiftMonths(last, -1), 1))
+    ) {
+      return {
+        text: `the same days of ${formatMonth(shiftMonths(start, -1), locale, false)}`,
+        range: false,
+      };
+    }
+  }
+  if (previous.end === current.start) {
+    const months = wholeMonths(current);
+    if (months !== undefined && months === wholeMonths(previous)) {
+      if (months === 1 && parseDate(previous.start).getUTCDate() === 1) {
+        return { text: formatPreviousSpan(previous, current, locale), range: true };
+      }
+      return {
+        text: months === 1 ? "the month before" : `the ${months} months before`,
+        range: false,
+      };
+    }
+    const days = spanDays(current);
+    if (days === spanDays(previous)) return { text: `the previous ${days} days`, range: false };
+  }
+  return { text: formatPreviousSpan(previous, current, locale), range: true };
+}
+
 export const formatDate = (date: string, locale: string): string =>
   formatDay(parseDate(date), locale);
 
