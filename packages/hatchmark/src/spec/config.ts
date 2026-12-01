@@ -343,6 +343,14 @@ function ambientRules(path: string, s: z.infer<typeof storageSchema>, ctx: z.Ref
         "an s3 path with credentials: ambient over HTTPS needs url_style: vhost: with path-style URLs the bucket sits inside the encrypted request, so Hatchmark could not keep the machine's identity to this source's bucket",
       ),
     );
+  if (!azure && s.url_style !== "path" && s.use_ssl !== false && /^s3:\/\/[^/]*\./.test(path))
+    ctx.addIssue(
+      customIssue(
+        "HM3001",
+        ["storage", "credentials"],
+        "an s3 bucket whose name has a dot is read with path-style URLs, so over HTTPS the bucket sits inside the encrypted request and Hatchmark could not keep the machine's identity to this source's bucket; name the credential variables in storage.key_id_env and storage.secret_env instead",
+      ),
+    );
   if (!azure && s.account !== undefined)
     ctx.addIssue(
       customIssue("HM3001", ["storage", "account"], "account applies only to an azure path"),

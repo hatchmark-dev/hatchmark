@@ -131,21 +131,21 @@ function secretOf(
       : variable(name, env, storage.secret_env, "storage.secret_env");
   const token = ambient?.cloud === "aws" ? ambient.token : "";
   const gcs = scheme === "gcs" || scheme === "gs";
+  const region = storage.region ?? (gcs ? "auto" : "us-east-1");
+  const endpoint = storeEndpoint(storage.endpoint, gcs, region);
+  const style = storage.url_style ?? (gcs ? "path" : "vhost");
   const fields = [
     `TYPE ${gcs ? "gcs" : "s3"}`,
     "PROVIDER config",
     `KEY_ID ${sqlText(keyId)}`,
     `SECRET ${sqlText(secret)}`,
     `SESSION_TOKEN ${sqlText(token)}`,
-    `REGION ${sqlText(storage.region ?? (gcs ? "auto" : "us-east-1"))}`,
-    `ENDPOINT ${sqlText(storage.endpoint ?? (gcs ? "storage.googleapis.com" : "s3.amazonaws.com"))}`,
-    `URL_STYLE ${sqlText(storage.url_style ?? (gcs ? "path" : "vhost"))}`,
+    `REGION ${sqlText(region)}`,
+    `ENDPOINT ${sqlText(endpoint)}`,
+    `URL_STYLE ${sqlText(style)}`,
     `USE_SSL ${storage.use_ssl === false ? "false" : "true"}`,
     `SCOPE ${scope}`,
   ];
-  const endpoint = (storage.endpoint ?? (gcs ? "storage.googleapis.com" : "s3.amazonaws.com"))
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/.*$/, "");
   const port = /:\d+$/.test(endpoint) ? "" : storage.use_ssl === false ? ":80" : ":443";
   const bucket = match?.[2] ?? "";
   return {
@@ -153,11 +153,24 @@ function secretOf(
     extension: "httpfs",
     secrets: ambient?.secrets ?? [keyId, secret],
     egress: [
-      storage.url_style === "vhost" || (storage.url_style === undefined && !gcs)
+      style === "vhost" && !(bucket.includes(".") && storage.use_ssl !== false)
         ? `${bucket}.${endpoint}${port}`
         : `${endpoint}${port}/${bucket}`,
     ],
   };
+}
+
+const GLOBAL_S3 = /^s3\.amazonaws\.com(:443)?$/i;
+
+// DuckDB's httpfs sends requests for the global endpoint s3.amazonaws.com to s3.<region>.amazonaws.com,
+// which is not where China's regions are served, and reads a bucket whose name has a dot with
+// path-style URLs over HTTPS whatever URL_STYLE says; the endpoint and the egress follow the host
+// DuckDB reaches.
+function storeEndpoint(configured: string | undefined, gcs: boolean, region: string): string {
+  const host = configured?.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  if (gcs) return host ?? "storage.googleapis.com";
+  if (host !== undefined && !GLOBAL_S3.test(host)) return host;
+  return `s3.${region}.${region.startsWith("cn-") ? "amazonaws.com.cn" : "amazonaws.com"}`;
 }
 
 function azureEgress(name: string, variableName: string | undefined, connection: string): string[] {
@@ -257,6 +270,18 @@ function storageError(
       caFile !== undefined
         ? `the certificate bundle in HATCHMARK_CA_FILE (${caFile}) replaces the system's trusted roots; it must hold the authority that signed the store's certificate, or your proxy's when it inspects TLS`
         : "when the store or a TLS-inspecting proxy uses a private certificate authority, set HATCHMARK_CA_FILE to a PEM file with that authority (and the public roots, if other hosts need them)",
+    );
+  }
+  const region = source.storage.region ?? "us-east-1";
+  if (
+    /^s3:/.test(source.path) &&
+    (source.storage.endpoint === undefined || GLOBAL_S3.test(source.storage.endpoint)) &&
+    /\bHTTP 301\b|PermanentRedirect/.test(text)
+  ) {
+    return new DatabaseError(
+      "HM2048",
+      `cannot read ${source.path} for source "${name}": the bucket is not in region ${region}, and the store asked for its own region's endpoint: ${text}`,
+      "set storage.region to the bucket's region",
     );
   }
   if (

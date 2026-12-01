@@ -4,6 +4,7 @@ import { lookup } from "node:dns/promises";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer as createHttps } from "node:https";
+import { connect, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -103,6 +104,11 @@ async function command(root: string, args: string[], env: Record<string, string>
   };
 }
 
+const portOf = (server: Server) => {
+  const address = server.address();
+  return typeof address === "object" && address ? address.port : 0;
+};
+
 const said = (r: { errors: { code: string; message: string }[] }) =>
   r.errors.map((e) => `${e.code} ${e.message}`).join(" | ");
 
@@ -126,6 +132,19 @@ describe("credentials: ambient in the project schema", () => {
     const checked = await command(await project({ path: at, storage }), ["check"], {});
     return checked.errors.map((e) => `${e.code} ${e.pointer} ${e.message}`);
   };
+
+  it("refuses credentials: ambient over HTTPS for a bucket whose name has a dot", async () => {
+    const dotted = "s3://shop.orders/sales/*.csv";
+    expect(await codes({ credentials: "ambient" }, dotted)).toEqual([
+      expect.stringMatching(
+        /^HM3001 \/sources\/s\/storage\/credentials an s3 bucket whose name has a dot/,
+      ),
+    ]);
+    expect(
+      await codes({ credentials: "ambient", endpoint: "127.0.0.1:9000", use_ssl: false }, dotted),
+    ).toEqual([]);
+    expect(await codes({ key_id_env: "K", secret_env: "S" }, dotted)).toEqual([]);
+  });
 
   it("accepts an s3 source with credentials: ambient and no variables", async () => {
     expect(await codes({ credentials: "ambient" })).toEqual([]);
@@ -521,6 +540,215 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
     );
     expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
     expect(built.out).not.toContain("mi-token-value");
+  });
+});
+
+describe("S3 sources on AWS without storage.endpoint", () => {
+  const keys = { K: "AKIAEXAMPLEKEYID0001", S: "example-secret-value" };
+  const reach = async (
+    storage: Record<string, unknown>,
+    env: Record<string, string> = keys,
+    at = "s3://shop-orders/sales/*.csv",
+  ) => {
+    const corporate = await testProxy(() => 403);
+    const root = await project({ path: at, storage });
+    const built = await command(root, ["build"], { HTTPS_PROXY: corporate.url, ...env });
+    return { built, hosts: [...new Set(corporate.log.map((l) => l.line))] };
+  };
+  const named = { key_id_env: "K", secret_env: "S" };
+
+  it("connects to the bucket's regional virtual-host endpoint, the host DuckDB reaches", async () => {
+    const { built, hosts } = await reach({ ...named, region: "us-west-2" });
+    expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.us-west-2.amazonaws.com:443"]);
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
+  });
+
+  it("uses us-east-1's regional endpoint without a region and for the global endpoint", async () => {
+    for (const storage of [named, { ...named, endpoint: "s3.amazonaws.com" }]) {
+      const { built, hosts } = await reach(storage);
+      expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.us-east-1.amazonaws.com:443"]);
+    }
+  });
+
+  it("connects to the regional endpoint with path-style URLs", async () => {
+    const { built, hosts } = await reach({ ...named, region: "ap-southeast-2", url_style: "path" });
+    expect(hosts, said(built)).toEqual(["CONNECT s3.ap-southeast-2.amazonaws.com:443"]);
+  });
+
+  it("connects to the regional endpoint with the instance role", async () => {
+    const service = await imds("shop-reader", {
+      AccessKeyId: "ASIAEXAMPLEKEYID0001",
+      SecretAccessKey: "instance-secret-value",
+      Token: "instance-token-value",
+    });
+    const { built, hosts } = await reach(
+      { credentials: "ambient", chain: ["instance"], region: "eu-central-1" },
+      { AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url },
+    );
+    expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.eu-central-1.amazonaws.com:443"]);
+    expect(built.out).not.toContain("instance-secret-value");
+  });
+
+  it("connects to storage.googleapis.com for a gcs path", async () => {
+    const corporate = await testProxy(() => 403);
+    const root = await project({ path: "gs://shop-orders/sales/*.csv", storage: named });
+    const built = await command(root, ["build"], { HTTPS_PROXY: corporate.url, ...keys });
+    const hosts = [...new Set(corporate.log.map((l) => l.line))];
+    expect(hosts, said(built)).toEqual(["CONNECT storage.googleapis.com:443"]);
+  });
+
+  it("connects to China's regional endpoints under amazonaws.com.cn", async () => {
+    const vhost = await reach({ ...named, region: "cn-north-1" });
+    expect(vhost.hosts, said(vhost.built)).toEqual([
+      "CONNECT shop-orders.s3.cn-north-1.amazonaws.com.cn:443",
+    ]);
+    const pathStyle = await reach({ ...named, region: "cn-northwest-1", url_style: "path" });
+    expect(pathStyle.hosts, said(pathStyle.built)).toEqual([
+      "CONNECT s3.cn-northwest-1.amazonaws.com.cn:443",
+    ]);
+  });
+
+  it("treats the global endpoint with port 443 as the global endpoint", async () => {
+    const { built, hosts } = await reach({ ...named, endpoint: "s3.amazonaws.com:443" });
+    expect(hosts, said(built)).toEqual(["CONNECT shop-orders.s3.us-east-1.amazonaws.com:443"]);
+  });
+
+  it("reads a bucket whose name has a dot at the regional endpoint, as DuckDB does", async () => {
+    const { built, hosts } = await reach(
+      { ...named, region: "us-west-2" },
+      keys,
+      "s3://shop.orders/sales/*.csv",
+    );
+    expect(hosts, said(built)).toEqual(["CONNECT s3.us-west-2.amazonaws.com:443"]);
+    expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
+  });
+
+  it("keeps virtual-host URLs for a bucket whose name has a dot over plain HTTP", async () => {
+    const service = await imds("shop-reader", {
+      AccessKeyId: "ASIAEXAMPLEKEYID0002",
+      SecretAccessKey: "instance-secret-value",
+      Token: "instance-token-value",
+    });
+    const custom = "shop.orders.objects.example.test:8080";
+    const cases: [Record<string, unknown>, string][] = [
+      [{ ...named, endpoint: "objects.example.test:8080", use_ssl: false }, custom],
+      [
+        { ...named, endpoint: "objects.example.test:8080", use_ssl: false, url_style: "vhost" },
+        custom,
+      ],
+      [{ ...named, region: "us-west-2", use_ssl: false }, "shop.orders.s3.us-west-2.amazonaws.com"],
+      [
+        {
+          credentials: "ambient",
+          chain: ["instance"],
+          endpoint: "objects.example.test:8080",
+          use_ssl: false,
+        },
+        custom,
+      ],
+    ];
+    for (const [storage, expected] of cases) {
+      const corporate = await testProxy(() => 403);
+      const root = await project({ path: "s3://shop.orders/sales/*.csv", storage });
+      const built = await command(root, ["build"], {
+        http_proxy: corporate.url,
+        AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+        ...keys,
+      });
+      const hosts = corporate.log.map((l) => new URL(l.line.split(" ")[1] ?? "").host);
+      expect(new Set(hosts), said(built)).toEqual(new Set([expected]));
+    }
+  });
+
+  it("names storage.region when AWS answers that the bucket is in another region", async () => {
+    const host = "shop-orders.s3.us-east-1.amazonaws.com";
+    const tls = await certificates([host]);
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+      res.writeHead(301, { "content-type": "application/xml", "x-amz-bucket-region": "eu-west-1" });
+      res.end(
+        "<Error><Code>PermanentRedirect</Code><Message>The bucket you are attempting to access must be addressed using the specified endpoint.</Message></Error>",
+      );
+    });
+    const { createServer } = await import("node:http");
+    const corporate = createServer();
+    const seen: string[] = [];
+    corporate.on("connect", (req, client: Socket, head: Buffer) => {
+      seen.push(String(req.url));
+      const upstream = connect(portOf(store), "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+      upstream.on("error", () => client.destroy());
+      client.on("error", () => upstream.destroy());
+    });
+    for (const server of [store, corporate]) {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    }
+    const root = await project({ path: "s3://shop-orders/sales/*.csv", storage: named });
+    const built = await command(root, ["build"], {
+      ...keys,
+      HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+      HATCHMARK_CA_FILE: tls.ca,
+    });
+    expect(new Set(seen)).toEqual(new Set([`${host}:443`]));
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2048"]);
+    expect(said(built)).toContain("the bucket is not in region us-east-1");
+    expect(built.out).toContain("set storage.region to the bucket's region");
+  });
+
+  it("keeps the generic diagnosis when a configured store answers 301", async () => {
+    const { createServer } = await import("node:http");
+    const store = createServer((_req, res) => {
+      res.writeHead(301, { "content-type": "text/html" });
+      res.end("<html><body>Moved Permanently</body></html>");
+    });
+    await new Promise<void>((resolve) => store.listen(0, "127.0.0.1", resolve));
+    afterAll(() => new Promise<void>((resolve) => store.close(() => resolve())));
+    const root = await project({
+      path: "s3://shop-orders/sales/*.csv",
+      storage: {
+        ...named,
+        endpoint: `127.0.0.1:${portOf(store)}`,
+        url_style: "path",
+        use_ssl: false,
+      },
+    });
+    const built = await command(root, ["build"], keys);
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2015"]);
+    expect(said(built)).not.toContain("not in region");
+  });
+
+  it("keeps the generic diagnosis for a 301 from any configured endpoint", async () => {
+    for (const endpoint of [
+      "fixture-12764307.us-east-1.elb.amazonaws.com",
+      "s3-1234567890.us-east-1.elb.amazonaws.com",
+      "s3-gateway-1234567890.us-east-1.elb.amazonaws.com",
+      "s3-gw-0123456789abcdef.elb.us-east-1.amazonaws.com",
+      "s3.us-west-2.amazonaws.com",
+      "abc123.execute-api.us-east-1.amazonaws.com",
+    ]) {
+      const corporate = await testProxy(() => 301);
+      const root = await project({
+        path: "s3://shop-orders/sales/*.csv",
+        storage: { ...named, endpoint, url_style: "path", use_ssl: false },
+      });
+      const built = await command(root, ["build"], { http_proxy: corporate.url, ...keys });
+      expect(corporate.log.length, said(built)).toBeGreaterThan(0);
+      expect(
+        built.errors.map((e) => e.code),
+        said(built),
+      ).toEqual(["HM2015"]);
+      expect(said(built)).not.toContain("not in region");
+    }
   });
 });
 
