@@ -190,13 +190,22 @@ same on every run, but small values next to very large ones may be lost. Store s
 smaller unit, as DECIMAL in Parquet, or in separate columns.
 
 Fifteen significant digits hold cents only below 1e13 (ten trillion). When the value a block
-shows for a floating-point sum or average (the average itself, not the sum behind it) reaches
+reads for a floating-point sum or average (the average itself, not the sum behind it) reaches
 ±1e13 in any row, time bucket or total, run also warns with HM4004, naming the metric and the
 block. Both checks leave out NaN and infinite values. A table whose rows stay below 1e13 still warns when its total reaches it.
 Store such values in a larger unit, such as thousands, or as DECIMAL in Parquet.
 
 SQL metrics run on one thread, since their SQL cannot be rewritten. A SQL result that is not a
-number (division by zero) is empty, never 0.
+number (division by zero) is empty, never 0. A SQL metric whose result is floating-point, such as
+the SUM or MAX of a DOUBLE column, keeps 15 significant digits like any float result, and run warns
+with HM4004 when its value reaches ±1e13 under the same rule. The check reads the result's type,
+so it skips a SQL metric whose result is an integer or DECIMAL. That type alone does not make the
+arithmetic exact: `CAST(sum(amount) AS DECIMAL(38, 2))` adds DOUBLE values first and only
+relabels the result. Store amounts as DECIMAL in the source and sum them as DECIMAL.
+
+HM4004 checks the page as it is built for the dashboard's default period and filter values,
+including every group of a table before `limit`. Values that appear only under another period
+preset, a pick, an Other row or a custom range chosen in the browser are not checked.
 
 ## Plans
 
