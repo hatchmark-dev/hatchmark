@@ -299,9 +299,12 @@ for (const timezoneId of ZONES) {
         };
         const preset = await read("last_7_days");
         const sameLabel = await read(`${day(7)}..${day(1)}`);
-        const sameDays = await read(`${day(8)}..${day(2)}`);
-        expect(preset.revenue).toBe(sameDays.revenue);
-        expect(sameLabel.caption).toBe(preset.caption);
+        const sameDays = await read(`${day(7)}..${day(2)}`);
+        expect(sameLabel.revenue).toBe(sameDays.revenue);
+        expect(sameLabel.caption?.split(" compared with ")[0]).toBe(
+          sameDays.caption?.split(" compared with ")[0],
+        );
+        expect(sameLabel.caption).not.toBe(preset.caption);
         if (sameLabel.revenue !== preset.revenue) expect(sameLabel.note).not.toBe(preset.note);
         for (const r of [preset, sameLabel, sameDays]) expect(r.errors).toEqual([]);
       });
@@ -594,7 +597,8 @@ describe("range text the browser redraws, in a fr-FR browser", () => {
       await page.locator("[data-hm-cal=apply]").click();
       await settled(page);
       expect(await button.textContent()).toContain(typed);
-      expect(await caption(page)).toBe(periodCaption(periods.presets.last_7_days as DashboardData));
+      const typedCaption = await caption(page);
+      expect(typedCaption).not.toBe(periodCaption(periods.presets.last_7_days as DashboardData));
 
       const shorter = new Date(Date.parse(`${last}T00:00:00Z`) - 86_400_000)
         .toISOString()
@@ -609,6 +613,9 @@ describe("range text the browser redraws, in a fr-FR browser", () => {
       await settled(page);
       expect(await button.textContent()).toContain(live);
       expect((await caption(page))?.startsWith(live)).toBe(true);
+      expect((await caption(page))?.split(" compared with ")[0]).toBe(
+        typedCaption?.split(" compared with ")[0],
+      );
       await page.close();
     });
   }

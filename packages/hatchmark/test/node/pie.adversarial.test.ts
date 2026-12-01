@@ -420,12 +420,13 @@ const addDays = (d: string, n: number) =>
   new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
 const asOfOf = (h: string) => (h.endsWith("00:00:00") ? addDays(day(h), -1) : day(h));
 function rangeWindow(range: string, asOf: string, horizon: string): Window {
-  const rangeEnd = addDays(asOf, 1);
-  const cap = horizon < rangeEnd ? day(horizon) : rangeEnd;
-  const toDate = (start: string): Window =>
-    horizon >= rangeEnd || horizon.endsWith("00:00:00.000000")
-      ? [start, cap]
-      : [start, addDays(day(horizon), 1), horizon];
+  const upTo = (start: string, end: string): Window =>
+    horizon >= end
+      ? [start, end]
+      : horizon.endsWith("00:00:00.000000")
+        ? [start, day(horizon)]
+        : [start, addDays(day(horizon), 1), horizon];
+  const toDate = (start: string) => upTo(start, addDays(asOf, 1));
   const y = asOf.slice(0, 4);
   const m = asOf.slice(5, 7);
   const monthStart = `${y}-${m}-01`;
@@ -437,14 +438,20 @@ function rangeWindow(range: string, asOf: string, horizon: string): Window {
     case "year_to_date":
       return toDate(`${y}-01-01`);
     case "last_7_days":
-      return [addDays(cap, -7), cap];
+      return toDate(addDays(asOf, -6));
     case "last_30_days":
-      return [addDays(cap, -30), cap];
+      return toDate(addDays(asOf, -29));
     case "all_time":
-      return ["0001-01-01", cap];
+      return toDate("0001-01-01");
     case "last_complete_month": {
-      const prev = new Date(Date.UTC(Number(y), Number(m) - 2, 1)).toISOString().slice(0, 10);
-      return [prev, monthStart < cap ? monthStart : cap];
+      const monthBefore = (d: string) =>
+        new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1))
+          .toISOString()
+          .slice(0, 10);
+      const end = `${addDays(asOf, 1).slice(0, 7)}-01`;
+      const complete = horizon >= end ? addDays(asOf, 1) : day(horizon);
+      const start = monthBefore(`${complete.slice(0, 7)}-01`);
+      return [start, `${complete.slice(0, 7)}-01`];
     }
   }
   throw new Error(range);

@@ -236,7 +236,6 @@ let oracle: Oracle;
 let edge: Awaited<ReturnType<typeof writeProject>>;
 let ytd: Awaited<ReturnType<typeof run>>;
 const local = `(ordered_at AT TIME ZONE '${NY}')`;
-const THROUGH = "2026-04-30";
 const HORIZON = "2026-04-30T04:00:00.000001Z";
 
 beforeAll(async () => {
@@ -404,7 +403,7 @@ describe("DuckDB executor against a SQL ROLLUP oracle", () => {
         CAST(count(*) FILTER (WHERE CAST(${local} AS DATE) = DATE '2026-01-31') AS DOUBLE) AS jan_31,
         CAST(count(*) FILTER (WHERE CAST(${local} AS DATE) > DATE '2026-01-31') AS DOUBLE) AS after_jan,
         CAST(count(*) FILTER (WHERE channel IS DISTINCT FROM 'app') AS DOUBLE) AS web_or_null
-      FROM read_csv('${csv}') WHERE ${local} < TIMESTAMP '${THROUGH}'`);
+      FROM read_csv('${csv}') WHERE ordered_at < TIMESTAMPTZ '${HORIZON}'`);
     expect(o).toMatchObject({ not_west: 4, sql_neq: 2, jan: 3, sql_between: 1, jan_31: 2 });
     expect(value("not_west")).toBe(o?.not_west);
     expect(value("not_in_west")).toBe(o?.not_west);
@@ -426,7 +425,7 @@ describe("DuckDB executor against a SQL ROLLUP oracle", () => {
     expect(diagnostics).toEqual([]);
     expect(data?.period).toEqual({ range: "all_time", compare: "previous_period" });
     const kpi = block<KpiData>(data, "orders");
-    expect(kpi.value).toBe(6);
+    expect(kpi.value).toBe(7);
     expect(Object.keys(kpi)).not.toContain("previousValue");
     expect(Object.keys(kpi)).not.toContain("current");
   });
@@ -434,7 +433,7 @@ describe("DuckDB executor against a SQL ROLLUP oracle", () => {
   it("binds a select filter's default, matching the column case-insensitively", async () => {
     const { data, diagnostics } = await run(edge.root, edge.project, "region_west");
     expect(diagnostics).toEqual([]);
-    expect(block<KpiData>(data, "orders").value).toBe(3);
+    expect(block<KpiData>(data, "orders").value).toBe(4);
   });
 
   it("snaps the first week back to its Sunday and buckets Sunday weeks in New York", async () => {
@@ -444,7 +443,7 @@ describe("DuckDB executor against a SQL ROLLUP oracle", () => {
       kind: "time",
       grain: "week",
       buckets: ["2026-03-29", "2026-04-05", "2026-04-12", "2026-04-19", "2026-04-26"],
-      window: { start: "2026-03-29", end: "2026-05-01" },
+      window: { start: "2026-03-29", end: "2026-05-01", endAt: "2026-04-30T00:00:00.000001" },
     });
     expect(line.series.map((s) => s.values)).toEqual([
       [0, 110, 0, 0, 150],
@@ -468,8 +467,8 @@ describe("DuckDB executor against a SQL ROLLUP oracle", () => {
     ]);
     expect(data?.asOf).toBe("2026-05-02");
     expect(block<KpiData>(data, "orders")).toMatchObject({
-      value: 1,
-      current: { start: "2026-04-23", end: THROUGH },
+      value: 2,
+      current: { start: "2026-04-26", end: "2026-05-01", endAt: "2026-04-30T00:00:00.000001" },
     });
     expect(block<KpiData>(data, "sessions").value).toBe(1);
   });
@@ -739,7 +738,7 @@ describe("DuckDB executor queries", () => {
         "HM5001",
         "warning",
         "/blocks/0/grains",
-        'block "daily" draws 1216 day points per series, more than 1000',
+        'block "daily" draws 1215 day points per series, more than 1000',
       ],
     ]);
   });

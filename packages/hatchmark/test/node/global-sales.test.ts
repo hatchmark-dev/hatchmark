@@ -17,8 +17,7 @@ const ROOT = fileURLToPath(new URL("../../examples/global-sales/", import.meta.u
 const CSV = `${ROOT}data/orders.csv`;
 const LOCAL = "(ordered_at AT TIME ZONE 'America/New_York')";
 const CURRENT = `${LOCAL} >= TIMESTAMP '2025-11-01' AND ${LOCAL} < TIMESTAMP '2026-11-01'`;
-const WHOLE = `${LOCAL} >= TIMESTAMP '2025-10-31' AND ${LOCAL} < TIMESTAMP '2026-10-31'`;
-const WHOLE_PREVIOUS = `${LOCAL} >= TIMESTAMP '2024-10-31' AND ${LOCAL} < TIMESTAMP '2025-10-31'`;
+const PREVIOUS = `${LOCAL} >= TIMESTAMP '2024-11-01' AND ${LOCAL} < TIMESTAMP '2025-10-31 18:54:53.000001'`;
 const PAID = "status = 'paid'";
 
 let oracle: Oracle;
@@ -52,8 +51,8 @@ describe("global-sales example", () => {
     expect(data.period).toEqual({
       range: "last_12_months",
       compare: "previous_period",
-      current: { start: "2025-11-01", end: "2026-11-01" },
-      previous: { start: "2024-11-01", end: "2025-11-01" },
+      current: { start: "2025-11-01", end: "2026-11-01", endAt: "2026-10-31T18:54:53.000001" },
+      previous: { start: "2024-11-01", end: "2025-11-01", endAt: "2025-10-31T18:54:53.000001" },
     });
   });
 
@@ -67,7 +66,7 @@ describe("global-sales example", () => {
             CAST(count(*) AS DOUBLE) AS placed
           FROM read_csv('${CSV}') WHERE ${where}`)
       )[0] ?? {};
-    const [now, before] = [await window(WHOLE), await window(WHOLE_PREVIOUS)];
+    const [now, before] = [await window(CURRENT), await window(PREVIOUS)];
     const n = (row: Record<string, unknown>, key: string) => row[key] as number;
     const expected = {
       revenue: [n(now, "revenue"), n(before, "revenue")],
@@ -105,7 +104,7 @@ describe("global-sales example", () => {
         CAST(count(*) FILTER (WHERE ${PAID}) AS DOUBLE) AS orders,
         CAST(count(DISTINCT customer_id) FILTER (WHERE ${PAID}) AS DOUBLE) AS customers,
         CAST(GROUPING(country) AS INTEGER) AS g
-      FROM read_csv('${CSV}') WHERE ${WHOLE}
+      FROM read_csv('${CSV}') WHERE ${CURRENT}
       GROUP BY ROLLUP (country)
       ORDER BY g, revenue DESC, country`);
     const leaves = rows.filter((r) => r.g === 0);
@@ -138,7 +137,7 @@ describe("global-sales example", () => {
   it("matches the channel bar, null channel included, and the monthly region series", async () => {
     const channels = await oracle.rows(`
       SELECT channel, CAST(sum(amount) AS DOUBLE) AS revenue FROM read_csv('${CSV}')
-      WHERE ${PAID} AND ${WHOLE} GROUP BY channel ORDER BY revenue DESC`);
+      WHERE ${PAID} AND ${CURRENT} GROUP BY channel ORDER BY revenue DESC`);
     const bar = block<BarData>("revenue_by_channel");
     expect(bar.axis.kind === "category" && bar.axis.categories).toEqual(
       channels.map((r) => r.channel),

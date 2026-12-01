@@ -371,10 +371,14 @@ function context(world: World, period: Period): Ctx {
   if (period.asOf === "latest_data") T = Math.max(...hs);
   else if (period.asOf === "latest_common_data") T = Math.min(...hs);
   else T = midnight(addDays(period.asOf, 1));
-  const local = localOf(T);
-  const rowAtT = T === orders.horizon;
-  const tDay =
-    local.endsWith("T00:00:00") && !rowAtT ? addDays(local.slice(0, 10), -1) : local.slice(0, 10);
+  const dayOf = (at: number) => {
+    const local = localOf(at);
+    return local.endsWith("T00:00:00") && at !== orders.horizon
+      ? addDays(local.slice(0, 10), -1)
+      : local.slice(0, 10);
+  };
+  const tDay = dayOf(T);
+  const pageNext = addDays(dayOf(Math.min(T, Math.max(...hs))), 1);
   const next = addDays(tDay, 1);
   const r = period.range;
   let start: string;
@@ -386,13 +390,15 @@ function context(world: World, period: Period): Ctx {
   else if (r === "year_to_date") start = `${tDay.slice(0, 4)}-01-01`;
   else if (r === "month_to_date") start = `${tDay.slice(0, 8)}01`;
   else if (r === "last_complete_month") {
-    end = `${next.slice(0, 8)}01`;
+    end = `${(pageNext < next ? pageNext : next).slice(0, 8)}01`;
     start = addMonths(end, -1);
   } else {
     const e = r as { start: string; end: string };
     start = e.start;
     end = e.end < next ? e.end : next;
   }
+  if (r !== "last_complete_month")
+    end = pageNext <= start ? start : pageNext < end ? pageNext : end;
   return { T, start, end, src: world.src };
 }
 
@@ -802,7 +808,7 @@ describe("a source whose horizon is before the window start", () => {
       { edges: "clip", incomplete: "show", metrics: ["refunds"] },
       { asOf: "2026-12-02", range: "month_to_date" },
     );
-    expect(refunds.values).toEqual([null]);
+    expect(refunds.values).toEqual([]);
     expect(codes).not.toContain("HM4014");
   });
 

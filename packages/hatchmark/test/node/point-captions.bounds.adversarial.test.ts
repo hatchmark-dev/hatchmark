@@ -162,13 +162,10 @@ it("agrees on a custom comparison with timestamp snapshots and a shared horizon"
       );
     }
     const reads =
-      await oracle.rows(`SELECT 'left' AS part, * FROM (SELECT v, strftime("at" AT TIME ZONE 'UTC', '%Y-%m-%d') AS day FROM left_levels WHERE "at" >= TIMESTAMPTZ '2026-10-01T00:00:00Z' AND "at" < TIMESTAMPTZ '2026-10-15T12:00:00.000001Z' ORDER BY "at" DESC LIMIT 1)
+      await oracle.rows(`SELECT 'left' AS part, * FROM (SELECT v, strftime("at" AT TIME ZONE 'UTC', '%Y-%m-%d') AS day FROM left_levels WHERE "at" >= TIMESTAMPTZ '2026-10-01T00:00:00Z' AND "at" < TIMESTAMPTZ '2026-10-15T00:00:00Z' ORDER BY "at" DESC LIMIT 1)
       UNION ALL
-      SELECT 'right' AS part, * FROM (SELECT v, strftime("at" AT TIME ZONE 'UTC', '%Y-%m-%d') AS day FROM right_levels WHERE "at" >= TIMESTAMPTZ '2026-10-01T00:00:00Z' AND "at" < TIMESTAMPTZ '2026-10-15T12:00:00.000001Z' ORDER BY "at" DESC LIMIT 1)`);
-    expect(reads).toEqual([
-      { part: "left", v: 60, day: "2026-10-14" },
-      { part: "right", v: 20, day: "2026-10-15" },
-    ]);
+      SELECT 'right' AS part, * FROM (SELECT v, strftime("at" AT TIME ZONE 'UTC', '%Y-%m-%d') AS day FROM right_levels WHERE "at" >= TIMESTAMPTZ '2026-10-01T00:00:00Z' AND "at" < TIMESTAMPTZ '2026-10-15T00:00:00Z' ORDER BY "at" DESC LIMIT 1)`);
+    expect(reads).toEqual([{ part: "left", v: 60, day: "2026-10-14" }]);
     const base = await runDashboard(project, "d", executor);
     if (!base.data) throw new Error(JSON.stringify(base.diagnostics));
     const periods = await runPeriodData(project, "d", executor, base.data);
@@ -178,7 +175,7 @@ it("agrees on a custom comparison with timestamp snapshots and a shared horizon"
     const cubed = customRangeDashboard(periods.data.custom, "p", range);
     const server = bound.data?.blocks[0] as KpiData;
     const browser = cubed.blocks[0] as KpiData;
-    expect([server.previousValue, browser.previousValue]).toEqual([3, 3]);
+    expect([server.previousValue, browser.previousValue]).toEqual([null, null]);
     expect([server.previousAt, browser.previousAt]).toEqual([undefined, undefined]);
   } finally {
     oracle.close();

@@ -227,7 +227,7 @@ it("shares one pick column between a map and a bar when every value is its own r
   const header = Object.keys(data.states)[0] ?? "";
   expect(kpi(data, header, "country", "United States")).toBe(3);
   expect(kpi(data, header, "country", "Canada")).toBe(2);
-  expect(kpi(data, header, "country", "Atlantis")).toBe(8);
+  expect(kpi(data, header, "country", "Atlantis")).toBe(9);
 });
 
 it("keeps a pick under a filter where the value has rows but falls out of a top list", async () => {

@@ -82,33 +82,30 @@ const sum = (bar: BarData) =>
 const caption = (bar: BarData, data: DashboardData) =>
   blockHeading(bar, { data } as Parameters<typeof blockHeading>[1]).subtitle;
 
-const dayAfter = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-
 describe("category bars caption the window their numbers read", () => {
   const cases: {
     name: string;
     range: RangeSpec;
     shown: string;
-    window: DateSpan | { through: string };
+    window: DateSpan | { through: string; throughAt: string };
   }[] = [
     {
       name: "last 12 months with a partial as-of day",
       range: "last_12_months",
-      shown: "Oct 31, 2025 – Oct 30, 2026",
-      window: { start: "2025-10-31", end: "2026-10-31" },
+      shown: "Nov 2025 – Oct 2026, through 6:54 PM",
+      window: { start: "2025-11-01", end: "2026-11-01", endAt: "2026-10-31T18:54:53.000001" },
     },
     {
       name: "last 45 days",
       range: { last: 45, unit: "day" },
-      shown: "Sep 16 – Oct 30, 2026",
-      window: { start: "2026-09-16", end: "2026-10-31" },
+      shown: "Sep 17 – Oct 31, 2026, through 6:54 PM",
+      window: { start: "2026-09-17", end: "2026-11-01", endAt: "2026-10-31T18:54:53.000001" },
     },
     {
-      name: "last complete month cut by the horizon",
+      name: "last complete month at a mid-day as-of is the last month the horizon completes",
       range: "last_complete_month",
-      shown: "Oct 1 – 30, 2026",
-      window: { start: "2026-10-01", end: "2026-10-31" },
+      shown: "Sep 2026",
+      window: { start: "2026-09-01", end: "2026-10-01" },
     },
     {
       name: "month to date",
@@ -119,8 +116,8 @@ describe("category bars caption the window their numbers read", () => {
     {
       name: "all time",
       range: "all_time",
-      shown: "through Oct 30, 2026",
-      window: { through: "2026-10-30" },
+      shown: "through Oct 31, 2026, 6:54 PM",
+      window: { through: "2026-10-31", throughAt: "2026-10-31T18:54:53.000001" },
     },
   ];
 
@@ -141,23 +138,26 @@ describe("category bars caption the window their numbers read", () => {
 
       const bar = block<BarData>(data, "channels");
       const from = "through" in c.window ? undefined : c.window.start;
-      const before =
-        "through" in c.window ? dayAfter(c.window.through) : (c.window.endAt ?? c.window.end);
+      const before = "through" in c.window ? c.window.throughAt : (c.window.endAt ?? c.window.end);
       const expected = await revenue(csv, from, before);
       expect(sum(bar)).toBeCloseTo(expected, 6);
       expect(sum(block<BarData>(data, "whole"))).toBeCloseTo(expected, 6);
       expect(kpi.value).toBeCloseTo(expected, 6);
 
       expect(line.axis.kind).toBe("time");
-      if (line.axis.kind === "time") expect(line.axis.window.end).toBe("2026-11-01");
+      if (line.axis.kind === "time")
+        expect(line.axis.window.end).toBe("through" in c.window ? "2026-11-01" : c.window.end);
     });
   }
 
-  it("keeps the dashboard's nominal range in the period text while KPI and bars say their own", async () => {
+  it("names the window the KPI reads in the period text", async () => {
     const { data } = await build("last_12_months");
-    expect(data.period.current).toEqual({ start: "2025-11-01", end: "2026-11-01" });
-    expect(formatSpan(data.period.current as DateSpan, "en-US")).toBe("Nov 2025 – Oct 2026");
-    expect(caption(block<BarData>(data, "channels"), data)).not.toBe("Nov 2025 – Oct 2026");
+    expect(data.period.current).toEqual({
+      start: "2025-11-01",
+      end: "2026-11-01",
+      endAt: "2026-10-31T18:54:53.000001",
+    });
+    expect(data.period.current).toEqual(block<KpiData>(data, "revenue").current);
   });
 });
 
@@ -211,10 +211,10 @@ describe("category bars follow every period preset and a custom range", () => {
       ];
       expect(states).toHaveLength(5);
       const shown = [
-        "Oct 31, 2025 – Oct 30, 2026",
-        "Sep 16 – Oct 30, 2026",
+        "Nov 2025 – Oct 2026, through 6:54 PM",
+        "Sep 17 – Oct 31, 2026, through 6:54 PM",
         "Oct 2026, through 6:54 PM",
-        "through Oct 30, 2026",
+        "through Oct 31, 2026, 6:54 PM",
         "Oct 1 – 30, 2026",
       ];
       expect(
@@ -231,7 +231,7 @@ describe("category bars follow every period preset and a custom range", () => {
         const expected = await revenue(
           csv,
           kpi.current?.start,
-          kpi.current === undefined ? "2026-10-31" : (kpi.current.endAt ?? kpi.current.end),
+          kpi.current === undefined ? "2026-11-01" : (kpi.current.endAt ?? kpi.current.end),
         );
         for (const id of ["channels", "titled", "whole"]) {
           const bar = block<BarData>(data, id);

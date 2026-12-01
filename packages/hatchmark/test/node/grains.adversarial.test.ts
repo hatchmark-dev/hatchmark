@@ -423,15 +423,23 @@ describe("a select, a period and a grain filter combined", () => {
     expect(r.errors).toEqual([]);
     const data = r.data as DashboardData;
     const current = data.period.current as { start: string; end: string };
-    expect(current).toEqual({ start: "2025-11-01", end: "2026-11-01" });
+    expect(current).toEqual({
+      start: "2025-11-01",
+      end: "2026-11-01",
+      endAt: "2026-10-31T18:54:53.000001",
+    });
     const window: [string, string] = [current.start, current.end];
     const where: Where = (x) => x.region === "EMEA" || x.region === "APAC";
     const { cells, problems } = compareBlocks(data, bl, c.anchors, window, where, "week");
     expect(problems.slice(0, 5)).toEqual([]);
     expect(cells).toBeGreaterThan(1000);
     const k = data.blocks.find((b) => b.id === "k_rev") as KpiData;
-    const days: [string, string] = ["2025-10-31", "2026-10-31"];
-    expect(k.current).toEqual({ start: days[0], end: days[1] });
+    const days: [string, string] = ["2025-11-01", "2026-11-01"];
+    expect(k.current).toEqual({
+      start: days[0],
+      end: days[1],
+      endAt: "2026-10-31T18:54:53.000001",
+    });
     expect(num(k.value)).toBeCloseTo(num(oracleTotal("revenue", days, where)), 6);
   });
 });

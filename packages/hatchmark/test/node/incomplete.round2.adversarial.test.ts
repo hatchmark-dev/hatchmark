@@ -117,18 +117,12 @@ async function toDateOracle(
   };
 }
 
-const TO_DATE_MONTHS: Record<string, number> = {
-  month_to_date: 1,
-  quarter_to_date: 3,
-  year_to_date: 12,
-};
-
-describe("a slid last N months or weeks keeps its length (RFC 6.4)", () => {
+describe("one hour less data keeps a rolling window's start and ends it at the horizon (RFC 6.4)", () => {
   for (const [range, label, asOf] of [
     ["last_12_months", "12 months", "2026-02-15"],
     [{ last: 4, unit: "week" }, "4 weeks", "2026-02-11"],
   ] as const) {
-    it(`R2-1 ${label}: one hour less data must not lengthen the window`, async () => {
+    it(`R2-1 ${label}: one hour less data neither moves nor lengthens the window`, async () => {
       const next = new Date(Date.parse(`${asOf}T00:00:00Z`) + 86_400_000).toISOString();
       const base = hourly("2024-01-01T00:00:00Z", `${asOf}T23:00:00Z`);
       const out: KpiData[] = [];
@@ -141,15 +135,54 @@ describe("a slid last N months or weeks keeps its length (RFC 6.4)", () => {
         out.push(block<KpiData>("k"));
       }
       const [a, b] = out as [KpiData, KpiData];
-      const len = (k: KpiData) => days(k.current?.start ?? "", k.current?.end ?? "");
-      expect(b.current?.end).toBe(asOf);
-      console.log(label, "complete:", a.current, a.value, "one hour less:", b.current, b.value);
-      expect(len(b)).toBe(len(a));
+      expect(a.current?.endAt).toBeUndefined();
+      expect(b.current).toEqual({ ...a.current, endAt: `${asOf}T23:00:00.000001` });
+      expect(b.value).toBe(a.value);
+      expect(b.previous?.start).toBe(a.previous?.start);
+      expect(b.previousValue).toBe(a.previousValue);
     });
   }
 });
 
-describe("R2 invariants: last N, complete and explicit ranges read whole local days to the last complete day over the same number of days; to-date ranges read through the horizon and compare the same elapsed time", () => {
+const addDays = (date: string, n: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+function written(range: unknown, compare: string, hDay: string) {
+  const next = addDays(hDay, 1);
+  const month = `${hDay.slice(0, 7)}-01`;
+  const months = (start: string, count: number) => {
+    const back = compare === "previous_year" ? 12 : count;
+    return {
+      start,
+      end: next,
+      prevStart: addMonths(start, -back),
+      prevEnd: addDays(addMonths(hDay, -back), 1),
+    };
+  };
+  if (range === "last_7_days" || range === "last_30_days") {
+    const n = range === "last_7_days" ? 7 : 30;
+    const start = addDays(next, -n);
+    return compare === "previous_year"
+      ? {
+          start,
+          end: next,
+          prevStart: addMonths(start, -12),
+          prevEnd: addDays(addMonths(hDay, -12), 1),
+        }
+      : { start, end: next, prevStart: addDays(start, -n), prevEnd: start };
+  }
+  if (range === "last_12_months") return months(addMonths(month, -11), 12);
+  if (range === "month_to_date") return months(month, 1);
+  const [y, m] = hDay.split("-").map(Number) as [number, number];
+  const quarter = `${y}-${String(m - ((m - 1) % 3)).padStart(2, "0")}-01`;
+  if (range === "quarter_to_date") return months(quarter, 3);
+  if (range === "year_to_date") return months(`${y}-01-01`, 12);
+  const r = range as { last: number; unit: string };
+  if (r.unit === "month") return months(addMonths(month, -(r.last - 1)), r.last);
+  return months(addMonths(quarter, -3 * (r.last - 1)), 3 * r.last);
+}
+
+describe("R2 invariants: rolling, to-date, last complete and all-time ranges read through the horizon and compare the same elapsed time; explicit ranges read whole local days to the last complete day", () => {
   const tz = "America/New_York";
   const ranges: unknown[] = [
     "last_7_days",
@@ -181,70 +214,60 @@ describe("R2 invariants: last N, complete and explicit ranges read whole local d
           });
           const k = block<KpiData>("k");
           const hDay = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(last));
+          const newest = hourly("2025-01-01T00:00:00Z", last).at(-1)?.[0] ?? "";
+          const horizon = newest.replace(/\.(\d{3})Z$/, ".$1001Z");
           if (range === "all_time") {
-            expect(k.value).toBe(await sumDays(root, "orders", tz, "2000-01-01", hDay));
+            expect(k.value).toBe(
+              await sumInstants(root, "orders", "2000-01-01T00:00:00Z", horizon),
+            );
             return;
           }
           const cur = k.current;
           const prev = k.previous;
-          const months = typeof range === "string" ? TO_DATE_MONTHS[range] : undefined;
-          if (months !== undefined) {
-            const [y, m] = hDay.split("-").map(Number) as [number, number];
-            const start =
-              months === 1
-                ? `${hDay.slice(0, 7)}-01`
-                : months === 3
-                  ? `${y}-${String(m - ((m - 1) % 3)).padStart(2, "0")}-01`
-                  : `${y}-01-01`;
-            const back = compare === "previous_year" ? 12 : months;
-            const nextDay = new Date(Date.parse(`${hDay}T00:00:00Z`) + 86_400_000)
-              .toISOString()
-              .slice(0, 10);
-            const shiftedEnd = addMonths(nextDay, -back);
-            const newest = hourly("2025-01-01T00:00:00Z", last).at(-1)?.[0] ?? "";
-            const horizon = newest.replace(/\.(\d{3})Z$/, ".$1001Z");
-            const o = await toDateOracle(
-              root,
-              tz,
-              horizon,
-              start,
-              addMonths(start, -back),
-              shiftedEnd,
-            );
-            expect(cur).toEqual({ start, end: nextDay, endAt: o.hWall });
-            const clamped = o.prevWall >= `${shiftedEnd}T00:00:00.000000`;
-            expect(prev).toEqual(
-              clamped
-                ? { start: addMonths(start, -back), end: shiftedEnd }
-                : {
-                    start: addMonths(start, -back),
-                    end: addMonths(nextDay, -back),
-                    endAt: o.prevWall,
-                  },
-            );
-            expect(k.value).toBe(o.value);
-            expect(k.value).toBeGreaterThan(0);
-            expect(k.previousValue).toBe(o.previous);
+          if (typeof range === "object" && range !== null && "start" in range) {
+            const { start, end } = range as { start: string; end: string };
+            const stop = hDay < end ? hDay : end;
+            const ps =
+              compare === "previous_year"
+                ? addMonths(start, -12)
+                : addDays(start, -days(start, end));
+            const written = compare === "previous_year" ? addMonths(end, -12) : start;
+            const shifted = addDays(ps, days(start, stop));
+            const pe = shifted < written ? shifted : written;
+            expect(cur).toEqual({ start, end: stop });
+            expect(prev).toEqual({ start: ps, end: pe });
+            expect(k.value).toBe(await sumDays(root, "orders", tz, start, stop));
+            expect(k.previousValue).toBe(await sumDays(root, "orders", tz, ps, pe));
             return;
           }
-          expect(cur?.endAt).toBeUndefined();
-          expect(cur?.startAt).toBeUndefined();
-          expect(prev?.endAt).toBeUndefined();
-          expect((cur?.end ?? "") <= hDay).toBe(true);
-          const cut = cur?.end === hDay && !hDay.endsWith("-01");
-          if (cur?.start === cur?.end) {
-            expect(k).toMatchObject({ value: null, empty: "no_complete_day", previousValue: null });
+          if (range === "last_complete_month") {
+            const month = `${hDay.slice(0, 7)}-01`;
+            const start = addMonths(month, -1);
+            const back = compare === "previous_year" ? 12 : 1;
+            expect(cur).toEqual({ start, end: month });
+            expect(prev).toEqual({ start: addMonths(start, -back), end: addMonths(month, -back) });
+            expect(k.value).toBe(await sumDays(root, "orders", tz, start, month));
+            expect(k.previousValue).toBe(
+              await sumDays(root, "orders", tz, addMonths(start, -back), addMonths(month, -back)),
+            );
             return;
           }
-          expect(k.value).toBe(await sumDays(root, "orders", tz, cur?.start ?? "", cur?.end ?? ""));
-          expect(k.previousValue).toBe(
-            await sumDays(root, "orders", tz, prev?.start ?? "", prev?.end ?? ""),
+          const w = written(range, compare, hDay);
+          const o = await toDateOracle(root, tz, horizon, w.start, w.prevStart, w.prevEnd);
+          expect(cur).toEqual({ start: w.start, end: w.end, endAt: o.hWall });
+          const clamped = o.prevWall >= `${w.prevEnd}T00:00:00.000000`;
+          expect(prev).toEqual(
+            clamped
+              ? { start: w.prevStart, end: w.prevEnd }
+              : {
+                  start: w.prevStart,
+                  end: addDays(o.prevWall.slice(0, 10), 1),
+                  endAt: o.prevWall,
+                },
           );
-          const dc = days(cur?.start ?? "", cur?.end ?? "");
-          const dp = days(prev?.start ?? "", prev?.end ?? "");
-          if (cut || !(typeof range === "string" && range.startsWith("last_complete"))) {
-            expect(dp).toBe(dc);
-          }
+          expect(k.value).toBe(o.value);
+          expect(k.value).toBeGreaterThan(0);
+          expect(k.previousValue).toBe(o.previous);
         });
       }
     }

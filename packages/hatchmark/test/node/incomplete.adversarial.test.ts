@@ -123,7 +123,8 @@ describe("B: comparisons over the same span (RFC 6.4, day clamp as today)", () =
     });
     expect(a.previousValue).toBe(44 * 24 + 24);
     expect(b.current).toEqual({ start: "2026-04-01", end: "2026-05-16" });
-    expect(b.previousValue).toBe(46 * 24);
+    expect(b.previous).toEqual({ start: "2026-01-01", end: "2026-02-15" });
+    expect(b.previousValue).toBe(45 * 24);
   });
 
   it("B2 year_to_date vs previous_year in a leap year: the same elapsed time, clamped to the same date last year", async () => {
@@ -147,7 +148,7 @@ describe("B: comparisons over the same span (RFC 6.4, day clamp as today)", () =
     expect(kpi.previous).toEqual({ start: "2027-01-01", end: "2027-03-16" });
   });
 
-  it("B2b last_12_months slides to the last complete day, keeping its 362 days; previous_year moves its first and last day", async () => {
+  it("B2b last_12_months reads through the horizon; previous_year moves its first and last day and stops at its own end", async () => {
     const { block, root } = await dashboard({
       sources: { orders: csv(hourly("2026-11-01T00:00:00Z", "2028-11-26T14:00:00Z")) },
       period: { asOf: "latest_data", range: "last_12_months", compare: "previous_year" },
@@ -155,11 +156,12 @@ describe("B: comparisons over the same span (RFC 6.4, day clamp as today)", () =
     });
     const kpi = block<KpiData>("k");
     expect(kpi.value).toBe(
-      await sumInstants(root, "orders", "2027-11-30 00:00:00Z", "2028-11-26 00:00:00Z"),
+      await sumInstants(root, "orders", "2027-12-01 00:00:00Z", "2028-11-26 14:00:00.000001Z"),
     );
     expect(kpi.previousValue).toBe(
-      await sumInstants(root, "orders", "2026-11-30 00:00:00Z", "2027-11-26 00:00:00Z"),
+      await sumInstants(root, "orders", "2026-12-01 00:00:00Z", "2027-11-27 00:00:00Z"),
     );
+    expect(kpi.previous).toEqual({ start: "2026-12-01", end: "2027-11-27" });
   });
 });
 
@@ -246,7 +248,7 @@ describe("C: controls (expected to hold)", () => {
     );
   });
 
-  it("C2 a last_12_months KPI slides to whole days while its sparkline marks the partial month", async () => {
+  it("C2 a last_12_months KPI reads through the horizon like its sparkline, which marks the partial month", async () => {
     const { block, root } = await dashboard({
       sources: {
         fresh: csv([["2026-11-26T10:00:00Z", 1]]),
@@ -256,13 +258,15 @@ describe("C: controls (expected to hold)", () => {
       blocks: [{ type: "kpi", id: "k", metric: "stale", sparkline: true }],
     });
     const kpi = block<KpiData>("k");
-    expect(kpi.value).toBe(
-      await sumInstants(root, "stale", "2025-11-30 00:00:00Z", "2026-11-03 00:00:00Z"),
+    const through = await sumInstants(
+      root,
+      "stale",
+      "2025-12-01 00:00:00Z",
+      "2026-11-03 05:00:00.000001Z",
     );
+    expect(kpi.value).toBe(through);
     const spark = kpi.sparkline?.values ?? [];
-    expect(spark.reduce<number>((s, v) => s + (v ?? 0), 0)).toBe(
-      await sumInstants(root, "stale", "2025-12-01 00:00:00Z", "2026-11-03 05:00:00.000001Z"),
-    );
+    expect(spark.reduce<number>((s, v) => s + (v ?? 0), 0)).toBe(through);
     expect(kpi.sparkline?.partial?.map((p) => p.index)).toEqual([11]);
     expect(kpi.sparkline?.partial?.[0]?.elapsed).toBeCloseTo((2 * 24 + 5) / (30 * 24), 5);
   });
@@ -284,7 +288,7 @@ describe("C: controls (expected to hold)", () => {
           },
           period: {
             asOf: "latest_data",
-            range: { start: "2026-07-01", end: "2027-07-01" },
+            range: { last: 5, unit: "month" },
             compare: "none",
           },
           blocks: [
@@ -314,7 +318,7 @@ describe("C: controls (expected to hold)", () => {
     }
   }
 
-  it("C4 last 7 days vs previous_year slides to Feb 29 and moves its first and last day", async () => {
+  it("C4 last 7 days through Feb 29 vs previous_year stops at the end of its own window", async () => {
     const { block, root } = await dashboard({
       sources: {
         fresh: csv([["2028-03-04T10:00:00Z", 1]]),
@@ -324,12 +328,13 @@ describe("C: controls (expected to hold)", () => {
       blocks: [{ type: "kpi", id: "k", metric: "stale" }],
     });
     const kpi = block<KpiData>("k");
-    expect(kpi.value).toBe(7 * 24);
+    expect(kpi.value).toBe(6 * 24 + 15);
     expect(kpi.value).toBe(
-      await sumInstants(root, "stale", "2028-02-22 00:00:00Z", "2028-02-29 00:00:00Z"),
+      await sumInstants(root, "stale", "2028-02-23 00:00:00Z", "2028-02-29 14:00:00.000001Z"),
     );
+    expect(kpi.previous).toEqual({ start: "2027-02-23", end: "2027-03-01" });
     expect(kpi.previousValue).toBe(
-      await sumInstants(root, "stale", "2027-02-22 00:00:00Z", "2027-03-01 00:00:00Z"),
+      await sumInstants(root, "stale", "2027-02-23 00:00:00Z", "2027-03-01 00:00:00Z"),
     );
   });
 });

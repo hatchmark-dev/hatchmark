@@ -441,9 +441,8 @@ const addDays = (d: string, n: number) =>
   new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400e3).toISOString().slice(0, 10);
 
 interface Period {
-  start: (end: string) => string;
+  start: string;
   asOfNext: string;
-  toDate: boolean;
 }
 interface Window {
   start: string;
@@ -542,9 +541,8 @@ const keyOrder = (a: Key, b: Key) =>
               : 1;
 
 function windowOf(period: Period, horizon: string): Window {
-  const lastDay = minDate(horizon.slice(0, 10), period.asOfNext);
-  const start = period.start(lastDay);
-  if (!period.toDate || horizon >= period.asOfNext) return { start, end: lastDay };
+  const { start } = period;
+  if (horizon >= period.asOfNext) return { start, end: period.asOfNext };
   if (horizon <= start) return { start, end: start };
   if (horizon.endsWith(" 00:00:00.000000")) return { start, end: horizon.slice(0, 10) };
   return { start, end: addDays(horizon.slice(0, 10), 1), endAt: horizon.replace(" ", "T") };
@@ -587,11 +585,7 @@ async function expected(
     omittedCategories: placed.length - Math.min(limit, placed.length),
   };
 }
-const ytd = (asOfNext: string): Period => ({
-  start: () => "2026-01-01",
-  asOfNext,
-  toDate: true,
-});
+const ytd = (asOfNext: string): Period => ({ start: "2026-01-01", asOfNext });
 
 const close = (a: unknown, e: number | null | undefined, tol = 1e-9) =>
   e === null || e === undefined
@@ -907,11 +901,7 @@ describe("scatter against a SQL oracle", () => {
   });
 
   it("periods: a last_30_days period filter default, latest_data and latest_common_data", async () => {
-    const last30: Period = {
-      start: (end) => addDays(end, -30),
-      asOfNext: "2026-07-01",
-      toDate: false,
-    };
+    const last30: Period = { start: addDays("2026-07-01", -30), asOfNext: "2026-07-01" };
     expect(
       (
         await checkCase(
@@ -926,7 +916,7 @@ describe("scatter against a SQL oracle", () => {
   });
 
   it("month to date in June: sources that end before June empty the scatter (HM4013); one that has only today's partial day plots it", async () => {
-    const mtd: Period = { start: () => "2026-06-01", asOfNext: "2026-07-01", toDate: true };
+    const mtd: Period = { start: "2026-06-01", asOfNext: "2026-07-01" };
     const { res, bad } = await checkCase("mtd", MTD, mtd);
     expect(bad).toEqual({});
     for (const id of ["m_kiosk", "m_mixed"]) {

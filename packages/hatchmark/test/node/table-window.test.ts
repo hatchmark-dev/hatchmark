@@ -140,17 +140,20 @@ it("says through each horizon for an all-time period, matching SQL", async () =>
     "all_time",
   );
   const expected = await sql(`
-    SELECT (SELECT sum(amount) FILTER (WHERE "at" < ${newYorkMidnight("2026-11-04")}) FROM ${raw("sales")}
+    SELECT (SELECT sum(amount) FILTER (WHERE "at" < ${horizonOf(raw("sales"))}) FROM ${raw("sales")}
         WHERE market = 'A') AS revenue,
-      (SELECT sum(amount) FILTER (WHERE "at" < ${newYorkMidnight("2026-11-02")}) FROM ${raw("refunds")}
+      (SELECT sum(amount) FILTER (WHERE "at" < ${horizonOf(raw("refunds"))}) FROM ${raw("refunds")}
         WHERE market = 'A') AS refunds,
       (SELECT sum(units) FROM ${raw("sales")} WHERE market = 'A') AS units`);
-  expect(expected).toEqual([{ revenue: 405, refunds: 16, units: 12 }]);
+  expect(expected).toEqual([{ revenue: 1005, refunds: 20, units: 12 }]);
   expect(values.A).toEqual(expected[0]);
-  expect(block.through).toBe("2026-11-03");
-  expect(block.throughs).toEqual({ refunds: "2026-11-01" });
-  expect(subtitle).toBe("through Nov 3, 2026");
-  expect(notes).toEqual({ refunds: "Data through Nov 1, 2026 · 2 days behind", units: "All time" });
+  expect(block.through).toBe("2026-11-04");
+  expect(block.throughs).toEqual({ refunds: "2026-11-02" });
+  expect(subtitle).toBe("through Nov 4, 2026, 6:03 PM");
+  expect(notes).toEqual({
+    refunds: "Data through Nov 2, 2026, 1:00 PM · 2 days behind",
+    units: "All time",
+  });
 });
 
 it("says all time when no metric has a time column", async () => {
@@ -207,17 +210,17 @@ it.each(["month_to_date", "all_time"])(
     });
     const allTime = range === "all_time";
     const start = allTime ? "" : `"at" >= ${newYorkMidnight("2026-11-01")} AND `;
-    const end = (source: string, lastDay: string) =>
-      allTime ? newYorkMidnight(lastDay) : horizonOf(raw(source));
     const [expected] = await sql(`
-      SELECT (SELECT sum(amount) FROM ${raw("sales")} WHERE ${start}"at" < ${end("sales", "2026-11-04")}
+      SELECT (SELECT sum(amount) FROM ${raw("sales")} WHERE ${start}"at" < ${horizonOf(raw("sales"))}
           AND market = 'A') AS sales,
-        (SELECT sum(amount) FROM ${raw("refunds")} WHERE ${start}"at" < ${end("refunds", "2026-11-02")}
+        (SELECT sum(amount) FROM ${raw("refunds")} WHERE ${start}"at" < ${horizonOf(raw("refunds"))}
           AND market = 'A') AS refunds`);
     expect(values.A).toEqual({ constructor: expected?.sales, refunds: expected?.refunds });
-    expect(subtitle).toBe(allTime ? "through Nov 3, 2026" : "Nov 1 – 4, 2026, through 6:03 PM");
+    expect(subtitle).toBe(
+      allTime ? "through Nov 4, 2026, 6:03 PM" : "Nov 1 – 4, 2026, through 6:03 PM",
+    );
     expect(notes).toEqual({
-      refunds: `Data through ${allTime ? "Nov 1, 2026" : "Nov 2, 2026, 1:00 PM"} · 2 days behind`,
+      refunds: "Data through Nov 2, 2026, 1:00 PM · 2 days behind",
     });
   },
 );

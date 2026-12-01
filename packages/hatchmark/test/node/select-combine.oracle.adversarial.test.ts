@@ -12,6 +12,23 @@ import {
 } from "../../src/compiler/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
+import { ended, horizonAt, type Range, windowSpan } from "./periods.oracle.js";
+
+const ANCHORS = { week: "monday", quarter: "01-01", year: "01-01" };
+const windowOf = (range: unknown, newest: bigint) =>
+  range === "all_time"
+    ? undefined
+    : windowSpan(
+        ended(range as Range, horizonAt(newest + 1n, AS_OF, "UTC"), ANCHORS).current,
+        "UTC",
+      );
+async function newestOrder(file: string): Promise<bigint> {
+  oracle ??= await Oracle.open();
+  const [row] = await oracle.rows(
+    `SELECT epoch_us(max(CAST(ordered_at AS TIMESTAMPTZ))) AS n FROM read_csv('${file}', header = true)`,
+  );
+  return BigInt(row?.n as number);
+}
 
 vi.setConfig({ testTimeout: 600_000, hookTimeout: 600_000 });
 
@@ -227,7 +244,7 @@ const kpi = (data: DashboardData, m: string) =>
 async function sqlKpis(where: string, span: { start: string; end: string } | undefined) {
   const within = span
     ? `(${where}) AND CAST(ordered_at AS DATE) >= DATE '${span.start}' AND CAST(ordered_at AS DATE) < DATE '${span.end}'`
-    : `(${where}) AND CAST(ordered_at AS DATE) < DATE '${AS_OF}'`;
+    : `(${where}) AND CAST(ordered_at AS DATE) <= DATE '${AS_OF}'`;
   const [row] = await oracle.rows(
     `SELECT ${Object.entries(SQL)
       .map(([k, v]) => `${v} AS ${k}`)
@@ -242,13 +259,28 @@ const close = (a: unknown, b: unknown) =>
     typeof b === "number" &&
     Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)));
 
-async function kpiProblems(label: string, data: DashboardData, where: string, custom = false) {
+async function kpiProblems(
+  label: string,
+  data: DashboardData,
+  where: string,
+  range: Range,
+  custom = false,
+) {
   const problems: string[] = [];
+  if (JSON.stringify(data.period.range) !== JSON.stringify(range))
+    problems.push(
+      `${label}: range ${JSON.stringify(data.period.range)} != ${JSON.stringify(range)}`,
+    );
   for (const m of custom ? COMBINABLE : [...COMBINABLE, "customers"]) {
     const block = kpi(data, m);
     if (block === undefined) continue;
     if (block.presetOnly === true) problems.push(`${label} ${m}: "—" for a combinable metric`);
-    const want = (await sqlKpis(where, block.current))[m] ?? null;
+    const span = windowOf(range, await newestOrder(path.join(root, "data/orders.csv")));
+    if (JSON.stringify(block.current) !== JSON.stringify(span))
+      problems.push(
+        `${label} ${m}: window ${JSON.stringify(block.current)} != ${JSON.stringify(span)}`,
+      );
+    const want = (await sqlKpis(where, span))[m] ?? null;
     if (!close(block.value, Number.isNaN(Number(want)) || want === null ? null : Number(want)))
       problems.push(`${label} ${m}: ${block.value} != ${want}`);
   }
@@ -299,15 +331,21 @@ describe("multiple select sets combined in the browser", () => {
     for (const set of CUSTOMER_SETS) {
       const where = `customer IN (${set.map((k) => `'${k}'`).join(", ")})`;
       const state = combine(data, "customer", set);
-      problems.push(...(await kpiProblems(`${set.length} values`, state.data, where)));
+      problems.push(
+        ...(await kpiProblems(`${set.length} values`, state.data, where, PRESETS.default)),
+      );
       for (const [preset, d] of Object.entries(state.periods?.presets ?? {}))
-        problems.push(...(await kpiProblems(`${set.length} values ${preset}`, d, where)));
+        problems.push(
+          ...(await kpiProblems(`${set.length} values ${preset}`, d, where, preset as Range)),
+        );
       const custom = state.periods?.custom;
       expect(custom).toBeDefined();
       if (custom) {
         const range = { start: "2026-02-03", end: "2026-05-17" };
         const ranged = customRangeDashboard(custom, "period", range);
-        problems.push(...(await kpiProblems(`${set.length} values custom`, ranged, where, true)));
+        problems.push(
+          ...(await kpiProblems(`${set.length} values custom`, ranged, where, range, true)),
+        );
       }
     }
     expect(problems).toEqual([]);

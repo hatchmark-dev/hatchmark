@@ -1,14 +1,17 @@
 import type { DashboardData, KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
 import { fraction, isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
 import {
+  dataThrough,
   formatBucket,
   formatChange,
+  formatDate,
   formatPreviousSpan,
   formatReadAt,
   formatRelation,
   formatSpan,
   formatTrailingSpan,
   formatValue,
+  parseDate,
 } from "./format.js";
 import { textWidth, wrapLines } from "./measure.js";
 import { bucketLines, partialPositions, timeOf } from "./partial.js";
@@ -126,10 +129,27 @@ export function kpiNoteSegments(block: KpiData, ctx: RenderContext, inStrip: boo
       inStrip ? [`vs ${value}`] : [`vs ${value}`, `${relation.range ? "in " : ""}${relation.text}`],
     );
   }
-  if (current?.endAt !== undefined) {
-    segments.push([`in progress (through ${timeOf(current.endAt, locale)})`]);
-  }
+  const cutoff = cutoffNote(block, ctx);
+  if (cutoff !== undefined) segments.push([cutoff]);
   return [...segments, ...lower];
+}
+
+function cutoffNote(block: KpiData, ctx: RenderContext): string | undefined {
+  const endAt = block.current?.endAt ?? block.throughAt;
+  if (endAt === undefined || block.value === null) return undefined;
+  const { locale } = ctx.data;
+  const shown = ctx.data.period.current;
+  const day = (date: string) => parseDate(date).getTime() / 86_400_000;
+  const pageDay =
+    shown === undefined
+      ? day(dataThrough(ctx.data).day)
+      : shown.endAt === undefined
+        ? day(shown.end) - 1
+        : day(shown.endAt.slice(0, 10));
+  const behind = Math.round(pageDay - day(endAt.slice(0, 10)));
+  return behind > 0
+    ? `data through ${formatDate(endAt.slice(0, 10), locale)}, ${timeOf(endAt, locale)} \u00B7 ${behind} ${behind === 1 ? "day" : "days"} behind`
+    : `in progress (through ${timeOf(endAt, locale)})`;
 }
 
 const CHECK_WIDTHS = [147, 326];
@@ -190,9 +210,8 @@ export function renderKpi(block: KpiData, ctx: RenderContext, inStrip = false): 
         ? `${own}No ${span} data to compare`
         : `${own}vs ${formatValue(block.previousValue, metric, locale, "headline")} ${read?.phrase ?? `in ${span}`}`;
   }
-  if (block.current?.endAt !== undefined && block.value !== null) {
-    note += ` \u00B7 in progress (through ${timeOf(block.current.endAt, locale)})`;
-  }
+  const cutoff = cutoffNote(block, ctx);
+  if (cutoff !== undefined) note += ` \u00B7 ${cutoff}`;
   if (metric.better === "down") note += " \u00B7 lower is better";
   let spark = "";
   let runtime = "";

@@ -77,7 +77,7 @@ describe("phone KPI draw lists", () => {
     expect(sales.map((b) => b.strip)).toEqual(
       sales.map(() => ({
         id: "revenue",
-        period: "12 months to Oct 30, 2026 · vs a year earlier",
+        period: "Compared with a year earlier",
       })),
     );
     const own = kpi("own", "revenue", 125, 120, {

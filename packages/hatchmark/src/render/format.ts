@@ -466,21 +466,53 @@ export const formatDate = (date: string, locale: string): string =>
   formatDay(parseDate(date), locale);
 
 /**
- * What a page's data runs through: the as-of date, and the time in the project time zone when the
- * data ends partway through that day (RFC 0001 section 6.6), such as "Oct 31, 2026, 6:54 PM EDT".
+ * What a page's data runs through (RFC 0001 section 6.6): the as-of date, or the date the data
+ * ends on when that is earlier, with the time in the project time zone when the data ends partway
+ * through that day, such as "Oct 31, 2026, 6:54 PM EDT".
  */
 export function formatThrough(
   data: Pick<DashboardData, "asOf" | "asOfTime" | "locale" | "timezone">,
 ): string {
-  const date = formatDate(data.asOf, data.locale);
-  if (data.asOfTime === undefined) return date;
+  const { day, at } = dataThrough(data);
+  if (at === undefined) return formatDate(day, data.locale);
   const time = dateFormat(data.locale, {
     hour: "numeric",
     minute: "2-digit",
     timeZone: data.timezone,
     timeZoneName: "short",
-  }).format(new Date(`${data.asOfTime.slice(0, 19)}Z`));
-  return `${date}, ${time}`;
+  }).format(at);
+  return `${formatDate(day, data.locale)}, ${time}`;
+}
+
+/**
+ * The local day a page's data runs through, and the instant it stops at when that is partway
+ * through the day.
+ */
+export function dataThrough(data: Pick<DashboardData, "asOf" | "asOfTime" | "timezone">): {
+  day: string;
+  at?: Date;
+} {
+  if (data.asOfTime === undefined) return { day: data.asOf };
+  const at = new Date(`${data.asOfTime.slice(0, 19)}Z`);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    dateFormat("en-US", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      timeZone: data.timezone,
+    })
+      .formatToParts(at)
+      .find((p) => p.type === type)?.value ?? "";
+  const day = `${part("year")}-${part("month")}-${part("day")}`;
+  const midnight =
+    `${part("hour")}${part("minute")}${part("second")}` === "000000" &&
+    /\.0{6}Z$/.test(data.asOfTime);
+  if (midnight) return { day: addDays(parseDate(day), -1).toISOString().slice(0, 10) };
+  return { day, at };
 }
 
 export function formatKey(key: string | number | boolean | null, locale: string): string {

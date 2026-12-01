@@ -133,8 +133,9 @@ export function renderTable(
       return `${read}${behind(block.window?.end, window.end)}`;
     }
     const through = throughs.get(m);
+    const at = block.throughsAt?.[m];
     if (through)
-      return `Data through ${formatDate(through, locale)}${behind(block.through, through)}`;
+      return `Data through ${formatDate(through, locale)}${at === undefined ? "" : `, ${timeOf(at, locale)}`}${behind(block.through, through)}`;
     if (allTime.has(m)) return "All time";
     const empty = empties.get(m);
     if (empty === "no_complete_day") return "No complete day yet";

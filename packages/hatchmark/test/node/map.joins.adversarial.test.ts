@@ -642,14 +642,11 @@ interface Win {
 }
 function expectedWindow(metric: string, range: { last?: number; to_date?: string }): Win {
   const h = Math.min(...sourcesOf(metric).map((s) => HORIZON[s] as number));
-  const complete = localDate(h) < addDays(AS_OF, 1) ? localDate(h) : addDays(AS_OF, 1);
-  if (range.to_date === "month") {
-    const start = `${AS_OF.slice(0, 8)}01`;
-    return sourcesOf(metric).includes("stores")
-      ? { start, end: complete }
-      : { start, end: addDays(AS_OF, 1), cut: h };
-  }
-  return { start: addDays(complete, -(range.last as number)), end: complete };
+  const end = addDays(AS_OF, 1);
+  const start =
+    range.to_date === "month" ? `${AS_OF.slice(0, 8)}01` : addDays(end, -(range.last as number));
+  if (localDate(h - 1) < start) return { start, end: start };
+  return localDate(h) >= end ? { start, end } : { start, end, cut: h };
 }
 
 function where(s: MapSpec, leaf: string, w: Win, d: Dash): string {
@@ -901,6 +898,13 @@ describe("map numbers against an independent DuckDB oracle", () => {
       for (const s of d.maps) {
         const map = maps(data).get(s.id) as MapData;
         const w = expectedWindow(s.value, rangeOf(key));
+        if (w.start === w.end) {
+          if (map.window !== undefined || map.total !== null)
+            problems.push(
+              `${name}/${key}/${s.id}: empty window read ${JSON.stringify(map.window)}`,
+            );
+          continue;
+        }
         if (map.window?.start !== w.start || (w.cut === undefined && map.window?.end !== w.end))
           problems.push(
             name +

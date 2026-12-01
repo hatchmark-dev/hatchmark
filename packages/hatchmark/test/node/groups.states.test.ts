@@ -251,7 +251,7 @@ describe("series groups across periods, filters and stacks", () => {
   });
 
   it("reads the colour domain through today's partial day when the as-of is the latest data", async () => {
-    const period = { start: "2026-05-01", end: "2026-07-01" };
+    const period = { last: 2, unit: "month" };
     const today = await writeProject({
       "hatchmark.yaml": {
         ...PROJECT_DEFAULTS,

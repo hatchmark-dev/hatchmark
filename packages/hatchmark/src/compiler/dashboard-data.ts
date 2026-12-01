@@ -179,6 +179,11 @@ export interface KpiData extends BlockCommon {
   /** The windows read; previous is absent when compare is "none" or the range is all_time. */
   current?: DateSpan;
   previous?: DateSpan;
+  /**
+   * Set instead of current when the window has no start (all time) and its data stops partway
+   * through the last day: the local date-time it reads to.
+   */
+  throughAt?: string;
   /** Value over the previous window; absent when there is no comparison. */
   previousValue?: Value;
   /**
@@ -410,6 +415,8 @@ export interface MetricRead {
   metrics: string[];
   window?: DateSpan;
   through?: string;
+  /** Set with through when the data stops partway through that day: the local date-time it reads to. */
+  throughAt?: string;
   empty?: EmptyWindow;
 }
 
@@ -600,7 +607,11 @@ export interface TableData extends BlockCommon {
    * dated metrics read. throughs lists dated metrics that read through another day.
    */
   through?: string;
+  /** Set with through when the data stops partway through that day: the local date-time it reads to. */
+  throughAt?: string;
   throughs?: Record<string, string>;
+  /** For a metric in throughs whose data stops partway through its day: the local date-time it reads to. */
+  throughsAt?: Record<string, string>;
   /** Metrics without a time column, read over all their rows while the others read window. */
   allTime?: string[];
   /** Metrics whose own window is empty while others fill the rows, with why. */
@@ -672,6 +683,8 @@ export interface ScatterData extends BlockCommon {
    * dated metrics read.
    */
   through?: string;
+  /** Set with through when the data stops partway through that day: the local date-time it reads to. */
+  throughAt?: string;
   /** Metrics without a time column, read over all their rows while the others read window. */
   allTime?: string[];
   /** Set when x's or y's window is empty (no complete day yet, or no data): no points. */
@@ -904,9 +917,9 @@ export interface DashboardData {
   /** The resolved end date of every window (latest_data resolved once per plan). */
   asOf: string;
   /**
-   * The instant the newest data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it falls partway
-   * through the as-of date (RFC 0001 section 6.6); absent when the data is complete through the
-   * whole date.
+   * The instant the page's data ends (UTC, YYYY-MM-DDTHH:MM:SS.ffffffZ) when it is before the end
+   * of the as-of date (RFC 0001 section 6.6): partway through that date, or on an earlier date when
+   * a fixed as-of is later than the data. Absent when the data is complete through the whole date.
    */
   asOfTime?: string;
   /** What each source read is complete through (RFC 0001 section 6.1), sorted by source and column. */

@@ -32,22 +32,32 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   `hatchmark check` reads data only for dashboards with a map, to build each map's match report
   (HM5041–HM5043); when that data cannot be read, `check` fails with the read's diagnostics rather
   than skip the report.
-- **Windows end at the last complete day.** A measure is complete through the earliest horizon
-  of the sources it reads (a ratio through its laggiest operand) and never past the as-of. When
-  that is before the end of its window, a KPI, table or category chart reads whole local days
-  ending at the last complete day, the local midnight at or before the horizon: data through
-  2:03 p.m. Nov 26 counts through Nov 25. `last N` days, weeks, months, quarters or years slides
-  back by whole days to end there, keeping the number of days it has when the data is complete, and compares with the same number of days before it (a
-  shift moves its first and last day); a last complete unit or an explicit range ends there, and its
-  comparison covers the same days. A to-date range (`month_to_date`, `year_to_date`,
-  `{to_date: …}`) instead reads through the horizon itself, so the current day's rows count as they
-  arrive: the value is marked in progress with the time it reads through, and the comparison covers
-  the same elapsed time of the previous unit (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
-  2:03 p.m.). An `all_time` window ends there too, so
-  rows after a fixed as-of are ignored. With timestamp data the newest day is left out until it is
-  complete. A window with no complete day yet, such as a last complete unit or an explicit range whose
-  first day isn't complete, shows no value
-  rather than 0 (`empty: "no_complete_day"`, note HM4024).
+- **Windows end at the horizon.** A measure is complete through the earliest horizon of the
+  sources it reads (a ratio through its laggiest operand) and never past the as-of. The page
+  decides every window once, from the page horizon (the newest source horizon, never past the
+  as-of), and every block takes it: KPIs, tables, category charts, time series, their axes and the
+  period text. A KPI, table or category chart keeps its range's dates and reads through the
+  horizon, so it ends on the same day as the charts beside it and the current day's rows count as
+  they arrive: the value is marked in progress with the time it reads through. `last_12_months` as
+  of Oct 31 with orders through 6:54 p.m. reads Nov 1, 2025 to Oct 31, 2026, 6:54 p.m. This holds
+  for to-date ranges, `last N` days, weeks, months, quarters or years and `all_time` alike; rows
+  after a fixed as-of are ignored. A source that lags inside the page's window shows the days after
+  its horizon as no data, never 0, and its KPI says how many days behind it is. A last complete
+  unit is never partial: it is the last unit the page horizon completes (September as of Oct 31,
+  6:54 p.m.), and it compares with the whole unit before it, cut at the same elapsed time when its
+  source lags inside the unit. The comparison covers the same elapsed time of its own window, in local days and time
+  of day, never past that window's end (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
+  2:03 p.m.; a complete Feb 28 month-to-date against Jan 1 to Jan 28). When the comparison window
+  is shorter, it is read whole instead (Mar 1 to Mar 31, 2:03 p.m. against all of February). That
+  holds for flows. A point-in-time metric (`over_time` `last` or `first`) compares at the same
+  calendar point instead: its cutoff moves by the shift's months or days, a month's last day stays
+  a month's last day (a reading through Sep 30 compares with one through Aug 31), and a cutoff
+  inside a day keeps its time. An
+  explicit `{start, end}` range names whole days, so in every block it ends at the last complete
+  day, the local midnight at or before the horizon, and its comparison covers the same number of
+  days, except that a complete range of whole months compares with whole months (February 2025
+  against all of February 2024, Feb 29 included). An explicit range whose first day isn't complete yet shows no value rather than 0
+  (`empty: "no_complete_day"`, note HM4024).
 - **Buckets.** Time series bucket by local date; weeks start on the week anchor, and quarters and
   years on their `MM-DD` anchors (hatchmark.yaml `anchors`, or a block's `{ unit, anchor }`
   grain). The axis lists every

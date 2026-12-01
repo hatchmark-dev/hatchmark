@@ -1,5 +1,6 @@
-import type { DashboardData, PeriodFilter } from "../compiler/dashboard-data.js";
+import type { DashboardData, DateSpan, PeriodFilter } from "../compiler/dashboard-data.js";
 import { formatSpan } from "./format.js";
+import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";
 import { sizeCss, type Theme, typeCss } from "./theme.js";
 
@@ -45,8 +46,13 @@ export function fieldFormat(locale: string): { pattern: string; digits?: string 
 
 export function periodCaption(data: DashboardData): string {
   const locale = data.locale;
-  const period = data.period.current
-    ? `${formatSpan(data.period.current, locale)}${data.period.previous ? ` compared with ${formatSpan(data.period.previous, locale)}` : ""}`
+  const named = (span: DateSpan) =>
+    span.endAt === undefined
+      ? formatSpan(span, locale)
+      : `${formatSpan(span, locale)}, through ${timeOf(span.endAt, locale)}`;
+  const { current, previous } = data.period;
+  const period = current
+    ? `${named(current)}${previous ? ` compared with ${named(previous)}` : ""}`
     : "All time";
   return data.currencies === undefined ? period : `${period} \u00B7 ${data.currencies.join(", ")}`;
 }

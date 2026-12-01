@@ -321,14 +321,14 @@ export function blockHeading(
 
 function tableSpan(block: TableData, ctx: RenderContext): string | undefined {
   if (block.empty) return undefined;
-  return readSpan(block.window, block.through, ctx.data.locale) ?? "all time";
+  return readSpan(block.window, block.through, block.throughAt, ctx.data.locale) ?? "all time";
 }
 
 function readsSpan(reads: MetricRead[], ctx: RenderContext): string | undefined {
   const locale = ctx.data.locale;
   const text = (read: MetricRead) =>
     read.empty === undefined
-      ? (readSpan(read.window, read.through, locale) ?? "all time")
+      ? (readSpan(read.window, read.through, read.throughAt, locale) ?? "all time")
       : undefined;
   const [only, ...others] = reads;
   if (only === undefined || others.length === 0) return only && text(only);
@@ -343,13 +343,16 @@ function readsSpan(reads: MetricRead[], ctx: RenderContext): string | undefined 
 function readSpan(
   window: DateSpan | undefined,
   through: string | undefined,
+  throughAt: string | undefined,
   locale: string,
 ): string | undefined {
   if (window?.endAt !== undefined) {
     return `${formatSpan(window, locale)}, through ${timeOf(window.endAt, locale)}`;
   }
   if (window) return formatSpan(window, locale);
-  return through ? `through ${formatDate(through, locale)}` : undefined;
+  if (through === undefined) return undefined;
+  const day = `through ${formatDate(through, locale)}`;
+  return throughAt === undefined ? day : `${day}, ${timeOf(throughAt, locale)}`;
 }
 
 function scatterHeading(
@@ -358,11 +361,7 @@ function scatterHeading(
 ): { title: string; subtitle: string } {
   const label = (m: string) => ctx.data.metrics[m]?.label ?? m;
   const what = `${label(block.y)} against ${label(block.x)} by ${humanize(block.column)}`;
-  const dated = block.window
-    ? formatSpan(block.window, ctx.data.locale)
-    : block.through
-      ? `through ${formatDate(block.through, ctx.data.locale)}`
-      : undefined;
+  const dated = readSpan(block.window, block.through, block.throughAt, ctx.data.locale);
   const span = dated
     ? [dated, ...(block.allTime ?? []).map((m) => `${label(m)} over all time`)].join(", ")
     : block.empty

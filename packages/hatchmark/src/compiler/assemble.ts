@@ -7,6 +7,7 @@ import { DEFAULT_THEME } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
+  Comparison,
   DashboardFilter,
   Metric,
   Project,
@@ -107,12 +108,17 @@ import { elapsedShare, flowTarget, pointTarget, targetBuckets } from "./targets.
 import {
   boundInstant,
   bucketEnd,
+  completeAsOf,
   effectiveRange,
   measureHorizon,
   NAMED,
   nextDay,
+  pageHorizon,
+  periodWindows,
   previousDay,
   queryBounds,
+  queryRange,
+  readHorizon,
   resolveRange,
   timeBuckets,
   type WindowBounds,
@@ -298,18 +304,9 @@ function asOfTime(
   context: ExecutionContext,
   plan: Pick<QueryPlan, "horizons" | "timezone">,
 ): string | undefined {
-  if (context.asOfInstant === undefined) return undefined;
-  let through = parseInstant(context.asOfInstant);
-  let newest: bigint | undefined;
-  const votes = (h: SourceHorizon) =>
-    plan.horizons.some((p) => p.votes && p.source === h.source && p.column === h.column);
-  for (const h of (context.horizons ?? []).filter(votes)) {
-    const at = parseInstant(h.through);
-    if (newest === undefined || at > newest) newest = at;
-  }
-  if (newest !== undefined && newest < through) through = newest;
-  const wall = formatWall(toLocal(through, plan.timezone));
-  return !atMidnight(wall) && wall.slice(0, 10) === context.asOf
+  const through = pageHorizon(context);
+  if (through === undefined) return undefined;
+  return through < boundInstant(nextDay(context.asOf), plan.timezone)
     ? formatInstant(through)
     : undefined;
 }
@@ -326,6 +323,18 @@ function span(bounds: WindowBounds | undefined, timezone: string): DateSpan | un
     end: endWall === undefined ? end : dayEnding(endWall),
     ...(startAt !== undefined ? { startAt } : {}),
     ...(endAt !== undefined ? { endAt } : {}),
+  };
+}
+
+function throughOf(
+  end: string | undefined,
+  timezone: string,
+): { through: string; throughAt?: string } | undefined {
+  const last = end === undefined ? undefined : span({ kind: "bounded", start: end, end }, timezone);
+  if (last === undefined) return undefined;
+  return {
+    through: previousDay(last.end),
+    ...(last.endAt !== undefined ? { throughAt: last.endAt } : {}),
   };
 }
 
@@ -507,27 +516,39 @@ class Assembler {
       const window = span(bounds, this.context.timezone);
       return window === undefined ? {} : { window };
     }
-    const end = bounds?.end;
-    const before =
-      end === undefined
-        ? undefined
-        : span({ kind: "bounded", start: end, end }, this.context.timezone)?.end;
-    return before === undefined ? {} : { through: previousDay(before) };
+    return throughOf(bounds?.end, this.context.timezone) ?? {};
   }
 
   empty(expression: MeasureExpression | undefined): EmptyWindow | undefined {
     const bounds = this.bounds(expression);
     if (bounds?.kind !== "bounded" || bounds.start !== bounds.end) return undefined;
-    const horizon = this.horizon(expression);
+    const horizon = this.horizon(expression, measureHorizon);
     const start = boundInstant(bounds.start, this.context.timezone);
     return horizon !== undefined && horizon > start ? "no_complete_day" : "no_data";
   }
 
-  horizon(expression: MeasureExpression | undefined): bigint | undefined {
+  private seriesHorizon(expression: MeasureExpression | undefined): bigint | undefined {
+    const page = pageHorizon(this.context);
+    const own = this.horizon(expression);
+    let at = own !== undefined && page !== undefined && page < own ? page : own;
+    for (const id of expression ? refs(expression) : []) {
+      const query = this.queries.get(id)?.query;
+      if (query?.window.shift !== "none") continue;
+      const range = queryRange(query, this.context);
+      if (typeof range !== "object" || !("start" in range)) continue;
+      const end = windowAt(query, this.context, page)?.end;
+      if (end === undefined || end === windowAt(query, this.context, undefined)?.end) continue;
+      const stop = boundInstant(end, this.context.timezone);
+      if (at !== undefined && stop < at) at = stop;
+    }
+    return at;
+  }
+
+  horizon(expression: MeasureExpression | undefined, read = readHorizon): bigint | undefined {
     let earliest: bigint | undefined;
     for (const id of expression ? refs(expression) : []) {
       const query = this.queries.get(id)?.query;
-      const h = query && measureHorizon(query, this.context);
+      const h = query && read(query, this.context);
       if (h !== undefined && (earliest === undefined || h < earliest)) earliest = h;
     }
     return earliest;
@@ -576,7 +597,7 @@ class Assembler {
     grain: ResolvedGrain,
     clipFrom?: string,
   ): ({ start: bigint; end: bigint; from: bigint; to: bigint } | null)[] | undefined {
-    const at = this.horizon(expression);
+    const at = this.seriesHorizon(expression);
     const clip = clipFrom === undefined ? undefined : parseInstant(clipFrom);
     if (at === undefined && clip === undefined) return undefined;
     const horizon = at === undefined ? undefined : toLocal(at, this.context.timezone);
@@ -621,7 +642,7 @@ class Assembler {
       return { ...plain[k], values: s.values.map((v, i) => (cut.has(i) ? null : v)) } as S;
     });
     const partialAt = new Set(series.flatMap((s) => (s.partial ?? []).map((p) => p.index)));
-    const horizons = series.map((s) => this.horizon(plan.measures[s.metric]));
+    const horizons = series.map((s) => this.seriesHorizon(plan.measures[s.metric]));
     const past = (i: number) => {
       const bucket = axis.buckets[i] ?? "";
       const from = i === 0 && axis.window.start > bucket ? axis.window.start : bucket;
@@ -671,14 +692,8 @@ class Assembler {
 
   timeAxis(expressions: (MeasureExpression | undefined)[], grain: ResolvedGrain): TimeAxis {
     const query = expressions[0] && this.queries.get(refs(expressions[0])[0] ?? "")?.query;
-    const { asOfInstant, timezone } = this.context;
-    const bounds =
-      query &&
-      windowAt(
-        query,
-        this.context,
-        asOfInstant === undefined ? undefined : parseInstant(asOfInstant),
-      );
+    const { timezone } = this.context;
+    const bounds = query && windowAt(query, this.context, pageHorizon(this.context));
     const window = span(bounds, timezone);
     if (window !== undefined) {
       return {
@@ -693,7 +708,7 @@ class Assembler {
       .filter((k): k is string => typeof k === "string");
     const last = [this.context.asOf, ...observed].sort().at(-1) ?? this.context.asOf;
     const endWall = bounds?.end?.endsWith("Z") ? wallAt(bounds.end, timezone) : undefined;
-    const end = endWall === undefined ? nextDay(last) : dayEnding(endWall);
+    const end = endWall === undefined ? (bounds?.end ?? nextDay(last)) : dayEnding(endWall);
     const start = observed[0] ?? end;
     const buckets = timeBuckets(start, end, grain);
     return {
@@ -1066,7 +1081,6 @@ class Assembler {
       bound.endsWith("Z")
         ? toLocal(parseInstant(bound), this.context.timezone)
         : parseInstant(bound);
-    const localDate = (bound: string) => formatWall(local(bound)).slice(0, 10);
     if (planned.kind === "point") {
       if (bounds.end === undefined) return none;
       return { value: pointTarget(values, planned, local(bounds.end)), prorated: false };
@@ -1080,7 +1094,17 @@ class Assembler {
     const base =
       range === "all_time"
         ? undefined
-        : resolveRange(range, "none", this.context.asOf, this.plan.anchors);
+        : resolveRange(
+            range,
+            "none",
+            completeAsOf(
+              range,
+              this.context.asOf,
+              pageHorizon(this.context),
+              this.context.timezone,
+            ),
+            this.plan.anchors,
+          );
     if (range === "all_time" || base?.kind !== "bounded") return none;
     const spec = typeof range === "string" ? NAMED[range] : range;
     const period =
@@ -1089,14 +1113,12 @@ class Assembler {
             start: base.start,
             end: bucketEnd(base.start, resolveGrain(spec.to_date, this.plan.anchors)),
           }
-        : "last" in spec
-          ? { start: localDate(bounds.start), end: localDate(bounds.end) }
-          : base;
+        : base;
     const full = flowTarget(values, planned, period.start, period.end);
     if (full.value === null) return full;
     const start = parseInstant(period.start);
     const stop = parseInstant(period.end);
-    const end = "to_date" in spec ? local(bounds.end) : parseInstant(localDate(bounds.end));
+    const end = local(bounds.end);
     if (end >= stop || planned.additive !== true) return full;
     return { ...full, pace: full.value * elapsedShare(start, end, start, stop) };
   }
@@ -1118,7 +1140,7 @@ class Assembler {
     const values = this.targetValues(planned, select);
     const { buckets } = axis;
     const spans = this.spans(expression, buckets, grain, clip) ?? [];
-    const horizon = this.horizon(expression);
+    const horizon = this.seriesHorizon(expression);
     const at = horizon === undefined ? undefined : toLocal(horizon, this.context.timezone);
     let prorated = false;
     const cells = buckets.map((bucket, i) => {
@@ -1450,8 +1472,13 @@ class Assembler {
       ...(empty ? { empty } : {}),
       compare,
     };
-    const currentSpan = span(this.bounds(plan.measures[name]), this.context.timezone);
+    const bounds = this.bounds(plan.measures[name]);
+    const currentSpan = span(bounds, this.context.timezone);
     if (currentSpan) data.current = currentSpan;
+    else if (bounds?.kind === "unbounded") {
+      const throughAt = throughOf(bounds.end, this.context.timezone)?.throughAt;
+      if (throughAt !== undefined) data.throughAt = throughAt;
+    }
     const previousExpression = plan.previous?.[name];
     if (previous && previousExpression) {
       const previousSpan = span(this.bounds(previousExpression), this.context.timezone);
@@ -2386,17 +2413,12 @@ class Assembler {
       const bounds = this.bounds(plan.measures[m]);
       const end =
         bounds?.kind === "bounded" || bounds?.kind === "unbounded" ? bounds.end : undefined;
-      const before =
-        end === undefined
-          ? undefined
-          : span({ kind: "bounded", start: end, end }, this.context.timezone)?.end;
+      const last = throughOf(end, this.context.timezone);
       return {
         m,
         window: span(bounds, this.context.timezone),
-        through:
-          before === undefined
-            ? undefined
-            : new Date(Date.parse(`${before}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10),
+        through: last?.through,
+        throughAt: last?.throughAt,
       };
     });
     const read = scopes.filter(({ m }) => emptyOf.get(m) === undefined);
@@ -2411,9 +2433,16 @@ class Assembler {
       return best?.value;
     };
     const window = mostRead(read.flatMap((s) => (s.window ? [s.window] : [])));
-    const through = window
+    const last = window
       ? undefined
-      : mostRead(read.flatMap((s) => (s.window === undefined && s.through ? [s.through] : [])));
+      : mostRead(
+          read.flatMap((s) =>
+            s.window === undefined && s.through
+              ? [{ through: s.through, throughAt: s.throughAt }]
+              : [],
+          ),
+        );
+    const through = last?.through;
     const windows = Object.fromEntries(
       read.flatMap((s) =>
         window && s.window && JSON.stringify(s.window) !== JSON.stringify(window)
@@ -2421,12 +2450,16 @@ class Assembler {
           : [],
       ),
     );
+    const differs = (s: (typeof read)[number]) =>
+      through !== undefined &&
+      s.window === undefined &&
+      s.through !== undefined &&
+      (s.through !== through || s.throughAt !== last?.throughAt);
     const throughs = Object.fromEntries(
-      read.flatMap((s) =>
-        through && s.window === undefined && s.through && s.through !== through
-          ? [[s.m, s.through]]
-          : [],
-      ),
+      read.flatMap((s) => (differs(s) && s.through ? [[s.m, s.through]] : [])),
+    );
+    const throughsAt = Object.fromEntries(
+      read.flatMap((s) => (differs(s) && s.throughAt ? [[s.m, s.throughAt]] : [])),
     );
     const allTime =
       window || through
@@ -2456,7 +2489,9 @@ class Assembler {
       ...(window ? { window } : {}),
       ...(Object.keys(windows).length > 0 ? { windows } : {}),
       ...(through ? { through } : {}),
+      ...(last?.throughAt ? { throughAt: last.throughAt } : {}),
       ...(Object.keys(throughs).length > 0 ? { throughs } : {}),
+      ...(Object.keys(throughsAt).length > 0 ? { throughsAt } : {}),
       ...(allTime.length > 0 ? { allTime } : {}),
       ...(Object.keys(emptyMetrics).length > 0 ? { emptyMetrics } : {}),
       ...(empty ? { empty } : {}),
@@ -2571,14 +2606,8 @@ class Assembler {
     const openEnd = window
       ? undefined
       : bounds.map(([, b]) => endOf(b)).find((e) => e !== undefined);
-    const before =
-      openEnd === undefined
-        ? undefined
-        : span({ kind: "bounded", start: openEnd, end: openEnd }, this.context.timezone)?.end;
-    const through =
-      before === undefined
-        ? undefined
-        : new Date(Date.parse(`${before}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const last = throughOf(openEnd, this.context.timezone);
+    const through = last?.through;
     const allTime =
       window || through ? bounds.filter(([, b]) => endOf(b) === undefined).map(([m]) => m) : [];
     return {
@@ -2594,6 +2623,7 @@ class Assembler {
       ...(omittedCategories > 0 ? { omittedCategories } : {}),
       ...(window && !empty ? { window } : {}),
       ...(through && !empty ? { through } : {}),
+      ...(last?.throughAt && !empty ? { throughAt: last.throughAt } : {}),
       ...(allTime.length > 0 && !empty ? { allTime } : {}),
       ...(empty ? { empty } : {}),
     };
@@ -2835,6 +2865,17 @@ export function grainLabels(grains: ResolvedGrain[]): string[] {
   });
 }
 
+function namedWindows(
+  range: RangeSpec,
+  compare: Comparison,
+  context: ExecutionContext,
+): ReturnType<typeof periodWindows> {
+  const ended = periodWindows(range, compare, context, pageHorizon(context));
+  return ended.current?.kind === "bounded" && ended.current.start === ended.current.end
+    ? periodWindows(range, compare, context, undefined)
+    : ended;
+}
+
 function periodFilter(
   filters: DashboardFilter[] | undefined,
   plan: QueryPlan,
@@ -2847,7 +2888,7 @@ function periodFilter(
     const label = rangeName(option);
     let current: DateSpan | undefined;
     try {
-      current = span(resolveRange(option, "none", context.asOf, plan.anchors), context.timezone);
+      current = span(namedWindows(option, "none", context).current, context.timezone);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
     }
@@ -3108,17 +3149,9 @@ export function assembleWith(
     }),
   );
 
-  const current = span(
-    resolveRange(period.range, "none", context.asOf, plan.anchors),
-    context.timezone,
-  );
-  const previous =
-    period.compare === "none"
-      ? undefined
-      : span(
-          resolveRange(period.range, period.compare, context.asOf, plan.anchors),
-          context.timezone,
-        );
+  const named = namedWindows(period.range, period.compare, context);
+  const current = span(named.current, context.timezone);
+  const previous = span(named.previous, context.timezone);
   const through = asOfTime(context, plan);
   const data: DashboardData = {
     version: DASHBOARD_DATA_VERSION,

@@ -291,6 +291,14 @@ export async function executionContext(
       },
     ];
   });
+  const newestVote = plan.horizons
+    .filter(votes)
+    .map((h) => measured.get(h))
+    .reduce<bigint | undefined>(
+      (a, b) => (b !== undefined && (a === undefined || b > a) ? b : a),
+      undefined,
+    );
+  const page = newestVote !== undefined && newestVote < instant ? newestVote : instant;
   const context: ExecutionContext = {
     asOf,
     timezone: tz,
@@ -298,6 +306,7 @@ export async function executionContext(
     bindings: {},
     asOfInstant: formatInstant(instant),
     horizons,
+    pageThrough: formatInstant(page),
   };
   try {
     const day = parseInstant(asOf);
@@ -710,7 +719,6 @@ async function snapshotDays(
       window: {
         range: "all_time",
         shift: "none",
-        through: "horizon",
         column,
         horizons: [{ source: query.source, column }],
       },
@@ -760,7 +768,6 @@ async function snapshotMarkers(
       window: {
         range: "all_time",
         shift: "none",
-        through: "horizon",
         column,
         horizons: [{ source: query.source, column }],
       },

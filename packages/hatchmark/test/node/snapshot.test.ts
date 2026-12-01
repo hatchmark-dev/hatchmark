@@ -716,8 +716,8 @@ describe("snapshot edge cases", () => {
       if (custom === undefined) throw new Error("no custom range cube");
       const range = { start: "2026-10-31", end: "2026-11-02" };
       const bound = await runDashboard(project, "d", executor, undefined, { p: range });
-      expect(lineOf(bound.data)).toEqual([5, 20]);
-      expect(lineOf(customRangeDashboard(custom, "p", range))).toEqual([5, 20]);
+      expect(lineOf(bound.data)).toEqual([5]);
+      expect(lineOf(customRangeDashboard(custom, "p", range))).toEqual([5]);
     } finally {
       await executor.close();
     }
