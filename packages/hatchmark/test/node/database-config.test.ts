@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { namedOnly } from "../../src/node/database.js";
@@ -145,11 +146,54 @@ describe("redact", () => {
       ['host=db port=3306 password="fake spaced fixture" database=shop', "fake spaced fixture"],
       ["host=db password=fake\\ fixture user=reader", "fake fixture"],
       ["host=db password='fake\\'s fixture' user=reader", "fake's fixture"],
+      ["postgresql://db/shop?%70assword=fake+fixture&sslmode=disable", "fake+fixture"],
     ];
     for (const [connection, password] of cases) {
       expect(redact(`auth failed: ${password}`, connection), connection).toBe("auth failed: ***");
     }
   });
+
+  it("reads a backslash in a semicolon-delimited password literally, and a quoted keyword value only when it ends there", () => {
+    expect(
+      redact("source fixture remains available", String.raw`Server=db;Password=fi\xture`),
+    ).toBe("source fixture remains available");
+    expect(redact('auth failed: password="fixture"tail', undefined)).toBe(
+      "auth failed: password=***",
+    );
+  });
+
+  it("leaves no part of a password in libpq's own parse errors", async () => {
+    const cases: [string, string][] = [
+      ["postgresql://reader:fake%zz?tailFAKESECRET@127.0.0.1:1/shop", "tailFAKESECRET"],
+      ["postgresql://reader:fake%zz#tailFAKESECRET@127.0.0.1:1/shop", "tailFAKESECRET"],
+      [
+        'host=127.0.0.1 port=1 password="fake middleFAKESECRET last" dbname=shop',
+        "middleFAKESECRET",
+      ],
+      [
+        'password="fake middleFAKESECRET last" host=127.0.0.1 port=1 dbname=shop',
+        "middleFAKESECRET",
+      ],
+      ["host=127.0.0.1 port=1 dbname=shop password=fake tailFAKESECRET", "tailFAKESECRET"],
+    ];
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    try {
+      for (const [dsn, piece] of cases) {
+        const text = await connection
+          .run(`ATTACH '${dsn.replaceAll("'", "''")}' AS d (TYPE postgres, READ_ONLY)`)
+          .then(
+            () => "",
+            (error: unknown) => String((error as Error).message),
+          );
+        expect(text, dsn).toContain(piece);
+        expect(redact(text, dsn), dsn).not.toContain(piece);
+      }
+    } finally {
+      connection.closeSync();
+      instance.closeSync();
+    }
+  }, 60_000);
 
   it("masks URL and keyword passwords even from another connection string", () => {
     const out = redact(

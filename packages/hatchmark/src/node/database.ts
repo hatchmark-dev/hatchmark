@@ -176,7 +176,7 @@ const maxAgeMs = (source: DatabaseSource): number | undefined => {
 };
 
 const PASSWORD_PARAM =
-  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|(?:\\.|\S)+)/gi;
+  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)/gi;
 
 function urlPassword(connection: string): string | undefined {
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
@@ -201,6 +201,15 @@ export function secretsOf(connection: string): string[] {
     out.add(raw);
     for (const piece of raw.split(/[@/]/)) if (piece.length >= 4) out.add(piece);
   }
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
+  const userinfo = /^([^@/]*)@/.exec(connection.slice(scheme?.[0].length ?? 0))?.[1];
+  if (scheme !== null && userinfo !== undefined && userinfo.includes(":")) {
+    const libpqPassword = userinfo.slice(userinfo.indexOf(":") + 1);
+    out.add(libpqPassword);
+    try {
+      out.add(decodeURIComponent(libpqPassword));
+    } catch {}
+  }
   try {
     const url = new URL(connection);
     if (url.password !== "") {
@@ -209,8 +218,14 @@ export function secretsOf(connection: string): string[] {
     }
     for (const param of url.searchParams.getAll("password")) out.add(param);
   } catch {}
-  for (const match of connection.matchAll(/[?&]password=([^&#]*)/gi)) {
-    const value = match[1] ?? "";
+  for (const pair of (/\?([^#]*)/.exec(connection)?.[1] ?? "").split("&")) {
+    const equals = pair.indexOf("=");
+    let key = pair.slice(0, Math.max(equals, 0));
+    try {
+      key = decodeURIComponent(key);
+    } catch {}
+    if (key.toLowerCase() !== "password") continue;
+    const value = pair.slice(equals + 1);
     out.add(value);
     try {
       out.add(decodeURIComponent(value));
@@ -241,7 +256,19 @@ export function secretsOf(connection: string): string[] {
     if (firstWordOfSpacedPassword) continue;
     out.add(value);
     const quoted = /^(['"]).*\1$/s.test(value);
-    out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
+    const semicolonEntry =
+      connection.includes(";") && whole !== undefined && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
+    if (quoted || !semicolonEntry) {
+      out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
+    }
+    if (semicolonEntry) continue;
+    const doubleQuotedWords =
+      value.startsWith('"') && quoted ? value.slice(1, -1).split(/\s+/) : [];
+    const bareWordsAfter =
+      /^(?:\s+[^\s=]+(?=\s|$))+/.exec(
+        connection.slice((match.index ?? 0) + match[0].length),
+      )?.[0] ?? "";
+    for (const word of [...doubleQuotedWords, ...bareWordsAfter.split(/\s+/)]) out.add(word);
   }
   return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
 }
