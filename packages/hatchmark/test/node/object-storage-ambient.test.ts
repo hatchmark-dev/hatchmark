@@ -623,6 +623,43 @@ describe("S3 sources on AWS without storage.endpoint", () => {
     expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
   });
 
+  it("keeps virtual-host URLs for a bucket whose name has a dot over plain HTTP", async () => {
+    const service = await imds("shop-reader", {
+      AccessKeyId: "ASIAEXAMPLEKEYID0002",
+      SecretAccessKey: "instance-secret-value",
+      Token: "instance-token-value",
+    });
+    const custom = "shop.orders.objects.example.test:8080";
+    const cases: [Record<string, unknown>, string][] = [
+      [{ ...named, endpoint: "objects.example.test:8080", use_ssl: false }, custom],
+      [
+        { ...named, endpoint: "objects.example.test:8080", use_ssl: false, url_style: "vhost" },
+        custom,
+      ],
+      [{ ...named, region: "us-west-2", use_ssl: false }, "shop.orders.s3.us-west-2.amazonaws.com"],
+      [
+        {
+          credentials: "ambient",
+          chain: ["instance"],
+          endpoint: "objects.example.test:8080",
+          use_ssl: false,
+        },
+        custom,
+      ],
+    ];
+    for (const [storage, expected] of cases) {
+      const corporate = await testProxy(() => 403);
+      const root = await project({ path: "s3://shop.orders/sales/*.csv", storage });
+      const built = await command(root, ["build"], {
+        http_proxy: corporate.url,
+        AWS_EC2_METADATA_SERVICE_ENDPOINT: service.url,
+        ...keys,
+      });
+      const hosts = corporate.log.map((l) => new URL(l.line.split(" ")[1] ?? "").host);
+      expect(new Set(hosts), said(built)).toEqual(new Set([expected]));
+    }
+  });
+
   it("names storage.region when AWS answers that the bucket is in another region", async () => {
     const host = "shop-orders.s3.us-east-1.amazonaws.com";
     const tls = await certificates([host]);
@@ -688,6 +725,26 @@ describe("S3 sources on AWS without storage.endpoint", () => {
       said(built),
     ).toEqual(["HM2015"]);
     expect(said(built)).not.toContain("not in region");
+  });
+
+  it("keeps the generic diagnosis for a 301 from an AWS host that is not S3", async () => {
+    for (const endpoint of [
+      "fixture-12764307.us-east-1.elb.amazonaws.com",
+      "abc123.execute-api.us-east-1.amazonaws.com",
+    ]) {
+      const corporate = await testProxy(() => 301);
+      const root = await project({
+        path: "s3://shop-orders/sales/*.csv",
+        storage: { ...named, endpoint, url_style: "path", use_ssl: false },
+      });
+      const built = await command(root, ["build"], { http_proxy: corporate.url, ...keys });
+      expect(corporate.log.length, said(built)).toBeGreaterThan(0);
+      expect(
+        built.errors.map((e) => e.code),
+        said(built),
+      ).toEqual(["HM2015"]);
+      expect(said(built)).not.toContain("not in region");
+    }
   });
 });
 

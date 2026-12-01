@@ -153,7 +153,7 @@ function secretOf(
     extension: "httpfs",
     secrets: ambient?.secrets ?? [keyId, secret],
     egress: [
-      style === "vhost" && !bucket.includes(".")
+      style === "vhost" && !(bucket.includes(".") && storage.use_ssl !== false)
         ? `${bucket}.${endpoint}${port}`
         : `${endpoint}${port}/${bucket}`,
     ],
@@ -162,7 +162,8 @@ function secretOf(
 
 // DuckDB's httpfs sends requests for the global endpoint s3.amazonaws.com to s3.<region>.amazonaws.com,
 // which is not where China's regions are served, and reads a bucket whose name has a dot with
-// path-style URLs whatever URL_STYLE says; the endpoint and the egress follow the host DuckDB reaches.
+// path-style URLs over HTTPS whatever URL_STYLE says; the endpoint and the egress follow the host
+// DuckDB reaches.
 function storeEndpoint(configured: string | undefined, gcs: boolean, region: string): string {
   const host = configured?.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
   if (gcs) return host ?? "storage.googleapis.com";
@@ -170,7 +171,7 @@ function storeEndpoint(configured: string | undefined, gcs: boolean, region: str
   return `s3.${region}.${region.startsWith("cn-") ? "amazonaws.com.cn" : "amazonaws.com"}`;
 }
 
-const AWS_ENDPOINT = /(^|\.)amazonaws\.com(\.cn)?(:\d+)?$/i;
+const S3_ENDPOINT = /^([a-z0-9.-]+\.)?s3[.-]([a-z0-9-]+\.)*amazonaws\.com(\.cn)?(:\d+)?$/i;
 
 function azureEgress(name: string, variableName: string | undefined, connection: string): string[] {
   const fields = new Map(
@@ -274,7 +275,7 @@ function storageError(
   const region = source.storage.region ?? "us-east-1";
   if (
     /^s3:/.test(source.path) &&
-    AWS_ENDPOINT.test(storeEndpoint(source.storage.endpoint, false, region)) &&
+    S3_ENDPOINT.test(storeEndpoint(source.storage.endpoint, false, region)) &&
     /\bHTTP 301\b|PermanentRedirect/.test(text)
   ) {
     return new DatabaseError(
