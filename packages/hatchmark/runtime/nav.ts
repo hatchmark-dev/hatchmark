@@ -23,6 +23,7 @@ export function mountNav(doc: Document): void {
     root.toggleAttribute("data-hm-gutter", (doc.defaultView?.innerWidth ?? 0) > root.clientWidth);
     sheet.style.setProperty("--hm-sheet-w", `${root.clientWidth}px`);
     open.removeAttribute("data-hm-closed");
+    sheet.removeAttribute("data-hm-instant");
     sheet.showModal();
     open.setAttribute("aria-expanded", "true");
     sheet.querySelector<HTMLElement>("a[aria-current=page]")?.focus();

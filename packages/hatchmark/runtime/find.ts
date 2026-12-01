@@ -250,6 +250,7 @@ export function mountFind(doc: Document): void {
     if (!sheet) root.toggleAttribute("data-hm-gutter", (view?.innerWidth ?? 0) > root.clientWidth);
     if (!dialog.isConnected) doc.body.append(dialog);
     fit();
+    sheet?.setAttribute("data-hm-instant", "");
     sheet?.close();
     back?.focus({ preventScroll: true });
     dialog.showModal();
