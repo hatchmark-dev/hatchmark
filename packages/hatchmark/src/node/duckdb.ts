@@ -34,6 +34,7 @@ import {
   type NonFinite,
   ORDINAL,
   type PlannedQuery,
+  planTimeColumns,
   pushdownSql,
   type QueryResult,
   queryColumns,
@@ -229,7 +230,8 @@ export async function createDuckDbExecutor(options: {
   };
 
   const planned = async (query: PlannedQuery): Promise<LoadedSource> => {
-    const source = await current(query.source, query.input);
+    const loaded = await current(query.source, query.input);
+    const source = loaded.empty ? typedEmpty(loaded, query) : loaded;
     const use = textUse(query);
     const configured = options.config.sources[query.source];
     if (isDatabaseSource(configured)) {
@@ -280,7 +282,14 @@ export async function createDuckDbExecutor(options: {
       );
       const zone = source.timezone !== undefined ? { timezone: source.timezone } : {};
       return {
-        local: { name, relation: table, columns: schema.columns, ...zone, magnitudes: new Map() },
+        local: {
+          name,
+          relation: table,
+          columns: schema.columns,
+          ...zone,
+          magnitudes: new Map(),
+          empty: false,
+        },
         remote: { name, relation: session.relation, columns: schema.columns, ...zone },
         session,
         extents: new Map(),
@@ -546,6 +555,37 @@ export function boundParams(params: Record<string, SqlValue>): {
 
 export interface LoadedSource extends SqlSource {
   magnitudes: Map<string, Promise<number | null>>;
+  empty: boolean;
+}
+
+/**
+ * A source with no rows, such as a header-only CSV, as one query reads it. A reader infers VARCHAR
+ * for a column with no values, so the time columns the query reads become DATE and the columns it
+ * aggregates as numbers become BIGINT.
+ */
+const NUMERIC_AGGREGATES = new Set<MeasureComponent["aggregate"]>(["sum", "min", "max", "median"]);
+
+function typedEmpty(source: LoadedSource, query: PlannedQuery): LoadedSource {
+  const wanted = new Map<string, string>();
+  for (const c of planTimeColumns({ queries: [query] })) {
+    if (c.source === query.source) wanted.set(column(source, c.column).name, "DATE");
+  }
+  for (const c of query.measures.flatMap((m) => m.components)) {
+    if (c.column !== undefined && NUMERIC_AGGREGATES.has(c.aggregate)) {
+      wanted.set(column(source, c.column).name, "BIGINT");
+    }
+  }
+  const retyped = source.columns.flatMap((c) => {
+    const type = wanted.get(c.name);
+    return type !== undefined && c.type === "VARCHAR" ? [{ ...c, type }] : [];
+  });
+  if (retyped.length === 0) return source;
+  const types = new Map(retyped.map((c) => [c.name, c.type]));
+  return {
+    ...source,
+    relation: `(SELECT * REPLACE (${retyped.map((c) => `CAST(${quote(c.name)} AS ${c.type}) AS ${quote(c.name)}`).join(", ")}) FROM ${source.relation})`,
+    columns: source.columns.map((c) => ({ ...c, type: types.get(c.name) ?? c.type })),
+  };
 }
 
 function readerSql(
@@ -1005,12 +1045,14 @@ async function loadRows(
     .getRows()
     .map((row) => ({ name: String(row[0]), type: String(row[1]) }))
     .filter((c) => c.name !== "__hm_ord");
+  const [count] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
   return {
     name,
     relation: table,
     columns,
     ...(source.timezone !== undefined ? { timezone: source.timezone } : {}),
     magnitudes: new Map(),
+    empty: count?.[0] === 0n,
   };
 }
 
