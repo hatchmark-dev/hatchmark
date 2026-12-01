@@ -2,7 +2,7 @@
 // tooltip is position:fixed so the strip's overflow does not clip it, and .hm-root's container-type
 // makes .hm-root its containing block.
 
-import { attachCohort } from "./cohort.js";
+import { attachGrid } from "./cohort.js";
 import { ownKpi, wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
@@ -852,6 +852,7 @@ const WIRED = {
   zoom: "section[data-hm-zoom]",
   map: "[data-hm-map]",
   cohort: "[data-hm-cohort]",
+  heatmap: "[data-hm-heatmap]",
   table: "section.hm-table",
   wrap: ".hm-table-wrap",
   picks: "[data-hm-pick]",
@@ -936,7 +937,9 @@ export function mount(root: ParentNode, parent?: AbortSignal): () => void {
   }
   for (const [card, own] of claim("zoom")) attachZoom(card, { signal: own, remount });
   for (const [figure, own] of claim("map")) attachMap(figure, own);
-  for (const [grid, own] of claim("cohort")) attachCohort(grid, own);
+  for (const [grid, own] of claim("cohort")) attachGrid(grid, "hm-co", "Retained", own);
+  for (const [grid, own] of claim("heatmap"))
+    attachGrid(grid, "hm-hx", grid.dataset.hmM ?? "", own);
   for (const [card, own] of claim("table")) wireTable(card, own);
   for (const [host, own] of claim("picks")) listenForPicks(host, own);
   for (const [kpi, own] of claim("kpi")) ownKpi(kpi, own);

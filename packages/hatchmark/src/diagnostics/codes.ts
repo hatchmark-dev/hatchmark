@@ -226,7 +226,7 @@ export const CODES = {
   HM2024: {
     title: "chart narrower than 3 columns",
     explanation:
-      'A line, area, bar, pie, donut, scatter, map, bar_list, cohort, waterfall or funnel block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
+      'A line, area, bar, pie, donut, scatter, map, bar_list, cohort, waterfall, funnel or heatmap block has "span" 1 or 2. At that width the axis labels, the key and the plot (or a bar list\'s names, bars and values) cannot all fit, so Hatchmark draws the block 3 columns wide anyway and the grid row reflows around it. Set "span" to 3 or more to say what the page will show; the fix sets it to 3 and is safe. Use a kpi block (with sparkline: true for a trend) when the space is meant for one number.',
   },
   HM2026: {
     title: "table grows with the page in a shared row",
@@ -433,6 +433,16 @@ export const CODES = {
     title: "cohort block names no entity",
     explanation:
       "A cohort block follows entities, such as customers or accounts, from the first period they appear in. With a count_distinct metric the entity defaults to the column it counts; a sum or count metric names no one, so the block needs entity: <column>, such as entity: customer_id for revenue retention by customer.",
+  },
+  HM2072: {
+    title: "heatmap category in several sources",
+    explanation:
+      "A heatmap whose value names a column rather than a metric colours each cell by that column's value, read from the one source that has the x, y and value columns. When several sources have all three, the block can't tell which one to read. Define a metric over the source you mean and name it in value, or rename the column in the other sources.",
+  },
+  HM2073: {
+    title: "heatmap category column holds numbers",
+    explanation:
+      "A heatmap whose value names a column colours each cell by its category, one colour per value, which suits text or yes/no columns such as status or plan. A column of numbers has too many values to tell apart by colour and is better read on a scale. Define a metric over the column, such as its sum, average or minimum, and name the metric in value.",
   },
   HM2062: {
     title: "unknown page in nav",
@@ -780,6 +790,11 @@ export const CODES = {
     title: "funnel step without a time column",
     explanation:
       "A funnel reads every step over the dashboard's period, so each share compares counts from the same days. A step whose metric has no time column counts every row it has ever had, while the other steps count only the period, which makes its share meaningless. Give the step's metric a time column.",
+  },
+  HM4097: {
+    title: "heatmap cell with several categories",
+    explanation:
+      "A heatmap coloured by a column draws one category per cell, but this cell's rows hold more than one value of the column. The cell takes the value with the most rows (on a tie, the one listed first in the key), and its tooltip says how many rows hold another. Colour by a column with one value per pair of x and y, or put a finer column on an axis.",
   },
   HM4041: {
     title: "metric needs a preset",

@@ -3,6 +3,7 @@ import {
   blockId,
   blockMetricNames,
   hasColumn,
+  heatmapCategorySources,
   leafBlocks,
   mapCategory,
   metricSources,
@@ -98,13 +99,26 @@ export function crossfilterColumns(project: Project, dashboard: string): Crossfi
               : undefined
             : block.type === "map"
               ? block.region
-              : undefined;
+              : block.type === "heatmap"
+                ? block.y
+                : undefined;
     if (column === undefined || selected.has(column.toLowerCase()) || clockTime(column)) continue;
-    const category = mapCategory(project, block);
+    const map = mapCategory(project, block);
+    const category =
+      block.type === "heatmap"
+        ? heatmapCategorySources(
+            block,
+            project.metrics,
+            project.config.spec?.sources ?? {},
+            project.columns,
+          )
+        : map
+          ? [map.source]
+          : [];
     const kinds = new Set(
       [
         ...blockMetricNames(block).flatMap((name) => [...metricSources(project, name)]),
-        ...(category ? [category.source] : []),
+        ...category,
       ].flatMap((source) => columnKind(project, source, column) ?? []),
     );
     if (kinds.size > 1) continue;

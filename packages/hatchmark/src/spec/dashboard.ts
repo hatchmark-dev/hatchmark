@@ -846,6 +846,64 @@ const funnelBlock = z
       "How many reach each step of a path, such as sessions to orders, with the share of each step that reaches the next and of the first that reaches the last.",
   });
 
+/** Rows a heatmap keeps when it sets no limit, and the most it takes. */
+export const HEATMAP_DEFAULT_LIMIT = 50;
+export const HEATMAP_MAX_LIMIT = 100;
+
+const heatmapBlock = z
+  .strictObject({
+    ...blockCommon,
+    type: z.literal("heatmap"),
+    x: columnName.meta({
+      description: "Column across the top: one column of cells per value, such as club or hour.",
+    }),
+    y: columnName.meta({
+      description:
+        "Column down the side: one row of cells per value, such as country or weekday. Readers can pick a row to filter the page.",
+    }),
+    value: z.string().min(1).meta({
+      description:
+        'What colours each cell: a metric, on a sequential scale whose key shows its classes, or a text or boolean column of the same source as x and y, one colour per value with a key (when a metric and a column share the name, the metric wins). Rows and columns of numbers, dates, weekdays and months keep their natural order; others go by how many cells they fill, then by their own value, darkest first. An aggregate min or max whose every cell is a whole number from 1000 to 2999 reads as a year: it prints as 1958, and with min the earlier years are darker. Cells without rows are hatched as "No data".',
+    }),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(HEATMAP_MAX_LIMIT)
+      .optional()
+      .meta({
+        description: `Rows kept, in order; the card says how many more there are. Default ${HEATMAP_DEFAULT_LIMIT}.`,
+      }),
+  })
+  .superRefine((b, ctx) => {
+    if (b.x.toLowerCase() === b.y.toLowerCase()) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["y"],
+          `x and y both name "${b.x}"; put a different column on each axis`,
+        ),
+      );
+    }
+    if (
+      b.value.toLowerCase() === b.x.toLowerCase() ||
+      b.value.toLowerCase() === b.y.toLowerCase()
+    ) {
+      ctx.addIssue(
+        customIssue(
+          "HM3007",
+          ["value"],
+          `value "${b.value}" is already an axis; colour the cells by a metric or a third column`,
+        ),
+      );
+    }
+  })
+  .meta({
+    id: "HeatmapBlock",
+    description:
+      "A grid of one column's values down the side by another's across the top, each cell coloured by a metric or a category, such as country by club or weekday by hour.",
+  });
+
 const textBlock = z
   .strictObject({
     ...blockCommon,
@@ -876,6 +934,7 @@ const leafBlocksSchemas = [
   cohortBlock,
   waterfallBlock,
   funnelBlock,
+  heatmapBlock,
 ] as const;
 
 export const GROUP_DIRECTIONS = ["row", "column"] as const satisfies readonly GroupDirection[];

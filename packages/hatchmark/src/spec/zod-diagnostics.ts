@@ -94,7 +94,7 @@ function objectKeys(root: z.ZodType, value: unknown, path: Path): string[] {
   return def.type === "object" ? Object.keys(def.shape) : [];
 }
 
-const HEIGHTLESS_TYPES = new Set(["text", "bar_list", "cohort", "funnel"]);
+const HEIGHTLESS_TYPES = new Set(["text", "bar_list", "cohort", "funnel", "heatmap"]);
 
 const optionalFix = (fix: Fix | undefined): { fix?: Fix } => (fix ? { fix } : {});
 

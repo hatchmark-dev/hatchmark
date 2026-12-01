@@ -541,6 +541,65 @@ export interface FunnelData extends BlockCommon {
   lagging?: string;
 }
 
+/** A heatmap row or column: one value of its axis column. */
+export interface HeatmapAxisValue {
+  /** The column's value; null is a real group, shown as "(empty)". */
+  key: string | number | boolean | null;
+  label: string;
+}
+
+/**
+ * One cell of a heatmap with rows. A metric heatmap sets value (null when the metric has none for
+ * the cell's rows); a category heatmap sets category, the index of the cell's value in
+ * HeatmapData.categories, and rows, the rows that hold it, with others the rows holding another
+ * value when the cell's rows disagree.
+ */
+export interface HeatmapCell {
+  value?: Value;
+  category?: number;
+  rows?: number;
+  others?: number;
+}
+
+/** A category of a heatmap coloured by a column, in key order: most cells first. */
+export interface HeatmapCategory {
+  key: string | number | boolean;
+  label: string;
+  /** Categorical colour slot 1 to 8; 0 for the values folded into Other. */
+  slot: number;
+  /** Cells drawn in this category. */
+  cells: number;
+}
+
+/**
+ * A heatmap: rows of y by columns of x, each cell coloured by a metric (kind "metric", on scale)
+ * or by the value of a column (kind "category", one colour per category). cells[r][c] is null
+ * when no row has the pair. Rows past the block's limit are left out and counted in more.
+ */
+export interface HeatmapData extends BlockCommon {
+  type: "heatmap";
+  kind: "metric" | "category";
+  x: string;
+  y: string;
+  /** The metric, or the category column. */
+  value: string;
+  columns: HeatmapAxisValue[];
+  rows: HeatmapAxisValue[];
+  cells: (HeatmapCell | null)[][];
+  more: number;
+  /** Metric only: the classes the cells fall in; reversed when lower values are darker. */
+  scale?: MapScale;
+  /** Metric only: lower values take the darker colours (the earliest of a year metric). */
+  reversed?: true;
+  /** Metric only: every value is a year, printed without digit grouping. */
+  years?: true;
+  /** Category only: the key, most cells first. */
+  categories?: HeatmapCategory[];
+  window?: DateSpan;
+  /** Set when the window is empty: there are then no rows or columns. */
+  empty?: EmptyWindow;
+}
+
 export interface TableRow {
   /**
    * One value per by column, in order. null is a real group (shown as "(empty)"). A subtotal row
@@ -905,7 +964,8 @@ export type BlockData =
   | MapData
   | TextData
   | WaterfallData
-  | FunnelData;
+  | FunnelData
+  | HeatmapData;
 
 /** One preset of a period filter. */
 export interface PeriodOption {

@@ -678,7 +678,9 @@ function typedSources(project: Project): Set<string> {
           ? block.by
           : block.type === "map"
             ? [block.region]
-            : [],
+            : block.type === "heatmap"
+              ? [block.y]
+              : [],
     ),
   );
   for (const column of categories) for (const source of having(column)) out.add(source);

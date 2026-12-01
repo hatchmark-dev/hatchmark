@@ -4,6 +4,7 @@ import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
 import { INSETS, insetOf } from "../geo/insets.js";
 import { DEFAULT_THEME } from "../render/theme.js";
+import { HEATMAP_DEFAULT_LIMIT } from "../spec/dashboard.js";
 import { mapCategory, proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
@@ -56,6 +57,9 @@ import {
   type FunnelData,
   type FunnelStep,
   type GrainOption,
+  type HeatmapCategory,
+  type HeatmapCell,
+  type HeatmapData,
   type KpiData,
   type KpiTarget,
   type LineData,
@@ -88,6 +92,7 @@ import {
   type WaterfallData,
 } from "./dashboard-data.js";
 import { decimalNumber } from "./decimal.js";
+import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
 import { classOf, mapScale } from "./map-scale.js";
@@ -2136,6 +2141,186 @@ class Assembler {
     };
   }
 
+  heatmap(block: Block & { type: "heatmap" }, plan: BlockPlan, common: Common): HeatmapData {
+    const expression = plan.measures[block.value];
+    const query = expression && this.queries.get(refs(expression)[0] ?? "")?.query;
+    const kind = query?.dimensions.length === 3 ? "category" : "metric";
+    const emptyWindow = kind === "metric" ? this.empty(expression) : undefined;
+    const label = (key: Key) => (key === null ? "(empty)" : String(key));
+    const id = (key: Key) => JSON.stringify(key);
+    const cellsAt = new Map<string, HeatmapCell>();
+    const xs = new Map<string, Key>();
+    const ys = new Map<string, Key>();
+    const at = (x: Key, y: Key) => JSON.stringify([x, y]);
+    let categories: HeatmapCategory[] | undefined;
+    if (emptyWindow === undefined && kind === "metric") {
+      for (const [x = null, y = null] of this.keys([expression], 0)) {
+        xs.set(id(x), x);
+        ys.set(id(y), y);
+        cellsAt.set(at(x, y), { value: this.evaluate(expression, 0, [x, y]) });
+      }
+    } else if (kind === "category") {
+      const tallies = new Map<string, { x: Key; y: Key; counts: Map<string, number> }>();
+      const reach = new Map<string, { key: Key; cells: number }>();
+      for (const [x = null, y = null, c = null] of this.keys([expression], 0)) {
+        const rows = this.evaluate(expression, 0, [x, y, c]) ?? 0;
+        if (rows <= 0) continue;
+        xs.set(id(x), x);
+        ys.set(id(y), y);
+        const tally = tallies.get(at(x, y)) ?? { x, y, counts: new Map<string, number>() };
+        tally.counts.set(id(c), (tally.counts.get(id(c)) ?? 0) + rows);
+        tallies.set(at(x, y), tally);
+        if (c === null) continue;
+        const r = reach.get(id(c)) ?? { key: c, cells: 0 };
+        reach.set(id(c), { ...r, cells: r.cells + 1 });
+      }
+      const ranked = [...reach.values()].sort(
+        (a, b) => b.cells - a.cells || compareKey(a.key, b.key, this.compareText),
+      );
+      const rank = new Map(ranked.map((r, i) => [id(r.key), i]));
+      const won = new Map<string, number>();
+      const split: string[] = [];
+      for (const [cell, { x, y, counts }] of tallies) {
+        const total = [...counts.values()].reduce((s, n) => s + n, 0);
+        const best = [...counts.entries()]
+          .filter(([c]) => rank.has(c))
+          .sort(([a, n], [b, m]) => m - n || (rank.get(a) ?? 0) - (rank.get(b) ?? 0))[0];
+        if (best === undefined) {
+          cellsAt.set(cell, { rows: total });
+          continue;
+        }
+        const [c, rows] = best;
+        won.set(c, (won.get(c) ?? 0) + 1);
+        if (total > rows) split.push(`${label(y)} · ${label(x)}`);
+        cellsAt.set(cell, {
+          category: rank.get(c) ?? 0,
+          rows,
+          ...(total > rows ? { others: total - rows } : {}),
+        });
+      }
+      const order = ranked
+        .map((r) => ({ ...r, cells: won.get(id(r.key)) ?? 0 }))
+        .filter((r) => r.cells > 0)
+        .sort(
+          (a, b) => b.cells - a.cells || (rank.get(id(a.key)) ?? 0) - (rank.get(id(b.key)) ?? 0),
+        );
+      const own = order.length > SCATTER_COLORS ? order.slice(0, SCATTER_COLORS - 1) : order;
+      const index = new Map(order.map((r, i) => [id(r.key), i]));
+      const old = ranked.map((r) => index.get(id(r.key)));
+      for (const cell of cellsAt.values()) {
+        if (cell.category === undefined) continue;
+        const next = old[cell.category];
+        if (next === undefined) delete cell.category;
+        else cell.category = next;
+      }
+      categories = order.map((r, i) => ({
+        key: r.key as string | number | boolean,
+        label: label(r.key),
+        slot: i < own.length ? i + 1 : 0,
+        cells: r.cells,
+      }));
+      const file = this.project.dashboards.get(this.plan.dashboard);
+      const pointer = `${plan.pointer}/value`;
+      const typed = this.project.columnTypes
+        ?.get(query?.source ?? "")
+        ?.some((c) => c.name.toLowerCase() === block.value.toLowerCase());
+      if (!typed && ranked.some((r) => typeof r.key === "number")) {
+        this.diagnostics.push({
+          code: "HM2073",
+          severity: "warning",
+          message: `column "${block.value}" of block "${plan.blockId}" holds numbers, so each number is its own colour`,
+          ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+          help: `define a metric over "${block.value}", such as its sum or average, and name the metric in value`,
+          docs: docsCommand("HM2073"),
+        });
+      }
+      if (split.length > 0) {
+        this.diagnostics.push({
+          code: "HM4097",
+          severity: "warning",
+          message: `block "${plan.blockId}" has ${split.length} ${split.length === 1 ? "cell" : "cells"} whose rows hold several values of "${block.value}", such as ${split[0]}; each takes the value with the most rows`,
+          ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+          help: `colour by a column with one value per ${block.x} and ${block.y}, or put a finer column on an axis`,
+          docs: docsCommand("HM4097"),
+        });
+      }
+    }
+    const metric = this.metric(block.value);
+    const extreme =
+      metric?.type === "aggregate" &&
+      (metric.aggregate === "min" || metric.aggregate === "max") &&
+      metric.format.type === "number" &&
+      !metric.format.decimals &&
+      !metric.format.compact
+        ? metric.aggregate
+        : undefined;
+    const allValues = [...cellsAt.values()].flatMap((c) =>
+      typeof c.value === "number" && Number.isFinite(c.value) ? [c.value] : [],
+    );
+    const years = extreme !== undefined && allYears(allValues);
+    const reversed = years && extreme === "min";
+    const darker = (a: Value, b: Value) =>
+      kind === "category" ? 0 : compareValues(a, b, reversed ? "asc" : "desc");
+    const order = (axis: Map<string, Key>, set: number, slot: 0 | 1, among: string[]) => {
+      const keys = [...axis.values()];
+      const natural = naturalOrder(keys);
+      if (natural) return keys.sort(natural);
+      const filled = new Map<string, number>();
+      for (const k of among) {
+        const pair = JSON.parse(k) as Key[];
+        const key = id(pair[slot] ?? null);
+        filled.set(key, (filled.get(key) ?? 0) + 1);
+      }
+      const own = (k: Key) =>
+        kind === "metric"
+          ? this.evaluate(expression, set, slot === 0 ? [k, null] : [null, k])
+          : null;
+      return keys
+        .map((k) => ({ k, filled: filled.get(id(k)) ?? 0, value: own(k) }))
+        .sort(
+          (a, b) =>
+            b.filled - a.filled ||
+            darker(a.value, b.value) ||
+            compareKey(a.k, b.k, this.compareText),
+        )
+        .map((r) => r.k);
+    };
+    const allRows = order(ys, 1, 1, [...cellsAt.keys()]);
+    const limit = block.limit ?? HEATMAP_DEFAULT_LIMIT;
+    const rows = allRows.slice(0, limit);
+    const kept = new Set(rows.map(id));
+    const shown = [...cellsAt.keys()].filter((k) =>
+      kept.has(id((JSON.parse(k) as Key[])[1] ?? null)),
+    );
+    const shownColumns = new Set(shown.map((k) => id((JSON.parse(k) as Key[])[0] ?? null)));
+    const columns = order(new Map([...xs].filter(([k]) => shownColumns.has(k))), 2, 0, shown);
+    const values = shown.flatMap((k) => {
+      const v = cellsAt.get(k)?.value;
+      return typeof v === "number" && Number.isFinite(v) ? [v] : [];
+    });
+    this.hidden.set(plan.blockId, allRows.slice(limit));
+    const window =
+      kind === "metric" ? span(this.bounds(expression), this.context.timezone) : undefined;
+    return {
+      ...common,
+      type: "heatmap",
+      kind,
+      x: block.x,
+      y: block.y,
+      value: block.value,
+      columns: columns.map((key) => ({ key, label: label(key) })),
+      rows: rows.map((key) => ({ key, label: label(key) })),
+      cells: rows.map((y) => columns.map((x) => cellsAt.get(at(x, y)) ?? null)),
+      more: allRows.length - rows.length,
+      ...(kind === "metric" ? { scale: heatmapScale(values) } : {}),
+      ...(reversed ? { reversed: true as const } : {}),
+      ...(years ? { years: true as const } : {}),
+      ...(categories === undefined ? {} : { categories }),
+      ...(window && !emptyWindow ? { window } : {}),
+      ...(emptyWindow ? { empty: emptyWindow } : {}),
+    };
+  }
+
   barList(block: Block & { type: "bar_list" }, plan: BlockPlan, common: Common): BarListData {
     const expression = plan.measures[block.metric];
     const order = block.order ?? "desc";
@@ -3107,7 +3292,9 @@ export function pickValues(block: BlockData): (string | number | boolean | null)
   if (block.type === "pie" || block.type === "donut") {
     return [...block.slices.map((s) => value(s.key)), ...(block.other ? [null] : [])];
   }
-  if (block.type === "bar_list") return block.rows.map((r) => value(r.key));
+  if (block.type === "bar_list" || block.type === "heatmap") {
+    return block.rows.map((r) => value(r.key));
+  }
   if (block.type === "table") {
     return block.rows.map((r) => (r.kind === undefined ? value(r.keys[0]) : null));
   }
@@ -3235,6 +3422,9 @@ export function assembleWith(
     } else if (block.type === "funnel") {
       for (const m of block.steps) shown.add(m);
       blocks.push(assembler.funnel(block, blockPlan, common));
+    } else if (block.type === "heatmap") {
+      if (assembler.metric(block.value) !== undefined) shown.add(block.value);
+      blocks.push(assembler.heatmap(block, blockPlan, common));
     }
   }
 

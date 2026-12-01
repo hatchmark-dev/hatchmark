@@ -701,6 +701,11 @@ function assembleCubes(
       );
       return metrics.length === 0 ? b : { ...b, withheld: { metrics, ...only } };
     }
+    if (b.type === "heatmap") {
+      return b.kind === "metric" && dependsOn(custom, b.value, presetOnly)
+        ? { ...b, withheld: { metrics: [b.value], ...only } }
+        : b;
+    }
     if (b.type === "funnel") {
       const metrics = b.steps
         .filter((s) => s.value === null && dependsOn(custom, s.metric, presetOnly))

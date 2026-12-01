@@ -57,6 +57,7 @@ import {
   readSources,
   sourceTables,
 } from "./graph.js";
+import { heatmapCategorySources } from "./heatmap.js";
 import { type KpiFill, kpiFills } from "./kpi-fit.js";
 import {
   columnsWidth,
@@ -1306,6 +1307,8 @@ function blockMetricRefs(block: LeafBlock): { pointer: string; name: string }[] 
       ];
     case "funnel":
       return block.steps.map((name, i) => ({ pointer: `/steps/${i}`, name }));
+    case "heatmap":
+      return [{ pointer: "/value", name: block.value }];
   }
 }
 
@@ -1757,6 +1760,59 @@ function checkScatter(r: Reporter, block: Block & { type: "scatter" }, base: str
 }
 
 /**
+ * A heatmap's columns: HM2018 for an x or y column a table its metric reads lacks; for a value
+ * that names no metric, HM2072 when several sources have the three columns and HM2073 when the
+ * value column holds numbers. True when the value is a category column, so it is no metric.
+ */
+function checkHeatmap(
+  r: Reporter,
+  project: Project,
+  block: Block & { type: "heatmap" },
+  base: string,
+  metrics: ReadonlyMap<string, Metric>,
+): boolean {
+  if (metrics.has(block.value)) {
+    for (const table of [...metricSources(project, block.value)].sort()) {
+      checkColumns(r, project, table, [
+        { pointer: `${base}/x`, column: block.x },
+        { pointer: `${base}/y`, column: block.y },
+      ]);
+    }
+    return false;
+  }
+  const sources = heatmapCategorySources(
+    block,
+    metrics,
+    project.config.spec?.sources ?? {},
+    project.columns,
+  );
+  if (sources.length === 0) return false;
+  if (sources.length > 1) {
+    r.report(
+      "HM2072",
+      `${base}/value`,
+      `sources ${sources.map((s) => `"${s}"`).join(", ")} all have columns "${block.x}", "${block.y}" and "${block.value}"`,
+      {
+        label: "which source colours the cells is unclear",
+        help: `define a metric over the source you mean, or rename the column in all but one source`,
+      },
+    );
+    return true;
+  }
+  const type = project.columnTypes
+    .get(sources[0] as string)
+    ?.find((c) => foldColumn(c.name) === foldColumn(block.value))?.type;
+  if (type !== undefined && NUMERIC_TYPE.test(type.toUpperCase())) {
+    r.report("HM2073", `${base}/value`, `column "${block.value}" holds numbers (${type})`, {
+      label: "a number column is not a category",
+      severity: "warning",
+      help: `define a metric over "${block.value}", such as its sum or average, and name the metric in value`,
+    });
+  }
+  return true;
+}
+
+/**
  * HM2070 when a cohort block's metric is not an aggregate sum, count or count_distinct that adds
  * rows over each period, HM2071 when no entity can be read from it, HM2018 for an entity column its
  * table lacks.
@@ -2177,7 +2233,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         block.type === "bar_list" ||
         block.type === "cohort" ||
         block.type === "waterfall" ||
-        block.type === "funnel") &&
+        block.type === "funnel" ||
+        block.type === "heatmap") &&
       !grouped &&
       block.span !== undefined &&
       block.span < MIN_CHART_SPAN
@@ -2185,7 +2242,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       r.report(
         "HM2024",
         `${base}/span`,
-        `${block.type === "bar_list" || block.type === "cohort" || block.type === "funnel" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
+        `${block.type === "bar_list" || block.type === "cohort" || block.type === "funnel" || block.type === "heatmap" ? `${block.type} "${blockId(block, index)}"` : `a ${block.type} chart`} needs at least ${MIN_CHART_SPAN} of the 12 columns, but this one has span ${block.span}`,
         {
           severity: "warning",
           label: `drawn ${MIN_CHART_SPAN} columns wide`,
@@ -2203,7 +2260,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         },
       );
     }
-    for (const ref of blockMetricRefs(block)) {
+    const category = block.type === "heatmap" && checkHeatmap(r, project, block, base, metrics);
+    for (const ref of category ? [] : blockMetricRefs(block)) {
       const pointer = base + ref.pointer;
       if (block.type === "map" && ref.pointer === "/value" && mapCategoryColumn(project, block)) {
         continue;

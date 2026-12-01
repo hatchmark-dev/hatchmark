@@ -477,6 +477,9 @@
           "$ref": "#/$defs/FunnelBlock"
         },
         {
+          "$ref": "#/$defs/HeatmapBlock"
+        },
+        {
           "$ref": "#/$defs/GroupBlock"
         }
       ]
@@ -1857,6 +1860,59 @@
       "additionalProperties": false,
       "description": "How many reach each step of a path, such as sessions to orders, with the share of each step that reaches the next and of the first that reaches the last."
     },
+    "HeatmapBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable block id. Defaults to <type>_<index>; set it to keep links and caches across reorders.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "title": {
+          "description": "Card title; state the finding. {{metric}} inserts the metric's current value under the page's filters, as in a text block, so the finding stays true when a reader changes them; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert its comparison.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Width in a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "type": {
+          "type": "string",
+          "const": "heatmap"
+        },
+        "x": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Column across the top: one column of cells per value, such as club or hour."
+        },
+        "y": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Column down the side: one row of cells per value, such as country or weekday. Readers can pick a row to filter the page."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What colours each cell: a metric, on a sequential scale whose key shows its classes, or a text or boolean column of the same source as x and y, one colour per value with a key (when a metric and a column share the name, the metric wins). Rows and columns of numbers, dates, weekdays and months keep their natural order; others go by how many cells they fill, then by their own value, darkest first. An aggregate min or max whose every cell is a whole number from 1000 to 2999 reads as a year: it prints as 1958, and with min the earlier years are darker. Cells without rows are hatched as \"No data\"."
+        },
+        "limit": {
+          "description": "Rows kept, in order; the card says how many more there are. Default 50.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "type",
+        "x",
+        "y",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A grid of one column's values down the side by another's across the top, each cell coloured by a metric or a category, such as country by club or weekday by hour."
+    },
     "GroupBlock": {
       "type": "object",
       "properties": {
@@ -1932,6 +1988,9 @@
               },
               {
                 "$ref": "#/$defs/FunnelBlock"
+              },
+              {
+                "$ref": "#/$defs/HeatmapBlock"
               },
               {
                 "$ref": "#/$defs/NestedGroupBlock"
@@ -2015,6 +2074,9 @@
               },
               {
                 "$ref": "#/$defs/FunnelBlock"
+              },
+              {
+                "$ref": "#/$defs/HeatmapBlock"
               }
             ]
           },
