@@ -575,9 +575,11 @@ function shiftedWall(from: string, to: string, wall: bigint, step: "month" | "da
   if (step === "day") return parseInstant(format(addDays(day, daysBetween(from, to)))) + time;
   const a = parse(from);
   const b = parse(to);
-  const moved = addMonths(day, (b.y - a.y) * 12 + (b.m - a.m));
-  const end = day.d === daysInMonth(day.y, day.m) ? daysInMonth(moved.y, moved.m) : moved.d;
-  return parseInstant(format({ ...moved, d: end })) + time;
+  const read = time === 0n ? addDays(day, -1) : day;
+  const moved = addMonths(read, (b.y - a.y) * 12 + (b.m - a.m));
+  const end = read.d === daysInMonth(read.y, read.m) ? daysInMonth(moved.y, moved.m) : moved.d;
+  const last = { ...moved, d: end };
+  return parseInstant(format(time === 0n ? addDays(last, 1) : last)) + time;
 }
 
 function wholeMonths(window: { start: string; end: string }): boolean {

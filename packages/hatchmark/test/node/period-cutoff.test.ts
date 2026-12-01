@@ -275,3 +275,30 @@ it("a point-in-time week shift moves by weeks even when both windows start on th
   expect(block<KpiData>("flow")).toMatchObject({ previous, previousValue: 1 + 2 + 4 + 8 });
   expect(block<KpiData>("point")).toMatchObject({ value: 32, previous, previousValue: 8 });
 });
+
+it("a point-in-time cutoff at midnight after the day before a month end stays on that day", async () => {
+  const { block } = await dashboard({
+    sources: {
+      orders: rows(["2026-10-31T12:00:00Z", 1]),
+      levels: rows(["2026-08-29", 70], ["2026-08-30", 80], ["2026-09-29", 90]),
+    },
+    metrics: { levels_last: levelsLast },
+    period: { asOf: "latest_data", range: "last_12_months", compare: "none" },
+    blocks: [
+      { type: "kpi", id: "o", metric: "orders" },
+      {
+        type: "kpi",
+        id: "k",
+        metric: "levels_last",
+        compare: { shift: { unit: "month", by: -1 } },
+      },
+    ],
+  });
+  const k = block<KpiData>("k");
+  expect([k.value, k.currentAt, k.previousValue, k.previousAt]).toEqual([
+    90,
+    "2026-09-29",
+    70,
+    "2026-08-29",
+  ]);
+});
