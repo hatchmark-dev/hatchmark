@@ -227,7 +227,7 @@ describe("region keys resolved once per distinct value", () => {
       { f: ["CA"] },
     );
     const sql = printSql(querySql(source, visible.query, visible.context));
-    const [[, plan]] = (await connection.runAndReadAll(`EXPLAIN (FORMAT json) ${sql}`)).getRows();
+    const plan = (await connection.runAndReadAll(`EXPLAIN (FORMAT json) ${sql}`)).getRows()[0]?.[1];
     type Node = { name: string; extra_info?: unknown; children: Node[] };
     const readsRows = (node: Node): boolean =>
       node.children.some(
