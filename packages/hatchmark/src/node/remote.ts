@@ -284,10 +284,14 @@ function storageError(
       "set storage.region to the bucket's region",
     );
   }
-  const azureCode = /\bfailed with code '([A-Za-z]+)'/.exec(text)?.[1] ?? "";
+  const outsidePaths = text
+    .split(source.path)
+    .join("")
+    .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
+  const azureCode = /^.*' failed with code '([A-Za-z]+)', Reason Phrase: '/s.exec(text)?.[1] ?? "";
   if (
     /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed/i.test(
-      text,
+      outsidePaths,
     ) ||
     /^(AuthorizationPermissionMismatch|AuthorizationFailure|NoAuthenticationInformation|InvalidAuthenticationInfo)$/.test(
       azureCode,
@@ -303,7 +307,7 @@ function storageError(
         : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
     );
   }
-  if (/No files found|\b404\b|NoSuchKey|NoSuchBucket|Not Found/i.test(text)) {
+  if (/No files found|\b404\b|NoSuchKey|NoSuchBucket|Not Found/i.test(outsidePaths)) {
     return new DatabaseError(
       "HM2048",
       `no object in cloud storage matches ${source.path} for source "${name}"`,

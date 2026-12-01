@@ -635,17 +635,35 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
   });
 
   it("reads a refusal from the store's error code, not from the object's name", async () => {
-    const { built } = await azureAnswers(
-      429,
-      "Too Many Requests",
-      "ServerBusy",
+    for (const at of [
       "az://orders/AuthorizationFailure.csv",
-    );
-    expect(
-      built.errors.map((e) => e.code),
-      said(built),
-    ).toEqual(["HM2015"]);
-    expect(said(built)).toContain("ServerBusy");
+      "az://orders/failed with code 'AuthorizationFailure'.csv",
+      "az://orders/failed with code 'AuthorizationFailure', Reason Phrase: 'x'.csv",
+      "az://orders/403/Forbidden AccessDenied AuthenticationFailed.csv",
+      "az://orders/404/NoSuchKey Not Found.csv",
+    ]) {
+      const { built } = await azureAnswers(429, "Too Many Requests", "ServerBusy", at);
+      expect(
+        built.errors.map((e) => e.code),
+        `${at}: ${said(built)}`,
+      ).toEqual(["HM2015"]);
+      expect(said(built)).toContain("ServerBusy");
+    }
+    for (const at of [
+      "az://orders/failed with code 'ServerBusy'.csv",
+      "az://orders/failed with code 'ServerBusy', Reason Phrase: 'x'.csv",
+    ]) {
+      const { built } = await azureAnswers(
+        403,
+        "This request is not authorized to perform this operation.",
+        "AuthorizationPermissionMismatch",
+        at,
+      );
+      expect(
+        built.errors.map((e) => e.code),
+        `${at}: ${said(built)}`,
+      ).toEqual(["HM2048"]);
+    }
   });
 });
 
@@ -806,6 +824,46 @@ describe("S3 sources on AWS without storage.endpoint", () => {
     ).toEqual(["HM2048"]);
     expect(said(built)).toContain("the bucket is not in region us-east-1");
     expect(built.out).toContain("set storage.region to the bucket's region");
+  });
+
+  it("never reads a refusal from the object's key", async () => {
+    const host = "shop-orders.s3.us-east-1.amazonaws.com";
+    const tls = await certificates([host]);
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+      res.writeHead(409, { "content-type": "application/xml" });
+      res.end(
+        "<Error><Code>OperationAborted</Code><Message>A conflicting operation is in progress.</Message></Error>",
+      );
+    });
+    const { createServer } = await import("node:http");
+    const corporate = createServer();
+    corporate.on("connect", (_req, client: Socket, head: Buffer) => {
+      const upstream = connect(portOf(store), "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+      upstream.on("error", () => client.destroy());
+      client.on("error", () => upstream.destroy());
+    });
+    for (const server of [store, corporate]) {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    }
+    const root = await project({
+      path: "s3://shop-orders/403/Forbidden-AccessDenied/404/sales.csv",
+      storage: named,
+    });
+    const built = await command(root, ["build"], {
+      ...keys,
+      HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+      HATCHMARK_CA_FILE: tls.ca,
+    });
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2015"]);
   });
 
   it("keeps the generic diagnosis when a configured store answers 301", async () => {
