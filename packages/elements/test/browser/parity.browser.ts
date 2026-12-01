@@ -35,6 +35,17 @@ const TWO = `<!doctype html><html><body style="margin:0;padding:16px">${["a", "b
   )
   .join("")}<script type="module" src="/_hatchmark/static/elements.js"></script></body></html>`;
 
+const PAIR = `<!doctype html><html><body style="margin:0;padding:16px"><hatchmark-scope endpoint="/api/v1"><hatchmark-chart block="sales.countries"></hatchmark-chart><hatchmark-chart block="ops.channels"></hatchmark-chart></hatchmark-scope><script type="module" src="/_hatchmark/static/elements.js"></script></body></html>`;
+
+const picked = (picks: string): string =>
+  APP.replace(
+    '<hatchmark-scope endpoint="/api/v1"',
+    `<hatchmark-scope endpoint="/api/v1" picks="${picks.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`,
+  ).replace(
+    "</body>",
+    '<script>document.querySelector("hatchmark-scope").addEventListener("hatchmark-pick",(e)=>{e.currentTarget.picks=e.detail.picks})</script></body>',
+  );
+
 let server: Server;
 let origin = "";
 
@@ -57,6 +68,14 @@ beforeAll(async () => {
           },
         ],
       },
+      ops: {
+        title: "Operations",
+        period: PERIOD,
+        blocks: [
+          { type: "kpi", id: "orders", metric: "orders" },
+          { type: "bar_list", id: "channels", metric: "orders", by: "channel" },
+        ],
+      },
     },
   );
   const out = await serveBuild(root);
@@ -72,9 +91,16 @@ beforeAll(async () => {
   const files = createHandler(view);
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (url.pathname === "/app" || url.pathname === "/two") {
+    const pages: Record<string, () => string> = {
+      "/app": () => APP,
+      "/two": () => TWO,
+      "/pair": () => PAIR,
+      "/picked": () => picked(url.searchParams.get("picks") ?? "{}"),
+    };
+    const html = pages[url.pathname];
+    if (html) {
       res.writeHead(200, { "content-type": "text/html" });
-      res.end(url.pathname === "/app" ? APP : TWO);
+      res.end(html());
       return;
     }
     if (!(await api(req, res, url))) await files(req, res);
@@ -196,7 +222,8 @@ describe.each([
         await button.click();
         await expect.poll(() => chip.textContent()).toBe(`Country: ${key}`);
         await expect.poll(() => value.textContent()).not.toBe(before);
-        expect(await chip.evaluate((el) => getComputedStyle(el).position)).toBe(
+        const bar = page.locator("hatchmark-scope .hm-chips");
+        expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe(
           width < 600 ? "fixed" : "static",
         );
         await chip.getByRole("button", { name: `Clear Country: ${key}` }).click();
@@ -230,6 +257,88 @@ describe.each([
       await page.close();
     });
 
+    it("gives focus back to the chart that offers a saved pick when its chip clears it from the keyboard", async () => {
+      const first = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(first, `${origin}/app`);
+      await first
+        .locator('hatchmark-chart[block="sales.countries"] .hm-pick-b:visible')
+        .first()
+        .click();
+      await expect.poll(() => first.locator("hatchmark-scope .hm-picks").count()).toBe(1);
+      const picks = await first.evaluate(() =>
+        JSON.stringify((document.querySelector("hatchmark-scope") as { picks?: unknown }).picks),
+      );
+      await first.close();
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(page, `${origin}/picked?picks=${encodeURIComponent(picks)}`);
+      await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(1);
+      await page.locator("hatchmark-scope .hm-picks-clear").focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const host = document.activeElement;
+            return `${host?.getAttribute("block")} ${host?.shadowRoot?.activeElement?.id}`;
+          }),
+        )
+        .toBe("sales.countries hm-countries-t");
+      await page.close();
+    });
+
+    it("keeps focus off the page body when a pointer clears a pick from its chip", async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(page, `${origin}/app`);
+      await page
+        .locator('hatchmark-chart[block="sales.countries"] .hm-pick-b:visible')
+        .first()
+        .click();
+      await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(1);
+      await page.locator("hatchmark-scope .hm-picks-clear").click();
+      await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const host = document.activeElement;
+            return `${host?.getAttribute("block")} ${host?.shadowRoot?.activeElement?.id}`;
+          }),
+        )
+        .toBe("sales.countries hm-countries-t");
+      await page.close();
+    });
+
+    it("floats every pick of one scope in a single bar on a phone, each clear button pressable", async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(page, `${origin}/pair`);
+      for (const [n, block] of [
+        [1, "sales.countries"],
+        [2, "ops.channels"],
+      ] as const) {
+        await page.locator(`hatchmark-chart[block="${block}"] .hm-pick-b:visible`).first().click();
+        await expect.poll(() => page.locator("hatchmark-scope .hm-picks").count()).toBe(n);
+      }
+      const layout = await page.evaluate(() => {
+        const root = document.querySelector("hatchmark-scope")?.shadowRoot as ShadowRoot;
+        const bar = root.querySelector(".hm-chips") as Element;
+        const clears = [...root.querySelectorAll(".hm-picks-clear")].map((button) => {
+          const box = button.getBoundingClientRect();
+          return {
+            box: [box.top, box.bottom],
+            hit:
+              root
+                .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+                ?.closest("button") === button,
+          };
+        });
+        return { position: getComputedStyle(bar).position, clears };
+      });
+      expect(layout.position).toBe("fixed");
+      expect(layout.clears.map((c) => c.hit)).toEqual([true, true]);
+      const [a, b] = layout.clears.map((c) => c.box) as [number[], number[]];
+      expect(a[1] <= (b[0] as number) || b[1] <= (a[0] as number)).toBe(true);
+      await page.close();
+    });
+
     it("floats only the latest picked scope's chip on a phone, so every chip's clear button can be pressed", async () => {
       const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
       await settle(page, `${origin}/two`);
@@ -244,7 +353,7 @@ describe.each([
         ["a", "b"].map((id) => {
           const chip = document
             .getElementById(id)
-            ?.shadowRoot?.querySelector(".hm-picks") as Element;
+            ?.shadowRoot?.querySelector(".hm-chips") as Element;
           return getComputedStyle(chip).position;
         }),
       );
