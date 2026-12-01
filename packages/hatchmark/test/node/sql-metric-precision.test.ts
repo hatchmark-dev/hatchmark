@@ -79,7 +79,7 @@ describe("large floating results of sql metrics", () => {
     expect(warned("sql_max")).toEqual(["kpi_sql_max", "table_sql_max"]);
   });
 
-  it("do not warn for small float results or for DECIMAL results, which stay exact", async () => {
+  it("do not warn for small float results or for DECIMAL results", async () => {
     expect(warned("sql_small")).toEqual([]);
     expect(warned("sql_decimal")).toEqual([]);
     const [row] = await oracle.rows(

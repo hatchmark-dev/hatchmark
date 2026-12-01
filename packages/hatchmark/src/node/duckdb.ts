@@ -109,7 +109,8 @@ import { installExtension, networkSettings } from "./network.js";
  * or average that reaches ±1e13, where 15 significant digits no longer hold cents, in
  * QueryResult.large, computed in SQL over every result row (both HM4004; NaN and ±Infinity are
  * left out). A SQL metric whose result is floating-point joins QueryResult.large on the same
- * ±1e13 rule, read from its result rows; integer and DECIMAL results stay exact. Raw SQL metrics cannot be rewritten, so their queries run on one thread. A sum of no values is 0; a
+ * ±1e13 rule, read from its result rows; integer and DECIMAL results add up exactly and are not
+ * checked. Raw SQL metrics cannot be rewritten, so their queries run on one thread. A sum of no values is 0; a
  * non-finite result (a SQL metric dividing by zero) is null, an undefined value. Dimension values:
  * DECIMAL as numbers, integers as numbers when they are safe integers and as decimal strings
  * otherwise, dates as YYYY-MM-DD, timestamps as local "YYYY-MM-DD HH:MM:SS" text, other types as

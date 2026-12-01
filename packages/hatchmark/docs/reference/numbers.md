@@ -196,10 +196,16 @@ block. Both checks leave out NaN and infinite values. A table whose rows stay be
 Store such values in a larger unit, such as thousands, or as DECIMAL in Parquet.
 
 SQL metrics run on one thread, since their SQL cannot be rewritten. A SQL result that is not a
-number (division by zero) is empty, never 0. A SQL metric whose result is an integer or DECIMAL,
-such as `sum(CAST(amount AS DECIMAL(18, 2)))`, stays exact. One whose result is floating-point,
-such as the SUM or MAX of a DOUBLE column, keeps 15 significant digits like any float result, and
-run warns with HM4004 when the value a block shows reaches ±1e13.
+number (division by zero) is empty, never 0. A SQL metric whose result is floating-point, such as
+the SUM or MAX of a DOUBLE column, keeps 15 significant digits like any float result, and run warns
+with HM4004 when its value reaches ±1e13 under the same rule. A SQL metric whose result is an
+integer or DECIMAL is added up exactly by DuckDB and gets no such warning; casting a DOUBLE column
+to DECIMAL inside the SQL cannot restore cents the DOUBLE values have already lost, so store
+amounts as DECIMAL in the source.
+
+HM4004 checks the page as it is built for the dashboard's default period and filter values,
+including every group of a table before `limit`. Values that appear only under another period
+preset, a pick, an Other row or a custom range chosen in the browser are not checked.
 
 ## Plans
 
