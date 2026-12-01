@@ -279,8 +279,36 @@ async function selectChoices(
       continue;
     }
     const text = types.size === 1 && types.has("string");
-    for (const written of param.default) {
-      const value = text ? String(written) : written;
+    const at = file?.spec?.filters?.findIndex((f) => f.id === filter.id) ?? -1;
+    const written = file?.document.locate(`/filters/${at}/default`);
+    const nodes = written?.exact
+      ? written.node.kind === "array"
+        ? written.node.items
+        : [written.node]
+      : [];
+    for (const [k, raw] of param.default.entries()) {
+      const value = text ? String(raw) : raw;
+      const node = nodes[k];
+      const source =
+        node?.kind === "number" ? file?.document.text.slice(node.start, node.end) : undefined;
+      if (text && source !== undefined && source !== value) {
+        const pointer = `/filters/${at}/default${written?.node.kind === "array" ? `/${k}` : ""}`;
+        return {
+          selects: [],
+          mixed: [],
+          unmatched: [],
+          diagnostics: [
+            {
+              code: "HM4098",
+              severity: "error",
+              message: `default ${source} of filter "${filter.id}" reads as ${JSON.stringify(value)} on text column "${param.column}"`,
+              ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+              help: `quote it to keep it as written, such as default: "${source}"`,
+              docs: docsCommand("HM4098"),
+            },
+          ],
+        };
+      }
       types.add(typeof value);
       const key = optionKey(value, param.geos);
       if (!options.has(key)) options.set(key, { key, value });

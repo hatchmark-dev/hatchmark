@@ -43,6 +43,7 @@ async function build(filter: Record<string, unknown>) {
   const out = path.join(fixture.root, "out");
   const { code, report } = await buildProject(fixture.root, ["--out", out]);
   const files: Record<string, string> = {};
+  if (code !== 0) return { code, report: report as { diagnostics: { code: string }[] }, files };
   for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const file = path.join(entry.parentPath, entry.name);
