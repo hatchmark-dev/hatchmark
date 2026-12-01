@@ -55,7 +55,32 @@ beforeAll(async () => {
     metricsDir: "metrics",
     dashboardsDir: "dashboards",
     outDir: "dist",
-    sources: { orders: { type: "csv", path: "data/orders.csv" } },
+    sources: {
+      orders: { type: "csv", path: "data/orders.csv" },
+      sizes: { type: "csv", path: "data/sizes.csv" },
+    },
+  });
+  await put(
+    "data/sizes.csv",
+    "date,_width,amount\n2026-01-05,320,20\n2026-01-06,358,30\n2026-01-06,358,40\n",
+  );
+  await put("metrics/size_revenue.yaml", {
+    label: "Size revenue",
+    type: "aggregate",
+    table: "sizes",
+    aggregate: "sum",
+    column: "amount",
+    time: "date",
+    format: { type: "number" },
+    better: "up",
+  });
+  await put("dashboards/widths.yaml", {
+    title: "Generated pick",
+    period,
+    blocks: [
+      kpi("size_revenue"),
+      { type: "bar_list", id: "widths", metric: "size_revenue", by: "_width" },
+    ],
   });
   await put(
     "data/orders.csv",
@@ -184,6 +209,60 @@ describe("the serve API agrees with the page", () => {
       expect(body.diagnostics[0].code).toBe("HM6008");
     } finally {
       dir = out;
+    }
+  });
+
+  it("applies a pick named like a draw option on the draw routes too", async () => {
+    const picks = (await dashboard("widths")).segments?.crossfilter?.map((c) => c.id);
+    expect(picks).toContain("_width");
+    const payload = await get("widths/blocks/total?_width=358");
+    expect(payload.body.block.value).toBe(70);
+    expect(payload.body.state.picks).toEqual({ _width: "358" });
+    const draw = await get("widths/blocks/total/draw/phone/390?_width=358");
+    expect(draw.status).toBe(200);
+    expect(draw.body.label).toMatch(/^Size revenue, 70,/);
+  });
+
+  it("answers HM6008 for a custom day the build can't compute, without waiting for a turn", async () => {
+    const gap = path.join(root, "no-custom-build");
+    const absent = structuredClone(await dashboard("picked"));
+    const state = absent.segments?.states[""];
+    if (state?.periods) delete state.periods.custom;
+    await mkdir(path.join(gap, "_hatchmark", "api", "dashboards"), { recursive: true });
+    await writeFile(
+      path.join(gap, "_hatchmark", "api", "dashboards.json"),
+      await readFile(path.join(out, "_hatchmark", "api", "dashboards.json")),
+    );
+    await writeFile(
+      path.join(gap, "_hatchmark", "api", "dashboards", "picked.json"),
+      JSON.stringify(absent),
+    );
+    let turns = 0;
+    const busy = createApi(
+      { current: () => gap, build: () => "b", freshness: () => undefined },
+      {
+        tokens: [],
+        allowedOrigins: [],
+        gate: async () => {
+          turns++;
+          return undefined;
+        },
+      },
+    );
+    const full = createServer((req, res) => {
+      void busy(req, res, new URL(req.url ?? "/", "http://localhost"));
+    });
+    await new Promise<void>((r) => full.listen(0, "127.0.0.1", r));
+    try {
+      const { port: at } = full.address() as { port: number };
+      const res = await fetch(
+        `http://127.0.0.1:${at}/api/v1/dashboards/picked/blocks/total?period=2026-01-05..2026-01-05`,
+      );
+      expect(res.status).toBe(501);
+      expect((await res.json()).diagnostics[0].code).toBe("HM6008");
+      expect(turns).toBe(0);
+    } finally {
+      await new Promise((r) => full.close(r));
     }
   });
 

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolvePageState } from "../../src/compiler/page-state.js";
@@ -154,21 +155,24 @@ describe("the serve API", () => {
   });
 
   it("serves draw lists of a block and of the dashboard", async () => {
-    const block = await get(base, "/api/v1/dashboards/api/blocks/by_category/draw?_width=358");
+    const block = await get(base, "/api/v1/dashboards/api/blocks/by_category/draw/phone/358");
     expect(block.status).toBe(200);
     expect(JSON.parse(block.body).type).toBe("table");
-    const page = await get(
-      base,
-      "/api/v1/dashboards/api/draw?_width=390&_device=phone&grain=week:sunday",
-    );
+    const page = await get(base, "/api/v1/dashboards/api/draw/phone/390?grain=week:sunday");
     expect(page.status).toBe(200);
     expect(JSON.parse(page.body)).toMatchObject({ version: 1, name: "api" });
-    const bad = await get(base, "/api/v1/dashboards/api/draw?_width=wide");
-    expect(bad.status).toBe(400);
+    for (const path of [
+      "/api/v1/dashboards/api/draw/phone/wide",
+      "/api/v1/dashboards/api/draw/tablet/390",
+    ])
+      expect((await get(base, path)).status, path).toBe(400);
+    for (const path of ["/api/v1/dashboards/api/draw", "/api/v1/dashboards/api/draw/phone"])
+      expect((await get(base, path)).status, path).toBe(404);
     for (const path of [
       "/api/v1/dashboards/api/blocks/by_category?format=draw",
       "/api/v1/dashboards/api/blocks/by_category?format=payload",
       "/api/v1/dashboards/api/blocks/by_category?width=358",
+      "/api/v1/dashboards/api/draw/phone/390?_width=358",
     ]) {
       const res = await get(base, path);
       expect(res.status, path).toBe(400);
@@ -319,6 +323,20 @@ describe("computations on request", () => {
     expect(order).toEqual([1, 2]);
   });
 
+  it("refuse a computation past its wait limit even when its turn comes before its timer", async () => {
+    const results = await new Promise<unknown[]>((resolve, reject) =>
+      readFile(new URL(import.meta.url), () => {
+        const gate = computeGate(8, 2);
+        const first = gate(() => 1);
+        const second = gate(() => 2);
+        const until = Date.now() + 20;
+        while (Date.now() < until);
+        Promise.all([first, second]).then(resolve, reject);
+      }),
+    );
+    expect(results).toEqual([{ value: 1 }, undefined]);
+  });
+
   it("refuse a computation that waited past the limit", async () => {
     const gate = computeGate(8, 1);
     const first = gate(() => 1);
@@ -332,7 +350,14 @@ describe("computations on request", () => {
 
 describe("hasDotSegment", () => {
   it("finds . and .. segments, plain or escaped, and nothing else", () => {
-    for (const target of ["/embed/v1/../x", "/a/./b", "/a/%2e%2E/b", "/a/%2e", "/..?x=1"])
+    for (const target of [
+      "/embed/v1/../x",
+      "/a/./b",
+      "/a/%2e%2E/b",
+      "/a/%2e",
+      "/..?x=1",
+      "/embed/v1/x\\..\\..\\..\\sales/",
+    ])
       expect(hasDotSegment(target), target).toBe(true);
     for (const target of ["/embed/v1/dashboards", "/a/.b/c", "/a/...", "/a/b?x=/../"])
       expect(hasDotSegment(target), target).toBe(false);

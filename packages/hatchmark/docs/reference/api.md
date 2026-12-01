@@ -28,13 +28,13 @@ from a sign-in proxy as you would `/mcp`, with a rule that stops at the version,
 
 Every route is a GET (HEAD works too) and answers JSON.
 
-| Route                                                | Answers                                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `/api/v1/dashboards`                                 | `{ dashboards }`: each dashboard's `name`, `title`, `description` and number of `blocks`    |
-| `/api/v1/dashboards/{dashboard}`                     | The dashboard's `filters` with their options and its `blocks` (see [Dashboard](#dashboard)) |
-| `/api/v1/dashboards/{dashboard}/blocks/{block}`      | The block's [payload](#block-payload)                                                       |
-| `/api/v1/dashboards/{dashboard}/blocks/{block}/draw` | The block's [draw list](#draw-lists)                                                        |
-| `/api/v1/dashboards/{dashboard}/draw`                | The whole dashboard's [draw list](#draw-lists)                                              |
+| Route                                                                 | Answers                                                                                     |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `/api/v1/dashboards`                                                  | `{ dashboards }`: each dashboard's `name`, `title`, `description` and number of `blocks`    |
+| `/api/v1/dashboards/{dashboard}`                                      | The dashboard's `filters` with their options and its `blocks` (see [Dashboard](#dashboard)) |
+| `/api/v1/dashboards/{dashboard}/blocks/{block}`                       | The block's [payload](#block-payload)                                                       |
+| `/api/v1/dashboards/{dashboard}/blocks/{block}/draw/{device}/{width}` | The block's [draw list](#draw-lists)                                                        |
+| `/api/v1/dashboards/{dashboard}/draw/{device}/{width}`                | The whole dashboard's [draw list](#draw-lists)                                              |
 
 ### Dashboard
 
@@ -54,13 +54,13 @@ Block and draw routes take the page URL's filter parameters, checked the same wa
 `hatchmark render --filter` ([render.md](render.md#filters)). Filters you leave out take the
 dashboard's defaults.
 
-| Parameter             | Value                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<period filter id>`  | A preset key such as `last_90_days`, or `<first>..<last>` days for a custom range                                                           |
-| `<grain filter id>`   | A grain key from the filter's options, such as `month`                                                                                      |
-| `<segment filter id>` | Segment names separated by commas; an empty value turns every segment off                                                                   |
-| `<select filter id>`  | One value; repeat the parameter for several values of a multiple select. An empty value, the bare name (`?region`) or every value means all |
-| `<pick id>`           | A category to pick, such as `channel=Social`. One pick at a time                                                                            |
+| Parameter             | Value                                                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<period filter id>`  | A preset key such as `last_90_days`, or `<first>..<last>` days for a custom range                                                                                              |
+| `<grain filter id>`   | A grain key from the filter's options, such as `month`                                                                                                                         |
+| `<segment filter id>` | Segment names separated by commas; an empty value turns every segment off                                                                                                      |
+| `<select filter id>`  | One value; repeat the parameter for several values of a multiple select. An empty value or the bare name (`?region`) means all; so does every value, when no row lacks a value |
+| `<pick id>`           | A category to pick, such as `channel=Social`. One pick at a time                                                                                                               |
 
 The API answers every state the page can show: each period preset, custom range, segment and select
 combination and pick the build reached. A state the page can't reach gets `HM6008`.
@@ -100,13 +100,15 @@ reads. Its JSON Schema ships in the package as `schema/block-1.schema.json`.
 ## Draw lists
 
 The `draw` routes of a block and of the whole dashboard lay the payload out at one width for
-clients that paint primitives instead of running the renderer, such as a native app. Their
-parameters start with an underscore, which no filter id can, so they never clash with a filter.
+clients that paint primitives instead of running the renderer, such as a native app. The layout
+is in the path, so every query parameter stays a filter:
 
-| Parameter | Value                                                      |
-| --------- | ---------------------------------------------------------- |
-| `_width`  | The width to lay out for, in pixels, 200 to 2400. Required |
-| `_device` | `phone` (default) or `desktop`                             |
+| Segment    | Value                                            |
+| ---------- | ------------------------------------------------ |
+| `{device}` | `phone` or `desktop`                             |
+| `{width}`  | The width to lay out for, in pixels, 200 to 2400 |
+
+For example, `/api/v1/dashboards/sales/draw/phone/390?period=last_90_days`.
 
 KPIs, line, area and bar charts, tables and text have draw lists; other kinds return 400 on the
 block route and `status: "unsupported"` in the dashboard's list.

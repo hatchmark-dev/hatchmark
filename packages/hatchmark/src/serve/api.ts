@@ -38,22 +38,25 @@ export const COMPUTE_WAIT_MS = 10_000;
  */
 export function computeGate(queue = COMPUTE_QUEUE, waitMs = COMPUTE_WAIT_MS) {
   let busy = false;
-  const waiting: (() => void)[] = [];
+  const waiting: (() => boolean)[] = [];
   const release = () => {
-    const next = waiting.shift();
-    if (next) next();
-    else busy = false;
+    for (let next = waiting.shift(); next; next = waiting.shift()) if (next()) return;
+    busy = false;
   };
   return async <T>(work: () => T): Promise<{ value: T } | undefined> => {
     if (busy) {
       if (waiting.length >= queue) return undefined;
+      const deadline = performance.now() + waitMs;
       const started = await new Promise<boolean>((resolve) => {
         const go = () => {
           clearTimeout(timer);
-          resolve(true);
+          const admitted = performance.now() <= deadline;
+          resolve(admitted);
+          return admitted;
         };
         const timer = setTimeout(() => {
-          waiting.splice(waiting.indexOf(go), 1);
+          const at = waiting.indexOf(go);
+          if (at !== -1) waiting.splice(at, 1);
           resolve(false);
         }, waitMs);
         waiting.push(go);
@@ -78,7 +81,7 @@ const BUSY: Problem = {
 /** Whether a raw request target names a . or .. path segment, written plainly or escaped. */
 export function hasDotSegment(target: string): boolean {
   const pathname = target.split(/[?#]/, 1)[0] ?? "";
-  return pathname.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part));
+  return pathname.split(/[/\\]/).some((part) => /^(?:\.|%2e){1,2}$/i.test(part));
 }
 
 export interface ApiView {
@@ -188,20 +191,17 @@ function bareParams(search: string): Set<string> {
 
 const SIZE = /^[1-9][0-9]{1,3}$/;
 
-const DRAW_OPTIONS = ["_width", "_device"];
-
 function drawOptions(
-  params: URLSearchParams,
+  device: string,
+  width: string,
 ): { width: number; device: Device } | { problem: Problem } {
-  const width = params.get("_width");
-  const device = params.get("_device") ?? "phone";
-  if (width === null || !SIZE.test(width) || Number(width) < 200 || Number(width) > 2400)
+  if (!SIZE.test(width) || Number(width) < 200 || Number(width) > 2400)
     return {
       problem: {
         status: 400,
         code: "HM0002",
-        message: "_width must be a whole number of pixels from 200 to 2400",
-        input: width ?? "",
+        message: "the width must be a whole number of pixels from 200 to 2400",
+        input: width,
       },
     };
   if (device !== "phone" && device !== "desktop")
@@ -209,7 +209,7 @@ function drawOptions(
       problem: {
         status: 400,
         code: "HM0002",
-        message: `_device=${device} is not a device the draw list lays out for`,
+        message: `${device} is not a device the draw list lays out for`,
         expected: ["phone", "desktop"],
         input: device,
       },
@@ -276,7 +276,13 @@ export function createApi(
       );
       return { value: { dashboards } };
     }
-    if (route[0] !== "dashboards" || route.length < 2 || route.length > 5)
+    const kind = route.length === 2 ? "dashboard" : route[2];
+    const blockDraw = kind === "blocks" && route[4] === "draw" && route.length === 7;
+    const pageDraw = kind === "draw" && route.length === 5;
+    if (
+      route[0] !== "dashboards" ||
+      !(kind === "dashboard" || pageDraw || blockDraw || (kind === "blocks" && route.length === 4))
+    )
       return { problem: notFound(`${API_PATH}/${route.join("/")} is not an API route`) };
     const name = route[1] as string;
     const page = await dashboard(state, name);
@@ -284,28 +290,23 @@ export function createApi(
       return { problem: notFound(`there is no dashboard "${name}"`, names, name) };
     const look: BlockLook = { palette: state.index.palette };
     const theme = themeFor("west-coast", look.palette);
-    const own = new URLSearchParams(params);
-    const kind = route.length === 2 ? "dashboard" : route[2];
-    const draws =
-      (kind === "draw" && route.length === 3) || (kind === "blocks" && route[4] === "draw");
-    if (draws) for (const key of DRAW_OPTIONS) own.delete(key);
+    const draw =
+      pageDraw || blockDraw ? drawOptions(...(route.slice(-2) as [string, string])) : undefined;
+    if (draw !== undefined && "problem" in draw) return draw;
     if (kind === "dashboard") {
-      if ([...own.keys()].length > 0) return { problem: NO_PARAMETERS };
+      if ([...params.keys()].length > 0) return { problem: NO_PARAMETERS };
       return { value: dashboardInfo(page, theme) };
     }
-    const first = resolvePageState(page, own, bare, false);
+    const first = resolvePageState(page, params, bare, false);
     const computed =
-      "deferred" in first ? await gate(() => resolvePageState(page, own, bare)) : { value: first };
+      "deferred" in first
+        ? await gate(() => resolvePageState(page, params, bare))
+        : { value: first };
     if (computed === undefined) return { problem: BUSY };
     const resolved = computed.value;
     if ("problem" in resolved) return { problem: fromState(resolved.problem) };
-    if (kind === "draw" && route.length === 3) {
-      const draw = drawOptions(params);
-      if ("problem" in draw) return draw;
+    if (pageDraw && draw !== undefined)
       return { value: dashboardDrawList(resolved.data, { ...draw, theme }) };
-    }
-    if (kind !== "blocks" || route.length < 4 || (route.length === 5 && !draws))
-      return { problem: notFound(`${API_PATH}/${route.join("/")} is not an API route`) };
     const id = route[3] as string;
     const block = resolved.data.blocks.find((b) => b.id === id);
     if (block === undefined)
@@ -316,9 +317,7 @@ export function createApi(
           id,
         ),
       };
-    if (draws) {
-      const draw = drawOptions(params);
-      if ("problem" in draw) return draw;
+    if (draw !== undefined) {
       const list = blockDrawList(block, resolved.data, { ...draw, theme });
       return list
         ? { value: list }

@@ -238,12 +238,12 @@ export function resolvePageState(
     }
     if (base !== undefined) view = picked ? pickedState(base, picked) : base;
     else if (segments.combine !== undefined && applied === undefined) {
-      if (!compute) return { deferred: true };
       const combined = segments.combine.selects;
       const baseKey = JSON.stringify([
         ...selects.map((s, i) => (combined.includes(s.id) ? [] : (chosen[i] as string[]))),
         segmentKey(on, order),
       ]);
+      if (!compute && segments.combine.bases[baseKey] !== undefined) return { deferred: true };
       const combinedChoices = selects.flatMap((s, i) =>
         combined.includes(s.id) ? [[s.id, chosen[i] as string[]] as const] : [],
       );
@@ -279,7 +279,10 @@ export function resolvePageState(
       : undefined;
   };
   const custom =
-    period !== null && view.periods?.presets[period] === undefined && parseDaysKey(period);
+    period !== null &&
+    view.periods?.presets[period] === undefined &&
+    view.periods?.custom !== undefined &&
+    parseDaysKey(period) !== undefined;
   if (!compute && custom) return { deferred: true };
   let shown = show(view);
   if (shown === undefined)
