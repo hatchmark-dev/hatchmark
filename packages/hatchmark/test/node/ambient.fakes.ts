@@ -68,7 +68,7 @@ export async function fake(handler: Handler): Promise<{ url: string; host: strin
 }
 
 /** A certificate authority and a server certificate for 127.0.0.1 and localhost it signed. */
-export async function certificates(): Promise<{
+export async function certificates(names: string[] = []): Promise<{
   dir: string;
   ca: string;
   key: string;
@@ -105,7 +105,10 @@ export async function certificates(): Promise<{
     "-subj",
     "/CN=localhost",
   );
-  await writeFile(at("ext.cnf"), "subjectAltName=IP:127.0.0.1,DNS:localhost\n");
+  await writeFile(
+    at("ext.cnf"),
+    `subjectAltName=${["IP:127.0.0.1", "DNS:localhost", ...names.map((n) => `DNS:${n}`)].join(",")}\n`,
+  );
   openssl(
     "x509",
     "-req",

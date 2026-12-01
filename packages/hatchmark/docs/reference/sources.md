@@ -194,8 +194,10 @@ Hatchmark sends storage requests through a proxy on `127.0.0.1` that forwards on
 source's allowed host and port. For S3 and GCS, `url_style: vhost` uses the bucket's virtual
 host under the endpoint (the S3 default), and `url_style: path` uses the endpoint itself
 (the GCS default). Without `endpoint`, an S3 source reaches its region's endpoint,
-`s3.<region>.amazonaws.com`, so `region` must be the bucket's region: a bucket in another
-region stops the build with `HM2048`, which says to set `region`. Azure uses the connection string's `BlobEndpoint` or, if it is unset or
+`s3.<region>.amazonaws.com` (`s3.<region>.amazonaws.com.cn` in China), so `region` must be the
+bucket's region: a bucket in another region stops the build with `HM2048`, which says to set
+`region`. A bucket whose name has a dot is always read with path-style URLs, so over HTTPS it
+cannot use `credentials: ambient` (`HM3001`); name the credential variables instead. Azure uses the connection string's `BlobEndpoint` or, if it is unset or
 empty, the account's blob host. A nonempty `BlobEndpoint` must be a valid `http://` or
 `https://` URL; a missing scheme, for example, gives `HM2015`.
 
