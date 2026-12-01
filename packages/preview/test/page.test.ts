@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { entries, head } from "../src/entries.js";
 import { buildLabel, PREVIEW_PALETTES, renderSite, type SiteInput } from "../src/page.js";
@@ -138,6 +139,28 @@ describe("preview site", () => {
     for (const palette of PREVIEW_PALETTES) expect(shell).toContain(`<option value="${palette}">`);
     expect(shell).toContain('"dashboard-palette-" + palette');
     expect(shell).toContain('id="copy" aria-label="Copy link"');
+  });
+
+  it.each([
+    ["#/dashboard?palette=default", "dashboard-palette-bluebell/sales/"],
+    ["#/period?palette=default", "dashboard-palette-bluebell/explorer/"],
+    ["#/dashboard?palette=bluebell", "dashboard-palette-bluebell/sales/"],
+    ["#/dashboard?palette=constructor", "dashboard/sales/"],
+  ])("opens %s at %s", (hash, src) => {
+    const shell = renderSite(empty).get("index.html") ?? "";
+    const script = [...shell.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+    const definitions = script.slice(0, script.indexOf("\nfunction shown()"));
+    const nav = {
+      querySelector: (selector: string) => (shell.includes(selector.slice(2, -1)) ? {} : null),
+    };
+    const page = {
+      document: { getElementById: (id: string) => (id === "nav" ? nav : {}) },
+      CSS: { escape: String },
+      matchMedia: () => ({ matches: false }),
+      location: { hash, search: "" },
+      URLSearchParams,
+    };
+    expect(runInNewContext(`${definitions}\n;read(); frameSrc();`, page)).toBe(src);
   });
 
   it("lists every entry and page in the navigation with its own link", () => {

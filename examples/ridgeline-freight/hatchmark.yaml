@@ -10,7 +10,7 @@ timezone: America/Chicago
 anchors:
   week: sunday
 theme: west-coast
-palette: default
+palette: bluebell
 brand:
   logo: assets/logo.svg
 telemetry: false

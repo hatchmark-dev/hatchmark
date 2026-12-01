@@ -1,5 +1,5 @@
 import { DEFAULT_THEME } from "../../hatchmark/src/render/theme.js";
-import { PALETTE_NAMES } from "../../hatchmark/src/spec/config.js";
+import { PALETTE_ALIASES, PALETTE_NAMES } from "../../hatchmark/src/spec/config.js";
 import type { GalleryEntry } from "./entries.js";
 
 export interface BuildInfo {
@@ -240,6 +240,7 @@ const paletteSelect = document.getElementById("palette");
 const lookSelect = document.getElementById("look");
 const LOCALES = ["en-US", "de-DE", "ja-JP"];
 const PALETTES = ${JSON.stringify(PREVIEW_PALETTES)};
+const PALETTE_ALIASES = ${JSON.stringify(PALETTE_ALIASES)};
 const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 const state = { route: "", theme: systemTheme, width: "desktop", locale: "en-US", palette: "", look: "" };
 let openComponent = "";
@@ -279,7 +280,8 @@ function read() {
   state.width = params.get("width") === "mobile" ? "mobile" : "desktop";
   const locale = params.get("locale");
   state.locale = LOCALES.includes(locale) ? locale : "en-US";
-  const palette = params.get("palette");
+  const asked = params.get("palette");
+  const palette = Object.hasOwn(PALETTE_ALIASES, asked) ? PALETTE_ALIASES[asked] : asked;
   state.palette = PALETTES.includes(palette) ? palette : "";
   if (state.palette) state.locale = "en-US";
   const look = params.get("look");

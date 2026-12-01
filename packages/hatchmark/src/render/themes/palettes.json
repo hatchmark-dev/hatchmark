@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "origin": "Designed for Hatchmark. Each palette puts its own lead colour in slot 1 and reuses Default's categorical colours, adapted from the FT's g-chartcolour 0.8.26 (BSD-3-Clause), in the other slots.",
+  "origin": "Designed for Hatchmark. Each palette puts its own lead colour in slot 1 and reuses Bluebell's categorical colours, adapted from the FT's g-chartcolour 0.8.26 (BSD-3-Clause), in the other slots.",
   "palettes": {
     "iris": {
       "id": "iris",

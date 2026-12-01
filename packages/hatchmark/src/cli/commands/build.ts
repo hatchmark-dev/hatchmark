@@ -662,7 +662,7 @@ export function siteNav(project: Project): {
 /** The theme, palette and logo a project's pages are drawn with. */
 export function pageLook(project: Project): { theme: Theme; logo?: string } {
   const spec = project.config.spec;
-  const theme = themeFor(spec?.theme ?? "west-coast", spec?.palette ?? "default");
+  const theme = themeFor(spec?.theme ?? "west-coast", spec?.palette ?? "bluebell");
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 

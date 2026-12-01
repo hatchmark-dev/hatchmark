@@ -18,6 +18,7 @@ import {
   PALETTE_NAMES,
   projectConfigSchema,
 } from "../../src/spec/index.js";
+import { parseDiagnostics } from "../../src/spec/project.js";
 import { svgProblem } from "../../src/spec/svg.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";
@@ -42,8 +43,8 @@ async function project(config: object, files: Record<string, string> = {}) {
 }
 
 describe("palette", () => {
-  it("names every palette in the tokens file, after default", () => {
-    expect(PALETTE_NAMES).toEqual(["default", ...Object.keys(palettes.palettes)]);
+  it("names every palette in the tokens file, after bluebell", () => {
+    expect(PALETTE_NAMES).toEqual(["bluebell", ...Object.keys(palettes.palettes)]);
   });
 
   it("is optional and accepts only the curated names", () => {
@@ -51,6 +52,21 @@ describe("palette", () => {
     for (const palette of PALETTE_NAMES)
       expect(projectConfigSchema.safeParse({ ...CONFIG, palette }).success, palette).toBe(true);
     expect(projectConfigSchema.safeParse({ ...CONFIG, palette: "#4f3fd6" }).success).toBe(false);
+  });
+
+  it("reads default as bluebell, with no diagnostic", async () => {
+    const parsed = projectConfigSchema.safeParse({ ...CONFIG, palette: "default" });
+    expect(parsed.success && parsed.data.palette).toBe("bluebell");
+    const { project: loaded } = await project({ ...CONFIG, palette: "default" });
+    expect(loaded && parseDiagnostics(loaded)).toEqual([]);
+    expect(loaded?.config.spec?.palette).toBe("bluebell");
+  });
+
+  it("lists only the palette names, not the alias, for an unknown palette", async () => {
+    const { project: loaded } = await project({ ...CONFIG, palette: "unknown" });
+    expect(loaded && parseDiagnostics(loaded)).toEqual([
+      expect.objectContaining({ code: "HM3004", expected: [...PALETTE_NAMES] }),
+    ]);
   });
 
   it("swaps series, groups, map classes and the accent, and keeps every other token", () => {
@@ -71,7 +87,7 @@ describe("palette", () => {
     expect(theme.font).toEqual(DEFAULT_THEME.font);
     expect(theme.radius).toEqual(DEFAULT_THEME.radius);
     expect(theme.density).toEqual(DEFAULT_THEME.density);
-    expect(themeFor("west-coast", "default")).toBe(DEFAULT_THEME);
+    expect(themeFor("west-coast", "bluebell")).toBe(DEFAULT_THEME);
   });
 
   it("paints the page with the palette and leaves no Hatchmark mark in the footer", () => {

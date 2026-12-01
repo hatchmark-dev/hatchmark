@@ -286,7 +286,7 @@ function tokenTheme(id: ThemeName, tokens: ThemeTokens): Theme {
     id,
     name: tokens.name,
     version: tokens.version,
-    palette: "default",
+    palette: "bluebell",
     font: {
       family: tokens.font.sans.family,
       fallback: tokens.font.sans.fallback,
@@ -415,9 +415,9 @@ export const DEFAULT_THEME: Theme = THEMES["west-coast"];
  * A theme with one of the curated palettes: its series strokes and fills, group families,
  * sequential map classes and the accent. Type, radius, density and every other colour stay the theme's.
  */
-export function themeFor(name: ThemeName, palette: PaletteName = "default"): Theme {
+export function themeFor(name: ThemeName, palette: PaletteName = "bluebell"): Theme {
   const base = THEMES[name];
-  if (palette === "default") return base;
+  if (palette === "bluebell") return base;
   const p = paletteTokens.palettes[palette];
   const color = (mode: Mode) => ({
     ...base.color[mode],
