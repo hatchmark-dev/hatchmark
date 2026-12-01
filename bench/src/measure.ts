@@ -100,14 +100,19 @@ async function measureResponse(response: Response): Promise<Measured> {
 
 export const REQUEST_HEADER = "x-bench-request";
 
+export interface PageCancel {
+  id: string;
+  read: number;
+}
+
 declare global {
   interface Window {
-    __benchCancels?: string[];
+    __benchCancels?: PageCancel[];
   }
 }
 
 export function recordPageCancels(header: string): void {
-  const cancels: string[] = [];
+  const cancels: PageCancel[] = [];
   Object.defineProperty(window, "__benchCancels", { value: cancels });
   const namespace = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
     n.toString(36),
@@ -116,6 +121,8 @@ export function recordPageCancels(header: string): void {
   const sameOrigin = (url: string) => new URL(url).origin === location.origin;
   const bodies = new WeakMap<ReadableStream, string>();
   const readers = new WeakMap<object, ReadableStream>();
+  const received = new Map<string, number>();
+  const cancel = (id: string) => cancels.push({ id, read: received.get(id) ?? 0 });
   const nativeFetch = window.fetch;
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
     const url = input instanceof Request ? input.url : new URL(String(input), location.href).href;
@@ -125,7 +132,7 @@ export function recordPageCancels(header: string): void {
     headers.set(header, id);
     const signal = init?.signal ?? (input instanceof Request ? input.signal : null);
     if (signal && !signal.aborted)
-      signal.addEventListener("abort", () => cancels.push(id), { once: true });
+      signal.addEventListener("abort", () => cancel(id), { once: true });
     return nativeFetch.call(this, input, { ...init, headers }).then((response) => {
       if (response.body) bodies.set(response.body, id);
       return response;
@@ -134,7 +141,7 @@ export function recordPageCancels(header: string): void {
   const cancelStream = ReadableStream.prototype.cancel;
   ReadableStream.prototype.cancel = function (reason?: unknown) {
     const id = bodies.get(this);
-    if (id) cancels.push(id);
+    if (id) cancel(id);
     return cancelStream.call(this, reason);
   };
   const getReader = ReadableStream.prototype.getReader as (
@@ -150,11 +157,30 @@ export function recordPageCancels(header: string): void {
     return reader;
   };
   for (const Reader of [ReadableStreamDefaultReader, ReadableStreamBYOBReader]) {
+    const bodyOf = (reader: object) => {
+      const stream = readers.get(reader);
+      return stream && bodies.get(stream);
+    };
+    const read = Reader.prototype.read as (
+      this: object,
+      ...args: unknown[]
+    ) => Promise<ReadableStreamReadResult<ArrayBufferView>>;
+    (Reader.prototype as { read: unknown }).read = function (this: object, ...args: unknown[]) {
+      const id = bodyOf(this);
+      const chunk = read.apply(this, args);
+      if (id)
+        chunk.then(
+          (result) => {
+            if (result.value) received.set(id, (received.get(id) ?? 0) + result.value.byteLength);
+          },
+          () => {},
+        );
+      return chunk;
+    };
     const cancelReader = Reader.prototype.cancel;
     Reader.prototype.cancel = function (reason?: unknown) {
-      const stream = readers.get(this);
-      const id = stream && bodies.get(stream);
-      if (id) cancels.push(id);
+      const id = bodyOf(this);
+      if (id) cancel(id);
       return cancelReader.call(this, reason);
     };
   }
@@ -182,12 +208,12 @@ export function recordPageCancels(header: string): void {
   const abort = XMLHttpRequest.prototype.abort;
   XMLHttpRequest.prototype.abort = function () {
     const id = ids.get(this);
-    if (id && this.readyState !== XMLHttpRequest.DONE) cancels.push(id);
+    if (id && this.readyState !== XMLHttpRequest.DONE) cancel(id);
     return abort.call(this);
   };
 }
 
-export function readPageCancels(): string[] {
+export function readPageCancels(): PageCancel[] {
   return [...(window.__benchCancels ?? [])];
 }
 
@@ -366,12 +392,16 @@ export async function measureOnce(
         id: event.request.headers?.[REQUEST_HEADER] ?? null,
         responded: false,
         identity: false,
-        cached: false,
+        cached: !/^https?:/.test(event.request.url),
         bytes: 0,
         decoded: 0,
         failed: false,
       }),
     );
+    cdp.on("Network.responseReceivedExtraInfo", (event) => {
+      const transfer = transfers.get(event.requestId);
+      if (transfer && event.statusCode === 304) transfer.cached = true;
+    });
     cdp.on("Network.responseReceived", (event) => {
       const transfer = transfers.get(event.requestId);
       if (!transfer) return;
@@ -406,22 +436,34 @@ export async function measureOnce(
       ) {
         await sleep(100);
       }
-      return {
+      const cutoff = {
         responses: [...responses],
         pending: pending.size,
         failures: [...failures],
+      };
+      const cancelled = [...transfers.values()]
+        .filter((t) => t.failed && t.responded && t.id !== null)
+        .map((t) => ({ ...t }));
+      const pageCancels = await page.evaluate(readPageCancels);
+      return {
+        ...cutoff,
         cancelledBytes: new Map(
-          [...transfers.values()]
-            .filter((t) => t.failed && t.responded && t.id !== null)
-            .flatMap((t) => {
-              // Chromium holds an encoded length that arrives after a chunk until the next chunk or
-              // loadingFinished, and drops it when the request is cancelled first.
-              if (t.cached) return [[t.id as string, t.bytes] as const];
-              const bytes = t.identity ? Math.max(t.bytes, t.decoded) : t.bytes;
-              return bytes === 0 && t.decoded > 0 ? [] : [[t.id as string, bytes] as const];
-            }),
+          cancelled.flatMap((t) => {
+            // Chromium holds an encoded length that arrives after a chunk until the next chunk or
+            // loadingFinished, and drops it when the request is cancelled first. It can also drop
+            // the chunk itself, so a body the page read before cancelling counts at least that.
+            if (t.cached) return [[t.id as string, t.bytes] as const];
+            const read = Math.max(
+              0,
+              ...pageCancels.filter((c) => c.id === t.id).map((c) => c.read),
+            );
+            const bytes = t.identity ? Math.max(t.bytes, t.decoded, read) : t.bytes;
+            return bytes === 0 && (t.decoded > 0 || read > 0)
+              ? []
+              : [[t.id as string, bytes] as const];
+          }),
         ),
-        pageCancels: await page.evaluate(readPageCancels),
+        pageCancels: pageCancels.map((c) => c.id),
       };
     };
     const shot = async (state: string) => {
