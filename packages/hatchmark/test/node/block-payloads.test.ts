@@ -42,7 +42,7 @@ describe.runIf(projects.length > 0)("block payloads of the example projects", ()
       const config = project?.config.spec;
       if (project === undefined || config === undefined) throw new Error(name);
       const look = { palette: config.palette ?? "bluebell" };
-      const theme = themeFor("west-coast", look.palette);
+      const theme = themeFor(look.palette);
       const validate = blockValidator();
       const executor = await createDuckDbExecutor({ root, config });
       try {
