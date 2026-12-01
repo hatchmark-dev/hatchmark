@@ -295,6 +295,7 @@ describe("preview shell links", () => {
         "Category map: Other",
         "Linked pages",
         "Navigation",
+        "Embedded charts",
         "KPI rail",
         "Headline card",
         "Group variants",

@@ -1,0 +1,55 @@
+{
+  "name": "@hatchmark/react",
+  "version": "0.0.0",
+  "description": "React components for Hatchmark blocks: HatchmarkProvider, HatchmarkChart and useHatchmarkBlock.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hatchmark-dev/hatchmark.git",
+    "directory": "packages/react"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./server": "./src/server.ts"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/types/packages/react/src/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./server": {
+        "types": "./dist/types/packages/react/src/server.d.ts",
+        "default": "./dist/server.js"
+      }
+    }
+  },
+  "engines": {
+    "node": "^22.18.0 || >=23.6.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "node scripts/build.ts && node -e \"for (const f of ['LICENSE', 'NOTICE']) require('fs').copyFileSync('../../' + f, f)\""
+  },
+  "dependencies": {
+    "@hatchmark/elements": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "playwright": "^1.65.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  }
+}

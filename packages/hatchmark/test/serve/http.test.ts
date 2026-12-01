@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHandler, type ServeView } from "../../src/serve/http.js";
+import { createHandler, PUBLIC_PREFIX, type ServeView } from "../../src/serve/http.js";
+import { EXAMPLES, serveBuild } from "./built.js";
 
 const dirs: string[] = [];
 const servers: Server[] = [];
@@ -147,4 +148,56 @@ describe("the serve HTTP handler", () => {
       expect(response.body, attempt).not.toContain("token");
     }
   });
+
+  it("serves only immutable scripts and fonts with no dashboard data under the public prefix", async () => {
+    const out = await serveBuild(path.join(EXAMPLES, "meridian-pay"));
+    const base = await start(view(out));
+    const state = await readFile(
+      path.join(out, "_hatchmark", "api", "dashboards", "global_payments.json"),
+      "utf8",
+    );
+    const title = JSON.parse(state).data.title as string;
+    const walk = async (dir: string): Promise<string[]> =>
+      (
+        await Promise.all(
+          (
+            await readdir(path.join(out, dir), { withFileTypes: true })
+          ).map((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`])),
+        )
+      ).flat();
+    const files = await walk("_hatchmark");
+    const shared: string[] = [];
+    for (const file of files) {
+      const name = file.slice("_hatchmark/".length);
+      const response = await raw(base, `${PUBLIC_PREFIX}${name}`);
+      if (response.status !== 200) {
+        expect(response.status, name).toBe(404);
+        continue;
+      }
+      shared.push(name);
+      expect(name).toMatch(/^[A-Za-z0-9-]+\.[0-9a-f]{10}\.(js|woff2)$/);
+      expect(response.headers["cache-control"], name).toBe("public, max-age=31536000, immutable");
+      expect(response.body, name).not.toContain(title);
+    }
+    expect(shared.some((n) => n.startsWith("hatchmark-elements."))).toBe(true);
+    expect(shared.some((n) => n.endsWith(".woff2"))).toBe(true);
+    expect(files.filter((f) => f.startsWith("_hatchmark/api/")).length).toBeGreaterThan(0);
+    for (const file of files.filter((f) => f.startsWith("_hatchmark/api/"))) {
+      expect((await raw(base, `/${file}`)).status, file).toBe(404);
+      expect((await raw(base, `/${encodeURI(file).replace("/api/", "/%61pi/")}`)).status).toBe(404);
+    }
+    for (const attempt of [
+      "api/dashboards.json",
+      "manifest.json",
+      "../api/dashboards.json",
+      "x/y.0123456789.js",
+    ])
+      expect(
+        (await raw(base, `${PUBLIC_PREFIX}${attempt}`)).status,
+        attempt,
+      ).toBeGreaterThanOrEqual(400);
+    const alias = await raw(base, `${PUBLIC_PREFIX}elements.js`);
+    expect(alias.status).toBe(302);
+    expect(alias.headers.location).toMatch(/^\.\/hatchmark-elements\.[0-9a-f]{10}\.js$/);
+  }, 120_000);
 });

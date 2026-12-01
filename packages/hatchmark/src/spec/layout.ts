@@ -18,6 +18,8 @@ export interface LayoutTier {
   readonly page: number;
   readonly grid: boolean;
   readonly mobile: boolean;
+  /** A media query the tier holds under too, for a lone block whose phone layout follows the viewport. */
+  readonly media?: string;
 }
 
 /** Viewport width from which the navigation is a sidebar: the 976 grid tier plus the sidebar. */

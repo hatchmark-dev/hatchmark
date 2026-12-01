@@ -21,9 +21,9 @@ import type {
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
 import { focusGeography, foldParts } from "../geo/focus.js";
-import { OVERSEAS_OF, SPLIT_FROM } from "../geo/focus-presets.js";
 import { withoutInsets } from "../geo/insets.js";
 import { tileGeography } from "../geo/us-tiles.js";
+import { OVERSEAS_OF, SPLIT_FROM } from "../geo/world-parts.js";
 import type { DashboardFilter } from "../spec/dashboard.js";
 import type { FaviconFile } from "../spec/favicon.js";
 import {
@@ -135,7 +135,7 @@ export function heightStyle(
 ): string {
   const scope = `[data-hm-height=${preset}]`;
   const { desktop, phone } = theme.height[preset];
-  return `<style>${rules(desktop, scope)}@container hm ${edges.below(PHONE_WIDTH)}{${rules(phone, scope)}}${print ? `@media print{${print.replaceAll("&", scope)}}` : ""}</style>`;
+  return `<style>${rules(desktop, scope)}${edges.phone}{${rules(phone, scope)}}${print ? `@media print{${print.replaceAll("&", scope)}}` : ""}</style>`;
 }
 
 export interface FontFile {
@@ -1025,7 +1025,7 @@ function groupItem(
   };
 }
 
-function themeVariables(theme: Theme, mode: Mode, maps: boolean): string {
+export function themeVariables(theme: Theme, mode: Mode, maps: boolean): string {
   return [
     ...COLOR_KEYS.map((k) => `${cssVar(k)}:${colorValue(theme, mode, k)}`),
     ...(maps
@@ -1265,7 +1265,7 @@ export function pageStyles(
     `.hm-card-head{display:flex;flex-direction:column;gap:2px}.hm-root h2{${typeCss(theme.type.title)}}.hm-card-head p{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`,
     `.hm-strip{--cols:var(--span);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));overflow:hidden}`,
     `.hm-kpi{grid-column:span var(--span);position:relative;display:flex;flex-direction:column;gap:4px;padding:${d.kpiPadding}px;box-shadow:-1px 0 0 var(--hm-border),0 -1px 0 var(--hm-border);min-width:0}`,
-    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}@container hm ${edges.below(PHONE_WIDTH)}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
+    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}${edges.phone}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
     `.hm-kpi-value{font-size:${d.kpiSize}px;line-height:${d.kpiLineHeight}px;letter-spacing:-0.02em;white-space:nowrap}.hm-kpi-value.hm-null{color:var(--hm-text-subtle)}`,
     `.hm-delta{font-weight:500;white-space:nowrap}.hm-good{color:var(--hm-good)}.hm-bad{color:var(--hm-bad)}.hm-neutral{color:var(--hm-text-muted)}`,
     `.hm-kpi-note,.hm-kpi-note-m{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-kpi-note-m{display:none;flex-direction:column}.hm-kpi-note-m>span>span{display:inline-block;max-width:100%}.hm-strip-period{display:none;grid-column:1/-1;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);padding:12px 16px;border-bottom:1px solid var(--hm-border)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
@@ -1308,7 +1308,7 @@ export function pageStyles(
             (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-bg-${k}{background:var(${cssVar(k)})}`,
           ).join(""),
           mapStyles(theme),
-          `@container hm ${edges.below(PHONE_WIDTH)}{${denseMapPhoneStyles(theme)}}`,
+          `${edges.phone}{${denseMapPhoneStyles(theme)}}`,
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),

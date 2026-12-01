@@ -102,6 +102,7 @@ export const buildHelp: CommandHelp = {
 };
 
 const ASSET_DIR = "_hatchmark";
+const ELEMENTS = "hatchmark-elements.js";
 const MANIFEST = `${ASSET_DIR}/manifest.json`;
 const STATUS = `${ASSET_DIR}/status.json`;
 
@@ -308,6 +309,13 @@ export async function build(
     ...assets.assetsFrom(prefix),
     ...icons.assetsFrom(prefix),
   });
+  if (flags.freshness) {
+    const mapped = pages.flatMap(
+      (p) => Object.keys(usedGeographies(p.data.blocks)) as GeographyId[],
+    );
+    for (const [file, content] of await elementFiles(assetsFrom("").fonts, mapped))
+      files.set(file, content);
+  }
   const sources = sourceNames(config);
   const links = pageLinks(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
@@ -579,6 +587,44 @@ function cacheLine(cache: CacheStats): string {
     return `warning: the build cache is off: ${cache.reason}; the build ran without it`;
   const total = cache.hits + cache.misses;
   return `Reused ${cache.hits} of ${total} quer${total === 1 ? "y" : "ies"} from ${cache.dir}/`;
+}
+
+/**
+ * The <hatchmark-chart> script and the files it loads beside it: its lazily imported chunks and
+ * the boundaries of every geography the build's maps draw. The script learns the hashed names of
+ * those files and of the fonts when it is written.
+ */
+export async function elementFiles(
+  fonts: Record<string, string>,
+  geographies: readonly GeographyId[],
+): Promise<Map<string, Uint8Array>> {
+  const files = new Map<string, Uint8Array>();
+  const dir = "runtime/elements";
+  const root = await packageRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const names = await readdir(path.join(root, "assets", dir)).catch(() => [] as string[]);
+  if (!names.includes(ELEMENTS)) await readAsset(`${dir}/${ELEMENTS}`);
+  for (const name of names.filter((n) => n !== ELEMENTS))
+    files.set(`${ASSET_DIR}/${name}`, await readAsset(`${dir}/${name}`));
+  const geo: Partial<Record<GeographyId, string>> = {};
+  for (const id of [...new Set(geographies)].sort()) {
+    const content = new TextEncoder().encode(geographyScript(GEOGRAPHY_DATA[id]));
+    const name = hashedName(`geo-${id}.js`, content);
+    files.set(`${ASSET_DIR}/${name}`, content);
+    geo[id] = name;
+  }
+  const served = {
+    fonts: Object.fromEntries(
+      Object.entries(fonts).map(([file, at]) => [file, path.posix.basename(at)]),
+    ),
+    geo,
+  };
+  const script = new TextEncoder().encode(
+    new TextDecoder()
+      .decode(await readAsset(`${dir}/${ELEMENTS}`))
+      .replaceAll("__HATCHMARK_ASSETS__", JSON.stringify(served)),
+  );
+  files.set(`${ASSET_DIR}/${hashedName(ELEMENTS, script)}`, script);
+  return files;
 }
 
 export async function bundledAssets(

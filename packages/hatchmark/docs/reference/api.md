@@ -2,7 +2,8 @@
 
 `hatchmark serve` answers a read-only JSON API beside the pages: the dashboards of the last good
 build, and each block's numbers in any state a reader can reach on the page, as a block payload
-your app can draw or read. It needs no setting: the API is on whenever serve runs.
+your app can draw or read. It needs no setting: the API is on whenever serve runs. To show the
+blocks as the pages draw them, use the chart elements or React components ([embed.md](embed.md)).
 
 ```sh
 curl https://bi.example.com/api/v1/dashboards
@@ -92,6 +93,8 @@ reads. Its JSON Schema ships in the package as `schema/block-1.schema.json`.
 
 - A number is a number, or `null` when it is undefined; the page shows that as an em dash. An empty
   window is a reason such as `"no_data"`, never 0.
+- `block.pick` lists the `keys` a reader can pick in the block, in the order it draws them, with the
+  pick filter's `id` and `label`; a key is `null` where picking it would not apply.
 - `state.cleared` names a requested pick that the other filters leave with no rows: the payload
   shows the block without it, as the page drops it.
 - Payloads are the same for the same state of the same build, except `freshness`.

@@ -37,6 +37,7 @@ const PAGES: readonly (readonly [id: string, label: string, path: string])[] = [
   ["category-map-world", "Category map: Other", "category-maps/world-regions/"],
   ["pages", "Linked pages", "pages/overview/"],
   ["nav", "Navigation", "nav/"],
+  ["embed", "Embedded charts", "embed/"],
   ["layout-rail", "KPI rail", "layouts/payments/"],
   ["layout-hero", "Headline card", "layouts/saas/"],
   ["layout-groups", "Group variants", "layouts/variants/"],

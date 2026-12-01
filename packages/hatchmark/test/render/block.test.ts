@@ -11,6 +11,7 @@ import {
   formatRange,
   gridItems,
   MIN_BLOCK_WIDTH,
+  PHONE_VIEWPORT,
   payloadDashboard,
   recordRanges,
   renderBlock,
@@ -60,7 +61,10 @@ describe.each(payloads)("renderBlock on %s", { timeout: 30_000 }, (_, payload) =
     const data = payloadDashboard(payload);
     const ladders: (readonly LayoutTier[])[] = [
       BLOCK_TIERS,
-      ...WIDTHS.map((w) => [{ min: 0, content: w, page: 0, grid: false, mobile: w < 600 }]),
+      ...WIDTHS.flatMap((w) => [
+        [{ min: 0, content: w, page: 0, grid: false, mobile: false }],
+        [{ min: 0, content: w, page: 0, grid: false, mobile: true }],
+      ]),
     ];
     for (const layouts of ladders) {
       const { ranges } = recordRanges(() =>
@@ -171,16 +175,19 @@ describe("blockStyles", () => {
     }
   });
 
-  it("shows each block tier from its own width, and the one drawing of an exact width always", () => {
+  it("shows each block tier from its own width and the viewport, and the one drawing of an exact width always", () => {
     const [, payload] = payloads[0] as [string, BlockPayload];
     const tiers = blockStyles(payload, "tiers");
+    expect(new Set(BLOCK_TIERS.map((t) => `${t.media}${t.mobile}`))).toEqual(
+      new Set([`(not ${PHONE_VIEWPORT})false`, `${PHONE_VIEWPORT}true`]),
+    );
     for (const [i, tier] of BLOCK_TIERS.entries()) {
-      const upper = BLOCK_TIERS[i - 1];
+      const upper = BLOCK_TIERS.slice(0, i).findLast((t) => t.media === tier.media);
       const query = [
         ...(tier.min > 0 ? [`(not (width<${tier.min}px))`] : []),
         ...(upper ? [`(width<${upper.min}px)`] : []),
       ].join(" and ");
-      const start = tiers.indexOf(`@container hm ${query}{.hm-page{`);
+      const start = tiers.indexOf(`@media ${tier.media}{@container hm ${query}{.hm-page{`);
       expect(start, query).toBeGreaterThanOrEqual(0);
       expect(tiers.slice(start, tiers.indexOf("}}", start))).toContain(`.hm-l${i}{display:block}`);
     }
@@ -192,5 +199,14 @@ describe("blockStyles", () => {
     const exact = blockStyles(payload, 500);
     expect(exact).toContain("}.hm-l0{display:block}");
     expect(exact).not.toContain(".hm-l1{");
+  });
+
+  it("draws a narrow block in the phone layout only on a phone", () => {
+    const kpi = payloads.find(([, p]) => p.block.type === "kpi")?.[1] as BlockPayload;
+    const phoneRule = ".hm-kpi-value{font-size:20px";
+    expect(blockStyles(kpi, 300, false)).not.toContain(phoneRule);
+    expect(blockStyles(kpi, 300, true)).toContain(phoneRule);
+    expect(blockStyles(kpi, 700, true)).toContain(phoneRule);
+    expect(blockStyles(kpi, 300)).not.toContain(phoneRule);
   });
 });

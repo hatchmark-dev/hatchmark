@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { DashboardData } from "../compiler/dashboard-data.js";
-import { type PageState, resolvePageState, type StateProblem } from "../compiler/page-state.js";
+import {
+  type PageState,
+  pickApplies,
+  resolvePageState,
+  type StateProblem,
+} from "../compiler/page-state.js";
 import { closestMatch, createReport, type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { usedGeographies } from "../geo/index.js";
 import {
@@ -330,7 +335,13 @@ export function createApi(
             },
           };
     }
-    return { value: payloadOf(resolved, id, look, meta) };
+    const picks = {
+      applies: (pick: string, key: string) => pickApplies(page, params, bare, pick, key),
+      label: (pick: string) => page.segments?.crossfilter?.find((c) => c.id === pick)?.label,
+    };
+    if (!("deferred" in first)) return { value: payloadOf(resolved, id, look, meta, picks) };
+    const payload = await gate(() => payloadOf(resolved, id, look, meta, picks));
+    return payload ?? { problem: BUSY };
   };
 
   return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
@@ -445,8 +456,27 @@ export function createApi(
   };
 }
 
-function payloadOf(resolved: PageState, id: string, look: BlockLook, { build, freshness }: Meta) {
-  const payload = blockPayload(resolved.data, id, look, {
+function payloadOf(
+  resolved: PageState,
+  id: string,
+  look: BlockLook,
+  { build, freshness }: Meta,
+  picks: {
+    applies: (pick: string, key: string) => boolean;
+    label: (pick: string) => string | undefined;
+  },
+) {
+  const blocks = resolved.data.blocks.map((block) => {
+    if (block.id !== id || !("pick" in block) || block.pick === undefined) return block;
+    const { pick } = block;
+    const keys = pick.keys.map((key) => (key !== null && picks.applies(pick.id, key) ? key : null));
+    const label = picks.label(pick.id);
+    if (keys.some((key) => key !== null))
+      return { ...block, pick: { ...pick, keys, ...(label === undefined ? {} : { label }) } };
+    const { pick: _, ...unpicked } = block;
+    return unpicked;
+  });
+  const payload = blockPayload({ ...resolved.data, blocks }, id, look, {
     geographies: usedGeographies(resolved.data.blocks),
     ...(resolved.picks ? { picks: resolved.picks } : {}),
     ...(resolved.cleared ? { cleared: resolved.cleared } : {}),

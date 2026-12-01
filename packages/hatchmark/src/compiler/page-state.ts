@@ -105,6 +105,24 @@ const invalid = (id: string, value: string, expected: string[]): { problem: Stat
 });
 
 /**
+ * Whether the page applies a pick of key on filter id in the state params name, rather than
+ * clearing it: the answer a request for that pick in that state gets.
+ */
+export function pickApplies(
+  page: PageData,
+  params: URLSearchParams,
+  bare: ReadonlySet<string>,
+  id: string,
+  key: string,
+): boolean {
+  const picked = new URLSearchParams(params);
+  for (const column of page.segments?.crossfilter ?? []) picked.delete(column.id);
+  picked.set(id, key);
+  const state = resolvePageState(page, picked, bare);
+  return !("problem" in state) && state.picks?.[id] === key;
+}
+
+/**
  * The state a page shows for its URL's filter parameters, from what the page embeds: the same
  * lookups the page makes in the browser, with custom ranges and sets of several select values
  * computed by the same functions. Parameters a URL names without a value (?region) are in bare.

@@ -80,7 +80,7 @@ describe.each([
     }
   });
 
-  it("shows exactly the tier's drawing at any fractional width, switches to phone at 600 px, and a lone KPI fills its card", async () => {
+  it("shows exactly the tier's drawing at any fractional width, takes the phone layout in a viewport under 600 px, and a lone KPI fills its card", async () => {
     const pick = (test: (p: BlockPayload) => boolean) =>
       cases.find(({ payload }) => test(payload))?.payload as BlockPayload;
     const charts = [
@@ -92,12 +92,9 @@ describe.each([
       (width) =>
         `<style>${blockStyles(kpi, width as BlockOptions["width"])}</style>${renderBlock(kpi, { width: width as BlockOptions["width"] })}`,
     );
-    const widths = BLOCK_TIERS.filter((t) => t.min > 0).flatMap((t) => [
-      t.min - 1,
-      t.min - 1 / 64,
-      t.min,
-    ]);
-    const page = await browser.newPage();
+    const wide = BLOCK_TIERS.filter((t) => !t.mobile);
+    const widths = wide.filter((t) => t.min > 0).flatMap((t) => [t.min - 1, t.min - 1 / 64, t.min]);
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const result = await page.evaluate(
       ({ charts, kpis, widths }) => {
         const mount = (markup: string) => {
@@ -128,7 +125,8 @@ describe.each([
           };
         });
         const phone = mount(kpis[0] as string);
-        const notes = [599, 599.984375, 600].map((width) => {
+        phone.id = "phone";
+        const notes = [333, 599, 599.984375].map((width) => {
           phone.style.width = `${width}px`;
           const note = phone.shadowRoot?.querySelector(".hm-kpi-note-m") as Element;
           return { width, phone: getComputedStyle(note).display !== "none" };
@@ -137,15 +135,29 @@ describe.each([
       },
       { charts, kpis, widths },
     );
-    const tierAt = (width: number) => `hm-l${BLOCK_TIERS.findIndex((t) => t.min <= width)}`;
+    const tierAt = (width: number) =>
+      `hm-l${BLOCK_TIERS.indexOf(wide.find((t) => t.min <= width) as (typeof BLOCK_TIERS)[number])}`;
     expect(
       result.shown.filter(
         ({ width, shown }) => shown.length !== 1 || !shown[0]?.includes(tierAt(width)),
       ),
     ).toEqual([]);
-    expect(result.notes).toEqual([
+    expect(result.notes.filter((n) => n.phone)).toEqual([]);
+    const viewports = [];
+    for (const width of [599, 600]) {
+      await page.setViewportSize({ width, height: 800 });
+      viewports.push({
+        width,
+        phone: await page.evaluate(() => {
+          const host = document.getElementById("phone") as HTMLElement;
+          host.style.width = "333px";
+          const note = host.shadowRoot?.querySelector(".hm-kpi-note-m") as Element;
+          return getComputedStyle(note).display !== "none";
+        }),
+      });
+    }
+    expect(viewports).toEqual([
       { width: 599, phone: true },
-      { width: 599.984375, phone: true },
       { width: 600, phone: false },
     ]);
     for (const tile of result.tiles) {

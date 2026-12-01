@@ -15,6 +15,7 @@ import { basename, dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { packageRoot } from "../../hatchmark/src/cli/package-root.js";
+import { buildEmbed } from "./embed.js";
 import { entries, head } from "./entries.js";
 import { type BuildInfo, type Example, PREVIEW_PALETTES, renderSite } from "./page.js";
 
@@ -213,6 +214,11 @@ brand:
     rmSync(copy, { recursive: true, force: true });
   }
 }
+await buildEmbed(
+  join(HATCHMARK, "dist", "cli", "serve-build.js"),
+  join(EXAMPLES, "meridian-pay"),
+  join(site, "embed"),
+);
 const PROJECTS = new URL("./projects/", import.meta.url);
 for (const file of readdirSync(PROJECTS)
   .filter((f) => /\.[jt]s$/.test(f))
