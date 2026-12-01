@@ -523,8 +523,9 @@ function symbolMarks(
           c.y - Math.max(b.y, Math.min(c.y, b.y + b.h)),
         ) >= c.radius,
     );
+  const texts = regionTexts(block, ctx);
   const labels = placed.slice(0, width < SYMBOL_NARROW ? 3 : 5).flatMap((p) => {
-    const value = regionTexts(block, ctx, p.g).short;
+    const value = texts(p.g).short;
     const w =
       textWidth(p.name, { size, weight: 500 }) + SYMBOL_LABEL_GAP + textWidth(value, { size });
     const gap = SYMBOL_LABEL_GAP;
@@ -587,17 +588,17 @@ export function noDataPattern(ctx: RenderContext, id: string, scale: number): st
   return `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${t}" height="${t}"${transform}><rect width="${t}" height="${t}"${paint.attrs("land")}/><path d="M0,0L${t},${t}M${t},0L0,${t}"${paint.attrs("none", "textSubtle", "hm-nd-line")} stroke-width="${theme.noData.strokeWidth}"${opacity}/></pattern>`;
 }
 
-/** A region's text for the list, tooltip and table. */
-export function regionTexts(block: MapData, ctx: RenderContext, region: MapRegion) {
+/** A block's region texts for the list, tooltip and table, one region at a time. */
+export function regionTexts(block: MapData, ctx: RenderContext) {
   const metric = metricOf(ctx, block.metric);
+  const { locale } = ctx.data;
   const ranked = block.regions.filter((g) => isNumber(g.value)).length;
-  return {
-    value: formatValue(region.value, metric, ctx.data.locale, "full"),
-    short: formatValue(region.value, metric, ctx.data.locale, "compact"),
+  return (region: MapRegion) => ({
+    value: formatValue(region.value, metric, locale, "full"),
+    short: formatValue(region.value, metric, locale, "compact"),
     rank: region.rank === undefined ? "" : `#${region.rank} of ${ranked}`,
-    share:
-      region.share === undefined ? "" : formatValue(region.share, SHARE, ctx.data.locale, "full"),
-  };
+    share: region.share === undefined ? "" : formatValue(region.share, SHARE, locale, "full"),
+  });
 }
 
 /** The legend's class edges as text: every break, in the metric's format. */
@@ -937,6 +938,7 @@ function barList(
   const lang = langAttr(ctx.data.locale);
   const shown = dense ? pool.slice(0, DENSE_LIST_ROWS) : block.regions;
   const peak = Math.max(0, ...shown.map((g) => Math.abs(g.value ?? 0)));
+  const texts = regionTexts(block, ctx);
   const rows = shown.map((g) => {
     const color = symbols ? (isNumber(g.value) ? "f1" : undefined) : regionColor(g, colors);
     const share = peak === 0 || !isNumber(g.value) ? 0 : (Math.abs(g.value) / peak) * 100;
@@ -945,7 +947,7 @@ function barList(
         attrs: ` data-hm-r="${esc(g.id)}"`,
         rank: dense ? poolRank.get(g.rank) : g.rank,
         name: names.get(g.id) ?? g.id,
-        value: regionTexts(block, ctx, g).short,
+        value: texts(g).short,
         missing: !isNumber(g.value),
         ...(color
           ? { bar: { color: symbols ? `hm-b-${color}` : `hm-bg-${color}`, width: share } }
@@ -991,9 +993,10 @@ function mapTable(
   const metric = metricOf(ctx, block.metric);
   const shares = block.additive && block.regions.some((g) => g.share !== undefined);
   const head = `<tr><th scope="col">${NOUNS[block.geo].column}</th><th scope="col">${esc(metric.label)}</th><th scope="col">Rank</th>${shares ? '<th scope="col">Share of total</th>' : ""}</tr>`;
+  const texts = regionTexts(block, ctx);
   const rows = block.regions
     .map((g) => {
-      const t = regionTexts(block, ctx, g);
+      const t = texts(g);
       return `<tr><th scope="row">${esc(names.get(g.id) ?? g.id)}</th><td${lang}>${esc(t.value)}</td><td>${esc(t.rank)}</td>${shares ? `<td${lang}>${esc(t.share)}</td>` : ""}</tr>`;
     })
     .concat(
@@ -1017,8 +1020,9 @@ function runtimeData(
 ) {
   const regions: Record<string, { n: string; v?: string; k?: string; s?: string }> = {};
   for (const [id, n] of names) regions[id] = { n };
+  const texts = regionTexts(block, ctx);
   for (const g of block.regions) {
-    const t = regionTexts(block, ctx, g);
+    const t = texts(g);
     regions[g.id] = {
       n: names.get(g.id) ?? g.id,
       v: t.value,
