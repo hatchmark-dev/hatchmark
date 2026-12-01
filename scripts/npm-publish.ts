@@ -66,13 +66,26 @@ export function releaseVersion(packages: readonly Manifest[], releaseTag: string
   return version;
 }
 
+const stableCore = (version: string): [number, number, number] | undefined => {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
+};
+
 export function distTag(
   version: string,
   prerelease: boolean,
   published: readonly PublishedRelease[],
+  registryLatest?: string,
 ): string {
   if (prerelease || version.includes("-")) return "next";
-  if (releaseImageTags({ tag: `v${version}`, prerelease }, version, published).includes("latest")) {
+  const core = stableCore(version);
+  const current = registryLatest ? stableCore(registryLatest) : undefined;
+  const behindRegistry =
+    core && current && (current[0] - core[0] || current[1] - core[1] || current[2] - core[2]) > 0;
+  if (
+    !behindRegistry &&
+    releaseImageTags({ tag: `v${version}`, prerelease }, version, published).includes("latest")
+  ) {
     return "latest";
   }
   const [major, minor] = version.split(".");
@@ -92,15 +105,17 @@ function workspaceManifests(root: string): Manifest[] {
     });
 }
 
-function registryVersions(name: string): string[] | undefined {
+function registryState(
+  name: string,
+): { versions: string[]; latest: string | undefined } | undefined {
   try {
-    const versions: string | string[] = JSON.parse(
-      execFileSync("npm", ["view", name, "versions", "--json"], {
+    const view: { versions: string | string[]; "dist-tags"?: Record<string, string> } = JSON.parse(
+      execFileSync("npm", ["view", name, "versions", "dist-tags", "--json"], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
       }),
     );
-    return [versions].flat();
+    return { versions: [view.versions].flat(), latest: view["dist-tags"]?.latest };
   } catch (error) {
     if (String((error as { stderr?: unknown }).stderr).includes("E404")) return undefined;
     throw error;
@@ -121,24 +136,26 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   if (!process.env.RELEASE_TAG) {
     published.push({ tag_name: `v${version}`, draft: false, prerelease: false });
   }
-  const tag = distTag(version, process.env.RELEASE_PRERELEASE === "true", published);
-  const onRegistry = new Map(packages.map((pkg) => [pkg.name, registryVersions(pkg.name)]));
+  const prerelease = process.env.RELEASE_PRERELEASE === "true";
+  const onRegistry = new Map(packages.map((pkg) => [pkg.name, registryState(pkg.name)]));
   const unpublished = packages.filter((pkg) => !onRegistry.get(pkg.name));
   if (unpublished.length > 0) {
     const message = `${unpublished.map((pkg) => pkg.name).join(", ")} not on the registry yet, and trusted publishing can only publish a package that exists: publish a first version by hand and add this workflow as its trusted publisher.`;
     if (!dryRun) throw new Error(message);
     console.log(message);
   }
-  console.log(
-    `Publishing ${packages.map((pkg) => pkg.name).join(", ")} at ${version} under the "${tag}" dist-tag${dryRun ? " (dry run)" : ""}.`,
-  );
   for (const pkg of packages) {
-    const published = onRegistry.get(pkg.name)?.includes(version) ?? false;
-    if (published && !dryRun) {
+    const registry = onRegistry.get(pkg.name);
+    const tag = distTag(version, prerelease, published, registry?.latest);
+    console.log(
+      `${pkg.name}@${version} goes under the "${tag}" dist-tag${dryRun ? " (dry run)" : ""}.`,
+    );
+    const onNpm = registry?.versions.includes(version) ?? false;
+    if (onNpm && !dryRun) {
       console.log(`${pkg.name}@${version} is already on the registry; skipping it.`);
       continue;
     }
-    if (published) {
+    if (onNpm) {
       console.log(`${pkg.name}@${version} is already on the registry; a release would skip it.`);
     }
     execFileSync(

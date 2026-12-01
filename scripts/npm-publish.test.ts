@@ -76,6 +76,12 @@ describe("distTag", () => {
     );
   });
 
+  it("leaves latest alone when npm's latest is already a higher version", () => {
+    expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.2.0")).toBe("latest-0.1");
+    expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.1.0")).toBe("latest");
+    expect(distTag("0.1.0", false, [stable("v0.1.0")], "0.0.0")).toBe("latest");
+  });
+
   it("puts prereleases on next", () => {
     expect(distTag("0.2.0-rc.1", false, [stable("v0.1.0")])).toBe("next");
     expect(distTag("0.1.1", true, [stable("v0.1.0")])).toBe("next");
