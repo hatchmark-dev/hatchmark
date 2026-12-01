@@ -6,6 +6,7 @@ import type { BlockData, DashboardData } from "./dashboard-data.js";
 import { optionKey, type SelectValue } from "./params.js";
 import { dayCubeQuery } from "./period-build.js";
 import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js";
+import { pickHasRows } from "./pick-rows.js";
 import type { ExecutionContext, ParamBindings, PlannedQuery } from "./plan.js";
 import { planDashboard, queryId, ROWS_MEASURE } from "./planner.js";
 import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run.js";
@@ -604,22 +605,20 @@ export async function runCrossfilterStates(
   }
   const ids = live.map((p) => p.id);
   const hiddenIn = (header: string, state: SegmentState): Candidate[] => {
-    const offered = new Set(
-      Object.keys(picks).map((key) => {
-        const [, id, option] = JSON.parse(key) as [string, string, string];
-        return JSON.stringify([id, option]);
-      }),
+    const offered = new Map<string, { id: string; option: SelectOption }>();
+    for (const [key, pick] of Object.entries(picks)) {
+      const [, id, option] = JSON.parse(key) as [string, string, string];
+      const value = pick.select?.[id]?.[0];
+      if (value !== undefined)
+        offered.set(JSON.stringify([id, option]), { id, option: { key: option, value } });
+    }
+    const views = [state.data, ...Object.values(state.periods?.presets ?? {})].map((view) =>
+      view.blocks.flatMap((block) => (block.pick ? [block.pick] : [])),
     );
-    return [state.data, ...Object.values(state.periods?.presets ?? {})].flatMap((view) =>
-      view.blocks.flatMap((block) => {
-        const pick = block.pick;
-        if (pick === undefined || !ids.includes(pick.id)) return [];
-        return (pick.more ?? []).flatMap((value) =>
-          offered.has(JSON.stringify([pick.id, String(value)]))
-            ? [{ header, state, id: pick.id, option: { key: String(value), value } }]
-            : [],
-        );
-      }),
+    return [...offered.values()].flatMap(({ id, option }) =>
+      views.some((shown) => pickHasRows(shown, { id, key: option.key }) === true)
+        ? [{ header, state, id, option }]
+        : [],
     );
   };
   const survivors = () => headers.flatMap(([header, state]) => hiddenIn(header, state));

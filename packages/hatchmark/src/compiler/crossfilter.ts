@@ -41,8 +41,9 @@ export function columnKind(project: Project, source: string, column: string): st
  * category bar, a pie or donut, a bar list and a one-column table, and the region column of a map.
  * Columns match case-insensitively, as DuckDB resolves identifiers. A column a select filter of the
  * dashboard already filters is left out: its filter picks the value, and so is a TIME or TIMESTAMP
- * column, whose blocks show it rounded to the second. Blocks whose sources type the column
- * differently get a column each, and a pick filters only sources of its kind. A map gets a column
+ * column, whose blocks show it rounded to the second. A block whose own sources type the column
+ * differently picks nothing; blocks that type it differently from each other get a column each,
+ * and a pick filters only sources of its kind. A map gets a column
  * of its own beside the other blocks that group by the same column when it folds two or more
  * values of the column, across every source that has it, into one region, or those values are
  * unknown (Project.regionValues): a map pick matches every value the map folds into its region,
@@ -98,10 +99,13 @@ export function crossfilterColumns(project: Project, dashboard: string): Crossfi
               ? block.region
               : undefined;
     if (column === undefined || selected.has(column.toLowerCase()) || clockTime(column)) continue;
-    const kind = blockMetricNames(block)
-      .flatMap((name) => [...metricSources(project, name)])
-      .flatMap((source) => columnKind(project, source, column) ?? [])
-      .sort()[0];
+    const kinds = new Set(
+      blockMetricNames(block)
+        .flatMap((name) => [...metricSources(project, name)])
+        .flatMap((source) => columnKind(project, source, column) ?? []),
+    );
+    if (kinds.size > 1) continue;
+    const [kind] = kinds;
     const own = block.type === "map" && folds(block.geo, column);
     const key = JSON.stringify([column.toLowerCase(), own ? block.geo : null, kind ?? null]);
     const found = columns.get(key) ?? { column, blocks: [], ...(kind ? { kind } : {}) };

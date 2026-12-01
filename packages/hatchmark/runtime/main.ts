@@ -2,6 +2,7 @@
 // tooltip is position:fixed so the strip's overflow does not clip it, and .hm-root's container-type
 // makes .hm-root its containing block.
 
+import { pickHasRows } from "../src/compiler/pick-rows.js";
 import { attachCohort } from "./cohort.js";
 import { wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
@@ -973,11 +974,7 @@ function mountStates(params: URLSearchParams): void {
   redrawn = (shown) => {
     const pick = currentPick();
     if (pick === undefined) return;
-    const own = shown.filter((p) => p.id === pick.id);
-    const present = own.some(
-      (p) => p.keys.includes(pick.key) || p.more?.some((v) => String(v) === pick.key) === true,
-    );
-    if (own.length === 0 || present) return;
+    if (pickHasRows(shown, pick) !== false) return;
     setPick(undefined);
     const label = columns.find((c) => c.id === pick.id)?.label ?? pick.id;
     void show(`${label} ${pick.key} cleared: no data for it in this range`);

@@ -25,7 +25,7 @@ beforeAll(async () => {
       sources: { sales: { type: "csv", path: "data/sales.csv" } },
     },
     "data/sales.csv":
-      "day,channel,value\n2025-01-17,mobile,80\n2026-05-01,other,90\n2026-06-25,Social,30\n2026-06-26,Email,20\n2026-06-30,Social,1\n",
+      "day,channel,value\n2025-01-17,mobile,80\n2025-01-17,Email,5\n2025-01-18,,17\n2026-05-01,other,90\n2026-06-25,Social,10\n2026-06-26,Email,20\n2026-06-30,Social,1\n",
     "metrics/value.yaml": value,
     "dashboards/shared.yaml": {
       title: "Shared",
@@ -33,6 +33,22 @@ beforeAll(async () => {
       blocks: [
         { type: "table", id: "top", by: ["channel"], metrics: ["value"], limit: 1 },
         { type: "table", id: "all", by: ["channel"], metrics: ["value"] },
+        { type: "kpi", id: "total", metric: "value", compare: "none" },
+      ],
+    },
+    "dashboards/top.yaml": {
+      title: "Top",
+      period: { asOf: "2026-06-30", range: "last_90_days", compare: "none" },
+      filters: [
+        {
+          type: "period",
+          id: "period",
+          options: ["last_7_days", "last_90_days"],
+          default: "last_90_days",
+        },
+      ],
+      blocks: [
+        { type: "table", id: "top", by: ["channel"], metrics: ["value"], limit: 1 },
         { type: "kpi", id: "total", metric: "value", compare: "none" },
       ],
     },
@@ -105,3 +121,25 @@ it("clears a pick a custom range has no rows for, and says why", async () => {
     .toContainEqual(expect.stringContaining("Channel other cleared: no data for it in this range"));
   await page.close();
 });
+
+it("moves focus to the picked block's title when a clear leaves no pick control", async () => {
+  const page = await open("top", "?period=2025-01-17..2025-01-17&channel=Email");
+  await settled(page);
+  await expect.poll(() => page.locator("[data-hm-picks]").textContent()).toBe("Channel: Email");
+  await page.locator("[data-hm-picks] button").focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => !location.search.includes("channel="));
+  await settled(page);
+  await expect.poll(() => focusedCard(page)).toEqual(["H2", "hm-top-t"]);
+  await page.close();
+});
+
+for (const day of ["2025-01-18", "2025-01-19"]) {
+  it(`clears a pick on a custom day with only empty categories or no rows (${day})`, async () => {
+    const page = await open("ranged", `?channel=other&period=${day}..${day}`);
+    await page.waitForFunction(() => !new URLSearchParams(location.search).has("channel"));
+    await settled(page);
+    expect(await page.locator("[data-hm-picks]").isHidden()).toBe(true);
+    await page.close();
+  });
+}

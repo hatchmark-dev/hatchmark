@@ -21,7 +21,8 @@ interface Wiring {
 const SVG_NS = "http://www.w3.org/2000/svg";
 let wiring: Wiring | undefined;
 let current: Pick | undefined;
-let refocus: (Pick & { card?: string | undefined }) | undefined;
+let refocus: (Pick & { used?: string | undefined; from?: string | undefined }) | undefined;
+let pickedIn: string | undefined;
 const wired = new WeakSet<Element>();
 
 export const crossKey = (state: string, pick: Pick): string =>
@@ -61,7 +62,7 @@ export function setPick(pick: Pick | undefined): void {
   clear.innerHTML =
     '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   clear.addEventListener("click", () => {
-    refocus = focused() ? pick : undefined;
+    refocus = focused() ? { ...pick, from: pickedIn } : undefined;
     wiring?.choose(
       undefined,
       `Cleared ${column.label}: ${pick.key}, showing every ${column.label.toLowerCase()}`,
@@ -80,7 +81,7 @@ function toggle(id: string, key: string | null | undefined, from: Element): void
   if (!wiring || !column || key === null || key === undefined) return;
   const keyboard = focused();
   if (current?.id === id && current.key === key) {
-    refocus = keyboard ? { id, key, card: cardOf(from) } : undefined;
+    refocus = keyboard ? { id, key, used: cardOf(from), from: cardOf(from) } : undefined;
     wiring.choose(
       undefined,
       `Cleared ${column.label}: ${key}, showing every ${column.label.toLowerCase()}`,
@@ -89,7 +90,8 @@ function toggle(id: string, key: string | null | undefined, from: Element): void
   }
   const pick = { id, key };
   if (!wiring.has(pick)) return;
-  refocus = keyboard ? { ...pick, card: cardOf(from) } : undefined;
+  pickedIn = cardOf(from);
+  refocus = keyboard ? { ...pick, used: pickedIn, from: pickedIn } : undefined;
   wiring.choose(pick, `Filtered to ${column.label}: ${key}`);
 }
 
@@ -263,10 +265,10 @@ export function paintPicks(root: ParentNode): void {
     else paintRows(host, id, [...host.querySelectorAll<HTMLElement>("[data-hm-k]")], column.label);
   }
   if (target === undefined) return;
-  const visible = hosts.filter((h) => h.dataset.hmPick === target.id && h.checkVisibility());
-  if (visible.length === 0) return;
   refocus = undefined;
-  const own = visible.filter((h) => target.card !== undefined && cardOf(h) === target.card);
+  const used = hosts.filter(
+    (h) => target.used !== undefined && cardOf(h) === target.used && h.checkVisibility(),
+  );
   const controlIn = (host: HTMLElement) =>
     [...host.querySelectorAll<HTMLElement>("[data-hm-k]")]
       .find((r) => r.dataset.hmK === target.key)
@@ -275,14 +277,12 @@ export function paintPicks(root: ParentNode): void {
       (svg) => svg.getBoundingClientRect().width > 0,
     );
   const chip = document.querySelector<HTMLElement>("[data-hm-picks]:not([hidden]) button");
-  const control =
-    own.map(controlIn).find(Boolean) ??
-    chip ??
-    [...visible, ...hosts].map(controlIn).find(Boolean) ??
-    [...hosts]
-      .flatMap((h) => [...h.querySelectorAll<HTMLElement>(".hm-pick-b:not([disabled])")])
-      .find((b) => b.checkVisibility());
-  control?.focus();
+  const block = wiring.columns.find((c) => c.id === target.id)?.blocks[0];
+  const title = document.getElementById(
+    target.from ?? (block === undefined ? "" : `hm-${block}-t`),
+  );
+  if (title && !title.hasAttribute("tabindex")) title.tabIndex = -1;
+  (used.map(controlIn).find(Boolean) ?? chip ?? title)?.focus();
 }
 
 function cardOf(element: Element): string | undefined {

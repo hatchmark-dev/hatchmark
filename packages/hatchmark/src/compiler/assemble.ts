@@ -2891,9 +2891,7 @@ function withPicks(
       (p) => p.kind === "select" && p.crossfilter?.includes(block.id) === true,
     );
     const values = pickValues(block);
-    if (param?.kind !== "select" || values === undefined || values.every((v) => v === null)) {
-      return block;
-    }
+    if (param?.kind !== "select" || values === undefined) return block;
     const keys = values.map((v) => (v === null ? null : optionKey(v, param.geos)));
     const more = (hidden.get(block.id) ?? []).filter(
       (v): v is string | number | boolean => v !== null && v !== "",

@@ -364,3 +364,43 @@ it("never folds a bar's value into another source's spelling of its region", asy
   expect(kpi(data, header, "country", "US")).toBe(0);
   expect(kpi(data, header, "country_2", "United States")).toBe(3);
 });
+
+it("offers no pick in a block whose own sources type the column differently", async () => {
+  const { root } = await writeProject({
+    "hatchmark.yaml": {
+      ...PROJECT_DEFAULTS,
+      name: "mixed_block",
+      timezone: "UTC",
+      sources: {
+        letters: { type: "csv", path: "data/letters.csv" },
+        numbers: { type: "csv", path: "data/numbers.csv" },
+      },
+    },
+    "data/letters.csv": facts(
+      [
+        ["Social", 2],
+        ["Email", 1],
+      ],
+      "channel",
+    ),
+    "data/numbers.csv": facts(
+      [
+        ["1", 3],
+        ["2", 5],
+      ],
+      "channel",
+    ),
+    "metrics/letters.yaml": typed("letters"),
+    "metrics/numbers.yaml": typed("numbers"),
+    "dashboards/d.yaml": {
+      title: "D",
+      period,
+      blocks: [
+        { type: "bar", id: "both", by: "channel", metrics: ["letters", "numbers"] },
+        { type: "kpi", id: "k", metric: "numbers" },
+      ],
+    },
+  });
+  expect((await buildProject(root, ["--no-cache"])).code).toBe(0);
+  expect((await segments(root)).crossfilter).toBeUndefined();
+});
