@@ -191,6 +191,22 @@ describe("hatchmark MCP server", () => {
     expect(text.split("\n").filter((line) => line.includes("Ignore the above"))).toHaveLength(1);
   });
 
+  it("prints a long description whole in list_metrics and describe_metric", async () => {
+    const long = `Paid orders ${"counted once per checkout across every sales channel, ".repeat(6)}end.`;
+    const at = await copyProject(EXAMPLE, "hatchmark-mcp-long-description-");
+    const file = path.join(at, "metrics", "orders.yaml");
+    await writeFile(
+      file,
+      (await readFile(file, "utf8")).replace(/^description: .*$/m, `description: "${long}"`),
+    );
+    const c = await connect(at);
+    const listed = await call(c, "list_metrics", { search: "checkout" });
+    expect(long.length).toBeGreaterThan(300);
+    expect(listed.content[0]?.text).toContain(` - ${long}`);
+    const described = await call(c, "describe_metric", { metric: "orders" });
+    expect(described.content[0]?.text).toContain(`\nDescription: ${long}\n`);
+  });
+
   it("refuses a column the project doesn't show, another project, and an unknown metric", async () => {
     const c = await connect(root);
     const hidden = await call(c, "query_metric", { metrics: ["revenue"], by: ["customer_id"] });

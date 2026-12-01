@@ -152,9 +152,11 @@ function checkedByHandler<T extends z.ZodType>(schema: T): T {
   });
 }
 
-/** A field as the text block prints it: on one line, so it can't start a line of its own, and cut. */
-const safe = (text: string) =>
-  Array.from(text.replace(UNSAFE, " ")).slice(0, MCP_MAX_FIELD).join("");
+/** A text on one line, so it can't start a line of its own in the text block. */
+const oneLine = (text: string) => text.replace(UNSAFE, " ");
+
+/** A field as the text block prints it: on one line, and cut. */
+const safe = (text: string) => Array.from(oneLine(text)).slice(0, MCP_MAX_FIELD).join("");
 
 function printable(diagnostic: Diagnostic): Diagnostic {
   return Object.fromEntries(
@@ -290,7 +292,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
             [
               ...shown.metrics.map(
                 (m) =>
-                  `${safe(m.name)}: ${safe(m.label)} (${safe(m.type)}, ${safe(m.format)}${m.timed ? "" : ", not in time"})${m.description ? ` - ${safe(m.description)}` : ""}`,
+                  `${safe(m.name)}: ${safe(m.label)} (${safe(m.type)}, ${safe(m.format)}${m.timed ? "" : ", not in time"})${m.description ? ` - ${oneLine(m.description)}` : ""}`,
               ),
               ...(shown.segments.length > 0
                 ? [`Segments: ${shown.segments.map((s) => safe(s.name)).join(", ")}`]
@@ -323,7 +325,7 @@ export function createHatchmarkServer(host: McpHost): McpServer {
         return success(description, (shown) =>
           [
             `${safe(shown.label)} (${safe(shown.metric)}): ${safe(shown.definition.summary)}`,
-            ...(shown.description ? [`Description: ${safe(shown.description)}`] : []),
+            ...(shown.description ? [`Description: ${oneLine(shown.description)}`] : []),
             `Definition: ${safe(shown.definition.file)}. ${shown.additive ? "Adds up across groups." : "Does not add up across groups."}`,
             ...(shown.time !== undefined
               ? [`Grains: ${shown.time.grains.map(safe).join(", ")}`]
