@@ -665,7 +665,18 @@ describe("narrow layouts of grouped tables", () => {
     for (const name of ["subtotals", "two"]) {
       const page = await open(name);
       const [outer] = await columns(page);
-      expect(outer?.width).toBeGreaterThan(100);
+      expect(outer?.width).toBeGreaterThan(40);
+      const lines = await page.$$eval(".hm-table tbody .hm-outer span:not(.hm-sr)", (spans) =>
+        spans
+          .filter((s) => s.getBoundingClientRect().width > 0)
+          .map((s) => {
+            const range = document.createRange();
+            range.selectNodeContents(s);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          }),
+      );
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.every((n) => n === 1)).toBe(true);
       expect((await labels(page)).every((r) => r.label.length === 0)).toBe(true);
       await page.close();
     }

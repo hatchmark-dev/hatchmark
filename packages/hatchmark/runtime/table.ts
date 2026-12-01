@@ -177,11 +177,74 @@ function pinToViewport(table: HTMLTableElement): void {
   update();
 }
 
+function naturalWidth(table: HTMLTableElement, th: HTMLTableCellElement): number {
+  let widest = th.querySelector("button")?.getBoundingClientRect().width ?? 0;
+  for (const body of table.tBodies)
+    for (const row of body.rows) {
+      const span = row.cells[th.cellIndex]?.querySelector<HTMLElement>("span:not(.hm-sr, .hm-m)");
+      if (!span) continue;
+      const probe = span.cloneNode(true) as HTMLElement;
+      probe.style.cssText =
+        "position:absolute;visibility:hidden;width:max-content;max-width:none;white-space:nowrap";
+      span.after(probe);
+      widest = Math.max(widest, probe.getBoundingClientRect().width);
+      probe.remove();
+    }
+  const style = getComputedStyle(th);
+  return widest + Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+}
+
+function fitKeys(table: HTMLTableElement, wrap: HTMLElement): void {
+  const head = [...(table.tHead?.rows[0]?.cells ?? [])];
+  const keys = head.filter((th) => th.classList.contains("hm-key"));
+  if (keys.length < 2) return;
+  let room = -1;
+  const fit = () => {
+    const style = getComputedStyle(wrap);
+    const width =
+      wrap.clientWidth -
+      Number.parseFloat(style.paddingLeft) -
+      Number.parseFloat(style.paddingRight);
+    if (width === room) return;
+    room = width;
+    table.classList.remove("hm-shrink");
+    for (const th of keys) th.style.removeProperty("--hm-w");
+    if (keys.some((th) => getComputedStyle(th).maxWidth === "0px")) return;
+    const last = keys[keys.length - 1] as HTMLTableCellElement;
+    if (
+      table.getBoundingClientRect().width <= room + 0.5 &&
+      naturalWidth(table, last) <= last.getBoundingClientRect().width + 0.5
+    )
+      return;
+    const natural = keys.map((th) => naturalWidth(table, th));
+    const metrics = head
+      .filter((th) => !th.classList.contains("hm-key"))
+      .reduce((sum, th) => sum + th.getBoundingClientRect().width, 0);
+    const longest = Math.max(...natural);
+    const label = natural.map((w) => w * 2 <= longest);
+    const hug = natural.reduce((sum, w, i) => sum + (label[i] ? w + 1 : 0), 0);
+    const long = natural.reduce((sum, w, i) => sum + (label[i] ? 0 : w), 0);
+    const budget = Math.max(0, room - metrics - hug);
+    table.classList.add("hm-shrink");
+    keys.forEach((th, i) => {
+      const w = natural[i] ?? 0;
+      th.style.setProperty("--hm-w", `${label[i] ? w + 1 : (budget * w) / long}px`);
+    });
+  };
+  fit();
+  new ResizeObserver(fit).observe(wrap);
+  document.fonts?.ready.then(() => {
+    room = -1;
+    fit();
+  });
+}
+
 export function wireTable(card: HTMLElement): void {
   const table = card.querySelector<HTMLTableElement>("table.hm-table");
   if (!table) return;
   const wrap = table.closest<HTMLElement>(".hm-table-wrap");
   if (wrap) revealFocus(wrap, table);
+  if (wrap) fitKeys(table, wrap);
   if (wrap?.classList.contains("hm-grow")) pinToViewport(table);
   const live = document.createElement("div");
   live.className = "hm-sr";
