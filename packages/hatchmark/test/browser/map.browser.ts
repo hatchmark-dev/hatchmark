@@ -821,8 +821,8 @@ describe("map that switches values in a browser", () => {
 
   it("keeps the chosen metric in the URL and opens a shared link on it", async () => {
     const html = pageHtml(variant("map-world-switch"));
-    const at = async (query: string) => {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const at = async (query: string, engine: Browser = browser) => {
+      const page = await engine.newPage({ viewport: { width: 1440, height: 1000 } });
       await page.route("http://hm.test/**", (route) =>
         route.fulfill({ contentType: "text/html", body: html }),
       );
@@ -874,6 +874,23 @@ describe("map that switches values in a browser", () => {
       "?unrelated&?metric.map_payments=external&other%2Eparam=1&metric.map_payments=auth_rate",
     );
     await lookalike.close();
+
+    for (const engine of [browser, safari]) {
+      const leading = await at("??metric.map_payments=external&bare&other%2Eparam=1", engine);
+      await leading.locator(".hm-map-card .hm-seg button").nth(1).click();
+      expect(await search(leading)).toBe(
+        "??metric.map_payments=external&bare&other%2Eparam=1&metric.map_payments=auth_rate",
+      );
+      await leading.close();
+
+      const exposed = await at(
+        "?metric.map_payments=gone&?metric.map_payments=external&bare",
+        engine,
+      );
+      expect(await search(exposed)).toBe("??metric.map_payments=external&bare");
+      expect(await checked(exposed)).toBe("Payment volume");
+      await exposed.close();
+    }
 
     const explicit = await at("?metric.map_payments=payment_volume");
     expect(await checked(explicit)).toBe("Payment volume");
