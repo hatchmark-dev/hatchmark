@@ -384,11 +384,13 @@ fits a CI step. Tests read data through the same queries as `build`.
 ## dev
 
 `hatchmark dev [--port <n>] [--host <host>] [--open]` serves the project at
-`http://localhost:5173/`, or the next free port, with the same renderer and URLs as `build`. It writes
-nothing into the project.
+`http://localhost:5173/`, or the next free port, with the same renderer and URLs as `build`. Each
+dashboard is at `/<dashboard>/`. The root opens the first page in the
+[navigation](project.md#navigation). It writes nothing into the project.
 
 - On a save it re-runs only the dashboards the change can affect. Changed cards swap in place and
   keep the reader's choices; a structural change, such as a block added or moved, reloads the page.
+- When the navigation changes, pages refresh so their links stay current.
 - Errors print in the terminal and over the page, in the same format as `check`, over the last good
   build.
 - `--port` fails with HM0006 when the port is taken.

@@ -36,7 +36,7 @@ sources:
 | `outDir`        | Where `hatchmark build` writes the site. See [build.md](build.md).                         |
 | `locale`        | BCP 47 tag for numbers and dates, such as `en-US` or `de-DE`. See [Locale](#locale).       |
 | `currency`      | Optional. ISO 4217 code for currency metrics that set none. Default `USD`.                 |
-| `timezone`      | IANA time zone that dates are bucketed in, such as `UTC` or `America/New_York`.            |
+| `timezone`      | IANA time zone for date buckets. See [Time zone](#time-zone).                             |
 | `anchors`       | Optional. `week`: any weekday (default `monday`); `quarter`, `year`: `MM-DD` starts.       |
 | `theme`         | `west-coast` or `east-coast`. See [theme.md](../guides/theme.md).                          |
 | `palette`       | Optional. Colour palette, default `bluebell`. See [theme.md](../guides/theme.md#palettes). |
@@ -112,6 +112,16 @@ What it doesn't change:
   as German Excel, may put each row in one column when you double-click the file; open it through
   the app's text or CSV import and choose comma as the delimiter.
 
+## Time zone
+
+Use `UTC` or an IANA Area/Location name such as `America/New_York`. Aliases such as
+`US/Eastern`, `Etc/UTC` and `utc` work the same as the zones they name.
+
+Unknown names, abbreviations such as `EST`, POSIX names such as `CST6CDT`, and fixed offsets such as
+`+05:45` or `Etc/GMT+5` are invalid (HM3005). When Hatchmark knows a replacement, the error suggests
+it: for example, `America/Chicago` for `CST6CDT`. The same rules apply to a
+[source's `timezone`](sources.md#files).
+
 ## Sources
 
 `sources` names the tables metrics read, by lowercase snake_case name such as `orders`. Each is a file,
@@ -121,10 +131,10 @@ a DuckDB or SQLite table, files in cloud storage, or a database table or query;
 ## Metric queries
 
 A metric query asks for metric values directly, by name, through the same plan, executor and
-formatting as a dashboard block. It can group and filter only by the columns the project already
-shows: every column a dashboard block groups, splits, maps or colours by, every column a dashboard
-select, a segment or a metric filters on. So a column such as an email address stays out of
-answers unless the project opens it. `query.columns` opens more, per source:
+formatting as a dashboard block. It can group, filter or sort only by the columns the project
+already shows: columns a dashboard block groups, splits, facets, maps or colours by, and columns
+a dashboard select, a segment or a metric filters on. So a column such as an email address stays
+out of answers unless the project opens it. `query.columns` opens more, per source:
 
 ```yaml
 query:

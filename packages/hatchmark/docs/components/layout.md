@@ -73,7 +73,7 @@ An inner group takes `direction`, `span` and `blocks`, and draws no card of its 
 | ------ | ------------------------------------------------------------------------------ |
 | HM3005 | A group holds fewer than 2 blocks.                                             |
 | HM3007 | A group three levels deep, a table in a column, or `title` with `card: false`. |
-| HM2035 | A row is drawn as a column at 1440 px because a block is below its minimum.    |
+| HM2035 | A row stacks at 1440 px when a block can't fit, accounting for the sidebar.    |
 | HM5080 | A group of KPIs fills less than a third of the row beside a taller chart.      |
 
 `hatchmark explain <code>` explains a check and how to fix it.

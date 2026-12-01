@@ -97,11 +97,11 @@ by: country
 | HM2011 | A comparison reference on a dashboard with `compare: none`.                       |
 | HM2005 | A comparison reference on a metric with no time column.                           |
 | HM5050 | A lede or a note is too long.                                                     |
-| HM5051 | The text card is taller than every other card in its row.                         |
+| HM5051 | The text card stretches its row at 1280 px, or in the space a 1440 px window leaves beside the sidebar. |
 | HM5052 | `span` is below 4.                                                                |
 | HM5053 | A lede that isn't the first block, or a second lede.                              |
 | HM5054 | A number typed into the prose, which won't change with the data. Use a reference. |
 | HM5055 | A comparison reference to a metric whose KPI compares differently.                |
-| HM2035 | In a row group, the text is drawn as a column at 1440 px.                         |
+| HM2035 | The row group stacks at a 1440 px window. See [Group checks](layout.md#checks).   |
 
 `hatchmark explain <code>` explains a check and how to fix it.

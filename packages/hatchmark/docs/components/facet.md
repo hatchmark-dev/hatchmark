@@ -47,6 +47,8 @@ facet: region
 - Every panel shares the axis and the value scale, so equal heights mean equal values. `sort` and
   `limit` apply to the whole chart.
 - Hovering one panel moves every panel to that period.
+- On a line, area or vertical time-bar chart, [zooming](line.md#behavior) in one panel zooms all
+  panels to the same buckets. They still share one value scale.
 - The grid fits the card: up to 4 columns on wide cards, 2 on phones.
 
 ## Checks

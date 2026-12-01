@@ -69,6 +69,11 @@ stack: true
 
 Without `by` or `grain`, `split` draws [one bar of shares](stacked.md#one-bar-of-shares).
 
+Category bars (`by`) and a single bar of shares show the dates each metric reads, using the same
+[window rules](../reference/numbers.md#time) as a KPI. If metrics read different windows, the
+subtitle names each one. A range in progress includes the cutoff time. An all-time range shows
+"through Oct 30, 2026" when it has a cutoff, or "all time" for a metric without a time column.
+
 ## Targets
 
 `target: plan` names one of the metric's [targets](../reference/metrics.md#targets).

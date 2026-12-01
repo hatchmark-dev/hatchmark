@@ -133,6 +133,8 @@ language (`Bavaria` or `Bayern`). [geo.md](../reference/geo.md) lists every form
 | `midpoint` | number                            | none       | Diverging scale, for change or a gap to a target.       |
 
 Scales run from pale to dark in one hue, or through grey between two hues, never red and green.
+With `better: down`, a diverging scale swaps the hues above and below the midpoint, so lower
+values take the good colour.
 `breaks` and `midpoint` don't work with `values`.
 
 ## Behavior
@@ -169,7 +171,7 @@ Scales run from pale to dark in one hue, or through grey between two hues, never
 | HM2036 | `scale` on a symbol map.                                                                        |
 | HM2037 | `shape: symbols` on `us-counties`.                                                              |
 | HM2057 | `focus` names an unknown preset or country, or one twice.                                       |
-| HM2058 | `focus` on a `us-states` or tile map.                                                           |
+| HM2058 | `focus` on a map other than `world-countries`, or on a tile map.                                 |
 | HM3001 | Neither `value` nor `values`.                                                                   |
 | HM3007 | Both `value` and `values`, `breaks` or `midpoint` with `values`, or scale fields that disagree. |
 
