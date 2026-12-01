@@ -46,11 +46,7 @@ const literal = (value: string) => JSON.stringify(value);
 const union = (values: readonly string[]) =>
   values.length === 0 ? "never" : [...new Set(values)].map(literal).join(" | ");
 
-/**
- * The build's blocks and filters as TypeScript, augmenting @hatchmark/elements' Register so a
- * block name, period or filter the build doesn't have fails to compile. Select values are string,
- * since data decides them and a type that changed with every build would break compilation.
- */
+/** The build's blocks, periods and filters as TypeScript, registered for @hatchmark/elements. */
 export function apiTypes(project: Project, pages: readonly PageData[]): string {
   const blocks = pages.flatMap(({ data }) => {
     const spec = project.dashboards.get(data.name);
@@ -88,7 +84,7 @@ export function apiTypes(project: Project, pages: readonly PageData[]): string {
         `        kind: ${literal(block.type)};`,
         `        height: ${literal(block.height ?? "default")};`,
         `        period: ${period};`,
-        `        filters: ${filters.length === 0 ? "Record<string, never>" : `{ ${filters.join("; ")} }`};`,
+        `        filters: ${filters.length === 0 ? "Record<string, never>" : `{ ${filters.map((filter) => `${filter} | undefined`).join("; ")} }`};`,
       ];
       const deprecated = positional.has(block.id)
         ? [
@@ -104,8 +100,8 @@ export function apiTypes(project: Project, pages: readonly PageData[]): string {
     });
   });
   return [
-    'declare module "@hatchmark/elements" {',
-    "  interface Register {",
+    "declare global {",
+    "  interface HatchmarkRegister {",
     "    blocks: {",
     ...blocks,
     "    };",

@@ -173,6 +173,7 @@ describe("the serve API", () => {
       headers: { "if-none-match": String(res.headers.etag) },
     });
     expect(again.status).toBe(304);
+    expect((await get(base, "/api/v1/types.d.ts?x=1")).status).toBe(400);
   });
 
   it("serves draw lists of a block and of the dashboard", async () => {

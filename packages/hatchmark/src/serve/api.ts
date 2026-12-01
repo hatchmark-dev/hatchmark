@@ -431,6 +431,10 @@ export function createApi(
       return true;
     }
     if (route.length === 1 && route[0] === "types.d.ts") {
+      if ([...url.searchParams.keys()].length > 0) {
+        fail(NO_PARAMETERS);
+        return true;
+      }
       const types = await readFile(path.join(state.dir, ...API_TYPES.split("/")), "utf8").catch(
         () => undefined,
       );

@@ -78,14 +78,17 @@ types `block`, `period` and `filters` on `HatchmarkChart`, `useHatchmarkBlock` a
 `block` on `<hatchmark-chart>`, so a name the build doesn't have fails to compile:
 
 ```ts
-declare module "@hatchmark/elements" {
-  interface Register {
+declare global {
+  interface HatchmarkRegister {
     blocks: {
       "sales.revenue": {
         kind: "line";
         height: "default";
         period: "last_90_days" | "year_to_date" | { start: string; end: string };
-        filters: { grain?: "week:sunday" | "month"; channel?: string | readonly string[] };
+        filters: {
+          grain?: "week:sunday" | "month" | undefined;
+          channel?: string | readonly string[] | undefined;
+        };
       };
     };
   }
@@ -96,7 +99,8 @@ declare module "@hatchmark/elements" {
   offers custom ranges. It is `never` on a dashboard without a period filter. A period filter with
   another id than `period` is set through `filters` under its id instead.
 - `filters` takes grain keys as written in the build, a segment filter as a comma-separated string,
-  and select values as strings, since the data decides them.
+  and select values as strings, since the data decides them. A filter set to `undefined` is left
+  out of the request.
 - A block whose id comes from its position is marked `@deprecated`: the id changes when blocks
   move, so give it an `id:` in its dashboard file.
 

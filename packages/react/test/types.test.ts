@@ -1,5 +1,15 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +20,13 @@ import { filteredExample } from "../../hatchmark/test/serve/page-state-fixture.j
 import { toYaml } from "../../hatchmark/test/yaml.js";
 
 const DIR = path.join(import.meta.dirname, ".types-check");
-const TSC = path.join(import.meta.dirname, "../../../node_modules/.bin/tsc");
+const ROOT = path.join(import.meta.dirname, "../../..");
+const TSC = path.join(ROOT, "node_modules/.bin/tsc");
+const run = promisify(execFile);
+const output = (error: { stdout?: string; stderr?: string }) => ({
+  stdout: error.stdout ?? "",
+  stderr: error.stderr ?? "",
+});
 
 const APP = `import { HatchmarkChart, useHatchmarkBlock } from "@hatchmark/react";
 import { fetchBlock } from "@hatchmark/react/server";
@@ -42,6 +58,8 @@ export function App() {
 }
 
 export const served = fetchBlock("api.by_category", { filters: { channel: "Web" } });
+declare const grain: "month" | undefined;
+export const maybe = fetchBlock("api.revenue", { filters: { grain } });
 // @ts-expect-error a block the build doesn't have
 export const missing = fetchBlock("api.nope");
 
@@ -72,13 +90,8 @@ async function compile(name: string, files: Record<string, string>): Promise<str
       files: Object.keys(files),
     }),
   );
-  const run = await promisify(execFile)(TSC, ["-p", path.join(dir, "tsconfig.json")]).catch(
-    (error: { stdout?: string; stderr?: string }) => ({
-      stdout: error.stdout ?? "",
-      stderr: error.stderr ?? "",
-    }),
-  );
-  return `${run.stdout}${run.stderr}`;
+  const result = await run(TSC, ["-p", path.join(dir, "tsconfig.json")]).catch(output);
+  return `${result.stdout}${result.stderr}`;
 }
 
 beforeAll(async () => {
@@ -111,20 +124,63 @@ beforeAll(async () => {
   types = await readFile(path.join(out, "_hatchmark", "api", "types.d.ts"), "utf8");
 }, 180_000);
 
+const apps: string[] = [];
+
+/** An app that installs only @hatchmark/react from its packed tarball, laid out as pnpm does. */
+async function pnpmApp(): Promise<string> {
+  const app = await mkdtemp(path.join(tmpdir(), "hatchmark-pnpm-app-"));
+  apps.push(app);
+  const packs = path.join(app, "packs");
+  const store = path.join(app, "node_modules", ".pnpm", "react", "node_modules");
+  await mkdir(packs, { recursive: true });
+  for (const name of ["elements", "react"]) {
+    await run("pnpm", ["pack", "--pack-destination", packs], {
+      cwd: path.join(ROOT, "packages", name),
+    });
+    const tarball = (await readdir(packs)).find((f) => f.startsWith(`hatchmark-${name}-`));
+    const into = path.join(store, "@hatchmark", name);
+    await mkdir(into, { recursive: true });
+    await run("tar", [
+      "-xzf",
+      path.join(packs, tarball as string),
+      "-C",
+      into,
+      "--strip-components=1",
+    ]);
+  }
+  await mkdir(path.join(app, "node_modules", "@hatchmark"), { recursive: true });
+  await mkdir(path.join(app, "node_modules", "@types"), { recursive: true });
+  await symlink(
+    path.join(store, "@hatchmark", "react"),
+    path.join(app, "node_modules", "@hatchmark", "react"),
+    "dir",
+  );
+  await mkdir(path.join(store, "@types"), { recursive: true });
+  for (const dependency of ["react", "@types/react"]) {
+    const installed = await realpath(
+      path.join(ROOT, "packages", "react", "node_modules", dependency),
+    );
+    await symlink(installed, path.join(app, "node_modules", dependency), "dir");
+    await symlink(installed, path.join(store, dependency), "dir");
+  }
+  return app;
+}
+
 afterAll(async () => {
   await rm(DIR, { recursive: true, force: true });
+  for (const app of apps) await rm(app, { recursive: true, force: true });
   await removeProjects();
 });
 
 describe("the types a serve build writes", () => {
   it("name every block with its dashboard's periods and filters, and mark positional ids", () => {
-    expect(types).toContain('declare module "@hatchmark/elements"');
+    expect(types).toMatch(/^declare global \{\n {2}interface HatchmarkRegister \{/);
     expect(types).toMatch(/"api\.revenue": \{\s+kind: "kpi";/);
     expect(types).toContain(
       `period: "last_30_days" | "year_to_date" | "last_complete_month" | \`\${string}..\${string}\` | { start: string; end: string };`,
     );
     expect(types).toContain(
-      'filters: { "grain"?: "week:sunday" | "month"; "segments"?: string; "channel"?: string | readonly string[] };',
+      'filters: { "grain"?: "week:sunday" | "month" | undefined; "segments"?: string | undefined; "channel"?: string | readonly string[] | undefined };',
     );
     expect(types).toMatch(
       /@deprecated Positional id[^\n]*dashboards\/plain\.yaml[^\n]*\n\s+"plain\.kpi_0"/,
@@ -154,6 +210,32 @@ describe("the types a serve build writes", () => {
     expect(text).toContain("ev*\\/il/plain.yaml");
     expect(await compile("escaped", { "types.d.ts": text })).toBe("");
   });
+
+  it("type an app that installs only @hatchmark/react, laid out as pnpm does", async () => {
+    const app = await pnpmApp();
+    await writeFile(path.join(app, "hatchmark.d.ts"), types);
+    await writeFile(path.join(app, "app.tsx"), APP);
+    await writeFile(
+      path.join(app, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: {
+          target: "es2022",
+          module: "esnext",
+          moduleResolution: "bundler",
+          lib: ["es2023", "dom", "dom.iterable"],
+          jsx: "react-jsx",
+          strict: true,
+          skipLibCheck: true,
+          noEmit: true,
+          types: [],
+        },
+        files: ["app.tsx", "hatchmark.d.ts"],
+      }),
+    );
+    const result = await run(TSC, ["-p", path.join(app, "tsconfig.json")]).catch(output);
+    expect(`${result.stdout}${result.stderr}`).toBe("");
+    await expect(readdir(path.join(app, "node_modules", "@hatchmark"))).resolves.toEqual(["react"]);
+  }, 180_000);
 
   it("make a block name, period or filter the build doesn't have fail to compile", async () => {
     expect(await compile("app", { "types.d.ts": types, "app.tsx": APP })).toBe("");
