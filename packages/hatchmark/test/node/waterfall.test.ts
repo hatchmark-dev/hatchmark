@@ -5,6 +5,7 @@ import type { DashboardData, WaterfallData } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
+import { renderChartSvg } from "../../src/render/page.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -588,7 +589,31 @@ describe("waterfall blocks against a SQL oracle", () => {
     close(b.unexplained, kinds.get("reactivation"));
     const warning = out.diagnostics.find((d) => d.code === "HM4092");
     expect(warning?.pointer).toBe("/blocks/0/steps");
-    expect(warning?.message).toContain('"arr" moves by');
+    const usd = String.raw`\u2212?\$[\d,]+(?:\.\d+)?`;
+    expect(warning?.message).toMatch(
+      new RegExp(
+        `"arr" moves by ${usd} from the start of the period to its end, but its steps add up to ${usd}; the chart draws the other ${usd} as "Unexplained"$`,
+      ),
+    );
+  });
+
+  it("draws an unexplained rest of any size at least 2 px thick, in columns and in rows", async () => {
+    const out = await run(project.root, project.project, "missing");
+    const b = block(out.data);
+    const level = b.steps.reduce((sum, s) => sum + (s.value ?? 0), b.opening ?? 0);
+    const tiny = { ...b, unexplained: 0.01, closing: level + 0.01 };
+    const data = out.data as DashboardData;
+    for (const [width, size] of [
+      [900, "height"],
+      [300, "width"],
+    ] as const) {
+      const svg = renderChartSvg(tiny, data, { width });
+      const bars = [...svg.matchAll(/<rect x="[^"]*" y="[^"]*" width="([^"]*)" height="([^"]*)"/g)];
+      const at = bars.length - 2;
+      const drawn = Number(bars[at]?.[size === "height" ? 2 : 1]);
+      expect(bars.length, `${width}px`).toBe(b.steps.length + 3);
+      expect(drawn, `${width}px`).toBe(2);
+    }
   });
 
   it("recomputes every bar for a custom range of the period filter", async () => {
