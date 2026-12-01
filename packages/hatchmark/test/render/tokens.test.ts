@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import eastCoast from "../../src/render/themes/east-coast.json" with { type: "json" };
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
 
@@ -188,7 +187,6 @@ const withPalette = (p: (typeof PALETTES)[number]): Tokens => ({
 
 const THEMES: [string, Tokens][] = [
   ["West Coast theme", tokens],
-  ["East Coast theme", eastCoast],
   ...PALETTES.map((p): [string, Tokens] => [`${p.name} palette`, withPalette(p)]),
 ];
 const CASES = THEMES.flatMap(([label, t]) => MODES.map((mode) => [label, mode, t] as const));

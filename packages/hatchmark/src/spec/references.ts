@@ -10,7 +10,7 @@ import {
 import { regionName } from "../geo/aliases.js";
 import { resolveFocus } from "../geo/focus-presets.js";
 import { kpiLabelOverflows } from "../render/kpi.js";
-import { type Theme, themeFor } from "../render/theme.js";
+import { DEFAULT_THEME, type Theme } from "../render/theme.js";
 import {
   foldColumn,
   GLOB_CHARACTERS,
@@ -1967,13 +1967,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   const drawnAt = new Map(layout.flatMap((item) => item.blocks.map((i) => [i, item] as const)));
 
   const leaves = leafBlocks(dashboard.blocks);
-  const theme = themeFor(project.config.spec?.theme ?? "west-coast");
+  const theme = DEFAULT_THEME;
   const rows = rowTier(hasNav(project));
-  const desktop = {
-    ...theme.density,
-    content: rows.layout.content,
-    ruled: theme.frame !== undefined,
-  };
+  const desktop = { ...theme.density, content: rows.layout.content };
   const checkRowGroups = (
     items: readonly LayoutItem[],
     widths: readonly number[],
@@ -2001,7 +1997,7 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
         );
       }
       const children = item.children ?? [];
-      const outer = width - (item.card === true && !desktop.ruled ? 2 : 0);
+      const outer = width - (item.card === true ? 2 : 0);
       checkRowGroups(
         children,
         fitted ?? children.map(() => outer),

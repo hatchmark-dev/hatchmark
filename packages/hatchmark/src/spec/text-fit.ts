@@ -43,9 +43,7 @@ export const TEXT_TOLERANCE = 8;
 
 /** A card's border and padding above and below its content, in px. */
 function cardFrame(theme: Theme): number {
-  return theme.frame
-    ? theme.frame.width + theme.frame.paddingTop
-    : 2 + 2 * theme.density.cardPadding;
+  return 2 + 2 * theme.density.cardPadding;
 }
 
 /** A card's title, subtitle and the space below them, in px. */
@@ -55,7 +53,7 @@ function cardHead(theme: Theme): number {
 
 /** A card's border and padding beside its content, in px. */
 function cardSides(theme: Theme): number {
-  return theme.frame ? 0 : 2 + 2 * theme.density.cardPadding;
+  return 2 + 2 * theme.density.cardPadding;
 }
 
 export function chartCardHeight(preset: HeightPreset, theme: Theme = DEFAULT_THEME): number {

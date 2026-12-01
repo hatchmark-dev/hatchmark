@@ -10,11 +10,10 @@ import {
   DEFAULT_THEME,
   FONT_FILES,
   renderDashboardPage,
-  THEME_NAMES,
   themeFor,
 } from "../../src/render/index.js";
-import eastCoast from "../../src/render/themes/east-coast.json" with { type: "json" };
 import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
+import westCoast from "../../src/render/themes/west-coast.json" with { type: "json" };
 import { loadProject, projectConfigSchema } from "../../src/spec/index.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";
@@ -37,61 +36,43 @@ async function load(config: object) {
 }
 
 describe("theme", () => {
-  it("accepts only the bundled themes", () => {
-    expect(THEME_NAMES).toEqual(["west-coast", "east-coast"]);
-    for (const theme of THEME_NAMES)
-      expect(projectConfigSchema.safeParse({ ...CONFIG, theme }).success, theme).toBe(true);
-    for (const theme of ["default", "dark", "West Coast", "East-Coast"])
-      expect(projectConfigSchema.safeParse({ ...CONFIG, theme }).success, theme).toBe(false);
+  it("has no theme setting in hatchmark.yaml", () => {
+    expect(projectConfigSchema.safeParse(CONFIG).success).toBe(true);
+    expect(projectConfigSchema.safeParse({ ...CONFIG, theme: "west-coast" }).success).toBe(false);
   });
 
-  it("draws a project's pages with the theme its hatchmark.yaml names", async () => {
-    for (const [theme, expected] of [
-      ["east-coast", themeFor("east-coast")],
-      ["west-coast", DEFAULT_THEME],
-    ] as const) {
-      const { project } = await load({ ...CONFIG, theme });
-      if (project === undefined) throw new Error("project did not load");
-      expect(pageLook(project).theme, theme).toBe(expected);
-    }
+  it("draws every project's pages with the West Coast tokens", async () => {
+    const { project } = await load(CONFIG);
+    if (project === undefined) throw new Error("project did not load");
+    expect(pageLook(project).theme).toBe(DEFAULT_THEME);
   });
 
-  it("reads type, colour, spacing and chart styling from the theme's tokens", () => {
-    const theme = themeFor("east-coast");
-    expect(theme.name).toBe(eastCoast.name);
-    expect(theme.type.title.size).toBe(eastCoast.type.title.size);
-    expect(theme.color.dark.card).toBe(eastCoast.color.dark.card);
-    expect(theme.density).toEqual({
-      ...eastCoast.density.compact,
-      gap: eastCoast.card.frame.columnGap,
-    });
-    expect(theme.radius).toEqual(eastCoast.radius);
-    expect(theme.target.line.width).toBe(eastCoast.chart.target.line.width);
+  it("reads type, colour, spacing and chart styling from the tokens", () => {
+    const theme = themeFor();
+    expect(theme.name).toBe(westCoast.name);
+    expect(theme.type.title.size).toBe(westCoast.type.title.size);
+    expect(theme.color.dark.card).toBe(westCoast.color.dark.card);
+    expect(theme.density).toEqual(westCoast.density.compact);
+    expect(theme.radius).toEqual(westCoast.radius);
+    expect(theme.target.line.width).toBe(westCoast.chart.target.line.width);
   });
 
-  it("draws East Coast blocks under a rule with serif titles and figures, and leaves West Coast unruled", () => {
-    const east = themeFor("east-coast");
-    expect(east.font.display?.family).toBe("IBM Plex Serif");
-    expect(east.frame?.paddingTop).toBe(eastCoast.card.frame.paddingTop);
-    const html = renderDashboardPage(SALES, { assets: ASSETS, theme: east });
-    expect(html).toContain('--hm-font-display:"IBM Plex Serif"');
-    expect(html).toContain(".hm-kpi-value{font-family:var(--hm-font-display)}");
+  it("sets every page in IBM Plex Sans alone", () => {
+    const html = renderDashboardPage(SALES, { assets: ASSETS, theme: DEFAULT_THEME });
+    expect(html).not.toContain("--hm-font-display");
+    expect(html).not.toContain("IBMPlexSerif");
     const preloads = [...html.matchAll(/<link rel="preload" href="([^"]+)"/g)].map((m) => m[1]);
-    expect(preloads.filter((url) => url?.includes("IBMPlexSerif"))).toHaveLength(2);
-    const west = themeFor("west-coast");
-    expect(west.frame).toBeUndefined();
-    expect(west.font.display).toBeUndefined();
-    expect(renderDashboardPage(SALES, { assets: ASSETS, theme: west })).not.toContain(
-      "--hm-font-display",
+    expect(preloads).toEqual(
+      FONT_FILES.filter((f) => f.file.endsWith("-Latin1.woff2")).map((f) => f.file),
     );
   });
 
   it("layers a palette over the theme and leaves the footer to the sources", () => {
-    const theme = themeFor("east-coast", "fern");
+    const theme = themeFor("fern");
     expect(colorValue(theme, "light", "c1")).toBe(palettes.palettes.fern.data.light.categorical[0]);
-    expect(colorValue(theme, "light", "card")).toBe(eastCoast.color.light.card);
+    expect(colorValue(theme, "light", "card")).toBe(westCoast.color.light.card);
     const html = renderDashboardPage(SALES, { assets: ASSETS, theme });
     expect(html).toContain('<footer class="hm-footer"><span>Source: ');
-    expect(html).not.toMatch(/East Coast|Fern palette/);
+    expect(html).not.toMatch(/West Coast|Fern palette/);
   });
 });

@@ -12,7 +12,6 @@ anchors:
   week: sunday
   quarter: 01-01
   year: 01-01
-theme: west-coast
 palette: iris
 brand:
   logo: assets/logo.svg

@@ -300,7 +300,6 @@ export async function build(
     ),
     [...redrawn],
     flags.freshness === true,
-    look.theme.font.display !== undefined,
   );
   const files = new Map<string, Uint8Array | string>(assets.files);
   const { assetsFrom } = assets;
@@ -583,7 +582,6 @@ export async function bundledAssets(
   withPeriods = false,
   geographies: GeographyId[] = [],
   withFreshness = false,
-  withDisplayFont = false,
 ): Promise<{
   files: Map<string, Uint8Array>;
   assetsFrom(prefix: string): PageAssets;
@@ -591,7 +589,6 @@ export async function bundledAssets(
   const files = new Map<string, Uint8Array>();
   const fonts: Record<string, string> = {};
   for (const font of FONT_FILES) {
-    if (font.face === "display" && !withDisplayFont) continue;
     const content = await readAsset(`fonts/${font.file}`);
     const name = hashedName(font.file, content);
     files.set(`${ASSET_DIR}/${name}`, content);
@@ -664,10 +661,9 @@ export function siteNav(project: Project): {
     : { groups, grouped, first: { name: first.name, title: first.label } };
 }
 
-/** The theme, palette and logo a project's pages are drawn with. */
+/** The theme in the project's palette and the logo its pages are drawn with. */
 export function pageLook(project: Project): { theme: Theme; logo?: string } {
-  const spec = project.config.spec;
-  const theme = themeFor(spec?.theme ?? "west-coast", spec?.palette ?? "bluebell");
+  const theme = themeFor(project.config.spec?.palette ?? "bluebell");
   return project.logo === undefined ? { theme } : { theme, logo: project.logo };
 }
 

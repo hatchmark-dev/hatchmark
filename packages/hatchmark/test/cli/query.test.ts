@@ -232,7 +232,6 @@ describe("hatchmark query", () => {
           locale: "en-US",
           currency: "USD",
           timezone: "UTC",
-          theme: "west-coast",
           telemetry: false,
           sources: { orders: { type: "parquet", path: "data/orders.parquet" } },
           query: { columns: { orders: "all" } },

@@ -348,7 +348,6 @@ export async function render(
     page.periods !== undefined || page.segments !== undefined,
     redrawn,
     false,
-    look.theme.font.display !== undefined,
   );
   const files = new Map<string, Uint8Array | string>(assets.files);
   files.set(

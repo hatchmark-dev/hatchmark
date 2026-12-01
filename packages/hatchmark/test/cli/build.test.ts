@@ -446,24 +446,14 @@ describe("hatchmark build", () => {
     }
   });
 
-  it("ships the serif display font only with the East Coast theme", async () => {
-    const serif = (files: string[]) => files.some((f) => f.includes("IBMPlexSerif"));
-    const west = await project();
-    expect((await build(ctx(west), {}, deps)).exitCode).toBe(0);
-    expect(serif(Object.keys(await tree(path.join(west, "dist"))))).toBe(false);
-
-    const east = await project();
-    const file = path.join(east, "hatchmark.yaml");
-    const config = fromYaml(await readFile(file, "utf8"));
-    config.theme = "east-coast";
-    await writeFile(file, toYaml(config));
-    expect((await build(ctx(east), {}, deps)).exitCode).toBe(0);
-    const files = Object.keys(await tree(path.join(east, "dist")));
-    expect(serif(files)).toBe(true);
-    const html = await readFile(path.join(east, "dist/sales/index.html"), "utf8");
-    expect(html).toMatch(
-      /font-family:"IBM Plex Serif"[^}]*IBMPlexSerif-Regular-Latin1\.[0-9a-f]{10}\.woff2/,
+  it("ships the IBM Plex Sans fonts and no other face", async () => {
+    const root = await project();
+    expect((await build(ctx(root), {}, deps)).exitCode).toBe(0);
+    const fonts = Object.keys(await tree(path.join(root, "dist"))).filter((f) =>
+      f.endsWith(".woff2"),
     );
+    expect(fonts).toHaveLength(6);
+    expect(fonts.every((f) => f.includes("IBMPlexSans-"))).toBe(true);
   });
 
   it("reports HM2024 for a chart narrower than 3 columns and still builds it", async () => {

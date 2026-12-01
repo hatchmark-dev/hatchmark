@@ -33,7 +33,6 @@ const FILES = {
     locale: "en-US",
     currency: "USD",
     timezone: "UTC",
-    theme: "west-coast",
     telemetry: false,
     query: { columns: { orders: ["É"] } },
     sources: Object.fromEntries(

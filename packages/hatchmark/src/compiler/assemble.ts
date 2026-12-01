@@ -3,7 +3,7 @@ import { notDrawnIds } from "../geo/aliases.js";
 import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
 import { INSETS, insetOf } from "../geo/insets.js";
-import { themeFor } from "../render/theme.js";
+import { DEFAULT_THEME } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
@@ -1401,7 +1401,7 @@ class Assembler {
     groups: readonly GroupLayout[],
   ): void {
     const file = this.project.dashboards.get(this.plan.dashboard);
-    const theme = themeFor(this.project.config.spec?.theme ?? "west-coast");
+    const theme = DEFAULT_THEME;
     const tier = fitTier(hasNav(this.project));
     for (const fit of tableFits(blocks, split, groups, theme, tier.layout)) {
       const at = this.plan.blocks.find((b) => b.blockId === blocks[fit.index]?.id);

@@ -21,7 +21,7 @@ Task by task, in plain steps.
 - [github-action.md](guides/github-action.md): check and build every pull request, with each changed chart before and after.
 - [export.md](guides/export.md): a chart as a PNG, or a dashboard as a PDF.
 - [reports.md](guides/reports.md): a written report in Markdown.
-- [theme.md](guides/theme.md): themes, series colours and the brand logo.
+- [theme.md](guides/theme.md): the theme, series colours, palettes and the brand logo.
 
 ## Components
 

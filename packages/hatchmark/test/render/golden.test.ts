@@ -18,7 +18,6 @@ import {
   renderChartSvg,
   renderDashboardPage,
   type Theme,
-  themeFor,
 } from "../../src/render/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
@@ -48,10 +47,7 @@ const ASSETS = {
   fonts: { "IBMPlexSans-Regular-Latin1.woff2": "../_hatchmark/IBMPlexSans-Regular-Latin1.woff2" },
 };
 
-const THEMES: [string, Theme][] = [
-  ["", DEFAULT_THEME],
-  ["east-coast/", themeFor("east-coast")],
-];
+const THEMES: [string, Theme][] = [["", DEFAULT_THEME]];
 
 describe.each(THEMES)("golden renders %s", (dir, theme) => {
   for (const entry of GALLERY) {
@@ -64,7 +60,7 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
       };
       const charts = (blocks: DashboardData["blocks"], name: (b: Chart) => string) => {
         for (const chart of blocks as Chart[]) {
-          const inset = theme.frame ? 0 : 34;
+          const inset = 34;
           const desktop = cardWidth(LAYOUTS[0], chart.span, theme) - inset;
           golden(
             `${dir}${name(chart)}.desktop.svg`,

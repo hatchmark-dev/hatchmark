@@ -1,41 +1,23 @@
 # Theme
 
-`theme` in hatchmark.yaml picks the theme every dashboard in the project renders with: `west-coast`
-(West Coast, the theme `hatchmark init` writes) or `east-coast` (East Coast). A theme sets type, colour, spacing and chart styling, each in light and dark. Their tokens live in
-[src/render/themes/west-coast.json](../../src/render/themes/west-coast.json) and
-[src/render/themes/east-coast.json](../../src/render/themes/east-coast.json), and the renderer reads them
-through `src/render/theme.ts`. Light and dark follow the viewer's system setting; `?theme=light` or
-`?theme=dark` on a page forces one.
+Every dashboard renders with the West Coast theme: each block sits on a card, a surface a step off
+the page with a 1px border and rounded corners, and all text is set in IBM Plex Sans. The theme
+sets type, colour, spacing and chart styling, each in light and dark. Its tokens live in
+[src/render/themes/west-coast.json](../../src/render/themes/west-coast.json), and the renderer reads
+them through `src/render/theme.ts`. A project gives its dashboards its own colours with `palette`
+and its own mark with `brand.logo` ([Palettes](#palettes)). Light and dark follow the viewer's
+system setting; `?theme=light` or `?theme=dark` on a page forces one.
 
-```yaml
-theme: east-coast
-```
-
-## West Coast and East Coast
-
-West Coast draws each block as a card: a surface a step off the page, a 1px border and rounded
-corners. East Coast drops the surface and the border, so blocks sit on the page colour (white in
-light, #191919 in dark) under a 1px rule in the text colour. A group gets one rule over all its
-members. Rows are 28 px apart on desktop and 24 px on phone and narrower layouts (an A4 print
-included), columns 24 px. KPI cells in a strip
-are split by a hairline on desktop; on phone they sit two up without dividers, and every other block
-spans the full width under its own rule.
-
-East Coast sets the dashboard title, card titles and KPI figures in IBM Plex Serif (`font.display`
-in the tokens); everything else stays in IBM Plex Sans. Plex Serif's figures are as wide as Plex
-Sans's, so KPI values fit the same way in both themes. Builds with East Coast also ship the Plex
-Serif files, covered by the same SIL Open Font License as Plex Sans
-([assets/fonts/OFL.txt](../../assets/fonts/OFL.txt)). Tooltips, popovers and other floating layers keep
-their card frame in both themes, and a palette applies over either.
+The fonts ship with every build, covered by the SIL Open Font License
+([assets/fonts/OFL.txt](../../assets/fonts/OFL.txt)).
 
 ## Type
 
 `type` in the tokens file sets the size, line height and weight of each role in the page chrome:
 `caption` (axis labels, legends, notes), `label` (buttons, column headings, tooltip headings), `body`
 (table cells, tooltip rows), `title` (card titles) and `page` (the dashboard title). Every component
-reads its text styles from these roles, so a theme changes them in one place. A role with
-`"font": "display"` uses the theme's display face, and `phone` gives it a separate size and line
-height on phone layouts.
+reads its text styles from these roles, so the theme changes them in one place. A role with
+`phone` gets a separate size and line height on phone layouts.
 
 ## Series colours
 

@@ -92,10 +92,8 @@ import {
   MAP_COLORS,
   type Mode,
   onMapColor,
-  type RuleFrame,
   sizeCss,
   type Theme,
-  type ThemeName,
   themeFor,
   typeCss,
 } from "./theme.js";
@@ -123,8 +121,6 @@ export function heightStyle(
 
 export interface FontFile {
   file: string;
-  /** The theme's text face, or its display face for titles and KPI figures. */
-  face: "sans" | "display";
   weight: 400 | 500 | 600;
   unicodeRange: string;
 }
@@ -134,21 +130,16 @@ const LATIN1 =
 const LATIN2 =
   "U+0100-0101, U+0104-0130, U+0132-0151, U+0154-017F, U+018F, U+0192, U+01A0-01A1, U+01AF-01B0, U+01FA-01FF, U+0218-021B, U+0237, U+0259, U+1E80-1E85, U+1E9E, U+20A1, U+20A4, U+20A6, U+20A8-20AA, U+20AD-20AE, U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BD, U+20BF";
 
-/**
- * The IBM Plex Sans and IBM Plex Serif subsets in assets/fonts that pages use (SIL OFL 1.1, see
- * assets/fonts/OFL.txt).
- */
+/** The IBM Plex Sans subsets in assets/fonts that pages use (SIL OFL 1.1, see assets/fonts/OFL.txt). */
 export const FONT_FILES: FontFile[] = (
   [
-    ["sans", "IBMPlexSans", 400, "Regular"],
-    ["sans", "IBMPlexSans", 500, "Medium"],
-    ["sans", "IBMPlexSans", 600, "SemiBold"],
-    ["display", "IBMPlexSerif", 400, "Regular"],
-    ["display", "IBMPlexSerif", 600, "SemiBold"],
+    [400, "Regular"],
+    [500, "Medium"],
+    [600, "SemiBold"],
   ] as const
-).flatMap(([face, family, weight, style]) => [
-  { file: `${family}-${style}-Latin1.woff2`, face, weight, unicodeRange: LATIN1 },
-  { file: `${family}-${style}-Latin2.woff2`, face, weight, unicodeRange: LATIN2 },
+).flatMap(([weight, style]) => [
+  { file: `IBMPlexSans-${style}-Latin1.woff2`, weight, unicodeRange: LATIN1 },
+  { file: `IBMPlexSans-${style}-Latin2.woff2`, weight, unicodeRange: LATIN2 },
 ]);
 
 export interface PageAssets {
@@ -666,7 +657,7 @@ export interface ZoomPayload {
   block: ZoomBlock;
   height: HeightPreset;
   slot: Slot;
-  theme: [ThemeName, Theme["palette"]];
+  palette: Theme["palette"];
   data: DashboardData;
 }
 
@@ -688,7 +679,7 @@ function zoomScript(
     block: own === "default" ? rest : block,
     height,
     slot,
-    theme: [ctx.theme.id, ctx.theme.palette],
+    palette: ctx.theme.palette,
     data: {
       version,
       name,
@@ -717,7 +708,7 @@ export function zoomCard(
 ): string {
   const whole = payload.block;
   const block = (range && zoomBlock(whole, range)) ?? whole;
-  const ctx = context(payload.data, themeFor(...payload.theme), undefined, layouts);
+  const ctx = context(payload.data, themeFor(payload.palette), undefined, layouts);
   return card(block, ctx, false, payload.height, payload.slot, whole);
 }
 
@@ -790,7 +781,6 @@ function deltaFit(
     };
   });
   const { kpiPadding } = ctx.theme.density;
-  const { frame } = ctx.theme;
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
@@ -804,18 +794,11 @@ function deltaFit(
     });
     const narrowest = layout.min === 0 ? (PHONE_MIN - 2 * layout.page) / layout.content : 1;
     const room = (scale: number) => {
-      const inner = ((outerWidths[i] ?? 0) - (frame ? 0 : 2)) * scale;
-      return sizes.map(({ kpi }, j) => {
-        if (!frame) {
-          return (
-            (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding
-          );
-        }
-        if (full) return inner;
-        if (!layout.grid) return (inner - frame.kpi.phoneColumnGap) / 2;
-        const dividers = (j > 0 ? 1 : 0) + (j < sizes.length - 1 ? 1 : 0);
-        return (inner * kpi.span) / span - dividers * frame.kpi.dividerPadding - (j > 0 ? 1 : 0);
-      });
+      const inner = ((outerWidths[i] ?? 0) - 2) * scale;
+      return sizes.map(
+        ({ kpi }) =>
+          (full ? inner : layout.grid ? (inner * kpi.span) / span : inner / 2) - 2 * kpiPadding,
+      );
     };
     const fits = (scale: number) => {
       const r = room(scale);
@@ -869,9 +852,9 @@ interface Slot {
   inset: number;
 }
 
-/** A card's padding and border on both sides; a rule-framed block has neither. */
+/** A card's padding and border on both sides. */
 function cardInset(theme: Theme): number {
-  return theme.frame ? 0 : 2 * theme.density.cardPadding + 2;
+  return 2 * theme.density.cardPadding + 2;
 }
 
 export function gridItems(blocks: readonly BlockData[], ctx: RenderContext): GridItem[] {
@@ -950,7 +933,7 @@ function groupItem(
       ? rowWidths(
           item,
           slot.outerWidths[i] ?? 0,
-          { ...ctx.theme.density, content: layout.content, ruled: ctx.theme.frame !== undefined },
+          { ...ctx.theme.density, content: layout.content },
           inCard,
         )
       : undefined,
@@ -967,8 +950,7 @@ function groupItem(
       {
         span: child.span,
         outerWidths: tiers(ctx).map(
-          (_, i) =>
-            widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card && !ctx.theme.frame ? 2 : 0),
+          (_, i) => widths[i]?.[j] ?? (slot.outerWidths[i] ?? 0) - (card ? 2 : 0),
         ),
         inset: cardInset(ctx.theme),
       },
@@ -1065,25 +1047,6 @@ export function usesTargets(data: DashboardData): boolean {
   );
 }
 
-function ruleStyles(theme: Theme, frame: RuleFrame): string {
-  const d = theme.density;
-  const rule = `${frame.width}px solid var(${cssVar(frame.color)})`;
-  const pad = frame.kpi.dividerPadding;
-  return [
-    ...(theme.type.kpi.display ? [".hm-kpi-value{font-family:var(--hm-font-display)}"] : []),
-    `.hm-page{gap:${frame.rowGap.desktop}px}.hm-grid{gap:${frame.rowGap.desktop}px ${d.gap}px}.hm-group-col{gap:${frame.rowGap.desktop}px}`,
-    `.hm-card,.hm-strip,.hm-group-card{background:none;border:0;border-top:${rule};border-radius:0}.hm-card{padding:${frame.paddingTop}px 0 0}.hm-strip{padding-top:${frame.paddingTop}px;overflow:visible}`,
-    `.hm-kpi{padding:0;box-shadow:none}.hm-kpi+.hm-kpi{border-left:1px solid var(--hm-border);padding-left:${pad}px}.hm-kpi:not(:last-child){padding-right:${pad}px}.hm-strip-col{row-gap:${frame.kpi.phoneRowGap}px}.hm-strip-col>.hm-kpi{border-left:0;padding:0}`,
-    `.hm-group-card{overflow:visible;padding-top:${frame.paddingTop}px}.hm-group-card .hm-group-body{gap:${d.gap}px}.hm-group-card .hm-group-col{gap:${frame.rowGap.desktop}px}.hm-group-card :is(.hm-card,.hm-strip){border:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-group-col)>*+*{border:0}.hm-group-head{padding:0 0 14px}`,
-  ].join("");
-}
-
-/** Phone and narrow layouts of a rule-framed theme: one column, closer rows, KPIs two up without dividers. */
-function ruleNarrowStyles(frame: RuleFrame): string {
-  const gap = frame.rowGap.phone;
-  return `.hm-group-card :is(.hm-group-row,.hm-group-col)>*+*{border:0}.hm-page,.hm-grid,.hm-group-body,.hm-group-card .hm-group-body{gap:${gap}px}.hm-strip{column-gap:${frame.kpi.phoneColumnGap}px;row-gap:${frame.kpi.phoneRowGap}px}.hm-strip .hm-kpi{border-left:0;padding:0}`;
-}
-
 function targetStyles(theme: Theme): string {
   const meter = theme.target.meterHeight;
   const line = theme.target.line;
@@ -1169,13 +1132,10 @@ export function pageStyles(
   }: PageFeatures = {},
 ): string {
   const d = theme.density;
-  const display = theme.font.display;
-  const fonts = FONT_FILES.filter(
-    (f) => assets.fonts[f.file] !== undefined && (f.face === "sans" || display !== undefined),
-  )
+  const fonts = FONT_FILES.filter((f) => assets.fonts[f.file] !== undefined)
     .map(
       (f) =>
-        `@font-face{font-family:"${f.face === "sans" ? theme.font.family : display?.family}";font-style:normal;font-weight:${f.weight};font-display:swap;src:url("${assets.fonts[f.file]}") format("woff2");unicode-range:${f.unicodeRange}}`,
+        `@font-face{font-family:"${theme.font.family}";font-style:normal;font-weight:${f.weight};font-display:swap;src:url("${assets.fonts[f.file]}") format("woff2");unicode-range:${f.unicodeRange}}`,
     )
     .join("");
   const paint = COLOR_KEYS.map(
@@ -1203,13 +1163,6 @@ export function pageStyles(
       const mobile = layout.mobile
         ? `${PERIOD_MOBILE}${selects ? SELECT_MOBILE : ""}.hm-header{grid-template-columns:minmax(0,1fr)}.hm-root .hm-header>*{grid-row:auto;grid-column:1}.hm-header>:is(.hm-header-side,.hm-asof){margin-top:12px}.hm-header-side{align-items:flex-start;align-self:stretch}.hm-kpi-value{font-size:20px;line-height:28px;letter-spacing:-0.01em}.hm-kpi-figure{gap:6px}.hm-kpi-note{display:none}.hm-kpi-about{display:block}.hm-kpi-label:not(:has(.hm-kpi-about)),.hm-kpi-lt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.hm-kpi-note-m{display:flex}.hm-strip-period{display:block}.hm-kt-note{display:flex;flex-direction:column}.hm-kt-sep{display:none}.hm-track{display:none}.hm-table td.hm-cellbar,.hm-table td.hm-share{padding-left:16px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer{width:0;min-width:0;max-width:0;padding:0;border-left:0;overflow:hidden}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-outer>*{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-outer>*{display:none}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill{position:sticky;left:0;z-index:1;padding-left:0;padding-right:12px;background:var(--hm-card);box-shadow:inset -1px 0 0 var(--hm-border)}.hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{z-index:3}.hm-tall .hm-table:is(.hm-ma,.hm-mb) thead tr>.hm-fill{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 -1px 0 var(--hm-border-strong)}.hm-table:is(.hm-ma,.hm-mb) .hm-fill span{max-width:176px}.hm-table:is(.hm-ma,.hm-mb) tr>.hm-fill+*{padding-left:12px}.hm-table:is(.hm-ma,.hm-mb) .hm-key span.hm-m{display:block}.hm-table .hm-key span.hm-msub{-webkit-line-clamp:1;${typeCss(theme.type.caption)};color:var(--hm-text-muted)}.hm-table.hm-deep tr[data-hm-level="2"] .hm-m{padding-left:12px}.hm-table.hm-deep tr:not(.hm-subtotal)>.hm-fill>span{padding-left:24px}.hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border)}.hm-tall .hm-table:is(.hm-ma,.hm-mb) tfoot tr>:first-child{box-shadow:inset -1px 0 0 var(--hm-border),inset 0 1px 0 var(--hm-border-strong)}`
         : "";
-      const ruled = !theme.frame
-        ? ""
-        : !layout.grid
-          ? ruleNarrowStyles(theme.frame)
-          : layoutGroups
-            ? `.hm-ss${i}{row-gap:${theme.frame.kpi.phoneRowGap}px}.hm-ss${i}>.hm-kpi{border-left:0;padding:0}.hm-group-card :is(.hm-group-row,.hm-gs${i})>*+*{border:0}`
-            : "";
       const title =
         layout.mobile && theme.type.page.phone
           ? `.hm-root h1{font-size:${theme.type.page.phone.size}px;line-height:${theme.type.page.phone.lineHeight}px}`
@@ -1221,7 +1174,7 @@ export function pageStyles(
         layout.min === 0
           ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
           : "";
-      const rules = `{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${ruled}${title}${mapSide}}`;
+      const rules = `{.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${title}${mapSide}}`;
       const tier = `@container hm ${query}${rules}${phone}`;
       if (layout === NAV_TIER) return `@media (min-width:${NAV_SIDEBAR_MIN}px){${tier}}`;
       if (upper !== NAV_TIER) return tier;
@@ -1230,7 +1183,7 @@ export function pageStyles(
     .join("");
   return [
     fonts,
-    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}${theme.font.display ? `;--hm-font-display:"${theme.font.display.family}",${theme.font.display.fallback}` : ""}}`,
+    `:root{color-scheme:light;${light};--hm-shadow:0 4px 12px rgba(0,0,0,.08);--hm-font:"${theme.font.family}",${theme.font.fallback}}`,
     `@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark};--hm-shadow:none}}`,
     `:root[data-theme=dark]{color-scheme:dark;${dark};--hm-shadow:none}`,
     `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--hm-page);color:var(--hm-text);font:${theme.type.body.weight} ${theme.type.body.size}px/${theme.type.body.lineHeight}px var(--hm-font);font-variant-numeric:tabular-nums}`,
@@ -1248,7 +1201,7 @@ export function pageStyles(
     `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}@container hm ${PHONE_QUERY}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
     `.hm-kpi-value{font-size:${d.kpiSize}px;line-height:${d.kpiLineHeight}px;letter-spacing:-0.02em;white-space:nowrap}.hm-kpi-value.hm-null{color:var(--hm-text-subtle)}`,
     `.hm-delta{font-weight:500;white-space:nowrap}.hm-good{color:var(--hm-good)}.hm-bad{color:var(--hm-bad)}.hm-neutral{color:var(--hm-text-muted)}`,
-    `.hm-kpi-note,.hm-kpi-note-m{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-kpi-note-m{display:none;flex-direction:column}.hm-kpi-note-m>span>span{display:inline-block;max-width:100%}.hm-strip-period{display:none;grid-column:1/-1;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);padding:12px ${theme.frame ? 0 : 16}px;border-bottom:1px solid var(--hm-border)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
+    `.hm-kpi-note,.hm-kpi-note-m{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-kpi-note-m{display:none;flex-direction:column}.hm-kpi-note-m>span>span{display:inline-block;max-width:100%}.hm-strip-period{display:none;grid-column:1/-1;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);padding:12px 16px;border-bottom:1px solid var(--hm-border)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
     `.hm-switch{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px 12px}.hm-card-titles{display:flex;flex-direction:column;gap:2px;min-width:0}.hm-header-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:100%;min-width:0}`,
     `.hm-seg{display:inline-flex;flex:0 1 auto;flex-wrap:wrap;max-width:100%;min-width:0;gap:2px;padding:2px;background:var(--hm-card-alt);border:1px solid var(--hm-border);border-radius:${theme.radius.control}px}.hm-seg button{font:inherit;${typeCss(theme.type.label)};padding:3px 10px;border:0;border-radius:${Math.max(0, theme.radius.control - 2)}px;background:transparent;color:var(--hm-text-muted);cursor:pointer}.hm-seg button:hover{color:var(--hm-text)}.hm-seg button[aria-checked=true]{background:var(--hm-card);color:var(--hm-text);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-seg button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}[data-hm-grain][hidden]{display:none}`,
     periodStyles(theme),
@@ -1302,8 +1255,6 @@ export function pageStyles(
       )
       .join(""),
     ...(layoutGroups ? [layoutGroupStyles(theme)] : []),
-    ...(theme.frame ? [ruleStyles(theme, theme.frame)] : []),
-    ...(theme.type.title.display ? [".hm-prose .hm-h2{font-family:var(--hm-font)}"] : []),
     layouts,
     ...(groups ? [groupStyles(theme)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
@@ -1408,10 +1359,7 @@ export function pageHead(
   theme: Theme = DEFAULT_THEME,
   features: PageFeatures = {},
 ): string {
-  const preload = FONT_FILES.filter(
-    (f) =>
-      f.file.endsWith("-Latin1.woff2") && (f.face === "sans" || theme.font.display !== undefined),
-  )
+  const preload = FONT_FILES.filter((f) => f.file.endsWith("-Latin1.woff2"))
     .map((f) => assets.fonts[f.file])
     .filter((url) => url !== undefined)
     .map((url) => `<link rel="preload" href="${esc(url)}" as="font" type="font/woff2" crossorigin>`)
