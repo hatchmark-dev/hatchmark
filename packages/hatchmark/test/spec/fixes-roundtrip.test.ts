@@ -262,13 +262,25 @@ describe("fixes read back as exactly the value they write", () => {
       ["x: !!str # type\n  LINE\n", "line", "x: !!str # type\n  line\n"],
       ["x: !!seq # region\n  - West\n", "West", "x: # region\n  West\n"],
       ["x: !!str # note\ny: 1\n", 42, "x: 42 # note\ny: 1\n"],
-      ["x: !!seq\n  - !!str # region\n", "", 'x: \n  "" # region\n'],
-      ["x: !!map\n  !!str a: 1\n", 42, "x: \n  42\n"],
-      ["x: !!map\n  !!str a: 1\n", { b: 2 }, "x: !!map\n  {b: 2}\n"],
+      ["x: !!seq\n  - !!str # region\n", "", 'x: "" # region\n'],
+      ["x: !!map\n  !!str a: 1\n", 42, "x: 42\n"],
+      ["x: !!seq\n- West\ny: 1\n", "West", "x: West\ny: 1\n"],
+      [
+        "%TAG !hm! tag:yaml.org,2002:\n---\nx: !hm!seq\n  - West\n",
+        "West",
+        "%TAG !hm! tag:yaml.org,2002:\n---\nx: West\n",
+      ],
+      ["x: !!s%65q\n  - West\n", "West", "x: West\n"],
+      ["x: !!str\ny: 1\n", "new", "x: !!str new\ny: 1\n"],
+      ["{x: !!str, y: 2}\n", "new", "{x: !!str new, y: 2}\n"],
+      ["x: !!map\n  !!str a: 1\n", { b: 2 }, "x: !!map {b: 2}\n"],
     ] as const) {
       const doc = new SpecDocument("x.yaml", text);
       expect(applyFix(text, replaceValueFix(doc, "/x", value, "safe", "replace")), text).toBe(want);
     }
+    const commented = "x: !!seq # region\n- West\ny: 1\n";
+    const doc = new SpecDocument("x.yaml", commented);
+    expect(replaceValueFix(doc, "/x", "West", "safe", "replace")).toBeUndefined();
   });
 
   it("adds a property after every kind of last value, without changing it", () => {

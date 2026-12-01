@@ -63,11 +63,6 @@ const CORE_TAGS = new Set(
   ["str", "int", "float", "bool", "null", "map", "seq"].map((t) => `tag:yaml.org,2002:${t}`),
 );
 
-function tagName(source: string): string {
-  if (source.startsWith("!<")) return source.slice(2, -1);
-  return source.startsWith("!!") ? `tag:yaml.org,2002:${source.slice(2)}` : source;
-}
-
 const STYLES: Readonly<Record<string, ScalarStyle>> = {
   PLAIN: "plain",
   QUOTE_SINGLE: "single",
@@ -131,11 +126,7 @@ class Builder {
   private claimTag(node: Node, start: number): TagRange | undefined {
     if (!node.tag) return undefined;
     const token = this.props.findLast(
-      (p) =>
-        p.type === "tag" &&
-        p.offset <= start &&
-        !this.claimed.has(p) &&
-        tagName(p.source) === node.tag,
+      (p) => p.type === "tag" && p.offset <= start && !this.claimed.has(p),
     );
     if (token === undefined) return undefined;
     this.claimed.add(token);
@@ -433,6 +424,8 @@ export class SpecDocument {
   /** The parsed value as plain data (YAML 1.2 core schema); undefined when the file did not parse. */
   readonly value: unknown;
   readonly errors: readonly SpecSyntaxError[];
+  /** Reads an edited copy of the text the way this document was read. */
+  readonly reread: (text: string) => { value: unknown; errors: readonly unknown[] };
   private readonly lineStarts: number[] = [0];
   private readonly astral: number[] = [];
 
@@ -443,8 +436,13 @@ export class SpecDocument {
   constructor(
     readonly file: string,
     readonly text: string,
-    parsed?: { root: SpecNode | undefined; value: unknown },
+    parsed?: {
+      root: SpecNode | undefined;
+      value: unknown;
+      reread?: (text: string) => { value: unknown; errors: readonly unknown[] };
+    },
   ) {
+    this.reread = parsed?.reread ?? ((edited) => new SpecDocument(file, edited));
     if (parsed !== undefined) {
       this.root = parsed.root;
       this.value = parsed.value;

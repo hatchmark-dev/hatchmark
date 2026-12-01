@@ -218,6 +218,13 @@ export function readReport(file: string, text: string): ReportParts {
   const document = new SpecDocument(file, text, {
     root: { kind: "object", flow: false, start: 0, end: text.length, members },
     value: { ...head, blocks: values },
+    reread: (edited) => {
+      const read = readReport(file, edited);
+      return {
+        value: read.document.value,
+        errors: read.diagnostics.filter((d) => d.severity === "error"),
+      };
+    },
   });
   return { document, diagnostics, breaks };
 }
