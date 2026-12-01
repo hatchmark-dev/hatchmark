@@ -7,6 +7,7 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { checkReferences, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, loadAt, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -124,7 +125,7 @@ async function project(o: Options): Promise<string> {
 
 function embedded(html: string): SegmentData | undefined {
   const m = html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s);
-  return m ? (JSON.parse(m[1] ?? "null") as SegmentData) : undefined;
+  return m ? (readSegments(JSON.parse(m[1] ?? "null")) as SegmentData) : undefined;
 }
 const kpi = (state: { data: { blocks: unknown[] } }, id: string) =>
   (state.data.blocks as KpiData[]).find((b) => b.id === id);

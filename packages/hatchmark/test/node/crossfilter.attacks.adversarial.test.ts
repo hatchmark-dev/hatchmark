@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BlockData, DashboardData, SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -202,9 +203,11 @@ async function build(label: string, fan: boolean, args: string[] = ["--no-cache"
 }
 
 const segmentsOf = (html: string): SegmentData =>
-  JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "{}",
+  readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "{}",
+    ),
   );
 
 function views(data: SegmentData, key: string): [string, DashboardData][] {

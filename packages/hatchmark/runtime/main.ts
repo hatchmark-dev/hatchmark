@@ -1,4 +1,5 @@
 import { pickHasRows } from "../src/compiler/pick-rows.js";
+import { readSegments } from "../src/compiler/state-patch.js";
 import { mountFind } from "./find.js";
 import {
   cardKey,
@@ -209,7 +210,7 @@ function mountStates(params: URLSearchParams): void {
     crossfilter?: PickColumn[];
     picks?: Record<string, PickState>;
   };
-  let parsed: Payload = JSON.parse(payload);
+  let parsed: Payload = readSegments(JSON.parse(payload));
   let { states, combine } = parsed;
   const columns = parsed.crossfilter ?? [];
   const group = document.querySelector<HTMLElement>("[data-hm-segment-filter]");
@@ -389,7 +390,7 @@ function mountStates(params: URLSearchParams): void {
     const next = script.textContent;
     if (!next || next === loaded) return;
     loaded = next;
-    parsed = JSON.parse(next);
+    parsed = readSegments(JSON.parse(next));
     ({ states, combine } = parsed);
     const nextColumns = parsed.crossfilter ?? [];
     for (const column of columns)

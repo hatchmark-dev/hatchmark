@@ -5,6 +5,7 @@ import type { BarData, DashboardData, LineData } from "../../src/compiler/dashbo
 import { combinedState, stateKey } from "../../src/compiler/index.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import type { SegmentData } from "../../src/compiler/segment-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 
@@ -313,7 +314,9 @@ const embedded = <T>(page: string, attr: string): T | undefined => {
   const m = page.match(
     new RegExp(`<script type="application/json" ${attr}[^>]*>(.*?)</script>`, "s"),
   );
-  return m ? (JSON.parse(m[1] ?? "null") as T) : undefined;
+  if (!m) return undefined;
+  const parsed = JSON.parse(m[1] ?? "null");
+  return (attr === "data-hm-segments" ? readSegments(parsed) : parsed) as T;
 };
 
 beforeAll(async () => {

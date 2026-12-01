@@ -348,7 +348,9 @@ The built page stays static, so build computes what each choice needs:
 - within each, one run per value a reader can pick in a block.
 
 Past 16 combinations, build warns with the count (HM4026); past 256 it stops (HM4025). Both name the
-fixes: a column with fewer values, or a split page. Picks stay within 256 states and the page
+fixes: a column with fewer values, or a split page. The page carries one combination's data whole
+and, for every other one, only what differs from it, so a block no filter changes is written once.
+Picks stay within 256 states and the page
 budget: columns with the most states are left out first, each named with HM4027 and its arithmetic,
 such as "43 values × 12 combinations of the other filters would need 516 more states". Show fewer
 values in those blocks (`limit`), drop a header filter, or move blocks to another dashboard. Above

@@ -10,6 +10,7 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 import { ended, horizonAt, type Range, windowSpan } from "./periods.oracle.js";
@@ -222,7 +223,7 @@ const segmentsOf = (name: string) => {
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
   if (!m) throw new Error(`no filter states in ${name}`);
-  return JSON.parse(m[1] ?? "null") as SegmentData;
+  return readSegments(JSON.parse(m[1] ?? "null")) as SegmentData;
 };
 
 const combine = (data: SegmentData, id: string, set: string[], segments = "") => {

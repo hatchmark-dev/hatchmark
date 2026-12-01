@@ -5,6 +5,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import type { SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 import { toYaml } from "../yaml.js";
@@ -104,7 +105,7 @@ async function embedded(name: string): Promise<SegmentData> {
   const json = html.match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  return JSON.parse(json?.[1] ?? "{}");
+  return readSegments(JSON.parse(json?.[1] ?? "{}"));
 }
 
 const shown = (data: DashboardData, metric: string) => {

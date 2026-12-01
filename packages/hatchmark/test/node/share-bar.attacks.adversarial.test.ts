@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { BarData, DashboardData, DateSpan } from "../../src/compiler/dashboard-data.js";
 import { runDashboard, type SegmentState } from "../../src/compiler/index.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { renderFragment } from "../../src/render/index.js";
 import { checkReferences, PROJECT_DEFAULTS, type RangeSpec } from "../../src/spec/index.js";
@@ -265,7 +266,7 @@ beforeAll(async () => {
   built = await readFile(path.join(root, "dist/d/index.html"), "utf8");
   payload = periodsOf(built) as PeriodData;
   const seg = /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(built);
-  segments = seg ? JSON.parse(seg[1] as string).states : {};
+  segments = seg ? readSegments(JSON.parse(seg[1] as string)).states : {};
 });
 afterAll(async () => {
   oracle?.close();

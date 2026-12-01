@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { matchRegion } from "../../src/geo/aliases.js";
 import { focusPresets } from "../../src/geo/focus-presets.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
@@ -480,7 +481,9 @@ const payload = (name: string, attr: string) => {
   const m = new RegExp(`<script type="application/json" ${attr}[^>]*>(.*?)</script>`, "s").exec(
     pages[name] ?? "",
   );
-  return m ? JSON.parse(m[1] as string) : undefined;
+  if (!m) return undefined;
+  const parsed = JSON.parse(m[1] as string);
+  return attr === "data-hm-segments" ? readSegments(parsed) : parsed;
 };
 const maps = (d: DashboardData) =>
   new Map(d.blocks.filter((b) => b.type === "map").map((b) => [b.id, b as MapData]));

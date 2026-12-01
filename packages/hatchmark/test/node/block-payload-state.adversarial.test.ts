@@ -8,6 +8,7 @@ import {
   type SegmentData,
 } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { blockPayload } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -79,9 +80,11 @@ beforeAll(async () => {
   const site = await buildProject(root);
   if (site.code !== 0) throw new Error(JSON.stringify(site.report).slice(0, 800));
   const html = await readFile(path.join(root, "dist", "d", "index.html"), "utf8");
-  segments = JSON.parse(
-    html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-      "null",
+  segments = readSegments(
+    JSON.parse(
+      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
+        "null",
+    ),
   );
   const executor = await createDuckDbExecutor({ root, config });
   try {

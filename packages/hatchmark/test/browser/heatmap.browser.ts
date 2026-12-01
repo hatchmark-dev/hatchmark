@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { DashboardData, HeatmapData, KpiData } from "../../src/compiler/dashboard-data.js";
 import { crossKey, type SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { formatValue, renderDashboardPage } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
@@ -170,9 +171,12 @@ describe("heatmap", () => {
 
   it("picks a row by its name and filters the page's other blocks to it", async () => {
     const html = await readFile(path.join(root, "dist", "picks", "index.html"), "utf8");
-    const segments: SegmentData = JSON.parse(
-      html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s)?.[1] ??
-        "{}",
+    const segments: SegmentData = readSegments(
+      JSON.parse(
+        html.match(
+          /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
+        )?.[1] ?? "{}",
+      ),
     );
     expect(segments.crossfilter?.find((c) => c.id === "country")?.blocks).toEqual(["grid"]);
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });

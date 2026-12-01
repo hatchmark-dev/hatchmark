@@ -8,6 +8,7 @@ import {
   segmentKey,
 } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { checkReferences, type Project, parseDiagnostics } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
@@ -248,7 +249,7 @@ describe("segment filter", () => {
     const json = html.match(
       /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
     );
-    expect(Object.keys(JSON.parse(json?.[1] ?? "{}").states)).toHaveLength(8);
+    expect(Object.keys(readSegments(JSON.parse(json?.[1] ?? "{}")).states)).toHaveLength(8);
   });
 });
 
@@ -424,7 +425,7 @@ describe("segment filter with key tables", () => {
         data: DashboardData;
         periods?: { presets: Record<string, DashboardData>; custom?: unknown };
       }
-    > = JSON.parse(json?.[1] ?? "{}").states;
+    > = readSegments(JSON.parse(json?.[1] ?? "{}")).states;
     expect(Object.keys(states)).toHaveLength(8);
     const vips = path.join(keyed, "data", "vips.csv");
     for (const [key, state] of Object.entries(states)) {
@@ -575,7 +576,9 @@ describe("segment filter key-table edges", () => {
     const json = html.match(
       /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
     );
-    const states: Record<string, { data: DashboardData }> = JSON.parse(json?.[1] ?? "{}").states;
+    const states: Record<string, { data: DashboardData }> = readSegments(
+      JSON.parse(json?.[1] ?? "{}"),
+    ).states;
     for (const [key, state] of Object.entries(states)) {
       expect(
         state.data.blocks.map((b) => b.id),
@@ -654,7 +657,9 @@ describe("segment filter key-table edges", () => {
     const json = html.match(
       /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
     );
-    const states: Record<string, { data: DashboardData }> = JSON.parse(json?.[1] ?? "{}").states;
+    const states: Record<string, { data: DashboardData }> = readSegments(
+      JSON.parse(json?.[1] ?? "{}"),
+    ).states;
     expect(Object.keys(states).length).toBeGreaterThan(1);
     for (const [key, state] of Object.entries(states)) {
       expect(

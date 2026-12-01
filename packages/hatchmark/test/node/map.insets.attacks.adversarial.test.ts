@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { combinedState, type SegmentData, stateKey } from "../../src/compiler/index.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -235,9 +236,11 @@ describe("every built state hides the same insets", () => {
     const built = await buildProject(root);
     expect(built.code, JSON.stringify(built.report).slice(0, 2000)).toBe(0);
     const page = await readFile(path.join(root, "dist", "m", "index.html"), "utf8");
-    const seg = JSON.parse(
-      /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(page)?.[1] ??
-        "null",
+    const seg = readSegments(
+      JSON.parse(
+        /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(page)?.[1] ??
+          "null",
+      ),
     ) as SegmentData;
     const want = await expected({ name: "", geo: "us-states", rows });
     const seen: [string, unknown][] = [];

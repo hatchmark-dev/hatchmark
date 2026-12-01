@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { SegmentData } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 import { ended, horizonAt, type Range, windowSpan } from "./periods.oracle.js";
@@ -77,7 +78,7 @@ function segments(html: string | undefined): SegmentData | undefined {
   const m = (html ?? "").match(
     /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
   );
-  return m ? (JSON.parse(m[1] ?? "null") as SegmentData) : undefined;
+  return m ? (readSegments(JSON.parse(m[1] ?? "null")) as SegmentData) : undefined;
 }
 
 type Found = { code: string; severity: string; message: string };

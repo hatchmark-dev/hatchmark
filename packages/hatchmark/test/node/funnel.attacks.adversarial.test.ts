@@ -11,6 +11,7 @@ import {
   stateKey,
 } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { funnelHeading } from "../../src/render/funnel.js";
 import { cssPaint, DEFAULT_THEME, renderDashboardBlocks } from "../../src/render/index.js";
@@ -238,7 +239,7 @@ beforeAll(async () => {
   for (const name of Object.keys(DASHBOARDS)) {
     const html = await readFile(path.join(root, "dist", name, "index.html"), "utf8");
     const m = html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s);
-    if (m) pages.set(name, JSON.parse(m[1] as string));
+    if (m) pages.set(name, readSegments(JSON.parse(m[1] as string)));
   }
 }, 120_000);
 afterAll(async () => {

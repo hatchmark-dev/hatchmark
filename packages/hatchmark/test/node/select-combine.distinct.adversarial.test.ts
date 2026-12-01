@@ -11,6 +11,7 @@ import {
   type SegmentData,
   stateKey,
 } from "../../src/compiler/index.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { answerQuery, parseMetricQuery } from "../../src/query/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
@@ -171,7 +172,7 @@ beforeAll(async () => {
   for (const name of Object.keys(DASHBOARDS)) {
     const html = await readFile(path.join(root, "dist", name, "index.html"), "utf8");
     const m = html.match(/<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s);
-    pages.set(name, JSON.parse(m?.[1] ?? "null"));
+    pages.set(name, readSegments(JSON.parse(m?.[1] ?? "null")));
   }
 });
 
@@ -372,10 +373,12 @@ describe("a distinct count whose values meet on the latest partial day", () => {
         { dashboard: "d", filter: "country", metric: "customers", adds_up: adds },
       ]);
       const html = await readFile(path.join(at, "dist", "d", "index.html"), "utf8");
-      const data = JSON.parse(
-        html.match(
-          /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
-        )?.[1] ?? "null",
+      const data = readSegments(
+        JSON.parse(
+          html.match(
+            /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s,
+          )?.[1] ?? "null",
+        ),
       ) as SegmentData;
       const state = combinedState(
         data.combine as NonNullable<SegmentData["combine"]>,

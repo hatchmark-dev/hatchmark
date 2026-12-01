@@ -6,6 +6,7 @@ import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.j
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { parseDaysKey } from "../../src/compiler/periods.js";
 import type { SegmentData } from "../../src/compiler/segment-build.js";
+import { readSegments } from "../../src/compiler/state-patch.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { DEFAULT_THEME } from "../../src/render/index.js";
 import { mapLayout } from "../../src/render/map.js";
@@ -287,7 +288,7 @@ beforeAll(async () => {
   const seg = /<script type="application\/json" data-hm-segments[^>]*>(.*?)<\/script>/s.exec(
     html.twins as string,
   );
-  const segments = JSON.parse(seg?.[1] ?? "null") as SegmentData;
+  const segments = readSegments(JSON.parse(seg?.[1] ?? "null")) as SegmentData;
   const custom = (p: PeriodData | undefined, label: string, sel: string[], segOn: string[]) => {
     for (const [k, d] of Object.entries(p?.presets ?? {}))
       states.push({ label: label + "/" + k, data: d, sel, seg: segOn });
