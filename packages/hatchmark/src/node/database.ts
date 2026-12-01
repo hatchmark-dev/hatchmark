@@ -12,7 +12,7 @@ import {
   type RemoteSource,
 } from "../spec/index.js";
 import { installExtension, networkSettings } from "./network.js";
-import { loadPosthog, POSTHOG_TABLE, type PosthogSource } from "./posthog.js";
+import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
@@ -99,6 +99,8 @@ interface Select {
   type: DatabaseSource["type"];
   table?: string;
   query_sha256?: string;
+  host?: string;
+  project?: number;
 }
 
 /**
@@ -160,6 +162,7 @@ const selectOf = (source: DatabaseSource): Select => ({
   type: source.type,
   ...("table" in source && source.table !== undefined ? { table: source.table } : {}),
   ...(source.query !== undefined ? { query_sha256: sha256(source.query) } : {}),
+  ...(source.type === "posthog" ? { host: posthogOrigin(source), project: source.project } : {}),
 });
 
 const maxAgeMs = (source: DatabaseSource): number | undefined => {
@@ -1025,7 +1028,11 @@ async function withPosthog<T>(
     return await use(connection);
   } catch (error) {
     if (error instanceof DatabaseError) {
-      throw new DatabaseError(error.code, redact(error.message, secret).trim(), error.help);
+      throw new DatabaseError(
+        error.code,
+        redact(error.message, secret).trim(),
+        error.help === undefined ? undefined : redact(error.help, secret).trim(),
+      );
     }
     throw new DatabaseError(
       "HM2015",

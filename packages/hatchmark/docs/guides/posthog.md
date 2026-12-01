@@ -75,14 +75,15 @@ fewer than 50,000 rows. So:
 - set `max_age` so a build reuses the last result.
 
 A result of 50,000 rows or more stops the build with `HM2051` rather than showing part of the data,
-and a rate limit stops it with `HM2059`, which says how long PostHog asks to wait. Use `uniqExact` for
+and a rate limit stops it with `HM2059`, which says how long to wait when PostHog sends a wait. Use `uniqExact` for
 distinct counts: `uniq` is an estimate.
 
 ## Time zones
 
 Hatchmark reads every PostHog date-time as an instant and buckets it in the project's `timezone`.
-Inside the query, PostHog applies its own project time zone to `toDate(timestamp)` and to date
-literals. Name the zone in the query, as above, or return `toStartOfHour(timestamp)` and let
+Hatchmark asks PostHog to run the query in UTC, so `toDate(timestamp)` and date literals without a
+zone use UTC, not the PostHog project's time zone. A saved PostHog SQL insight that buckets days in the
+project's zone gives other days here. Name the zone in the query, as above, or return `toStartOfHour(timestamp)` and let
 Hatchmark bucket the hours into days.
 
 See [PostHog](../reference/sources.md#posthog) in the sources reference for every option and how each

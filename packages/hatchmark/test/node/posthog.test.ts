@@ -727,3 +727,90 @@ describe("posthog failures", () => {
     expect(proxy).toMatchObject({ code: "HM2056" });
   });
 });
+
+describe("posthog inconsistent answers", () => {
+  it("refuses 128-bit integers, which a copied column cannot keep exactly", async () => {
+    for (const type of ["Int128", "UInt128"]) {
+      const reply = await failure(table([["n", type]], [["1"]]));
+      expect(reply.error?.code).toBe("HM2043");
+    }
+  });
+
+  it("refuses a column whose type changed between the probe and the read", async () => {
+    const reply = await failure((request) =>
+      isProbe(request)
+        ? { json: { columns: ["amount"], types: [["amount", "Int32"]], results: [] } }
+        : {
+            json: {
+              columns: ["amount"],
+              types: [["amount", "Float64"]],
+              results: [[1.5]],
+              hasMore: false,
+            },
+          },
+    );
+    expect(reply.error?.code).toBe("HM2015");
+  });
+
+  it("refuses a read that is not text where the query asked for text", async () => {
+    const reply = await failure((request) =>
+      isProbe(request)
+        ? { json: { columns: ["n"], types: [["n", "UInt64"]], results: [] } }
+        : { json: { columns: ["n"], types: [["n", "UInt64"]], results: [[1]], hasMore: false } },
+    );
+    expect(reply.error?.code).toBe("HM2015");
+  });
+
+  it("checks a source offline only against a copy from the same project", async () => {
+    const server = await fake(table([["old_only", "Int32"]], [[42]]));
+    const root = await tempDir();
+    const connected = createDatabaseStore({ root, env: ENV });
+    try {
+      await connected.copy("daily", source(server.host, { project: 42 }));
+    } finally {
+      await connected.close();
+    }
+    const offline = createDatabaseStore({ root, env: {} });
+    try {
+      await expect(
+        offline.describe("daily", source(server.host, { project: 42 })),
+      ).resolves.toMatchObject({
+        origin: "copy",
+        columns: [{ name: "old_only", type: "INTEGER" }],
+      });
+      await expect(
+        offline.describe("daily", source(server.host, { project: 43 })),
+      ).rejects.toMatchObject({
+        code: "HM2040",
+      });
+      await expect(
+        offline.describe("daily", source("http://127.0.0.2:1", { project: 42 })),
+      ).rejects.toMatchObject({ code: "HM2040" });
+    } finally {
+      await offline.close();
+    }
+  });
+
+  it("refuses 50,000 rows even when the answer says the result is complete", async () => {
+    const reply = await failure(
+      table(
+        [["n", "Int32"]],
+        Array.from({ length: 50_000 }, (_, i) => [i]),
+      ),
+    );
+    expect(reply.error?.code).toBe("HM2051");
+  });
+
+  it("reports an answer that is JSON but not an object as a protocol failure", async () => {
+    for (const text of ["null", "[]", "1"]) {
+      const reply = await failure(() => ({ text }));
+      expect(reply.error?.code).toBe("HM2041");
+    }
+  });
+
+  it("redacts the key from the help of a diagnostic", async () => {
+    const reply = await failure(table([[KEY, "Int256"]], []));
+    expect(reply.error?.code).toBe("HM2043");
+    expect(reply.error?.help).not.toContain(KEY);
+  });
+});

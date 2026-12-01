@@ -37,8 +37,6 @@ const NARROW_INTEGERS: Record<string, string> = {
 const WIDE_INTEGERS: Record<string, string> = {
   Int64: "BIGINT",
   UInt64: "UBIGINT",
-  Int128: "HUGEINT",
-  UInt128: "UHUGEINT",
 };
 
 const DECIMAL_PRECISION: Record<string, number> = { "32": 9, "64": 18, "128": 38, "256": 76 };
@@ -63,8 +61,8 @@ export function columnType(clickhouse: string): ColumnType {
   if (narrow !== undefined) return { type: narrow, text: false };
   const wide = WIDE_INTEGERS[type];
   if (wide !== undefined) return { type: wide, text: true };
-  if (type === "Int256" || type === "UInt256") {
-    return { unreadable: `a ClickHouse ${type}, with more digits than DuckDB keeps` };
+  if (/^U?Int(128|256)$/.test(type)) {
+    return { unreadable: `a ClickHouse ${type}, with more digits than a copied column keeps` };
   }
   if (type === "Float32") return { type: "FLOAT", text: true };
   if (type === "Float64") return { type: "DOUBLE", text: true };
@@ -119,6 +117,10 @@ export function retryAfterSeconds(
   return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - now) / 1000));
 }
 
+/** The PostHog instance a source reads from, without a trailing slash. */
+export const posthogOrigin = (source: PosthogSource) =>
+  new URL(source.host ?? POSTHOG_HOST).href.replace(/\/+$/, "");
+
 async function send(
   name: string,
   source: PosthogSource,
@@ -127,7 +129,7 @@ async function send(
   sql: string,
   limit?: number,
 ): Promise<Answer> {
-  const origin = (source.host ?? POSTHOG_HOST).replace(/\/+$/, "");
+  const origin = posthogOrigin(source);
   const url = new URL(`${origin}/api/projects/${source.project}/query/`);
   const network = networkSettings(env);
   const tls = url.protocol === "https:";
@@ -221,17 +223,18 @@ async function send(
       "run the command again; if it keeps failing, check that host is a PostHog instance and that it is up",
     );
   }
-  let json: Record<string, unknown>;
+  let json: unknown;
   try {
-    json = JSON.parse(reply.body) as Record<string, unknown>;
-  } catch {
+    json = JSON.parse(reply.body);
+  } catch {}
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
     throw new DatabaseError(
       "HM2041",
       `PostHog at ${origin} did not answer source "${name}" with JSON`,
       "check that host is a PostHog instance, not a page in front of it",
     );
   }
-  const { results, types } = json;
+  const { results, types, columns: names, hasMore } = json as Record<string, unknown>;
   if (!Array.isArray(results) || !Array.isArray(types)) {
     throw new DatabaseError(
       "HM2041",
@@ -239,15 +242,15 @@ async function send(
       "check that host is a PostHog instance that runs HogQL queries",
     );
   }
-  const names: unknown[] = Array.isArray(json.columns) ? json.columns : [];
+  const named: unknown[] = Array.isArray(names) ? names : [];
   const columns = types.map((entry: unknown, i) => {
-    const pair: unknown[] = Array.isArray(entry) ? entry : [names[i], entry];
-    return { name: String(names[i] ?? pair[0] ?? ""), type: String(pair[1] ?? "") };
+    const pair: unknown[] = Array.isArray(entry) ? entry : [named[i], entry];
+    return { name: String(named[i] ?? pair[0] ?? ""), type: String(pair[1] ?? "") };
   });
   return {
     columns,
     rows: results as unknown[][],
-    ...(typeof json.hasMore === "boolean" ? { hasMore: json.hasMore } : {}),
+    ...(typeof hasMore === "boolean" ? { hasMore } : {}),
   };
 }
 
@@ -340,17 +343,29 @@ export async function loadPosthog(
         "update the PostHog instance: Hatchmark needs one that reports hasMore for HogQL queries",
       );
     }
-    if (answer.hasMore) {
+    if (answer.hasMore || answer.rows.length > POSTHOG_ROW_LIMIT) {
       throw new DatabaseError(
         "HM2051",
         `the query of database source "${name}" returns more than 49,999 rows, the most PostHog returns to one query`,
         "aggregate in the query, such as one row per day and plan with count() and GROUP BY, or read fewer days",
       );
     }
-    if (answer.columns.map((c) => c.name).join("\n") !== columns.map((c) => c.name).join("\n")) {
+    const changed =
+      answer.columns.length !== columns.length ||
+      answer.columns.some((read, i) => {
+        const expected = columns[i];
+        const wire = columnType(read.type);
+        return (
+          expected === undefined ||
+          read.name !== expected.name ||
+          "unreadable" in wire ||
+          (expected.text ? wire.type !== "VARCHAR" || wire.text : wire.type !== expected.type)
+        );
+      });
+    if (changed) {
       throw new DatabaseError(
         "HM2015",
-        `the columns of database source "${name}" changed while the command ran`,
+        `the columns or column types of database source "${name}" changed while the command ran`,
         "run the command again",
       );
     }

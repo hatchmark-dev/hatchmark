@@ -673,8 +673,10 @@ sources:
 `max_age`, `timezone`, `freshness`, `snapshot` and `tests` work as for the other database sources. There is no
 `table` or `read` option.
 
-**How it reads.** Hatchmark runs `SELECT * FROM (<query>) LIMIT 0` for the column names and types, which
-is all `check` needs, then runs the query itself and copies the rows. Both run without PostHog's result
+**How it reads.** Hatchmark runs `SELECT * FROM (<query>) LIMIT 0` for the column names and types, then
+runs the query itself and copies the rows. `check` validates columns from that first query alone, but
+the checks that need rows still run the query: `check --sql`, map region matching, and the distinct
+counts of a dashboard with a multi-select filter. Both run without PostHog's result
 cache and with timestamps in UTC. PostHog proves a result complete with one row past its limit, so a
 result of 50,000 rows or more fails with `HM2051` instead of being cut short. A request goes through
 `HTTPS_PROXY` (or `http_proxy` for an `http://` host) and trusts `HATCHMARK_CA_FILE`, as cloud storage does.
@@ -682,26 +684,26 @@ result of 50,000 rows or more fails with `HM2051` instead of being cut short. A 
 **Limits.** PostHog's query API is meant for aggregate queries, and PostHog asks third-party tools not
 to use it to export events in bulk. It runs a query for at most 10 seconds, three at once per project,
 and counts queries against hourly limits and a budget of bytes read. Aggregate in the query, bound
-`timestamp`, and set `max_age`. A rate limit fails with `HM2059`, with the wait PostHog asks for.
+`timestamp`, and set `max_age`. A rate limit fails with `HM2059`, with the wait PostHog asks for when it sends one.
 
 **Errors.** A refused key, a missing project or an unreachable host fails with `HM2041`, a query PostHog
 rejects with `HM2051` and PostHog's message. The key is replaced with `***` in every diagnostic.
 
-| ClickHouse type                               | Read as                    | Numbers rule                                                                                                 |
-| --------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Int8` to `Int128`, `UInt8` to `UInt128`      | the same width             | Exact, as `count()` and `uniqExact()` return. 64-bit and wider values are sent as text, so no digit is lost. |
-| `Decimal(P, S)` with P up to 38               | `DECIMAL(P,S)`             | Exact: sent as text, since PostHog's JSON writes decimals as floats.                                         |
-| `Float32`, `Float64`                          | `FLOAT`, `DOUBLE`          | Float rules (`HM4004`). NaN and infinity are kept.                                                           |
-| `DateTime`, `DateTime64`                      | `TIMESTAMP WITH TIME ZONE` | An instant, whatever zone the column carries.                                                                |
-| `Date`, `Date32`                              | `DATE`                     | A calendar date, as the query computed it.                                                                   |
-| `String`, `UUID`, `Enum`, `IPv4`, `IPv6`      | `VARCHAR`                  | Text, compared by its bytes, as ClickHouse compares it.                                                      |
-| `Bool`                                        | `BOOLEAN`                  |                                                                                                              |
-| `Array`, `Map`, `Tuple` and others            | `VARCHAR`                  | ClickHouse's text form, such as `['a','b']`.                                                                 |
-| `Int256`, `UInt256`, `Decimal` with P over 38 | none                       | `HM2043`: cast it in the query, such as `toDecimal(amount, 2)`.                                              |
+| ClickHouse type                              | Read as                    | Numbers rule                                                                                       |
+| -------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Int8` to `Int64`, `UInt8` to `UInt64`       | the same width             | Exact, as `count()` and `uniqExact()` return. 64-bit values are sent as text, so no digit is lost. |
+| `Decimal(P, S)` with P up to 38              | `DECIMAL(P,S)`             | Exact: sent as text, since PostHog's JSON writes decimals as floats.                               |
+| `Float32`, `Float64`                         | `FLOAT`, `DOUBLE`          | Float rules (`HM4004`). NaN and infinity are kept.                                                 |
+| `DateTime`, `DateTime64`                     | `TIMESTAMP WITH TIME ZONE` | An instant, whatever zone the column carries.                                                      |
+| `Date`, `Date32`                             | `DATE`                     | A calendar date, as the query computed it.                                                         |
+| `String`, `UUID`, `Enum`, `IPv4`, `IPv6`     | `VARCHAR`                  | Text, compared by its bytes, as ClickHouse compares it.                                            |
+| `Bool`                                       | `BOOLEAN`                  |                                                                                                    |
+| `Array`, `Map`, `Tuple` and others           | `VARCHAR`                  | ClickHouse's text form, such as `['a','b']`.                                                       |
+| `Int128` and wider, `Decimal` with P over 38 | none                       | `HM2043`: cast it in the query, such as `toDecimal(amount, 2)`.                                    |
 
-Date functions and date literals in the query use the PostHog project's time zone, which may differ
-from the Hatchmark project's. Name the zone, such as `toDate(timestamp, 'America/New_York')`, or return
-date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
+Hatchmark asks PostHog to run the query in UTC, so date functions and date literals without a zone use
+UTC, not the PostHog project's time zone that PostHog's SQL editor uses. Name the zone, such as
+`toDate(timestamp, 'America/New_York')`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
 
 ### Checking without a connection
 
