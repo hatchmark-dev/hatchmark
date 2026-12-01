@@ -62,7 +62,7 @@ function ringArea(points: Point[]): number {
 
 const parsedCache = new WeakMap<GeoRegion, Parsed>();
 
-function parsed(region: GeoRegion): Parsed {
+export function parsed(region: GeoRegion): Parsed {
   let found = parsedCache.get(region);
   if (found === undefined) {
     const rings = parsePath(region.d);
@@ -78,7 +78,7 @@ function parsed(region: GeoRegion): Parsed {
  */
 export const MAIN_BODY_SHARE = 0.25;
 
-function boxOf(
+export function boxOf(
   points: readonly Point[],
   box: Box = [Infinity, Infinity, -Infinity, -Infinity],
 ): Box {

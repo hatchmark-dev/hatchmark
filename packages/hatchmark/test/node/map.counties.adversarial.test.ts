@@ -318,8 +318,19 @@ describe("us-counties maps against an independent DuckDB oracle", () => {
     expect(typo?.suggestions?.[0]).toEqual({ id: "06037", name: "Los Angeles County, CA" });
   });
 
-  it("draws every county once with state lines, lists the top ten, and gives the table and the keys every county", () => {
+  it("draws every county of the insets the data names once with state lines, lists the top ten, and gives the table and the keys every such county", async () => {
     for (const s of MAPS) {
+      const states = await db.rows(
+        `SELECT DISTINCT left(t.id, 2) AS state FROM ${s.table} x JOIN truth t ON t.geo = '${s.truth}' AND t.raw = x.${s.region} WHERE t.id IS NOT NULL`,
+      );
+      const named = new Set(states.map((r) => r.state));
+      const hidden = Object.entries({ AK: "02", HI: "15", PR: "72" })
+        .filter(([, fips]) => named.size > 0 && !named.has(fips))
+        .map(([inset]) => inset);
+      expect(mapOf(s.id).hiddenInsets ?? [], s.id).toEqual(hidden);
+      const counties = US_COUNTIES.regions.filter(
+        (r) => r.inset === undefined || !hidden.includes(r.inset),
+      ).length;
       const fig =
         new RegExp(
           `<figure class="hm-chart hm-map" data-hm-map="${s.id}">(.*?)</figure>`,
@@ -329,8 +340,8 @@ describe("us-counties maps against an independent DuckDB oracle", () => {
       const drawn = [...svg.matchAll(/<path id="hm-[^"]+" d="[^"]*" data-hm-r="([^"]+)"/g)].map(
         (x) => x[1],
       );
-      expect(drawn, s.id).toHaveLength(3222);
-      expect(new Set(drawn).size, s.id).toBe(3222);
+      expect(drawn, s.id).toHaveLength(counties);
+      expect(new Set(drawn).size, s.id).toBe(counties);
       expect(svg, s.id).toMatch(
         /<path d="M[^"]+" fill="none" class="hm-parent hm-s-card"[^>]* pointer-events="none"\/>/,
       );
@@ -355,7 +366,7 @@ describe("us-counties maps against an independent DuckDB oracle", () => {
         regions: Record<string, { n: string }>;
         order: string[];
       };
-      expect(Object.keys(json.regions), s.id).toHaveLength(3222);
+      expect(Object.keys(json.regions), s.id).toHaveLength(counties);
       const withRows = new Set(regions.map((r) => r.id));
       const noData = drawn.filter((id) => !withRows.has(id as string));
       expect(json.order, s.id).toEqual([...regions.map((r) => r.id), ...noData]);
@@ -364,7 +375,7 @@ describe("us-counties maps against an independent DuckDB oracle", () => {
           /<tr><th scope="row">([^<]+)<\/th><td[^>]*>([^<]*)<\/td><td>([^<]*)<\/td>/g,
         ),
       ].map((x) => [x[1], x[2], x[3]]);
-      expect(table, s.id).toHaveLength(3222);
+      expect(table, s.id).toHaveLength(counties);
       const nameOf = (id: string) => json.regions[id]?.n;
       expect(
         table.map(([n]) => n),

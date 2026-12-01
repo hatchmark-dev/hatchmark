@@ -518,7 +518,10 @@ export async function runCubeData(
   );
   const domains = new Set(
     plan.blocks
-      .flatMap((b) => Object.values(b.domain ?? {}).flatMap(expressionQueries))
+      .flatMap((b) => [
+        ...Object.values(b.domain ?? {}).flatMap(expressionQueries),
+        ...(b.insetRows ?? []),
+      ])
       .filter((id) => !shown.has(id)),
   );
   try {
