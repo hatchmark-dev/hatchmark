@@ -175,7 +175,8 @@ const maxAgeMs = (source: DatabaseSource): number | undefined => {
   return age.days * 86_400_000;
 };
 
-const PASSWORD_PARAM = /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|\S+)/gi;
+const PASSWORD_PARAM =
+  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|(?:\\.|\S)+)/gi;
 
 function urlPassword(connection: string): string | undefined {
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
@@ -206,9 +207,15 @@ export function secretsOf(connection: string): string[] {
       out.add(url.password);
       out.add(decodeURIComponent(url.password));
     }
-    const param = url.searchParams.get("password");
-    if (param) out.add(param);
+    for (const param of url.searchParams.getAll("password")) out.add(param);
   } catch {}
+  for (const match of connection.matchAll(/[?&]password=([^&#]*)/gi)) {
+    const value = match[1] ?? "";
+    out.add(value);
+    try {
+      out.add(decodeURIComponent(value));
+    } catch {}
+  }
   const semicolonValues = new Map<number, string>();
   for (const match of connection.matchAll(
     /(?:^|;)\s*(?:password|pwd)\s*=\s*(\{(?:[^}]|\}\})*\}|'(?:[^']|'')*'|"(?:[^"]|"")*"|[^;]*)/gi,
@@ -233,7 +240,8 @@ export function secretsOf(connection: string): string[] {
       !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
     if (firstWordOfSpacedPassword) continue;
     out.add(value);
-    if (value.startsWith("'")) out.add(value.slice(1, -1).replace(/\\(.)/g, "$1"));
+    const quoted = /^(['"]).*\1$/s.test(value);
+    out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
   }
   return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
 }

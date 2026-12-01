@@ -136,6 +136,21 @@ describe("redact", () => {
     }
   });
 
+  it("hides every URL password parameter and quoted or escaped keyword passwords", () => {
+    const cases: [string, string][] = [
+      ["postgresql://db/shop?password=fakeFirst&password=fakeLast", "fakeLast"],
+      ["postgresql://db/shop?password=fakeFirst&password=fakeLast", "fakeFirst"],
+      ["postgresql://db/shop?password=fake+fixture&sslmode=disable", "fake+fixture"],
+      ["postgresql://db/shop?password=fake%2Bplus%20sp&sslmode=disable", "fake+plus sp"],
+      ['host=db port=3306 password="fake spaced fixture" database=shop', "fake spaced fixture"],
+      ["host=db password=fake\\ fixture user=reader", "fake fixture"],
+      ["host=db password='fake\\'s fixture' user=reader", "fake's fixture"],
+    ];
+    for (const [connection, password] of cases) {
+      expect(redact(`auth failed: ${password}`, connection), connection).toBe("auth failed: ***");
+    }
+  });
+
   it("masks URL and keyword passwords even from another connection string", () => {
     const out = redact(
       "tried postgresql://admin:other-pw@10.0.0.1/db and password=other-pw2 too",
