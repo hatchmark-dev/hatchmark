@@ -160,6 +160,8 @@ function secretOf(
   };
 }
 
+const GLOBAL_S3 = /^s3\.amazonaws\.com(:443)?$/i;
+
 // DuckDB's httpfs sends requests for the global endpoint s3.amazonaws.com to s3.<region>.amazonaws.com,
 // which is not where China's regions are served, and reads a bucket whose name has a dot with
 // path-style URLs over HTTPS whatever URL_STYLE says; the endpoint and the egress follow the host
@@ -167,11 +169,9 @@ function secretOf(
 function storeEndpoint(configured: string | undefined, gcs: boolean, region: string): string {
   const host = configured?.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
   if (gcs) return host ?? "storage.googleapis.com";
-  if (host !== undefined && !/^s3\.amazonaws\.com(:443)?$/i.test(host)) return host;
+  if (host !== undefined && !GLOBAL_S3.test(host)) return host;
   return `s3.${region}.${region.startsWith("cn-") ? "amazonaws.com.cn" : "amazonaws.com"}`;
 }
-
-const S3_ENDPOINT = /^([a-z0-9.-]+\.)?s3[.-]([a-z0-9-]+\.)*amazonaws\.com(\.cn)?(:\d+)?$/i;
 
 function azureEgress(name: string, variableName: string | undefined, connection: string): string[] {
   const fields = new Map(
@@ -275,15 +275,13 @@ function storageError(
   const region = source.storage.region ?? "us-east-1";
   if (
     /^s3:/.test(source.path) &&
-    S3_ENDPOINT.test(storeEndpoint(source.storage.endpoint, false, region)) &&
+    (source.storage.endpoint === undefined || GLOBAL_S3.test(source.storage.endpoint)) &&
     /\bHTTP 301\b|PermanentRedirect/.test(text)
   ) {
     return new DatabaseError(
       "HM2048",
       `cannot read ${source.path} for source "${name}": the bucket is not in region ${region}, and the store asked for its own region's endpoint: ${text}`,
-      source.storage.endpoint === undefined
-        ? "set storage.region to the bucket's region"
-        : "set storage.region to the bucket's region, or storage.endpoint to the host that serves the bucket",
+      "set storage.region to the bucket's region",
     );
   }
   if (

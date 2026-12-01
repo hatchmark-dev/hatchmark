@@ -727,9 +727,13 @@ describe("S3 sources on AWS without storage.endpoint", () => {
     expect(said(built)).not.toContain("not in region");
   });
 
-  it("keeps the generic diagnosis for a 301 from an AWS host that is not S3", async () => {
+  it("keeps the generic diagnosis for a 301 from any configured endpoint", async () => {
     for (const endpoint of [
       "fixture-12764307.us-east-1.elb.amazonaws.com",
+      "s3-1234567890.us-east-1.elb.amazonaws.com",
+      "s3-gateway-1234567890.us-east-1.elb.amazonaws.com",
+      "s3-gw-0123456789abcdef.elb.us-east-1.amazonaws.com",
+      "s3.us-west-2.amazonaws.com",
       "abc123.execute-api.us-east-1.amazonaws.com",
     ]) {
       const corporate = await testProxy(() => 301);
