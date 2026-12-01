@@ -160,6 +160,24 @@ export const SCATTER_COLORS: GalleryVariant[] = [
     "Coloured by region on a narrow card (span 6): the key wraps",
     issuers("scatter_regions_narrow", 6),
   ),
+  scatter(
+    "scatter-color-long-labels",
+    "Long colour values with the same start on a narrow card (span 4): the key keeps where they differ",
+    {
+      ...issuers("scatter_settlement", 4, "Where cross-border payments settle"),
+      color: "settlement",
+      ...colored(
+        ISSUERS.map(([country, region, volume, rate, payments]) => ({
+          key: country,
+          label: country,
+          x: volume,
+          y: rate,
+          size: payments,
+          color: `Cross-border card-not-present payments from US merchants, settled in ${region}`,
+        })).sort((a, b) => b.size - a.size),
+      ),
+    },
+  ),
   scatter("scatter-color-other", "More than 8 colours: the smallest groups share a grey Other", {
     type: "scatter",
     id: "scatter_categories",
