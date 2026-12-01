@@ -84,6 +84,16 @@ export function columnType(clickhouse: string): ColumnType {
   return { type: "VARCHAR", text: true };
 }
 
+/** The text an integer or decimal column of a DuckDB type must match to be cast without rounding. */
+function exactText(type: string): string | undefined {
+  if (type === "BIGINT" || type === "UBIGINT") return "-?[0-9]+";
+  const decimal = /^DECIMAL\((\d+),(\d+)\)$/.exec(type);
+  if (decimal === null) return undefined;
+  const scale = Number(decimal[2]);
+  const whole = `-?[0-9]{1,${Math.max(1, Number(decimal[1]) - scale)}}`;
+  return scale === 0 ? whole : `${whole}(\\.[0-9]{1,${scale}})?`;
+}
+
 const hogqlName = (name: string) => `\`${name.replaceAll("\\", "\\\\").replaceAll("`", "\\`")}\``;
 
 interface Answer {
@@ -393,6 +403,20 @@ export async function loadPosthog(
       appender.flushSync();
     } finally {
       appender.closeSync();
+    }
+  }
+  for (const column of columns) {
+    const shape = exactText(column.type);
+    if (shape === undefined) continue;
+    const reader = await connection.runAndReadAll(
+      `SELECT count(*) FROM ${RAW_TABLE} WHERE NOT regexp_full_match(${quote(column.name)}, '${shape}')`,
+    );
+    if (Number(reader.getRows()[0]?.[0] ?? 0) > 0) {
+      throw new DatabaseError(
+        "HM2015",
+        `column "${column.name}" of database source "${name}" changed type while the command ran: it holds values that are not ${column.type}`,
+        "run the command again",
+      );
     }
   }
   await connection.run(

@@ -838,3 +838,45 @@ describe("posthog secrets and egress", () => {
     expect(retryAfterSeconds("1.5")).toBe(2);
   });
 });
+
+describe("posthog type drift behind a text cast", () => {
+  const drift = (probe: string, value: string) =>
+    failure((request) =>
+      isProbe(request)
+        ? { json: { columns: ["n"], types: [["n", probe]], results: [] } }
+        : {
+            json: {
+              columns: ["n"],
+              types: [["n", "Nullable(String)"]],
+              results: [[value]],
+              hasMore: false,
+            },
+          },
+    );
+
+  it("refuses text that the probe's integer or decimal type would round", async () => {
+    for (const [probe, value] of [
+      ["UInt64", "1.5"],
+      ["Int64", "1e3"],
+      ["Decimal(10, 2)", "1.505"],
+      ["Decimal(4, 2)", "123.4"],
+      ["Decimal(18, 0)", "2.5"],
+    ] as const) {
+      const reply = await drift(probe, value);
+      expect(reply.error?.code, `${probe} ${value}`).toBe("HM2015");
+    }
+  });
+
+  it("copies text that fits the probe's type exactly", async () => {
+    for (const [probe, value] of [
+      ["UInt64", "18446744073709551615"],
+      ["Int64", "-9223372036854775808"],
+      ["Decimal(10, 2)", "-12.5"],
+      ["Decimal(4, 2)", "0.05"],
+      ["Decimal(18, 0)", "7"],
+    ] as const) {
+      const reply = await drift(probe, value);
+      expect(reply.error, `${probe} ${value}`).toBeUndefined();
+    }
+  });
+});
