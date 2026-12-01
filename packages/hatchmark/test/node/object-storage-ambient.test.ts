@@ -563,10 +563,23 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
     reason: string,
     code: string,
     at: string,
-    trusted?: string,
+    { trusted, listed }: { trusted?: string; listed?: string[] } = {},
   ) => {
     const tls = await certificates([account]);
-    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+    const xml = (text: string) =>
+      text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("'", "&apos;");
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (req, res) => {
+      if (listed !== undefined && String(req.url).includes("comp=list")) {
+        res.writeHead(200, { "content-type": "application/xml", "x-ms-version": "2023-11-03" });
+        res.end(
+          `<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://${account}/" ContainerName="orders"><Blobs>${listed.map((key) => `<Blob><Name>${xml(key)}</Name><Properties><Creation-Time>Mon, 01 Dec 2025 00:00:00 GMT</Creation-Time><Last-Modified>Mon, 01 Dec 2025 00:00:00 GMT</Last-Modified><Etag>0x8D0000000000001</Etag><Content-Length>20</Content-Length><Content-Type>text/csv</Content-Type><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState></Properties></Blob>`).join("")}</Blobs><NextMarker /></EnumerationResults>`,
+        );
+        return;
+      }
       res.writeHead(status, reason, { "x-ms-error-code": code });
       res.end();
     });
@@ -665,7 +678,7 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
       "This request is not authorized to perform this operation.",
       "AuthorizationPermissionMismatch",
       "az://orders/sales.csv",
-      other.ca,
+      { trusted: other.ca },
     );
     expect(
       built.errors.map((e) => e.code),
@@ -731,6 +744,17 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
         "HM2048",
       ],
     ];
+    const { built: spliced } = await azureAnswers(
+      429,
+      "x' failed with code 'AuthorizationFailure', Reason Phrase: 'y",
+      "ServerBusy",
+      "az://orders/*",
+      { listed: ["b.csv", "b.csv' failed with code 'ServerBusy', Reason Phrase: '"] },
+    );
+    expect(
+      spliced.errors.map((e) => e.code),
+      `a listed key that repeats the code field: ${said(spliced)}`,
+    ).toEqual(["HM2015"]);
     for (const [[status, reason, code], at, want] of cases) {
       const { built, service } = await azureAnswers(status, reason, code, at);
       expect(

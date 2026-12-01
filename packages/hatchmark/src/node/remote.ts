@@ -209,7 +209,7 @@ interface Session {
   upstreamFailures: readonly string[];
   ambient?: AmbientCredentials;
   network?: NetworkSettings;
-  objects?: string[];
+  reading?: string;
 }
 
 const AZURE_REFUSALS = new Set([
@@ -263,7 +263,9 @@ function storageError(
   }
   const text =
     redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
-  const sent = [source.path, ...(session.objects ?? [])].sort((x, y) => y.length - x.length);
+  const sent = [source.path, session.reading ?? ""]
+    .filter((sentPath) => sentPath !== "")
+    .sort((x, y) => y.length - x.length);
   const pathless = sent
     .reduce((rest, sentPath) => rest.split(sentPath).join(""), text)
     .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
@@ -641,7 +643,6 @@ export function createRemoteStore(options: {
     try {
       const listedAt = now().getTime();
       const listing = await list(storage.connection, source.path);
-      storage.session.objects = listing.map((object) => object.key);
       if (listing.length === 0) throw new Error("No files found that match the pattern");
       const settled = listing.every((object) => Number(object.modified) < listedAt - RACY_MS);
       if (known?.settled && sameListing(known.listing, listing)) {
@@ -651,10 +652,12 @@ export function createRemoteStore(options: {
       }
       await mkdir(scratch, { recursive: true });
       for (const [i, object] of listing.entries()) {
+        storage.session.reading = object.key;
         const reader = await storage.connection.runAndReadAll(
           "SELECT content FROM read_blob($hm_path)",
           { hm_path: object.key },
         );
+        delete storage.session.reading;
         const content = reader.getRows()[0]?.[0];
         const bytes = content instanceof DuckDBBlobValue ? content.bytes : undefined;
         if (bytes === undefined || String(bytes.length) !== object.size) {
