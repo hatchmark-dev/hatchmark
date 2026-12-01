@@ -11,14 +11,13 @@ Build a first dashboard from sample data in a few commands.
 Hatchmark needs Node.js 22.18 or later (23.6 or later on Node.js 23).
 
 ```sh
-mkdir shop && cd shop
-npm install --save-dev --save-exact hatchmark
-npx hatchmark init
+npx hatchmark init shop
+cd shop
 ```
 
-Installing first pins the exact version in `package.json`, so everyone on the project and the
-agent's MCP server, which `init` sets up, run the same one. `init` writes a sample project: US
-orders data, four metrics and a `sales` dashboard. For an empty project, see
+`init` writes a sample project: US orders data, four metrics and a `sales` dashboard. To pin the
+version for everyone on the project, run `npm install --save-dev --save-exact hatchmark` in it;
+the agent's MCP server, which `init` sets up, then runs that same version. For an empty project, see
 [project.md](../reference/project.md#starting-from-init---template-minimal).
 
 The docs write commands as `hatchmark <command>`; in a project, run them as
