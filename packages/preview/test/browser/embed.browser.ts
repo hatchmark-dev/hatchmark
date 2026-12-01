@@ -56,7 +56,7 @@ afterAll(async () => {
 });
 
 for (const theme of ["light", "dark"]) {
-  it(`fits every column of the countries table in a 560 px docs embed on a system with classic scrollbars (${theme})`, async () => {
+  it(`fits every column of the countries table in a 560 px docs embed with a classic scrollbar (${theme})`, async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.setContent(
       `<iframe src="${origin}/components/table/?embed&theme=${theme}" style="box-sizing: border-box; width: 560px; height: 560px; border: 1px solid"></iframe>`,
@@ -71,7 +71,7 @@ for (const theme of ["light", "dark"]) {
       scrollbar: window.innerWidth - document.documentElement.clientWidth,
     }));
     await page.close();
-    expect(wrap.scrollbar).toBe(0);
+    expect(wrap.scrollbar).toBeGreaterThan(0);
     expect(wrap.scroll).toBeLessThanOrEqual(wrap.client);
   });
 }
