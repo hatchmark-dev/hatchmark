@@ -9,6 +9,7 @@ import { EXAMPLES, serveBuild } from "./built.js";
 interface Pick {
   id: string;
   keys: (string | null)[];
+  more?: (string | number | boolean)[];
 }
 
 async function withSeveralNetworks(): Promise<string> {
@@ -32,7 +33,7 @@ it.each([
   ["meridian-pay", 1, [""]],
   ["meridian-pay with several networks", 1, ["", "network=Visa&network=Mastercard"]],
 ] as const)(
-  "%s: every pick a block's payload offers applies in that state",
+  "%s: a block's payload offers a pick exactly when it applies in that state",
   async (name, least, states) => {
     const copy = name.includes("several") ? await withSeveralNetworks() : undefined;
     const out = await serveBuild(copy ?? path.join(EXAMPLES, name));
@@ -53,13 +54,18 @@ it.each([
       const offered: string[] = [];
       for (const d of (await get("/dashboards")).body.dashboards) {
         const info = (await get(`/dashboards/${d.name}`)).body;
-        const accepted = new Set((info.filters.picks ?? []).map((p: { id: string }) => p.id));
+        const columns = new Map<string, string[]>(
+          (info.filters.picks ?? []).map((p: { id: string; options: string[] }) => [
+            p.id,
+            p.options,
+          ]),
+        );
         for (const state of states) {
           for (const block of info.blocks) {
             const at = `/dashboards/${d.name}/blocks/${block.id}`;
             const pick = (await get(`${at}?${state}`)).body.block.pick as Pick | undefined;
             if (pick === undefined) continue;
-            expect(accepted.has(pick.id), at).toBe(true);
+            expect(columns.has(pick.id), at).toBe(true);
             for (const key of pick.keys.filter((k) => k !== null).slice(0, 3)) {
               const query = new URLSearchParams(state);
               query.set(pick.id, key);
@@ -67,6 +73,16 @@ it.each([
               expect(picked.status, `${at}?${query}`).toBe(200);
               expect(picked.body.state.cleared, `${at}?${query}`).toBeUndefined();
               expect(picked.body.state.picks, `${at}?${query}`).toEqual({ [pick.id]: key });
+            }
+            const withheld = (columns.get(pick.id) ?? []).filter(
+              (k) => !pick.keys.includes(k) && !(pick.more ?? []).some((v) => String(v) === k),
+            );
+            for (const key of withheld.slice(0, 3)) {
+              const query = new URLSearchParams(state);
+              query.set(pick.id, key);
+              const picked = await get(`${at}?${query}`);
+              expect(picked.status, `${at}?${query}`).toBe(200);
+              expect(picked.body.state.picks, `${at}?${query}`).toBeUndefined();
             }
             offered.push(`${at}?${state}`);
           }

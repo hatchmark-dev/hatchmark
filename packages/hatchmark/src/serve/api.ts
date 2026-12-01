@@ -336,7 +336,9 @@ export function createApi(
           };
     }
     const applies = (pick: string, key: string) => pickApplies(page, params, bare, pick, key);
-    return { value: payloadOf(resolved, id, look, meta, applies) };
+    if (!("deferred" in first)) return { value: payloadOf(resolved, id, look, meta, applies) };
+    const payload = await gate(() => payloadOf(resolved, id, look, meta, applies));
+    return payload ?? { problem: BUSY };
   };
 
   return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {

@@ -106,7 +106,7 @@ const invalid = (id: string, value: string, expected: string[]): { problem: Stat
 
 /**
  * Whether the page applies a pick of key on filter id in the state params name, rather than
- * clearing it. A state computed on request has no stored picks, so it applies none.
+ * clearing it: the answer a request for that pick in that state gets.
  */
 export function pickApplies(
   page: PageData,
@@ -118,14 +118,8 @@ export function pickApplies(
   const picked = new URLSearchParams(params);
   for (const column of page.segments?.crossfilter ?? []) picked.delete(column.id);
   picked.set(id, key);
-  const period = page.data.periodFilter?.id;
-  const state = resolvePageState(page, picked, bare, false);
-  if ("problem" in state) return false;
-  if (!("deferred" in state)) return state.cleared === undefined;
-  if (period === undefined || !picked.has(period)) return false;
-  picked.delete(period);
-  const stored = resolvePageState(page, picked, bare, false);
-  return !("problem" in stored) && !("deferred" in stored) && stored.cleared === undefined;
+  const state = resolvePageState(page, picked, bare);
+  return !("problem" in state) && state.picks?.[id] === key;
 }
 
 /**
