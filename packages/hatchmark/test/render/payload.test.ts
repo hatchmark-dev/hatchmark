@@ -70,7 +70,7 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
   it("carry the heading the block's card first shows", () => {
     const { layoutGroups: _, ...whole } = data;
     for (const block of data.blocks) {
-      const payload = blockPayload(data, block.id, LOOK, geographies);
+      const payload = blockPayload(data, block.id, LOOK, { geographies });
       const [alone] = render({ ...whole, blocks: [block] });
       expect(payload?.heading, block.id).toEqual(shownHeading(alone?.html ?? ""));
     }
@@ -96,7 +96,7 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
     for (const item of render(data)) {
       const [id] = item.blocks;
       if (item.blocks.length !== 1 || id === undefined) continue;
-      expect(blockPayload(data, id, LOOK, geographies)?.heading, id).toEqual(
+      expect(blockPayload(data, id, LOOK, { geographies })?.heading, id).toEqual(
         shownHeading(item.html),
       );
     }
