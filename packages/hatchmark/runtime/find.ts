@@ -13,10 +13,10 @@ interface Hit {
 }
 
 const fold = (text: string): string[] =>
-  Array.from(
-    text,
-    (c) => Array.from(c.normalize("NFD").toLowerCase().replace(/\p{M}/gu, ""))[0] ?? c,
-  );
+  Array.from(text.normalize("NFC"), (c) => {
+    const bare = Array.from(c.normalize("NFD").toLowerCase().replace(/\p{M}/gu, ""));
+    return bare.length === 1 ? (bare[0] ?? c) : c.toLowerCase();
+  });
 
 const wordStart = (text: string[], at: number) =>
   at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1] ?? "");
@@ -92,7 +92,7 @@ function readEntries(list: Element): Entry[] {
 function marked(doc: Document, className: string, text: string, at: Set<number>): HTMLSpanElement {
   const span = doc.createElement("span");
   span.className = className;
-  Array.from(text).forEach((c, i) => {
+  Array.from(text.normalize("NFC")).forEach((c, i) => {
     const last = span.lastChild;
     const hit = at.has(i);
     if (hit && last instanceof HTMLElement) last.append(c);
@@ -102,9 +102,13 @@ function marked(doc: Document, className: string, text: string, at: Set<number>)
   return span;
 }
 
-const editable = (target: EventTarget | null) =>
+const editable = (target: EventTarget | undefined) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+const shortcutK = (event: KeyboardEvent) =>
+  event.key.toLowerCase() === "k" ||
+  (/^[^\p{ASCII}]$/u.test(event.key) && /\p{L}/u.test(event.key) && event.code === "KeyK");
 
 export function mountFind(doc: Document): void {
   const list = doc.querySelector(".hm-nav-list");
@@ -140,12 +144,20 @@ export function mountFind(doc: Document): void {
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "true");
   input.setAttribute("aria-controls", "hm-find-list");
-  field.append(input);
+  const close = Object.assign(doc.createElement("button"), {
+    type: "button",
+    className: "hm-find-close",
+  });
+  close.setAttribute("aria-label", "Close");
+  close.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
+  field.append(input, close);
   const options = doc.createElement("div");
   options.className = "hm-find-list";
   options.id = "hm-find-list";
   options.setAttribute("role", "listbox");
   options.setAttribute("aria-label", "Pages");
+  options.tabIndex = -1;
   const empty = Object.assign(doc.createElement("p"), {
     className: "hm-find-empty",
     textContent: "No matching pages",
@@ -184,7 +196,7 @@ export function mountFind(doc: Document): void {
     links = hits.map((hit, i) => {
       const link = doc.createElement("a");
       link.id = `hm-find-o${i}`;
-      link.href = hit.entry.href;
+      link.href = hit.entry.current ? doc.location.href : hit.entry.href;
       link.tabIndex = -1;
       link.setAttribute("role", "option");
       link.setAttribute("aria-selected", "false");
@@ -207,23 +219,45 @@ export function mountFind(doc: Document): void {
         : 0,
     );
   };
-  const open = () => {
+  const view = doc.defaultView;
+  const viewport = view?.visualViewport;
+  const fit = () => {
+    if (!viewport) return;
+    dialog.style.setProperty("--hm-find-top", `${viewport.offsetTop}px`);
+    dialog.style.setProperty("--hm-find-height", `${viewport.height}px`);
+  };
+  let back: HTMLElement | undefined;
+  const open = (from?: HTMLElement) => {
     if (dialog.open) return;
     doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]")?.close();
+    back = from ?? (doc.activeElement instanceof HTMLElement ? doc.activeElement : undefined);
     input.value = "";
-    render();
+    fit();
     dialog.showModal();
+    render();
     input.focus();
   };
+  dialog.addEventListener("close", () => {
+    back?.focus();
+    back = undefined;
+  });
+  viewport?.addEventListener("resize", fit);
+  viewport?.addEventListener("scroll", fit);
   const go = (link: HTMLAnchorElement, newTab: boolean) => {
     if (newTab) {
-      doc.defaultView?.open(link.href, "_blank", "noopener");
+      view?.open(link.href, "_blank", "noopener");
       return;
     }
     dialog.close();
-    doc.location.assign(link.href);
+    if (link.getAttribute("aria-current") !== "page") doc.location.assign(link.href);
   };
-  for (const opener of openers) opener.addEventListener("click", open);
+  for (const opener of openers) opener.addEventListener("click", () => open(opener));
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    event.preventDefault();
+    (doc.activeElement === input ? close : input).focus();
+  });
   input.addEventListener("input", render);
   input.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
@@ -243,28 +277,26 @@ export function mountFind(doc: Document): void {
   });
   options.addEventListener("click", (event) => {
     const link = (event.target as Element).closest("a");
-    if (link && !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0))
-      dialog.close();
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    if (link.getAttribute("aria-current") === "page") event.preventDefault();
+    dialog.close();
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
   doc.addEventListener("keydown", (event) => {
-    const k =
-      event.key.length === 1 && /[a-z]/i.test(event.key)
-        ? event.key.toLowerCase() === "k"
-        : event.code === "KeyK";
-    if (!k || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-    if (event.target === input) {
+    if (event.isComposing || !shortcutK(event)) return;
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    const target = event.composedPath()[0];
+    if (target === input) {
       event.preventDefault();
       dialog.close();
       return;
     }
-    if (editable(event.target)) return;
+    if (editable(target)) return;
     event.preventDefault();
     open();
   });
-  const view = doc.defaultView;
   view?.addEventListener("pageshow", (event) => {
     if (event.persisted) dialog.close();
   });
