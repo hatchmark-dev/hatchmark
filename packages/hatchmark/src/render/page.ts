@@ -1505,11 +1505,26 @@ function iconLinks(icons: Partial<Record<FaviconFile, string>>): string {
   ].join("");
 }
 
+function shareMeta(meta: { title: string; site: string; description?: string | undefined }) {
+  const tag = (attr: string, name: string, content: string) =>
+    `<meta ${attr}="${name}" content="${esc(content)}">`;
+  const description = meta.description?.replace(/\s+/g, " ").trim();
+  return [
+    ...(description ? [tag("name", "description", description)] : []),
+    tag("property", "og:type", "website"),
+    tag("property", "og:site_name", meta.site),
+    tag("property", "og:title", meta.title),
+    ...(description ? [tag("property", "og:description", description)] : []),
+    tag("name", "twitter:card", "summary"),
+  ].join("\n");
+}
+
 function document(
   title: string,
   head: string,
   body: string,
   nav?: { nav: PageNav; project: string; logo?: string | undefined },
+  share?: { title: string; site: string; description?: string | undefined },
 ): string {
   const root = `<div class="hm-root"${nav ? ' id="hm-content" tabindex="-1"' : ""}>${body}</div>`;
   return `<!doctype html>
@@ -1519,7 +1534,7 @@ function document(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="generator" content="Hatchmark">
 <title>${esc(title)}</title>
-${head}
+${share ? `${shareMeta(share)}\n` : ""}${head}
 </head>
 <body>
 ${nav ? `<div class="hm-shell">${navHtml(nav.nav, nav.project, nav.logo)}${root}</div>` : root}
@@ -1686,6 +1701,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
     })}${options.nav ? `<style>${navStyles(theme)}</style>` : ""}`,
     body,
     options.nav ? { nav: options.nav, project: data.project, logo: options.logo } : undefined,
+    { title: data.title, site: data.project, description: data.description },
   );
 }
 
