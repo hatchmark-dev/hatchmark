@@ -452,43 +452,6 @@ export async function executionContext(
   return { context, diagnostics: notes };
 }
 
-/** A map's inset query (BlockPlan.insetRows): rows by region over all time, with no filter. */
-function insetQuery(query: PlannedQuery): boolean {
-  return (
-    query.params.length === 0 &&
-    query.window.range === "all_time" &&
-    query.window.column === undefined &&
-    query.measures.length === 1 &&
-    query.measures[0]?.metric === ROWS_MEASURE.metric &&
-    query.dimensions.length === 1 &&
-    query.dimensions[0]?.kind === "region"
-  );
-}
-
-/**
- * The executor with each map's inset query run once and its result reused, since no binding or
- * as-of date changes it: for the runs that build one dashboard.
- */
-export function reusingInsetQueries<E extends DashboardExecutor>(executor: E): E {
-  const results = new Map<string, Promise<QueryResult>>();
-  const execute: QueryExecutor["execute"] = (query, context) => {
-    if (!insetQuery(query)) return executor.execute(query, context);
-    const found = results.get(query.id);
-    if (found) return found;
-    const result = executor.execute(query, context);
-    results.set(query.id, result);
-    result.catch(() => results.delete(query.id));
-    return result;
-  };
-  return new Proxy(executor, {
-    get(target, property) {
-      if (property === "execute") return execute;
-      const value = Reflect.get(target, property, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
-}
-
 /**
  * Plans a dashboard, runs its queries and assembles DashboardData, with the filter defaults bound.
  * The project is checked first: any error in hatchmark.yaml, a metric, or this dashboard is
