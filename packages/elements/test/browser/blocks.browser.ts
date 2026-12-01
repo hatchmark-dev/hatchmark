@@ -38,10 +38,14 @@ function measure(root: Document | ShadowRoot, id: string) {
   );
   const strip = card.closest(".hm-strip");
   const edges = strip ? getComputedStyle(strip) : null;
-  const notes = [...card.querySelectorAll<HTMLElement>(".hm-kpi-note, .hm-kpi-note-m")];
-  for (const note of notes) note.style.display = "none";
+  const phoneNote = card.querySelector<HTMLElement>(".hm-kpi-note-m");
+  const notes =
+    phoneNote && phoneNote.offsetParent !== null
+      ? [...phoneNote.querySelectorAll(":scope > span > span")].map((part) => part.textContent)
+      : [];
+  if (phoneNote) phoneNote.style.display = "none";
   const text = (card as HTMLElement).innerText.replace(/\s+/g, " ").trim();
-  for (const note of notes) note.style.display = "";
+  if (phoneNote) phoneNote.style.display = "";
   return {
     host: edges
       ? Math.round(
@@ -57,6 +61,7 @@ function measure(root: Document | ShadowRoot, id: string) {
       return `${Math.round(r.width)}x${Math.round(r.height)}:${s.querySelectorAll("text").length}`;
     }),
     text,
+    notes,
   };
 }
 
@@ -126,10 +131,14 @@ describe.each([
               Object.entries(pageLook)
                 .filter(
                   ([k, v]) =>
+                    k !== "notes" &&
                     JSON.stringify(v) !== JSON.stringify(embedLook[k as keyof typeof embedLook]),
                 )
                 .map(([k, v]) => [k, [v, embedLook[k as keyof typeof embedLook]]]),
             );
+            let matched = 0;
+            for (const part of embedLook.notes) if (part === pageLook.notes[matched]) matched++;
+            if (matched < pageLook.notes.length) diff.notes = [pageLook.notes, embedLook.notes];
             if (Object.keys(diff).length > 0) diffs[id] = diff;
           }
           expect(diffs).toEqual({});
