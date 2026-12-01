@@ -241,7 +241,8 @@ export function mountFind(doc: Document): void {
     input.focus();
   };
   dialog.addEventListener("close", () => {
-    back?.focus();
+    const now = doc.activeElement;
+    if (now === null || now === doc.body || dialog.contains(now)) back?.focus();
     back = undefined;
   });
   viewport?.addEventListener("resize", fit);

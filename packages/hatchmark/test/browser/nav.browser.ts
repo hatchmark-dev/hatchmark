@@ -255,6 +255,21 @@ describe("navigation", () => {
     });
     await page.keyboard.press("Control+k");
     expect(await finder.isVisible()).toBe(false);
+    await button.click();
+    const focused = await page.evaluate(async () => {
+      const field = document.querySelector("input");
+      const dialog = document.querySelector(".hm-find-dialog");
+      const closed = new Promise((resolve) =>
+        dialog?.addEventListener("close", resolve, { once: true }),
+      );
+      dialog?.querySelector<HTMLButtonElement>(".hm-find-close")?.click();
+      field?.focus();
+      await closed;
+      return document.activeElement === field;
+    });
+    expect(focused).toBe(true);
+    await page.keyboard.press("Control+k");
+    expect(await finder.isVisible()).toBe(false);
     await page.emulateMedia({ media: "print" });
     expect(await button.isVisible()).toBe(false);
     await page.close();
