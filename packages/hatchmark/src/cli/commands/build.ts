@@ -797,7 +797,7 @@ export async function periodPage(
         .flatMap((own) => (own.data?.custom ? [own.data.custom.span.start] : []))
         .sort()[0];
       for (const [state, own] of owns) {
-        if (own.data?.custom === undefined || own.data.custom.span.start === spanStart) continue;
+        if (spanStart === undefined || own.data?.custom?.span.start === spanStart) continue;
         const again = await run(state);
         owns.set(state, again);
         if (state.data === data) periods = again;

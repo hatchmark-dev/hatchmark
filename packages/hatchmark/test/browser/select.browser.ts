@@ -542,6 +542,20 @@ describe("listed selects with a period filter and two bands", () => {
         ],
         blocks: [{ type: "kpi", id: "revenue", metric: "revenue" }],
       },
+      "dashboards/custom.yaml": {
+        title: "Custom",
+        period: PERIOD,
+        filters: [
+          {
+            type: "period",
+            id: "period",
+            options: ["last_30_days", "last_90_days"],
+            default: "last_90_days",
+          },
+          { ...LISTED_CHANNEL, options: [...CHANNELS, "Ghost"] },
+        ],
+        blocks: [{ type: "kpi", id: "revenue", metric: "revenue" }],
+      },
       "reports/bands.md": [
         "---",
         "title: Bands",
@@ -623,6 +637,36 @@ describe("listed selects with a period filter and two bands", () => {
     expect(new URL(page.url()).searchParams.get("period")).toBe("last_30_days");
     expect(errors).toEqual([]);
     await page.close();
+  });
+
+  it("keeps a custom range across an option no row holds", async () => {
+    const range = "2026-04-01..2026-04-30";
+    const inApril = (channel: string) =>
+      ORDERS.filter((o) => o.channel === channel && o.day.startsWith("2026-04")).reduce(
+        (s, o) => s + o.amount,
+        0,
+      );
+    const { page, errors } = await visit(
+      engines[0] as Browser,
+      "custom",
+      `?period=${range}&channel=Paid`,
+    );
+    await settled(page);
+    await expect.poll(() => number(page, "Revenue")).toBe(inApril("Paid"));
+    await option(page, "channel", "Ghost").click();
+    await settled(page);
+    expect(new URL(page.url()).searchParams.get("period")).toBe(range);
+    await expect.poll(() => number(page, "Revenue")).toBe(0);
+    await option(page, "channel", "Paid").click();
+    await settled(page);
+    expect(new URL(page.url()).searchParams.get("period")).toBe(range);
+    await expect.poll(() => number(page, "Revenue")).toBe(inApril("Paid"));
+    const direct = await visit(engines[0] as Browser, "custom", `?period=${range}&channel=Ghost`);
+    await settled(direct.page);
+    expect(new URL(direct.page.url()).searchParams.get("period")).toBe(range);
+    expect([...errors, ...direct.errors]).toEqual([]);
+    await page.close();
+    await direct.page.close();
   });
 
   it("keys each control by its filter, whatever order the bands draw them in", async () => {
