@@ -1,0 +1,19 @@
+name: Install Playwright browsers
+description: Installs Chromium and WebKit with system dependencies, retrying slow apt mirrors.
+runs:
+  using: composite
+  steps:
+    - name: Configure apt retries
+      shell: bash
+      run: |
+        printf '%s\n' 'Acquire::Retries "5";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
+    - name: Install browsers
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if pnpm --filter hatchmark exec playwright install --with-deps chromium webkit; then exit 0; fi
+          echo "playwright install failed (attempt $attempt)"
+          sudo apt-get update || true
+          sleep $((attempt * 10))
+        done
+        exit 1

@@ -380,6 +380,7 @@ jobs:
   browser:
     if: github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -392,7 +393,7 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm --filter hatchmark exec playwright install --with-deps chromium webkit
+      - uses: ./.github/actions/playwright-install
       - run: pnpm build
       - run: pnpm test:browser
 
