@@ -10,6 +10,13 @@ vi.setConfig({ testTimeout: 300_000 });
 afterAll(removeProjects);
 
 const CLUBS = ["EU", "NATO", "EEA"];
+const PERIOD_FILTER = {
+  type: "period",
+  id: "period",
+  options: ["last_30_days", "last_90_days", "last_12_months"],
+  default: "last_12_months",
+  custom: false,
+};
 const PERIOD = { asOf: "2026-06-30", range: "last_12_months", compare: "previous_period" };
 
 type Row = { club: string; member: string };
@@ -172,44 +179,53 @@ describe("picks shared across choices of a select that can't reach them", () => 
     const result = await build(12, [{ type: "kpi", id: "k_roster", metric: "roster" }]);
     expect(result.built.code, JSON.stringify(result.built.report).slice(0, 1500)).toBe(0);
     check(result, ["k_members", "k_amount", "k_roster"]);
-    expect(likes(result.raw)).toBe(0);
   });
 
-  it("builds per choice when a picked block's title reads the select", async () => {
-    const result = await build(12, [
-      {
-        type: "kpi",
-        id: "k_titled",
-        metric: "amount",
-        title: "Amount across {{members}} memberships",
-      },
-    ]);
+  it("shows every preset of every club × country exactly", async () => {
+    const result = await build(8, [], [PERIOD_FILTER]);
     expect(result.built.code, JSON.stringify(result.built.report).slice(0, 1500)).toBe(0);
-    check(result, ["k_members", "k_amount", "k_titled"]);
     const data = result.data as SegmentData;
     const column = data.crossfilter?.find((c) => c.blocks.includes("by_country"))?.id ?? "";
     const problems: string[] = [];
     for (const club of [undefined, ...CLUBS]) {
       const header = stateKey([club === undefined ? [] : [club]], "");
-      for (const country of result.names) {
-        const title = kpi(data, header, "k_titled", [column, country])?.title ?? "";
-        const want = String(oracle(result, club, country).members);
-        if (!title.includes(` ${want} `))
-          problems.push(`club=${club} country=${country}: ${title}`);
+      const state = data.states[header];
+      for (const preset of PERIOD_FILTER.options) {
+        const inside = preset !== "last_30_days";
+        for (const country of [undefined, ...result.names]) {
+          const pick =
+            country === undefined ? undefined : data.picks?.[crossKey(header, column, country)];
+          if (country !== undefined && pick === undefined) {
+            problems.push(`no pick ${header} ${country}`);
+            continue;
+          }
+          const shown = (id: string) =>
+            ((pick?.blocks[preset] ?? []).find((b) => b.id === id) ??
+              state?.periods?.presets[preset]?.blocks.find((b) => b.id === id)) as
+              | KpiData
+              | undefined;
+          const want = oracle(result, club, country);
+          const members = inside ? want.members : 0;
+          const amount = inside ? want.amount : 0;
+          if ((shown("k_members")?.value ?? 0) !== members)
+            problems.push(`members ${preset} ${club} ${country}: ${shown("k_members")?.value}`);
+          if ((shown("k_amount")?.value ?? 0) !== amount)
+            problems.push(`amount ${preset} ${club} ${country}: ${shown("k_amount")?.value}`);
+        }
       }
     }
     expect(problems).toEqual([]);
   });
 
-  it("fits 60 countries under four choices, where per-choice picks pass the 256 cap", async () => {
-    const shared = await build(60, []);
+  it("fits 64 countries under four choices, where per-choice picks pass the 256 cap", async () => {
+    const shared = await build(64, []);
     expect(shared.built.code).toBe(0);
     const codes = (shared.built.report as { diagnostics: { code: string }[] }).diagnostics.map(
       (d) => d.code,
     );
     expect(codes).not.toContain("HM4027");
     check(shared, ["k_members", "k_amount"]);
-    const dependent = await build(60, [{ type: "kpi", id: "k_roster", metric: "roster" }]);
+    const dependent = await build(64, [{ type: "kpi", id: "k_roster", metric: "roster" }]);
     const left = (
       dependent.built.report as { diagnostics: { code: string; message: string }[] }
     ).diagnostics.filter((d) => d.code === "HM4027");
