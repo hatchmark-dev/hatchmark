@@ -855,6 +855,51 @@ describe("map that switches values in a browser", () => {
     expect(await checked(stale)).toBe("Chargeback rate");
     expect(await search(stale)).toBe("?metric.map_payments=chargeback_rate");
     await stale.close();
+
+    const encoded = await at(
+      "?metric%2Emap_payments=auth_rate&metric.map_payments=gone&metric%2Enothing=auth_rate&keep%2Eme=1",
+    );
+    expect(await checked(encoded)).toBe("Authorization rate");
+    expect(await search(encoded)).toBe("?metric.map_payments=auth_rate&keep%2Eme=1");
+    await encoded.locator(".hm-map-card .hm-seg button").nth(0).click();
+    expect(await search(encoded)).toBe("?keep%2Eme=1");
+    await encoded.reload();
+    await encoded.addScriptTag({ path: RUNTIME });
+    expect(await checked(encoded)).toBe("Payment volume");
+    await encoded.close();
+
+    const explicit = await at("?metric.map_payments=payment_volume");
+    expect(await checked(explicit)).toBe("Payment volume");
+    expect(await search(explicit)).toBe("");
+    await explicit.close();
+  });
+
+  it("follows the metric in the address on Back and Forward within the page", async () => {
+    const html = pageHtml(variant("map-world-switch"));
+    for (const engine of [browser, safari]) {
+      const page = await engine.newPage({ viewport: { width: 1440, height: 1000 } });
+      await page.route("http://hm.test/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: html }),
+      );
+      await page.goto("http://hm.test/");
+      await page.addScriptTag({ path: RUNTIME });
+      const checked = () =>
+        page.locator(".hm-map-card .hm-seg button[aria-checked=true]").textContent();
+      await page.evaluate(() => {
+        location.hash = "detail";
+      });
+      await page.locator(".hm-map-card .hm-seg button").nth(1).click();
+      expect(await page.evaluate(() => location.search)).toBe("?metric.map_payments=auth_rate");
+      await page.goBack();
+      expect(await page.evaluate(() => location.search)).toBe("");
+      expect(await checked()).toBe("Payment volume");
+      expect(await page.locator(`${shown} .hm-map-list`).getAttribute("aria-label")).toBe(
+        "Payment volume, ranked",
+      );
+      await page.goForward();
+      expect(await checked()).toBe("Authorization rate");
+      await page.close();
+    }
   });
 
   it("keeps the switch in the card head at 390 px", async () => {

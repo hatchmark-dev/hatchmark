@@ -787,18 +787,27 @@ const METRIC_KEY = "metric:";
  */
 function readMetrics(params: URLSearchParams): void {
   const cards = [...document.querySelectorAll<HTMLElement>("[data-hm-values]")];
+  for (const card of cards) grains.cards.delete(cardKey(card));
   for (const name of new Set(params.keys())) {
     if (!name.startsWith(METRIC)) continue;
     const card = cards.find((c) => c.dataset.hmValues === name.slice(METRIC.length));
-    const offered = new Set(
-      [...(card?.querySelectorAll<HTMLElement>(".hm-seg button") ?? [])].map(
-        (b) => b.dataset.hmGrain,
-      ),
+    const keys = [...(card?.querySelectorAll<HTMLElement>(".hm-seg button") ?? [])].map(
+      (b) => b.dataset.hmGrain,
     );
     const values = params.getAll(name);
-    const metric = values.findLast((v) => offered.has(`${METRIC_KEY}${v}`));
+    const metric = values.findLast((v) => keys.includes(`${METRIC_KEY}${v}`));
     if (card && metric !== undefined) grains.cards.set(cardKey(card), `${METRIC_KEY}${metric}`);
-    if (metric === undefined || values.length > 1) writeParam(name, metric);
+    const kept = metric === undefined || keys[0] === `${METRIC_KEY}${metric}` ? undefined : metric;
+    if (kept === undefined || values.length > 1) writeParam(name, kept);
+  }
+}
+
+function followMetrics(): void {
+  readMetrics(new URLSearchParams(location.search));
+  for (const card of document.querySelectorAll<HTMLElement>("[data-hm-values]")) {
+    const first = card.querySelector<HTMLElement>(".hm-seg button")?.dataset.hmGrain;
+    const key = grains.cards.get(cardKey(card)) ?? first;
+    if (key !== undefined) selectGrain(card, key);
   }
 }
 
@@ -891,6 +900,7 @@ function start(): void {
   wireKpiAbout();
   readZooms(params);
   readMetrics(params);
+  addEventListener("popstate", followMetrics);
   mount(document);
   mountNav(document);
   for (const root of document.querySelectorAll<HTMLElement>("[data-hm-period]")) {
