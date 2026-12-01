@@ -524,7 +524,7 @@ describe.skipIf(AZURE === undefined)("Azure sources", () => {
         built.errors.map((e) => e.code + " " + e.message),
         blob,
       ).toEqual([
-        'HM2015 cannot measure source horizons: the connection string in SHOP_AZURE for cloud storage source "s" sets BlobEndpoint to a value that is not an http:// or https:// URL',
+        'HM2015 the connection string in SHOP_AZURE for cloud storage source "s" sets BlobEndpoint to a value that is not an http:// or https:// URL',
       ]);
     }
   });

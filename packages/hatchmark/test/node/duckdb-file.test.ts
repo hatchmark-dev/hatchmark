@@ -216,6 +216,46 @@ describe("duckdb file sources", () => {
     );
   });
 
+  it("reports a coded source error in its own words, with its help, whichever step reads it first", async () => {
+    for (const step of ["horizon", "query"]) {
+      const root = await project({ table: "outside", freshness: undefined });
+      await writeFile(path.join(root, "data", "rows.csv"), "amount,at\n1,2025-01-10T12:00:00\n");
+      await database(path.join(root, "data", "shop.duckdb"), [
+        `CREATE VIEW outside AS SELECT * FROM read_csv('${path.join(root, "data", "rows.csv")}')`,
+      ]);
+      if (step === "query") {
+        await writeFile(
+          path.join(root, "metrics", "rows.yaml"),
+          toYaml({
+            label: "Rows",
+            format: { type: "number" },
+            better: "up",
+            type: "aggregate",
+            table: "sales",
+            aggregate: "count",
+          }),
+        );
+        await writeFile(
+          path.join(root, "dashboards", "totals.yaml"),
+          toYaml({
+            title: "Rows",
+            period: PERIOD,
+            blocks: [{ type: "kpi", id: "n", metric: "rows" }],
+          }),
+        );
+      }
+      const { diagnostics } = await dashboard(root);
+      expect(diagnostics, step).toEqual([
+        expect.objectContaining({
+          code: "HM2015",
+          message:
+            '"outside" of DuckDB source "sales" reads a file or URL outside data/shop.duckdb, which Hatchmark does not open',
+          help: expect.stringContaining("declare that file as its own source"),
+        }),
+      ]);
+    }
+  });
+
   it("reuses the cache until the file changes, and matches --no-cache", async () => {
     const root = await project({ table: "sales" });
     expect((await cliJson(root, ["build"])).code).toBe(0);

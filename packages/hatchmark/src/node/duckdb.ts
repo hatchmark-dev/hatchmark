@@ -895,7 +895,7 @@ function fileDatabaseError(name: string, source: FileSource, error: unknown): un
   if (/^Permission Error:/.test(text)) {
     return Object.assign(
       new Error(
-        `"${source.table}" ${of} reads a file or URL outside ${source.path}, which Hatchmark does not open: ${text.split("\n")[0]}`,
+        `"${source.table}" ${of} reads a file or URL outside ${source.path}, which Hatchmark does not open`,
       ),
       {
         code: "HM2015",
