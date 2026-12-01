@@ -290,11 +290,18 @@ function dimensionSql(
   dimension: PlannedQuery["dimensions"][number],
   context: ExecutionContext,
   sql: Sql,
+  regionKey: RegionKey,
   rowsKept: readonly string[] = [],
 ): string {
   if (dimension.kind === "cohort") {
     const { column: time, entity, grain, filters } = dimension;
-    const bucket = dimensionSql(source, { kind: "time", column: time, grain }, context, sql);
+    const bucket = dimensionSql(
+      source,
+      { kind: "time", column: time, grain },
+      context,
+      sql,
+      regionKey,
+    );
     const when = [...filters.map((f) => filterSql(source, f, context, sql)), ...rowsKept];
     const first = when.length === 0 ? bucket : `CASE WHEN ${when.join(" AND ")} THEN ${bucket} END`;
     const key = quote(column(source, entity).name);
@@ -302,7 +309,7 @@ function dimensionSql(
   }
   if (dimension.kind === "time" && dimension.filters !== undefined) {
     const { filters, ...plain } = dimension;
-    const bucket = dimensionSql(source, plain, context, sql);
+    const bucket = dimensionSql(source, plain, context, sql, regionKey);
     const when = filters.map((f) => filterSql(source, f, context, sql));
     return when.length === 0 ? bucket : `CASE WHEN ${when.join(" AND ")} THEN ${bucket} END`;
   }
@@ -331,7 +338,7 @@ function dimensionSql(
   }
   const { name, type } = column(source, dimension.column);
   const q = quote(name);
-  if (dimension.kind === "region") return regionKeySql(dimension.geo, q);
+  if (dimension.kind === "region") return regionKey(dimension.geo, name);
   if (type === "VARCHAR" || type === "BOOLEAN" || type === "DATE" || NUMERIC.test(type)) return q;
   if (type.startsWith("DECIMAL")) return `CAST(${q} AS DOUBLE)`;
   if (isTimestamp(type)) {
@@ -448,8 +455,52 @@ export function fanGroups(query: PlannedQuery, contexts: readonly ExecutionConte
   return best;
 }
 
-function builtQuery(
+type RegionKey = (geo: GeographyId, name: string) => string;
+
+function keyRegions(
   source: SqlSource,
+  query: PlannedQuery,
+  fanParam: string | undefined,
+  free: (base: string) => string,
+): { source: SqlSource; regionKey: RegionKey } {
+  const geosOf = new Map<string, Set<GeographyId>>();
+  const need = (name: string, geo: GeographyId) => {
+    const actual = column(source, name).name;
+    geosOf.set(actual, (geosOf.get(actual) ?? new Set()).add(geo));
+  };
+  for (const d of [...query.dimensions, ...(query.among?.dimensions ?? [])]) {
+    if (d.kind === "region") need(d.column, d.geo);
+  }
+  for (const p of query.params) {
+    if (p.kind === "select" && p.id !== fanParam)
+      for (const geo of p.geos ?? []) need(p.column, geo);
+  }
+  const refs = new Map<string, string>();
+  const at = (geo: GeographyId, name: string) => `${geo} ${name}`;
+  const picks: string[] = [];
+  const joins = [...geosOf].map(([name, geos], c) => {
+    const keys = `"hm_k${c}"`;
+    const ids = [...geos].map((geo, g) => {
+      const ref = free(`hm_region${refs.size}`);
+      refs.set(at(geo, name), ref);
+      picks.push(`, ${keys}."hm_g${g}" AS ${ref}`);
+      return `, ${regionKeySql(geo, '"hm_v"')} AS "hm_g${g}"`;
+    });
+    const text = `CAST(${quote(name)} AS VARCHAR)`;
+    return ` LEFT JOIN (SELECT "hm_v"${ids.join("")} FROM (SELECT DISTINCT ${text} AS "hm_v" FROM ${source.relation})) AS ${keys} ON CAST("hm_r".${quote(name)} AS VARCHAR) IS NOT DISTINCT FROM ${keys}."hm_v"`;
+  });
+  const regionKey = (geo: GeographyId, name: string) => {
+    const ref = refs.get(at(geo, column(source, name).name));
+    if (ref === undefined) throw new Error(`no region key for column "${name}" in ${geo}`);
+    return ref;
+  };
+  if (joins.length === 0) return { source, regionKey };
+  const relation = `(SELECT "hm_r".*${picks.join("")} FROM ${source.relation} AS "hm_r"${joins.join("")})`;
+  return { source: { ...source, relation }, regionKey };
+}
+
+function builtQuery(
+  unkeyed: SqlSource,
   query: PlannedQuery,
   context: ExecutionContext,
   sql: Sql,
@@ -461,6 +512,13 @@ function builtQuery(
       "orderBy and limit are applied by assembly; the DuckDB executor does not take them",
     );
   }
+  const taken = (alias: string) => unkeyed.columns.some((c) => sameColumn(c.name, alias));
+  const free = (base: string) => {
+    let alias = base;
+    for (let n = 1; taken(alias); n++) alias = `${base}_${n}`;
+    return quote(alias);
+  };
+  const { source, regionKey } = keyRegions(unkeyed, query, fan?.param, free);
   const where: string[] = [];
   const bounds = queryBounds(query, context);
   if (bounds === undefined) {
@@ -508,13 +566,15 @@ function builtQuery(
     bound.push(
       param.geos === undefined
         ? anyEqual(source, param.column, values, context, sql)
-        : sameRegion(source, param.column, param.geos, values, context, sql),
+        : sameRegion(source, param.column, param.geos, values, context, sql, (geo) =>
+            regionKey(geo, param.column),
+          ),
     );
   }
   where.push(...bound);
   if (query.noRows) where.push("FALSE");
   if (query.among !== undefined) {
-    const on = query.among.dimensions.map((d) => dimensionSql(source, d, context, sql));
+    const on = query.among.dimensions.map((d) => dimensionSql(source, d, context, sql, regionKey));
     const equal = (expression: string, value: AmongKey) =>
       value === null
         ? `${expression} IS NULL`
@@ -540,12 +600,6 @@ function builtQuery(
     }
     for (const filter of shared) where.push(filterSql(source, filter, context, sql));
   }
-  const taken = (alias: string) => source.columns.some((c) => sameColumn(c.name, alias));
-  const free = (base: string) => {
-    let alias = base;
-    for (let n = 1; taken(alias); n++) alias = `${base}_${n}`;
-    return quote(alias);
-  };
   const measureSql = components.map((c) => {
     const inWhere = shared !== undefined;
     const filters = inWhere ? [] : c.filters.map((f) => filterSql(source, f, context, sql));
@@ -564,7 +618,7 @@ function builtQuery(
 
   const dimRefs = query.dimensions.map((_, i) => free(`hm_d${i}`));
   const dims = query.dimensions.map(
-    (d, i) => `, ${dimensionSql(source, d, context, sql, bound)} AS ${dimRefs[i]}`,
+    (d, i) => `, ${dimensionSql(source, d, context, sql, regionKey, bound)} AS ${dimRefs[i]}`,
   );
   const fanRef = fanParam === undefined ? undefined : free("hm_tag");
   let relation = source.relation;
@@ -601,7 +655,7 @@ function builtQuery(
       return `(${fanRef} = ${i} AND ${on})`;
     });
     const tags = fan.contexts.map((_, i) => `(${i})`).join(", ");
-    keys = `WITH "hm_values" AS MATERIALIZED (SELECT ${named}${geos.map((geo, g) => `, ${regionKeySql(geo, named)} AS ${geoRefs[g]}`).join("")} FROM (SELECT DISTINCT ${named} FROM ${source.relation})), "hm_keys" AS MATERIALIZED (SELECT ${named} AS "hm_v", ${fanRef} FROM "hm_values" CROSS JOIN (VALUES ${tags}) AS "hm_t"(${fanRef}) WHERE ${keeps.join(" OR ")})\n`;
+    keys = `WITH "hm_values" AS MATERIALIZED (SELECT ${named}${geos.map((geo, g) => `, ${regionKeySql(geo, named)} AS ${geoRefs[g]}`).join("")} FROM (SELECT DISTINCT ${named} FROM ${unkeyed.relation})), "hm_keys" AS MATERIALIZED (SELECT ${named} AS "hm_v", ${fanRef} FROM "hm_values" CROSS JOIN (VALUES ${tags}) AS "hm_t"(${fanRef}) WHERE ${keeps.join(" OR ")})\n`;
     relation = `(SELECT "hm_r".*, "hm_k".${fanRef} FROM ${source.relation} AS "hm_r" JOIN "hm_keys" AS "hm_k" ON "hm_r".${named} IS NOT DISTINCT FROM "hm_k"."hm_v")`;
   }
   const cohort = query.dimensions.some((d) => d.kind === "cohort");
