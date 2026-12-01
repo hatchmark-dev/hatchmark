@@ -443,12 +443,13 @@ export function createApi(
         return true;
       }
       const etag = etagOf(types);
+      const text = { "content-type": "text/plain; charset=utf-8", etag };
       if (req.headers["if-none-match"]?.split(/\s*,\s*/).includes(etag)) {
-        res.writeHead(304, { ...headers, etag });
+        res.writeHead(304, { ...headers, ...text });
         res.end();
         return true;
       }
-      send(200, types, { "content-type": "text/plain; charset=utf-8", etag });
+      send(200, types, text);
       return true;
     }
     const params = url.searchParams;

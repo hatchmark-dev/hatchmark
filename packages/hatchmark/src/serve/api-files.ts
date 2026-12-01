@@ -40,6 +40,8 @@ export function apiFiles(project: Project, pages: readonly PageData[]): Map<stri
   return files;
 }
 
+const PERIOD_PARAM = "period";
+const CUSTOM_RANGE = `\`\${string}..\${string}\``;
 const literal = (value: string) => JSON.stringify(value);
 const union = (values: readonly string[]) =>
   values.length === 0 ? "never" : [...new Set(values)].map(literal).join(" | ");
@@ -57,15 +59,22 @@ export function apiTypes(project: Project, pages: readonly PageData[]): string {
         block.id === undefined ? [blockId(block, i)] : [],
       ),
     );
-    const presets = data.periodFilter?.options.map((o) => o.key) ?? [];
+    const periodFilter = data.periodFilter;
+    const presets = periodFilter?.options.map((o) => o.key) ?? [];
+    const keys = [
+      ...(presets.length > 0 ? [union(presets)] : []),
+      ...(periodFilter?.custom ? [CUSTOM_RANGE] : []),
+    ];
     const period =
-      data.periodFilter === undefined
+      periodFilter?.id !== PERIOD_PARAM
         ? "never"
-        : [
-            ...(presets.length > 0 ? [union(presets)] : []),
-            ...(data.periodFilter.custom ? ["{ start: string; end: string }"] : []),
-          ].join(" | ") || "never";
+        : [...keys, ...(periodFilter.custom ? ["{ start: string; end: string }"] : [])].join(
+            " | ",
+          ) || "never";
     const filters = [
+      ...(periodFilter && periodFilter.id !== PERIOD_PARAM
+        ? [`${literal(periodFilter.id)}?: ${keys.join(" | ") || "never"}`]
+        : []),
       ...(data.grainFilter
         ? [`${literal(data.grainFilter.id)}?: ${union(data.grainFilter.options.map((o) => o.key))}`]
         : []),
@@ -83,7 +92,7 @@ export function apiTypes(project: Project, pages: readonly PageData[]): string {
       ];
       const deprecated = positional.has(block.id)
         ? [
-            `      /** @deprecated Positional id; it changes when blocks move. Set id: on this block in ${spec?.file ?? `dashboards/${data.name}.yaml`}. */`,
+            `      /** @deprecated Positional id; it changes when blocks move. Set id: on this block in ${(spec?.file ?? `dashboards/${data.name}.yaml`).replaceAll("*/", "*\\/")}. */`,
           ]
         : [];
       return [

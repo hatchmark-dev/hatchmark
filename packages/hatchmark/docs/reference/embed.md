@@ -92,8 +92,9 @@ declare module "@hatchmark/elements" {
 }
 ```
 
-- `period` lists the dashboard's presets, plus `{ start, end }` when it offers custom ranges. It is
-  `never` on a dashboard without a period filter.
+- `period` lists the dashboard's presets, plus `{ start, end }` and `"<first>..<last>"` when it
+  offers custom ranges. It is `never` on a dashboard without a period filter. A period filter with
+  another id than `period` is set through `filters` under its id instead.
 - `filters` takes grain keys as written in the build, a segment filter as a comma-separated string,
   and select values as strings, since the data decides them.
 - A block whose id comes from its position is marked `@deprecated`: the id changes when blocks
