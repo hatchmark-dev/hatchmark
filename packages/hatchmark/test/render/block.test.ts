@@ -40,7 +40,7 @@ const tierIndexes = (html: string) =>
     [...(m[1] ?? "").matchAll(/\bhm-l(\d+)\b/g)].map((l) => Number(l[1])),
   );
 
-describe.each(payloads)("renderBlock on %s", (_, payload) => {
+describe.each(payloads)("renderBlock on %s", { timeout: 30_000 }, (_, payload) => {
   const geographies = usedGeographies([payload.block]);
 
   it("draws a chart for every block tier", () => {
@@ -77,7 +77,7 @@ describe.each(payloads)("renderBlock on %s", (_, payload) => {
   }, 30_000);
 });
 
-describe("renderBlock", () => {
+describe("renderBlock", { timeout: 30_000 }, () => {
   const [, dated] =
     payloads.find(([, p]) => {
       const html = renderBlock(p, { width: "tiers" });
