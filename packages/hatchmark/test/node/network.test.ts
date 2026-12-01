@@ -1,6 +1,6 @@
 import { DuckDBInstance } from "@duckdb/node-api";
 import { describe, expect, it } from "vitest";
-import { installExtension, networkSettings } from "../../src/node/network.js";
+import { installExtension, networkSettings, operatorEnvironment } from "../../src/node/network.js";
 import { holdAzureEnvironment } from "../../src/node/remote.js";
 
 describe("network settings", () => {
@@ -224,6 +224,33 @@ describe("the Azure certificate bundle", () => {
 });
 
 describe("NO_PROXY and extension downloads", () => {
+  it("keeps a copy taken during one Azure read on that read's NO_PROXY during a later read", async () => {
+    const before = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy };
+    const bypass = (env: Record<string, string | undefined>) =>
+      networkSettings({ ...env, http_proxy: "http://proxy.example.com:3128" }).proxies.http?.bypass(
+        "127.0.0.1",
+        80,
+      );
+    try {
+      delete process.env.NO_PROXY;
+      process.env.no_proxy = "127.0.0.1";
+      const releaseA = await holdAzureEnvironment(undefined);
+      const captured = operatorEnvironment(process.env);
+      releaseA();
+      process.env.no_proxy = "localhost";
+      const releaseB = await holdAzureEnvironment(undefined);
+      expect(bypass(captured)).toBe(true);
+      expect(bypass(process.env)).toBe(false);
+      releaseB();
+      expect(process.env.no_proxy).toBe("localhost");
+    } finally {
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
   it("keeps the operator's NO_PROXY for settings read from the environment while an Azure read holds it", async () => {
     const bypass = (env: Record<string, string | undefined>) =>
       networkSettings({ ...env, http_proxy: "http://proxy.example.com:3128" }).proxies.http?.bypass(
@@ -243,8 +270,9 @@ describe("NO_PROXY and extension downloads", () => {
       try {
         const expected = operator.no_proxy !== undefined || operator.NO_PROXY !== undefined;
         const release = await holdAzureEnvironment(undefined);
-        const during = { ...process.env };
+        const during = operatorEnvironment(process.env);
         expect(bypass(process.env)).toBe(expected);
+        expect({ NO_PROXY: during.NO_PROXY, no_proxy: during.no_proxy }).toEqual(operator);
         release();
         expect(bypass(during)).toBe(expected);
         expect({ NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy }).toEqual(

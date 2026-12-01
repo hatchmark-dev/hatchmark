@@ -26,6 +26,7 @@ import {
   isLinkLocal,
   type NetworkSettings,
   networkSettings,
+  operatorEnvironment,
 } from "./network.js";
 
 const FORMAT = 1;
@@ -315,14 +316,14 @@ function storageError(
     if (AZURE_MISSING.has(azureCode)) return missing();
     return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
   }
-  const transportError = /^az:/.test(source.path)
+  const transportError = /^(azure|az):/.test(source.path)
     ? (/Original error message: '(.*)'\s*$/.exec(pathless)?.[1] ?? "").replace(
         /[a-z]+:\/\/\S+/gi,
         "",
       )
     : "";
   if (
-    /\bSSL\b|\bTLS\b|certificate/i.test(text.replace(/'[^']*'/g, "")) ||
+    /\bSSL\b|\bTLS\b|certificate/i.test(pathless.replace(/'[^']*'/g, "")) ||
     /\bSSL\b|\bTLS\b|certificate/i.test(transportError)
   ) {
     const caFile = session.network?.caFile;
@@ -584,7 +585,7 @@ export function createRemoteStore(options: {
   now?: () => Date;
 }): RemoteStore {
   const { root } = options;
-  const env = { ...options.env };
+  const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const absolute = (relative: string) => path.join(root, ...relative.split("/"));
   const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;

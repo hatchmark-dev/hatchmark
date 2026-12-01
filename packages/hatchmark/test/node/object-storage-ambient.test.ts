@@ -567,7 +567,8 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
       trusted,
       listed,
       lockedUnder,
-    }: { trusted?: string; listed?: string[]; lockedUnder?: string } = {},
+      drop,
+    }: { trusted?: string; listed?: string[]; lockedUnder?: string; drop?: boolean } = {},
   ) => {
     const tls = await certificates([account]);
     const xml = (text: string) =>
@@ -585,7 +586,11 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
         );
         return;
       }
-      res.writeHead(status, reason, { "x-ms-error-code": code });
+      if (drop === true) {
+        res.socket?.destroy();
+        return;
+      }
+      res.writeHead(status, reason, code === "" ? {} : { "x-ms-error-code": code });
       res.end();
     });
     const { createServer } = await import("node:http");
@@ -640,17 +645,18 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
   };
 
   it("names the managed identity when the account refuses it, never its token", async () => {
-    for (const refusal of [
-      "AuthorizationPermissionMismatch",
-      "AuthorizationFailure",
-      "NoAuthenticationInformation",
-      "InvalidAuthenticationInfo",
-    ]) {
+    for (const [refusal, at] of [
+      ["AuthorizationPermissionMismatch", "az://orders/sales.csv"],
+      ["AuthorizationFailure", "az://orders/sales.csv"],
+      ["AuthorizationFailure", "azure://orders/sales.csv"],
+      ["NoAuthenticationInformation", "azure://orders/sales.csv"],
+      ["InvalidAuthenticationInfo", "az://orders/sales.csv"],
+    ] as const) {
       const { built, service } = await azureAnswers(
         403,
         "This request is not authorized to perform this operation.",
         refusal,
-        "az://orders/sales.csv",
+        at,
       );
       expect(
         built.errors.map((e) => e.code),
@@ -738,18 +744,35 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
 
   it("names HATCHMARK_CA_FILE when the account's certificate does not verify", async () => {
     const other = await certificates([account]);
-    const { built } = await azureAnswers(
-      403,
-      "This request is not authorized to perform this operation.",
-      "AuthorizationPermissionMismatch",
-      "az://orders/sales.csv",
-      { trusted: other.ca },
-    );
-    expect(
-      built.errors.map((e) => e.code),
-      said(built),
-    ).toEqual(["HM2056"]);
-    expect(built.out).toContain(`the certificate bundle in HATCHMARK_CA_FILE (${other.ca})`);
+    for (const at of ["az://orders/sales.csv", "azure://orders/sales.csv"]) {
+      const { built } = await azureAnswers(
+        403,
+        "This request is not authorized to perform this operation.",
+        "AuthorizationPermissionMismatch",
+        at,
+        { trusted: other.ca },
+      );
+      expect(
+        built.errors.map((e) => e.code),
+        `${at}: ${said(built)}`,
+      ).toEqual(["HM2056"]);
+      expect(built.out).toContain(`the certificate bundle in HATCHMARK_CA_FILE (${other.ca})`);
+    }
+  });
+
+  it("keeps TLS words a listed key puts between quotes out of the TLS diagnosis", async () => {
+    for (const at of ["az://orders/*", "azure://orders/*"]) {
+      const dropped = await azureAnswers(0, "", "", at, { listed: ["x' TLS 'y.csv"], drop: true });
+      const failed = await azureAnswers(500, "Internal Server Error", "", at, {
+        listed: ["x' certificate 'y.csv"],
+      });
+      for (const { built } of [dropped, failed]) {
+        expect(
+          built.errors.map((e) => e.code),
+          `${at}: ${said(built)}`,
+        ).toEqual(["HM2015"]);
+      }
+    }
   });
 
   it("keeps a local file error under a folder named certificate out of the TLS diagnosis", async () => {

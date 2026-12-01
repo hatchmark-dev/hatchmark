@@ -69,6 +69,20 @@ const proxyExclusions = (env: Readonly<Record<string, string | undefined>>, name
   return value === HELD_PROXY_EXCLUSION ? setting(heldProxyExclusions, name) : value;
 };
 
+/** A copy of env with the operator's no_proxy and NO_PROXY in place of a hold's. */
+export function operatorEnvironment(
+  env: Readonly<Record<string, string | undefined>>,
+): Record<string, string | undefined> {
+  const copy = { ...env };
+  for (const name of ["NO_PROXY", "no_proxy"]) {
+    if (copy[name] !== HELD_PROXY_EXCLUSION) continue;
+    const held = heldProxyExclusions[name];
+    if (held === undefined) delete copy[name];
+    else copy[name] = held;
+  }
+  return copy;
+}
+
 const bareHost = (host: string) => host.replace(/^\[|\]$/g, "").toLowerCase();
 
 /** Whether host is a link-local address, where cloud metadata services such as 169.254.169.254 answer. */
