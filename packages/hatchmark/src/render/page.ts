@@ -451,6 +451,21 @@ function grainControl(
   return `<div class="hm-seg"${extra} role="radiogroup" aria-label="${esc(label)}">${buttons}</div>`;
 }
 
+function grainVariant(
+  block: (LineData | BarData) & { grains: GrainSwitch },
+  o: GrainSwitch["options"][number],
+): LineData | BarData {
+  const { totals: _, target: __, ...rest } = block;
+  return {
+    ...rest,
+    id: `${block.id}-${o.key.replace(":", "-")}`,
+    axis: o.axis,
+    series: o.series,
+    ...(o.totals === undefined ? {} : { totals: o.totals }),
+    ...(o.target === undefined ? {} : { target: o.target }),
+  } as LineData | BarData;
+}
+
 function grainCard(
   block: (LineData | BarData) & { grains: GrainSwitch },
   ctx: RenderContext,
@@ -461,15 +476,7 @@ function grainCard(
   const id = `hm-${block.id}-t`;
   const { selected, options } = block.grains;
   const panels = options.map((o) => {
-    const { totals: _, target: __, ...rest } = block;
-    const variant = {
-      ...rest,
-      id: `${block.id}-${o.key.replace(":", "-")}`,
-      axis: o.axis,
-      series: o.series,
-      ...(o.totals === undefined ? {} : { totals: o.totals }),
-      ...(o.target === undefined ? {} : { target: o.target }),
-    } as LineData | BarData;
+    const variant = grainVariant(block, o);
     const { title, subtitle } = blockHeading(variant, ctx);
     const hidden = o.key === selected ? "" : " hidden";
     return {
@@ -528,6 +535,46 @@ function partsWithoutRows(view: MapData): Record<string, string> {
   );
 }
 
+function metricViews(
+  block: MapData,
+  ctx: RenderContext,
+): { key: string; label: string; view: MapData }[] {
+  const { values = [], window: _, empty: __, ...one } = block;
+  return values.map((v, i) => ({
+    key: `metric:${v.metric}`,
+    label: metricOf(ctx, v.metric).label,
+    view: { ...one, ...v, id: `${block.id}-${i}` } satisfies MapData,
+  }));
+}
+
+/** A block's title and subtitle as its card first shows them, for a block whose title is already read. */
+export function renderedHeading(
+  block: BlockData,
+  ctx: RenderContext,
+): { title: string; subtitle: string } {
+  switch (block.type) {
+    case "kpi":
+      return { title: block.title ?? metricOf(ctx, block.metric).label, subtitle: "" };
+    case "text":
+      return { title: block.title ?? "", subtitle: "" };
+    case "bar_list":
+      return barListHeading(block, ctx, humanize);
+    case "cohort":
+      return cohortHeading(block, ctx);
+    case "map":
+      return mapHeading(metricViews(block, ctx)[0]?.view ?? block, ctx);
+    case "line":
+    case "area":
+    case "bar": {
+      const { grains } = block;
+      const shown = grains?.options.find((o) => o.key === grains.selected);
+      return blockHeading(grains && shown ? grainVariant({ ...block, grains }, shown) : block, ctx);
+    }
+    default:
+      return blockHeading(block, ctx);
+  }
+}
+
 function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
   const { title, subtitle } = mapHeading(block, ctx);
   const id = `hm-${block.id}-t`;
@@ -546,12 +593,7 @@ function mapCard(block: MapData, ctx: RenderContext, slot: Slot): string {
     const body = mapBody(block, ctx, title, widths, geography(block));
     return `<section class="hm-card hm-map-card" style="--span:${slot.span}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${body}</section>`;
   }
-  const { values, window: _, empty: __, ...one } = block;
-  const options = values.map((v, i) => ({
-    key: `metric:${v.metric}`,
-    label: metricOf(ctx, v.metric).label,
-    view: { ...one, ...v, id: `${block.id}-${i}` } satisfies MapData,
-  }));
+  const options = metricViews(block, ctx);
   const selected = options[0]?.key ?? "";
   const frame = sharedLegendFrame(options.map((o) => legendFrame(o.view, ctx)));
   const panels = options.map((o) => {

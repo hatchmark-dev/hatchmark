@@ -28,8 +28,55 @@ const render = (data: DashboardData) =>
     geographies: usedGeographies(data.blocks),
   });
 
+const unescapeHtml = (s: string) =>
+  s
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&amp;", "&");
+
+const shownText = (inner: string) => {
+  const spans = [...inner.matchAll(/<span ([^>]*)>(.*?)<\/span>/g)];
+  if (spans.length === 0) return unescapeHtml(inner);
+  return unescapeHtml(spans.find((m) => !/\bhidden\b/.test(m[1] ?? ""))?.[2] ?? "");
+};
+
+function shownHeading(html: string): { title: string; subtitle: string } {
+  const head = /<header class="hm-card-head[^"]*">(.*?)<\/header>/s.exec(html)?.[1];
+  if (head === undefined) {
+    const kpi =
+      /<div class="hm-kpi-label"[^>]*>(?:<button[^>]*><span class="hm-kpi-lt">)?(.*?)<\/(?:span|div)>/.exec(
+        html,
+      )?.[1];
+    return { title: kpi === undefined ? "" : unescapeHtml(kpi), subtitle: "" };
+  }
+  return {
+    title: shownText(/<h2[^>]*>(.*?)<\/h2>/s.exec(head)?.[1] ?? ""),
+    subtitle: shownText(/<\/h2><p[^>]*>(.*?)<\/p>/s.exec(head)?.[1] ?? ""),
+  };
+}
+
 describe.each(dashboards)("block payloads of %s", (_, data) => {
   const geographies = usedGeographies(data.blocks);
+
+  it("carry the heading the block's card first shows", () => {
+    const { layoutGroups: _, ...whole } = data;
+    for (const block of data.blocks) {
+      const payload = blockPayload(data, block.id, LOOK, geographies);
+      const [alone] = render({ ...whole, blocks: [block] });
+      expect(payload?.heading, block.id).toEqual(shownHeading(alone?.html ?? ""));
+    }
+  });
+
+  it("carry the heading the block's card shows on the dashboard page", () => {
+    for (const item of render(data)) {
+      const [id] = item.blocks;
+      if (item.blocks.length !== 1 || id === undefined) continue;
+      expect(blockPayload(data, id, LOOK, geographies)?.heading, id).toEqual(
+        shownHeading(item.html),
+      );
+    }
+  });
 
   it("draw every block byte-identical to the block drawn alone from the whole dashboard", () => {
     const { layoutGroups: _, ...whole } = data;
@@ -89,6 +136,21 @@ describe("blockPayload", () => {
       const payload = blockPayload(data, block.id, LOOK);
       const json = JSON.stringify(block);
       for (const name of Object.keys(payload?.metrics ?? {})) expect(json).toContain(`"${name}"`);
+    }
+  });
+
+  it("names metrics by the fields that reference them, not by matching text", () => {
+    const kpi = data.blocks.find((b) => b.type === "kpi" && b.metric === "revenue");
+    if (kpi === undefined) throw new Error("no revenue KPI");
+    const titled = { ...data, blocks: [{ ...kpi, title: "orders" }] };
+    expect(Object.keys(blockPayload(titled, kpi.id, LOOK)?.metrics ?? {})).toEqual(["revenue"]);
+  });
+
+  it("lists a block's metrics in dashboard order", () => {
+    const order = Object.keys(data.metrics);
+    for (const block of data.blocks) {
+      const names = Object.keys(blockPayload(data, block.id, LOOK)?.metrics ?? {});
+      expect(names, block.id).toEqual(order.filter((m) => names.includes(m)));
     }
   });
 });

@@ -1,5 +1,16 @@
 type Schema = Record<string, unknown>;
 
+/** The spec schemas a block payload schema refers to, by file name, as of each side. */
+export interface SpecSchemas {
+  before: Record<string, Schema>;
+  after: Record<string, Schema>;
+}
+
+interface At {
+  node: Schema;
+  doc: string;
+}
+
 const isSchema = (v: unknown): v is Schema =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -10,65 +21,119 @@ function types(node: Schema): string[] | undefined {
 
 function alternativeKey(node: unknown, index: number): string {
   if (!isSchema(node)) return `#${index}`;
-  if (typeof node.$ref === "string") return node.$ref.replace(/^#\/\$defs\//, "");
+  if (typeof node.$ref === "string") return node.$ref.replace(/^.*#\/\$defs\//, "");
   const kind = isSchema(node.properties) ? node.properties.type : undefined;
   if (isSchema(kind) && kind.const !== undefined) return `type=${String(kind.const)}`;
   if (isSchema(kind) && Array.isArray(kind.enum)) return `type=${kind.enum.join("|")}`;
   return `#${index}`;
 }
 
+function pointer(doc: Schema | undefined, path: string): Schema | undefined {
+  let at: unknown = doc;
+  for (const part of path.split("/").filter(Boolean))
+    at = isSchema(at) ? at[part.replaceAll("~1", "/").replaceAll("~0", "~")] : undefined;
+  return isSchema(at) ? at : undefined;
+}
+
 /**
  * The changes from one block payload schema to the next that a client of the same major can't
- * absorb: a field, block kind, enum value or type removed, a field newly required, or a reference
- * to a spec schema moved. Additions are compatible.
+ * absorb: a field, block kind, enum value or type removed, a field newly required or no longer
+ * required (the server may then omit it), a value newly
+ * restricted by const, enum or type, or the same in a spec schema it refers to. Additions are
+ * compatible. A spec schema missing from specs is compared by its reference alone.
  */
-export function breakingChanges(before: Schema, after: Schema): string[] {
+export function breakingChanges(
+  before: Schema,
+  after: Schema,
+  specs: SpecSchemas = { before: {}, after: {} },
+): string[] {
   const found: string[] = [];
   const seen = new Set<string>();
-  const local = (root: Schema, node: Schema): Schema => {
-    let at = node;
-    for (let hops = 0; typeof at.$ref === "string" && at.$ref.startsWith("#/$defs/"); hops++) {
-      const target = (root.$defs as Record<string, Schema> | undefined)?.[at.$ref.slice(8)];
-      if (target === undefined || hops > 16) break;
-      at = target;
+  const docs = { before: { "": before, ...specs.before }, after: { "": after, ...specs.after } };
+  const resolve = (side: "before" | "after", from: At): At | undefined => {
+    let at = from;
+    for (let hops = 0; typeof at.node.$ref === "string"; hops++) {
+      const [file = "", path = ""] = at.node.$ref.split("#");
+      const doc = file === "" ? at.doc : file;
+      const node = pointer((docs[side] as Record<string, Schema | undefined>)[doc], path);
+      if (node === undefined || hops > 16) return node === undefined ? undefined : at;
+      at = { node, doc };
     }
     return at;
   };
-  const walk = (a0: unknown, b0: unknown, path: string): void => {
+  const accepts = (from: At, type: string, depth = 0): boolean => {
+    const at = resolve("after", from);
+    if (at === undefined || typeof at.node.$ref === "string" || depth > 16) return false;
+    const own = types(at.node);
+    if (own) return own.includes(type) || (type === "integer" && own.includes("number"));
+    const alternatives = at.node.anyOf ?? at.node.oneOf;
+    if (Array.isArray(alternatives))
+      return alternatives.some(
+        (n) => isSchema(n) && accepts({ node: n, doc: at.doc }, type, depth + 1),
+      );
+    return at.node.const === undefined && at.node.enum === undefined;
+  };
+  const refKey = (at: At) =>
+    typeof at.node.$ref === "string"
+      ? at.node.$ref.startsWith("#")
+        ? `${at.doc}${at.node.$ref}`
+        : at.node.$ref
+      : undefined;
+  const walk = (a0: unknown, b0: unknown, path: string, da: string, db: string): void => {
     if (!isSchema(a0)) return;
     if (!isSchema(b0)) {
       found.push(`${path}: removed`);
       return;
     }
-    const key = `${String(a0.$ref ?? path)}→${String(b0.$ref ?? path)}`;
-    if ((a0.$ref !== undefined || b0.$ref !== undefined) && seen.has(key)) return;
+    const ka = refKey({ node: a0, doc: da });
+    const kb = refKey({ node: b0, doc: db });
+    const key = `${ka ?? path}→${kb ?? path}`;
+    if ((ka !== undefined || kb !== undefined) && seen.has(key)) return;
     seen.add(key);
-    const a = local(before, a0);
-    const b = local(after, b0);
-    if (typeof a.$ref === "string" || typeof b.$ref === "string") {
-      if (a.$ref !== b.$ref)
-        found.push(`${path}: refers to ${String(b.$ref)} instead of ${String(a.$ref)}`);
+    const ra = resolve("before", { node: a0, doc: da });
+    const rb = resolve("after", { node: b0, doc: db });
+    if (
+      ra === undefined ||
+      rb === undefined ||
+      typeof ra.node.$ref === "string" ||
+      typeof rb.node.$ref === "string"
+    ) {
+      if (ka !== kb)
+        found.push(`${path}: refers to ${String(b0.$ref)} instead of ${String(a0.$ref)}`);
       return;
     }
+    const { node: a, doc: na } = ra;
+    const { node: b, doc: nb } = rb;
     const ta = types(a);
     const tb = types(b);
     if (ta && tb) for (const t of ta) if (!tb.includes(t)) found.push(`${path}: no longer a ${t}`);
+    if (!ta && tb) found.push(`${path}: newly restricted to ${tb.join(" or ")}`);
+    if (ta && !tb)
+      for (const t of ta)
+        if (!accepts({ node: b, doc: nb }, t)) found.push(`${path}: no longer a ${t}`);
     if (a.const !== undefined && JSON.stringify(a.const) !== JSON.stringify(b.const))
       found.push(`${path}: const ${JSON.stringify(a.const)} changed`);
+    if (a.const === undefined && b.const !== undefined)
+      found.push(`${path}: newly restricted to ${JSON.stringify(b.const)}`);
     if (Array.isArray(a.enum))
       for (const v of a.enum)
         if (!Array.isArray(b.enum) || !b.enum.some((w) => JSON.stringify(w) === JSON.stringify(v)))
           found.push(`${path}: value ${JSON.stringify(v)} removed`);
+    if (a.enum === undefined && a.const === undefined && Array.isArray(b.enum))
+      found.push(`${path}: newly restricted to ${b.enum.map((v) => JSON.stringify(v)).join(", ")}`);
     const pa = isSchema(a.properties) ? a.properties : {};
     const pb = isSchema(b.properties) ? b.properties : {};
     for (const [name, sub] of Object.entries(pa))
       if (pb[name] === undefined) found.push(`${path}.${name}: removed`);
-      else walk(sub, pb[name], `${path}.${name}`);
-    const ra = new Set(Array.isArray(a.required) ? (a.required as string[]) : []);
+      else walk(sub, pb[name], `${path}.${name}`, na, nb);
+    const required = new Set(Array.isArray(a.required) ? (a.required as string[]) : []);
     for (const name of Array.isArray(b.required) ? (b.required as string[]) : [])
-      if (!ra.has(name)) found.push(`${path}.${name}: newly required`);
-    walk(a.items, b.items, `${path}[]`);
-    walk(a.additionalProperties, b.additionalProperties, `${path}{}`);
+      if (!required.has(name)) found.push(`${path}.${name}: newly required`);
+      else required.delete(name);
+    for (const name of required)
+      if (pb[name] !== undefined) found.push(`${path}.${name}: no longer required`);
+    walk(a.items, b.items, `${path}[]`, na, nb);
+    walk(a.additionalProperties, b.additionalProperties, `${path}{}`, na, nb);
     for (const union of ["anyOf", "oneOf"] as const) {
       if (!Array.isArray(a[union])) continue;
       const next = new Map(
@@ -80,10 +145,10 @@ export function breakingChanges(before: Schema, after: Schema): string[] {
       (a[union] as unknown[]).forEach((n, i) => {
         const name = alternativeKey(n, i);
         if (!next.has(name)) found.push(`${path}: ${name} removed`);
-        else walk(n, next.get(name), `${path}<${name}>`);
+        else walk(n, next.get(name), `${path}<${name}>`, na, nb);
       });
     }
   };
-  walk(before, after, "payload");
+  walk(before, after, "payload", "", "");
   return [...new Set(found)];
 }

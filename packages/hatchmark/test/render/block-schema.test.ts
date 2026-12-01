@@ -3,6 +3,7 @@ import { BLOCK_SCHEMA_FILE, blockSchema } from "../../scripts/block-schema.ts";
 import { breakingChanges } from "../../scripts/block-schema-compat.ts";
 import type { DashboardData } from "../../src/compiler/dashboard-data.js";
 import { blockPayload } from "../../src/render/index.js";
+import { SCHEMA_FILES } from "../../src/spec/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 import { blockValidator, readSchema } from "./block-validator.js";
 
@@ -89,6 +90,62 @@ describe("block payload schema compatibility", () => {
       changed((defs) => {
         defs.Value.type = "number";
       }).some((c) => c.endsWith("no longer a null")),
+    ).toBe(true);
+  });
+
+  it("refuses a field that is no longer required, since the server may then omit it", () => {
+    expect(
+      changed((defs) => {
+        defs.KpiData.required = defs.KpiData.required.filter((name) => name !== "metric");
+      }),
+    ).toContain("payload.block<KpiData>.metric: no longer required");
+  });
+
+  it("refuses a type replaced by a union that does not accept it", () => {
+    const union = { anyOf: [{ $ref: "#/$defs/TimeAxis" }, { $ref: "#/$defs/CategoryAxis" }] };
+    expect(
+      changed((defs) => {
+        defs.KpiData.properties.metric = union;
+      }),
+    ).toContain("payload.block<KpiData>.metric: no longer a string");
+    expect(
+      changed((defs) => {
+        defs.KpiData.properties.metric = { anyOf: [...union.anyOf, { type: "string" }] };
+      }),
+    ).toEqual([]);
+  });
+
+  it("refuses a value newly restricted by enum or const", () => {
+    expect(
+      changed((defs) => {
+        (defs.KpiData.properties.title as Record<string, unknown>).enum = ["Revenue", "Sales"];
+      }),
+    ).toContain('payload.block<KpiData>.title: newly restricted to "Revenue", "Sales"');
+    expect(
+      changed((defs) => {
+        (defs.KpiData.properties.title as Record<string, unknown>).const = "Revenue";
+      }),
+    ).toContain('payload.block<KpiData>.title: newly restricted to "Revenue"');
+  });
+});
+
+describe("block payload schema compatibility with the spec schemas it refers to", () => {
+  const block = readSchema(BLOCK_SCHEMA_FILE);
+  const specs = () =>
+    Object.fromEntries(Object.values(SCHEMA_FILES).map((file) => [file, readSchema(file)]));
+
+  it("accepts unchanged spec schemas", () => {
+    expect(breakingChanges(block, block, { before: specs(), after: specs() })).toEqual([]);
+  });
+
+  it("refuses a value removed from a spec schema a payload field refers to", () => {
+    const after = specs();
+    const comparison = after["dashboard.schema.json"].$defs.Comparison.anyOf[0];
+    comparison.enum = comparison.enum.filter((v: string) => v !== "previous_period");
+    expect(
+      breakingChanges(block, block, { before: specs(), after }).some((c) =>
+        c.endsWith('value "previous_period" removed'),
+      ),
     ).toBe(true);
   });
 });

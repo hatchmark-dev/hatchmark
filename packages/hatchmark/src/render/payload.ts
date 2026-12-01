@@ -2,9 +2,8 @@ import type { BlockData, DashboardData, MetricInfo } from "../compiler/dashboard
 import type { PaletteName } from "../spec/config.js";
 import { VERSION } from "../version.js";
 import type { Geographies } from "./chart.js";
-import { cardHeading } from "./draw.js";
 import { recordRanges } from "./format.js";
-import { gridItems } from "./page.js";
+import { gridItems, renderedHeading } from "./page.js";
 import { readTitle } from "./text.js";
 import { cssPaint, themeFor } from "./theme.js";
 
@@ -68,24 +67,50 @@ export interface BlockPayload {
   freshness?: { updatedAt: string; staleAt?: string; late: boolean };
 }
 
+function ownMetrics(block: BlockData): string[] {
+  switch (block.type) {
+    case "kpi":
+    case "pie":
+    case "donut":
+    case "bar_list":
+    case "cohort":
+      return [block.metric];
+    case "line":
+    case "area":
+    case "bar":
+      return [
+        ...block.series,
+        ...(block.grains?.options.flatMap((o) => o.series) ?? []),
+        ...(block.facet?.panels.flatMap((p) => p.series) ?? []),
+      ]
+        .map((s) => s.metric)
+        .concat(
+          block.target ? [block.target.metric] : [],
+          block.grains?.options.flatMap((o) => (o.target ? [o.target.metric] : [])) ?? [],
+          block.type === "bar" ? (block.reads?.flatMap((r) => r.metrics) ?? []) : [],
+        );
+    case "waterfall":
+      return [block.metric, ...block.steps.map((s) => s.metric)];
+    case "table":
+      return block.metrics;
+    case "scatter":
+      return [block.x, block.y, ...(block.size === undefined ? [] : [block.size])];
+    case "map":
+      return [block.metric, ...(block.values?.map((v) => v.metric) ?? [])];
+    case "text":
+      return Object.keys(block.values);
+  }
+}
+
 function namedMetrics(
   block: BlockData,
   metrics: Record<string, MetricInfo>,
 ): Record<string, MetricInfo> {
-  const found = new Set<string>();
-  const walk = (value: unknown): void => {
-    if (typeof value === "string") {
-      if (Object.hasOwn(metrics, value)) found.add(value);
-    } else if (Array.isArray(value)) {
-      for (const item of value) walk(item);
-    } else if (value !== null && typeof value === "object") {
-      for (const [key, item] of Object.entries(value)) {
-        if (Object.hasOwn(metrics, key)) found.add(key);
-        walk(item);
-      }
-    }
-  };
-  walk(block);
+  const found = new Set([
+    ...ownMetrics(block),
+    ...Object.keys(block.titleValues ?? {}),
+    ...(block.withheld?.metrics ?? []),
+  ]);
   return Object.fromEntries(Object.entries(metrics).filter(([name]) => found.has(name)));
 }
 
@@ -137,7 +162,7 @@ export function blockPayload(
     engine: VERSION,
     dashboard: data.name,
     block,
-    heading: cardHeading(readTitle(block, ctx), ctx),
+    heading: renderedHeading(readTitle(block, ctx), ctx),
     context,
     metrics,
     look: { palette: look.palette },

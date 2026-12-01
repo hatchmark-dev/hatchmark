@@ -26,15 +26,18 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - name: Block payload schema stays compatible within block/1
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          BASE_REF: ${{ github.base_ref }}
-          SCHEMA: packages/hatchmark/schema/block-1.schema.json
+          BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.base_ref }}
+          DIR: packages/hatchmark/schema
         run: |
-          git fetch --depth=1 origin "$BASE_REF"
-          if git cat-file -e "FETCH_HEAD:$SCHEMA" 2>/dev/null; then
-            git show "FETCH_HEAD:$SCHEMA" > "$RUNNER_TEMP/block-before.json"
-            node packages/hatchmark/scripts/check-block-schema.ts "$RUNNER_TEMP/block-before.json" "$SCHEMA"
+          git fetch --depth=1 origin "$BASE"
+          if git cat-file -e "FETCH_HEAD:$DIR/block-1.schema.json" 2>/dev/null; then
+            mkdir -p "$RUNNER_TEMP/before"
+            for file in $(git ls-tree --name-only FETCH_HEAD "$DIR/"); do
+              git show "FETCH_HEAD:$file" > "$RUNNER_TEMP/before/$(basename "$file")"
+            done
+            node packages/hatchmark/scripts/check-block-schema.ts "$RUNNER_TEMP/before/block-1.schema.json" "$DIR/block-1.schema.json"
           fi
 
   typecheck:
