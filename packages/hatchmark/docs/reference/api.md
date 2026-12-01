@@ -41,7 +41,7 @@ Every route is a GET (HEAD works too) and answers JSON.
 - `filters.period`, `filters.grain` and `filters.segments`: the filter, its options and the value
   the page shows first.
 - `filters.selects`: each select filter's `id`, `label`, `multiple`, `selected` and every value
-  in `options`.
+  in `options`, with `listed: true` when the filter lists its options and offers no "All".
 - `filters.picks`: the categories a reader can pick in a block to filter the others: `id`,
   `label`, the `blocks` that offer the pick and its `options`.
 - `blocks`: each block's `id`, `kind`, `heading` (`title`, `subtitle`), `span`, `height` and

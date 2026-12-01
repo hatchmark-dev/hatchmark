@@ -465,6 +465,7 @@ function dashboardInfo(page: ApiDashboard, theme: Theme) {
   const selects = data.selectFilters?.map((f) => ({
     ...f,
     options: segments?.selects?.find((s) => s.id === f.id)?.options.map((o) => o.key) ?? [],
+    ...(segments?.selects?.find((s) => s.id === f.id)?.listed ? { listed: true } : {}),
   }));
   return {
     name: data.name,

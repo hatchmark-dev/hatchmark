@@ -2798,6 +2798,33 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
       r.report("HM2008", `/filters/${i}/id`, `duplicate filter id "${filter.id}"`);
     }
     filterIds.add(filter.id);
+    if (filter.type === "select" && filter.options !== undefined) {
+      const listed = filter.options.map(String);
+      listed.forEach((value, j) => {
+        if (listed.indexOf(value) === j) return;
+        r.report(
+          "HM3007",
+          `/filters/${i}/options/${j}`,
+          `option ${JSON.stringify(filter.options?.[j])} is listed twice`,
+          { help: "list each option once" },
+        );
+      });
+      const defaults =
+        filter.default === undefined
+          ? []
+          : Array.isArray(filter.default)
+            ? filter.default
+            : [filter.default];
+      defaults.forEach((value) => {
+        if (listed.includes(String(value))) return;
+        r.report(
+          "HM3007",
+          `/filters/${i}/default`,
+          `default ${JSON.stringify(value)} is not one of options (${listed.join(", ")})`,
+          { help: "add it to options, or pick one of them" },
+        );
+      });
+    }
     if (filter.type !== "select" || filter.multiple === true || !Array.isArray(filter.default)) {
       return;
     }

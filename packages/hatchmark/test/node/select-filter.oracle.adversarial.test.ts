@@ -399,11 +399,9 @@ describe("select filter states", () => {
 
   it("states the applied value in the page header, with All as a choice", () => {
     const page = pages.get("d_social") ?? "";
-    expect(page).toContain(
-      '<span class="hm-select-label">Channel<span class="hm-sr">:</span></span><span class="hm-select-value" data-hm-select-value>Social</span>',
-    );
-    expect(page).toMatch(/aria-selected="false" data-hm-all>/);
-    expect(page).toMatch(/aria-selected="true" data-hm-option="Social">/);
-    expect(pages.get("d") ?? "").toContain("data-hm-select-value>All</span>");
+    expect(page).toContain('role="radiogroup" aria-label="Channel"');
+    expect(page).toMatch(/aria-checked="false" tabindex="-1" data-hm-all>All</);
+    expect(page).toMatch(/aria-checked="true" tabindex="0" data-hm-option="Social">Social</);
+    expect(pages.get("d") ?? "").toMatch(/aria-checked="true" tabindex="0" data-hm-all>All</);
   });
 });

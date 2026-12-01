@@ -1,7 +1,8 @@
 import type { DashboardData } from "../compiler/dashboard-data.js";
 import type { SelectChoices } from "../compiler/segment-build.js";
+import { textWidth } from "./measure.js";
 import { esc } from "./svg.js";
-import { sizeCss, type Theme, typeCss } from "./theme.js";
+import { DEFAULT_THEME, sizeCss, type Theme, typeCss } from "./theme.js";
 
 type SelectFilter = NonNullable<DashboardData["selectFilters"]>[number];
 
@@ -19,13 +20,53 @@ export function selectText(selected: readonly string[]): string {
   return selected.length === 0 ? "All" : selected.join(", ");
 }
 
+const SEGMENTED_MAX_WIDTH = 288;
+
+/** The texts a single select's buttons would show: "All" unless its options are listed, then each option. */
+function choiceTexts(choices: SelectChoices): string[] {
+  return [...(choices.listed ? [] : ["All"]), ...choices.options.map((o) => o.key)];
+}
+
 /**
- * A select filter: a button naming the filter and the values the page shows, which opens a list of
- * "All" and every value (a search field above it for long lists). The button states the applied
- * values on a page without scripts and in print. Without choices (a page built without them) only
- * the statement is drawn.
+ * Whether a select draws as a row of buttons: a single select whose buttons fit one line of the
+ * narrowest phone, so every reader sees every choice at once.
  */
-export function selectControl(filter: SelectFilter, choices: SelectChoices | undefined): string {
+function selectSegmented(choices: SelectChoices, theme: Theme = DEFAULT_THEME): boolean {
+  if (choices.multiple) return false;
+  const texts = choiceTexts(choices);
+  const style = { size: theme.type.label.size, weight: 500 as const };
+  const width = texts.reduce((sum, text) => sum + textWidth(text, style) + 20, 0);
+  return width + 2 * (texts.length - 1) + 6 <= SEGMENTED_MAX_WIDTH;
+}
+
+function segmentedControl(filter: SelectFilter, choices: SelectChoices): string {
+  const chosen = filter.selected[0];
+  const button = (key: string | undefined, text: string) => {
+    const on = key === chosen;
+    return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}"${key === undefined ? " data-hm-all" : ` data-hm-option="${esc(key).replaceAll("\r", "&#13;")}"`}>${esc(text)}</button>`;
+  };
+  const buttons = [
+    ...(choices.listed ? [] : [button(undefined, "All")]),
+    ...choices.options.map((o) => button(o.key, o.key)),
+  ].join("");
+  return `<div class="hm-select hm-select-seg" data-hm-select="${esc(filter.id)}"><span class="hm-select-label" aria-hidden="true">${esc(filter.label)}</span><div class="hm-seg" role="radiogroup" aria-label="${esc(filter.label)}">${buttons}</div></div>`;
+}
+
+/**
+ * A select filter. A single select whose choices fit one line draws as a row of buttons, one per
+ * choice. Otherwise it is a button naming the filter and the values the page shows, which opens a
+ * list of "All" (unless the filter lists its options) and every value, with a search field above
+ * long lists. Both state the applied values on a page without scripts and in print. Without
+ * choices (a page built without them) only the statement is drawn.
+ */
+export function selectControl(
+  filter: SelectFilter,
+  choices: SelectChoices | undefined,
+  theme: Theme = DEFAULT_THEME,
+): string {
+  if (choices !== undefined && !filter.multiple && selectSegmented(choices, theme)) {
+    return segmentedControl(filter, choices);
+  }
   const id = `hm-select-${esc(filter.id)}`;
   const text = selectText(filter.selected);
   const face = `<span class="hm-select-label">${esc(filter.label)}<span class="hm-sr">:</span></span><span class="hm-select-value" data-hm-select-value>${esc(text)}</span>`;
@@ -38,7 +79,7 @@ export function selectControl(filter: SelectFilter, choices: SelectChoices | und
     return `<li role="option" id="${id}-${all ? "all" : esc(encodeURIComponent(key).replaceAll("%", "_"))}" aria-selected="${on}"${all ? " data-hm-all" : ` data-hm-option="${esc(key).replaceAll("\r", "&#13;")}"`}>${CHECK}<span>${esc(label)}</span></li>`;
   };
   const items = [
-    option("", "All", true),
+    ...(choices.listed ? [] : [option("", "All", true)]),
     ...choices.options.map((o) => option(o.key, o.key, false)),
   ].join("");
   const search =
@@ -52,7 +93,7 @@ export function selectStyles(theme: Theme): string {
   const r = theme.radius.control;
   return [
     `.hm-select{position:relative;max-width:100%;min-width:0}.hm-select-button{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;font:inherit;${typeCss(theme.type.label)};padding:5px 10px;background:var(--hm-card);color:var(--hm-text);border:1px solid var(--hm-border);border-radius:${r}px;white-space:nowrap}button.hm-select-button{cursor:pointer}button.hm-select-button:hover{border-color:var(--hm-border-strong)}.hm-select-button[aria-expanded=true]{border-color:var(--hm-border-strong);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-select-button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}`,
-    `.hm-select-label{flex-shrink:0;font-weight:400;color:var(--hm-text-muted)}.hm-select-value{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}.hm-select-chevron{flex-shrink:0;color:var(--hm-text-muted)}`,
+    `.hm-select-seg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.hm-select-seg>.hm-select-label{${sizeCss(theme.type.label)}}.hm-select-label{flex-shrink:0;font-weight:400;color:var(--hm-text-muted)}.hm-select-value{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}.hm-select-chevron{flex-shrink:0;color:var(--hm-text-muted)}`,
     `.hm-select-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;gap:6px;width:max-content;min-width:100%;max-width:min(320px,calc(100vw - 32px));padding:6px;background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.card}px;box-shadow:var(--hm-shadow);text-align:left}.hm-select-panel[hidden]{display:none}`,
     `.hm-select-search{width:100%;font:inherit;${sizeCss(theme.type.body)};padding:5px 8px;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${r}px;min-width:0}.hm-select-search:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0}`,
     `.hm-select-list{list-style:none;margin:0;padding:0;max-height:288px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.hm-select-list:focus{outline:none}.hm-select-list:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:${r}px}`,

@@ -55,8 +55,8 @@ next to the dashboards, at `dist/2026-10/index.html`.
 ## The parts
 
 - **Frontmatter**, between two `---` lines at the top, is YAML with a dashboard's `title`,
-  `description` and `period` ([dashboards.md](../reference/dashboards.md)), plus `pdf` below. A report has no
-  `filters`: it is one fixed reading of the data. A reader can still
+  `description` and `period` ([dashboards.md](../reference/dashboards.md)), plus `filters` and
+  `pdf` below. A reader can also
   [pick a category](../reference/dashboards.md#picking-a-category) in a block to filter the rest
   of the page; the pick goes into the page's address, and printing the page from the browser
   prints what the pick shows.
@@ -100,9 +100,29 @@ A report's name is its file name without `.md`, with the same rules as a dashboa
 and a dashboard cannot share a name (HM1004), since both are pages of the same site and both are
 arguments to `render`.
 
+## Filters
+
+A report takes [select filters](../reference/dashboards.md#select-filter), so one report can tell
+the same story for each team, region or plan:
+
+```yaml
+filters:
+  - type: select
+    id: region
+    label: Region
+    column: region
+    options: [Americas, EMEA, APAC]
+```
+
+The control sits right above the first block it filters, and stays at the top of the window while
+any of the blocks it filters is on screen; blocks whose tables don't have the column keep showing
+every row. With few choices it's a row of buttons, so the reader switches with one click. The
+choice goes into the page's address. `hatchmark render` prints the default, and
+`--filter region=EMEA` prints another ([render.md](../reference/render.md#filters)). A report has no period, grain
+or segment filter: its period is the one in its frontmatter.
+
 ## On screen
 
 `hatchmark build` writes each report as a page in a single reading column, listed in the
-project's navigation with the dashboards. It has no period picker or filter controls; the period
-in the header is the report's own. Picking a category in a block filters the other blocks, as on a
-dashboard.
+project's navigation with the dashboards. It has no period picker; the period in the header is the
+report's own. Picking a category in a block filters the other blocks, as on a dashboard.

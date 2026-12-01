@@ -280,6 +280,8 @@ export type PlanParam =
       multiple: boolean;
       /** Values used when nothing is bound; empty means no filter (all rows). */
       default: (string | number | boolean)[];
+      /** The filter's own list of values, in its order: the only choices, with no "All". */
+      options?: (string | number | boolean)[];
       /** Sources this filter binds to, sorted. */
       sources: string[];
       /**

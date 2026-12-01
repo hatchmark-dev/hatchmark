@@ -236,12 +236,25 @@
               "minLength": 1,
               "description": "Filters every block whose metric table has this column."
             },
+            "options": {
+              "description": "The values the reader picks from, in this order, with no \"All\": every view is filtered to one of them. Default: every value of the column, with \"All\" first.",
+              "minItems": 1,
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            },
             "multiple": {
               "description": "Let the reader pick any set of values. Build computes every set, so keep it to a few values (HM4025).",
               "type": "boolean"
             },
             "default": {
-              "description": "The value the page shows first. Default: no filter (all).",
+              "description": "The value the page shows first. Default: the first of options, else no filter (all).",
               "anyOf": [
                 {
                   "type": [

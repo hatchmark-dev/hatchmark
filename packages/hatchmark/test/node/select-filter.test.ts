@@ -121,7 +121,9 @@ describe("select filter build", () => {
     ]);
     const shown = data?.states[stateKey([["Print"]], "")];
     expect(shown?.data.blocks[0]).toMatchObject({ value: 0 });
-    expect(html).toContain("data-hm-select-value>Print</span>");
+    expect(html).toContain(
+      'aria-checked="true" tabindex="0" data-hm-option="Print">Print</button>',
+    );
   });
 
   it("draws no control for a select on a column no source has", async () => {
@@ -153,8 +155,35 @@ describe("selectControl", () => {
     expect(selectControl(filter, choices(SELECT_SEARCH_FROM))).toContain("hm-select-search");
   });
 
-  it("names the listbox and marks the chosen value", () => {
+  it("draws a single select whose choices fit a phone line as radio buttons", () => {
     const html = selectControl(filter, choices(3));
+    expect(html).toContain('role="radiogroup" aria-label="Region"');
+    expect(html).toContain('aria-checked="false" tabindex="-1" data-hm-all>All</button>');
+    expect(html).toContain('aria-checked="true" tabindex="0" data-hm-option="West">West</button>');
+    expect(html).not.toContain("listbox");
+    const listed = selectControl(filter, { ...choices(3), listed: true });
+    expect(listed).not.toContain("data-hm-all");
+    expect(listed.match(/role="radio"/g)).toHaveLength(3);
+  });
+
+  it("keeps a list for choices too wide for a phone line, without All when listed", () => {
+    const wide = (n: number) => ({
+      ...choices(n),
+      options: choices(n).options.map((o) => ({ ...o, key: `${o.key} region of the store` })),
+    });
+    const html = selectControl({ ...filter, selected: ["West region of the store"] }, wide(3));
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain("data-hm-all");
+    expect(
+      selectControl(
+        { ...filter, selected: ["West region of the store"] },
+        { ...wide(3), listed: true },
+      ),
+    ).not.toContain("data-hm-all");
+  });
+
+  it("names the listbox and marks the chosen value", () => {
+    const html = selectControl(filter, choices(8));
     expect(html).toContain('aria-haspopup="listbox"');
     expect(html).toContain('role="listbox" tabindex="-1" aria-label="Region"');
     expect(html).toMatch(/aria-selected="true" data-hm-option="West"/);

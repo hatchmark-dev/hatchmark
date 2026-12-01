@@ -1035,7 +1035,14 @@ export interface DashboardData {
    * this data shows: each a value as text, or the name of the map region it names when the filter
    * matches regions. selected is empty for all rows.
    */
-  selectFilters?: { id: string; label: string; multiple: boolean; selected: string[] }[];
+  selectFilters?: {
+    id: string;
+    label: string;
+    multiple: boolean;
+    selected: string[];
+    /** On a report: the ids of the blocks the filter reaches, which its control sits above. */
+    blocks?: string[];
+  }[];
   /** Every metric any block shows, by name. */
   metrics: Record<string, MetricInfo>;
   /** Blocks in spec order. Block types the engine cannot produce yet are omitted with a warning. */

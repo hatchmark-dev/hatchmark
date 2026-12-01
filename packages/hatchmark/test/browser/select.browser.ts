@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,6 +15,8 @@ const KPIS = [
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };
 const REGION = { type: "select", id: "region", label: "Region", column: "region" };
 const COUNTRY = { type: "select", id: "country", label: "Country", column: "country" };
+const CHANNEL = { type: "select", id: "channel", label: "Channel", column: "channel" };
+const CLUBS = ["Americas", "EMEA", "APAC"];
 const MAP = {
   type: "map",
   id: "countries",
@@ -22,6 +24,45 @@ const MAP = {
   region: "country",
   value: "revenue",
 };
+
+const REPORT = [
+  "---",
+  "title: By region",
+  "period: { asOf: latest_data, range: last_12_months, compare: previous_period }",
+  "filters:",
+  "  - type: select",
+  "    id: region",
+  "    label: Region",
+  "    column: region",
+  `    options: [${CLUBS.join(", ")}]`,
+  "---",
+  "",
+  "Every number below follows the region picked.",
+  "",
+  "```hatchmark",
+  "type: kpi",
+  "id: revenue",
+  "metric: revenue",
+  "```",
+  "",
+  "```hatchmark",
+  "type: bar",
+  "id: channels",
+  "title: Revenue by channel",
+  "metrics: [revenue]",
+  "by: channel",
+  "orientation: horizontal",
+  "```",
+  "",
+  "```hatchmark",
+  "type: line",
+  "id: months",
+  "title: Revenue by month",
+  "metrics: [revenue]",
+  "grain: month",
+  "```",
+  "",
+].join("\n");
 
 let browser: Browser;
 let root: string;
@@ -31,6 +72,13 @@ beforeAll(async () => {
     {},
     {
       region: { title: "Region", period: PERIOD, filters: [REGION], blocks: KPIS },
+      channel: { title: "Channel", period: PERIOD, filters: [CHANNEL], blocks: KPIS },
+      listed: {
+        title: "Listed",
+        period: PERIOD,
+        filters: [{ ...REGION, options: CLUBS }],
+        blocks: KPIS,
+      },
       periods: {
         title: "Periods",
         period: PERIOD,
@@ -59,6 +107,8 @@ beforeAll(async () => {
       },
     },
   );
+  await mkdir(path.join(root, "reports"));
+  await writeFile(path.join(root, "reports", "by-region.md"), REPORT);
   expect((await buildProject(root)).code).toBe(0);
   browser = await chromium.launch();
 });
@@ -101,7 +151,7 @@ const shown = (data: DashboardData | undefined, metric: string) => {
 };
 
 const settled = (page: Page) =>
-  page.waitForFunction(() => !document.querySelector("main.hm-grid")?.hasAttribute("aria-busy"));
+  page.waitForFunction(() => !document.querySelector("main")?.hasAttribute("aria-busy"));
 const kpi = (page: Page, label: string) =>
   page
     .locator(".hm-kpi")
@@ -111,46 +161,114 @@ const kpi = (page: Page, label: string) =>
 const button = (page: Page, id: string) =>
   page.locator(`[data-hm-select="${id}"] .hm-select-button`);
 const value = (page: Page, id: string) =>
-  page.locator(`[data-hm-select="${id}"] [data-hm-select-value]`).textContent();
+  page
+    .locator(
+      `[data-hm-select="${id}"] :is([data-hm-select-value], [role=radio][aria-checked=true])`,
+    )
+    .textContent();
 const option = (page: Page, id: string, key: string) =>
   page.locator(`[data-hm-select="${id}"] [data-hm-option="${key}"]`);
 
 describe("select filter", () => {
   it("shows each value's numbers and keeps the choice in the URL across a reload", async () => {
-    const { states } = await embedded("region");
-    const { page, errors } = await open("region");
-    expect(await value(page, "region")).toBe("All");
+    const { states } = await embedded("channel");
+    const { page, errors } = await open("channel");
+    expect(await value(page, "channel")).toBe("All");
     expect(await kpi(page, "Revenue")).toBe(shown(states[stateKey([[]], "")]?.data, "revenue"));
 
-    await button(page, "region").click();
-    expect(await button(page, "region").getAttribute("aria-expanded")).toBe("true");
-    await option(page, "region", "APAC").click();
+    await button(page, "channel").click();
+    expect(await button(page, "channel").getAttribute("aria-expanded")).toBe("true");
+    await option(page, "channel", "Social").click();
     await settled(page);
-    expect(await button(page, "region").getAttribute("aria-expanded")).toBe("false");
-    const apac = states[stateKey([["APAC"]], "")]?.data;
-    await expect.poll(() => kpi(page, "Revenue")).toBe(shown(apac, "revenue"));
-    expect(await kpi(page, "Orders")).toBe(shown(apac, "orders"));
-    expect(await value(page, "region")).toBe("APAC");
-    expect(new URL(page.url()).searchParams.getAll("region")).toEqual(["APAC"]);
+    expect(await button(page, "channel").getAttribute("aria-expanded")).toBe("false");
+    const social = states[stateKey([["Social"]], "")]?.data;
+    await expect.poll(() => kpi(page, "Revenue")).toBe(shown(social, "revenue"));
+    expect(await kpi(page, "Orders")).toBe(shown(social, "orders"));
+    expect(await value(page, "channel")).toBe("Social");
+    expect(new URL(page.url()).searchParams.getAll("channel")).toEqual(["Social"]);
 
     await page.reload();
     await settled(page);
-    expect(await value(page, "region")).toBe("APAC");
-    await expect.poll(() => kpi(page, "Revenue")).toBe(shown(apac, "revenue"));
+    expect(await value(page, "channel")).toBe("Social");
+    await expect.poll(() => kpi(page, "Revenue")).toBe(shown(social, "revenue"));
 
-    await button(page, "region").click();
-    await page.locator('[data-hm-select="region"] [data-hm-all]').click();
+    await button(page, "channel").click();
+    await page.locator('[data-hm-select="channel"] [data-hm-all]').click();
     await settled(page);
+    expect(new URL(page.url()).searchParams.has("channel")).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it("draws few choices as buttons, chosen with a click or the arrow keys", async () => {
+    const { states, selects } = await embedded("region");
+    const keys = (selects?.[0]?.options ?? []).map((o) => o.key);
+    const next = keys[keys.indexOf("APAC") + 1] ?? "";
+    const { page, errors } = await open("region");
+    const radios = page.locator('[data-hm-select="region"] [role=radio]');
+    expect(await radios.allTextContents()).toEqual(["All", ...keys]);
+    expect(keys).toHaveLength(3);
+    expect(await value(page, "region")).toBe("All");
+    await option(page, "region", "APAC").click();
+    await settled(page);
+    const apac = states[stateKey([["APAC"]], "")]?.data;
+    await expect.poll(() => kpi(page, "Revenue")).toBe(shown(apac, "revenue"));
+    expect(new URL(page.url()).searchParams.getAll("region")).toEqual(["APAC"]);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("APAC");
+    await page.keyboard.press("ArrowRight");
+    await settled(page);
+    expect(await value(page, "region")).toBe(next);
+    await expect
+      .poll(() => kpi(page, "Revenue"))
+      .toBe(shown(states[stateKey([[next]], "")]?.data, "revenue"));
+    await expect
+      .poll(() => page.locator(".hm-sr[aria-live]").allTextContents())
+      .toContain(`Region: ${next}`);
+    await page.keyboard.press("Home");
+    await settled(page);
+    expect(await value(page, "region")).toBe("All");
     expect(new URL(page.url()).searchParams.has("region")).toBe(false);
+    expect(await page.locator('[data-hm-select="region"] [role=radio][tabindex="0"]').count()).toBe(
+      1,
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it("offers only the listed options, in their order, opening on the first", async () => {
+    const { states, selects } = await embedded("listed");
+    expect(selects?.[0]?.listed).toBe(true);
+    expect(Object.keys(states)).toHaveLength(3);
+    const { page, errors } = await open("listed");
+    const radios = page.locator('[data-hm-select="region"] [role=radio]');
+    expect(await radios.allTextContents()).toEqual(CLUBS);
+    expect(await value(page, "region")).toBe("Americas");
+    await expect
+      .poll(() => kpi(page, "Revenue"))
+      .toBe(shown(states[stateKey([["Americas"]], "")]?.data, "revenue"));
+    await option(page, "region", "APAC").focus();
+    await page.keyboard.press("ArrowRight");
+    await settled(page);
+    expect(await value(page, "region")).toBe("Americas");
+    expect(new URL(page.url()).searchParams.has("region")).toBe(false);
+    await page.keyboard.press("ArrowLeft");
+    await settled(page);
+    expect(await value(page, "region")).toBe("APAC");
+    expect(new URL(page.url()).searchParams.getAll("region")).toEqual(["APAC"]);
+
+    for (const query of ["?region=", "?region", "?region=Mars"]) {
+      const bad = await open("listed", query);
+      expect(await value(bad.page, "region"), query).toBe("Americas");
+      expect(new URL(bad.page.url()).searchParams.has("region"), query).toBe(false);
+      expect(bad.errors, query).toEqual([]);
+    }
     expect(errors).toEqual([]);
   });
 
   it("works with the keyboard and announces the choice", async () => {
-    const { states } = await embedded("region");
-    const { page } = await open("region");
-    await button(page, "region").focus();
+    const { states } = await embedded("channel");
+    const { page } = await open("channel");
+    await button(page, "channel").focus();
     await page.keyboard.press("ArrowDown");
-    const list = page.locator('[data-hm-select="region"] [role=listbox]');
+    const list = page.locator('[data-hm-select="channel"] [role=listbox]');
     await expect
       .poll(() => page.evaluate(() => document.activeElement?.getAttribute("role")))
       .toBe("listbox");
@@ -160,29 +278,28 @@ describe("select filter", () => {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await settled(page);
-    expect(await value(page, "region")).toBe("Americas");
+    expect(await value(page, "channel")).toBe("Affiliate");
     await expect
       .poll(() => kpi(page, "Revenue"))
-      .toBe(shown(states[stateKey([["Americas"]], "")]?.data, "revenue"));
+      .toBe(shown(states[stateKey([["Affiliate"]], "")]?.data, "revenue"));
     await expect
       .poll(() => page.evaluate(() => document.activeElement?.className))
       .toBe("hm-select-button");
     await expect
       .poll(() => page.locator(".hm-sr[aria-live]").allTextContents())
-      .toContain("Region: Americas");
+      .toContain("Channel: Affiliate");
 
     await page.keyboard.press("Enter");
     await page.keyboard.type("e");
     await page.keyboard.press("Escape");
-    expect(await value(page, "region")).toBe("Americas");
-    expect(await button(page, "region").getAttribute("aria-expanded")).toBe("false");
+    expect(await value(page, "channel")).toBe("Affiliate");
+    expect(await button(page, "channel").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("follows the period presets for each value", async () => {
     const { states } = await embedded("periods");
     const { page, errors } = await open("periods");
     expect(await value(page, "region")).toBe("EMEA");
-    await button(page, "region").click();
     await option(page, "region", "Americas").click();
     await settled(page);
     await page.locator(".hm-period-button").click();
@@ -285,6 +402,43 @@ describe("select filter", () => {
     expect(new URL(viaAll).searchParams.has("region")).toBe(false);
   });
 
+  it("keeps a report's control above its blocks, live and focused, as each choice redraws them", async () => {
+    const { states } = await embedded("by-region");
+    for (const width of [1280, 390]) {
+      const { page, errors } = await open("by-region", "", { width });
+      const bands = page.locator(".hm-band-controls");
+      expect(await bands.count()).toBe(1);
+      expect(await page.locator(".hm-header [data-hm-select]").count()).toBe(0);
+      for (const key of ["APAC", "EMEA"]) {
+        await option(page, "region", key).click();
+        await settled(page);
+        expect(await value(page, "region")).toBe(key);
+        await expect
+          .poll(() => kpi(page, "Revenue"))
+          .toBe(shown(states[stateKey([[key]], "")]?.data, "revenue"));
+      }
+      await page.keyboard.press("ArrowLeft");
+      await settled(page);
+      expect(await value(page, "region")).toBe("Americas");
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.textContent))
+        .toBe("Americas");
+      expect(
+        await page
+          .locator('[data-hm-chart="channels"] > .hm-v')
+          .evaluateAll((layers) => layers.filter((l) => l.querySelector("svg") === null).length),
+      ).toBe(0);
+      if (width < 600) {
+        await page.evaluate(() => {
+          const card = document.querySelector('[aria-labelledby="hm-months-t"]');
+          window.scrollTo(0, (card?.getBoundingClientRect().top ?? 0) + window.scrollY - 40);
+        });
+        await expect.poll(async () => (await bands.boundingBox())?.y).toBe(0);
+      }
+      expect(errors).toEqual([]);
+    }
+  });
+
   it("ignores a URL value that is not an option", async () => {
     const { page, errors } = await open("region", "?region=Mars");
     expect(await value(page, "region")).toBe("All");
@@ -295,13 +449,19 @@ describe("select filter", () => {
   it("states the applied value without scripts and fits a phone", async () => {
     const { page } = await open("periods", "", { javaScriptEnabled: false });
     expect(await value(page, "region")).toBe("EMEA");
-    const phone = await open("region", "", { width: 375 });
-    const box = await button(phone.page, "region").boundingBox();
+    const phone = await open("channel", "", { width: 375 });
+    const box = await button(phone.page, "channel").boundingBox();
     expect(box?.width).toBeGreaterThan(300);
-    await button(phone.page, "region").click();
+    await button(phone.page, "channel").click();
     const panel = await phone.page
-      .locator('[data-hm-select="region"] .hm-select-panel')
+      .locator('[data-hm-select="channel"] .hm-select-panel')
       .boundingBox();
+    const buttons = await open("region", "", { width: 320 });
+    const row = await buttons.page.locator('[data-hm-select="region"] .hm-seg').boundingBox();
+    const first = await option(buttons.page, "region", "APAC").boundingBox();
+    const last = await option(buttons.page, "region", "EMEA").boundingBox();
+    expect(first?.y).toBe(last?.y);
+    expect((row?.x ?? -1) >= 0 && (row?.x ?? 0) + (row?.width ?? 0) <= 320).toBe(true);
     expect((panel?.x ?? -1) >= 0 && (panel?.x ?? 0) + (panel?.width ?? 0) <= 375).toBe(true);
   });
 });

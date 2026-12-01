@@ -22,6 +22,8 @@ export function mountSelect(
   whole: boolean,
   change: () => boolean,
 ): SelectHandle | undefined {
+  const group = root.querySelector<HTMLElement>(".hm-seg");
+  if (group) return mountSegmented(root, group, optionKeys, change);
   const id = root.dataset.hmSelect ?? "";
   const multiple = root.hasAttribute("data-hm-multiple");
   const button = root.querySelector<HTMLButtonElement>(".hm-select-button");
@@ -213,9 +215,84 @@ export function mountSelect(
     set(wanted) {
       const known = new Set(options.map(keyOf));
       if (!wanted.every((k) => known.has(k))) return false;
+      if (wanted.length === 0 && all === undefined) return false;
       if (!multiple && wanted.length > 1) return false;
       const chosen = options.map(keyOf).filter((k) => wanted.includes(k));
       paint(collapse(chosen));
+      return true;
+    },
+  };
+}
+
+/**
+ * Wires a select filter drawn as a row of buttons, one per choice, as a radio group: a click or
+ * Space chooses a button, arrow keys move the choice to the next or previous one, Home and End to
+ * the first or last. change runs after every choice, as for the list.
+ */
+function mountSegmented(
+  root: HTMLElement,
+  group: HTMLElement,
+  optionKeys: readonly string[] | undefined,
+  change: () => boolean,
+): SelectHandle {
+  const id = root.dataset.hmSelect ?? "";
+  const label = group.getAttribute("aria-label") ?? id;
+  const buttons = [...group.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+  const all = buttons.find((b) => b.hasAttribute("data-hm-all"));
+  const options = buttons.filter((b) => b !== all);
+  const keyOf = (b: HTMLButtonElement) =>
+    optionKeys?.[options.indexOf(b)] ?? b.dataset.hmOption ?? "";
+  const current = () => buttons.find((b) => b.getAttribute("aria-checked") === "true");
+  const keys = () => {
+    const on = current();
+    return on === undefined || on === all ? [] : [keyOf(on)];
+  };
+  const paint = (chosen: HTMLButtonElement | undefined) => {
+    for (const b of buttons) {
+      b.setAttribute("aria-checked", String(b === chosen));
+      b.tabIndex = b === chosen ? 0 : -1;
+    }
+    if (chosen === undefined && buttons[0]) buttons[0].tabIndex = 0;
+  };
+  const choose = (button: HTMLButtonElement) => {
+    const before = current();
+    if (button === before) return;
+    paint(button);
+    if (!change()) paint(before);
+  };
+  group.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("[role=radio]");
+    if (button && buttons.includes(button)) choose(button);
+  });
+  group.addEventListener("keydown", (event) => {
+    const at = buttons.indexOf(event.target as HTMLButtonElement);
+    if (at === -1) return;
+    const to =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? (at + 1) % buttons.length
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? (at - 1 + buttons.length) % buttons.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? buttons.length - 1
+              : undefined;
+    const next = to === undefined ? undefined : buttons[to];
+    if (next === undefined) return;
+    event.preventDefault();
+    next.focus();
+    choose(next);
+  });
+  return {
+    id,
+    label,
+    keys,
+    text: () => keys()[0] ?? "All",
+    set(wanted) {
+      if (wanted.length > 1) return false;
+      const target = wanted.length === 0 ? all : options.find((b) => keyOf(b) === wanted[0]);
+      if (target === undefined) return false;
+      paint(target);
       return true;
     },
   };

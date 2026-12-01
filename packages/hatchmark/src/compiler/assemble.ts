@@ -3269,17 +3269,25 @@ function selectFilters(
   filters: DashboardFilter[] | undefined,
   plan: QueryPlan,
   context: ExecutionContext,
+  report: boolean,
 ): { selectFilters: NonNullable<DashboardData["selectFilters"]> } | Record<string, never> {
+  const queries = new Map(plan.queries.map((q) => [q.id, q]));
   const shown = plan.params.flatMap((param) => {
     if (param.kind !== "select" || param.sources.length === 0 || param.crossfilter) return [];
     const filter = filters?.find((f) => f.type === "select" && f.id === param.id);
     const values = selectValues({ ...param, source: "" }, context.bindings);
+    const blocks = plan.blocks
+      .filter((b) =>
+        b.queryIds.some((id) => queries.get(id)?.params.some((p) => p.id === param.id)),
+      )
+      .map((b) => b.blockId);
     return [
       {
         id: param.id,
         label: filter?.label ?? columnLabel(param.column),
         multiple: param.multiple,
         selected: [...new Set(values.map((v) => optionKey(v, param.geos)))],
+        ...(report ? { blocks } : {}),
       },
     ];
   });
@@ -3486,7 +3494,7 @@ export function assembleWith(
     ...grainFilter(spec.filters, plan),
     ...periodFilter(spec.filters, plan, context, period.range),
     ...segmentFilter(plan, context),
-    ...selectFilters(spec.filters, plan, context),
+    ...selectFilters(spec.filters, plan, context, file?.report !== undefined),
     metrics,
     blocks: withPicks(blocks, plan, assembler.hidden),
     ...(layoutGroups.length > 0 ? { layoutGroups } : {}),

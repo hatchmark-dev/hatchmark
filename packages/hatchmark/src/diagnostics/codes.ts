@@ -600,6 +600,11 @@ export const CODES = {
     explanation:
       "A reader can pick a category in a block that groups by a column (a bar, a pie slice, a bar list or table row, a map region), and every other block whose table has that column filters to it. A built page computes the other blocks ahead for each value it can pick, in every combination of its header filters, so each pick shows exact numbers without a server. It builds at most 256 states in all, and the picks must fit the page weight budget beside the rest of the page; past either, build leaves out the columns with the most states first and names each one with the states or the size it would need, and their blocks show their categories without a pick. Show fewer values in those blocks (a limit), add a select filter on the column so readers filter by it from the header, or move blocks to another dashboard.",
   },
+  HM4028: {
+    title: "select option matches no row",
+    explanation:
+      'A select filter with options offers exactly those values, and each one filters every block whose table has the column. An option that no row of the column holds, such as a value spelled differently in the data ("Euro Area" for "Euro area"), shows empty blocks when a reader picks it. Write each option as the column holds it, or remove it.',
+  },
   HM4014: {
     title: "partial bucket shown as complete",
     explanation:

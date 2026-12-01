@@ -39,7 +39,24 @@ function redraw(view: PeriodView): void {
   const grid = document.querySelector<HTMLElement>("main");
   if (!grid) return;
   release(grid);
+  const bands = new Map(
+    [...grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")].map((b) => [
+      b.dataset.hmFilterBand,
+      b,
+    ]),
+  );
+  const focused = document.activeElement;
   grid.innerHTML = view.blocks;
+  for (const empty of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
+    const live = bands.get(empty.dataset.hmFilterBand);
+    if (live) empty.replaceWith(live);
+  }
+  if (
+    focused instanceof HTMLElement &&
+    focused !== document.activeElement &&
+    grid.contains(focused)
+  )
+    focused.focus({ preventScroll: true });
   mount(grid);
   if (view.picks) redrawn?.(view.picks);
   const caption = document.querySelector("[data-hm-caption]");
@@ -184,6 +201,7 @@ function mountStates(params: URLSearchParams): void {
       id: string;
       options: { key: string; value: string | number | boolean }[];
       blanks?: true;
+      listed?: true;
     }[];
     combine?: { selects: string[]; bases: Record<string, unknown> };
     crossfilter?: PickColumn[];
@@ -326,7 +344,7 @@ function mountStates(params: URLSearchParams): void {
     const select: SelectHandle | undefined = mountSelect(
       root,
       keys,
-      choices?.blanks !== true,
+      choices?.blanks !== true && choices?.listed !== true,
       () => {
         if (select === undefined) return false;
         const pick = currentPick();
