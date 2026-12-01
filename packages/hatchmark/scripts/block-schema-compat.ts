@@ -19,13 +19,35 @@ function types(node: Schema): string[] | undefined {
   return typeof t === "string" ? [t] : Array.isArray(t) ? (t as string[]) : undefined;
 }
 
-function alternativeKey(node: unknown, index: number): string {
-  if (!isSchema(node)) return `#${index}`;
+function alternativeKey(node: unknown): string | undefined {
+  if (!isSchema(node)) return undefined;
   if (typeof node.$ref === "string") return node.$ref.replace(/^.*#\/\$defs\//, "");
   const kind = isSchema(node.properties) ? node.properties.type : undefined;
   if (isSchema(kind) && kind.const !== undefined) return `type=${String(kind.const)}`;
   if (isSchema(kind) && Array.isArray(kind.enum)) return `type=${kind.enum.join("|")}`;
-  return `#${index}`;
+  if (Array.isArray(node.required) && node.required.length > 0)
+    return `{${[...(node.required as string[])].sort().join(",")}}`;
+  if (typeof node.type === "string") return node.type;
+  return undefined;
+}
+
+function alternativeKeys(list: unknown): Map<string, unknown> {
+  const nodes = Array.isArray(list) ? list : [];
+  const keys = nodes.map(alternativeKey);
+  return new Map(
+    nodes.map((node, i) => {
+      const key = keys[i];
+      return [
+        key !== undefined && keys.indexOf(key) === keys.lastIndexOf(key) ? key : `#${i}`,
+        node,
+      ];
+    }),
+  );
+}
+
+function values(node: Schema): string[] | undefined {
+  if (Array.isArray(node.enum)) return node.enum.map((v) => JSON.stringify(v));
+  return node.const === undefined ? undefined : [JSON.stringify(node.const)];
 }
 
 function pointer(doc: Schema | undefined, path: string): Schema | undefined {
@@ -40,16 +62,16 @@ function pointer(doc: Schema | undefined, path: string): Schema | undefined {
  * absorb: a field, block kind, enum value or type removed, a field newly required or no longer
  * required (the server may then omit it), a value newly
  * restricted by const, enum or type, or the same in a spec schema it refers to. Additions are
- * compatible. A spec schema missing from specs is compared by its reference alone.
+ * compatible. Given specs, a reference that no longer resolves is a change; without them, spec
+ * references are compared by name alone.
  */
-export function breakingChanges(
-  before: Schema,
-  after: Schema,
-  specs: SpecSchemas = { before: {}, after: {} },
-): string[] {
+export function breakingChanges(before: Schema, after: Schema, specs?: SpecSchemas): string[] {
   const found: string[] = [];
   const seen = new Set<string>();
-  const docs = { before: { "": before, ...specs.before }, after: { "": after, ...specs.after } };
+  const docs = {
+    before: { "": before, ...specs?.before },
+    after: { "": after, ...specs?.after },
+  };
   const resolve = (side: "before" | "after", from: At): At | undefined => {
     let at = from;
     for (let hops = 0; typeof at.node.$ref === "string"; hops++) {
@@ -61,17 +83,19 @@ export function breakingChanges(
     }
     return at;
   };
-  const accepts = (from: At, type: string, depth = 0): boolean => {
+  const accepts = (from: At, type: string, old: Schema, depth = 0): boolean => {
     const at = resolve("after", from);
     if (at === undefined || typeof at.node.$ref === "string" || depth > 16) return false;
-    const own = types(at.node);
-    if (own) return own.includes(type) || (type === "integer" && own.includes("number"));
     const alternatives = at.node.anyOf ?? at.node.oneOf;
     if (Array.isArray(alternatives))
       return alternatives.some(
-        (n) => isSchema(n) && accepts({ node: n, doc: at.doc }, type, depth + 1),
+        (n) => isSchema(n) && accepts({ node: n, doc: at.doc }, type, old, depth + 1),
       );
-    return at.node.const === undefined && at.node.enum === undefined;
+    const own = types(at.node);
+    if (own && !own.includes(type) && !(type === "integer" && own.includes("number"))) return false;
+    const allowed = values(at.node);
+    if (allowed === undefined) return true;
+    return values(old)?.every((v) => allowed.includes(v)) === true;
   };
   const refKey = (at: At) =>
     typeof at.node.$ref === "string"
@@ -92,6 +116,10 @@ export function breakingChanges(
     seen.add(key);
     const ra = resolve("before", { node: a0, doc: da });
     const rb = resolve("after", { node: b0, doc: db });
+    if (specs !== undefined && rb === undefined) {
+      found.push(`${path}: ${String(b0.$ref)} does not resolve`);
+      return;
+    }
     if (
       ra === undefined ||
       rb === undefined ||
@@ -110,7 +138,7 @@ export function breakingChanges(
     if (!ta && tb) found.push(`${path}: newly restricted to ${tb.join(" or ")}`);
     if (ta && !tb)
       for (const t of ta)
-        if (!accepts({ node: b, doc: nb }, t)) found.push(`${path}: no longer a ${t}`);
+        if (!accepts({ node: b, doc: nb }, t, a)) found.push(`${path}: no longer a ${t}`);
     if (a.const !== undefined && JSON.stringify(a.const) !== JSON.stringify(b.const))
       found.push(`${path}: const ${JSON.stringify(a.const)} changed`);
     if (a.const === undefined && b.const !== undefined)
@@ -136,17 +164,10 @@ export function breakingChanges(
     walk(a.additionalProperties, b.additionalProperties, `${path}{}`, na, nb);
     for (const union of ["anyOf", "oneOf"] as const) {
       if (!Array.isArray(a[union])) continue;
-      const next = new Map(
-        (Array.isArray(b[union]) ? (b[union] as unknown[]) : []).map((n, i) => [
-          alternativeKey(n, i),
-          n,
-        ]),
-      );
-      (a[union] as unknown[]).forEach((n, i) => {
-        const name = alternativeKey(n, i);
+      const next = alternativeKeys(b[union]);
+      for (const [name, n] of alternativeKeys(a[union]))
         if (!next.has(name)) found.push(`${path}: ${name} removed`);
         else walk(n, next.get(name), `${path}<${name}>`, na, nb);
-      });
     }
   };
   walk(before, after, "payload", "", "");

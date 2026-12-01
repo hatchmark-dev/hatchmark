@@ -113,6 +113,21 @@ describe("block payload schema compatibility", () => {
         defs.KpiData.properties.metric = { anyOf: [...union.anyOf, { type: "string" }] };
       }),
     ).toEqual([]);
+    expect(
+      changed((defs) => {
+        defs.KpiData.properties.title = {
+          anyOf: [
+            { type: "string", enum: ["Revenue", "Sales"] },
+            {
+              type: "object",
+              properties: { text: { type: "string" } },
+              required: ["text"],
+              additionalProperties: false,
+            },
+          ],
+        };
+      }),
+    ).toContain("payload.block<KpiData>.title: no longer a string");
   });
 
   it("refuses a value newly restricted by enum or const", () => {
@@ -136,6 +151,53 @@ describe("block payload schema compatibility with the spec schemas it refers to"
 
   it("accepts unchanged spec schemas", () => {
     expect(breakingChanges(block, block, { before: specs(), after: specs() })).toEqual([]);
+  });
+
+  it("refuses a spec definition that no longer resolves", () => {
+    const after = specs();
+    delete after["dashboard.schema.json"].$defs.Comparison;
+    expect(breakingChanges(block, block, { before: specs(), after })).toContain(
+      "payload.block<KpiData>.compare: dashboard.schema.json#/$defs/Comparison does not resolve",
+    );
+    const { "dashboard.schema.json": _, ...missing } = specs();
+    expect(
+      breakingChanges(block, block, { before: specs(), after: missing }).some((c) =>
+        c.endsWith("dashboard.schema.json#/$defs/Comparison does not resolve"),
+      ),
+    ).toBe(true);
+  });
+
+  it("accepts a form added anywhere in a spec union, and refuses one removed", () => {
+    const form = {
+      type: "object",
+      properties: { since: { type: "string" } },
+      required: ["since"],
+      additionalProperties: false,
+    };
+    const inserted = specs();
+    inserted["dashboard.schema.json"].$defs.Range.anyOf.splice(1, 0, form);
+    expect(breakingChanges(block, block, { before: specs(), after: inserted })).toEqual([]);
+    const dropped = specs();
+    const range = dropped["dashboard.schema.json"].$defs.Range;
+    range.anyOf = range.anyOf.filter(
+      (alt: { required?: string[] }) => alt.required?.[0] !== "to_date",
+    );
+    expect(
+      breakingChanges(block, block, { before: specs(), after: dropped }).some((c) =>
+        c.endsWith("{to_date} removed"),
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses a value removed from a spec definition several references deep", () => {
+    const after = specs();
+    const grain = after["dashboard.schema.json"].$defs.TimeGrain;
+    grain.enum = grain.enum.filter((v: string) => v !== "week");
+    expect(
+      breakingChanges(block, block, { before: specs(), after }).some((c) =>
+        c.endsWith('value "week" removed'),
+      ),
+    ).toBe(true);
   });
 
   it("refuses a value removed from a spec schema a payload field refers to", () => {

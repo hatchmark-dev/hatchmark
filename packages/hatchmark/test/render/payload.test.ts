@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
+import type { DashboardData, MetricInfo } from "../../src/compiler/dashboard-data.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import {
   BLOCK_SCHEMA,
@@ -27,6 +27,14 @@ const render = (data: DashboardData) =>
     paint: cssPaint,
     geographies: usedGeographies(data.blocks),
   });
+
+const scrambled = (m: MetricInfo): MetricInfo => ({
+  ...m,
+  label: `Changed ${m.label}`,
+  description: "Changed",
+  format: { type: "percent", decimals: 3 },
+  better: m.better === "down" ? "up" : "down",
+});
 
 const unescapeHtml = (s: string) =>
   s
@@ -65,6 +73,22 @@ describe.each(dashboards)("block payloads of %s", (_, data) => {
       const payload = blockPayload(data, block.id, LOOK, geographies);
       const [alone] = render({ ...whole, blocks: [block] });
       expect(payload?.heading, block.id).toEqual(shownHeading(alone?.html ?? ""));
+    }
+  });
+
+  it("carry every metric the block draws with", () => {
+    const { layoutGroups: _, ...whole } = data;
+    for (const block of data.blocks) {
+      const payload = blockPayload(data, block.id, LOOK, geographies);
+      const others = Object.fromEntries(
+        Object.entries(data.metrics).map(([key, m]) => [
+          key,
+          payload && Object.hasOwn(payload.metrics, key) ? m : scrambled(m),
+        ]),
+      );
+      const [alone] = render({ ...whole, blocks: [block] });
+      const [changed] = render({ ...whole, metrics: others, blocks: [block] });
+      expect(changed?.html, block.id).toBe(alone?.html);
     }
   });
 
