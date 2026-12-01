@@ -63,6 +63,28 @@ const printable = (value: string) =>
 const u32 = (bytes: Uint8Array, at: number, little: boolean) =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(at, little);
 
+const i32 = (bytes: Uint8Array, at: number) =>
+  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getInt32(at, true);
+
+const u16 = (bytes: Uint8Array, at: number) => (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8);
+
+const BIT_COUNTS = new Set([1, 4, 8, 16, 24, 32]);
+
+function isDib(image: Uint8Array): boolean {
+  if (image.length < 40 || u32(image, 0, true) !== 40) return false;
+  const width = i32(image, 4);
+  const height = i32(image, 8);
+  const bits = u16(image, 14);
+  const compression = u32(image, 16, true);
+  if (width <= 0 || height <= 0 || height % 2 !== 0 || u16(image, 12) !== 1) return false;
+  if (!BIT_COUNTS.has(bits) || (compression !== 0 && compression !== 3)) return false;
+  const masks = compression === 3 ? 12 : 0;
+  const colors = bits <= 8 ? (u32(image, 32, true) || 2 ** bits) * 4 : 0;
+  const rows = height / 2;
+  const pixels = Math.floor((width * bits + 31) / 32) * 4 * rows;
+  return image.length >= 40 + masks + colors + pixels;
+}
+
 const ascii = (bytes: Uint8Array, at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
 
 function isPng(bytes: Uint8Array): boolean {
@@ -79,7 +101,7 @@ function isPng(bytes: Uint8Array): boolean {
       if (u32(bytes, at + 8, false) === 0 || u32(bytes, at + 12, false) === 0) return false;
     }
     if (type === "IDAT" && length > 0) data = true;
-    if (type === "IEND") return data;
+    if (type === "IEND") return data && length === 0;
     at = end;
   }
   return false;
@@ -98,9 +120,7 @@ function isIco(bytes: Uint8Array): boolean {
     const offset = u32(bytes, entry + 12, true);
     if (size < 8 || offset < directory || offset + size > bytes.length) return false;
     const image = bytes.subarray(offset, offset + size);
-    if (
-      !(PNG_SIGNATURE.every((b, j) => image[j] === b) ? isPng(image) : u32(image, 0, true) === 40)
-    ) {
+    if (!(PNG_SIGNATURE.every((b, j) => image[j] === b) ? isPng(image) : isDib(image))) {
       return false;
     }
   }

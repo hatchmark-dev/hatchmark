@@ -49,6 +49,32 @@ const SVG = await readFile(path.join(BRAND, "favicon.svg"), "utf8");
 const PNG = new Uint8Array(await readFile(path.join(BRAND, "apple-touch-icon-180.png")));
 const ICO = new Uint8Array(await readFile(path.join(BRAND, "favicon.ico")));
 const PNG_HEAD = PNG.slice(0, 33);
+function dibIco(header: number[], pixels: number): Uint8Array {
+  const dib = new Uint8Array(40 + pixels);
+  const view = new DataView(dib.buffer);
+  for (const [at, value] of header.entries()) view.setUint32(at * 4, value, true);
+  const ico = new Uint8Array(22 + dib.length);
+  const head = new DataView(ico.buffer);
+  head.setUint16(2, 1, true);
+  head.setUint16(4, 1, true);
+  ico[6] = 1;
+  ico[7] = 1;
+  head.setUint32(14, dib.length, true);
+  head.setUint32(18, 22, true);
+  ico.set(dib, 22);
+  return ico;
+}
+const DIB_HEADER = [40, 1, 2, 1 | (32 << 16), 0, 0, 0, 0, 0, 0];
+const BMP_ICO = dibIco(DIB_HEADER, 8);
+const DIB_STUB = BMP_ICO.slice(0, 30);
+new DataView(DIB_STUB.buffer).setUint32(14, 8, true);
+const pngWithEnd = (end: number[]) => {
+  const out = new Uint8Array(PNG.length + end.length);
+  out.set(PNG.subarray(0, PNG.length - 12));
+  new DataView(out.buffer).setUint32(PNG.length - 12, end.length);
+  out.set([0x49, 0x45, 0x4e, 0x44, ...end, 0, 0, 0, 0], PNG.length - 8);
+  return out;
+};
 const ICO_EMPTY = Uint8Array.from([
   0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0,
 ]);
@@ -135,6 +161,9 @@ describe("favicons", () => {
     ["apple-touch-icon.png", ICO, "is not a complete PNG image"],
     ["favicon.ico", PNG, "is not a complete ICO image"],
     ["favicon.ico", ICO_EMPTY, "is not a complete ICO image"],
+    ["favicon.ico", DIB_STUB, "is not a complete ICO image"],
+    ["favicon.ico", dibIco(DIB_HEADER, 0), "is not a complete ICO image"],
+    ["favicon.png", pngWithEnd([1, 2, 3]), "is not a complete PNG image"],
     ["favicon.ico", ICO.slice(0, ICO.length - 1), "is not a complete ICO image"],
     [
       "favicon.svg",
@@ -170,6 +199,21 @@ describe("favicons", () => {
         message: "favicon favicon.svg is not a file inside the project",
       }),
     ]);
+  });
+
+  it("accepts an ICO holding a bitmap image", async () => {
+    expect(await diagnostics(await project({ "favicon.ico": BMP_ICO }))).toEqual([]);
+    expect(await diagnostics(await project({ "favicon.png": pngWithEnd([]) }))).toEqual([]);
+  });
+
+  it("keeps a link to a missing icon in serve's copy, so its build reports it", async () => {
+    const root = await project();
+    await symlink(path.join(root, "exports/favicon.svg"), path.join(root, "favicon.svg"));
+    expect(await diagnostics(root)).toEqual([expect.objectContaining({ code: "HM2066" })]);
+    const copy = path.join(path.dirname(root), "copy");
+    await syncProject(root, copy);
+    expect(await diagnostics(copy)).toEqual([expect.objectContaining({ code: "HM2066" })]);
+    expect((await build(ctx(copy), {}, deps)).exitCode).not.toBe(0);
   });
 
   it("keeps a link outside the project as a link in serve's copy, so its build reports it", async () => {
