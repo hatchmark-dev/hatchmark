@@ -18,33 +18,51 @@ interface Wiring {
   choose(pick: Pick | undefined, text: string): void;
 }
 
+type PickRoot = Document | ShadowRoot;
+
+interface PickContext {
+  wiring?: Wiring;
+  current?: Pick | undefined;
+  refocus?: (Pick & { used?: string | undefined; from?: string | undefined }) | undefined;
+  pickedIn?: string | undefined;
+}
+
 const SVG_NS = "http://www.w3.org/2000/svg";
-let wiring: Wiring | undefined;
-let current: Pick | undefined;
-let refocus: (Pick & { used?: string | undefined; from?: string | undefined }) | undefined;
-let pickedIn: string | undefined;
+const contexts = new WeakMap<Node, PickContext>();
 const wired = new WeakSet<Element>();
+
+/** The picks of the document or shadow root a node is in: each one picks on its own. */
+function contextOf(node: Node): PickContext {
+  const root = node.getRootNode();
+  const known = contexts.get(root);
+  if (known) return known;
+  const fresh: PickContext = {};
+  contexts.set(root, fresh);
+  return fresh;
+}
 
 export const crossKey = (state: string, pick: Pick): string =>
   JSON.stringify([state, pick.id, pick.key]);
 
-export function currentPick(): Pick | undefined {
-  return current;
+export function currentPick(root: PickRoot = document): Pick | undefined {
+  return contextOf(root).current;
 }
 
 /** Whether Enter on this category of a block picks it or clears its pick. */
-export function canPick(id: string, key: string | null | undefined): boolean {
+export function canPick(id: string, key: string | null | undefined, from: Node): boolean {
   if (key === null || key === undefined || key === "") return false;
+  const { current, wiring } = contextOf(from);
   return (current?.id === id && current.key === key) || wiring?.has({ id, key }) === true;
 }
 
 const focused = () => document.activeElement !== null && document.activeElement !== document.body;
 
-export function setPick(pick: Pick | undefined): void {
-  current = pick;
-  const slot = document.querySelector<HTMLElement>("[data-hm-picks]");
+export function setPick(pick: Pick | undefined, root: PickRoot = document): void {
+  const context = contextOf(root);
+  context.current = pick;
+  const slot = root.querySelector<HTMLElement>("[data-hm-picks]");
   if (!slot) return;
-  const column = wiring?.columns.find((c) => c.id === pick?.id);
+  const column = context.wiring?.columns.find((c) => c.id === pick?.id);
   if (pick === undefined || column === undefined) {
     slot.hidden = true;
     slot.replaceChildren();
@@ -62,8 +80,8 @@ export function setPick(pick: Pick | undefined): void {
   clear.innerHTML =
     '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   clear.addEventListener("click", () => {
-    refocus = focused() ? { ...pick, from: pickedIn } : undefined;
-    wiring?.choose(
+    context.refocus = focused() ? { ...pick, from: context.pickedIn } : undefined;
+    context.wiring?.choose(
       undefined,
       `Cleared ${column.label}: ${pick.key}, showing every ${column.label.toLowerCase()}`,
     );
@@ -72,16 +90,18 @@ export function setPick(pick: Pick | undefined): void {
   slot.hidden = false;
 }
 
-export function wirePicks(next: Wiring): void {
-  wiring = next;
+export function wirePicks(next: Wiring, root: PickRoot = document): void {
+  contextOf(root).wiring = next;
 }
 
 function toggle(id: string, key: string | null | undefined, from: Element): void {
+  const context = contextOf(from);
+  const { current, wiring } = context;
   const column = wiring?.columns.find((c) => c.id === id);
   if (!wiring || !column || key === null || key === undefined) return;
   const keyboard = focused();
   if (current?.id === id && current.key === key) {
-    refocus = keyboard ? { id, key, used: cardOf(from), from: cardOf(from) } : undefined;
+    context.refocus = keyboard ? { id, key, used: cardOf(from), from: cardOf(from) } : undefined;
     wiring.choose(
       undefined,
       `Cleared ${column.label}: ${key}, showing every ${column.label.toLowerCase()}`,
@@ -90,8 +110,9 @@ function toggle(id: string, key: string | null | undefined, from: Element): void
   }
   const pick = { id, key };
   if (!wiring.has(pick)) return;
-  pickedIn = cardOf(from);
-  refocus = keyboard ? { ...pick, used: pickedIn, from: pickedIn } : undefined;
+  const pickedIn = cardOf(from);
+  context.pickedIn = pickedIn;
+  context.refocus = keyboard ? { ...pick, used: pickedIn, from: pickedIn } : undefined;
   wiring.choose(pick, `Filtered to ${column.label}: ${key}`);
 }
 
@@ -118,6 +139,7 @@ function pressable(host: HTMLElement, inner: Element | null, label: string): HTM
 }
 
 function paintRows(root: HTMLElement, id: string, rows: HTMLElement[], label: string): void {
+  const { current, wiring } = contextOf(root);
   for (const row of rows) {
     const key = row.dataset.hmK ?? "";
     const on = current?.id === id && current.key === key;
@@ -151,6 +173,7 @@ function paintRows(root: HTMLElement, id: string, rows: HTMLElement[], label: st
 function paintChart(figure: HTMLElement, id: string): void {
   const chart = runtimeJson<{ kind: string; keys?: (string | null)[]; cuts?: number[] }>(figure);
   const keys = chart?.keys ?? [];
+  const { current } = contextOf(figure);
   const at = current?.id === id ? keys.indexOf(current.key) : -1;
   for (const svg of figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind]")) {
     svg.querySelector(".hm-pick-band")?.remove();
@@ -192,6 +215,7 @@ function paintChart(figure: HTMLElement, id: string): void {
 function paintMap(figure: HTMLElement, id: string): void {
   const map = runtimeJson<{ keys?: Record<string, string> }>(figure);
   const keys = map?.keys ?? {};
+  const { current } = contextOf(figure);
   const regions = Object.keys(keys).filter((r) => current?.id === id && keys[r] === current.key);
   for (const svg of figure.querySelectorAll<SVGSVGElement>("svg[data-hm-kind=map]")) {
     svg.querySelector(".hm-pick-ring")?.remove();
@@ -225,13 +249,17 @@ function paintMap(figure: HTMLElement, id: string): void {
 let parsedFrom: string | undefined;
 let parsedColumns: PickColumn[] = [];
 
-export function tagPicks(root: ParentNode): void {
+function pageColumns(): PickColumn[] {
   const text = document.querySelector("script[data-hm-segments]")?.textContent ?? "";
   if (text !== parsedFrom) {
     parsedFrom = text;
     parsedColumns = text === "" ? [] : ((JSON.parse(text).crossfilter as PickColumn[]) ?? []);
   }
-  for (const column of parsedColumns) {
+  return parsedColumns;
+}
+
+export function tagPicks(root: Node & ParentNode): void {
+  for (const column of contextOf(root).wiring?.columns ?? pageColumns()) {
     for (const block of column.blocks) {
       const selector = `[aria-labelledby="hm-${CSS.escape(block)}-t"]`;
       const cards = [
@@ -248,9 +276,11 @@ export function tagPicks(root: ParentNode): void {
   }
 }
 
-export function paintPicks(root: ParentNode): void {
+export function paintPicks(root: Node & ParentNode): void {
+  const context = contextOf(root);
+  const { wiring } = context;
   if (!wiring) return;
-  const target = refocus;
+  const target = context.refocus;
   const hosts = [
     ...(root instanceof HTMLElement && root.matches("[data-hm-pick]") ? [root] : []),
     ...root.querySelectorAll<HTMLElement>("[data-hm-pick]"),
@@ -265,7 +295,7 @@ export function paintPicks(root: ParentNode): void {
     else paintRows(host, id, [...host.querySelectorAll<HTMLElement>("[data-hm-k]")], column.label);
   }
   if (target === undefined) return;
-  refocus = undefined;
+  context.refocus = undefined;
   const used = hosts.filter(
     (h) => target.used !== undefined && cardOf(h) === target.used && h.checkVisibility(),
   );
@@ -276,11 +306,10 @@ export function paintPicks(root: ParentNode): void {
     [...host.querySelectorAll<HTMLElement>("svg[data-hm-kind]")].find(
       (svg) => svg.getBoundingClientRect().width > 0,
     );
-  const chip = document.querySelector<HTMLElement>("[data-hm-picks]:not([hidden]) button");
+  const page = root.getRootNode() as PickRoot;
+  const chip = page.querySelector<HTMLElement>("[data-hm-picks]:not([hidden]) button");
   const block = wiring.columns.find((c) => c.id === target.id)?.blocks[0];
-  const title = document.getElementById(
-    target.from ?? (block === undefined ? "" : `hm-${block}-t`),
-  );
+  const title = page.getElementById(target.from ?? (block === undefined ? "" : `hm-${block}-t`));
   if (title && !title.hasAttribute("tabindex")) title.tabIndex = -1;
   (used.map(controlIn).find(Boolean) ?? chip ?? title)?.focus();
 }

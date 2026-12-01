@@ -126,7 +126,8 @@ export function attachMap(figure: HTMLElement): void {
     let dot: Element | undefined;
     let under: Element | undefined;
     let far = DOT_REACH;
-    for (const hit of document.elementsFromPoint(event.clientX, event.clientY)) {
+    const page = figure.getRootNode() as Document | ShadowRoot;
+    for (const hit of page.elementsFromPoint(event.clientX, event.clientY)) {
       const mark = hit.closest(".hm-dot");
       if (mark === null) {
         under ??= hit;
@@ -228,7 +229,7 @@ export function attachMap(figure: HTMLElement): void {
         region?.v ?? data.none,
         region?.k,
         region?.s,
-        picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id])
+        picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id], figure)
           ? "Enter filters the page"
           : undefined,
       ]

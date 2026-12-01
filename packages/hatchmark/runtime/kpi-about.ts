@@ -28,7 +28,9 @@ function place(kpi: HTMLElement, desc: HTMLElement): void {
 function open(kpi: HTMLElement): void {
   const desc = descOf(kpi);
   if (!desc) return;
-  for (const other of document.querySelectorAll<HTMLElement>(`.hm-kpi.${OPEN}`))
+  for (const other of (kpi.getRootNode() as ParentNode).querySelectorAll<HTMLElement>(
+    `.hm-kpi.${OPEN}`,
+  ))
     if (other !== kpi) close(other);
   kpi.classList.add(OPEN);
   kpi.querySelector(".hm-kpi-about")?.setAttribute("aria-expanded", "true");
@@ -41,8 +43,8 @@ function close(kpi: HTMLElement): void {
   kpi.querySelector(".hm-kpi-about")?.setAttribute("aria-expanded", "false");
 }
 
-function closeAll(only?: (desc: HTMLElement) => boolean): void {
-  for (const kpi of document.querySelectorAll<HTMLElement>(`.hm-kpi.${OPEN}`)) {
+function closeAll(root: ParentNode, only?: (desc: HTMLElement) => boolean): void {
+  for (const kpi of root.querySelectorAll<HTMLElement>(`.hm-kpi.${OPEN}`)) {
     const desc = descOf(kpi);
     if (!only || (desc && only(desc))) close(kpi);
   }
@@ -50,10 +52,10 @@ function closeAll(only?: (desc: HTMLElement) => boolean): void {
 
 /**
  * Wires every KPI label that carries a description, present and future, through listeners on the
- * document, so remounting part of the page never adds a second listener to a label.
+ * document or shadow root, so remounting part of it never adds a second listener to a label.
  */
-export function wireKpiAbout(): void {
-  document.addEventListener("click", (event) => {
+export function wireKpiAbout(root: Document | ShadowRoot = document): void {
+  root.addEventListener("click", (event) => {
     const about = aboutOf(event.target);
     const kpi = kpiOf(about);
     if (about && kpi) {
@@ -67,35 +69,38 @@ export function wireKpiAbout(): void {
       return;
     }
     if (event.target instanceof Element && event.target.closest(".hm-kpi-desc")) return;
-    closeAll();
+    closeAll(root);
   });
-  document.addEventListener("pointerover", (event) => {
-    if (event.pointerType !== "mouse") return;
+  root.addEventListener("pointerover", (event) => {
+    if ((event as PointerEvent).pointerType !== "mouse") return;
     const kpi = kpiOf(aboutOf(event.target));
     const desc = kpi && descOf(kpi);
     if (kpi && desc && floating(desc) && !kpi.classList.contains(OPEN)) open(kpi);
   });
-  document.addEventListener("pointerout", (event) => {
-    if (event.pointerType !== "mouse") return;
+  root.addEventListener("pointerout", (event) => {
+    if ((event as PointerEvent).pointerType !== "mouse") return;
     const kpi = kpiOf(event.target);
     const desc = kpi && descOf(kpi);
     if (!kpi || !desc || !floating(desc) || !kpi.classList.contains(OPEN)) return;
-    if (kpiOf(event.relatedTarget) === kpi || pinned.has(kpi)) return;
+    if (kpiOf((event as PointerEvent).relatedTarget) === kpi || pinned.has(kpi)) return;
     if (!kpi.querySelector(".hm-kpi-about")?.matches(":focus-visible")) close(kpi);
   });
-  document.addEventListener("focusin", (event) => {
+  root.addEventListener("focusin", (event) => {
     const about = aboutOf(event.target);
     const kpi = kpiOf(about);
     if (about && kpi && about.matches(":focus-visible")) open(kpi);
   });
-  document.addEventListener("focusout", (event) => {
+  root.addEventListener("focusout", (event) => {
     const kpi = kpiOf(aboutOf(event.target));
     const desc = kpi && descOf(kpi);
     if (kpi && desc && floating(desc)) close(kpi);
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeAll();
+  root.addEventListener("keydown", (event) => {
+    if ((event as KeyboardEvent).key === "Escape") closeAll(root);
   });
-  window.addEventListener("scroll", () => closeAll(floating), { capture: true, passive: true });
-  window.addEventListener("resize", () => closeAll(floating));
+  window.addEventListener("scroll", () => closeAll(root, floating), {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener("resize", () => closeAll(root, floating));
 }
