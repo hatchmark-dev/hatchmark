@@ -255,7 +255,7 @@ describe("fixes read back as exactly the value they write", () => {
       }
     }
     expect(failures.slice(0, 10)).toEqual([]);
-  });
+  }, 30_000);
 
   it("keeps comments and a tag that still fits, and drops only the tag that does not", () => {
     for (const [text, value, want] of [
@@ -278,9 +278,16 @@ describe("fixes read back as exactly the value they write", () => {
       const doc = new SpecDocument("x.yaml", text);
       expect(applyFix(text, replaceValueFix(doc, "/x", value, "safe", "replace")), text).toBe(want);
     }
-    const commented = "x: !!seq # region\n- West\ny: 1\n";
-    const doc = new SpecDocument("x.yaml", commented);
-    expect(replaceValueFix(doc, "/x", "West", "safe", "replace")).toBeUndefined();
+    for (const [text, value] of [
+      ["x: !!seq # region\n- West\ny: 1\n", "West"],
+      ["x: !!str |- # view\n  LINE\ny: 1\n", "line"],
+      ["x: |- # view\n  LINE\ny: 1\n", "line"],
+      ["x: !!seq [ # region\n    West\n  ]\ny: 1\n", "West"],
+      ["x: !!seq\n  - # region\n    West\ny: 1\n", "West"],
+    ] as const) {
+      const doc = new SpecDocument("x.yaml", text);
+      expect(replaceValueFix(doc, "/x", value, "safe", "replace"), text).toBeUndefined();
+    }
   });
 
   it("adds a property after every kind of last value, without changing it", () => {

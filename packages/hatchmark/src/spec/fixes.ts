@@ -1,5 +1,5 @@
 import { parse, stringify } from "yaml";
-import type { Applicability, Fix, SpecDocument } from "../diagnostics/index.js";
+import type { Applicability, Fix, Reread, SpecDocument } from "../diagnostics/index.js";
 
 export function yamlText(value: unknown): string {
   const json = JSON.stringify(value);
@@ -18,7 +18,7 @@ export function yamlText(value: unknown): string {
 /**
  * Replaces the value at pointer, keeping the comments around it and its tag when the tag still
  * fits. The edit is offered only when the edited document reads back as exactly the document
- * with that one value replaced.
+ * with that one value replaced, with the same comments.
  */
 export function replaceValueFix(
   document: SpecDocument,
@@ -47,12 +47,17 @@ export function replaceValueFix(
     );
   }
   const want = JSON.stringify(withValue(document.value, pointer, value));
-  const errors = document.reread(document.text).errors.length;
+  const before = rereadOf(document);
+  const comments = JSON.stringify(before.comments);
   const edit = edits.find((e) => {
     const after = document.reread(
       document.text.slice(0, e.from) + e.text + document.text.slice(e.to),
     );
-    return after.errors.length <= errors && JSON.stringify(after.value) === want;
+    return (
+      after.errors.length <= before.errors.length &&
+      JSON.stringify(after.value) === want &&
+      JSON.stringify(after.comments) === comments
+    );
   });
   if (edit === undefined) return undefined;
   return {
@@ -61,6 +66,16 @@ export function replaceValueFix(
     applicability,
     description,
   };
+}
+
+const unedited = new WeakMap<SpecDocument, Reread>();
+
+function rereadOf(document: SpecDocument): Reread {
+  const known = unedited.get(document);
+  if (known !== undefined) return known;
+  const read = document.reread(document.text);
+  unedited.set(document, read);
+  return read;
 }
 
 function withValue(root: unknown, pointer: string, value: unknown): unknown {

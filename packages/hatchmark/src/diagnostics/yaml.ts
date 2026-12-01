@@ -92,8 +92,9 @@ type PropToken = { type: "anchor" | "tag"; offset: number; source: string };
 /** Where a tag such as !!str is written, as UTF-16 offsets. */
 export type TagRange = { start: number; end: number };
 
-function propTokens(text: string): PropToken[] {
+function propTokens(text: string, comments: string[]): PropToken[] {
   const found: PropToken[] = [];
+  const notes: { offset: number; source: string }[] = [];
   const walk = (token: unknown): void => {
     if (Array.isArray(token)) {
       for (const t of token) walk(t);
@@ -107,18 +108,22 @@ function propTokens(text: string): PropToken[] {
       typeof t.source === "string"
     )
       found.push({ type: t.type, offset: t.offset, source: t.source });
+    if (t.type === "comment" && typeof t.offset === "number" && typeof t.source === "string")
+      notes.push({ offset: t.offset, source: t.source });
     for (const value of Object.values(t)) if (typeof value === "object") walk(value);
   };
   for (const token of new Parser().parse(text)) walk(token);
+  comments.push(...notes.sort((a, b) => a.offset - b.offset).map((n) => n.source));
   return found.sort((a, b) => a.offset - b.offset);
 }
 
 class Builder {
   readonly errors: SpecSyntaxError[] = [];
+  readonly comments: string[] = [];
   private readonly props: PropToken[];
 
   constructor(private readonly text: string) {
-    this.props = propTokens(text);
+    this.props = propTokens(text, this.comments);
   }
 
   private readonly claimed = new Set<PropToken>();
@@ -418,14 +423,19 @@ class Builder {
   }
 }
 
+/** What reading an edited text gives: its value, its errors and its comments. */
+export type Reread = { value: unknown; errors: readonly unknown[]; comments: readonly string[] };
+
 /** A parsed YAML spec file that can map offsets and JSON Pointers back to line and column. */
 export class SpecDocument {
   readonly root: SpecNode | undefined;
   /** The parsed value as plain data (YAML 1.2 core schema); undefined when the file did not parse. */
   readonly value: unknown;
   readonly errors: readonly SpecSyntaxError[];
+  /** The text of every comment, in order. */
+  readonly comments: readonly string[];
   /** Reads an edited copy of the text the way this document was read. */
-  readonly reread: (text: string) => { value: unknown; errors: readonly unknown[] };
+  readonly reread: (text: string) => Reread;
   private readonly lineStarts: number[] = [0];
   private readonly astral: number[] = [];
 
@@ -439,7 +449,8 @@ export class SpecDocument {
     parsed?: {
       root: SpecNode | undefined;
       value: unknown;
-      reread?: (text: string) => { value: unknown; errors: readonly unknown[] };
+      comments?: readonly string[];
+      reread?: (text: string) => Reread;
     },
   ) {
     this.reread = parsed?.reread ?? ((edited) => new SpecDocument(file, edited));
@@ -447,12 +458,14 @@ export class SpecDocument {
       this.root = parsed.root;
       this.value = parsed.value;
       this.errors = [];
+      this.comments = parsed.comments ?? [];
     } else {
       const builder = new Builder(text);
       const built = builder.parse();
       this.root = built?.node;
       this.value = built?.value;
       this.errors = builder.errors;
+      this.comments = builder.comments;
     }
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);

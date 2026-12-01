@@ -22,6 +22,7 @@ export { type PointerSegment, parsePointer, toPointer } from "./pointer.js";
 export { type HumanRenderOptions, renderDiagnostic, renderHuman } from "./render-human.js";
 export { closestMatch, editDistance } from "./suggest.js";
 export {
+  type Reread,
   type ScalarStyle,
   SpecDocument,
   type SpecMember,
