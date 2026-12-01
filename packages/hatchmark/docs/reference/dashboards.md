@@ -345,7 +345,8 @@ The built page stays static, so build computes what each choice needs:
   day-level totals;
 - within each, one run for "All" and one per value of each `select` filter (one per option with
   `options`);
-- within each, one run per value a reader can pick in a block.
+- within each, one run per value a reader can pick in a block. When no block a pick changes reads a
+  `select` filter, the pick is run once for that filter's choices and shared by all of them.
 
 Past 16 combinations, build warns with the count (HM4026); past 256 it stops (HM4025). Both name the
 fixes: a column with fewer values, or a split page. The page carries one combination's data whole
