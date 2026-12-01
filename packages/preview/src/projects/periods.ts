@@ -98,7 +98,7 @@ const DASHBOARDS: Record<string, unknown> = {
   },
 };
 
-export function periodProject(example: string): string {
+export default function project(example: string): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-periods-"));
   cpSync(example, root, { recursive: true });
   rmSync(join(root, "dist"), { recursive: true, force: true });

@@ -135,7 +135,7 @@ const DASHBOARDS: Record<string, unknown> = {
 };
 
 /** A copy of the global-sales example with only the linked-pages dashboards; remove it when done. */
-export function pagesProject(example: string): string {
+export default function project(example: string): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-pages-"));
   cpSync(example, root, { recursive: true });
   rmSync(join(root, "dist"), { recursive: true, force: true });

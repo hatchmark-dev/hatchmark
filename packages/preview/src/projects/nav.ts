@@ -119,7 +119,7 @@ const NAV = [
  * A copy of the global-sales example with a dozen dashboards, two reports and nav groups, for the
  * navigation preview; remove it when done.
  */
-export function navProject(example: string): string {
+export default function project(example: string): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-nav-"));
   cpSync(example, root, { recursive: true });
   rmSync(join(root, "dist"), { recursive: true, force: true });

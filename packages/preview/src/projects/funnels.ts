@@ -228,7 +228,7 @@ const DASHBOARDS: Record<string, unknown> = {
 };
 
 /** A project with interactive funnel dashboards on synthetic data; remove it when done. */
-export function funnelProject(): string {
+export default function project(): string {
   const root = mkdtempSync(join(tmpdir(), "hatchmark-preview-funnels-"));
   for (const dir of ["data", "metrics", "dashboards"]) mkdirSync(join(root, dir));
   writeFileSync(
