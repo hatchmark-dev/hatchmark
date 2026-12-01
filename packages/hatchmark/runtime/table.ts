@@ -153,7 +153,7 @@ function revealFocus(wrap: HTMLElement, table: HTMLTableElement, signal: AbortSi
 
 // CSS sticky cannot pin to the viewport here: on a phone the card scrolls sideways, so it
 // becomes the sticky container.
-function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
+export function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
   const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const foot = [...(table.tFoot?.rows[0]?.cells ?? [])];
   let queued = false;
