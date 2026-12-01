@@ -279,15 +279,19 @@ function storageError(
       "run the command again for fresh credentials; for downloads that take longer than the credentials last, raise the role's session duration or set max_age so fewer runs download",
     );
   }
+  const azure = /failed with (?:code '([A-Za-z]+)', |([A-Za-z]+) )$/.exec(beforeReason);
+  const azureCode = azure?.[1] ?? azure?.[2];
   const refusal = () =>
     new DatabaseError(
       "HM2048",
       ambient !== undefined
         ? `cloud storage refused to list or read ${source.path} for source "${name}" with the credentials from ${ambient.description}: ${text}`
         : `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
-      ambient !== undefined
-        ? "check that this identity may list and read this path, and the region and endpoint"
-        : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
+      `${
+        ambient !== undefined
+          ? "check that this identity may list and read this path, and the region and endpoint"
+          : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint"
+      }${azureCode === "AuthorizationFailure" ? "; the storage account's firewall and network rules must also allow this machine" : ""}`,
     );
   const missing = () =>
     new DatabaseError(
@@ -295,14 +299,12 @@ function storageError(
       `no object in cloud storage matches ${source.path} for source "${name}"`,
       "check the bucket and the path; a glob such as s3://bucket/orders/*.parquet must match at least one object",
     );
-  const azure = /failed with (?:code '([A-Za-z]+)', |([A-Za-z]+) )$/.exec(beforeReason);
-  const azureCode = azure?.[1] ?? azure?.[2];
   if (azureCode !== undefined) {
     if (AZURE_REFUSALS.has(azureCode)) return refusal();
     if (AZURE_MISSING.has(azureCode)) return missing();
     return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
   }
-  if (/\bSSL\b|\bTLS\b|certificate/i.test(text.replace(/'[^']*'/g, ""))) {
+  if (/\bSSL\b|\bTLS\b|certificate/i.test(beforeReason)) {
     const caFile = session.network?.caFile;
     return new DatabaseError(
       "HM2056",
@@ -336,27 +338,38 @@ function storageError(
   return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
 }
 
+const PROXY_EXCLUSIONS = ["NO_PROXY", "no_proxy"] as const;
+
 const azureBundle = {
   holders: 0,
   caFile: undefined as string | undefined,
-  previous: undefined as string | undefined,
+  previous: {} as Record<string, string | undefined>,
   waiting: [] as (() => void)[],
 };
 
+const restore = (name: string, previous: string | undefined) => {
+  if (previous === undefined) delete process.env[name];
+  else process.env[name] = previous;
+};
+
 /**
- * Holds the certificate bundle for one Azure read: reads with the same bundle (or none) run
+ * Holds libcurl's environment for one Azure read: reads with the same bundle (or none) run
  * together, a read with another one waits until they have all released, and the last release
- * restores CURL_CA_INFO.
+ * restores CURL_CA_INFO, NO_PROXY and no_proxy.
  */
-export async function holdAzureBundle(caFile: string | undefined): Promise<() => void> {
+export async function holdAzureEnvironment(caFile: string | undefined): Promise<() => void> {
   while (azureBundle.holders > 0 && azureBundle.caFile !== caFile) {
     await new Promise<void>((resolve) => azureBundle.waiting.push(resolve));
   }
   if (azureBundle.holders === 0) {
-    azureBundle.previous = process.env.CURL_CA_INFO;
+    azureBundle.previous = Object.fromEntries(
+      ["CURL_CA_INFO", ...PROXY_EXCLUSIONS].map((name) => [name, process.env[name]]),
+    );
     azureBundle.caFile = caFile;
-    // DuckDB's azure extension takes a certificate bundle only from libcurl's CURL_CA_INFO.
+    // DuckDB's azure extension takes a certificate bundle only from libcurl's CURL_CA_INFO, and
+    // libcurl skips the egress guard set as the secret's HTTP_PROXY for hosts NO_PROXY names.
     if (caFile !== undefined) process.env.CURL_CA_INFO = caFile;
+    for (const name of PROXY_EXCLUSIONS) delete process.env[name];
   }
   azureBundle.holders += 1;
   let held = true;
@@ -365,8 +378,7 @@ export async function holdAzureBundle(caFile: string | undefined): Promise<() =>
     held = false;
     azureBundle.holders -= 1;
     if (azureBundle.holders > 0) return;
-    if (azureBundle.previous === undefined) delete process.env.CURL_CA_INFO;
-    else process.env.CURL_CA_INFO = azureBundle.previous;
+    for (const [name, previous] of Object.entries(azureBundle.previous)) restore(name, previous);
     for (const wake of azureBundle.waiting.splice(0)) wake();
   };
 }
@@ -448,7 +460,7 @@ async function openStorage(
         await connection.run(`SET ca_cert_file = ${sqlText(network.caFile)}`);
       }
     } else {
-      releaseBundle = await holdAzureBundle(network.caFile);
+      releaseBundle = await holdAzureEnvironment(network.caFile);
       if (network.caFile !== undefined) {
         await connection.run("SET azure_transport_option_type = 'curl'");
       }

@@ -1,7 +1,7 @@
 import { DuckDBInstance } from "@duckdb/node-api";
 import { describe, expect, it } from "vitest";
 import { installExtension, networkSettings } from "../../src/node/network.js";
-import { holdAzureBundle } from "../../src/node/remote.js";
+import { holdAzureEnvironment } from "../../src/node/remote.js";
 
 describe("network settings", () => {
   it("reads no proxy without the standard variables, and never ALL_PROXY", () => {
@@ -180,8 +180,8 @@ describe("network settings", () => {
 describe("the Azure certificate bundle", () => {
   it("runs reads with the same bundle together and restores the old value after the last", async () => {
     const before = process.env.CURL_CA_INFO;
-    const first = await holdAzureBundle("/bundles/a.pem");
-    const second = await holdAzureBundle("/bundles/a.pem");
+    const first = await holdAzureEnvironment("/bundles/a.pem");
+    const second = await holdAzureEnvironment("/bundles/a.pem");
     first();
     first();
     expect(process.env.CURL_CA_INFO).toBe("/bundles/a.pem");
@@ -196,15 +196,15 @@ describe("the Azure certificate bundle", () => {
       ["b", "a"],
     ]) {
       const held = {
-        a: await holdAzureBundle("/bundles/a.pem"),
-        b: await holdAzureBundle("/bundles/a.pem"),
+        a: await holdAzureEnvironment("/bundles/a.pem"),
+        b: await holdAzureEnvironment("/bundles/a.pem"),
       };
       const seen: (string | undefined)[] = [];
-      const other = holdAzureBundle("/bundles/c.pem").then((release) => {
+      const other = holdAzureEnvironment("/bundles/c.pem").then((release) => {
         seen.push(process.env.CURL_CA_INFO);
         return release;
       });
-      const none = holdAzureBundle(undefined);
+      const none = holdAzureEnvironment(undefined);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(seen).toEqual([]);
       held[order[0] as "a" | "b"]();

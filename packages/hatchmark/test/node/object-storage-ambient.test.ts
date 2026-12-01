@@ -558,7 +558,13 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
   });
 
   const account = "shopdata.blob.core.windows.net";
-  const azureAnswers = async (status: number, reason: string, code: string, at: string) => {
+  const azureAnswers = async (
+    status: number,
+    reason: string,
+    code: string,
+    at: string,
+    trusted?: string,
+  ) => {
     const tls = await certificates([account]);
     const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
       res.writeHead(status, reason, { "x-ms-error-code": code });
@@ -599,7 +605,7 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
       const built = await command(root, ["build"], {
         AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url,
         HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
-        HATCHMARK_CA_FILE: tls.ca,
+        HATCHMARK_CA_FILE: trusted ?? tls.ca,
       });
       expect(new Set(seen), said(built)).toEqual(new Set([`${account}:443`]));
       return { built, service };
@@ -630,8 +636,42 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
       );
       expect(said(built)).toContain(refusal);
       expect(built.out).toContain("check that this identity may list and read this path");
+      expect(built.out.includes("firewall and network rules")).toBe(
+        refusal === "AuthorizationFailure",
+      );
       expect(built.out).not.toContain("mi-token-value");
     }
+  });
+
+  it("reaches the account through the egress guard whatever NO_PROXY says", async () => {
+    for (const name of ["NO_PROXY", "no_proxy"]) vi.stubEnv(name, account);
+    const { built } = await azureAnswers(
+      403,
+      "This request is not authorized to perform this operation.",
+      "AuthorizationPermissionMismatch",
+      "az://orders/sales.csv",
+    );
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2048"]);
+    expect([process.env.NO_PROXY, process.env.no_proxy]).toEqual([account, account]);
+  });
+
+  it("names HATCHMARK_CA_FILE when the account's certificate does not verify", async () => {
+    const other = await certificates([account]);
+    const { built } = await azureAnswers(
+      403,
+      "This request is not authorized to perform this operation.",
+      "AuthorizationPermissionMismatch",
+      "az://orders/sales.csv",
+      other.ca,
+    );
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2056"]);
+    expect(built.out).toContain(`the certificate bundle in HATCHMARK_CA_FILE (${other.ca})`);
   });
 
   it("reads a refusal from the store's error code, never from the object's path or the reason text", async () => {
