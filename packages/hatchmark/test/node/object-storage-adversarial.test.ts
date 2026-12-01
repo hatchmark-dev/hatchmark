@@ -184,6 +184,43 @@ async function proxy(
   };
 }
 
+async function encodedListingProxy(target: string) {
+  const [host, port] = target.split(":");
+  const server = createServer((req, res) => {
+    const upstream = httpRequest(
+      {
+        host,
+        port: Number(port),
+        method: req.method,
+        path: req.url,
+        headers: { ...req.headers, host: target },
+      },
+      (up) => {
+        const chunks: Buffer[] = [];
+        up.on("data", (chunk: Buffer) => chunks.push(chunk));
+        up.on("end", () => {
+          const text = Buffer.concat(chunks).toString("utf8");
+          const body = text.includes("<ListBucketResult")
+            ? text.replace(
+                /<Key>([^<]*)<\/Key>/g,
+                (_, key: string) => `<Key>${encodeKey(key)}</Key>`,
+              )
+            : text;
+          const headers = { ...up.headers, "content-length": String(Buffer.byteLength(body)) };
+          delete headers["transfer-encoding"];
+          res.writeHead(up.statusCode ?? 502, headers);
+          res.end(body);
+        });
+      },
+    );
+    req.pipe(upstream);
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  return "127.0.0.1:" + (typeof address === "object" && address ? address.port : 0);
+}
+
 const csv = (rows: [string | number, string][], header = "amount,ts") =>
   header + NL + rows.map(([a, t]) => a + "," + t).join(NL) + NL;
 
@@ -720,14 +757,23 @@ describe.skipIf(!EMULATORS)(
         await gcsPut(gcsBucket, "k/" + key, csv([[amount, T]]));
         await azurePut(container, "k/" + key, csv([[amount, T]]));
       }
+      const gcsEnv = { G_KEY: "GOOG1KEY", G_SECRET: "gcs-secret" };
+      const gcsStorage = (endpoint: string) => ({
+        ...s3Storage(endpoint),
+        key_id_env: "G_KEY",
+        secret_env: "G_SECRET",
+      });
       const stores = [
-        { prefix: "s3://" + s3Bucket, storage: s3Storage(), env: s3Env },
+        { label: "s3", prefix: "s3://" + s3Bucket, storage: s3Storage(), env: s3Env },
         {
+          label: "gs encoded listing",
           prefix: "gs://" + gcsBucket,
-          storage: { ...s3Storage(GCS), key_id_env: "G_KEY", secret_env: "G_SECRET" },
-          env: { G_KEY: "GOOG1KEY", G_SECRET: "gcs-secret" },
+          storage: gcsStorage(await encodedListingProxy(GCS)),
+          env: gcsEnv,
         },
+        { label: "gs", prefix: "gs://" + gcsBucket, storage: gcsStorage(GCS), env: gcsEnv },
         {
+          label: "az",
           prefix: "az://" + container,
           storage: { connection_string_env: "AZ_CONN" },
           env: { AZ_CONN: AZURE },
@@ -739,9 +785,9 @@ describe.skipIf(!EMULATORS)(
       ];
       const expected: Record<string, string> = {};
       const got: Record<string, string> = {};
-      for (const { prefix, storage, env } of stores) {
+      for (const { label: store, prefix, storage, env } of stores) {
         for (const [key, value] of reads) {
-          const label = prefix.slice(0, prefix.indexOf(":")) + " " + key;
+          const label = store + " " + key;
           const root = await project({ path: prefix + "/" + key, storage });
           const built = await command(root, ["build"], env);
           expected[label] = value;
@@ -749,9 +795,8 @@ describe.skipIf(!EMULATORS)(
         }
       }
       // fake-gcs-server lists keys without URL-encoding them and DuckDB URL-decodes a GCS listing, so all three keys list as "k/a b.csv" there: the glob must stop rather than read one object three times.
-      expect(got["gs k/*.csv"]).toMatch(/^(321|HM2049 .*)$/);
-      delete got["gs k/*.csv"];
-      delete expected["gs k/*.csv"];
+      expected["gs k/*.csv"] =
+        `HM2049 gs://${gcsBucket}/k/a b.csv of source "s" changed while it was downloaded`;
       expect(got).toEqual(expected);
     });
 
