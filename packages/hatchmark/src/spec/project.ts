@@ -8,6 +8,7 @@ import {
   type SpecNode,
 } from "../diagnostics/index.js";
 import {
+  DASHBOARD_NAME_PATTERN,
   GLOB_CHARACTERS,
   hasColumn,
   IDENTIFIER_PATTERN,
@@ -40,7 +41,6 @@ const UNREAD_EXTENSIONS = [".json", ".yml"] as const;
 export const UNREAD_CONFIG_FILES = UNREAD_EXTENSIONS.map(
   (ext) => `${CONFIG_FILE.slice(0, -SPEC_EXTENSION.length)}${ext}`,
 );
-const DASHBOARD_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 
 export type SpecKind = "project" | "metric" | "dashboard" | "segment";
 

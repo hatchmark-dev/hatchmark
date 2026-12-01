@@ -13,6 +13,9 @@ export {
 /** Metric, source, block and filter names: lowercase snake_case, so they are safe in SQL and URLs. */
 export const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]*$/;
 
+/** Dashboard and report names: the file name without .yaml, so lowercase letters, digits, _ and -. */
+export const DASHBOARD_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+
 export const identifier = z
   .string()
   .regex(IDENTIFIER_PATTERN, { error: "must be lowercase snake_case, such as net_revenue" });
