@@ -209,15 +209,22 @@ export function secretsOf(connection: string): string[] {
     const param = url.searchParams.get("password");
     if (param) out.add(param);
   } catch {}
+  const semicolonValues: string[] = [];
   for (const match of connection.matchAll(
     /(?:^|;)\s*(?:password|pwd)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)/gi,
   )) {
     const value = (match[1] ?? "").trim();
     out.add(value);
+    semicolonValues.push(value);
     if (value.startsWith("{")) out.add(value.slice(1, -1).replaceAll("}}", "}"));
   }
   for (const match of connection.matchAll(PASSWORD_PARAM)) {
     const value = match[2] ?? "";
+    const firstWordOfSpacedPassword = semicolonValues.some(
+      (whole) =>
+        whole !== value && whole.startsWith(value) && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole),
+    );
+    if (firstWordOfSpacedPassword) continue;
     out.add(value);
     if (value.startsWith("'")) out.add(value.slice(1, -1).replace(/\\(.)/g, "$1"));
   }
