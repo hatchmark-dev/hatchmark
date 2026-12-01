@@ -10,6 +10,7 @@ import {
   cssPaint,
   formatRange,
   gridItems,
+  MIN_BLOCK_WIDTH,
   payloadDashboard,
   recordRanges,
   renderBlock,
@@ -108,12 +109,37 @@ describe("renderBlock", () => {
     expect(renderBlock(dated, { width: "tiers" })).not.toContain("server range");
   });
 
-  it("draws a chart at the exact width it is given, however narrow", () => {
+  it("draws a chart at the exact width it is given, down to the narrowest it can draw", () => {
     const [, line] = payloads.find(([, p]) => p.block.type === "line") as [string, BlockPayload];
     const inset = 2 * themeFor(line.look.palette).density.cardPadding + 2;
     const width = (html: string) => Number(/<svg [^>]*width="(\d+)"/.exec(html)?.[1]);
     expect(width(renderBlock(line, { width: 640.7 }))).toBe(640 - inset);
     expect(width(renderBlock(line, { width: 190 }))).toBe(190 - inset);
+    for (const narrow of [MIN_BLOCK_WIDTH - 0.5, 33, 1, 0, -40]) {
+      expect(width(renderBlock(line, { width: narrow }))).toBe(MIN_BLOCK_WIDTH - inset);
+    }
+    for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => renderBlock(line, { width: invalid })).toThrow(RangeError);
+    }
+  });
+
+  it("never draws a negative or non-numeric size, at any width", () => {
+    const invalid =
+      /\b(?:width|height|r|rx|ry)="-[\d.]+"|="[^"]*\b(?:NaN|Infinity)\b|(?:^|[;{\s])(?:width|height|max-height|min-height):-\d/;
+    for (const [id, payload] of payloads) {
+      for (const width of [1, 33, 81, MIN_BLOCK_WIDTH, 121]) {
+        expect(renderBlock(payload, { width }), `${id} at ${width}`).not.toMatch(invalid);
+      }
+    }
+  });
+
+  it("leaves text that looks like a container query as it is", () => {
+    const [, line] = payloads.find(([, p]) => p.block.type === "line") as [string, BlockPayload];
+    const title = "Share (max-width:599.98px)";
+    const titled = { ...line, block: { ...line.block, title } } as BlockPayload;
+    for (const width of ["tiers", 500] as const) {
+      expect(renderBlock(titled, { width })).toContain(title);
+    }
   });
 
   it("draws a lone KPI across its whole card with its own comparison note", () => {
@@ -127,6 +153,8 @@ describe("renderBlock", () => {
       expect(html).not.toContain("hm-strip-period");
       expect(html).toMatch(/<div class="hm-kpi-note-m"><span>/);
     }
+    const [, up] = payloads.find(([id]) => id.startsWith("kpi-up-good/")) as [string, BlockPayload];
+    expect(renderBlock(up, { width: 280 })).not.toMatch(/\bhm-db0\b/);
   });
 });
 
@@ -149,8 +177,8 @@ describe("blockStyles", () => {
     for (const [i, tier] of BLOCK_TIERS.entries()) {
       const upper = BLOCK_TIERS[i - 1];
       const query = [
-        ...(tier.min > 0 ? [`(min-width:${tier.min}px)`] : []),
-        ...(upper ? [`(not (min-width:${upper.min}px))`] : []),
+        ...(tier.min > 0 ? [`(not (width<${tier.min}px))`] : []),
+        ...(upper ? [`(width<${upper.min}px)`] : []),
       ].join(" and ");
       const start = tiers.indexOf(`@container hm ${query}{.hm-page{`);
       expect(start, query).toBeGreaterThanOrEqual(0);

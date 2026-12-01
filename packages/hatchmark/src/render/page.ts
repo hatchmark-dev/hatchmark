@@ -107,7 +107,7 @@ import {
   themeSelectors,
   typeCss,
 } from "./theme.js";
-import { tierRule } from "./tiers.js";
+import { BLOCK_EDGES, type Edges, PAGE_EDGES, tierRule } from "./tiers.js";
 import { type ZoomBlock, type ZoomRange, zoomable, zoomBlock } from "./zoom.js";
 
 export { LAYOUTS };
@@ -118,19 +118,20 @@ const WEEK_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "sat
 /** The container width below which blocks are drawn for phones. */
 export const PHONE_WIDTH = Math.min(...LAYOUTS.filter((l) => !l.mobile).map((l) => l.min));
 
-export const PHONE_QUERY = `(max-width:${PHONE_WIDTH - 0.02}px)`;
-
 const GRID_QUERY = `(min-width:${Math.min(...LAYOUTS.filter((l) => l.grid).map((l) => l.min))}px)`;
+
+const edgesOf = (ctx: RenderContext): Edges => (ctx.alone ? BLOCK_EDGES : PAGE_EDGES);
 
 export function heightStyle(
   theme: Theme,
   preset: HeightPreset,
   rules: (h: BlockHeight, scope: string) => string,
   print = "",
+  edges: Edges = PAGE_EDGES,
 ): string {
   const scope = `[data-hm-height=${preset}]`;
   const { desktop, phone } = theme.height[preset];
-  return `<style>${rules(desktop, scope)}@container hm ${PHONE_QUERY}{${rules(phone, scope)}}${print ? `@media print{${print.replaceAll("&", scope)}}` : ""}</style>`;
+  return `<style>${rules(desktop, scope)}@container hm ${edges.below(PHONE_WIDTH)}{${rules(phone, scope)}}${print ? `@media print{${print.replaceAll("&", scope)}}` : ""}</style>`;
 }
 
 export interface FontFile {
@@ -521,6 +522,7 @@ function tableStyle(block: TableData, ctx: RenderContext, alone: boolean): strin
     (h, scope) =>
       `.hm-table-wrap${scope}.hm-tall${foot}{max-height:${row - 4 + Math.round(h.tableRows * row) + footer}px}`,
     `.hm-table-wrap&.hm-tall${foot}{max-height:none}`,
+    edgesOf(ctx),
   );
 }
 
@@ -745,7 +747,9 @@ function strip(
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
   const tiles = presets
     .filter((p) => p !== "default")
-    .map((p) => heightStyle(ctx.theme, p, (h, scope) => kpiRules(h, `.hm-kpi${scope}`)));
+    .map((p) =>
+      heightStyle(ctx.theme, p, (h, scope) => kpiRules(h, `.hm-kpi${scope}`), "", edgesOf(ctx)),
+    );
   const level =
     presets.length > 1
       ? `<style>@container hm ${GRID_QUERY}{${kpiRules(ctx.theme.height[height].desktop, `.hm-strip[data-hm-height=${height}] .hm-kpi`)}}</style>`
@@ -799,7 +803,7 @@ function deltaFit(
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
-      : layout.mobile || (grouped && kpis.length === 1);
+      : layout.mobile || ((grouped || ctx.alone === true) && kpis.length === 1);
     const sizes = figures.map(({ kpi, value, delta }) => {
       const preset = layout.grid ? height : (kpi.height ?? "default");
       const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;
@@ -1176,6 +1180,7 @@ export function pageStyles(
   const d = theme.density;
   const bodyFont = `font:${theme.type.body.weight} ${theme.type.body.size}px/${theme.type.body.lineHeight}px var(--hm-font);font-variant-numeric:tabular-nums`;
   const root = frame?.root ?? "page";
+  const edges = root === "host" ? BLOCK_EDGES : PAGE_EDGES;
   const s = themeSelectors(root);
   const fonts = FONT_FILES.filter((f) => assets.fonts[f.file] !== undefined)
     .map(
@@ -1213,10 +1218,10 @@ export function pageStyles(
         : `.hm-ms${i}{grid-template-columns:minmax(0,1fr) ${MAP_LIST_WIDTH}px}.hm-ms${i} .hm-map-side{position:relative;min-height:160px}.hm-ms${i} .hm-map-side-in{position:absolute;inset:0}.hm-ms${i} .hm-map-list{flex:0 1 auto;min-height:0;max-height:none}`;
       const phone =
         layout.min === 0
-          ? `@container hm (max-width:${layout.content + 2 * layout.page - 0.02}px){.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
+          ? `@container hm ${edges.below(layout.content + 2 * layout.page)}{.hm-dbn .hm-delta{flex-basis:100%}.hm-kzn .hm-kpi-figure{zoom:var(--hm-kzn)}.hm-kwn :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}}`
           : "";
       const rules = `.hm-page{${width};padding:${layout.page}px 0}.hm-l${i}{display:block}.hm-db${i} .hm-delta{flex-basis:100%}.hm-kz${i} .hm-kpi-figure{zoom:var(--hm-kz${i})}.hm-kw${i} :is(.hm-kpi-value,.hm-delta){white-space:normal;overflow-wrap:anywhere}${column}${mobile}${rows}${title}${mapSide}`;
-      return tierRule(ladder, i, rules, phone);
+      return tierRule(ladder, i, rules, phone, edges);
     })
     .join("");
   return [
@@ -1240,7 +1245,7 @@ export function pageStyles(
     `.hm-card-head{display:flex;flex-direction:column;gap:2px}.hm-root h2{${typeCss(theme.type.title)}}.hm-card-head p{${sizeCss(theme.type.caption)};color:var(--hm-text-muted)}`,
     `.hm-strip{--cols:var(--span);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));overflow:hidden}`,
     `.hm-kpi{grid-column:span var(--span);position:relative;display:flex;flex-direction:column;gap:4px;padding:${d.kpiPadding}px;box-shadow:-1px 0 0 var(--hm-border),0 -1px 0 var(--hm-border);min-width:0}`,
-    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}@container hm ${PHONE_QUERY}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
+    `.hm-kpi-label{${sizeCss(theme.type.caption)};color:var(--hm-text-muted);overflow-wrap:break-word;min-width:0}.hm-kpi-about{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:help;position:relative;text-decoration:underline dotted 1px var(--hm-text-subtle);text-underline-offset:3px;max-inline-size:100%}.hm-kpi-about:hover,.hm-about-open .hm-kpi-about{text-decoration-color:var(--hm-text-muted)}.hm-kpi-about:focus-visible{outline:2px solid var(--hm-focus);outline-offset:2px;border-radius:2px}@media (pointer:coarse){.hm-kpi-about::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}}.hm-kpi-desc{display:none;position:fixed;z-index:10;width:max-content;max-width:260px;padding:8px 10px;font-size:12px;line-height:16px;font-weight:400;white-space:normal;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.tooltip}px;box-shadow:var(--hm-shadow)}.hm-about-open>.hm-kpi-desc{display:block}@container hm ${edges.below(PHONE_WIDTH)}{.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media (pointer:coarse){.hm-kpi-desc{position:static;width:auto;max-width:none;margin-top:-2px;padding:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--hm-text-muted)}}@media print{.hm-kpi-desc{display:none!important}}.hm-kpi-figure{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}`,
     `.hm-kpi-value{font-size:${d.kpiSize}px;line-height:${d.kpiLineHeight}px;letter-spacing:-0.02em;white-space:nowrap}.hm-kpi-value.hm-null{color:var(--hm-text-subtle)}`,
     `.hm-delta{font-weight:500;white-space:nowrap}.hm-good{color:var(--hm-good)}.hm-bad{color:var(--hm-bad)}.hm-neutral{color:var(--hm-text-muted)}`,
     `.hm-kpi-note,.hm-kpi-note-m{${sizeCss(theme.type.caption)};color:var(--hm-text-subtle)}.hm-kpi-note-m{display:none;flex-direction:column}.hm-kpi-note-m>span>span{display:inline-block;max-width:100%}.hm-strip-period{display:none;grid-column:1/-1;${sizeCss(theme.type.caption)};color:var(--hm-text-muted);padding:12px 16px;border-bottom:1px solid var(--hm-border)}.hm-spark{display:block;width:100%;height:24px;margin-top:8px}`,
@@ -1283,13 +1288,13 @@ export function pageStyles(
             (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-bg-${k}{background:var(${cssVar(k)})}`,
           ).join(""),
           mapStyles(theme),
-          `@container hm ${PHONE_QUERY}{${denseMapPhoneStyles(theme)}}`,
+          `@container hm ${edges.below(PHONE_WIDTH)}{${denseMapPhoneStyles(theme)}}`,
         ]
       : []),
     ...(barLists ? [barListStyles(theme)] : []),
     ...(cohorts ? [cohortStyles(theme, root)] : []),
     ...(funnels ? [funnelStyles(theme)] : []),
-    ...(facets ? [facetStyles(ladder)] : []),
+    ...(facets ? [facetStyles(ladder, edges)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
         (k) =>
@@ -1301,7 +1306,7 @@ export function pageStyles(
     ...(groups ? [groupStyles(theme, root)] : []),
     ...(segments ? [segmentStyles(theme)] : []),
     ...(selects ? [selectStyles(theme)] : []),
-    ...(picks ? [pickStyles(theme)] : []),
+    ...(picks ? [pickStyles(theme, edges)] : []),
     ...(tiles ? [tileStyles(theme, root)] : []),
     ...(symbols ? [symbolStyles()] : []),
     ...(focus ? [focusStyles(theme, root)] : []),

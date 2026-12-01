@@ -80,7 +80,7 @@ describe.each([
     }
   });
 
-  it("shows exactly one drawing of each chart at any fractional width, and a lone KPI fills its card", async () => {
+  it("shows exactly the tier's drawing at any fractional width, switches to phone at 600 px, and a lone KPI fills its card", async () => {
     const pick = (test: (p: BlockPayload) => boolean) =>
       cases.find(({ payload }) => test(payload))?.payload as BlockPayload;
     const charts = [
@@ -112,7 +112,10 @@ describe.each([
             const visible = [...(figure?.querySelectorAll(".hm-v") ?? [])].filter(
               (v) => getComputedStyle(v).display !== "none",
             );
-            return { width, count: visible.length };
+            return {
+              width,
+              shown: visible.map((v) => [...v.classList].filter((c) => /^hm-l\d+$/.test(c))),
+            };
           }),
         );
         const tiles = kpis.map(mount).map((host) => {
@@ -124,11 +127,27 @@ describe.each([
             period: root.querySelector(".hm-strip-period") !== null,
           };
         });
-        return { shown, tiles };
+        const phone = mount(kpis[0] as string);
+        const notes = [599, 599.984375, 600].map((width) => {
+          phone.style.width = `${width}px`;
+          const note = phone.shadowRoot?.querySelector(".hm-kpi-note-m") as Element;
+          return { width, phone: getComputedStyle(note).display !== "none" };
+        });
+        return { shown, tiles, notes };
       },
       { charts, kpis, widths },
     );
-    expect(result.shown.filter(({ count }) => count !== 1)).toEqual([]);
+    const tierAt = (width: number) => `hm-l${BLOCK_TIERS.findIndex((t) => t.min <= width)}`;
+    expect(
+      result.shown.filter(
+        ({ width, shown }) => shown.length !== 1 || !shown[0]?.includes(tierAt(width)),
+      ),
+    ).toEqual([]);
+    expect(result.notes).toEqual([
+      { width: 599, phone: true },
+      { width: 599.984375, phone: true },
+      { width: 600, phone: false },
+    ]);
     for (const tile of result.tiles) {
       expect(tile.card - tile.tile).toBeLessThanOrEqual(4);
       expect(tile.period).toBe(false);

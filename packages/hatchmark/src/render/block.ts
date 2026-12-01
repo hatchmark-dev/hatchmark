@@ -4,7 +4,9 @@ import { withRanges } from "./format.js";
 import { blockFeatures, gridItems, PHONE_WIDTH, pageStyles } from "./page.js";
 import { type BlockPayload, payloadDashboard } from "./payload.js";
 import { cssPaint, themeFor } from "./theme.js";
-import { exclusiveEdges } from "./tiers.js";
+
+/** The narrowest width a block is drawn at: any narrower leaves a chart less room than its axes take. */
+export const MIN_BLOCK_WIDTH = 120;
 
 /**
  * The widths a block is drawn at before its element knows its own. Each tier holds from its width up
@@ -39,7 +41,9 @@ export interface BlockOptions {
 
 function blockTiers(width: BlockWidth): readonly LayoutTier[] {
   if (width === "tiers") return BLOCK_TIERS;
-  const content = Math.max(1, Math.floor(width));
+  if (!Number.isFinite(width))
+    throw new RangeError(`a block width must be a finite number, not ${width}`);
+  const content = Math.max(MIN_BLOCK_WIDTH, Math.floor(width));
   return [{ min: 0, content, page: 0, grid: false, mobile: content < PHONE_WIDTH }];
 }
 
@@ -59,18 +63,16 @@ export function renderBlock(payload: BlockPayload, { width, geographies }: Block
       ...(geographies ? { geographies } : {}),
     }),
   );
-  return exclusiveEdges(`<div class="hm-root">${items.map((item) => item.html).join("")}</div>`);
+  return `<div class="hm-root">${items.map((item) => item.html).join("")}</div>`;
 }
 
 /** The styles of a block drawn by renderBlock at a width, for a shadow root whose host carries the theme. */
 export function blockStyles(payload: BlockPayload, width: BlockWidth): string {
   const data = payloadDashboard(payload);
-  return exclusiveEdges(
-    pageStyles(
-      { runtime: "", fonts: {} },
-      themeFor(payload.look.palette),
-      { ...blockFeatures(data), picks: payload.block.pick !== undefined },
-      { root: "host", tiers: blockTiers(width) },
-    ),
+  return pageStyles(
+    { runtime: "", fonts: {} },
+    themeFor(payload.look.palette),
+    { ...blockFeatures(data), picks: payload.block.pick !== undefined },
+    { root: "host", tiers: blockTiers(width) },
   );
 }

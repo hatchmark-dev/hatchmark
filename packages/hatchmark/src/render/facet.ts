@@ -8,7 +8,7 @@ import { renderLine, stackBands } from "./line.js";
 import { bucketLines } from "./partial.js";
 import { esc, scriptJson } from "./svg.js";
 import { seriesPaints } from "./theme.js";
-import { tierRule } from "./tiers.js";
+import { type Edges, PAGE_EDGES, tierRule } from "./tiers.js";
 
 type Faceted = (LineData | BarData) & { facet: Facet };
 
@@ -220,7 +220,7 @@ export function facetBody(
   ].join("");
 }
 
-export function facetStyles(ladder: readonly LayoutTier[]): string {
+export function facetStyles(ladder: readonly LayoutTier[], edges: Edges = PAGE_EDGES): string {
   const rules = ladder
     .map((_, i) =>
       tierRule(
@@ -230,6 +230,8 @@ export function facetStyles(ladder: readonly LayoutTier[]): string {
           { length: MAX_COLUMNS },
           (_, c) => `.hm-fg${i}-${c + 1}{grid-template-columns:repeat(${c + 1},minmax(0,1fr))}`,
         ).join(""),
+        "",
+        edges,
       ),
     )
     .join("");
