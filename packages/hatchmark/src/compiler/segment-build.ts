@@ -377,7 +377,14 @@ export async function runSegmentData(
             selects.map((s, i) => [s.id, (c.select[i] ?? []).map((o) => o.value)]),
           ),
         };
-  const runs = await runDashboardBindings(project, dashboard, executor, pending.map(bindings), now);
+  const runs = await runDashboardBindings(
+    project,
+    dashboard,
+    executor,
+    pending.map(bindings),
+    now,
+    { textFit: false },
+  );
   const diagnostics: Diagnostic[] = [];
   const states: Record<string, SegmentState> = reuse
     ? {
@@ -504,7 +511,9 @@ export async function runCrossfilterStates(
       ...(segments ? stateBindings(segments, c.state) : {}),
       [c.id]: [c.option.value],
     }));
-    const runs = await runDashboardBindings(project, dashboard, executor, bindings, now);
+    const runs = await runDashboardBindings(project, dashboard, executor, bindings, now, {
+      textFit: false,
+    });
     const errors: Diagnostic[] = [];
     const built: [string, Candidate, SegmentState, ParamBindings][] = [];
     for (const [i, [key, c]] of batch.entries()) {

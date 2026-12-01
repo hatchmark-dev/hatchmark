@@ -218,6 +218,31 @@ describe("HM5051 at build beside charts, measured as drawn at the card's width",
     }
   });
 
+  it("draws charts only for the view that reports HM5051, not for segment views", async () => {
+    const written = await project({
+      "segments/west.yaml": {
+        label: "West",
+        filters: [{ column: "region", op: "eq", value: "West" }],
+      },
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period: PERIOD,
+        filters: [{ type: "segment", id: "segments", segments: ["west"] }],
+        blocks: [line(8), text(bullets(8), { title: "Notes" })],
+      },
+    });
+    const draw = vi.spyOn(page, "renderChartSvg");
+    try {
+      const built = await buildProject(written.root);
+      expect(built.code, JSON.stringify(built.report)).toBe(0);
+      expect(draw).toHaveBeenCalledTimes(1);
+      const { diagnostics = [] } = built.report as { diagnostics?: Diagnostic[] };
+      expect(diagnostics.filter((d) => d.code === "HM5051")).toHaveLength(1);
+    } finally {
+      draw.mockRestore();
+    }
+  });
+
   it("measures text cards at the 1160 tier beside the sidebar", async () => {
     const markdown = Array.from({ length: 140 }, (_, i) => `word${i % 7}`).join(" ");
     const blocks = [line(8), { type: "text", markdown, span: 4, title: "Notes" }];
