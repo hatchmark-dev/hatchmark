@@ -64,6 +64,42 @@ export function truncateEnd(text: string, maxWidth: number, style: TextStyle): s
   return textWidth(result, style) <= maxWidth ? result : "\u2026";
 }
 
+/**
+ * Each text cut to the width as truncateEnd cuts it, except that texts which would look the same
+ * once cut keep the words where they differ, after a shorter head: "Merchants in the…West".
+ */
+export function truncateDistinct(
+  texts: readonly string[],
+  maxWidth: number,
+  style: TextStyle,
+): string[] {
+  const cut = texts.map((t) => truncateEnd(t, maxWidth, style));
+  return cut.map((shown, i) => {
+    const text = texts[i] as string;
+    const twins = texts.filter((t, j) => cut[j] === shown && t !== text);
+    if (twins.length === 0) return shown;
+    const chars = Array.from(text);
+    let from = Math.max(
+      ...twins.map((t) => {
+        const other = Array.from(t);
+        let n = 0;
+        while (n < chars.length && chars[n] === other[n]) n++;
+        return n;
+      }),
+    );
+    while (from > 0 && chars[from - 1] !== " ") from--;
+    const rest = chars.slice(from).join("");
+    const ellipsis = textWidth("\u2026", style);
+    if (ellipsis + textWidth(rest, style) > maxWidth)
+      return `\u2026${truncateEnd(rest, maxWidth - ellipsis, style)}`;
+    for (let keep = from - 1; keep > 0; keep--) {
+      const candidate = `${chars.slice(0, keep).join("").trimEnd()}\u2026${rest}`;
+      if (textWidth(candidate, style) <= maxWidth) return candidate;
+    }
+    return `\u2026${rest}`;
+  });
+}
+
 export function wrapLines(
   text: string,
   maxWidth: number,

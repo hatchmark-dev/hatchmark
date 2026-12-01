@@ -30,7 +30,14 @@ import {
 } from "./chart.js";
 import { formatBucket, formatKey, formatValue } from "./format.js";
 import { thinTicks } from "./labels.js";
-import { breakLines, textWidth, truncateEnd, wrapLines, wrapWhole } from "./measure.js";
+import {
+  breakLines,
+  textWidth,
+  truncateDistinct,
+  truncateEnd,
+  wrapLines,
+  wrapWhole,
+} from "./measure.js";
 import { hatchDefs, hollowPoint, partialBar, partialId } from "./partial.js";
 import { r, svgLine, svgText } from "./svg.js";
 import {
@@ -124,8 +131,13 @@ export function drawKey(
   const parts: string[] = [];
   let x = 0;
   let row = 0;
-  items.forEach(({ label, fill, heading }) => {
-    const text = truncateEnd(label, width - 14, { size: CAPTION });
+  const texts = truncateDistinct(
+    items.map((i) => i.label),
+    width - 14,
+    { size: CAPTION },
+  );
+  items.forEach(({ label, fill, heading }, i) => {
+    const text = texts[i] as string;
     const w = 14 + textWidth(text, { size: CAPTION });
     if (heading !== undefined) {
       const shown = truncateEnd(heading, Math.max(width / 2, width - w - 8), GROUP_STYLE);
