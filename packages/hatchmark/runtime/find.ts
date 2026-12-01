@@ -241,7 +241,6 @@ export function mountFind(doc: Document): void {
   let back: HTMLElement | undefined;
   const open = (from?: HTMLElement) => {
     if (dialog.open) return;
-    doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]")?.close();
     back = from ?? (doc.activeElement instanceof HTMLElement ? doc.activeElement : undefined);
     if (back?.closest("dialog"))
       back = openers.find((o) => !o.closest("dialog") && o.getClientRects().length > 0);
@@ -249,6 +248,7 @@ export function mountFind(doc: Document): void {
     if (!dialog.isConnected) doc.body.append(dialog);
     fit();
     dialog.showModal();
+    doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]")?.close();
     render();
     input.focus();
   };

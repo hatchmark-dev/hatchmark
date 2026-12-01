@@ -28,7 +28,8 @@ export function mountNav(doc: Document): void {
   sheet.addEventListener("close", () => {
     open.setAttribute("aria-expanded", "false");
     open.setAttribute("data-hm-closed", "");
-    open.focus();
+    const now = doc.activeElement;
+    if (now === null || now === doc.body || sheet.contains(now)) open.focus();
   });
   sheet.querySelector("[data-hm-sheet-close]")?.addEventListener("click", () => sheet.close());
   sheet.querySelector(".hm-sheet-list")?.addEventListener("click", (event) => {
@@ -58,7 +59,8 @@ export function mountNav(doc: Document): void {
   new IntersectionObserver(
     ([entry]) => {
       if (!entry) return;
-      const under = entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 56);
+      const under =
+        !entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 56);
       if (under === sidebar.hasAttribute("data-hm-scrolled")) return;
       sidebar.setAttribute("data-hm-swapped", "");
       for (const bar of [sidebar, sheet]) bar.toggleAttribute("data-hm-scrolled", under);

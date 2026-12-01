@@ -163,6 +163,30 @@ describe("navigation", () => {
     await page.close();
   });
 
+  it.each([768, 390])("keeps the menu in place while it closes at %i px", async (width) => {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    await page.goto(url("p01", many));
+    await page.getByRole("button", { name: "Pages" }).click();
+    const list = page.locator(".hm-sheet-list");
+    await list.evaluate((l) => Promise.all(l.getAnimations().map((a) => a.finished)));
+    const opened = await list.evaluate((l) => l.getBoundingClientRect().toJSON());
+    const closing = await page.evaluate(
+      () =>
+        new Promise<DOMRect>((done) => {
+          document.querySelector<HTMLButtonElement>("[data-hm-sheet-close]")?.click();
+          requestAnimationFrame(() =>
+            done(
+              document.querySelector(".hm-sheet-list")?.getBoundingClientRect().toJSON() as DOMRect,
+            ),
+          );
+        }),
+    );
+    expect([closing.x, closing.width]).toEqual([opened.x, opened.width]);
+    expect(closing.y).toBeGreaterThanOrEqual(opened.y - 8);
+    expect(closing.y).toBeLessThanOrEqual(opened.y);
+    await page.close();
+  });
+
   it("puts only reports under a heading without nav", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.goto(url("sales", automatic));
@@ -207,6 +231,14 @@ describe("navigation", () => {
     await page.evaluate(() => scrollTo(0, 0));
     await expect.poll(() => bar.getAttribute("data-hm-scrolled")).toBeNull();
     expect(await bar.locator(".hm-nav-here").isVisible()).toBe(false);
+    const edge = await heading.evaluate((h) => h.getBoundingClientRect().bottom - 56);
+    for (const y of [edge + 15, edge, edge - 10, 0]) {
+      await page.evaluate((y) => scrollTo(0, y), y);
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+    }
+    await expect.poll(() => bar.getAttribute("data-hm-scrolled")).toBeNull();
     await page.goto(url("2026-10"));
     const open = page.getByRole("button", { name: "Pages" });
     expect(await open.boundingBox()).toMatchObject({ width: 44, height: 44 });
@@ -364,8 +396,19 @@ describe("navigation", () => {
     await finder.getByRole("button", { name: "Cancel" }).tap();
     expect(await finder.isVisible()).toBe(false);
     expect(await button.evaluate((e) => e === document.activeElement)).toBe(true);
-    await page.getByRole("button", { name: "Pages" }).tap();
+    const pages = page.getByRole("button", { name: "Pages" });
     const sheet = page.getByRole("dialog", { name: "Pages" });
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await pages.tap();
+    await sheet.getByRole("button", { name: "Find a page" }).tap();
+    await finder.getByRole("button", { name: "Cancel" }).tap();
+    await expect.poll(focused).toBe("Find a page");
+    await pages.tap();
+    await expect.poll(() => sheet.isVisible()).toBe(true);
+    await page.keyboard.press("Control+k");
+    await finder.getByRole("button", { name: "Cancel" }).tap();
+    await expect.poll(focused).toBe("Find a page");
+    await pages.tap();
     await sheet.getByRole("button", { name: "Find a page" }).tap();
     await expect.poll(() => sheet.isVisible()).toBe(false);
     expect(await finder.isVisible()).toBe(true);
