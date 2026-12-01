@@ -246,11 +246,13 @@ export function mountFind(doc: Document): void {
       back = openers.find((o) => !o.closest("dialog") && o.getClientRects().length > 0);
     input.value = "";
     const root = doc.documentElement;
-    root.toggleAttribute("data-hm-gutter", (view?.innerWidth ?? 0) > root.clientWidth);
+    const sheet = doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]");
+    if (!sheet) root.toggleAttribute("data-hm-gutter", (view?.innerWidth ?? 0) > root.clientWidth);
     if (!dialog.isConnected) doc.body.append(dialog);
     fit();
+    sheet?.close();
+    back?.focus({ preventScroll: true });
     dialog.showModal();
-    doc.querySelector<HTMLDialogElement>("dialog.hm-sheet[open]")?.close();
     render();
     input.focus();
   };

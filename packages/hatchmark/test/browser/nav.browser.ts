@@ -223,6 +223,18 @@ describe("navigation", () => {
             expect(await box(), `${where} menu open`).toEqual(closed);
             await page.keyboard.press("Escape");
             expect(await box(), `${where} menu closed`).toEqual(closed);
+            await page.getByRole("button", { name: "Pages" }).click();
+            await page
+              .getByRole("dialog", { name: "Pages" })
+              .getByRole("button", { name: "Find a page" })
+              .click();
+            expect(await box(), `${where} finder from the menu`).toEqual(closed);
+            await page.keyboard.press("Escape");
+            expect(await box(), `${where} finder from the menu closed`).toEqual(closed);
+            expect(
+              await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+              where,
+            ).toBe("Find a page");
           }
           await page.keyboard.press("Control+k");
           expect(await page.locator(".hm-find-dialog").isVisible()).toBe(true);
