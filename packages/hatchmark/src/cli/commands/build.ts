@@ -594,7 +594,7 @@ function cacheLine(cache: CacheStats): string {
  * the boundaries of every geography the build's maps draw. The script learns the hashed names of
  * those files and of the fonts when it is written.
  */
-async function elementFiles(
+export async function elementFiles(
   fonts: Record<string, string>,
   geographies: readonly GeographyId[],
 ): Promise<Map<string, Uint8Array>> {
