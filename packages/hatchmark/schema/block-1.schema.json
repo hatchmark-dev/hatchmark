@@ -144,6 +144,9 @@
         },
         {
           "$ref": "#/$defs/WaterfallData"
+        },
+        {
+          "$ref": "#/$defs/FunnelData"
         }
       ]
     },
@@ -3008,6 +3011,139 @@
       ],
       "additionalProperties": false,
       "description": "One step of a waterfall: a flow metric over the block's window."
+    },
+    "FunnelData": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The title as the spec writes it, {{references}} included."
+        },
+        "titleValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TextValue"
+          },
+          "description": "The values of the metrics the title references, as TextData.values; absent when it has none."
+        },
+        "span": {
+          "type": "number",
+          "description": "Width in the 12-column grid, resolved (12 when the spec sets none, 3 for a KPI)."
+        },
+        "height": {
+          "$ref": "#/$defs/HeightPreset",
+          "description": "Height preset as the spec sets it; absent when it sets none, which draws as \"default\"."
+        },
+        "withheld": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "singleOnly": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "metrics"
+          ],
+          "additionalProperties": false,
+          "description": "A chart or table on a custom range or a set of several select values: the metrics it cannot add up, whose values are null. singleOnly as KpiData.singleOnly."
+        },
+        "pick": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "more": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "keys"
+          ],
+          "additionalProperties": false,
+          "description": "A block whose categories a reader can pick to filter the page's other blocks: the filter's id and the key each category binds, in the order the block draws them (a bar's categories, a pie's slices then Other, a bar list's rows, a table's rows, a map's regions). null where a category cannot be picked: no value, an Other or subtotal row. more holds the values that have rows but that the block leaves out, past its limit or folded into Other, so keys and more together are every value the block's rows have."
+        },
+        "type": {
+          "type": "string",
+          "const": "funnel"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FunnelStep"
+          }
+        },
+        "overall": {
+          "$ref": "#/$defs/Value"
+        },
+        "window": {
+          "$ref": "#/$defs/DateSpan"
+        },
+        "empty": {
+          "$ref": "#/$defs/EmptyWindow",
+          "description": "Set when the window is empty: every value and share is then null."
+        },
+        "lagging": {
+          "type": "string",
+          "description": "The step whose source ends first, when it ends before the window starts and so empties it."
+        }
+      },
+      "required": [
+        "id",
+        "overall",
+        "span",
+        "steps",
+        "type"
+      ],
+      "additionalProperties": false,
+      "description": "A funnel: each step's metric over one shared window, the share of each step that reaches the next, and overall, the last step over the first (null when either is null or the first is 0)."
+    },
+    "FunnelStep": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/Value"
+        },
+        "fromPrevious": {
+          "$ref": "#/$defs/Value",
+          "description": "value over the previous step's value; null when either is null or the previous is 0. Absent on the first step."
+        }
+      },
+      "required": [
+        "metric",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One step of a funnel: what reaches it over the block's window."
     },
     "BlockContext": {
       "type": "object",

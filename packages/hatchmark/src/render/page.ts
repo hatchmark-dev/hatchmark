@@ -570,6 +570,8 @@ export function renderedHeading(
       return barListHeading(block, ctx, humanize);
     case "cohort":
       return cohortHeading(block, ctx);
+    case "funnel":
+      return funnelHeading(block, ctx);
     case "map":
       return mapHeading(metricViews(block, ctx)[0]?.view ?? block, ctx);
     case "line":
