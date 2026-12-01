@@ -5,4 +5,5 @@ export default async function setup(): Promise<void> {
   await build({ root, configFile: `${root}vite.config.ts` });
   await build({ root, configFile: `${root}vite.config.ts`, mode: "periods" });
   await build({ root, configFile: `${root}vite.config.ts`, mode: "freshness" });
+  await import("../../elements/scripts/build-served.ts");
 }

@@ -18,6 +18,10 @@ const TYPES: Record<string, string> = {
 
 export const STATUS_FILE = "_hatchmark/status.json";
 
+/** The stable address of the <hatchmark-chart> script, redirecting to the current build's file. */
+export const ELEMENTS_ALIAS = "/_hatchmark/elements.js";
+const ELEMENTS_FILE = /^hatchmark-elements\.[0-9a-f]{10}\.js$/;
+
 export interface ServeView {
   /** The directory of the last good build, or undefined before the first one. */
   current(): string | undefined;
@@ -91,6 +95,21 @@ export function createHandler(view: ServeView) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
     }
+    if (relative === ELEMENTS_ALIAS) {
+      const name = (
+        await readdir(path.join(current, "_hatchmark")).catch(() => [] as string[])
+      ).find((n) => ELEMENTS_FILE.test(n));
+      if (name === undefined) {
+        send(res, 404, TYPES[".txt"] as string, "Not found\n");
+        return;
+      }
+      send(res, 302, TYPES[".txt"] as string, "", {
+        location: `/_hatchmark/${name}`,
+        "cache-control": "no-cache",
+        "access-control-allow-origin": "*",
+      });
+      return;
+    }
     let file = path.join(current, ...parts);
     let info = await stat(file).catch(() => undefined);
     if (info?.isDirectory()) {
@@ -125,6 +144,7 @@ export function createHandler(view: ServeView) {
       "content-length": String(info.size),
       "x-content-type-options": "nosniff",
       "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
+      ...(hashed ? { "access-control-allow-origin": "*" } : {}),
     });
     if (req.method === "HEAD") {
       res.end();

@@ -30,8 +30,8 @@ const LOADERS: Record<GeographyId, () => Promise<Geography>> = {
 
 const loaded = new Map<GeographyId, Promise<Geography>>();
 
-/** The boundaries a payload's map draws, each geography loaded once on first use. */
-export async function geographiesFor(payload: BlockPayload): Promise<Geographies> {
+/** What a payload needs before it is drawn: the boundaries its map draws, each loaded once. */
+export async function prepare(payload: BlockPayload): Promise<Geographies> {
   const { block } = payload;
   if (block.type !== "map" || block.shape === "tiles") return {};
   const id = block.geo;

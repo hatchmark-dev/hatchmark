@@ -21,9 +21,9 @@ import type {
 import type { PeriodData } from "../compiler/period-data.js";
 import type { SegmentData } from "../compiler/segment-build.js";
 import { focusGeography, foldParts } from "../geo/focus.js";
-import { OVERSEAS_OF, SPLIT_FROM } from "../geo/focus-presets.js";
 import { withoutInsets } from "../geo/insets.js";
 import { tileGeography } from "../geo/us-tiles.js";
+import { OVERSEAS_OF, SPLIT_FROM } from "../geo/world-parts.js";
 import type { DashboardFilter } from "../spec/dashboard.js";
 import type { FaviconFile } from "../spec/favicon.js";
 import {

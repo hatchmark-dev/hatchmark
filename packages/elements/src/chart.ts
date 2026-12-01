@@ -6,7 +6,7 @@ import { blockStyles, renderBlock } from "../../hatchmark/src/render/block.js";
 import type { Geographies } from "../../hatchmark/src/render/chart.js";
 import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
 import { registerFonts } from "./fonts.js";
-import { geographiesFor } from "./geo.js";
+import { prepare } from "./geo.js";
 import type { HatchmarkScope } from "./scope.js";
 import { failed, lateNotice, waiting } from "./shell.js";
 
@@ -206,7 +206,7 @@ export class HatchmarkChart extends Base {
   }
 
   async #show(payload: BlockPayload): Promise<void> {
-    const geographies = await geographiesFor(payload);
+    const geographies = await prepare(payload);
     const scope = this.scope();
     if (scope && !scope.accept(this, payload)) return;
     this.#payload = payload;

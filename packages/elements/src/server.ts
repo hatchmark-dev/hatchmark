@@ -3,7 +3,7 @@ import type { Geographies } from "../../hatchmark/src/render/chart.js";
 import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
 import { esc, scriptJson } from "../../hatchmark/src/render/svg.js";
 
-export { geographiesFor } from "./geo.js";
+export { prepare as geographiesFor } from "./geo.js";
 
 /**
  * The shadow root of a chart drawn on the server: every block tier with its styles, so the chart
