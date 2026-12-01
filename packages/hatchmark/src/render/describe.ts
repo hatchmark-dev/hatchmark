@@ -71,8 +71,12 @@ function colorLabel(block: ScatterData, p: ScatterPoint): string {
   const entry = p.group === undefined ? undefined : block.colors?.[p.group];
   if (entry?.key !== undefined) return entry.label;
   if (p.color === undefined) return "";
-  if (p.color === null) return "(empty)";
-  return String(p.color) === "(empty)" ? '"(empty)"' : String(p.color);
+  const raw =
+    p.color === null ? "(empty)" : String(p.color) === "(empty)" ? '"(empty)"' : String(p.color);
+  const named = new Set(block.colors?.flatMap((c) => (c.key === undefined ? [] : [c.label])));
+  let label = raw;
+  for (let n = 2; named.has(label); n++) label = `${raw} #${n}`;
+  return label;
 }
 
 function scatterTable(block: ScatterData, ctx: RenderContext, caption: string): string {

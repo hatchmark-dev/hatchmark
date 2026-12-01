@@ -52,6 +52,25 @@ describe("scatter colour labels in the tooltip and the data table", () => {
     expect(table.slice(0, 3)).toEqual(["&quot;(empty)&quot;", "(empty)", "West"]);
   });
 
+  it("keeps a folded value apart from a named colour that already shows the same text", () => {
+    const block = withColors(
+      [
+        { key: '"(empty)"', label: '"(empty)"', slot: 1, points: 1 },
+        { label: "Other (2 more)", slot: 0, points: 2 },
+      ],
+      [
+        { color: '"(empty)"', group: 0 },
+        { color: "(empty)", group: 1 },
+        { color: "North", group: 1 },
+      ],
+    );
+    const { tooltip, table } = shown(block);
+    expect(tooltip[label(block, 0)]).toBe('"(empty)"');
+    expect(tooltip[label(block, 1)]).toBe('"(empty)" #2');
+    expect(tooltip[label(block, 2)]).toBe("North");
+    expect(table.slice(0, 3)).toEqual(["&quot;(empty)&quot;", "&quot;(empty)&quot; #2", "North"]);
+  });
+
   it("quotes the text (empty) inside Other, where the point keeps its own value", () => {
     const block = withColors(
       [
