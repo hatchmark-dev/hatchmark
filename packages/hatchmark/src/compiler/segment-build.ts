@@ -1,6 +1,7 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion } from "../geo/aliases.js";
 import type { Project } from "../spec/index.js";
+import { misreadDefault } from "../spec/select-default.js";
 import { columnLabel, pickValues } from "./assemble.js";
 import type { BlockData, DashboardData } from "./dashboard-data.js";
 import { optionKey, type SelectValue } from "./params.js";
@@ -232,8 +233,15 @@ async function selectChoices(
         };
       }
     }
+    const index = file?.spec?.filters?.findIndex((f) => f.id === filter.id) ?? -1;
+    const misread =
+      file && types.size === 1 && types.has("string")
+        ? misreadDefault(file, index, param)
+        : undefined;
+    if (misread !== undefined)
+      return { selects: [], mixed: [], unmatched: [], diagnostics: [misread] };
     if (param.options !== undefined) {
-      const at = file?.spec?.filters?.findIndex((f) => f.id === filter.id) ?? -1;
+      const at = index;
       const listed = new Map<string, SelectOption>();
       param.options.forEach((value, j) => {
         const key = optionKey(value, param.geos);

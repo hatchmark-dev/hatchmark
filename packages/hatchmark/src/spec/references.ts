@@ -80,6 +80,7 @@ import {
 } from "./metric.js";
 import { hasNav, navEntryPage } from "./nav.js";
 import type { Project, SpecFile } from "./project.js";
+import { misreadDefault } from "./select-default.js";
 import {
   currencyUnit,
   exprCurrency,
@@ -2548,24 +2549,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     const typeIn = (source: string) =>
       project.columnTypes.get(source)?.find((c) => sameColumn(c.name, filter.column))?.type;
     if (!read.some((source) => typeIn(source) === "VARCHAR")) return;
-    const pointer = `/filters/${i}/default`;
-    const found = file.document.locate(pointer);
-    if (!found?.exact) return;
-    const written =
-      found.node.kind === "array"
-        ? found.node.items.map((node, k) => ({ node, at: `${pointer}/${k}` }))
-        : [{ node: found.node, at: pointer }];
-    for (const { node, at } of written) {
-      if (node.kind !== "number") continue;
-      const text = file.document.text.slice(node.start, node.end);
-      if (text === String(node.value)) continue;
-      r.report(
-        "HM4098",
-        at,
-        `default ${text} of filter "${filter.id}" reads as "${node.value}" on text column "${filter.column}"`,
-        { help: `quote it to keep it as written, such as default: "${text}"` },
-      );
-    }
+    const misread = misreadDefault(file, i, filter);
+    if (misread !== undefined) out.push(misread);
   });
 
   leaves.forEach(({ index, pointer }) => {
