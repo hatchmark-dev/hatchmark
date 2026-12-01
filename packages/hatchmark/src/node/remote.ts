@@ -19,7 +19,15 @@ import { type AmbientCredentials, assertAmbientAllowed, sourceCredentials } from
 import { DATABASE_DIR, type DatabaseCopy, DatabaseError } from "./database.js";
 import { loadSource } from "./duckdb.js";
 import { type EgressGuard, startEgressGuard } from "./egress.js";
-import { installExtension, isLinkLocal, type NetworkSettings, networkSettings } from "./network.js";
+import {
+  HELD_PROXY_EXCLUSION,
+  holdProxyExclusions,
+  installExtension,
+  isLinkLocal,
+  type NetworkSettings,
+  networkSettings,
+  operatorEnvironment,
+} from "./network.js";
 
 const FORMAT = 1;
 
@@ -209,7 +217,7 @@ interface Session {
   upstreamFailures: readonly string[];
   ambient?: AmbientCredentials;
   network?: NetworkSettings;
-  objects?: string[];
+  reading?: string;
 }
 
 const AZURE_REFUSALS = new Set([
@@ -261,12 +269,16 @@ function storageError(
       "set storage.endpoint to the host that serves the bucket",
     );
   }
-  const text =
-    redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
-  const sent = [source.path, ...(session.objects ?? [])].sort((x, y) => y.length - x.length);
-  const pathless = sent
-    .reduce((rest, sentPath) => rest.split(sentPath).join(""), text)
-    .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
+  const message = redact(error instanceof Error ? error.message : String(error), secrets);
+  const text = message.split("\n")[0] ?? "";
+  const sent = [source.path, session.reading ?? ""]
+    .filter((sentPath) => sentPath !== "")
+    .sort((x, y) => y.length - x.length);
+  const pathless =
+    sent
+      .reduce((rest, sentPath) => rest.split(sentPath).join(""), message)
+      .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''")
+      .split("\n")[0] ?? "";
   const reasonAt = pathless.indexOf("Reason Phrase:");
   const beforeReason = reasonAt < 0 ? pathless : pathless.slice(0, reasonAt);
   if (
@@ -279,15 +291,19 @@ function storageError(
       "run the command again for fresh credentials; for downloads that take longer than the credentials last, raise the role's session duration or set max_age so fewer runs download",
     );
   }
+  const azure = /failed with (?:code '([A-Za-z]+)', |([A-Za-z]+) )$/.exec(beforeReason);
+  const azureCode = azure?.[1] ?? azure?.[2];
   const refusal = () =>
     new DatabaseError(
       "HM2048",
       ambient !== undefined
         ? `cloud storage refused to list or read ${source.path} for source "${name}" with the credentials from ${ambient.description}: ${text}`
         : `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
-      ambient !== undefined
-        ? "check that this identity may list and read this path, and the region and endpoint"
-        : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
+      `${
+        ambient !== undefined
+          ? "check that this identity may list and read this path, and the region and endpoint"
+          : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint"
+      }${azureCode === "AuthorizationFailure" ? "; the storage account's firewall and network rules must also allow this machine" : ""}`,
     );
   const missing = () =>
     new DatabaseError(
@@ -295,14 +311,21 @@ function storageError(
       `no object in cloud storage matches ${source.path} for source "${name}"`,
       "check the bucket and the path; a glob such as s3://bucket/orders/*.parquet must match at least one object",
     );
-  const azure = /failed with (?:code '([A-Za-z]+)', |([A-Za-z]+) )$/.exec(beforeReason);
-  const azureCode = azure?.[1] ?? azure?.[2];
   if (azureCode !== undefined) {
     if (AZURE_REFUSALS.has(azureCode)) return refusal();
     if (AZURE_MISSING.has(azureCode)) return missing();
     return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
   }
-  if (/\bSSL\b|\bTLS\b|certificate/i.test(text.replace(/'[^']*'/g, ""))) {
+  const transportError = /^(azure|az):/.test(source.path)
+    ? (/Original error message: '(.*)'\s*$/.exec(pathless)?.[1] ?? "").replace(
+        /[a-z]+:\/\/\S+/gi,
+        "",
+      )
+    : "";
+  if (
+    /\bSSL\b|\bTLS\b|certificate/i.test(pathless.replace(/'[^']*'/g, "")) ||
+    /\bSSL\b|\bTLS\b|certificate/i.test(transportError)
+  ) {
     const caFile = session.network?.caFile;
     return new DatabaseError(
       "HM2056",
@@ -336,27 +359,42 @@ function storageError(
   return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
 }
 
+const PROXY_EXCLUSIONS = ["NO_PROXY", "no_proxy"] as const;
+
 const azureBundle = {
   holders: 0,
   caFile: undefined as string | undefined,
-  previous: undefined as string | undefined,
+  previous: {} as Record<string, string | undefined>,
   waiting: [] as (() => void)[],
 };
 
+const restore = (name: string, previous: string | undefined) => {
+  if (previous === undefined) delete process.env[name];
+  else process.env[name] = previous;
+};
+
 /**
- * Holds the certificate bundle for one Azure read: reads with the same bundle (or none) run
+ * Holds libcurl's environment for one Azure read: reads with the same bundle (or none) run
  * together, a read with another one waits until they have all released, and the last release
- * restores CURL_CA_INFO.
+ * restores CURL_CA_INFO, NO_PROXY and no_proxy.
  */
-export async function holdAzureBundle(caFile: string | undefined): Promise<() => void> {
+export async function holdAzureEnvironment(caFile: string | undefined): Promise<() => void> {
   while (azureBundle.holders > 0 && azureBundle.caFile !== caFile) {
     await new Promise<void>((resolve) => azureBundle.waiting.push(resolve));
   }
   if (azureBundle.holders === 0) {
-    azureBundle.previous = process.env.CURL_CA_INFO;
+    azureBundle.previous = Object.fromEntries(
+      ["CURL_CA_INFO", ...PROXY_EXCLUSIONS].map((name) => [name, process.env[name]]),
+    );
     azureBundle.caFile = caFile;
-    // DuckDB's azure extension takes a certificate bundle only from libcurl's CURL_CA_INFO.
+    // DuckDB's azure extension takes a certificate bundle only from libcurl's CURL_CA_INFO, and
+    // libcurl skips the egress guard set as the secret's HTTP_PROXY for hosts NO_PROXY names.
     if (caFile !== undefined) process.env.CURL_CA_INFO = caFile;
+    holdProxyExclusions({
+      NO_PROXY: azureBundle.previous.NO_PROXY,
+      no_proxy: azureBundle.previous.no_proxy,
+    });
+    for (const name of PROXY_EXCLUSIONS) process.env[name] = HELD_PROXY_EXCLUSION;
   }
   azureBundle.holders += 1;
   let held = true;
@@ -365,8 +403,7 @@ export async function holdAzureBundle(caFile: string | undefined): Promise<() =>
     held = false;
     azureBundle.holders -= 1;
     if (azureBundle.holders > 0) return;
-    if (azureBundle.previous === undefined) delete process.env.CURL_CA_INFO;
-    else process.env.CURL_CA_INFO = azureBundle.previous;
+    for (const [name, previous] of Object.entries(azureBundle.previous)) restore(name, previous);
     for (const wake of azureBundle.waiting.splice(0)) wake();
   };
 }
@@ -448,7 +485,7 @@ async function openStorage(
         await connection.run(`SET ca_cert_file = ${sqlText(network.caFile)}`);
       }
     } else {
-      releaseBundle = await holdAzureBundle(network.caFile);
+      releaseBundle = await holdAzureEnvironment(network.caFile);
       if (network.caFile !== undefined) {
         await connection.run("SET azure_transport_option_type = 'curl'");
       }
@@ -548,7 +585,7 @@ export function createRemoteStore(options: {
   now?: () => Date;
 }): RemoteStore {
   const { root } = options;
-  const env = { ...options.env };
+  const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const absolute = (relative: string) => path.join(root, ...relative.split("/"));
   const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;
@@ -629,7 +666,6 @@ export function createRemoteStore(options: {
     try {
       const listedAt = now().getTime();
       const listing = await list(storage.connection, source.path);
-      storage.session.objects = listing.map((object) => object.key);
       if (listing.length === 0) throw new Error("No files found that match the pattern");
       const settled = listing.every((object) => Number(object.modified) < listedAt - RACY_MS);
       if (known?.settled && sameListing(known.listing, listing)) {
@@ -639,10 +675,12 @@ export function createRemoteStore(options: {
       }
       await mkdir(scratch, { recursive: true });
       for (const [i, object] of listing.entries()) {
+        storage.session.reading = object.key;
         const reader = await storage.connection.runAndReadAll(
           "SELECT content FROM read_blob($hm_path)",
           { hm_path: object.key },
         );
+        delete storage.session.reading;
         const content = reader.getRows()[0]?.[0];
         const bytes = content instanceof DuckDBBlobValue ? content.bytes : undefined;
         if (bytes === undefined || String(bytes.length) !== object.size) {

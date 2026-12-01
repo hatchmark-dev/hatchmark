@@ -11,7 +11,7 @@ import {
   isRemoteSource,
   type RemoteSource,
 } from "../spec/index.js";
-import { installExtension, networkSettings } from "./network.js";
+import { installExtension, networkSettings, operatorEnvironment } from "./network.js";
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
 
@@ -1494,7 +1494,7 @@ export function createDatabaseStore(options: {
   now?: () => Date;
 }): DatabaseStore {
   const { root } = options;
-  const env = { ...options.env };
+  const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const fetched = new Map<string, Promise<DatabaseCopy>>();
   const remote = createRemoteStore(options);

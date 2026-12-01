@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { type BrowserContext, type BrowserContextOptions, chromium } from "playwright-core";
+import { operatorEnvironment } from "../node/network.js";
 
 export type BrowserSource = "HATCHMARK_BROWSER" | "chromium-headless-shell" | "chrome" | "msedge";
 
@@ -73,7 +74,7 @@ export async function installHeadlessShell(
     [path.join(root, "cli.js"), "install", "chromium-headless-shell"],
     {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir },
+      env: { ...operatorEnvironment(process.env), TMPDIR: dir, TMP: dir, TEMP: dir },
     },
   );
   child.stdout.on("data", (chunk: Buffer) => log(chunk.toString()));

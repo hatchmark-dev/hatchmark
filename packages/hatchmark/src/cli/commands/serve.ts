@@ -12,6 +12,7 @@ import {
   parseMcpTokens,
   TOKENS_ENV,
 } from "../../node/mcp-http.js";
+import { operatorEnvironment } from "../../node/network.js";
 import {
   ALLOWED_ORIGINS_ENV,
   createApi,
@@ -168,7 +169,7 @@ function childBuild(options: Parameters<ServeDeps["build"]>[0]): Promise<BuildOu
   if (options.signal.aborted) return Promise.resolve(STOPPED);
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [bin, options.root, options.out], {
-      env: options.env as NodeJS.ProcessEnv,
+      env: operatorEnvironment(options.env) as NodeJS.ProcessEnv,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";

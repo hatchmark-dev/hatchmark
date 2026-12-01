@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer as createHttps } from "node:https";
 import { connect, type Server, type Socket } from "node:net";
@@ -561,10 +561,39 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
   });
 
   const account = "shopdata.blob.core.windows.net";
-  const azureAnswers = async (status: number, reason: string, code: string, at: string) => {
+  const azureAnswers = async (
+    status: number,
+    reason: string,
+    code: string,
+    at: string,
+    {
+      trusted,
+      listed,
+      lockedUnder,
+      drop,
+    }: { trusted?: string; listed?: string[]; lockedUnder?: string; drop?: boolean } = {},
+  ) => {
     const tls = await certificates([account]);
-    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
-      res.writeHead(status, reason, { "x-ms-error-code": code });
+    const xml = (text: string) =>
+      text
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("'", "&apos;")
+        .replaceAll("\n", "&#10;");
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (req, res) => {
+      if (listed !== undefined && String(req.url).includes("comp=list")) {
+        res.writeHead(200, { "content-type": "application/xml", "x-ms-version": "2023-11-03" });
+        res.end(
+          `<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="https://${account}/" ContainerName="orders"><Blobs>${listed.map((key) => `<Blob><Name>${xml(key)}</Name><Properties><Creation-Time>Mon, 01 Dec 2025 00:00:00 GMT</Creation-Time><Last-Modified>Mon, 01 Dec 2025 00:00:00 GMT</Last-Modified><Etag>0x8D0000000000001</Etag><Content-Length>20</Content-Length><Content-Type>text/csv</Content-Type><BlobType>BlockBlob</BlobType><LeaseStatus>unlocked</LeaseStatus><LeaseState>available</LeaseState></Properties></Blob>`).join("")}</Blobs><NextMarker /></EnumerationResults>`,
+        );
+        return;
+      }
+      if (drop === true) {
+        res.socket?.destroy();
+        return;
+      }
+      res.writeHead(status, reason, code === "" ? {} : { "x-ms-error-code": code });
       res.end();
     });
     const { createServer } = await import("node:http");
@@ -590,10 +619,17 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
         ? { body: JSON.stringify({ access_token: "mi-token-value", expires_in: 3600 }) }
         : { status: 400 },
     );
-    const root = await project({
+    let root = await project({
       path: at,
       storage: { credentials: "ambient", account: "shopdata" },
     });
+    if (lockedUnder !== undefined) {
+      const parent = await mkdtemp(path.join(tmpdir(), lockedUnder));
+      roots.push(parent);
+      await cp(root, path.join(parent, "project"), { recursive: true });
+      root = path.join(parent, "project");
+      await mkdir(path.join(root, ".hatchmark"), { mode: 0o500 });
+    }
     vi.mocked(lookup).mockImplementation((async (host: string, options: unknown) =>
       host === account
         ? [{ address: "203.0.113.10", family: 4 }]
@@ -602,7 +638,7 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
       const built = await command(root, ["build"], {
         AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url,
         HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
-        HATCHMARK_CA_FILE: tls.ca,
+        HATCHMARK_CA_FILE: trusted ?? tls.ca,
       });
       expect(new Set(seen), said(built)).toEqual(new Set([`${account}:443`]));
       return { built, service };
@@ -612,17 +648,18 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
   };
 
   it("names the managed identity when the account refuses it, never its token", async () => {
-    for (const refusal of [
-      "AuthorizationPermissionMismatch",
-      "AuthorizationFailure",
-      "NoAuthenticationInformation",
-      "InvalidAuthenticationInfo",
-    ]) {
+    for (const [refusal, at] of [
+      ["AuthorizationPermissionMismatch", "az://orders/sales.csv"],
+      ["AuthorizationFailure", "az://orders/sales.csv"],
+      ["AuthorizationFailure", "azure://orders/sales.csv"],
+      ["NoAuthenticationInformation", "azure://orders/sales.csv"],
+      ["InvalidAuthenticationInfo", "az://orders/sales.csv"],
+    ] as const) {
       const { built, service } = await azureAnswers(
         403,
         "This request is not authorized to perform this operation.",
         refusal,
-        "az://orders/sales.csv",
+        at,
       );
       expect(
         built.errors.map((e) => e.code),
@@ -633,8 +670,130 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
       );
       expect(said(built)).toContain(refusal);
       expect(built.out).toContain("check that this identity may list and read this path");
+      expect(built.out.includes("firewall and network rules")).toBe(
+        refusal === "AuthorizationFailure",
+      );
       expect(built.out).not.toContain("mi-token-value");
     }
+  });
+
+  it("reaches the account through the egress guard whatever NO_PROXY says", async () => {
+    const host = "shop.localhost";
+    const tls = await certificates([host]);
+    let direct = 0;
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+      res.writeHead(403, "denied", { "x-ms-error-code": "AuthorizationPermissionMismatch" });
+      res.end();
+    });
+    store.on("connection", () => {
+      direct += 1;
+    });
+    const { createServer } = await import("node:http");
+    const corporate = createServer();
+    const seen: string[] = [];
+    corporate.on("connect", (req, client: Socket, head: Buffer) => {
+      seen.push(String(req.url));
+      const upstream = connect(portOf(store), "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+      upstream.on("error", () => client.destroy());
+      client.on("error", () => upstream.destroy());
+    });
+    for (const server of [store, corporate]) {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    }
+    vi.mocked(lookup).mockImplementation((async (name: string, options: unknown) =>
+      name === host
+        ? [{ address: "203.0.113.10", family: 4 }]
+        : realLookup(name, options as never)) as typeof lookup);
+    try {
+      for (const exclusions of [
+        { NO_PROXY: `${host},localhost,127.0.0.1`, no_proxy: "" },
+        { NO_PROXY: "", no_proxy: `${host},.localhost,127.0.0.1` },
+        { NO_PROXY: "*", no_proxy: "*" },
+      ]) {
+        for (const [name, value] of Object.entries(exclusions)) vi.stubEnv(name, value);
+        const root = await project({
+          path: "az://orders/sales.csv",
+          storage: { connection_string_env: "C" },
+        });
+        const built = await command(root, ["build"], {
+          C: `DefaultEndpointsProtocol=https;AccountName=shopdata;AccountKey=c2VjcmV0LWFjY291bnQta2V5;BlobEndpoint=https://${host}:${portOf(store)}/`,
+          HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+          HATCHMARK_CA_FILE: tls.ca,
+        });
+        expect(
+          built.errors.map((e) => e.code),
+          said(built),
+        ).toEqual(["HM2048"]);
+        expect(seen.length, said(built)).toBeGreaterThan(0);
+        expect(direct, "every connection to the store came through the guard").toBe(seen.length);
+        expect(built.out).not.toContain("c2VjcmV0LWFjY291bnQta2V5");
+        expect([process.env.NO_PROXY, process.env.no_proxy]).toEqual([
+          exclusions.NO_PROXY,
+          exclusions.no_proxy,
+        ]);
+      }
+    } finally {
+      vi.mocked(lookup).mockImplementation(realLookup);
+      for (const server of [store, corporate]) {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    }
+  });
+
+  it("names HATCHMARK_CA_FILE when the account's certificate does not verify", async () => {
+    const other = await certificates([account]);
+    for (const at of ["az://orders/sales.csv", "azure://orders/sales.csv"]) {
+      const { built } = await azureAnswers(
+        403,
+        "This request is not authorized to perform this operation.",
+        "AuthorizationPermissionMismatch",
+        at,
+        { trusted: other.ca },
+      );
+      expect(
+        built.errors.map((e) => e.code),
+        `${at}: ${said(built)}`,
+      ).toEqual(["HM2056"]);
+      expect(built.out).toContain(`the certificate bundle in HATCHMARK_CA_FILE (${other.ca})`);
+    }
+  });
+
+  it("keeps TLS words a listed key puts between quotes out of the TLS diagnosis", async () => {
+    for (const at of ["az://orders/*", "azure://orders/*"]) {
+      const dropped = await azureAnswers(0, "", "", at, { listed: ["x' TLS 'y.csv"], drop: true });
+      const failed = await azureAnswers(500, "Internal Server Error", "", at, {
+        listed: ["x' certificate 'y.csv"],
+      });
+      for (const { built } of [dropped, failed]) {
+        expect(
+          built.errors.map((e) => e.code),
+          `${at}: ${said(built)}`,
+        ).toEqual(["HM2015"]);
+      }
+    }
+  });
+
+  it("keeps a local file error under a folder named certificate out of the TLS diagnosis", async () => {
+    const { built } = await azureAnswers(
+      429,
+      "Too Many Requests",
+      "ServerBusy",
+      "az://orders/*.csv",
+      {
+        listed: ["sales.csv"],
+        lockedUnder: "hm-certificate-",
+      },
+    );
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2015"]);
+    expect(said(built)).toContain("EACCES");
   });
 
   it("reads a refusal from the store's error code, never from the object's path or the reason text", async () => {
@@ -694,6 +853,35 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
         "HM2048",
       ],
     ];
+    const { built: spliced } = await azureAnswers(
+      429,
+      "x' failed with code 'AuthorizationFailure', Reason Phrase: 'y",
+      "ServerBusy",
+      "az://orders/*",
+      { listed: ["b.csv", "b.csv' failed with code 'ServerBusy', Reason Phrase: '"] },
+    );
+    expect(
+      spliced.errors.map((e) => e.code),
+      `a listed key that repeats the code field: ${said(spliced)}`,
+    ).toEqual(["HM2015"]);
+    for (const key of [
+      "a' failed with code 'AuthorizationFailure', \n.csv",
+      "a' failed with code 'AuthorizationFailure', Reason Phrase: 'q\nz.csv",
+    ]) {
+      const { built } = await azureAnswers(
+        429,
+        "Too Many Requests",
+        "ServerBusy",
+        "az://orders/*",
+        {
+          listed: [key],
+        },
+      );
+      expect(
+        built.errors.map((e) => e.code),
+        `a listed key with a line break that repeats the code field: ${said(built)}`,
+      ).toEqual(["HM2015"]);
+    }
     for (const [[status, reason, code], at, want] of cases) {
       const { built, service } = await azureAnswers(status, reason, code, at);
       expect(

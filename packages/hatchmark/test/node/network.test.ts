@@ -1,7 +1,7 @@
 import { DuckDBInstance } from "@duckdb/node-api";
 import { describe, expect, it } from "vitest";
-import { installExtension, networkSettings } from "../../src/node/network.js";
-import { holdAzureBundle } from "../../src/node/remote.js";
+import { installExtension, networkSettings, operatorEnvironment } from "../../src/node/network.js";
+import { holdAzureEnvironment } from "../../src/node/remote.js";
 
 describe("network settings", () => {
   it("reads no proxy without the standard variables, and never ALL_PROXY", () => {
@@ -180,8 +180,8 @@ describe("network settings", () => {
 describe("the Azure certificate bundle", () => {
   it("runs reads with the same bundle together and restores the old value after the last", async () => {
     const before = process.env.CURL_CA_INFO;
-    const first = await holdAzureBundle("/bundles/a.pem");
-    const second = await holdAzureBundle("/bundles/a.pem");
+    const first = await holdAzureEnvironment("/bundles/a.pem");
+    const second = await holdAzureEnvironment("/bundles/a.pem");
     first();
     first();
     expect(process.env.CURL_CA_INFO).toBe("/bundles/a.pem");
@@ -196,15 +196,15 @@ describe("the Azure certificate bundle", () => {
       ["b", "a"],
     ]) {
       const held = {
-        a: await holdAzureBundle("/bundles/a.pem"),
-        b: await holdAzureBundle("/bundles/a.pem"),
+        a: await holdAzureEnvironment("/bundles/a.pem"),
+        b: await holdAzureEnvironment("/bundles/a.pem"),
       };
       const seen: (string | undefined)[] = [];
-      const other = holdAzureBundle("/bundles/c.pem").then((release) => {
+      const other = holdAzureEnvironment("/bundles/c.pem").then((release) => {
         seen.push(process.env.CURL_CA_INFO);
         return release;
       });
-      const none = holdAzureBundle(undefined);
+      const none = holdAzureEnvironment(undefined);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(seen).toEqual([]);
       held[order[0] as "a" | "b"]();
@@ -224,6 +224,70 @@ describe("the Azure certificate bundle", () => {
 });
 
 describe("NO_PROXY and extension downloads", () => {
+  it("keeps a copy taken during one Azure read on that read's NO_PROXY during a later read", async () => {
+    const before = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy };
+    const bypass = (env: Record<string, string | undefined>) =>
+      networkSettings({ ...env, http_proxy: "http://proxy.example.com:3128" }).proxies.http?.bypass(
+        "127.0.0.1",
+        80,
+      );
+    try {
+      delete process.env.NO_PROXY;
+      process.env.no_proxy = "127.0.0.1";
+      const releaseA = await holdAzureEnvironment(undefined);
+      const captured = operatorEnvironment(process.env);
+      releaseA();
+      process.env.no_proxy = "localhost";
+      const releaseB = await holdAzureEnvironment(undefined);
+      expect(bypass(captured)).toBe(true);
+      expect(bypass(process.env)).toBe(false);
+      releaseB();
+      expect(process.env.no_proxy).toBe("localhost");
+    } finally {
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
+
+  it("keeps the operator's NO_PROXY for settings read from the environment while an Azure read holds it", async () => {
+    const bypass = (env: Record<string, string | undefined>) =>
+      networkSettings({ ...env, http_proxy: "http://proxy.example.com:3128" }).proxies.http?.bypass(
+        "127.0.0.1",
+        80,
+      );
+    for (const operator of [
+      { NO_PROXY: "localhost", no_proxy: "127.0.0.1" },
+      { NO_PROXY: "127.0.0.1", no_proxy: undefined },
+      { NO_PROXY: undefined, no_proxy: undefined },
+    ]) {
+      const before = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy };
+      for (const [name, value] of Object.entries(operator)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      try {
+        const expected = operator.no_proxy !== undefined || operator.NO_PROXY !== undefined;
+        const release = await holdAzureEnvironment(undefined);
+        const during = operatorEnvironment(process.env);
+        expect(bypass(process.env)).toBe(expected);
+        expect({ NO_PROXY: during.NO_PROXY, no_proxy: during.no_proxy }).toEqual(operator);
+        release();
+        expect(bypass(during)).toBe(expected);
+        expect({ NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy }).toEqual(
+          operator,
+        );
+        expect(Object.hasOwn(process.env, "no_proxy")).toBe(operator.no_proxy !== undefined);
+      } finally {
+        for (const [name, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    }
+  });
+
   it("takes no_proxy, then NO_PROXY, for both proxies", () => {
     const bypass = (env: Record<string, string>) => {
       const { https, http } = networkSettings({
