@@ -135,8 +135,8 @@ At most 20 per chart. They work on line and area charts and on vertical bars wit
 - Up to six lines are labelled at their ends with name and latest value. More lines, or a narrow
   plot, get a key above the plot instead.
 - Hover, tap or the arrow keys show every line's value at a date.
-- Drag across the plot to zoom into those buckets; Escape or a double-click resets it. The zoom is
-  kept in the URL.
+- Drag across the plot to zoom, or select buckets with Shift and the arrow keys, then press Enter.
+  Use Reset zoom, Escape or a double-click to return to the full chart. The zoom is kept in the URL.
 - Missing values leave a gap. A window with no data keeps the axis and says so.
 
 ## Checks

@@ -25,15 +25,15 @@ better: up
 
 ## Common fields
 
-| Field         | Type                                                 | Required | Description                                                                |
-| ------------- | ---------------------------------------------------- | -------- | -------------------------------------------------------------------------- |
-| `type`        | `aggregate`, `ratio`, `sql`, `formula`, `per_entity` | yes      | How the number is computed. See below.                                     |
-| `label`       | string                                               | yes      | The name on the page, such as `Net revenue`.                               |
-| `description` | string                                               | no       | One sentence on what is counted. The KPI tooltip, and searchable over MCP. |
-| `format`      | object                                               | yes      | How values are shown. See [Format](#format).                               |
-| `better`      | `up`, `down`, `neutral`                              | yes      | Which direction of change is good. Colours KPI changes.                    |
-| `targets`     | list                                                 | no       | Goals that blocks can show. See [Targets](#targets).                       |
-| `tests`       | list                                                 | no       | Pinned values for `hatchmark test`. See [Tests](#tests).                   |
+| Field         | Type                                                 | Required | Description                                                                                                        |
+| ------------- | ---------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `type`        | `aggregate`, `ratio`, `sql`, `formula`, `per_entity` | yes      | How the number is computed. See below.                                                                             |
+| `label`       | string                                               | yes      | The name on the page, such as `Net revenue`.                                                                       |
+| `description` | string                                               | no       | One sentence on what is counted. The KPI tooltip, and searchable over MCP.                                         |
+| `format`      | object                                               | yes      | How values are shown. See [Format](#format).                                                                       |
+| `better`      | `up`, `down`, `neutral`                              | yes      | Which direction of change is good. Colours KPI changes and [waterfall steps](../components/waterfall.md#behavior). |
+| `targets`     | list                                                 | no       | Goals that blocks can show. See [Targets](#targets).                                                               |
+| `tests`       | list                                                 | no       | Pinned values for `hatchmark test`. See [Tests](#tests).                                                           |
 
 Metric names are lowercase snake_case.
 

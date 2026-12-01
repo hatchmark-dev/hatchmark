@@ -64,8 +64,8 @@ metrics: [declines]
 split: decline_reason
 ```
 
-- It always stacks to 100%. `orientation`, `sort`, `limit` and `target` need an axis, so they are
-  errors (HM3007).
+- It always stacks to 100%. It doesn't take `orientation`, `sort`, `limit`, `target` or `facet`
+  (HM3007).
 - The five largest parts show, largest first; the rest fold into "Other (n more)". `split_order`
   orders those five, and Other stays last; it does not choose which parts show.
 
@@ -86,6 +86,8 @@ split: decline_reason
 - A 100% stack has a fixed axis: 0%, 25%, 50%, 75%, 100%.
 - Negative values stack downward from zero.
 - The tooltip lists every series with its value and share, and the total.
+- Stacked areas and vertical stacked bars over time [zoom like line charts](line.md#behavior).
+  Each bucket keeps its values, shares and total.
 
 ## Targets
 
@@ -101,6 +103,6 @@ A stacked area or bar draws the total's target over the stack ([line](line.md#ta
 | HM4062 | Error. Stacked metrics in different units or currencies.                                                                                      |
 | HM4061 | Warning. A 100% stack has negative values, so the shares no longer add up to 100%.                                                            |
 | HM4063 | Note. A SQL metric that isn't 0 or NULL over no rows shows no shares.                                                                         |
-| HM3007 | `orientation`, `sort`, `limit` or `target` on one bar of shares.                                                                              |
+| HM3007 | `orientation`, `sort`, `limit`, `target` or `facet` on one bar of shares.                                                                     |
 
 `hatchmark explain <code>` explains a check and how to fix it.

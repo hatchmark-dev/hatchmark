@@ -75,12 +75,24 @@ target: plan
 - Good or bad follows the metric's `better`, so with `better: down` staying under a ceiling is good.
 - When there is nothing to compare, the card says why, such as "No FY plan for this period".
 
+## Reading a KPI
+
+The note names the comparison: "vs $5.58M in Sep". With no earlier value it says
+"No Sep data to compare".
+
+When a KPI reads a single [snapshot](../reference/numbers.md#snapshots), the note names the
+snapshot it read rather than the whole window. It shows the year for whole calendar years, the
+month for whole months, or the day otherwise. If there's no snapshot at the window's edge, the
+note names the one used instead. With no comparison it names the current snapshot.
+
+If the metric has a [description](../reference/metrics.md), hover over or focus the underlined KPI
+label to read it. On a touch screen, tap the label to open it inline; tap it again or tap elsewhere
+to close it.
+
 ## Behavior
 
 - The change shows an arrow and a sign: `▲ +10.0%`. Percent metrics change in percentage points:
   `▲ +0.27 pp`.
-- The note names the comparison: "vs $5.58M in Sep". With no earlier value it says
-  "No Sep data to compare".
 - Large currency values switch to compact notation (`$6.14M`) unless the metric's format says
   otherwise.
 - A period with no data shows `—` and "No data in this period". A real zero shows `$0`.

@@ -134,8 +134,9 @@ and segments, so a finding stays true whichever the reader picks. See
 - **Type:** 1–12
 - **Default:** `3` for `kpi`, `12` for the rest
 
-Width in the 12-column grid. Line, area, bar and scatter charts, bar lists and cohort grids take at
-least 3 columns (HM2024). Below 1024 px wide, every block takes the full width.
+Width in the 12-column grid. Line, area, bar, pie, donut, scatter, map and waterfall charts, bar
+lists and cohort grids take at least 3 columns. A smaller `span` outside a group gets HM2024 and is
+drawn 3 columns wide. Below 1024 px wide, every block takes the full width.
 
 ### Heights
 
