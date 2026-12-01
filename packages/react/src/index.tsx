@@ -12,7 +12,7 @@ import {
   problemOf,
   type HatchmarkScope as ScopeElement,
 } from "@hatchmark/elements";
-import { chartShadowHtml } from "@hatchmark/elements/server";
+import { chartShadowHtml, payloadShadowHtml } from "@hatchmark/elements/server";
 import {
   type CSSProperties,
   createContext,
@@ -30,7 +30,7 @@ type Theme = "auto" | "light" | "dark";
 
 const useBeforePaint = typeof document === "undefined" ? useEffect : useLayoutEffect;
 
-const Scope = createContext<{ endpoint?: string; picks?: Picks }>({});
+const Scope = createContext<{ endpoint?: string; picks?: Picks; theme?: Theme }>({});
 
 export interface HatchmarkProviderProps {
   /** serve's API, such as https://bi.example.com/api/v1. */
@@ -70,7 +70,7 @@ export function HatchmarkProvider({
     return () => scope.removeEventListener("hatchmark-pick", listener);
   }, []);
   return (
-    <Scope.Provider value={{ endpoint, ...(picks ? { picks } : {}) }}>
+    <Scope.Provider value={{ endpoint, theme, ...(picks ? { picks } : {}) }}>
       <hatchmark-scope ref={ref} endpoint={endpoint} theme={theme} class={className} style={style}>
         {children}
       </hatchmark-scope>
@@ -116,10 +116,7 @@ export function HatchmarkChart({
   report.current = onState;
   const periodKey = period === undefined ? undefined : JSON.stringify(period);
   const filtersKey = JSON.stringify(filters ?? {});
-  useBeforePaint(() => {
-    const chart = ref.current;
-    if (chart && payload !== undefined) chart.payload = payload;
-  }, [payload]);
+  const supplied = useRef(false);
   useBeforePaint(() => {
     const chart = ref.current;
     if (!chart) return;
@@ -129,6 +126,12 @@ export function HatchmarkChart({
     const chart = ref.current;
     if (chart) chart.filters = JSON.parse(filtersKey) as Filters;
   }, [filtersKey]);
+  useBeforePaint(() => {
+    const chart = ref.current;
+    if (!chart || (payload === undefined && !supplied.current)) return;
+    supplied.current = payload !== undefined;
+    chart.payload = payload;
+  }, [payload]);
   useEffect(() => {
     const chart = ref.current;
     if (!chart) return;
@@ -136,11 +139,14 @@ export function HatchmarkChart({
     chart.addEventListener("hatchmark-state", listener);
     return () => chart.removeEventListener("hatchmark-state", listener);
   }, []);
+  const scope = useContext(Scope);
+  const shown = theme ?? (scope.theme === "auto" ? undefined : scope.theme);
   const server =
-    typeof document === "undefined" && payload !== undefined && drawnOnServer(payload)
+    typeof document === "undefined" && payload !== undefined
       ? {
+          ...(shown ? { "data-theme": shown } : {}),
           dangerouslySetInnerHTML: {
-            __html: `<template shadowrootmode="open">${chartShadowHtml(payload)}</template>`,
+            __html: `<template shadowrootmode="open">${drawnOnServer(payload) ? chartShadowHtml(payload) : payloadShadowHtml(payload)}</template>`,
           },
         }
       : {};

@@ -14,6 +14,14 @@ export function chartShadowHtml(payload: BlockPayload, geographies?: Geographies
   return `<script type="application/json" data-hm-payload>${scriptJson(payload)}</script><style>${blockStyles(payload, "tiers")}</style>${renderBlock(payload, { width: "tiers", ...(geographies ? { geographies } : {}) })}`;
 }
 
+/**
+ * The shadow root of a chart the server leaves to the browser to draw, such as a map without its
+ * boundaries: only the payload, so the element draws it without fetching it again.
+ */
+export function payloadShadowHtml(payload: BlockPayload): string {
+  return `<script type="application/json" data-hm-payload>${scriptJson(payload)}</script>`;
+}
+
 /** A <hatchmark-chart> with a declarative shadow root, for any JavaScript server. */
 export function renderChartHtml(
   payload: BlockPayload,

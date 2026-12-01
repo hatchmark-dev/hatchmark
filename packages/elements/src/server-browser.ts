@@ -10,3 +10,5 @@ function serverOnly(name: string): never {
 
 export const chartShadowHtml: typeof Server.chartShadowHtml = () => serverOnly("chartShadowHtml");
 export const renderChartHtml: typeof Server.renderChartHtml = () => serverOnly("renderChartHtml");
+export const payloadShadowHtml: typeof Server.payloadShadowHtml = () =>
+  serverOnly("payloadShadowHtml");

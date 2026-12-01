@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApi } from "../../../hatchmark/src/serve/api.js";
 import { removeProjects, writeExample } from "../../../hatchmark/test/node/fixture.js";
 import { serveBuild } from "../../../hatchmark/test/serve/built.js";
+import { HatchmarkChart, HatchmarkProvider } from "../../src/index.js";
 import { fetchBlock } from "../../src/server.js";
 import { App } from "./app.js";
 
@@ -16,6 +17,8 @@ const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previou
 let server: Server;
 let origin = "";
 let page = "";
+let dark = "";
+let swap = "";
 const requests: string[] = [];
 
 beforeAll(async () => {
@@ -33,16 +36,21 @@ beforeAll(async () => {
     },
   );
   const out = await serveBuild(root);
-  const client = (
-    await build({
-      entryPoints: [new URL("./client.tsx", import.meta.url).pathname],
-      bundle: true,
-      format: "esm",
-      jsx: "automatic",
-      define: { "process.env.NODE_ENV": '"development"' },
-      write: false,
-    })
-  ).outputFiles[0]?.text;
+  const bundle = async (entry: string) =>
+    (
+      await build({
+        entryPoints: [new URL(entry, import.meta.url).pathname],
+        bundle: true,
+        format: "esm",
+        jsx: "automatic",
+        define: { "process.env.NODE_ENV": '"development"' },
+        write: false,
+      })
+    ).outputFiles[0]?.text;
+  const scripts: Record<string, string | undefined> = {
+    "/client.js": await bundle("./client.tsx"),
+    "/swap.js": await bundle("./swap.tsx"),
+  };
   const api = createApi(
     {
       current: () => out,
@@ -55,8 +63,9 @@ beforeAll(async () => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname.startsWith("/api/")) requests.push(url.pathname + url.search);
     if (await api(req, res, url)) return;
-    const [type, body] =
-      url.pathname === "/client.js" ? ["text/javascript", client] : ["text/html", page];
+    const script = scripts[url.pathname];
+    const html = { "/dark": dark, "/swap": swap }[url.pathname] ?? page;
+    const [type, body] = script === undefined ? ["text/html", html] : ["text/javascript", script];
     res.writeHead(200, { "content-type": type });
     res.end(body);
   });
@@ -67,6 +76,15 @@ beforeAll(async () => {
     endpoint: `${origin}/api/v1`,
     revenue: await fetchBlock("sales.revenue", { endpoint: `${origin}/api/v1` }),
   };
+  const json = JSON.stringify(props).replaceAll("<", "\\u003c");
+  dark = `<!doctype html><html><body>${renderToString(
+    createElement(
+      HatchmarkProvider,
+      { endpoint: props.endpoint, theme: "dark" },
+      createElement(HatchmarkChart, { block: "sales.revenue", payload: props.revenue }),
+    ),
+  )}</body></html>`;
+  swap = `<!doctype html><html><body><div id="root"></div><script type="application/json" id="props">${json}</script><script type="module" src="/swap.js"></script></body></html>`;
   page = `<!doctype html><html><body><div id="root">${renderToString(createElement(App, props))}</div><script type="application/json" id="props">${JSON.stringify(props).replaceAll("<", "\\u003c")}</script><script type="module" src="/client.js"></script></body></html>`;
 }, 180_000);
 
@@ -95,6 +113,44 @@ describe.each([
       await tab.locator('hatchmark-chart[block="sales.revenue"] .hm-kpi-value:visible').count(),
     ).toBe(1);
     await context.close();
+  });
+
+  it("draws a dark provider's chart dark before any script runs", async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false, colorScheme: "light" });
+    const tab = await context.newPage();
+    const card = async (path: string) => {
+      await tab.goto(origin + path);
+      const chart = tab.locator('hatchmark-chart[block="sales.revenue"]');
+      return {
+        theme: await chart.getAttribute("data-theme"),
+        color: await chart.evaluate(
+          (el) => getComputedStyle(el.shadowRoot?.lastElementChild ?? el).color,
+        ),
+      };
+    };
+    const [darkCard, lightCard] = [await card("/dark"), await card("/")];
+    expect(darkCard.theme).toBe("dark");
+    expect(darkCard.color).not.toBe(lightCard.color);
+    await context.close();
+  });
+
+  it("fetches a chart's new block once its payload prop is withdrawn", async () => {
+    requests.length = 0;
+    const tab = await browser.newPage();
+    await tab.goto(`${origin}/swap`);
+    const chart = tab.locator("hatchmark-chart");
+    await expect.poll(() => chart.locator(".hm-kpi-value").count()).toBe(1);
+    expect(requests).toEqual([]);
+    await tab.evaluate(() => (globalThis as unknown as { swap(): void }).swap());
+    await expect.poll(() => chart.locator("tr[data-hm-k]").count()).toBeGreaterThan(0);
+    expect(requests.some((r) => r.includes("/blocks/countries"))).toBe(true);
+    expect(
+      await chart.evaluate(
+        (el) => (el as { payload?: { block: { id: string } } }).payload?.block.id,
+      ),
+    ).toBe("countries");
+    expect(await chart.locator(".hm-kpi-value").count()).toBe(0);
+    await tab.close();
   });
 
   it("hydrates without refetching the server's block and reports picks to a controlled provider", async () => {
