@@ -7,6 +7,7 @@ import { DEFAULT_THEME } from "../render/theme.js";
 import { proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
+  Comparison,
   DashboardFilter,
   Metric,
   Project,
@@ -2864,6 +2865,17 @@ export function grainLabels(grains: ResolvedGrain[]): string[] {
   });
 }
 
+function namedWindows(
+  range: RangeSpec,
+  compare: Comparison,
+  context: ExecutionContext,
+): ReturnType<typeof periodWindows> {
+  const ended = periodWindows(range, compare, context, pageHorizon(context));
+  return ended.current?.kind === "bounded" && ended.current.start === ended.current.end
+    ? periodWindows(range, compare, context, undefined)
+    : ended;
+}
+
 function periodFilter(
   filters: DashboardFilter[] | undefined,
   plan: QueryPlan,
@@ -2876,10 +2888,7 @@ function periodFilter(
     const label = rangeName(option);
     let current: DateSpan | undefined;
     try {
-      current = span(
-        periodWindows(option, "none", context, pageHorizon(context)).current,
-        context.timezone,
-      );
+      current = span(namedWindows(option, "none", context).current, context.timezone);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
     }
@@ -3140,11 +3149,7 @@ export function assembleWith(
     }),
   );
 
-  const ended = periodWindows(period.range, period.compare, context, pageHorizon(context));
-  const named =
-    ended.current?.kind === "bounded" && ended.current.start === ended.current.end
-      ? periodWindows(period.range, period.compare, context, undefined)
-      : ended;
+  const named = namedWindows(period.range, period.compare, context);
   const current = span(named.current, context.timezone);
   const previous = span(named.previous, context.timezone);
   const through = asOfTime(context, plan);

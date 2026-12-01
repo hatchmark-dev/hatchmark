@@ -2,7 +2,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { KpiData } from "../../src/compiler/index.js";
 import { renderDashboardPage } from "../../src/render/index.js";
-import { periodCaption } from "../../src/render/period.js";
+import { periodCaption, periodText } from "../../src/render/period.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
@@ -228,4 +228,76 @@ describe("period text when the data ends before the window starts", () => {
       });
     });
   }
+});
+
+describe("the period control names a real range when the data ends before it", () => {
+  it("labels every preset with its requested dates, never a reversed range", async () => {
+    const fixture = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "review",
+        timezone: "America/New_York",
+        sources: { orders: { type: "csv", path: "orders.csv" } },
+      },
+      "orders.csv": rows("2026-08-01T00:00:00Z", "2026-10-20T22:54:00Z"),
+      "metrics/orders.yaml": metric({
+        type: "aggregate",
+        table: "orders",
+        aggregate: "sum",
+        column: "v",
+        time: "at",
+      }),
+      "dashboards/d.yaml": {
+        title: "D",
+        period: { asOf: "2026-10-31", range: "last_7_days", compare: "previous_period" },
+        filters: [
+          {
+            type: "period",
+            id: "period",
+            options: ["last_7_days", "last_30_days", "month_to_date"],
+            default: "last_7_days",
+          },
+        ],
+        blocks: [{ type: "kpi", id: "k", metric: "orders" }],
+      },
+    });
+    const { data } = await run(fixture.root, fixture.project, "d");
+    const filter = data?.periodFilter as
+      | { options: { key: string; current?: { start: string; end: string } }[] }
+      | undefined;
+    const spans = (filter?.options ?? []).map((o) => [o.key, o.current]);
+    const reversed = spans.filter(
+      ([, c]) =>
+        c !== undefined &&
+        (c as { start: string; end: string }).end <= (c as { start: string; end: string }).start,
+    );
+    expect({
+      spans,
+      caption: data ? periodCaption(data) : "",
+      text: data?.periodFilter ? periodText(data.periodFilter, data.locale) : undefined,
+    }).toMatchObject({});
+    expect(reversed).toEqual([]);
+    expect(spans.find(([key]) => key === "last_7_days")?.[1]).toEqual({
+      start: "2026-10-25",
+      end: "2026-11-01",
+    });
+  });
+});
+
+it("an explicit monthly series marks its partial month at the whole-day cutoff", async () => {
+  const { block } = await build(
+    "America/New_York",
+    { orders: rows("2026-08-01T00:00:00Z", "2026-10-31T22:54:00Z") },
+    { asOf: "latest_data", range: { start: "2026-09-01", end: "2026-11-01" }, compare: "none" },
+    [
+      { type: "kpi", id: "k", metric: "orders" },
+      { type: "line", id: "l", metrics: ["orders"], grain: "month" },
+    ],
+  );
+  const line = block<
+    Line & { series: { partial?: { index: number; through: string; elapsed: number }[] }[] }
+  >("l");
+  const k = block<KpiData>("k");
+  expect(line.series[0]?.partial?.[0]?.through).toBe("2026-10-31T00:00:00");
+  expect(total(line.series[0]?.values ?? [])).toBe(k.value);
 });
