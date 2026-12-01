@@ -33,7 +33,8 @@ One page per block type, each with an example, its options and its checks:
 [bar list](components/bar-list.md), [scatter](components/scatter.md),
 [table](components/table.md), [map](components/map.md), [cohort](components/cohort.md),
 [text](components/text.md), [waterfall](components/waterfall.md),
-[funnel](components/funnel.md) and [group](components/layout.md).
+[funnel](components/funnel.md), [heatmap](components/heatmap.md) and
+[group](components/layout.md).
 
 ## Reference
 

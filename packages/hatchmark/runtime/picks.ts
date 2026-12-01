@@ -154,7 +154,7 @@ function paintRows(root: HTMLElement, id: string, rows: HTMLElement[], label: st
     if (!host) continue;
     const name = row.matches("tr")
       ? host.querySelector(":scope > span")
-      : host.querySelector(".hm-ml-n");
+      : host.querySelector(".hm-ml-n, .hm-hx-l");
     const button =
       existing ?? pressable(host, name, `Filters the page to this ${label.toLowerCase()}`);
     button.removeAttribute("disabled");
@@ -288,7 +288,7 @@ export function tagPicks(root: Node & ParentNode): void {
       ];
       for (const card of cards) {
         const hosts = card.querySelectorAll<HTMLElement>(
-          "figure[data-hm-chart], figure[data-hm-map], table.hm-table, .hm-bar-list > ol",
+          "figure[data-hm-chart], figure[data-hm-map], table.hm-table, table.hm-hx-t, .hm-bar-list > ol",
         );
         for (const host of hosts) host.dataset.hmPick = column.id;
       }

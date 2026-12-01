@@ -16,6 +16,7 @@ import {
   grainKey,
   groupAdditive,
   hasColumn,
+  heatmapCategorySources,
   type LeafBlock,
   leafBlocks,
   type Metric,
@@ -76,6 +77,7 @@ export const PLANNED_BLOCK_TYPES = [
   "cohort",
   "waterfall",
   "funnel",
+  "heatmap",
 ] as const;
 
 type AxisDimension =
@@ -844,6 +846,41 @@ function planBlockAt(
       }
       case "funnel":
         return { measures: planReading(ctx, block.steps, [], [[]], "none", true) };
+      case "heatmap": {
+        const axes: AxisDimension[] = [
+          { kind: "column", column: block.x },
+          { kind: "column", column: block.y },
+        ];
+        const category = heatmapCategorySources(block, ctx.metrics, ctx.sources, ctx.columns);
+        if (category.length === 0) {
+          return { measures: planReading(ctx, [block.value], axes, [[0, 1], [1], [0]], "none") };
+        }
+        const source = category[0] as string;
+        const input = ctx.sources[source];
+        if (category.length > 1 || input === undefined || input.type === "lookup") {
+          return { measures: { queries: [], measures: {} } };
+        }
+        const tables = filterTables(ctx.sources, [ROWS_MEASURE], ctx.params, source);
+        const shape: Omit<PlannedQuery, "id"> = {
+          source,
+          input,
+          ...(tables === undefined ? {} : { tables }),
+          measures: [ROWS_MEASURE],
+          dimensions: [...axes, { kind: "column", column: block.value }] as PlannedDimension[],
+          groupingSets: [[0, 1, 2]],
+          window: { range: "all_time", shift: "none" },
+          params: paramsForQuery(ctx.params, source, undefined),
+        };
+        const query = { id: queryId(shape), ...shape };
+        return {
+          measures: {
+            queries: [query],
+            measures: {
+              [block.value]: { op: "ref", queryId: query.id, metric: ROWS_MEASURE.metric },
+            },
+          },
+        };
+      }
       case "bar_list":
         return {
           measures: planReading(
@@ -1200,6 +1237,7 @@ function shownMetrics(ctx: Context, block: LeafBlock): string[] {
   if (block.type === "text") return textMetrics(block.markdown);
   if (block.type === "waterfall") return [block.metric, ...block.steps];
   if (block.type === "funnel") return block.steps;
+  if (block.type === "heatmap") return [block.value];
   return "metric" in block ? [block.metric] : "metrics" in block ? block.metrics : [];
 }
 

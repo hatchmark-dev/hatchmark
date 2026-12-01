@@ -99,6 +99,7 @@
           "components/text",
           "components/waterfall",
           "components/funnel",
+          "components/heatmap",
           "components/layout"
         ]
       },

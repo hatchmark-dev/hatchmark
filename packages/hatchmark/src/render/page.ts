@@ -8,6 +8,7 @@ import type {
   FunnelData,
   GrainOption,
   GrainSwitch,
+  HeatmapData,
   KpiData,
   LineData,
   MapData,
@@ -49,6 +50,7 @@ import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { funnelHeading, funnelStyles, renderFunnel } from "./funnel.js";
+import { heatmapHeading, heatmapStyles, renderHeatmap } from "./heatmap.js";
 import {
   KPI_GOAL_MAX,
   KPI_GOAL_MIN,
@@ -541,6 +543,12 @@ function funnelCard(block: FunnelData, ctx: RenderContext): string {
   return `<section class="hm-card hm-funnel-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderFunnel(block, ctx)}</section>`;
 }
 
+function heatmapCard(block: HeatmapData, ctx: RenderContext): string {
+  const { title, subtitle } = heatmapHeading(block, ctx);
+  const id = `hm-${block.id}-t`;
+  return `<section class="hm-card hm-heatmap-card" style="--span:${Math.max(block.span, MIN_CHART_SPAN)}" aria-labelledby="${esc(id)}"><header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</header>${renderHeatmap(block, ctx)}</section>`;
+}
+
 function cohortCard(block: CohortData, ctx: RenderContext): string {
   const { title, subtitle } = cohortHeading(block, ctx);
   const id = `hm-${block.id}-t`;
@@ -582,6 +590,8 @@ export function renderedHeading(
       return cohortHeading(block, ctx);
     case "funnel":
       return funnelHeading(block, ctx);
+    case "heatmap":
+      return heatmapHeading(block, ctx);
     case "map":
       return mapHeading(metricViews(block, ctx)[0]?.view ?? block, ctx);
     case "line":
@@ -943,7 +953,9 @@ function gridItem(
               ? cohortCard(block, ctx)
               : block.type === "funnel"
                 ? funnelCard(block, ctx)
-                : card(block, ctx, item.alone, item.height, slot),
+                : block.type === "heatmap"
+                  ? heatmapCard(block, ctx)
+                  : card(block, ctx, item.alone, item.height, slot),
   };
 }
 
@@ -1134,6 +1146,7 @@ export interface PageFeatures {
   barLists?: boolean;
   cohorts?: boolean;
   funnels?: boolean;
+  heatmaps?: boolean;
   report?: boolean;
   freshness?: boolean;
   pages?: boolean;
@@ -1173,6 +1186,7 @@ export function pageStyles(
     barLists = false,
     cohorts = false,
     funnels = false,
+    heatmaps = false,
     report = false,
     freshness = false,
     pages = false,
@@ -1197,8 +1211,8 @@ export function pageStyles(
   const paint = COLOR_KEYS.map(
     (k) => `.hm-f-${k}{fill:var(${cssVar(k)})}.hm-s-${k}{stroke:var(${cssVar(k)})}`,
   ).join("");
-  const light = themeVariables(theme, "light", maps || cohorts);
-  const dark = themeVariables(theme, "dark", maps || cohorts);
+  const light = themeVariables(theme, "light", maps || cohorts || heatmaps);
+  const dark = themeVariables(theme, "dark", maps || cohorts || heatmaps);
   const ladder = frame?.tiers ?? (nav ? NAV_LAYOUTS : LAYOUTS);
   const layouts = ladder
     .map((layout, i) => {
@@ -1300,6 +1314,7 @@ export function pageStyles(
     ...(barLists ? [barListStyles(theme)] : []),
     ...(cohorts ? [cohortStyles(theme, root)] : []),
     ...(funnels ? [funnelStyles(theme)] : []),
+    ...(heatmaps ? [heatmapStyles(theme, root)] : []),
     ...(facets ? [facetStyles(ladder, edges)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(
@@ -1620,6 +1635,7 @@ export function blockFeatures(data: DashboardData): PageFeatures {
     barLists: data.blocks.some((b) => b.type === "bar_list"),
     cohorts: data.blocks.some((b) => b.type === "cohort"),
     funnels: data.blocks.some((b) => b.type === "funnel"),
+    heatmaps: data.blocks.some((b) => b.type === "heatmap"),
     zoom: data.blocks.some(zoomable),
     facets: data.blocks.some(
       (b) => (b.type === "line" || b.type === "area" || b.type === "bar") && b.facet !== undefined,

@@ -152,7 +152,12 @@ export function layoutItems(blocks: readonly LayoutBlock[]): LayoutItem[] {
               : Math.min(12, block.span ?? 12),
           own,
         });
-      } else if (block.type === "bar_list" || block.type === "cohort" || block.type === "funnel") {
+      } else if (
+        block.type === "bar_list" ||
+        block.type === "cohort" ||
+        block.type === "funnel" ||
+        block.type === "heatmap"
+      ) {
         items.push({
           kind: "table",
           blocks: [index],

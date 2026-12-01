@@ -52,6 +52,7 @@ import {
   revenueSwitch,
   WEEK,
 } from "./grains.js";
+import { HEATMAPS } from "./heatmaps.js";
 import { MAPS } from "./maps.js";
 import { SCATTER_COLORS } from "./scatter-colors.js";
 import { SCATTER_COUNTIES } from "./scatter-counties.js";
@@ -89,6 +90,7 @@ export const GALLERY_COMPONENTS = {
   facet: "svg",
   funnel: "html",
   groups: "svg",
+  heatmap: "html",
   height: "html",
   kpi: "html",
   line: "svg",
@@ -1912,6 +1914,7 @@ export const GALLERY: GalleryVariant[] = [
   ...WATERFALLS,
   ...ANNOTATIONS,
   ...FUNNELS,
+  ...HEATMAPS,
 ].map((v) => ({ ...v, data: withCurrencies(v.data) }));
 
 export type { KpiData };

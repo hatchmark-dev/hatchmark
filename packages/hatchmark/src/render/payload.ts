@@ -97,6 +97,8 @@ function ownMetrics(block: BlockData): string[] {
       return [block.metric, ...block.steps.map((s) => s.metric)];
     case "funnel":
       return block.steps.map((s) => s.metric);
+    case "heatmap":
+      return block.kind === "metric" ? [block.value] : [];
     case "table":
       return block.metrics;
     case "scatter":

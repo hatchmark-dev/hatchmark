@@ -5,11 +5,21 @@ function line(className: string, text: string): HTMLDivElement {
   return node;
 }
 
-export function attachCohort(grid: HTMLElement, signal: AbortSignal): void {
+/**
+ * Tooltips and keyboard moves for a grid of cells drawn as a table, the cohort grid (prefix
+ * hm-co) and the heatmap (hm-hx): each cell's data-hm-h, data-hm-v and data-hm-n become the
+ * tip's heading, the value named seriesName and its note, pinned above the grid on a narrow card.
+ */
+export function attachGrid(
+  grid: HTMLElement,
+  prefix: string,
+  seriesName: string,
+  signal: AbortSignal,
+): void {
   let tip: HTMLDivElement | undefined;
   let current: HTMLElement | undefined;
 
-  const readout = grid.querySelector<HTMLElement>(".hm-co-ro");
+  const readout = grid.querySelector<HTMLElement>(`.${prefix}-ro`);
   const pinned = () => readout !== null && getComputedStyle(readout).display !== "none";
 
   const hide = () => {
@@ -30,7 +40,7 @@ export function attachCohort(grid: HTMLElement, signal: AbortSignal): void {
       row.className = "hm-tip-r";
       const name = document.createElement("span");
       name.className = "hm-tip-n";
-      name.textContent = "Retained";
+      name.textContent = seriesName;
       const value = document.createElement("span");
       value.className = "hm-tip-v";
       value.textContent = cell.dataset.hmV ?? "";
@@ -151,11 +161,11 @@ export function attachCohort(grid: HTMLElement, signal: AbortSignal): void {
     },
     { signal },
   );
-  grid.querySelector(".hm-co-wrap")?.addEventListener(
+  grid.querySelector(`.${prefix}-wrap`)?.addEventListener(
     "scroll",
     (event) => {
       const wrap = event.currentTarget as HTMLElement;
-      wrap.classList.toggle("hm-co-sx", wrap.scrollLeft > 0);
+      wrap.classList.toggle(`${prefix}-sx`, wrap.scrollLeft > 0);
       const owner = grid.getRootNode() as Document | ShadowRoot;
       if (current !== undefined && (current === owner.activeElement || pinned())) showAt(current);
       else hide();

@@ -2,6 +2,7 @@ import { hasColumn } from "./columns.js";
 import { normalizePath } from "./common.js";
 import { isFileSource, type Source } from "./config.js";
 import { type LeafBlock, leafBlocks } from "./dashboard.js";
+import { heatmapCategorySources } from "./heatmap.js";
 import type { Filter, Metric, Target } from "./metric.js";
 import type { Project } from "./project.js";
 import { metricDeps } from "./semantics.js";
@@ -40,6 +41,8 @@ function metricRefs(project: Project, name: string): string[] {
       out.push(block.metric, ...block.steps);
     } else if (block.type === "funnel") {
       out.push(...block.steps);
+    } else if (block.type === "heatmap") {
+      out.push(block.value);
     } else out.push(...block.metrics);
     out.push(...titleMetrics(block.title));
   }
@@ -164,6 +167,14 @@ export function dashboardDependencies(project: Project, dashboard: string): Dash
   for (const { block } of leafBlocks(project.dashboards.get(dashboard)?.spec?.blocks ?? [])) {
     const table = blockTarget(block, specs)?.target.table;
     if (table !== undefined) sources.add(table);
+    if (block.type !== "heatmap") continue;
+    const category = heatmapCategorySources(
+      block,
+      project.metrics,
+      project.config.spec?.sources ?? {},
+      project.columns,
+    );
+    if (category.length === 1) sources.add(category[0] as string);
   }
   return { metrics, sources, segments };
 }
