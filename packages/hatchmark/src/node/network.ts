@@ -54,6 +54,21 @@ const setting = (env: Readonly<Record<string, string | undefined>>, name: string
   return value === undefined || value === "" ? undefined : value;
 };
 
+/** A NO_PROXY entry that matches no host, set while libcurl must not bypass the egress guard. */
+export const HELD_PROXY_EXCLUSION = "hatchmark-held.invalid";
+
+const heldProxyExclusions: Record<string, string | undefined> = {};
+
+/** Records the operator's no_proxy and NO_PROXY, which networkSettings reads in place of the hold. */
+export function holdProxyExclusions(values: Record<string, string | undefined>): void {
+  Object.assign(heldProxyExclusions, values);
+}
+
+const proxyExclusions = (env: Readonly<Record<string, string | undefined>>, name: string) => {
+  const value = setting(env, name);
+  return value === HELD_PROXY_EXCLUSION ? setting(heldProxyExclusions, name) : value;
+};
+
 const bareHost = (host: string) => host.replace(/^\[|\]$/g, "").toLowerCase();
 
 /** Whether host is a link-local address, where cloud metadata services such as 169.254.169.254 answer. */
@@ -143,7 +158,7 @@ export function networkSettings(
 ): NetworkSettings {
   const ambientForbidden = setting(env, "HATCHMARK_NO_AMBIENT_CREDENTIALS") !== undefined;
   const caFile = setting(env, "HATCHMARK_CA_FILE");
-  const rules = (setting(env, "no_proxy") ?? setting(env, "NO_PROXY") ?? "")
+  const rules = (proxyExclusions(env, "no_proxy") ?? proxyExclusions(env, "NO_PROXY") ?? "")
     .split(/[\s,]+/)
     .filter((entry) => entry !== "")
     .map(noProxyRule);

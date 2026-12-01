@@ -224,6 +224,42 @@ describe("the Azure certificate bundle", () => {
 });
 
 describe("NO_PROXY and extension downloads", () => {
+  it("keeps the operator's NO_PROXY for settings read from the environment while an Azure read holds it", async () => {
+    const bypass = (env: Record<string, string | undefined>) =>
+      networkSettings({ ...env, http_proxy: "http://proxy.example.com:3128" }).proxies.http?.bypass(
+        "127.0.0.1",
+        80,
+      );
+    for (const operator of [
+      { NO_PROXY: "localhost", no_proxy: "127.0.0.1" },
+      { NO_PROXY: "127.0.0.1", no_proxy: undefined },
+      { NO_PROXY: undefined, no_proxy: undefined },
+    ]) {
+      const before = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy };
+      for (const [name, value] of Object.entries(operator)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      try {
+        const expected = operator.no_proxy !== undefined || operator.NO_PROXY !== undefined;
+        const release = await holdAzureEnvironment(undefined);
+        const during = { ...process.env };
+        expect(bypass(process.env)).toBe(expected);
+        release();
+        expect(bypass(during)).toBe(expected);
+        expect({ NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy }).toEqual(
+          operator,
+        );
+        expect(Object.hasOwn(process.env, "no_proxy")).toBe(operator.no_proxy !== undefined);
+      } finally {
+        for (const [name, value] of Object.entries(before)) {
+          if (value === undefined) delete process.env[name];
+          else process.env[name] = value;
+        }
+      }
+    }
+  });
+
   it("takes no_proxy, then NO_PROXY, for both proxies", () => {
     const bypass = (env: Record<string, string>) => {
       const { https, http } = networkSettings({

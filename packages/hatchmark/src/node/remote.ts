@@ -19,7 +19,14 @@ import { type AmbientCredentials, assertAmbientAllowed, sourceCredentials } from
 import { DATABASE_DIR, type DatabaseCopy, DatabaseError } from "./database.js";
 import { loadSource } from "./duckdb.js";
 import { type EgressGuard, startEgressGuard } from "./egress.js";
-import { installExtension, isLinkLocal, type NetworkSettings, networkSettings } from "./network.js";
+import {
+  HELD_PROXY_EXCLUSION,
+  holdProxyExclusions,
+  installExtension,
+  isLinkLocal,
+  type NetworkSettings,
+  networkSettings,
+} from "./network.js";
 
 const FORMAT = 1;
 
@@ -261,14 +268,16 @@ function storageError(
       "set storage.endpoint to the host that serves the bucket",
     );
   }
-  const text =
-    redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
+  const message = redact(error instanceof Error ? error.message : String(error), secrets);
+  const text = message.split("\n")[0] ?? "";
   const sent = [source.path, session.reading ?? ""]
     .filter((sentPath) => sentPath !== "")
     .sort((x, y) => y.length - x.length);
-  const pathless = sent
-    .reduce((rest, sentPath) => rest.split(sentPath).join(""), text)
-    .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
+  const pathless =
+    sent
+      .reduce((rest, sentPath) => rest.split(sentPath).join(""), message)
+      .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''")
+      .split("\n")[0] ?? "";
   const reasonAt = pathless.indexOf("Reason Phrase:");
   const beforeReason = reasonAt < 0 ? pathless : pathless.slice(0, reasonAt);
   if (
@@ -306,7 +315,16 @@ function storageError(
     if (AZURE_MISSING.has(azureCode)) return missing();
     return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
   }
-  if (/\bSSL\b|\bTLS\b|certificate/i.test(beforeReason)) {
+  const transportError = /^az:/.test(source.path)
+    ? (/Original error message: '(.*)'\s*$/.exec(pathless)?.[1] ?? "").replace(
+        /[a-z]+:\/\/\S+/gi,
+        "",
+      )
+    : "";
+  if (
+    /\bSSL\b|\bTLS\b|certificate/i.test(text.replace(/'[^']*'/g, "")) ||
+    /\bSSL\b|\bTLS\b|certificate/i.test(transportError)
+  ) {
     const caFile = session.network?.caFile;
     return new DatabaseError(
       "HM2056",
@@ -371,7 +389,11 @@ export async function holdAzureEnvironment(caFile: string | undefined): Promise<
     // DuckDB's azure extension takes a certificate bundle only from libcurl's CURL_CA_INFO, and
     // libcurl skips the egress guard set as the secret's HTTP_PROXY for hosts NO_PROXY names.
     if (caFile !== undefined) process.env.CURL_CA_INFO = caFile;
-    for (const name of PROXY_EXCLUSIONS) delete process.env[name];
+    holdProxyExclusions({
+      NO_PROXY: azureBundle.previous.NO_PROXY,
+      no_proxy: azureBundle.previous.no_proxy,
+    });
+    for (const name of PROXY_EXCLUSIONS) process.env[name] = HELD_PROXY_EXCLUSION;
   }
   azureBundle.holders += 1;
   let held = true;
