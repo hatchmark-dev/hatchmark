@@ -1825,7 +1825,7 @@
           "pattern": "^[a-z][a-z0-9_]*$"
         },
         "title": {
-          "description": "Card title; state the finding.",
+          "description": "Card title; state the finding. {{metric}} inserts the metric's current value under the page's filters, as in a text block, so the finding stays true when a reader changes them; {{metric.previous}}, {{metric.change}} and {{metric.change_pct}} insert its comparison.",
           "type": "string"
         },
         "span": {
