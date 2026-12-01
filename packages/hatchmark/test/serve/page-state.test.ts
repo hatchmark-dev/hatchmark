@@ -123,6 +123,25 @@ describe("resolvePageState on built pages", () => {
     expect(resolved(p, set)).toEqual(combined?.periods?.presets.last_30_days);
   });
 
+  it("reads every value of a multiple select as All when no row lacks a value, as the page does", () => {
+    const p = page("api");
+    const choices = p.segments?.selects?.find((s) => s.id === "channel");
+    if (choices === undefined || p.segments === undefined) throw new Error("no channel select");
+    const every = new URLSearchParams(choices.options.map((o) => ["channel", o.key]));
+    const all = new URLSearchParams([["channel", ""]]);
+    expect(choices.blanks).toBe(true);
+    expect(resolved(p, every)).not.toEqual(resolved(p, all));
+    const { blanks: _, ...whole } = choices;
+    const complete: ApiDashboard = {
+      ...p,
+      segments: {
+        ...p.segments,
+        selects: (p.segments.selects ?? []).map((s) => (s === choices ? whole : s)),
+      },
+    };
+    expect(resolved(complete, every)).toEqual(resolved(complete, all));
+  });
+
   it("switches every block that offers the grain, as the page's grain filter does", () => {
     const p = page("api");
     const data = resolved(p, new URLSearchParams({ grain: "week:sunday" }));

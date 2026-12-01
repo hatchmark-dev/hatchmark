@@ -20,19 +20,21 @@ The same routes answer under two prefixes.
 
 `/api/v1` shows what the pages show, to the same people, so it sits behind the same access control
 ([who can see the dashboards](../guides/production.md#who-can-see-the-dashboards)). `/embed/v1`
-refuses every request without a valid token, so you can exempt `/embed/` from a sign-in proxy as you
-would `/mcp`. A token can read every route; never put one in a browser.
+and the paths under it refuse every request without a valid token, so you can exempt exactly those
+from a sign-in proxy as you would `/mcp`, with a rule that stops at the version, such as
+`^/embed/v1(/|$)`. Other paths under `/embed/` are ordinary pages. A token can read every route; never put one in a browser.
 
 ## Routes
 
 Every route is a GET (HEAD works too) and answers JSON.
 
-| Route                                           | Answers                                                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `/api/v1/dashboards`                            | `{ dashboards }`: each dashboard's `name`, `title`, `description` and number of `blocks`    |
-| `/api/v1/dashboards/{dashboard}`                | The dashboard's `filters` with their options and its `blocks` (see [Dashboard](#dashboard)) |
-| `/api/v1/dashboards/{dashboard}/blocks/{block}` | The block's [payload](#block-payload); with `format=draw`, its [draw list](#draw-lists)     |
-| `/api/v1/dashboards/{dashboard}/draw`           | The whole dashboard's [draw list](#draw-lists)                                              |
+| Route                                                | Answers                                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `/api/v1/dashboards`                                 | `{ dashboards }`: each dashboard's `name`, `title`, `description` and number of `blocks`    |
+| `/api/v1/dashboards/{dashboard}`                     | The dashboard's `filters` with their options and its `blocks` (see [Dashboard](#dashboard)) |
+| `/api/v1/dashboards/{dashboard}/blocks/{block}`      | The block's [payload](#block-payload)                                                       |
+| `/api/v1/dashboards/{dashboard}/blocks/{block}/draw` | The block's [draw list](#draw-lists)                                                        |
+| `/api/v1/dashboards/{dashboard}/draw`                | The whole dashboard's [draw list](#draw-lists)                                              |
 
 ### Dashboard
 
@@ -52,16 +54,21 @@ Block and draw routes take the page URL's filter parameters, checked the same wa
 `hatchmark render --filter` ([render.md](render.md#filters)). Filters you leave out take the
 dashboard's defaults.
 
-| Parameter             | Value                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `<period filter id>`  | A preset key such as `last_90_days`, or `<first>..<last>` days for a custom range                                              |
-| `<grain filter id>`   | A grain key from the filter's options, such as `month`                                                                         |
-| `<segment filter id>` | Segment names separated by commas; an empty value turns every segment off                                                      |
-| `<select filter id>`  | One value; repeat the parameter for several values of a multiple select. An empty value or the bare name (`?region`) means all |
-| `<pick id>`           | A category to pick, such as `channel=Social`. One pick at a time                                                               |
+| Parameter             | Value                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<period filter id>`  | A preset key such as `last_90_days`, or `<first>..<last>` days for a custom range                                                           |
+| `<grain filter id>`   | A grain key from the filter's options, such as `month`                                                                                      |
+| `<segment filter id>` | Segment names separated by commas; an empty value turns every segment off                                                                   |
+| `<select filter id>`  | One value; repeat the parameter for several values of a multiple select. An empty value, the bare name (`?region`) or every value means all |
+| `<pick id>`           | A category to pick, such as `channel=Social`. One pick at a time                                                                            |
 
 The API answers every state the page can show: each period preset, custom range, segment and select
 combination and pick the build reached. A state the page can't reach gets `HM6008`.
+
+Custom ranges and sets of several select values are computed on request from what the build
+embeds, as the page does in the browser. serve computes one at a time; up to 8 more wait their
+turn for at most 10 seconds each, and past either limit the request gets `HM6007` with
+`Retry-After: 5`. Presets and single values never wait.
 
 ## Block payload
 
@@ -92,13 +99,14 @@ reads. Its JSON Schema ships in the package as `schema/block-1.schema.json`.
 
 ## Draw lists
 
-`format=draw` on a block, and the `draw` route for the whole dashboard, lay the payload out at one
-width for clients that paint primitives instead of running the renderer, such as a native app.
+The `draw` routes of a block and of the whole dashboard lay the payload out at one width for
+clients that paint primitives instead of running the renderer, such as a native app. Their
+parameters start with an underscore, which no filter id can, so they never clash with a filter.
 
 | Parameter | Value                                                      |
 | --------- | ---------------------------------------------------------- |
-| `width`   | The width to lay out for, in pixels, 200 to 2400. Required |
-| `device`  | `phone` (default) or `desktop`                             |
+| `_width`  | The width to lay out for, in pixels, 200 to 2400. Required |
+| `_device` | `phone` (default) or `desktop`                             |
 
 KPIs, line, area and bar charts, tables and text have draw lists; other kinds return 400 on the
 block route and `status: "unsupported"` in the dashboard's list.
@@ -137,4 +145,5 @@ Errors answer a diagnostic report, the JSON `check --json` prints, with an HTTP 
 | HM0002 | 400    | A filter the dashboard doesn't have, or a value it doesn't accept; `expected` lists the values |
 | HM6001 | 401    | `/embed/v1` without a bearer token, or with one serve doesn't hold                             |
 | HM6004 | 503    | No good build yet; `Retry-After` says when to retry                                            |
+| HM6007 | 503    | Too many custom ranges or value sets waiting to be computed; `Retry-After` says when to retry  |
 | HM6008 | 501    | The page can't show this combination of filters, so the build didn't compute it                |

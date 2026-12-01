@@ -108,12 +108,25 @@ const invalid = (id: string, value: string, expected: string[]): { problem: Stat
  * The state a page shows for its URL's filter parameters, from what the page embeds: the same
  * lookups the page makes in the browser, with custom ranges and sets of several select values
  * computed by the same functions. Parameters a URL names without a value (?region) are in bare.
+ * With compute false, a state that needs one of those computations answers { deferred: true }.
  */
 export function resolvePageState(
   page: PageData,
   params: URLSearchParams,
+  bare?: ReadonlySet<string>,
+): PageState | { problem: StateProblem };
+export function resolvePageState(
+  page: PageData,
+  params: URLSearchParams,
+  bare: ReadonlySet<string>,
+  compute: false,
+): PageState | { problem: StateProblem } | { deferred: true };
+export function resolvePageState(
+  page: PageData,
+  params: URLSearchParams,
   bare: ReadonlySet<string> = new Set(),
-): PageState | { problem: StateProblem } {
+  compute = true,
+): PageState | { problem: StateProblem } | { deferred: true } {
   const { data, periods, segments } = page;
   const periodId = data.periodFilter?.id;
   const grainId = data.grainFilter?.id;
@@ -188,7 +201,8 @@ export function resolvePageState(
     if (unknown !== undefined || new Set(picked).size !== picked.length)
       return invalid(select.id, unknown ?? picked.join(","), keys);
     if (!select.multiple && picked.length > 1) return invalid(select.id, picked.join(","), keys);
-    chosen.push(keys.filter((k) => picked.includes(k)));
+    const whole = select.multiple && choices?.blanks !== true && picked.length === keys.length;
+    chosen.push(whole ? [] : keys.filter((k) => picked.includes(k)));
   }
 
   const asked = columns.flatMap((c) => {
@@ -224,6 +238,7 @@ export function resolvePageState(
     }
     if (base !== undefined) view = picked ? pickedState(base, picked) : base;
     else if (segments.combine !== undefined && applied === undefined) {
+      if (!compute) return { deferred: true };
       const combined = segments.combine.selects;
       const baseKey = JSON.stringify([
         ...selects.map((s, i) => (combined.includes(s.id) ? [] : (chosen[i] as string[]))),
@@ -263,6 +278,9 @@ export function resolvePageState(
       ? customRangeDashboard(v.periods.custom, v.periods.filter, days)
       : undefined;
   };
+  const custom =
+    period !== null && view.periods?.presets[period] === undefined && parseDaysKey(period);
+  if (!compute && custom) return { deferred: true };
   let shown = show(view);
   if (shown === undefined)
     return {

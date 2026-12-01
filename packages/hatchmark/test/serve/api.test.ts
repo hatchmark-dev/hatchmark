@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { createServer, request, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolvePageState } from "../../src/compiler/page-state.js";
-import { type ApiView, createApi, parseAllowedOrigins } from "../../src/serve/api.js";
+import {
+  type ApiView,
+  computeGate,
+  createApi,
+  hasDotSegment,
+  parseAllowedOrigins,
+} from "../../src/serve/api.js";
 import { blockValidator } from "../render/block-validator.js";
 import { apiDashboards, serveBuild } from "./built.js";
 import { filteredExample } from "./page-state-fixture.js";
@@ -11,6 +17,7 @@ const TOKEN = "t".repeat(40);
 const servers: Server[] = [];
 let out = "";
 let current: string | undefined;
+const logged: { path: string; status: number; token: string | null }[] = [];
 
 const view: ApiView = {
   current: () => current,
@@ -18,10 +25,16 @@ const view: ApiView = {
   freshness: () => ({ updatedAt: "2026-11-30T12:00:00.000Z", late: false }),
 };
 
-async function start(allowedOrigins: string[] = []): Promise<string> {
-  const api = createApi(view, {
+async function start(
+  allowedOrigins: string[] = [],
+  served: ApiView = view,
+  gate?: ReturnType<typeof computeGate>,
+): Promise<string> {
+  const api = createApi(served, {
     tokens: [{ name: "app", digest: createHash("sha256").update(TOKEN).digest() }],
     allowedOrigins,
+    log: (entry) => logged.push(entry),
+    ...(gate ? { gate } : {}),
   });
   const server = createServer(async (req, res) => {
     if (!(await api(req, res, new URL(req.url ?? "/", "http://localhost")))) {
@@ -98,6 +111,10 @@ describe("the serve API", () => {
       span: 3,
       idFromPosition: false,
     });
+    for (const block of body.blocks) {
+      const payload = await get(base, `/api/v1/dashboards/api/blocks/${block.id}`);
+      expect(block.heading, block.id).toEqual(JSON.parse(payload.body).heading);
+    }
   });
 
   it("answers a block's payload in the requested state, as the page computes it", async () => {
@@ -137,20 +154,26 @@ describe("the serve API", () => {
   });
 
   it("serves draw lists of a block and of the dashboard", async () => {
-    const block = await get(
-      base,
-      "/api/v1/dashboards/api/blocks/by_category?format=draw&width=358",
-    );
+    const block = await get(base, "/api/v1/dashboards/api/blocks/by_category/draw?_width=358");
     expect(block.status).toBe(200);
     expect(JSON.parse(block.body).type).toBe("table");
     const page = await get(
       base,
-      "/api/v1/dashboards/api/draw?width=390&device=phone&grain=week:sunday",
+      "/api/v1/dashboards/api/draw?_width=390&_device=phone&grain=week:sunday",
     );
     expect(page.status).toBe(200);
     expect(JSON.parse(page.body)).toMatchObject({ version: 1, name: "api" });
-    const bad = await get(base, "/api/v1/dashboards/api/draw?width=wide");
+    const bad = await get(base, "/api/v1/dashboards/api/draw?_width=wide");
     expect(bad.status).toBe(400);
+    for (const path of [
+      "/api/v1/dashboards/api/blocks/by_category?format=draw",
+      "/api/v1/dashboards/api/blocks/by_category?format=payload",
+      "/api/v1/dashboards/api/blocks/by_category?width=358",
+    ]) {
+      const res = await get(base, path);
+      expect(res.status, path).toBe(400);
+      expect(JSON.parse(res.body).diagnostics[0].message, path).toMatch(/has no filter/);
+    }
   });
 
   it("names what exists when a dashboard, block, filter or value doesn't", async () => {
@@ -228,6 +251,29 @@ describe("the serve API", () => {
     const preflight = await get(base, "/embed/v1/dashboards", { method: "OPTIONS" });
     expect(preflight.status).toBe(204);
     expect(preflight.headers["access-control-allow-headers"]).toBe("authorization");
+    expect(logged).toEqual(
+      expect.arrayContaining([
+        { path: "/embed/v1/dashboards", status: 401, token: null },
+        { path: "/embed/v1/dashboards/api/blocks/revenue", status: 200, token: "app" },
+      ]),
+    );
+    expect(logged.some((e) => e.path.startsWith("/api/"))).toBe(false);
+  });
+
+  it("answers from one snapshot of the build, even when a new one lands mid-request", async () => {
+    let build = "old";
+    const swapping: ApiView = {
+      current: () => {
+        queueMicrotask(() => {
+          build = "new";
+        });
+        return current;
+      },
+      build: () => build,
+      freshness: () => ({ updatedAt: build, late: false }),
+    };
+    const res = await get(await start([], swapping), "/api/v1/dashboards/api/blocks/revenue");
+    expect(JSON.parse(res.body)).toMatchObject({ build: "old", freshness: { updatedAt: "old" } });
   });
 
   it("asks clients to retry before the first good build", async () => {
@@ -245,6 +291,51 @@ describe("the serve API", () => {
   it("leaves every other path to the rest of serve", async () => {
     expect((await get(base, "/api/v10/dashboards")).status).toBe(418);
     expect((await get(base, "/api")).status).toBe(418);
+  });
+});
+
+describe("computations on request", () => {
+  it("answer HM6007 when the queue is full, and never queue presets", async () => {
+    const full = await start([], view, async () => undefined);
+    const preset = await get(full, "/api/v1/dashboards/api/blocks/revenue?period=year_to_date");
+    expect(preset.status).toBe(200);
+    for (const path of [
+      "/api/v1/dashboards/api/blocks/revenue?period=2026-01-01..2026-01-31",
+      "/api/v1/dashboards/api/blocks/revenue?channel=Direct&channel=Email",
+    ]) {
+      const busy = await get(full, path);
+      expect(busy.status, path).toBe(503);
+      expect(busy.headers["retry-after"]).toBe("5");
+      expect(JSON.parse(busy.body).diagnostics[0].code).toBe("HM6007");
+      expect((await get(base, path)).status, path).toBe(200);
+    }
+  });
+
+  it("run one at a time in order, refusing past the queue", async () => {
+    const gate = computeGate(1, 1000);
+    const order: number[] = [];
+    const runs = [1, 2, 3].map((n) => gate(() => order.push(n)));
+    expect(await Promise.all(runs)).toEqual([{ value: 1 }, { value: 2 }, undefined]);
+    expect(order).toEqual([1, 2]);
+  });
+
+  it("refuse a computation that waited past the limit", async () => {
+    const gate = computeGate(8, 1);
+    const first = gate(() => 1);
+    const second = gate(() => 2);
+    const until = Date.now() + 5;
+    while (Date.now() < until);
+    expect(await Promise.all([first, second])).toEqual([{ value: 1 }, undefined]);
+    expect(await gate(() => 3)).toEqual({ value: 3 });
+  });
+});
+
+describe("hasDotSegment", () => {
+  it("finds . and .. segments, plain or escaped, and nothing else", () => {
+    for (const target of ["/embed/v1/../x", "/a/./b", "/a/%2e%2E/b", "/a/%2e", "/..?x=1"])
+      expect(hasDotSegment(target), target).toBe(true);
+    for (const target of ["/embed/v1/dashboards", "/a/.b/c", "/a/...", "/a/b?x=/../"])
+      expect(hasDotSegment(target), target).toBe(false);
   });
 });
 

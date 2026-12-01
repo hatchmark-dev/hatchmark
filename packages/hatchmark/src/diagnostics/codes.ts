@@ -833,6 +833,11 @@ export const CODES = {
     explanation:
       "hatchmark serve answers the API from its last good build, and no build has finished successfully yet. Retry after the time in Retry-After; whoever runs the server can see why builds fail in its logs or at /status.",
   },
+  HM6007: {
+    title: "too many computations waiting",
+    explanation:
+      "hatchmark serve computes a custom range or a set of several select values on request, one at a time, with up to 8 more waiting for at most 10 seconds each. This request found the queue full or waited past the limit. Retry after the time in Retry-After; presets and single values come from the build and never wait.",
+  },
   HM6008: {
     title: "state needs a live query",
     explanation:

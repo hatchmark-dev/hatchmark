@@ -12,7 +12,12 @@ import {
   parseMcpTokens,
   TOKENS_ENV,
 } from "../../node/mcp-http.js";
-import { ALLOWED_ORIGINS_ENV, createApi, parseAllowedOrigins } from "../../serve/api.js";
+import {
+  ALLOWED_ORIGINS_ENV,
+  createApi,
+  hasDotSegment,
+  parseAllowedOrigins,
+} from "../../serve/api.js";
 import { createHandler, type ServeView, STATUS_FILE } from "../../serve/http.js";
 import {
   type BuildOutcome,
@@ -377,7 +382,7 @@ export async function serve(
   if (webhook === null) {
     return usageError("HM0002", "HATCHMARK_WEBHOOK_URL must be an http or https URL");
   }
-  const tokensEnv = ctx.io.env[TOKENS_ENV] === undefined ? MCP_TOKENS_ENV : TOKENS_ENV;
+  const tokensEnv = ctx.io.env[TOKENS_ENV]?.trim() ? TOKENS_ENV : MCP_TOKENS_ENV;
   const tokens = parseMcpTokens(ctx.io.env[tokensEnv]);
   if (typeof tokens === "string") return usageError("HM0002", `${tokensEnv}: ${tokens}`);
   const allowedOrigins = parseAllowedOrigins(ctx.io.env[ALLOWED_ORIGINS_ENV]);
@@ -612,9 +617,22 @@ export async function serve(
         };
       },
     },
-    { tokens, allowedOrigins },
+    {
+      tokens,
+      allowedOrigins,
+      log: (entry) =>
+        log(
+          { event: "embed", ...entry },
+          `embed ${entry.path} ${entry.status}${entry.token === null ? "" : ` (${entry.token})`}`,
+        ),
+    },
   );
   const handler: ReturnType<typeof createHandler> = async (req, res) => {
+    if (hasDotSegment(req.url ?? "/")) {
+      res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
+      res.end("a path can't have . or .. segments\n");
+      return;
+    }
     const url = new URL(req.url ?? "/", "http://localhost");
     if (await api(req, res, url)) return;
     if (mcp !== undefined && url.pathname === MCP_PATH) return mcp.handle(req, res);

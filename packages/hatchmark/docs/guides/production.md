@@ -177,8 +177,9 @@ yourself, use the hosted version of Hatchmark.
 
 The [API](../reference/api.md) at `/api/v1` shows what the pages show, so the same access control
 covers it, and your apps call it with the viewer's sign-in. `/embed/v1` is for servers outside that
-access control: it answers only requests with a token, like `/mcp`, so exempt `/embed/` the same
-way (see [behind a sign-in proxy](#agents-over-mcp)).
+access control: it answers only requests with a token, like `/mcp`, so exempt `/embed/v1` and the
+paths under it the same way, and nothing else under `/embed/` (see
+[behind a sign-in proxy](#agents-over-mcp)).
 
 ## Agents over MCP
 
@@ -216,8 +217,9 @@ name revokes its token at the next restart; nothing else changes.
 **Behind a sign-in proxy.** A sign-in proxy such as Cloudflare Access or oauth2-proxy can't sign in
 an agent, so exempt `/mcp` from it and let the token protect that path. With oauth2-proxy, that's
 `--skip-auth-route=^/mcp$`. In Cloudflare Access, add a Bypass policy for the `/mcp` path, and keep
-`/mcp` on HTTPS. Exempt `/embed/` the same way (`--skip-auth-route=^/embed/`) when servers
-outside call the API.
+`/mcp` on HTTPS. Exempt `/embed/v1` and the paths under it the same way
+(`--skip-auth-route=^/embed/v1(/|$)`) when servers outside call the API; other paths under `/embed/`
+are ordinary pages and stay behind the proxy.
 
 ## Docker Compose
 

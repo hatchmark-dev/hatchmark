@@ -10,10 +10,10 @@ import {
   type BlockLook,
   blockDrawList,
   blockPayload,
-  cardHeading,
   cssPaint,
   type Device,
   dashboardDrawList,
+  renderedHeading,
   type Theme,
   themeFor,
 } from "../render/index.js";
@@ -27,12 +27,71 @@ export const ALLOWED_ORIGINS_ENV = "HATCHMARK_ALLOWED_ORIGINS";
 /** Body caches stop growing here; a new build starts them over. */
 const CACHE_BYTES = 64 * 1024 * 1024;
 
+/** Computations that wait for their turn behind the one running, and how long each may wait. */
+export const COMPUTE_QUEUE = 8;
+export const COMPUTE_WAIT_MS = 10_000;
+
+/**
+ * Runs one computation at a time, in arrival order. Undefined when the queue is full or the wait
+ * passes its limit. A computation is synchronous, so the next starts only after the event loop has
+ * served what arrived meanwhile.
+ */
+export function computeGate(queue = COMPUTE_QUEUE, waitMs = COMPUTE_WAIT_MS) {
+  let busy = false;
+  const waiting: (() => void)[] = [];
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else busy = false;
+  };
+  return async <T>(work: () => T): Promise<{ value: T } | undefined> => {
+    if (busy) {
+      if (waiting.length >= queue) return undefined;
+      const started = await new Promise<boolean>((resolve) => {
+        const go = () => {
+          clearTimeout(timer);
+          resolve(true);
+        };
+        const timer = setTimeout(() => {
+          waiting.splice(waiting.indexOf(go), 1);
+          resolve(false);
+        }, waitMs);
+        waiting.push(go);
+      });
+      if (!started) return undefined;
+    } else busy = true;
+    try {
+      return { value: work() };
+    } finally {
+      setImmediate(release);
+    }
+  };
+}
+
+const BUSY: Problem = {
+  status: 503,
+  code: "HM6007",
+  message: `serve computes one custom range or set of values at a time, and ${COMPUTE_QUEUE} more are already waiting or this one waited ${COMPUTE_WAIT_MS / 1000} seconds`,
+  headers: { "retry-after": "5" },
+};
+
+/** Whether a raw request target names a . or .. path segment, written plainly or escaped. */
+export function hasDotSegment(target: string): boolean {
+  const pathname = target.split(/[?#]/, 1)[0] ?? "";
+  return pathname.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part));
+}
+
 export interface ApiView {
   /** The directory of the last good build, or undefined before the first one. */
   current(): string | undefined;
   /** The generation id of that build. */
   build(): string | undefined;
   freshness(): { updatedAt: string; staleAt?: string; late: boolean } | undefined;
+}
+
+interface Meta {
+  build: string | undefined;
+  freshness: ReturnType<ApiView["freshness"]>;
 }
 
 export interface ApiToken {
@@ -129,17 +188,19 @@ function bareParams(search: string): Set<string> {
 
 const SIZE = /^[1-9][0-9]{1,3}$/;
 
+const DRAW_OPTIONS = ["_width", "_device"];
+
 function drawOptions(
   params: URLSearchParams,
 ): { width: number; device: Device } | { problem: Problem } {
-  const width = params.get("width");
-  const device = params.get("device") ?? "phone";
+  const width = params.get("_width");
+  const device = params.get("_device") ?? "phone";
   if (width === null || !SIZE.test(width) || Number(width) < 200 || Number(width) > 2400)
     return {
       problem: {
         status: 400,
         code: "HM0002",
-        message: "width must be a whole number of pixels from 200 to 2400",
+        message: "_width must be a whole number of pixels from 200 to 2400",
         input: width ?? "",
       },
     };
@@ -148,7 +209,7 @@ function drawOptions(
       problem: {
         status: 400,
         code: "HM0002",
-        message: `device=${device} is not a device the draw list lays out for`,
+        message: `_device=${device} is not a device the draw list lays out for`,
         expected: ["phone", "desktop"],
         input: device,
       },
@@ -163,9 +224,16 @@ function drawOptions(
  */
 export function createApi(
   view: ApiView,
-  options: { tokens: readonly ApiToken[]; allowedOrigins: readonly string[] },
+  options: {
+    tokens: readonly ApiToken[];
+    allowedOrigins: readonly string[];
+    /** Called once per /embed/v1 request served, with the server token's name when it had one. */
+    log?: (entry: { path: string; status: number; token: string | null }) => void;
+    gate?: ReturnType<typeof computeGate>;
+  },
 ) {
   let loaded: Loaded | undefined;
+  const gate = options.gate ?? computeGate();
 
   const load = async (dir: string): Promise<Loaded | undefined> => {
     if (loaded?.dir === dir) return loaded;
@@ -195,6 +263,7 @@ export function createApi(
     route: string[],
     params: URLSearchParams,
     bare: Set<string>,
+    meta: Meta,
   ): Promise<{ value: unknown } | { problem: Problem }> => {
     const names = state.index.dashboards.map((d) => d.name);
     if (route.length === 1 && route[0] === "dashboards") {
@@ -207,7 +276,7 @@ export function createApi(
       );
       return { value: { dashboards } };
     }
-    if (route[0] !== "dashboards" || route.length < 2 || route.length > 4)
+    if (route[0] !== "dashboards" || route.length < 2 || route.length > 5)
       return { problem: notFound(`${API_PATH}/${route.join("/")} is not an API route`) };
     const name = route[1] as string;
     const page = await dashboard(state, name);
@@ -217,35 +286,25 @@ export function createApi(
     const theme = themeFor("west-coast", look.palette);
     const own = new URLSearchParams(params);
     const kind = route.length === 2 ? "dashboard" : route[2];
-    const format = kind === "blocks" ? own.get("format") : null;
-    for (const key of kind === "draw" || format === "draw"
-      ? ["format", "width", "device"]
-      : kind === "blocks"
-        ? ["format"]
-        : [])
-      own.delete(key);
-    if (format !== null && format !== "draw" && format !== "payload")
-      return {
-        problem: {
-          status: 400,
-          code: "HM0002",
-          message: `format=${format} is not a format a block is served in`,
-          expected: ["payload", "draw"],
-          input: format,
-        },
-      };
-    if (kind === "dashboard" && route.length === 2) {
+    const draws =
+      (kind === "draw" && route.length === 3) || (kind === "blocks" && route[4] === "draw");
+    if (draws) for (const key of DRAW_OPTIONS) own.delete(key);
+    if (kind === "dashboard") {
       if ([...own.keys()].length > 0) return { problem: NO_PARAMETERS };
       return { value: dashboardInfo(page, theme) };
     }
-    const resolved = resolvePageState(page, own, bare);
+    const first = resolvePageState(page, own, bare, false);
+    const computed =
+      "deferred" in first ? await gate(() => resolvePageState(page, own, bare)) : { value: first };
+    if (computed === undefined) return { problem: BUSY };
+    const resolved = computed.value;
     if ("problem" in resolved) return { problem: fromState(resolved.problem) };
     if (kind === "draw" && route.length === 3) {
       const draw = drawOptions(params);
       if ("problem" in draw) return draw;
       return { value: dashboardDrawList(resolved.data, { ...draw, theme }) };
     }
-    if (kind !== "blocks" || route.length !== 4)
+    if (kind !== "blocks" || route.length < 4 || (route.length === 5 && !draws))
       return { problem: notFound(`${API_PATH}/${route.join("/")} is not an API route`) };
     const id = route[3] as string;
     const block = resolved.data.blocks.find((b) => b.id === id);
@@ -257,7 +316,7 @@ export function createApi(
           id,
         ),
       };
-    if (format === "draw") {
+    if (draws) {
       const draw = drawOptions(params);
       if ("problem" in draw) return draw;
       const list = blockDrawList(block, resolved.data, { ...draw, theme });
@@ -272,7 +331,7 @@ export function createApi(
             },
           };
     }
-    return { value: payloadOf(resolved, id, look, view) };
+    return { value: payloadOf(resolved, id, look, meta) };
   };
 
   return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
@@ -315,7 +374,12 @@ export function createApi(
       });
       return true;
     }
-    if (embed && bearerName(req.headers.authorization, options.tokens) === undefined) {
+    const token = embed ? bearerName(req.headers.authorization, options.tokens) : undefined;
+    if (embed)
+      res.once("finish", () =>
+        options.log?.({ path: url.pathname, status: res.statusCode, token: token ?? null }),
+      );
+    if (embed && token === undefined) {
       fail({
         status: 401,
         code: "HM6001",
@@ -324,7 +388,19 @@ export function createApi(
       });
       return true;
     }
+    let route: string[];
+    try {
+      route = url.pathname
+        .slice((embed ? EMBED_PATH : API_PATH).length)
+        .split("/")
+        .filter((p) => p !== "")
+        .map((p) => decodeURIComponent(p));
+    } catch {
+      fail({ status: 400, code: "HM0002", message: "the path has a malformed percent-escape" });
+      return true;
+    }
     const dir = view.current();
+    const meta: Meta = { build: view.build(), freshness: view.freshness() };
     const state = dir === undefined ? undefined : await load(dir);
     if (state === undefined) {
       fail({
@@ -338,22 +414,17 @@ export function createApi(
       });
       return true;
     }
-    const route = url.pathname
-      .slice((embed ? EMBED_PATH : API_PATH).length)
-      .split("/")
-      .filter((p) => p !== "")
-      .map((p) => decodeURIComponent(p));
     const params = url.searchParams;
     const key = JSON.stringify([
       route,
       [...params].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
       [...bareParams(url.search)].sort(),
-      view.build() ?? null,
-      view.freshness() ?? null,
+      meta.build ?? null,
+      meta.freshness ?? null,
     ]);
     let cached = state.bodies.get(key);
     if (cached === undefined) {
-      const answered = await answer(state, route, params, bareParams(url.search));
+      const answered = await answer(state, route, params, bareParams(url.search), meta);
       if ("problem" in answered) {
         fail(answered.problem);
         return true;
@@ -375,14 +446,12 @@ export function createApi(
   };
 }
 
-function payloadOf(resolved: PageState, id: string, look: BlockLook, view: ApiView) {
+function payloadOf(resolved: PageState, id: string, look: BlockLook, { build, freshness }: Meta) {
   const payload = blockPayload(resolved.data, id, look, {
     geographies: usedGeographies(resolved.data.blocks),
     ...(resolved.picks ? { picks: resolved.picks } : {}),
     ...(resolved.cleared ? { cleared: resolved.cleared } : {}),
   });
-  const build = view.build();
-  const freshness = view.freshness();
   return {
     ...payload,
     ...(build === undefined ? {} : { build }),
@@ -421,7 +490,7 @@ function dashboardInfo(page: ApiDashboard, theme: Theme) {
     blocks: titled.blocks.map((block) => ({
       id: block.id,
       kind: block.type,
-      heading: cardHeading(block, ctx),
+      heading: renderedHeading(block, ctx),
       span: block.span,
       height: block.height ?? "default",
       idFromPosition: page.positional.includes(block.id),
