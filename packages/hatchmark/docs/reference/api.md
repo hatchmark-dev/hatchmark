@@ -2,7 +2,8 @@
 
 `hatchmark serve` answers a read-only JSON API beside the pages: the dashboards of the last good
 build, and each block's numbers in any state a reader can reach on the page, as a block payload
-your app can draw or read. It needs no setting: the API is on whenever serve runs.
+your app can draw or read. It needs no setting: the API is on whenever serve runs. To show the
+blocks as the pages draw them, use the chart elements or React components ([embed.md](embed.md)).
 
 ```sh
 curl https://bi.example.com/api/v1/dashboards

@@ -1,0 +1,79 @@
+# Embedding
+
+Charts for your own pages, drawn from [serve's API](api.md) by the same renderer as the dashboard
+pages. [embed.md](../guides/embed.md) walks through a first chart.
+
+| Package               | Use it for                                                              |
+| --------------------- | ----------------------------------------------------------------------- |
+| The served script     | Any page: `<script type="module" src="<serve>/_hatchmark/elements.js">` |
+| `@hatchmark/elements` | The same elements from npm, bundled with your app                       |
+| `@hatchmark/react`    | React components and hooks, built on `@hatchmark/elements`              |
+
+The packages are released with `hatchmark` at the same version; install the version your serve runs,
+so the payloads and the renderer match. The served script always matches its serve. Palettes other
+than the default, map and cohort drawing, and map boundaries load on first use.
+
+## Elements
+
+### `<hatchmark-scope>`
+
+Charts inside share its endpoint and theme, filter each other with picks and show one build.
+
+| Attribute or property | Value                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| `endpoint`            | serve's API, such as `https://bi.example.com/api/v1`                               |
+| `theme`               | `auto` (default), `light` or `dark`                                                |
+| `picks` (property)    | The picks on screen by dashboard, then pick id: `{ sales: { channel: "Social" } }` |
+
+Setting `picks` makes the scope controlled: a click then only fires `hatchmark-pick`, and the app
+sets `picks` to apply it.
+
+### `<hatchmark-chart>`
+
+| Attribute or property | Value                                                                      |
+| --------------------- | -------------------------------------------------------------------------- |
+| `block`               | `<dashboard>.<block id>`                                                   |
+| `period`              | A period preset key, or `{ start, end }` dates as a property               |
+| `filters` (property)  | Values by filter id, as the page URL takes them ([api.md](api.md#filters)) |
+| `payload` (property)  | A payload fetched elsewhere: the chart draws it and doesn't fetch          |
+| `endpoint`            | serve's API, for a chart outside a scope                                   |
+| `theme`               | `light` or `dark`; without it the chart follows its scope or the page      |
+
+A chart draws at the width its container gives it, in the dashboard's phone layout at phone widths,
+and redraws when the width changes.
+
+### Events
+
+Both bubble out of shadow roots.
+
+| Event             | On    | `detail`                                                                                                                  |
+| ----------------- | ----- | ------------------------------------------------------------------------------------------------------------------------- |
+| `hatchmark-pick`  | scope | `dashboard`, every pick on screen in `picks`, the `source.block`, and `cleared` when the filters left a pick with no rows |
+| `hatchmark-state` | chart | `status` (`loading`, `ready` or `error`), `error` with its `code` and `message`, and `build`                              |
+
+## React
+
+| Export                                   | Does                                                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `HatchmarkProvider`                      | A `<hatchmark-scope>`: `endpoint`, `theme`, `picks`, `onPick`                                  |
+| `HatchmarkChart`                         | A `<hatchmark-chart>`: `block`, `period`, `filters`, `payload`, `endpoint`, `theme`, `onState` |
+| `useHatchmarkBlock(block, options)`      | A block's `payload`, `status` and `error` for your own UI                                      |
+| `fetchBlock(block, options)` (`/server`) | A payload fetched on the server, for `payload`                                                 |
+
+`fetchBlock` takes `period`, `filters`, `picks`, `endpoint` (default `HATCHMARK_URL`), `headers` and
+`signal`, and throws `HatchmarkError` with the API's `code` when the API answers an error. A
+`HatchmarkChart` given a `payload` is drawn on the server, except maps with boundaries, which draw
+once their boundaries load.
+
+## Drawing on any JavaScript server
+
+`@hatchmark/elements/server` draws a chart to HTML with no DOM, for servers that aren't React:
+
+```ts
+import { renderChartHtml } from "@hatchmark/elements/server";
+
+const html = renderChartHtml(payload, { theme: "dark" });
+```
+
+It returns a `<hatchmark-chart>` with its drawing in a declarative shadow root. A map with boundaries
+needs them in `geographies`, from `await geographiesFor(payload)`.

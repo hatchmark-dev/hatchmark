@@ -19,6 +19,7 @@ Task by task, in plain steps.
 - [build-a-dashboard.md](guides/build-a-dashboard.md): from metrics to a page with filters.
 - [publish.md](guides/publish.md): build the pages and publish them behind your access control.
 - [production.md](guides/production.md): `hatchmark serve` in Docker, with scheduled rebuilds.
+- [embed.md](guides/embed.md): a dashboard's charts in your own page, React or Next.js app.
 - [github-action.md](guides/github-action.md): check and build every pull request, with each changed chart before and after.
 - [export.md](guides/export.md): a chart as a PNG, or a dashboard as a PDF.
 - [reports.md](guides/reports.md): a written report in Markdown.
@@ -49,6 +50,7 @@ Every field and option, complete.
 - [cli.md](reference/cli.md): every command and option.
 - [build.md](reference/build.md): `hatchmark build` and the pages it writes.
 - [render.md](reference/render.md): a dashboard or a block as a PNG, or a PDF report.
+- [embed.md](reference/embed.md): the chart elements, React components and server rendering.
 - [diagnostics.md](reference/diagnostics.md): the diagnostic format. `hatchmark explain <code>` explains one code.
 - [suggest.md](reference/suggest.md): what `hatchmark suggest` sends.
 - [telemetry.md](reference/telemetry.md): the anonymous usage data the CLI sends, and how to turn it off.

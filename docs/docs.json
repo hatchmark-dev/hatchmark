@@ -75,6 +75,7 @@
           "guides/build-a-dashboard",
           "guides/publish",
           "guides/production",
+          "guides/embed",
           "guides/github-action",
           "guides/export",
           "guides/reports",
@@ -116,6 +117,7 @@
           "reference/build",
           "reference/render",
           "reference/api",
+          "reference/embed",
           "reference/diagnostics",
           "reference/suggest",
           "reference/telemetry"

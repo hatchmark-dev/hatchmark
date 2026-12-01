@@ -147,6 +147,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     description:
       "Run hatchmark serve in Docker inside your network: it rebuilds the dashboards on a schedule, serves the last good build, flags stale data and reports failures.",
   },
+  "guides/embed.md": {
+    sidebarTitle: "Embed charts",
+    description:
+      "Show a dashboard's charts in your own page, React or Next.js app, drawn as the dashboard draws them, with picks that filter the other charts.",
+  },
   "reference/project.md": {
     sidebarTitle: "Project file",
     description:
@@ -190,6 +195,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
     sidebarTitle: "Serve API",
     description:
       "The read-only JSON API hatchmark serve answers: routes, filter parameters, the block payload, draw lists, caching, other origins and errors.",
+  },
+  "reference/embed.md": {
+    sidebarTitle: "Embedding",
+    description:
+      "The <hatchmark-chart> and <hatchmark-scope> elements, the @hatchmark/react components and hooks, and drawing a chart on any JavaScript server.",
   },
   "guides/reports.md": {
     sidebarTitle: "Reports",
