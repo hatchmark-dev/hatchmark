@@ -134,8 +134,8 @@ gives its declared type and the values it holds:
 
 - Whole numbers, in any column, as 64-bit integers, exactly.
 - Floats, or floats mixed with whole numbers up to 2^53, as floating-point numbers. A whole number
-  beyond 2^53 beside floats in the same column stops the build with `HM2043`, since a float cannot
-  keep it exactly.
+  beyond 2^53 beside floats in the same column stops `check` and the build with `HM2043`, since a
+  float cannot keep it exactly.
 - Columns whose declared type names `DATE` or `TIME` (such as `DATETIME`) through SQLite's
   `strftime`: ISO 8601 text with a UTC offset is converted to UTC, and numbers are Julian day numbers.
   The source's `timezone` applies to text without an offset.

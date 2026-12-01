@@ -487,10 +487,12 @@ export async function loadProject(
           project.columns.set(name, header);
         }
       } else if (source.type !== "csv" && host.columns) {
-        let missing: { code: "HM2042" | "HM2015"; message?: string; help?: string } | undefined;
+        let missing:
+          | { code: "HM2042" | "HM2015" | "HM2043"; message?: string; help?: string }
+          | undefined;
         const columns = await host.columns(file, source).catch((error: unknown) => {
           const { code, message, help } = error as Partial<DatabaseProblem>;
-          if (code === "HM2042" || code === "HM2015") {
+          if (code === "HM2042" || code === "HM2015" || code === "HM2043") {
             missing = {
               code,
               ...(message !== undefined ? { message } : {}),
