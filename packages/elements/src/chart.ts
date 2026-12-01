@@ -1,4 +1,3 @@
-import { wireKpiAbout } from "../../hatchmark/runtime/kpi-about.js";
 import { redrawAll } from "../../hatchmark/runtime/marks.js";
 import { mount } from "../../hatchmark/runtime/mount.js";
 import { type Pick, setPick, wirePicks } from "../../hatchmark/runtime/picks.js";
@@ -51,7 +50,7 @@ export class HatchmarkChart extends Base {
   #frame = 0;
   #width: number | undefined;
   #drawn = false;
-  #kpiWired = false;
+  #unmount: (() => void) | undefined;
   #ready = false;
 
   get block(): string {
@@ -136,6 +135,7 @@ export class HatchmarkChart extends Base {
       this.#frame = requestAnimationFrame(() => this.#draw());
     });
     this.#observer.observe(this);
+    if (this.#payload !== undefined) this.#unmount = mount(root);
     if (rendered && this.#payload === undefined && this.#given === undefined) {
       this.#drawn = true;
       this.#give(JSON.parse(rendered) as BlockPayload);
@@ -149,6 +149,8 @@ export class HatchmarkChart extends Base {
     this.#observer?.disconnect();
     this.#request?.abort();
     cancelAnimationFrame(this.#frame);
+    this.#unmount?.();
+    this.#unmount = undefined;
   }
 
   /** Takes its own theme, else the scope's, or for auto the nearest ancestor's data-theme, else the system's. */
@@ -226,13 +228,12 @@ export class HatchmarkChart extends Base {
       `<style>${blockStyles(payload, width)}</style>${lateNotice(payload)}${renderBlock(payload, { width, geographies: this.#geographies })}`,
     );
     this.#wirePicks(payload, root);
-    if (!this.#kpiWired) wireKpiAbout(root);
-    this.#kpiWired = true;
-    mount(root);
+    this.#unmount = mount(root);
   }
 
   #paint(html: string): void {
     if (!this.shadowRoot) return;
+    this.#unmount?.();
     this.shadowRoot.innerHTML = html;
     this.#drawn = true;
   }

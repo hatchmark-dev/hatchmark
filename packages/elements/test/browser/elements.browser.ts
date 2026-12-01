@@ -151,6 +151,29 @@ describe.each([
     await page.close();
   });
 
+  it("wires a chart once after it is moved, as a framework reattaching it does", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1600 } });
+    await page.goto(origin);
+    const table = chart(page, "a", "countries");
+    await expect.poll(() => table.locator("button.hm-sort").count()).toBeGreaterThan(0);
+    const found = await table.evaluate((element) => {
+      const parent = element.parentElement as HTMLElement;
+      element.remove();
+      parent.append(element);
+      const root = element.shadowRoot as ShadowRoot;
+      const button = root.querySelector<HTMLButtonElement>("button.hm-sort");
+      const th = button?.closest("th");
+      const before = th?.getAttribute("aria-sort");
+      button?.click();
+      return {
+        live: root.querySelectorAll("section.hm-table [aria-live]").length,
+        flipped: before !== th?.getAttribute("aria-sort"),
+      };
+    });
+    expect(found).toEqual({ live: 1, flipped: true });
+    await page.close();
+  });
+
   it("shows a chart drawn on the server before any script runs", async () => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
