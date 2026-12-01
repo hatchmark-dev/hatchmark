@@ -25,10 +25,12 @@ This section is for people who build Hatchmark from source.
 ```
 packages/
 ├─ hatchmark/   # the published package: CLI, schemas, renderer, diagnostics and docs
+├─ elements/    # published: <hatchmark-chart> and <hatchmark-scope>, and the script serve hands out
+├─ react/       # published: React components on top of the elements
 └─ preview/     # private: per-pull-request component preview gallery
 ```
 
-Hatchmark ships as one npm package, `hatchmark`, so a user installs one thing and the CLI, the schemas and the bundled docs always share one version. Modules inside it (`spec`, `diagnostics`, `compiler`, `cli`) keep their own directories. The repository is a pnpm workspace so that code which must stay separate later, such as the browser runtime or the agent benchmark, can live beside it as its own package.
+Hatchmark ships as one npm package, `hatchmark`, so a user installs one thing and the CLI, the schemas and the bundled docs always share one version. `@hatchmark/elements` and `@hatchmark/react` are separate packages so an app that embeds charts installs only the renderer, never the CLI or DuckDB; they are released together with `hatchmark` at the same version (a test fails when the versions differ), and `pnpm -r publish` publishes all three, pinning React's dependency on the elements to that version. Modules inside it (`spec`, `diagnostics`, `compiler`, `cli`) keep their own directories. The repository is a pnpm workspace so that code which must stay separate later, such as the browser runtime or the agent benchmark, can live beside it as its own package.
 
 ### Development
 

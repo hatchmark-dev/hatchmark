@@ -1,24 +1,53 @@
 {
   "name": "@hatchmark/elements",
   "version": "0.0.0",
-  "private": true,
   "description": "The <hatchmark-chart> and <hatchmark-scope> custom elements: Hatchmark blocks in any web page.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hatchmark-dev/hatchmark.git",
+    "directory": "packages/elements"
+  },
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": {
+      "browser": "./src/server-browser.ts",
+      "default": "./src/server.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/types/packages/elements/src/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./server": {
+        "types": "./dist/types/packages/elements/src/server.d.ts",
+        "browser": "./dist/server.browser.js",
+        "default": "./dist/server.js"
+      }
+    }
   },
   "engines": {
     "node": "^22.18.0 || >=23.6.0"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "node scripts/build.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "node -e \"for (const f of ['LICENSE', 'NOTICE']) require('fs').copyFileSync('../../' + f, f)\""
   },
   "dependencies": {
     "d3-array": "^3.2.5",
     "d3-scale": "^4.0.3",
-    "d3-shape": "^3.2.1"
+    "d3-shape": "^3.2.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "playwright": "^1.65.1"

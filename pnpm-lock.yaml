@@ -220,6 +220,9 @@ importers:
       d3-shape:
         specifier: ^3.2.1
         version: 3.2.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       playwright:
         specifier: ^1.65.1

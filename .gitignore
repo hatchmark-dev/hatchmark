@@ -10,6 +10,10 @@ coverage/
 # Copied from the repository root at pack time
 packages/hatchmark/LICENSE
 packages/hatchmark/NOTICE
+packages/elements/LICENSE
+packages/elements/NOTICE
+packages/react/LICENSE
+packages/react/NOTICE
 
 # Wrangler local state
 .wrangler/
