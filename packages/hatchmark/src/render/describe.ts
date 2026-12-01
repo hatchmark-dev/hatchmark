@@ -67,8 +67,13 @@ function describeScatter(block: ScatterData, ctx: RenderContext): string {
   return parts.join(" ");
 }
 
-const colorLabel = (p: ScatterPoint) =>
-  p.color === null ? "(empty)" : p.color === undefined ? "" : String(p.color);
+function colorLabel(block: ScatterData, p: ScatterPoint): string {
+  const entry = p.group === undefined ? undefined : block.colors?.[p.group];
+  if (entry?.key !== undefined) return entry.label;
+  if (p.color === undefined) return "";
+  if (p.color === null) return "(empty)";
+  return String(p.color) === "(empty)" ? '"(empty)"' : String(p.color);
+}
 
 function scatterTable(block: ScatterData, ctx: RenderContext, caption: string): string {
   const metrics = scatterMetrics(block);
@@ -80,7 +85,7 @@ function scatterTable(block: ScatterData, ctx: RenderContext, caption: string): 
   const rows = block.points
     .map((p) => {
       const values = [p.x, p.y, ...(block.size === undefined ? [] : [p.size ?? null])];
-      const color = block.color === undefined ? "" : `<td>${esc(colorLabel(p))}</td>`;
+      const color = block.color === undefined ? "" : `<td>${esc(colorLabel(block, p))}</td>`;
       return `<tr><th scope="row">${esc(p.label)}</th>${color}${values.map((v, k) => `<td${langAttr(ctx.data.locale)}>${esc(full(ctx, metrics[k] as string, v))}</td>`).join("")}</tr>`;
     })
     .join("");
@@ -98,7 +103,7 @@ function scatterRuntimeData(block: ScatterData, ctx: RenderContext): ChartRuntim
     ...(block.colors === undefined
       ? {}
       : {
-          status: ordered.map(colorLabel),
+          status: ordered.map((p) => colorLabel(block, p)),
           colors: ordered.map((p) => block.colors?.[p.group ?? 0]?.slot ?? 0),
         }),
     series: scatterMetrics(block).map((m, k) => {
