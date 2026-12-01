@@ -1,12 +1,15 @@
 "use client";
 import "@hatchmark/elements";
 import {
+  type BlockName,
   type BlockPayload,
   blockUrl,
   type HatchmarkChart as ChartElement,
   type ChartState,
   type Filters,
+  type FiltersOf,
   type Period,
+  type PeriodOf,
   type PickDetail,
   type Picks,
   problemOf,
@@ -24,7 +27,17 @@ import {
   useState,
 } from "react";
 
-export type { BlockPayload, ChartState, Filters, Period, PickDetail, Picks };
+export type {
+  BlockName,
+  BlockPayload,
+  ChartState,
+  Filters,
+  FiltersOf,
+  Period,
+  PeriodOf,
+  PickDetail,
+  Picks,
+};
 
 type Theme = "auto" | "light" | "dark";
 
@@ -80,11 +93,11 @@ export function HatchmarkProvider({
   );
 }
 
-export interface HatchmarkChartProps {
+export interface HatchmarkChartProps<B extends BlockName = BlockName> {
   /** "<dashboard>.<block id>". */
-  block: string;
-  period?: Period;
-  filters?: Filters;
+  block: B;
+  period?: PeriodOf<B>;
+  filters?: FiltersOf<B>;
   /**
    * A payload fetched elsewhere, such as with fetchBlock on the server: the chart draws it and does
    * not fetch, and server rendering draws it before any script runs.
@@ -102,7 +115,7 @@ const drawnOnServer = (payload: BlockPayload) =>
   payload.block.type !== "map" || payload.block.shape === "tiles";
 
 /** One Hatchmark block, drawn at the width its container gives it. */
-export function HatchmarkChart({
+export function HatchmarkChart<B extends BlockName>({
   block,
   period,
   filters,
@@ -112,7 +125,7 @@ export function HatchmarkChart({
   onState,
   className,
   style,
-}: HatchmarkChartProps) {
+}: HatchmarkChartProps<B>) {
   const ref = useRef<ChartElement>(null);
   const report = useRef(onState);
   report.current = onState;
@@ -173,9 +186,9 @@ export interface BlockResult {
 }
 
 /** A block's payload for an app's own UI, such as its heading, as of date or freshness. */
-export function useHatchmarkBlock(
-  block: string,
-  options: { period?: Period; filters?: Filters; endpoint?: string } = {},
+export function useHatchmarkBlock<B extends BlockName>(
+  block: B,
+  options: { period?: PeriodOf<B>; filters?: FiltersOf<B>; endpoint?: string } = {},
 ): BlockResult {
   const scope = useContext(Scope);
   const endpoint = options.endpoint ?? scope.endpoint ?? "";
@@ -235,7 +248,7 @@ declare module "react" {
         picks?: string | undefined;
       };
       "hatchmark-chart": ElementProps<ChartElement> & {
-        block: string;
+        block: BlockName;
         endpoint?: string | undefined;
         theme?: "light" | "dark" | undefined;
       };

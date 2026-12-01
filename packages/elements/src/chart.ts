@@ -6,6 +6,7 @@ import type { Geographies } from "../../hatchmark/src/render/chart.js";
 import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
 import { registerFonts } from "./fonts.js";
 import { prepare } from "./geo.js";
+import type { BlockName } from "./register.js";
 import type { HatchmarkScope } from "./scope.js";
 import { failed, lateNotice, waiting } from "./shell.js";
 import { blockUrl, type Filters, type Period, problemOf } from "./url.js";
@@ -62,10 +63,10 @@ export class HatchmarkChart extends Base {
   #ready = false;
   #scheduled = false;
 
-  get block(): string {
-    return this.getAttribute("block") ?? "";
+  get block(): BlockName {
+    return (this.getAttribute("block") ?? "") as BlockName;
   }
-  set block(value: string) {
+  set block(value: BlockName) {
     this.setAttribute("block", value);
   }
 

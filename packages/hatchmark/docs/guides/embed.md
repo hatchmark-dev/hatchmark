@@ -65,6 +65,15 @@ export function Revenue() {
 your own UI, such as its as-of date, call `useHatchmarkBlock`. Install `@hatchmark/react` at the
 version of `hatchmark` your serve runs.
 
+To catch a misspelled block, period or filter when your app compiles, save the build's types into
+your app and commit them:
+
+```sh
+curl -o src/hatchmark.d.ts https://bi.example.com/api/v1/types.d.ts
+```
+
+Fetch them again when you add or rename blocks or filters.
+
 ## 4. Draw charts on the server with Next.js
 
 Fetch a block in a server component and hand it to the chart, which then shows before any script

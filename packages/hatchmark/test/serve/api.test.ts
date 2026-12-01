@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs";
+import { readFile as readFileText } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolvePageState } from "../../src/compiler/page-state.js";
 import {
@@ -156,6 +158,21 @@ describe("the serve API", () => {
     });
     expect(cached.status).toBe(304);
     expect(cached.body).toBe("");
+  });
+
+  it("serves the build's generated types, revalidated by ETag", async () => {
+    const res = await get(base, "/api/v1/types.d.ts");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toBe("text/plain; charset=utf-8");
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(res.body).toBe(
+      await readFileText(path.join(out, "_hatchmark", "api", "types.d.ts"), "utf8"),
+    );
+    expect(res.body).toContain('"api.by_category": {');
+    const again = await get(base, "/api/v1/types.d.ts", {
+      headers: { "if-none-match": String(res.headers.etag) },
+    });
+    expect(again.status).toBe(304);
   });
 
   it("serves draw lists of a block and of the dashboard", async () => {
