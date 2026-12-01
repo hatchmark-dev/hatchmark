@@ -176,6 +176,29 @@ describe("measureOnce", () => {
     });
   });
 
+  it("counts the bytes the page read from an uncompressed body it cancels when Chromium reported none", async () => {
+    const result = await cdpFixture({
+      cancels: ["1"],
+      read: { "1": 1000 },
+      transfers: [{ id: "1", bytes: [], outcome: "cancelled" }],
+    });
+    expect(result.initialBytes).toMatchObject({
+      failedRequests: 0,
+      abortedRequests: 1,
+      unreadBodies: 0,
+      dataEncoded: 1000,
+    });
+  });
+
+  it("leaves a compressed body the page read and cancelled unread when Chromium reported no bytes", async () => {
+    const result = await cdpFixture({
+      cancels: ["1"],
+      read: { "1": 1000 },
+      transfers: [{ id: "1", bytes: [], outcome: "cancelled", encoding: "gzip" }],
+    });
+    expect(result.initialBytes).toMatchObject({ abortedRequests: 1, unreadBodies: 1 });
+  });
+
   it("leaves a compressed cancelled request unread when Chromium never reported its encoded length", async () => {
     const result = await cdpFixture({
       cancels: ["1"],
@@ -287,6 +310,7 @@ interface TransferFixture {
 
 async function cdpFixture(fixture: {
   cancels: string[];
+  read?: Record<string, number>;
   transfers: TransferFixture[];
   afterLoad?: { id: string; bytes: number };
 }) {
@@ -334,7 +358,10 @@ async function cdpFixture(fixture: {
       addInitScript: async () => {},
       goto: async () => emit(),
       waitForFunction: async () => {},
-      evaluate: async (fn: unknown) => (fn === readPageCancels ? fixture.cancels : probe),
+      evaluate: async (fn: unknown) =>
+        fn === readPageCancels
+          ? fixture.cancels.map((id) => ({ id, read: fixture.read?.[id] ?? 0 }))
+          : probe,
     }),
     newCDPSession: async () => cdp,
     close: async () => {},
