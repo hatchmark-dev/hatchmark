@@ -265,6 +265,27 @@ describe("sqlite file sources", () => {
     });
   });
 
+  it("reports a stored value that does not fit its declared type in check, as build does", async () => {
+    const root = await project({ table: "sales" }, METRICS, [
+      "INSERT INTO sales VALUES (5000, 'West', 1.5, 'two', 'c1', '2025-06-01 00:00:00')",
+    ]);
+    const checked = await cliJson(root, ["check"]);
+    expect(checked.code).not.toBe(0);
+    const built = await cliJson(root, ["build"]);
+    const fromBuild = built.report.diagnostics.find((d: { code: string }) => d.code === "HM2043");
+    expect(fromBuild?.help).toBeDefined();
+    expect(checked.report.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "HM2043",
+        pointer: "/sources/sales/table",
+        message: expect.stringMatching(
+          /^column "qty" of SQLite source .+ is declared INTEGER but holds the text value "two"$/,
+        ),
+        help: fromBuild.help,
+      }),
+    );
+  });
+
   it("builds while the proxy variables hold values Hatchmark cannot use", async () => {
     const root = await project({ table: "sales" });
     expect((await cliJson(root, ["build"])).code).toBe(0);
