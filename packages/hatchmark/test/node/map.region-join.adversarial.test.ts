@@ -351,7 +351,7 @@ it("joins region values to shapes, dots, focus members and notes as SQL over the
     }
     const ran = await run(root, project, name);
     const where =
-      " AND substr(o.ordered_at, 1, 10) < (SELECT max(substr(ordered_at, 1, 10)) FROM orders)" +
+      " AND o.ordered_at <= (SELECT max(ordered_at) FROM orders)" +
       (name === "sel"
         ? " AND o.country IN (SELECT raw FROM truth WHERE kind = 'matched' AND id IN ('SGP','HKG','MCO'))"
         : name === "empty"
