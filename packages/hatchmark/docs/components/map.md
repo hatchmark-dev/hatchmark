@@ -1,7 +1,8 @@
 # Map
 
 One metric per region, as a filled map or as circles, with a ranked bar list of the same values
-beside it. Regions are US states, US counties, countries, or the divisions of nine countries.
+beside it, or one category per region, such as a status or an owner, in its own colour. Regions are
+US states, US counties, countries, or the divisions of nine countries.
 
 ```yaml
 type: map
@@ -17,7 +18,7 @@ value: revenue_per_customer
 | ------------------------------- | ----------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
 | `geo`                           | geography                     | required            | `us-states`, `us-counties`, `world-countries`, or a [country's divisions](#countries).           |
 | `region`                        | column                        | required            | Each row's region: a code or a name. See [geo.md](../reference/geo.md#matching-rows-to-regions). |
-| `value`                         | metric name                   | required            | The metric that colours the regions. Rates and averages read best.                               |
+| `value`                         | metric or column name         | required            | The metric that colours the regions, or a text column to colour by category.                     |
 | `values`                        | 2–4 metric names              | none                | Instead of `value`: metrics the card switches between.                                           |
 | `shape`                         | `regions`, `tiles`, `symbols` | `regions`           | Boundaries, an equal tile per state, or a circle sized by the value.                             |
 | `tile`                          | `square`, `hex`               | `square`            | The tile shape, with `shape: tiles`.                                                             |
@@ -46,6 +47,28 @@ values: [payment_volume, auth_rate, chargeback_rate]
 The card gets one button per metric. Each is drawn as its own map would be, with its own classes,
 legend and bar list, all built ahead of time. The chosen metric is kept in the URL as
 `?metric.<block id>=<metric>`, so a reload or a shared link opens on it; the first metric is left out.
+
+### Colour by a category
+
+```yaml
+type: map
+title: Who uses the euro
+geo: world-countries
+region: iso3
+value: euro_status
+focus: [AUT, BEL, BGR, DNK, POL, NOR, MNE, GBR]
+```
+
+When `value` names a text or yes/no column instead of a metric, each region takes the colour of
+its value: one colour per value, the values with the most regions first, and past eight colours the
+rest share a grey Other. The legend lists each value with its count of regions, the list beside the
+map groups the regions under their value, and the tooltip and table show the value. A region with
+no row, or a blank value, is crosshatched as no data.
+
+The column is read from the one source that has both it and the `region` column, over all its
+rows, narrowed by the page's filters and picks. Give each region one row, or one value across its
+rows: a region whose rows disagree takes the value most of them have (HM4096). A metric of the
+same name wins, and a column of numbers needs a metric over it (HM2069).
 
 ### A region of the world
 
@@ -143,6 +166,8 @@ values take the good colour.
 - A legend above the map labels every class boundary, plus a "No data" swatch while a region on
   the map has no data. On a card too narrow for every label, it keeps its text size and labels
   fewer boundaries, down to the first and last.
+- A category map's legend lists every value with its count of regions, then "No data" while a
+  region on the map has none.
 - Hovering a region or a bar list row highlights both, with the value, the rank and, for a total,
   the share. The arrow keys step through regions in rank order.
 - The US map puts Alaska, Hawaii and Puerto Rico in insets. On the world map, countries too small
@@ -167,23 +192,26 @@ values take the good colour.
 
 ## Checks
 
-| Code   | When                                                                                            |
-| ------ | ----------------------------------------------------------------------------------------------- |
-| HM5040 | `value` is a total on a filled map, so it mostly repeats population.                            |
-| HM5041 | Values match no region; the warning lists the closest ones.                                     |
-| HM5042 | A value could name more than one region, such as "Congo".                                       |
-| HM5043 | Values name regions the map doesn't draw, such as Guam on `us-states` or Antarctica.            |
-| HM5044 | `shape: symbols` sized by a metric that doesn't add up.                                         |
-| HM5045 | A symbol map's metric is negative in some regions.                                              |
-| HM5046 | Threshold breaks miss every value under a period or filter choice, so the map shows one colour. |
-| HM2032 | A threshold midpoint leaves more classes on one side.                                           |
-| HM2033 | `shape: tiles` on a geography other than `us-states`.                                           |
-| HM2034 | `tile` on a map that draws boundaries.                                                          |
-| HM2036 | `scale` on a symbol map.                                                                        |
-| HM2037 | `shape: symbols` on `us-counties`.                                                              |
-| HM2057 | `focus` names an unknown preset or country, or one twice.                                       |
-| HM2058 | `focus` on a map other than `world-countries`, or on a tile map.                                |
-| HM3001 | Neither `value` nor `values`.                                                                   |
-| HM3007 | Both `value` and `values`, `breaks` or `midpoint` with `values`, or scale fields that disagree. |
+| Code   | When                                                                                                                                           |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| HM5040 | `value` is a total on a filled map, so it mostly repeats population.                                                                           |
+| HM5041 | Values match no region; the warning lists the closest ones.                                                                                    |
+| HM5042 | A value could name more than one region, such as "Congo".                                                                                      |
+| HM5043 | Values name regions the map doesn't draw, such as Guam on `us-states` or Antarctica.                                                           |
+| HM5044 | `shape: symbols` sized by a metric that doesn't add up.                                                                                        |
+| HM5045 | A symbol map's metric is negative in some regions.                                                                                             |
+| HM5046 | Threshold breaks miss every value under a period or filter choice, so the map shows one colour.                                                |
+| HM2032 | A threshold midpoint leaves more classes on one side.                                                                                          |
+| HM2033 | `shape: tiles` on a geography other than `us-states`.                                                                                          |
+| HM2034 | `tile` on a map that draws boundaries.                                                                                                         |
+| HM2036 | `scale` on a symbol map.                                                                                                                       |
+| HM2068 | `value` names a column that more than one source has beside the `region` column.                                                               |
+| HM2069 | `value` names a column of numbers.                                                                                                             |
+| HM4096 | A region's rows hold more than one value of the category column.                                                                               |
+| HM2037 | `shape: symbols` on `us-counties`.                                                                                                             |
+| HM2057 | `focus` names an unknown preset or country, or one twice.                                                                                      |
+| HM2058 | `focus` on a map other than `world-countries`, or on a tile map.                                                                               |
+| HM3001 | Neither `value` nor `values`.                                                                                                                  |
+| HM3007 | Both `value` and `values`, `breaks` or `midpoint` with `values`, scale fields that disagree, or `scale` or `shape: symbols` on a category map. |
 
 `hatchmark explain <code>` explains a check and how to fix it.

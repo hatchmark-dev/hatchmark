@@ -703,6 +703,22 @@ export interface MapRegion {
   share?: number;
   /** The colour class, 0 for the lowest; absent when value is null (drawn as no data). */
   class?: number;
+  /**
+   * On a category map, the index of the region's entry in MapData.categories; value is then null
+   * and class is absent. Absent when the region's category is null (drawn as no data).
+   */
+  category?: number;
+}
+
+/** One colour of a category map's key: a value of the category column, or Other. */
+export interface MapCategory {
+  /** The column's value; absent for Other, which groups the values past the 8th colour. */
+  key?: string | number | boolean;
+  label: string;
+  /** The categorical palette slot, 1 to 8; 0 for Other. */
+  slot: number;
+  /** Regions drawn in this colour. */
+  regions: number;
 }
 
 /** One distinct value of a map's region column, and the region it joined. */
@@ -793,6 +809,12 @@ export interface MapData extends BlockCommon {
    * draws: the map draws neither the frames nor their regions. Absent when every inset has rows.
    */
   hiddenInsets?: string[];
+  /**
+   * Set when value names a category column instead of a metric: the key, most regions first, then
+   * by key, with Other last. metric is then the column, every region's value is null, additive is
+   * false and scale has one class.
+   */
+  categories?: MapCategory[];
 }
 
 /** One metric a text block references, over the same windows a KPI of that metric reads. */

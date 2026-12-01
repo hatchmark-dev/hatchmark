@@ -414,6 +414,16 @@ export const CODES = {
     explanation:
       "A file next to hatchmark.yaml is named like an icon, such as favicon.jpg or Favicon.svg, but only favicon.svg, favicon.png, favicon.ico and apple-touch-icon.png, in lower case, are linked from the pages. Rename it to one of those names, converting it to SVG, PNG or ICO if needed, or delete it.",
   },
+  HM2068: {
+    title: "map category column in several sources",
+    explanation:
+      "A map's value names a column instead of a metric, so the map colours each region by that column's value, read from the source that has both the region column and this column. More than one source has both, so it is unclear which one the map reads. Rename the column in all but one source, or drop it from the sources the map should not read.",
+  },
+  HM2069: {
+    title: "map category column holds numbers",
+    explanation:
+      "A map's value names a column instead of a metric, which colours each region by the column's value as a category. The column holds numbers, which read as amounts rather than categories. Define a metric over the column, such as its average or sum, and name the metric in value to colour the regions in classes; or store the categories as text.",
+  },
   HM2070: {
     title: "cohort metric cannot be followed per entity",
     explanation:
@@ -760,6 +770,11 @@ export const CODES = {
     title: "funnel steps in different units",
     explanation:
       "A funnel divides each step by the step before it, which only means something when they count in one unit. A step in dollars next to a step in sessions gives a share that is neither. Count every step in one unit, such as sessions or users.",
+  },
+  HM4096: {
+    title: "map region with several categories",
+    explanation:
+      "A category map colours each region by the value its rows have in the category column. Some region has rows with two or more values, after filters and picks, so the map draws the value most of its rows have (on a tie, the first in the key's order). Rows with a blank value don't count; a region whose rows are all blank is no data. Give each region one row, or one value across its rows, such as a status per country rather than a status per country and year.",
   },
   HM4095: {
     title: "funnel step without a time column",

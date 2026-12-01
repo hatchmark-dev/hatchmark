@@ -13,6 +13,7 @@ import {
 import { textWidth } from "./measure.js";
 import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";
 import {
+  CATEGORY_MAP_COLORS,
   cssVar,
   type MapColor,
   modeRules,
@@ -103,15 +104,29 @@ export function classColors(scale: MapScale, lowerIsBetter = false): MapColor[] 
 }
 
 function mapColors(block: MapData, ctx: RenderContext): MapColor[] {
+  if (block.categories) return block.categories.map((c) => categoryColor(c.slot));
   return classColors(block.scale, metricOf(ctx, block.metric).better === "down");
 }
 
-/** The fill of a region: its class colour, or undefined for no data. */
+/** A category's fill: the categorical fill of its palette slot, or the context grey for Other. */
+export function categoryColor(slot: number): MapColor {
+  return slot === 0 ? "context" : (`f${slot}` as MapColor);
+}
+
+/** What the map colours by: the metric's label, or the category column's name as words. */
+export function mapValueLabel(block: MapData, ctx: RenderContext): string {
+  if (!block.categories) return metricOf(ctx, block.metric).label;
+  const words = block.metric.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The fill of a region: its category's or class's colour, or undefined for no data. */
 export function regionColor(
   region: MapRegion | undefined,
   colors: MapColor[],
 ): MapColor | undefined {
-  return region?.class === undefined ? undefined : colors[region.class];
+  const index = region?.category ?? region?.class;
+  return index === undefined ? undefined : colors[index];
 }
 
 /**
@@ -248,7 +263,7 @@ export function renderMapSvg(block: MapData, ctx: RenderContext, geography: Geog
     geography.context === undefined
       ? ""
       : `<g pointer-events="none"${contextPaint(ctx)} stroke-width="${ctx.theme.map.regionStroke}" vector-effect="non-scaling-stroke">${geography.context.map((d) => `<path d="${d}"/>`).join("")}</g>`;
-  const label = block.title ?? `${metricOf(ctx, block.metric).label} by ${NOUNS[block.geo].one}`;
+  const label = block.title ?? `${mapValueLabel(block, ctx)} by ${NOUNS[block.geo].one}`;
   return `<svg class="hm-map-svg${dense ? " hm-dense" : ""}" viewBox="0 0 ${geography.width} ${geography.height}" role="img" aria-label="${esc(label)}" aria-describedby="hm-${esc(block.id)}-d" data-hm-kind="map">${context}<g class="hm-regions" stroke-linejoin="round" stroke-width="${width}">${filled.join("")}<g fill="none" pointer-events="all"><g id="hm-${esc(block.id)}-nd" stroke-width="${noDataWidth}">${open.join("")}</g></g></g>${outlines}${frames.join("")}<g class="hm-hover"/></svg>`;
 }
 
@@ -590,6 +605,13 @@ export function noDataPattern(ctx: RenderContext, id: string, scale: number): st
 
 /** A block's region texts for the list, tooltip and table, one region at a time. */
 export function regionTexts(block: MapData, ctx: RenderContext) {
+  const { categories } = block;
+  if (categories) {
+    return (region: MapRegion) => {
+      const label = region.category === undefined ? "" : (categories[region.category]?.label ?? "");
+      return { value: label || "No data", short: label || "No data", rank: "", share: "" };
+    };
+  }
   const metric = metricOf(ctx, block.metric);
   const { locale } = ctx.data;
   const ranked = block.regions.filter((g) => isNumber(g.value)).length;
@@ -644,6 +666,18 @@ export function mapStyles(theme: Theme): string {
   ].join("");
 }
 
+/** Category map styles: the key's swatches and counts, and the list grouped by value. */
+export function categoryMapStyles(theme: Theme, root: ThemeRoot): string {
+  const vars = (mode: "light" | "dark") =>
+    CATEGORY_MAP_COLORS.map((k) => `--hm-on-${k}:${onMapColor(theme, mode, k)}`).join(";");
+  return [
+    ...modeRules(root, vars("light"), vars("dark")),
+    CATEGORY_MAP_COLORS.map((k) => `.hm-on-${k}{fill:var(--hm-on-${k})}`).join(""),
+    `.hm-map-cat{display:inline-flex;align-items:center;gap:6px}.hm-map-cat i,.hm-ml-gn i{width:10px;height:10px;border-radius:2px;flex:none}.hm-map-cat-n{color:var(--hm-text-subtle)}`,
+    `.hm-map-cats li.hm-ml-g{margin-top:6px;font-weight:500;color:var(--hm-text)}.hm-map-cats li.hm-ml-g:first-child{margin-top:0}.hm-ml-gn{grid-column:1/4;display:flex;align-items:center;gap:6px;min-width:0}.hm-map-cats .hm-ml-v{grid-column:4;color:var(--hm-text-subtle);font-weight:400}.hm-map-cats .hm-ml-in{grid-column:1/-1;padding-left:16px}.hm-ml-gn i.hm-ml-nd{box-sizing:border-box;border:1px solid var(--hm-border-strong);background:repeating-linear-gradient(135deg,var(--hm-text-subtle) 0 1px,transparent 1px 3px)}`,
+  ].join("");
+}
+
 function contextPaint({ paint, theme }: RenderContext): string {
   if (paint.mode === undefined) return ` class="hm-map-context"`;
   const color = theme.map.contextLand[paint.mode];
@@ -677,8 +711,8 @@ export function mapHeading(
   block: MapData,
   ctx: RenderContext,
 ): { title: string; subtitle: string } {
-  const what = `${metricOf(ctx, block.metric).label} by ${NOUNS[block.geo].one}`;
-  const window = block.window ?? ctx.data.period.current;
+  const what = `${mapValueLabel(block, ctx)} by ${NOUNS[block.geo].one}`;
+  const window = block.categories ? undefined : (block.window ?? ctx.data.period.current);
   const span = window ? formatSpan(window, ctx.data.locale) : "";
   return {
     title: block.title ?? what,
@@ -726,6 +760,7 @@ function legend(
   geography: Geography,
   frame = legendFrame(block, ctx),
 ): string {
+  if (block.categories) return categoryLegend(block, ctx, geography);
   const colors = mapColors(block, ctx);
   const labels = breakLabels(block, ctx);
   const style = { size: CAPTION } as const;
@@ -772,6 +807,18 @@ function legend(
   const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
   const hollow = block.regions.some((g) => dots.has(g.id) && g.class === undefined);
   return `<div class="hm-map-legend" aria-hidden="true">${classes}${(frame.noData ?? lacksData(block, ctx, geography)) ? noDataKey(block, ctx, hollow) : ""}</div>`;
+}
+
+/** A category map's key: a swatch, the value and its count of regions per colour, then No data. */
+function categoryLegend(block: MapData, ctx: RenderContext, geography: Geography): string {
+  const lang = langAttr(ctx.data.locale);
+  const items = (block.categories ?? []).map(
+    (c) =>
+      `<span class="hm-map-cat"><i style="background:var(${cssVar(categoryColor(c.slot))})"></i><span${lang}>${esc(c.label)}</span><span class="hm-map-cat-n">${c.regions.toLocaleString("en-US")}</span></span>`,
+  );
+  const dots = new Set(geography.regions.filter((g) => g.dot && !g.remote).map((g) => g.id));
+  const hollow = block.regions.some((g) => dots.has(g.id) && g.category === undefined);
+  return `<div class="hm-map-legend" aria-hidden="true">${items.join("")}${lacksData(block, ctx, geography) ? noDataKey(block, ctx, hollow) : ""}</div>`;
 }
 
 /** Whether a region the map draws has no data, so its legend shows the No data key. */
@@ -921,6 +968,7 @@ function barList(
   names: Map<string, string>,
   geography: Geography,
 ): string {
+  if (block.categories) return categoryList(block, ctx, names);
   const dense = geography.regions.length > DENSE_REGIONS;
   const population = new Map(geography.regions.map((g) => [g.id, g.population]));
   const based =
@@ -966,15 +1014,54 @@ function barList(
   return `${list}<p class="hm-map-note">Highest ${shown.length} of ${pool.length.toLocaleString("en-US")} ${counted}</p>`;
 }
 
+/**
+ * A category map's list: the regions under a heading per colour, in the key's order, each group
+ * by name; regions without a category last, under No data.
+ */
+function categoryList(block: MapData, ctx: RenderContext, names: Map<string, string>): string {
+  const lang = langAttr(ctx.data.locale);
+  const categories = block.categories ?? [];
+  const name = (id: string) => names.get(id) ?? id;
+  const groups = [...categories.map((c, i) => ({ c, i })), { c: undefined, i: undefined }].map(
+    ({ c, i }) => ({
+      c,
+      members: block.regions
+        .filter((g) => g.category === i)
+        .sort((a, b) => name(a.id).localeCompare(name(b.id), ctx.data.locale)),
+    }),
+  );
+  const rows = groups.flatMap(({ c, members }) => {
+    if (members.length === 0) return [];
+    const swatch =
+      c === undefined
+        ? `<i class="hm-ml-nd"></i>`
+        : `<i style="background:var(${cssVar(categoryColor(c.slot))})"></i>`;
+    return [
+      `<li class="hm-ml-g"><span class="hm-ml-gn"${lang}>${swatch}${esc(c?.label ?? "No data")}</span><span class="hm-ml-v">${members.length.toLocaleString("en-US")}</span></li>`,
+      ...members.map(
+        (g) =>
+          `<li data-hm-r="${esc(g.id)}"><span class="hm-ml-n hm-ml-in" title="${esc(name(g.id))}"${lang}>${esc(name(g.id))}</span></li>`,
+      ),
+    ];
+  });
+  return `<ol class="hm-map-list hm-map-cats" aria-label="${esc(mapValueLabel(block, ctx))}, by value">${rows.join("")}</ol>`;
+}
+
 /** One sentence for screen readers: what the map shows and its top and bottom regions. */
 export function describeMap(
   block: MapData,
   ctx: RenderContext,
   names: Map<string, string>,
 ): string {
+  const kind = NOUNS[block.geo].many;
+  if (block.categories) {
+    const label = lowerFirst(mapValueLabel(block, ctx));
+    if (block.categories.length === 0) return `Map of ${kind}: no ${label}.`;
+    const parts = block.categories.map((c) => `${c.label} (${c.regions})`);
+    return `Map of ${kind} by ${label}: ${parts.join(", ")}.`;
+  }
   const metric = metricOf(ctx, block.metric);
   const ranked = block.regions.filter((g) => isNumber(g.value));
-  const kind = NOUNS[block.geo].many;
   if (ranked.length === 0) return `Map of ${kind}: no ${lowerFirst(metric.label)} in this period.`;
   const first = ranked[0] as MapRegion;
   const last = ranked.at(-1) as MapRegion;
@@ -990,6 +1077,20 @@ function mapTable(
   noData: string[],
 ): string {
   const lang = langAttr(ctx.data.locale);
+  if (block.categories) {
+    const head = `<tr><th scope="col">${NOUNS[block.geo].column}</th><th scope="col">${esc(mapValueLabel(block, ctx))}</th></tr>`;
+    const texts = regionTexts(block, ctx);
+    const rows = [
+      ...block.regions.map((g) => [g.id, texts(g).value] as const),
+      ...noData.map((id) => [id, "No data"] as const),
+    ]
+      .map(
+        ([id, text]) =>
+          `<tr><th scope="row">${esc(names.get(id) ?? id)}</th><td${lang}>${esc(text)}</td></tr>`,
+      )
+      .join("");
+    return `<div class="hm-sr"><table><caption>${esc(caption)}</caption><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+  }
   const metric = metricOf(ctx, block.metric);
   const shares = block.additive && block.regions.some((g) => g.share !== undefined);
   const head = `<tr><th scope="col">${NOUNS[block.geo].column}</th><th scope="col">${esc(metric.label)}</th><th scope="col">Rank</th>${shares ? '<th scope="col">Share of total</th>' : ""}</tr>`;
@@ -1032,7 +1133,7 @@ function runtimeData(
   }
   const keys = block.pick?.keys;
   return {
-    label: metricOf(ctx, block.metric).label,
+    label: mapValueLabel(block, ctx),
     regions,
     none: "No data",
     order: [...block.regions.map((g) => g.id), ...noData],
@@ -1126,7 +1227,7 @@ export function mapBody(
   const tiles = block.shape === "tiles";
   const empty =
     block.regions.length === 0
-      ? `<p class="hm-map-empty"${tiles ? ' style="position:static;margin-bottom:12px"' : ""}>${block.empty === "no_complete_day" ? "No complete day yet" : `No ${esc(lowerFirst(metricOf(ctx, block.metric).label))} in this period`}</p>`
+      ? `<p class="hm-map-empty"${tiles ? ' style="position:static;margin-bottom:12px"' : ""}>${block.empty === "no_complete_day" ? "No complete day yet" : block.categories ? "No data" : `No ${esc(lowerFirst(metricOf(ctx, block.metric).label))} in this period`}</p>`
       : "";
   const list = block.pair === "bars" ? barList(block, ctx, names, geography) : "";
   const note = matchNote(block, ctx, geography, names);

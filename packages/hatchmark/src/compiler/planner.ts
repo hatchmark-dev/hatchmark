@@ -19,6 +19,7 @@ import {
   type LeafBlock,
   leafBlocks,
   type Metric,
+  mapCategory,
   mapValues,
   type PlacedBlock,
   type Project,
@@ -100,6 +101,7 @@ interface Context {
   compare: Comparison;
   anchors: Anchors;
   columnTypes: Project["columnTypes"];
+  category: (block: LeafBlock) => { source: string; column: string } | undefined;
 }
 
 interface Reading {
@@ -501,17 +503,9 @@ function planReading(
  */
 function regionRows(
   ctx: Context,
-  names: string[],
+  sources: ReadonlySet<string>,
   region: Extract<PlannedDimension, { kind: "region" }>,
 ): Reading {
-  const sources = new Set(
-    names.flatMap((name) =>
-      leaves(name, ctx.metrics).flatMap((leaf) => {
-        const metric = ctx.metrics.get(leaf);
-        return metric?.type === "aggregate" || metric?.type === "sql" ? [metric.table] : [];
-      }),
-    ),
-  );
   const queries = [...sources].sort().flatMap((source): PlannedQuery[] => {
     const input = ctx.sources[source];
     if (input === undefined || input.type === "lookup") return [];
@@ -527,6 +521,76 @@ function regionRows(
     return [{ id: queryId(shape), ...shape }];
   });
   return { queries, measures: {} };
+}
+
+interface BlockReadings {
+  measures: Reading;
+  previous?: Reading;
+  sparkline?: Reading;
+  domain?: Reading;
+  report?: Reading;
+  rowsOf?: Record<string, string[]>;
+  insetRows?: Reading;
+  grain?: ResolvedGrain;
+  grains?: { grain: ResolvedGrain; reading: Reading }[];
+  facet?: { column: string; reading: Reading };
+}
+
+/** The table sources the metrics read, through ratios and formulas. */
+function metricTables(ctx: Context, names: string[]): Set<string> {
+  return new Set(
+    names.flatMap((name) =>
+      leaves(name, ctx.metrics).flatMap((leaf) => {
+        const metric = ctx.metrics.get(leaf);
+        return metric?.type === "aggregate" || metric?.type === "sql" ? [metric.table] : [];
+      }),
+    ),
+  );
+}
+
+/**
+ * A category map's readings, all over every row of its one source with the dashboard's filters:
+ * rows by drawn region and category (the measure under the column's name), rows by region column
+ * value and the region it joined (the match report), and, for a geography with insets, the regions
+ * the source names at all.
+ */
+function categoryMapReadings(
+  ctx: Context,
+  category: { source: string; column: string },
+  drawn: Extract<PlannedDimension, { kind: "region" }>,
+  insets: Extract<PlannedDimension, { kind: "region" }> | undefined,
+): Pick<BlockReadings, "measures" | "report" | "insetRows"> {
+  const { source, column } = category;
+  const input = ctx.sources[source];
+  if (input === undefined || input.type === "lookup")
+    return { measures: { queries: [], measures: {} } };
+  const tables = filterTables(ctx.sources, [ROWS_MEASURE], ctx.params, source);
+  const query = (dimensions: PlannedDimension[]): PlannedQuery => {
+    const shape: Omit<PlannedQuery, "id"> = {
+      source,
+      input,
+      ...(tables === undefined ? {} : { tables }),
+      measures: [ROWS_MEASURE],
+      dimensions,
+      groupingSets: [[0, 1]],
+      window: { range: "all_time", shift: "none" },
+      params: paramsForQuery(ctx.params, source, undefined),
+    };
+    return { id: queryId(shape), ...shape };
+  };
+  const counted = query([drawn, { kind: "column", column }]);
+  const matched = query([
+    { kind: "column", column: drawn.column },
+    { kind: drawn.kind, column: drawn.column, geo: drawn.geo, unmatched: "keep" },
+  ]);
+  return {
+    measures: {
+      queries: [counted],
+      measures: { [column]: { op: "ref", queryId: counted.id, metric: ROWS_MEASURE.metric } },
+    },
+    report: { queries: [matched], measures: {}, rows: [matched.id] },
+    ...(insets === undefined ? {} : { insetRows: regionRows(ctx, new Set([source]), insets) }),
+  };
 }
 
 function seriesReading(
@@ -644,7 +708,7 @@ function planBlockAt(
     };
   }
 
-  const shown = [...new Set([...shownMetrics(block), ...titleMetrics(block.title)])];
+  const shown = [...new Set([...shownMetrics(ctx, block), ...titleMetrics(block.title)])];
   for (const name of shown) {
     const tables = new Set(
       leaves(name, ctx.metrics).flatMap((leaf) => {
@@ -686,18 +750,7 @@ function planBlockAt(
     };
   }
 
-  const readings: {
-    measures: Reading;
-    previous?: Reading;
-    sparkline?: Reading;
-    domain?: Reading;
-    report?: Reading;
-    rowsOf?: Record<string, string[]>;
-    insetRows?: Reading;
-    grain?: ResolvedGrain;
-    grains?: { grain: ResolvedGrain; reading: Reading }[];
-    facet?: { column: string; reading: Reading };
-  } = (() => {
+  const readings: BlockReadings = (() => {
     switch (block.type) {
       case "kpi": {
         const names = [block.metric];
@@ -810,6 +863,15 @@ function planBlockAt(
       case "map": {
         const region = { kind: "region", column: block.region, geo: block.geo } as const;
         const focus = mapFocus(block);
+        const category = ctx.category(block);
+        if (category !== undefined) {
+          return categoryMapReadings(
+            ctx,
+            category,
+            focus === undefined ? region : { ...region, within: focus.ids },
+            INSETS[block.geo] === undefined ? undefined : region,
+          );
+        }
         const names = mapValues(block);
         const reports = names.map((name) =>
           planReading(
@@ -841,7 +903,9 @@ function planBlockAt(
             : {
                 rowsOf: Object.fromEntries(names.map((name, i) => [name, reports[i]?.rows ?? []])),
               }),
-          ...(INSETS[block.geo] === undefined ? {} : { insetRows: regionRows(ctx, names, region) }),
+          ...(INSETS[block.geo] === undefined
+            ? {}
+            : { insetRows: regionRows(ctx, metricTables(ctx, names), region) }),
         };
       }
       case "text":
@@ -850,7 +914,7 @@ function planBlockAt(
         return {
           measures: planReading(
             ctx,
-            shownMetrics(block),
+            shownMetrics(ctx, block),
             [
               { kind: "column", column: block.by },
               ...(block.color === undefined
@@ -1127,7 +1191,8 @@ export function tableGroupingSets(block: Block & { type: "table" }): number[][] 
   return [leaf, ...prefixes, ...(total ? [[]] : [])];
 }
 
-function shownMetrics(block: Block): string[] {
+function shownMetrics(ctx: Context, block: LeafBlock): string[] {
+  if (ctx.category(block) !== undefined) return [];
   if (block.type === "scatter") {
     return [...new Set([block.x, block.y, ...(block.size === undefined ? [] : [block.size])])];
   }
@@ -1189,6 +1254,7 @@ function context(
       compare: period.compare,
       anchors: projectAnchors(project.config.spec),
       columnTypes: project.columnTypes,
+      category: (block) => mapCategory(project, block),
     },
     diagnostics: [],
   };

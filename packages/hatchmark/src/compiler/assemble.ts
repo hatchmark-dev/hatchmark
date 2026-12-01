@@ -4,7 +4,7 @@ import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
 import { INSETS, insetOf } from "../geo/insets.js";
 import { DEFAULT_THEME } from "../render/theme.js";
-import { proratedTargetNote } from "../spec/graph.js";
+import { mapCategory, proratedTargetNote } from "../spec/graph.js";
 import type {
   Block,
   Comparison,
@@ -59,6 +59,7 @@ import {
   type KpiData,
   type KpiTarget,
   type LineData,
+  type MapCategory,
   type MapData,
   type MapMatch,
   type MapRegion,
@@ -2190,6 +2191,8 @@ class Assembler {
   }
 
   map(block: Block & { type: "map" }, plan: BlockPlan, common: Common): MapData {
+    const category = mapCategory(this.project, block);
+    if (category !== undefined) return this.categoryMap(block, plan, common, category.column);
     const values = mapValues(block).map((name) => {
       const value = this.mapValue(block, name, plan.measures[name]);
       return { ...value, match: this.mapMatch(plan, name, value, mapFocus(block)) };
@@ -2216,6 +2219,107 @@ class Assembler {
       ...(first.window === undefined ? {} : { window: first.window }),
       ...(first.empty === undefined ? {} : { empty: first.empty }),
       ...(hidden.length === 0 ? {} : { hiddenInsets: hidden }),
+    };
+  }
+
+  /**
+   * A map coloured by a column's value: each drawn region takes the value most of its rows with a
+   * value have (on a tie, the first in key order), and the key lists the values most regions
+   * first. A region whose rows have no value is no data. Regions follow the key's order, then id.
+   */
+  private categoryMap(
+    block: Block & { type: "map" },
+    plan: BlockPlan,
+    common: Common,
+    column: string,
+  ): MapData {
+    const expression = plan.measures[column];
+    const byRegion = new Map<string, { key: Key; rows: number }[]>();
+    for (const keys of this.keys([expression], 0)) {
+      const [id, key = null] = keys;
+      if (typeof id !== "string") continue;
+      const rows = this.evaluate(expression, 0, keys) ?? 0;
+      if (rows === 0) continue;
+      byRegion.set(id, [...(byRegion.get(id) ?? []), { key, rows }]);
+    }
+    const chosen = [...byRegion].map(([id, found]) => {
+      const values = found.filter((f) => f.key !== null);
+      const [top] = values.sort(
+        (a, b) => b.rows - a.rows || compareKey(a.key, b.key, this.compareText),
+      );
+      return { id, key: top?.key ?? null, values: values.length };
+    });
+    const split = chosen.filter((c) => c.values > 1);
+    if (split.length > 0) {
+      const file = this.project.dashboards.get(this.plan.dashboard);
+      const pointer = `${plan.pointer}/value`;
+      this.diagnostics.push({
+        code: "HM4096",
+        severity: "warning",
+        message: `block "${plan.blockId}" has ${split.length} ${split.length === 1 ? "region" : "regions"} with rows under several values of "${column}", such as ${split[0]?.id}; each is drawn in the value most of its rows have`,
+        ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
+        help: `give each ${block.region} one value of "${column}"`,
+        docs: docsCommand("HM4096"),
+      });
+    }
+    const key = this.colorKey(chosen.flatMap((c) => (c.key === null ? [] : [c.key])));
+    const categories: MapCategory[] = key.entries.map(({ count, key: value, ...entry }) => ({
+      ...(value === undefined || value === null ? {} : { key: value }),
+      ...entry,
+      regions: count,
+    }));
+    const regions: MapRegion[] = chosen
+      .map(
+        (c): MapRegion =>
+          c.key === null
+            ? { id: c.id, value: null }
+            : { id: c.id, value: null, category: key.slots.get(JSON.stringify(c.key)) ?? key.own },
+      )
+      .sort(
+        (a, b) =>
+          (a.category ?? categories.length) - (b.category ?? categories.length) ||
+          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      );
+    const focus = mapFocus(block);
+    const hidden = this.hiddenInsets(block.geo, plan);
+    const drawn = new Set(regions.map((r) => r.id));
+    const rowRefs: MeasureExpression[] = (plan.report?.rows ?? []).map((queryId) => ({
+      op: "ref",
+      queryId,
+      metric: "__rows",
+    }));
+    const match: MapMatch[] = this.keys(rowRefs, 0).flatMap((keys) => {
+      const [value = null, region = null] = keys;
+      const rows = rowRefs.reduce((sum, ref) => sum + (this.evaluate(ref, 0, keys) ?? 0), 0);
+      if (rows === 0) return [];
+      return [
+        {
+          key: value,
+          region: typeof region === "string" && drawn.has(region) ? region : null,
+          ...(focus !== undefined && typeof region === "string" && !focus.ids.includes(region)
+            ? { outside: true as const }
+            : {}),
+          rows,
+          value: null,
+        },
+      ];
+    });
+    return {
+      ...common,
+      type: "map",
+      geo: block.geo,
+      ...(focus === undefined ? {} : { focus }),
+      ...(block.shape === "tiles" ? { shape: "tiles", tile: block.tile ?? "square" } : {}),
+      metric: column,
+      column: block.region,
+      pair: block.pair ?? "bars",
+      regions,
+      total: null,
+      additive: false,
+      scale: { type: "quantile", classes: 1, breaks: [] },
+      match,
+      ...(hidden.length === 0 ? {} : { hiddenInsets: hidden }),
+      categories,
     };
   }
 
@@ -2741,10 +2845,31 @@ class Assembler {
     colors: ScatterColor[];
     points: ScatterPoint[];
   } {
+    const key = this.colorKey(points.map((p) => p.color ?? null));
+    return {
+      colors: key.entries.map(({ count, ...entry }) => ({ ...entry, points: count })),
+      points: points.map((p) => ({
+        ...p,
+        group: key.slots.get(JSON.stringify(p.color ?? null)) ?? key.own,
+      })),
+    };
+  }
+
+  /**
+   * The key of a column's values coloured one per value: the values most frequent first, then by
+   * key, each in palette slot 1 to 8 with a unique label; past eight, the seventh on share one grey
+   * Other in slot 0. slots maps a value's JSON to its entry; values in Other have none, and own is
+   * Other's index.
+   */
+  private colorKey(values: Key[]): {
+    entries: { key?: Key; label: string; slot: number; count: number }[];
+    slots: Map<string, number>;
+    own: number;
+  } {
     const counts = new Map<string, { key: Key; points: number }>();
-    for (const p of points) {
-      const id = JSON.stringify(p.color ?? null);
-      const found = counts.get(id) ?? { key: p.color ?? null, points: 0 };
+    for (const value of values) {
+      const id = JSON.stringify(value);
+      const found = counts.get(id) ?? { key: value, points: 0 };
       found.points++;
       counts.set(id, found);
     }
@@ -2774,12 +2899,12 @@ class Assembler {
           : String(c.key),
     );
     return {
-      colors: [
+      entries: [
         ...own.map((c, i) => ({
           key: c.key,
           label: labels[i] ?? unique("(empty)"),
           slot: i + 1,
-          points: c.points,
+          count: c.points,
         })),
         ...(rest.length === 0
           ? []
@@ -2787,14 +2912,12 @@ class Assembler {
               {
                 label: unique(`Other (${rest.length} more)`, `Other (${rest.length} more values)`),
                 slot: 0,
-                points: rest.reduce((n, c) => n + c.points, 0),
+                count: rest.reduce((n, c) => n + c.points, 0),
               },
             ]),
       ],
-      points: points.map((p) => ({
-        ...p,
-        group: slots.get(JSON.stringify(p.color ?? null)) ?? own.length,
-      })),
+      slots,
+      own: own.length,
     };
   }
 
@@ -3089,7 +3212,7 @@ export function assembleWith(
       for (const m of block.metrics) shown.add(m);
       blocks.push(assembler.table(block, blockPlan, common));
     } else if (block.type === "map") {
-      for (const m of mapValues(block)) shown.add(m);
+      if (mapCategory(project, block) === undefined) for (const m of mapValues(block)) shown.add(m);
       blocks.push(assembler.map(block, blockPlan, common));
     } else if (block.type === "scatter") {
       shown.add(block.x).add(block.y);
