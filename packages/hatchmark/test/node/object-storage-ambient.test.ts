@@ -7,13 +7,20 @@ import { createServer as createHttps } from "node:https";
 import { connect, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 import { certificates, closeFakes, fake, imds, testProxy } from "./ambient.fakes.js";
 
 vi.setConfig({ testTimeout: 120_000 });
+
+vi.mock("node:dns/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:dns/promises")>();
+  return { ...actual, lookup: vi.fn(actual.lookup) };
+});
+const { lookup: realLookup } =
+  await vi.importActual<typeof import("node:dns/promises")>("node:dns/promises");
 
 const S3 = process.env.HM_TEST_S3_ENDPOINT;
 const S3_KEY = process.env.HM_TEST_S3_KEY_ID ?? "";
@@ -515,6 +522,14 @@ describe.skipIf(S3 === undefined)("S3 sources with credentials: ambient", () => 
 });
 
 describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", () => {
+  beforeEach(() => {
+    vi.stubEnv("NO_PROXY", "");
+    vi.stubEnv("no_proxy", "");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("sends the managed identity's token to the account's blob host through HTTPS_PROXY", async () => {
     const service = await fake((req) =>
       req.headers.metadata === "true"
@@ -540,6 +555,155 @@ describe.skipIf(AZURE === undefined)("Azure sources with credentials: ambient", 
     );
     expect(built.errors.map((e) => e.code)).toEqual(["HM2056"]);
     expect(built.out).not.toContain("mi-token-value");
+  });
+
+  const account = "shopdata.blob.core.windows.net";
+  const azureAnswers = async (status: number, reason: string, code: string, at: string) => {
+    const tls = await certificates([account]);
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+      res.writeHead(status, reason, { "x-ms-error-code": code });
+      res.end();
+    });
+    const { createServer } = await import("node:http");
+    const corporate = createServer();
+    const seen: string[] = [];
+    corporate.on("connect", (req, client: Socket, head: Buffer) => {
+      seen.push(String(req.url));
+      const upstream = connect(portOf(store), "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+      upstream.on("error", () => client.destroy());
+      client.on("error", () => upstream.destroy());
+    });
+    for (const server of [store, corporate]) {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    }
+    const service = await fake((req) =>
+      req.headers.metadata === "true"
+        ? { body: JSON.stringify({ access_token: "mi-token-value", expires_in: 3600 }) }
+        : { status: 400 },
+    );
+    const root = await project({
+      path: at,
+      storage: { credentials: "ambient", account: "shopdata" },
+    });
+    vi.mocked(lookup).mockImplementation((async (host: string, options: unknown) =>
+      host === account
+        ? [{ address: "203.0.113.10", family: 4 }]
+        : realLookup(host, options as never)) as typeof lookup);
+    try {
+      const built = await command(root, ["build"], {
+        AZURE_POD_IDENTITY_AUTHORITY_HOST: service.url,
+        HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+        HATCHMARK_CA_FILE: tls.ca,
+      });
+      expect(new Set(seen), said(built)).toEqual(new Set([`${account}:443`]));
+      return { built, service };
+    } finally {
+      vi.mocked(lookup).mockImplementation(realLookup);
+    }
+  };
+
+  it("names the managed identity when the account refuses it, never its token", async () => {
+    for (const refusal of [
+      "AuthorizationPermissionMismatch",
+      "AuthorizationFailure",
+      "NoAuthenticationInformation",
+      "InvalidAuthenticationInfo",
+    ]) {
+      const { built, service } = await azureAnswers(
+        403,
+        "This request is not authorized to perform this operation.",
+        refusal,
+        "az://orders/sales.csv",
+      );
+      expect(
+        built.errors.map((e) => e.code),
+        said(built),
+      ).toEqual(["HM2048"]);
+      expect(said(built)).toContain(
+        `with the credentials from the managed identity from the instance metadata service at ${service.host}`,
+      );
+      expect(said(built)).toContain(refusal);
+      expect(built.out).toContain("check that this identity may list and read this path");
+      expect(built.out).not.toContain("mi-token-value");
+    }
+  });
+
+  it("reads a refusal from the store's error code, never from the object's path or the reason text", async () => {
+    const busy = [429, "Too Many Requests", "ServerBusy"] as const;
+    const denied = [
+      403,
+      "This request is not authorized to perform this operation.",
+      "AuthorizationPermissionMismatch",
+    ] as const;
+    const cases: [readonly [number, string, string], string, string][] = [
+      [busy, "az://orders/AuthorizationFailure.csv", "HM2015"],
+      [busy, "az://orders/failed with code 'AuthorizationFailure'.csv", "HM2015"],
+      [
+        busy,
+        "az://orders/failed with code 'AuthorizationFailure', Reason Phrase: 'x'.csv",
+        "HM2015",
+      ],
+      [busy, "az://orders/403/Forbidden AccessDenied AuthenticationFailed.csv", "HM2015"],
+      [busy, "az://orders/404/NoSuchKey Not Found.csv", "HM2015"],
+      [busy, "az://orders/ExpiredToken.csv", "HM2015"],
+      [
+        [429, "Token expired? The server is busy.", "ServerBusy"],
+        "az://orders/sales.csv",
+        "HM2015",
+      ],
+      [denied, "az://orders/ExpiredToken.csv", "HM2048"],
+      [
+        [403, "Token expired? Not authorized.", "AuthorizationPermissionMismatch"],
+        "az://orders/sales.csv",
+        "HM2048",
+      ],
+      [busy, "az://orders/it's 403.csv", "HM2015"],
+      [busy, "az://orders/it's 403/*.csv", "HM2015"],
+      [busy, "az://orders/*.csv", "HM2015"],
+      [
+        [429, "x' failed with code 'AuthorizationFailure', Reason Phrase: 'y", "ServerBusy"],
+        "az://orders/sales.csv",
+        "HM2015",
+      ],
+      [[429, "Forbidden by upstream policy", "ServerBusy"], "az://orders/sales.csv", "HM2015"],
+      [[429, "Forbidden by upstream policy", "ServerBusy"], "az://orders/*.csv", "HM2015"],
+      [denied, "az://orders/failed with code 'ServerBusy'.csv", "HM2048"],
+      [denied, "az://orders/failed with code 'ServerBusy', Reason Phrase: 'x'.csv", "HM2048"],
+      [
+        [
+          403,
+          "For context: ' failed with code 'ServerBusy', Reason Phrase: 'detail",
+          "AuthorizationPermissionMismatch",
+        ],
+        "az://orders/sales.csv",
+        "HM2048",
+      ],
+      [denied, "az://orders/*.csv", "HM2048"],
+      [
+        [403, "This request is not authorized to perform this operation.", "AuthorizationFailure"],
+        "az://orders/2024/*.csv",
+        "HM2048",
+      ],
+    ];
+    for (const [[status, reason, code], at, want] of cases) {
+      const { built, service } = await azureAnswers(status, reason, code, at);
+      expect(
+        built.errors.map((e) => e.code),
+        `${at} with ${status} ${code} "${reason}": ${said(built)}`,
+      ).toEqual([want]);
+      expect(said(built)).toContain(code);
+      if (want === "HM2048") {
+        expect(said(built)).toContain(
+          `with the credentials from the managed identity from the instance metadata service at ${service.host}`,
+        );
+      }
+    }
   });
 });
 
@@ -700,6 +864,46 @@ describe("S3 sources on AWS without storage.endpoint", () => {
     ).toEqual(["HM2048"]);
     expect(said(built)).toContain("the bucket is not in region us-east-1");
     expect(built.out).toContain("set storage.region to the bucket's region");
+  });
+
+  it("never reads a refusal from the object's key", async () => {
+    const host = "shop-orders.s3.us-east-1.amazonaws.com";
+    const tls = await certificates([host]);
+    const store = createHttps({ key: tls.key, cert: tls.cert }, (_req, res) => {
+      res.writeHead(409, { "content-type": "application/xml" });
+      res.end(
+        "<Error><Code>OperationAborted</Code><Message>A conflicting operation is in progress.</Message></Error>",
+      );
+    });
+    const { createServer } = await import("node:http");
+    const corporate = createServer();
+    corporate.on("connect", (_req, client: Socket, head: Buffer) => {
+      const upstream = connect(portOf(store), "127.0.0.1", () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) upstream.write(head);
+        upstream.pipe(client);
+        client.pipe(upstream);
+      });
+      upstream.on("error", () => client.destroy());
+      client.on("error", () => upstream.destroy());
+    });
+    for (const server of [store, corporate]) {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    }
+    const root = await project({
+      path: "s3://shop-orders/403/Forbidden-AccessDenied/404/sales.csv",
+      storage: named,
+    });
+    const built = await command(root, ["build"], {
+      ...keys,
+      HTTPS_PROXY: `http://127.0.0.1:${portOf(corporate)}`,
+      HATCHMARK_CA_FILE: tls.ca,
+    });
+    expect(
+      built.errors.map((e) => e.code),
+      said(built),
+    ).toEqual(["HM2015"]);
   });
 
   it("keeps the generic diagnosis when a configured store answers 301", async () => {

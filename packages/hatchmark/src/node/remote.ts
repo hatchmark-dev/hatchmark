@@ -209,7 +209,18 @@ interface Session {
   upstreamFailures: readonly string[];
   ambient?: AmbientCredentials;
   network?: NetworkSettings;
+  objects?: string[];
 }
+
+const AZURE_REFUSALS = new Set([
+  "AuthorizationPermissionMismatch",
+  "AuthorizationFailure",
+  "AuthenticationFailed",
+  "NoAuthenticationInformation",
+  "InvalidAuthenticationInfo",
+]);
+
+const AZURE_MISSING = new Set(["BlobNotFound", "ContainerNotFound", "ResourceNotFound"]);
 
 const EXPIRED =
   /ExpiredToken|TokenExpired|RequestExpired|token (has |is )?expired|Lifetime validation failed/i;
@@ -252,15 +263,44 @@ function storageError(
   }
   const text =
     redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
+  const sent = [source.path, ...(session.objects ?? [])].sort((x, y) => y.length - x.length);
+  const pathless = sent
+    .reduce((rest, sentPath) => rest.split(sentPath).join(""), text)
+    .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
+  const reasonAt = pathless.indexOf("Reason Phrase:");
+  const beforeReason = reasonAt < 0 ? pathless : pathless.slice(0, reasonAt);
   if (
     ambient !== undefined &&
-    (EXPIRED.test(text) || (ambient.expires !== undefined && now() >= ambient.expires))
+    (EXPIRED.test(beforeReason) || (ambient.expires !== undefined && now() >= ambient.expires))
   ) {
     return new DatabaseError(
       "HM2055",
       `the credentials from ${ambient.description} expired${ambient.expires !== undefined ? ` at ${ambient.expires.toISOString()}` : ""} while source "${name}" was read from ${source.path}: ${text}`,
       "run the command again for fresh credentials; for downloads that take longer than the credentials last, raise the role's session duration or set max_age so fewer runs download",
     );
+  }
+  const refusal = () =>
+    new DatabaseError(
+      "HM2048",
+      ambient !== undefined
+        ? `cloud storage refused to list or read ${source.path} for source "${name}" with the credentials from ${ambient.description}: ${text}`
+        : `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
+      ambient !== undefined
+        ? "check that this identity may list and read this path, and the region and endpoint"
+        : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
+    );
+  const missing = () =>
+    new DatabaseError(
+      "HM2048",
+      `no object in cloud storage matches ${source.path} for source "${name}"`,
+      "check the bucket and the path; a glob such as s3://bucket/orders/*.parquet must match at least one object",
+    );
+  const azure = /failed with (?:code '([A-Za-z]+)', |([A-Za-z]+) )$/.exec(beforeReason);
+  const azureCode = azure?.[1] ?? azure?.[2];
+  if (azureCode !== undefined) {
+    if (AZURE_REFUSALS.has(azureCode)) return refusal();
+    if (AZURE_MISSING.has(azureCode)) return missing();
+    return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
   }
   if (/\bSSL\b|\bTLS\b|certificate/i.test(text.replace(/'[^']*'/g, ""))) {
     const caFile = session.network?.caFile;
@@ -276,7 +316,7 @@ function storageError(
   if (
     /^s3:/.test(source.path) &&
     (source.storage.endpoint === undefined || GLOBAL_S3.test(source.storage.endpoint)) &&
-    /\bHTTP 301\b|PermanentRedirect/.test(text)
+    /\bHTTP 301\b|PermanentRedirect/.test(beforeReason)
   ) {
     return new DatabaseError(
       "HM2048",
@@ -286,26 +326,13 @@ function storageError(
   }
   if (
     /\b(401|403)\b|Forbidden|AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|AuthenticationFailed/i.test(
-      text,
+      beforeReason,
     )
   ) {
-    return new DatabaseError(
-      "HM2048",
-      ambient !== undefined
-        ? `cloud storage refused to list or read ${source.path} for source "${name}" with the credentials from ${ambient.description}: ${text}`
-        : `cloud storage refused to list or read ${source.path} for source "${name}": ${text}`,
-      ambient !== undefined
-        ? "check that this identity may list and read this path, and the region and endpoint"
-        : "check that the variables named in storage hold a key that may list and read this path, and the region and endpoint",
-    );
+    return refusal();
   }
-  if (/No files found|\b404\b|NoSuchKey|NoSuchBucket|Not Found/i.test(text)) {
-    return new DatabaseError(
-      "HM2048",
-      `no object in cloud storage matches ${source.path} for source "${name}"`,
-      "check the bucket and the path; a glob such as s3://bucket/orders/*.parquet must match at least one object",
-    );
-  }
+  if (/No files found|\b404\b|NoSuchKey|NoSuchBucket|Not Found/i.test(beforeReason))
+    return missing();
   return new DatabaseError("HM2015", `cannot read ${source.path} for source "${name}": ${text}`);
 }
 
@@ -422,6 +449,9 @@ async function openStorage(
       }
     } else {
       releaseBundle = await holdAzureBundle(network.caFile);
+      if (network.caFile !== undefined) {
+        await connection.run("SET azure_transport_option_type = 'curl'");
+      }
     }
     await connection.run(secretOf(name, source, env, guard.proxy, ambient).statement);
     await connection.run("SET lock_configuration = true");
@@ -599,6 +629,7 @@ export function createRemoteStore(options: {
     try {
       const listedAt = now().getTime();
       const listing = await list(storage.connection, source.path);
+      storage.session.objects = listing.map((object) => object.key);
       if (listing.length === 0) throw new Error("No files found that match the pattern");
       const settled = listing.every((object) => Number(object.modified) < listedAt - RACY_MS);
       if (known?.settled && sameListing(known.listing, listing)) {
