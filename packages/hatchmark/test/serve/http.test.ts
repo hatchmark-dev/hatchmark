@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -182,9 +182,22 @@ describe("the serve HTTP handler", () => {
     expect(shared.some((n) => n.startsWith("hatchmark-elements."))).toBe(true);
     expect(shared.some((n) => n.endsWith(".woff2"))).toBe(true);
     expect(files.filter((f) => f.startsWith("_hatchmark/api/")).length).toBeGreaterThan(0);
+    for (const [alias, target] of [
+      ["_HATCHMARK", "_hatchmark"],
+      ["_Hatchmark", "_hatchmark"],
+      ["_hatchmark/API", "api"],
+      ["_hatchmark/Api", "api"],
+    ] as const)
+      await symlink(target, path.join(out, alias)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "EEXIST") throw error;
+      });
     for (const file of files.filter((f) => f.startsWith("_hatchmark/api/"))) {
       expect((await raw(base, `/${file}`)).status, file).toBe(404);
       expect((await raw(base, `/${encodeURI(file).replace("/api/", "/%61pi/")}`)).status).toBe(404);
+      for (const cased of ["_HATCHMARK/API/", "_hatchmark/Api/", "_Hatchmark/api/"])
+        expect((await raw(base, `/${file.replace("_hatchmark/api/", cased)}`)).status, cased).toBe(
+          404,
+        );
     }
     for (const attempt of [
       "api/dashboards.json",
