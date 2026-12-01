@@ -4,6 +4,8 @@ import path from "node:path";
 import type { ProjectHost } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
 
+const REGION_VALUES = 10_000;
+
 /**
  * Where a project file lives on disk: its normalised, slash-separated path joined under root, so
  * drive letters and separators inside it never re-root the result.
@@ -71,6 +73,10 @@ export function nodeProjectHost(
     async columnTypes(file, source) {
       const { describeColumnTypes } = await import("./duckdb.js");
       return describeColumnTypes(resolve(file), source);
+    },
+    async regionValues(file, source, column) {
+      const { distinctColumnValues } = await import("./duckdb.js");
+      return distinctColumnValues(resolve(file), source, column, REGION_VALUES);
     },
     variableSet: (name) => (env[name] ?? "") !== "",
     database(name, source) {

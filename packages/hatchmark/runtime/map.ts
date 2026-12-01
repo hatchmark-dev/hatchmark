@@ -1,3 +1,5 @@
+import { canPick } from "./picks.js";
+
 interface RuntimeMap {
   label: string;
   none: string;
@@ -221,7 +223,9 @@ export function attachMap(figure: HTMLElement): void {
         region?.v,
         region?.k,
         region?.s,
-        picks && data.keys?.[id] ? "Enter filters the page" : undefined,
+        picks && canPick(figure.dataset.hmPick ?? "", data.keys?.[id])
+          ? "Enter filters the page"
+          : undefined,
       ]
         .filter(Boolean)
         .join(", ");

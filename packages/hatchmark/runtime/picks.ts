@@ -21,6 +21,7 @@ interface Wiring {
 const SVG_NS = "http://www.w3.org/2000/svg";
 let wiring: Wiring | undefined;
 let current: Pick | undefined;
+let refocus: Pick | undefined;
 const wired = new WeakSet<Element>();
 
 export const crossKey = (state: string, pick: Pick): string =>
@@ -29,6 +30,14 @@ export const crossKey = (state: string, pick: Pick): string =>
 export function currentPick(): Pick | undefined {
   return current;
 }
+
+/** Whether Enter on this category of a block picks it or clears its pick. */
+export function canPick(id: string, key: string | null | undefined): boolean {
+  if (key === null || key === undefined || key === "") return false;
+  return (current?.id === id && current.key === key) || wiring?.has({ id, key }) === true;
+}
+
+const focused = () => document.activeElement !== null && document.activeElement !== document.body;
 
 export function setPick(pick: Pick | undefined): void {
   current = pick;
@@ -52,12 +61,11 @@ export function setPick(pick: Pick | undefined): void {
   clear.innerHTML =
     '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   clear.addEventListener("click", () => {
-    const block = document.querySelector<HTMLElement>(`[data-hm-pick="${CSS.escape(pick.id)}"]`);
+    refocus = focused() ? pick : undefined;
     wiring?.choose(
       undefined,
       `Cleared ${column.label}: ${pick.key}, showing every ${column.label.toLowerCase()}`,
     );
-    block?.querySelector<HTMLElement>("[tabindex='0'],button")?.focus();
   });
   slot.replaceChildren(text, clear);
   slot.hidden = false;
@@ -70,7 +78,9 @@ export function wirePicks(next: Wiring): void {
 function toggle(id: string, key: string | null | undefined): void {
   const column = wiring?.columns.find((c) => c.id === id);
   if (!wiring || !column || key === null || key === undefined) return;
+  const keyboard = focused();
   if (current?.id === id && current.key === key) {
+    refocus = keyboard ? { id, key } : undefined;
     wiring.choose(
       undefined,
       `Cleared ${column.label}: ${key}, showing every ${column.label.toLowerCase()}`,
@@ -78,7 +88,9 @@ function toggle(id: string, key: string | null | undefined): void {
     return;
   }
   const pick = { id, key };
-  if (wiring.has(pick)) wiring.choose(pick, `Filtered to ${column.label}: ${key}`);
+  if (!wiring.has(pick)) return;
+  refocus = keyboard ? pick : undefined;
+  wiring.choose(pick, `Filtered to ${column.label}: ${key}`);
 }
 
 function runtimeJson<T>(root: Element): T | undefined {
@@ -211,10 +223,6 @@ function paintMap(figure: HTMLElement, id: string): void {
 let parsedFrom: string | undefined;
 let parsedColumns: PickColumn[] = [];
 
-/**
- * Marks the blocks under root that a reader picks a category in, from the page's crossfilter
- * columns: their chart and map figures, tables and bar lists get data-hm-pick with the column's id.
- */
 export function tagPicks(root: ParentNode): void {
   const text = document.querySelector("script[data-hm-segments]")?.textContent ?? "";
   if (text !== parsedFrom) {
@@ -238,13 +246,9 @@ export function tagPicks(root: ParentNode): void {
   }
 }
 
-/**
- * Marks what a reader can pick in the blocks under root and paints the pick: a band behind a bar,
- * the slice with the others faded, a ring around a region, a row or list item marked, each with
- * aria-pressed where it is a button. Runs on every mount, since a redraw replaces the blocks.
- */
 export function paintPicks(root: ParentNode): void {
   if (!wiring) return;
+  const target = refocus;
   const hosts = [
     ...(root instanceof HTMLElement && root.matches("[data-hm-pick]") ? [root] : []),
     ...root.querySelectorAll<HTMLElement>("[data-hm-pick]"),
@@ -258,4 +262,17 @@ export function paintPicks(root: ParentNode): void {
     else if (host.matches("[data-hm-map]")) paintMap(host, id);
     else paintRows(host, id, [...host.querySelectorAll<HTMLElement>("[data-hm-k]")], column.label);
   }
+  if (target === undefined) return;
+  const host = hosts.find((h) => h.dataset.hmPick === target.id && h.checkVisibility());
+  if (!host) return;
+  refocus = undefined;
+  const row = [...host.querySelectorAll<HTMLElement>("[data-hm-k]")].find(
+    (r) => r.dataset.hmK === target.key,
+  );
+  const control =
+    row?.querySelector<HTMLElement>(".hm-pick-b") ??
+    [...host.querySelectorAll<HTMLElement>("svg[data-hm-kind]")].find(
+      (svg) => svg.getBoundingClientRect().width > 0,
+    );
+  control?.focus();
 }

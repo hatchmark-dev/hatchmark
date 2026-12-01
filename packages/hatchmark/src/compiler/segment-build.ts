@@ -451,8 +451,13 @@ export async function runCrossfilterStates(
     : [["", { selected: [], data: page.data, ...(page.periods ? { periods: page.periods } : {}) }]];
   const file = project.dashboards.get(dashboard);
   type Candidate = { header: string; state: SegmentState; id: string; option: SelectOption };
-  const shownIn = (header: string, state: SegmentState, ids: readonly string[]): Candidate[] =>
-    [state.data, ...Object.values(state.periods?.presets ?? {})].flatMap((view) =>
+  const shownIn = (
+    header: string,
+    state: SegmentState,
+    shown: SegmentState,
+    ids: readonly string[],
+  ): Candidate[] =>
+    [shown.data, ...Object.values(shown.periods?.presets ?? {})].flatMap((view) =>
       view.blocks.flatMap((block) => {
         const pick = block.pick;
         const values = pickValues(block);
@@ -473,11 +478,12 @@ export async function runCrossfilterStates(
       }),
     );
   const picks: Record<string, PickState> = {};
+  const tried = new Set<string>();
   const unique = (list: Candidate[]) => {
     const out = new Map<string, Candidate>();
     for (const c of list) {
       const key = crossKey(c.header, c.id, c.option.key);
-      if (!out.has(key) && picks[key] === undefined) out.set(key, c);
+      if (!out.has(key) && picks[key] === undefined && !tried.has(key)) out.set(key, c);
     }
     return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   };
@@ -538,6 +544,7 @@ export async function runCrossfilterStates(
       shownIn(
         header,
         state,
+        state,
         params.map((p) => p.id),
       ),
     ),
@@ -596,19 +603,42 @@ export async function runCrossfilterStates(
     live.push(param);
   }
   const ids = live.map((p) => p.id);
-  let revealed = unique(
-    full.flatMap(({ c, state }) =>
+  const hiddenIn = (header: string, state: SegmentState): Candidate[] => {
+    const offered = new Set(
+      Object.keys(picks).map((key) => {
+        const [, id, option] = JSON.parse(key) as [string, string, string];
+        return JSON.stringify([id, option]);
+      }),
+    );
+    return [state.data, ...Object.values(state.periods?.presets ?? {})].flatMap((view) =>
+      view.blocks.flatMap((block) => {
+        const pick = block.pick;
+        if (pick === undefined || !ids.includes(pick.id)) return [];
+        return (pick.more ?? []).flatMap((value) =>
+          offered.has(JSON.stringify([pick.id, String(value)]))
+            ? [{ header, state, id: pick.id, option: { key: String(value), value } }]
+            : [],
+        );
+      }),
+    );
+  };
+  const survivors = () => headers.flatMap(([header, state]) => hiddenIn(header, state));
+  let revealed = unique([
+    ...full.flatMap(({ c, state }) =>
       shownIn(
         c.header,
+        c.state,
         state,
         ids.filter((other) => other !== c.id),
       ),
     ),
-  );
+    ...survivors(),
+  ]);
   while (revealed.length > 0) {
     const left = Math.max(0, MAX_FILTER_STATES - headers.length - Object.keys(picks).length);
     const batch = used > room ? [] : revealed.slice(0, left);
     if (batch.length === 0) break;
+    for (const [key] of batch) tried.add(key);
     const done = await build(batch);
     if (done.errors.length > 0) return { diagnostics: done.errors };
     const kept: typeof done.built = [];
@@ -617,15 +647,17 @@ export async function runCrossfilterStates(
       keep(...b);
       kept.push(b);
     }
-    revealed = unique(
-      kept.flatMap(([, c, state]) =>
+    revealed = unique([
+      ...kept.flatMap(([, c, state]) =>
         shownIn(
           c.header,
+          c.state,
           state,
           ids.filter((other) => other !== c.id),
         ),
       ),
-    );
+      ...survivors(),
+    ]);
   }
   const compare = compareOptions(page.data.locale);
   const crossfilter = live.flatMap((param): CrossfilterChoices[] => {

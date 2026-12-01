@@ -40,12 +40,7 @@ import {
 } from "./run.js";
 import { nextDay, queryBounds } from "./windows.js";
 
-/**
- * Runs each task with an executor whose queries wait until every running task waits on one, then
- * run together through executeMany, query by query, so the cubes of several pages read each source
- * once per query. A batch holds its queries in task order, so it is the same every build.
- */
-async function batched<T>(
+async function batchedInTaskOrder<T>(
   executor: DashboardExecutor,
   tasks: readonly ((executor: DashboardExecutor) => Promise<T>)[],
 ): Promise<T[]> {
@@ -524,7 +519,7 @@ export async function runPeriodDataMany(
   const cubesOf =
     filter.custom === false
       ? pages.map(() => undefined)
-      : await batched(
+      : await batchedInTaskOrder(
           executor,
           pages.map(
             ({ base, bindings }) =>

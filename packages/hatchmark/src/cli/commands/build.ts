@@ -695,10 +695,8 @@ export function sourceNames(config: ProjectConfig): string[] {
   ].sort();
 }
 
-/** What a page's drawn charts and markup weigh beside its data, for leaving room for picks. */
 const MARKUP_ALLOWANCE = 500_000;
 
-/** The bytes picks may add to a page: PAGE_BUDGET less the page's other data and its markup. */
 function pickRoom(states: SegmentData | undefined, periods: PeriodData | undefined): number {
   const bytes = (value: unknown) =>
     value === undefined ? 0 : new TextEncoder().encode(JSON.stringify(value)).length;

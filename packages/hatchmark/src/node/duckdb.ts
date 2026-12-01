@@ -489,6 +489,34 @@ export async function describeColumnTypes(
 }
 
 /**
+ * The distinct non-null values of a column of a file source as text, for ProjectHost.regionValues;
+ * undefined when the file cannot be read or the column has more than limit values.
+ */
+export async function distinctColumnValues(
+  file: string,
+  source: FileSource,
+  column: string,
+  limit: number,
+): Promise<string[] | undefined> {
+  const reader = await openReader(source, file).catch(() => undefined);
+  if (reader === undefined) return undefined;
+  try {
+    const { sql, values } = await fileRelation(reader.connection, "", source, file);
+    const name = `"${column.replaceAll('"', '""')}"`;
+    const read = await reader.connection.runAndReadAll(
+      `SELECT DISTINCT CAST(${name} AS VARCHAR) FROM ${sql} WHERE ${name} IS NOT NULL LIMIT ${limit + 1}`,
+      values,
+    );
+    const rows = read.getRows().map((row) => String(row[0]));
+    return rows.length > limit ? undefined : rows;
+  } catch {
+    return undefined;
+  } finally {
+    await reader.close();
+  }
+}
+
+/**
  * The column names of a file source as DuckDB reads it, for ProjectHost.columns; undefined when the
  * file cannot be read.
  */

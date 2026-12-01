@@ -154,7 +154,7 @@ function views(data: SegmentData, key: string): [string, DashboardData][] {
 }
 
 const pickWhere = (id: string, value: unknown) =>
-  id === "state"
+  id === "state_2"
     ? `state IN (${(SPELLINGS[String(value)] ?? [String(value)]).map(quote).join(", ")})`
     : id === "tier"
       ? `tier = ${Number(value)}`
@@ -294,7 +294,7 @@ afterAll(async () => {
 });
 
 describe("crossfilter picks", () => {
-  it("offers the categories each block shows, never a null or empty one, region spellings folded", () => {
+  it("offers the categories each block shows, never a null or empty one, region spellings folded on the map", () => {
     const data = pages.get("picks") as SegmentData;
     const options = Object.fromEntries(
       (data.crossfilter ?? []).map((c) => [c.id, [c.blocks, c.options.map((o) => o.value)]]),
@@ -302,10 +302,8 @@ describe("crossfilter picks", () => {
     expect(options).toEqual({
       channel: [["by_channel"], ["Email", "Paid", "Social"]],
       tier: [["by_tier"], [1, 2, 3]],
-      state: [
-        ["by_state", "states"],
-        ["Atlantis", "California", "New York", "Texas"],
-      ],
+      state: [["by_state"], ["Atlantis", "ca", "CA", "California", "NY", "Texas", "TX"]],
+      state_2: [["states"], ["California", "New York", "Texas"]],
     });
   });
 
@@ -325,7 +323,7 @@ describe("crossfilter picks", () => {
           problems.push(...(await checkKpis(d, where, `${name} ${key} ${view}`)));
           if (id !== "channel")
             problems.push(...(await checkChannels(d, where, `${name} ${key} ${view}`)));
-          if (id !== "state")
+          if (!id.startsWith("state"))
             problems.push(...(await checkStates(d, where, `${name} ${key} ${view}`)));
           checked++;
         }

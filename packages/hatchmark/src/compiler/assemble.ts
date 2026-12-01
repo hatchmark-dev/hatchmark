@@ -337,6 +337,7 @@ class Assembler {
   private readonly unfolded = new Set<string>();
   readonly requests = new Map<string, OtherRequest>();
   readonly folded = new Map<string, Set<string>>();
+  readonly hidden = new Map<string, Key[]>();
   private pending = 0;
 
   constructor(
@@ -1642,6 +1643,7 @@ class Assembler {
             )
             .map(({ c }) => c);
     const shown = block.limit === undefined ? sorted : sorted.slice(0, block.limit);
+    this.hidden.set(plan.blockId, sorted.slice(shown.length));
     const axis: CategoryAxis = { kind: "category", column, categories: shown };
     const targeted = this.chartTarget(
       block,
@@ -1901,6 +1903,11 @@ class Assembler {
       .sort((a, b) => a.value - b.value || compareKey(a.key, b.key, this.compareText));
     const empty = rows.length - positive.length - negative.length;
     const rest = positive.slice(limit);
+    const drawn = new Set(positive.slice(0, limit).map((r) => JSON.stringify(r.key)));
+    this.hidden.set(
+      plan.blockId,
+      rows.filter((r) => !drawn.has(JSON.stringify(r.key))).map((r) => r.key),
+    );
     const summed = rest.reduce((sum, r) => sum + r.value, 0);
     const folded =
       rest.length === 0
@@ -2066,6 +2073,10 @@ class Assembler {
         compareKey(a.key, b.key, this.compareText),
     );
     let rank = 0;
+    this.hidden.set(
+      plan.blockId,
+      found.slice(limit).map((r) => r.key),
+    );
     const rows: BarListRow[] = found.slice(0, limit).map((r, i) => {
       if (r.value === null) return r;
       if (i === 0 || found[i - 1]?.value !== r.value) rank = i + 1;
@@ -2253,6 +2264,11 @@ class Assembler {
       if (block.limit === undefined || sorted.length <= block.limit) return sorted;
       const rest = sorted.slice(block.limit);
       const folded = rest.map((r) => r.keys);
+      if (width === 1)
+        this.hidden.set(
+          plan.blockId,
+          folded.map((k) => k[0] ?? null),
+        );
       return [
         ...sorted.slice(0, block.limit),
         ...(block.other === true
@@ -2865,7 +2881,11 @@ export function pickValues(block: BlockData): (string | number | boolean | null)
 }
 
 /** Each block a crossfilter filter names, with the key each of its categories binds. */
-function withPicks(blocks: BlockData[], plan: QueryPlan): BlockData[] {
+function withPicks(
+  blocks: BlockData[],
+  plan: QueryPlan,
+  hidden: ReadonlyMap<string, Key[]>,
+): BlockData[] {
   return blocks.map((block) => {
     const param = plan.params.find(
       (p) => p.kind === "select" && p.crossfilter?.includes(block.id) === true,
@@ -2875,7 +2895,10 @@ function withPicks(blocks: BlockData[], plan: QueryPlan): BlockData[] {
       return block;
     }
     const keys = values.map((v) => (v === null ? null : optionKey(v, param.geos)));
-    return { ...block, pick: { id: param.id, keys } };
+    const more = (hidden.get(block.id) ?? []).filter(
+      (v): v is string | number | boolean => v !== null && v !== "",
+    );
+    return { ...block, pick: { id: param.id, keys, ...(more.length === 0 ? {} : { more }) } };
   });
 }
 
@@ -3050,7 +3073,7 @@ export function assembleWith(
     ...segmentFilter(plan, context),
     ...selectFilters(spec.filters, plan, context),
     metrics,
-    blocks: withPicks(blocks, plan),
+    blocks: withPicks(blocks, plan, assembler.hidden),
     ...(layoutGroups.length > 0 ? { layoutGroups } : {}),
     ...(file?.report === undefined
       ? {}
