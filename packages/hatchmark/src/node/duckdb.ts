@@ -34,6 +34,7 @@ import {
   type NonFinite,
   ORDINAL,
   type PlannedQuery,
+  planTimeColumns,
   pushdownSql,
   type QueryResult,
   queryColumns,
@@ -247,16 +248,15 @@ export async function createDuckDbExecutor(options: {
         sql: false,
       });
     }
-    if (query.tables === undefined) {
-      covered(query);
-      return source;
-    }
-    const tables: Record<string, SqlSource> = {};
-    for (const [name, input] of Object.entries(query.tables)) {
-      tables[name] = await current(name, input);
+    const loaded: Record<string, LoadedSource> = {};
+    for (const [name, input] of Object.entries(query.tables ?? {})) {
+      loaded[name] = await current(name, input);
     }
     covered(query);
-    return { ...source, tables };
+    const read = source.empty ? typedEmpty(source, query, loaded) : source;
+    return query.tables === undefined
+      ? read
+      : { ...read, tables: typedKeyTables(read, query, loaded) };
   };
 
   const pushable = (name: string) => {
@@ -281,7 +281,14 @@ export async function createDuckDbExecutor(options: {
       );
       const zone = source.timezone !== undefined ? { timezone: source.timezone } : {};
       return {
-        local: { name, relation: table, columns: schema.columns, ...zone, magnitudes: new Map() },
+        local: {
+          name,
+          relation: table,
+          columns: schema.columns,
+          ...zone,
+          magnitudes: new Map(),
+          empty: false,
+        },
         remote: { name, relation: session.relation, columns: schema.columns, ...zone },
         session,
         extents: new Map(),
@@ -463,10 +470,25 @@ async function pushedHorizon(
   return { ...(typeof value === "string" ? { latest: value } : {}), date: type === "DATE", naive };
 }
 
+/**
+ * The column types of a file source as DuckDB reads it, for ProjectHost.columnTypes; undefined when
+ * the file cannot be read, or when a CSV or JSON source has no rows, since its types are then
+ * inferred from no values.
+ */
 export async function describeColumnTypes(
   file: string,
   source: FileSource,
 ): Promise<{ name: string; type: string }[] | undefined> {
+  const read = await readColumnTypes(file, source);
+  return read === undefined || read.inferredFromNothing ? undefined : read.columns;
+}
+
+async function readColumnTypes(
+  file: string,
+  source: FileSource,
+): Promise<
+  { columns: { name: string; type: string }[]; inferredFromNothing: boolean } | undefined
+> {
   const reader = await openReader(source, file).catch((error: unknown) => {
     throw fileDatabaseError("", source, error);
   });
@@ -479,7 +501,13 @@ export async function describeColumnTypes(
       `DESCRIBE SELECT * FROM ${sql}`,
       values,
     );
-    return described.getRows().map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+    const columns = described
+      .getRows()
+      .map((row) => ({ name: String(row[0]), type: String(row[1]) }));
+    if (source.type !== "csv" && source.type !== "json")
+      return { columns, inferredFromNothing: false };
+    const sample = await reader.connection.runAndReadAll(`SELECT 1 FROM ${sql} LIMIT 1`, values);
+    return { columns, inferredFromNothing: sample.getRows().length === 0 };
   } catch (error) {
     const coded = fileDatabaseError("", source, error);
     if ((coded as { code?: unknown }).code !== undefined) throw coded;
@@ -525,7 +553,7 @@ export async function describeColumns(
   file: string,
   source: FileSource,
 ): Promise<string[] | undefined> {
-  return (await describeColumnTypes(file, source))?.map((c) => c.name);
+  return (await readColumnTypes(file, source))?.columns.map((c) => c.name);
 }
 
 const TYPES = { VARCHAR, BOOLEAN, INTEGER, BIGINT, HUGEINT, DOUBLE };
@@ -547,6 +575,100 @@ export function boundParams(params: Record<string, SqlValue>): {
 
 export interface LoadedSource extends SqlSource {
   magnitudes: Map<string, Promise<number | null>>;
+  empty: boolean;
+}
+
+const NUMERIC_AGGREGATES = new Set<MeasureComponent["aggregate"]>([
+  "sum",
+  "avg",
+  "min",
+  "max",
+  "median",
+]);
+
+/**
+ * The filters of a query that compare one of its columns with another source's key column.
+ */
+function keyFilters(query: PlannedQuery): Extract<Filter, { op: "in_table" | "not_in_table" }>[] {
+  const components = query.measures.flatMap((m) => m.components);
+  return [
+    ...components.flatMap((c) => [...c.filters, ...(c.anyOf ?? []).flatMap((s) => s.filters)]),
+    ...query.params.flatMap((p) =>
+      p.kind === "segment" ? p.segments.flatMap((s) => s.filters) : [],
+    ),
+  ].flatMap((f) => (f.op === "in_table" || f.op === "not_in_table" ? [f] : []));
+}
+
+const isTime = (type: string) => type === "DATE" || isTimestamp(type);
+
+/**
+ * A CSV or JSON source with no rows, such as a header-only CSV, as one query reads it. A reader
+ * infers VARCHAR for a column with no values, so a column the query compares with a populated
+ * source's key takes the key's type, a time column the query reads becomes DATE unless that key already made
+ * it a date or timestamp, and the other columns it aggregates as numbers become BIGINT.
+ */
+function typedEmpty(
+  source: LoadedSource,
+  query: PlannedQuery,
+  tables: Readonly<Record<string, LoadedSource>>,
+): LoadedSource {
+  const wanted = new Map<string, string>();
+  for (const c of query.measures.flatMap((m) => m.components)) {
+    if (c.column !== undefined && NUMERIC_AGGREGATES.has(c.aggregate)) {
+      wanted.set(column(source, c.column).name, "BIGINT");
+    }
+  }
+  for (const f of keyFilters(query)) {
+    const table = tables[f.table];
+    if (table !== undefined && !table.empty) {
+      wanted.set(column(source, f.column).name, column(table, f.key).type);
+    }
+  }
+  for (const c of planTimeColumns({ queries: [query] })) {
+    if (c.source !== query.source) continue;
+    const name = column(source, c.column).name;
+    if (!isTime(wanted.get(name) ?? "")) wanted.set(name, "DATE");
+  }
+  return cast(source, wanted);
+}
+
+/**
+ * The key tables of a query with each key column of an empty CSV or JSON key table read as the type
+ * of the column it is compared with.
+ */
+function typedKeyTables(
+  source: SqlSource,
+  query: PlannedQuery,
+  tables: Readonly<Record<string, LoadedSource>>,
+): Record<string, SqlSource> {
+  const wanted = new Map<string, Map<string, string>>();
+  for (const f of keyFilters(query)) {
+    const table = tables[f.table];
+    if (table === undefined || !table.empty) continue;
+    const keys = wanted.get(f.table) ?? new Map<string, string>();
+    keys.set(column(table, f.key).name, column(source, f.column).type);
+    wanted.set(f.table, keys);
+  }
+  return Object.fromEntries(
+    Object.entries(tables).map(([name, table]) => {
+      const keys = wanted.get(name);
+      return [name, keys === undefined ? table : cast(table, keys)];
+    }),
+  );
+}
+
+function cast<T extends SqlSource>(source: T, wanted: ReadonlyMap<string, string>): T {
+  const retyped = source.columns.flatMap((c) => {
+    const type = wanted.get(c.name);
+    return type !== undefined && type !== "VARCHAR" && c.type === "VARCHAR" ? [{ ...c, type }] : [];
+  });
+  if (retyped.length === 0) return source;
+  const types = new Map(retyped.map((c) => [c.name, c.type]));
+  return {
+    ...source,
+    relation: `(SELECT * REPLACE (${retyped.map((c) => `CAST(${quote(c.name)} AS ${c.type}) AS ${quote(c.name)}`).join(", ")}) FROM ${source.relation})`,
+    columns: source.columns.map((c) => ({ ...c, type: types.get(c.name) ?? c.type })),
+  };
 }
 
 function readerSql(
@@ -1010,12 +1132,14 @@ async function loadRows(
     .getRows()
     .map((row) => ({ name: String(row[0]), type: String(row[1]) }))
     .filter((c) => c.name !== "__hm_ord");
+  const [count] = (await connection.runAndReadAll(`SELECT count(*) FROM ${table}`)).getRows();
   return {
     name,
     relation: table,
     columns,
     ...(source.timezone !== undefined ? { timezone: source.timezone } : {}),
     magnitudes: new Map(),
+    empty: (source.type === "csv" || source.type === "json") && count?.[0] === 0n,
   };
 }
 
