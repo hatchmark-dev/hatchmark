@@ -128,7 +128,11 @@ describe("the serve API", () => {
     const { pages } = await apiDashboards(out);
     const state = resolvePageState(pages[0] as never, new URLSearchParams(query));
     if ("problem" in state) throw new Error(state.problem.message);
-    expect(payload.block).toEqual(state.data.blocks.find((b) => b.id === "by_category"));
+    const shown = state.data.blocks.find((b) => b.id === "by_category");
+    if (shown === undefined || !("pick" in shown)) throw new Error("by_category offers no pick");
+    const { pick, ...unpicked } = shown;
+    expect(pick?.id).toBe("category");
+    expect(payload.block).toEqual(unpicked);
     expect(payload.state).toEqual({
       period: "last_30_days",
       grain: "month",

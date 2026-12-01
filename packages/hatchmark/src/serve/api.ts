@@ -330,7 +330,10 @@ export function createApi(
             },
           };
     }
-    return { value: payloadOf(resolved, id, look, meta) };
+    const offered = new Set(
+      [...(page.segments?.crossfilter ?? []), ...(page.data.selectFilters ?? [])].map((f) => f.id),
+    );
+    return { value: payloadOf(resolved, id, look, meta, offered) };
   };
 
   return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
@@ -445,8 +448,20 @@ export function createApi(
   };
 }
 
-function payloadOf(resolved: PageState, id: string, look: BlockLook, { build, freshness }: Meta) {
-  const payload = blockPayload(resolved.data, id, look, {
+function payloadOf(
+  resolved: PageState,
+  id: string,
+  look: BlockLook,
+  { build, freshness }: Meta,
+  offered: ReadonlySet<string>,
+) {
+  const blocks = resolved.data.blocks.map((block) => {
+    if (block.id !== id || !("pick" in block) || block.pick === undefined) return block;
+    if (offered.has(block.pick.id)) return block;
+    const { pick: _, ...unpicked } = block;
+    return unpicked;
+  });
+  const payload = blockPayload({ ...resolved.data, blocks }, id, look, {
     geographies: usedGeographies(resolved.data.blocks),
     ...(resolved.picks ? { picks: resolved.picks } : {}),
     ...(resolved.cleared ? { cleared: resolved.cleared } : {}),
