@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildProject, EXAMPLE, removeProjects, writeExample } from "../node/fixture.js";
 import { fromYaml } from "../yaml.js";
@@ -10,6 +10,7 @@ let browser: Browser;
 let root: string;
 let automatic: string;
 let single: string;
+let many: string;
 
 beforeAll(async () => {
   const dashboard = async (name: string) =>
@@ -27,6 +28,19 @@ beforeAll(async () => {
   for (const dir of [root, automatic]) await writeReport(dir);
   for (const dir of [root, automatic]) expect((await buildProject(dir)).code).toBe(0);
   expect((await buildProject(root, ["--out", "published/nested"])).code).toBe(0);
+  const names = Array.from({ length: 24 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
+  const labels: Record<string, string> = { p01: "Café", p02: "가게", p03: "고객" };
+  many = await writeExample(
+    { nav: names.map((page) => (labels[page] ? { page, label: labels[page] } : page)) },
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        { title: `Page ${name.slice(1)}`, blocks: [{ type: "kpi", metric: "revenue" }] },
+      ]),
+    ),
+  );
+  const built = await buildProject(many);
+  expect(built.code, JSON.stringify(built.report)).toBe(0);
   browser = await chromium.launch();
 });
 
@@ -172,6 +186,273 @@ describe("navigation", () => {
     await page.getByRole("button", { name: "Close" }).click();
     expect(await sheet.isVisible()).toBe(false);
     await page.close();
+  });
+
+  it("finds a page from Ctrl+K or Cmd+K by title or group, and opens it with Enter", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(`${url("trends")}?theme=dark`);
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    const input = finder.getByRole("combobox", { name: "Find a page" });
+    const options = finder.getByRole("option");
+    expect(await finder.isVisible()).toBe(false);
+    await page.keyboard.press("Control+k");
+    expect(await finder.isVisible()).toBe(true);
+    expect(await input.evaluate((e) => e === document.activeElement)).toBe(true);
+    expect(await options.allTextContents()).toEqual([
+      "Global sales",
+      "Sales trendsFinance",
+      "October reviewFinance",
+    ]);
+    const selected = finder.locator("[aria-selected=true]");
+    expect(await selected.textContent()).toBe("Sales trendsFinance");
+    expect(await selected.getAttribute("aria-current")).toBe("page");
+    expect(await input.getAttribute("aria-activedescendant")).toBe(
+      await selected.getAttribute("id"),
+    );
+    await page.keyboard.press("Meta+k");
+    expect(await finder.isVisible()).toBe(false);
+    await page.keyboard.press("Meta+k");
+    expect(await input.inputValue()).toBe("");
+    await input.fill("octrev");
+    expect(await options.allTextContents()).toEqual(["October reviewFinance"]);
+    expect(await options.first().getAttribute("href")).toBe("../2026-10/index.html?theme=dark");
+    await input.fill("fin");
+    expect(await options.allTextContents()).toEqual([
+      "Sales trendsFinance",
+      "October reviewFinance",
+    ]);
+    expect(await options.first().locator("mark").allTextContents()).toEqual(["Fin"]);
+    await input.fill("zzz");
+    expect(await options.count()).toBe(0);
+    expect(await finder.getByText("No matching pages").isVisible()).toBe(true);
+    await input.fill("sal");
+    expect(await options.allTextContents()).toEqual(["Sales trendsFinance", "Global sales"]);
+    await page.keyboard.press("ArrowUp");
+    expect(await selected.textContent()).toBe("Global sales");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/sales\/index\.html\?theme=dark$/);
+    await page.close();
+  });
+
+  it("opens from the sidebar button, returns focus on Escape, and leaves Ctrl+K to a focused field", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(url("sales"));
+    const button = page.locator("nav.hm-nav").getByRole("button", { name: "Find a page" });
+    expect(await button.locator("kbd").textContent()).toBe(
+      process.platform === "darwin" ? "\u2318K" : "Ctrl K",
+    );
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    expect(await page.locator(".hm-find-dialog").count()).toBe(0);
+    await button.click();
+    expect(await finder.isVisible()).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => finder.isVisible()).toBe(false);
+    expect(await button.evaluate((e) => e === document.activeElement)).toBe(true);
+    await page.evaluate(() => {
+      const field = document.createElement("input");
+      document.body.prepend(field);
+      field.focus();
+    });
+    await page.keyboard.press("Control+k");
+    expect(await finder.isVisible()).toBe(false);
+    await button.click();
+    const focused = await page.evaluate(async () => {
+      const field = document.querySelector("input");
+      const dialog = document.querySelector(".hm-find-dialog");
+      const closed = new Promise((resolve) =>
+        dialog?.addEventListener("close", resolve, { once: true }),
+      );
+      dialog?.querySelector<HTMLButtonElement>(".hm-find-close")?.click();
+      field?.focus();
+      await closed;
+      return document.activeElement === field;
+    });
+    expect(focused).toBe(true);
+    await page.keyboard.press("Control+k");
+    expect(await finder.isVisible()).toBe(false);
+    await page.emulateMedia({ media: "print" });
+    expect(await button.isVisible()).toBe(false);
+    await page.close();
+  });
+
+  it("opens from the bar's search button on a phone and follows a tapped page", async () => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto(url("sales"));
+    const button = page.getByRole("button", { name: "Find a page" });
+    expect(await button.count()).toBe(1);
+    expect((await button.boundingBox())?.height).toBe(44);
+    await button.tap();
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    expect((await finder.boundingBox())?.width).toBe(374);
+    await finder.getByRole("combobox").fill("oct");
+    await finder.getByRole("option", { name: /October review/ }).tap();
+    await page.waitForURL(/\/2026-10\/index\.html$/);
+    expect(await page.locator(".hm-navbar-page").textContent()).toBe("October review");
+    await context.close();
+  });
+
+  it("keeps Tab inside the finder and returns focus to the button that opened it", async () => {
+    for (const engine of [chromium, webkit]) {
+      const other = engine === chromium ? browser : await engine.launch();
+      const page = await other.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.goto(url("sales"));
+      const button = page.locator("nav.hm-nav").getByRole("button", { name: "Find a page" });
+      await button.click();
+      const finder = page.getByRole("dialog", { name: "Find a page" });
+      const focused = () =>
+        page.evaluate(() => [
+          document.activeElement?.getAttribute("aria-label"),
+          document.hasFocus(),
+        ]);
+      for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab"]) await page.keyboard.press(key);
+      expect(await focused()).toEqual(["Find a page", true]);
+      await page.keyboard.press("Tab");
+      expect(await focused()).toEqual(["Close", true]);
+      await page.keyboard.press("Enter");
+      expect(await finder.isVisible()).toBe(false);
+      expect(await button.evaluate((e) => e === document.activeElement)).toBe(true);
+      await page.close();
+      if (other !== browser) await other.close();
+    }
+    const phone = await webkit.launch();
+    const context = await phone.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto(url("sales"));
+    await page.locator("[data-hm-find]:visible").tap();
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label")))
+      .toBe("Find a page");
+    await phone.close();
+  });
+
+  it("opens only for K, not for dead keys, composition or a field inside a shadow root", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(url("sales"));
+    type Press = { key: string; code: string; isComposing?: boolean };
+    const press = (init: Press, inShadow = false) =>
+      page.evaluate(
+        ({ init, inShadow }: { init: Press; inShadow: boolean }) => {
+          let target: HTMLElement = document.body;
+          if (inShadow) {
+            const host = document.createElement("div");
+            document.body.append(host);
+            target = host
+              .attachShadow({ mode: "open" })
+              .appendChild(document.createElement("input"));
+            target.focus();
+          }
+          const event = new KeyboardEvent("keydown", {
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            ...init,
+          });
+          target.dispatchEvent(event);
+          const dialog = document.querySelector<HTMLDialogElement>(".hm-find-dialog");
+          const open = dialog?.open ?? false;
+          dialog?.close();
+          return [event.defaultPrevented, open];
+        },
+        { init, inShadow },
+      );
+    expect(await press({ key: "Dead", code: "KeyK" })).toEqual([false, false]);
+    expect(await press({ key: "k", code: "KeyK", isComposing: true })).toEqual([false, false]);
+    expect(await press({ key: "k", code: "KeyK" }, true)).toEqual([false, false]);
+    expect(await press({ key: "t", code: "KeyK" })).toEqual([false, false]);
+    expect(await press({ key: "k", code: "KeyV" })).toEqual([true, true]);
+    expect(await press({ key: "ㅏ", code: "KeyK" })).toEqual([true, true]);
+    await page.evaluate(() => {
+      const editor = document.createElement("div");
+      editor.contentEditable = "true";
+      editor.innerHTML = '<svg tabindex="0" width="10" height="10"></svg>';
+      document.body.prepend(editor);
+      editor.querySelector("svg")?.focus();
+    });
+    await page.keyboard.press("Control+k");
+    expect(
+      await page.locator(".hm-find-dialog").evaluate((d) => (d as HTMLDialogElement).open),
+    ).toBe(false);
+    await page.close();
+  });
+
+  it("matches composed and decomposed accents and keeps Hangul syllables apart", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(url("p10", many));
+    await page.keyboard.press("Control+k");
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    const input = finder.getByRole("combobox");
+    const options = finder.getByRole("option");
+    for (const [query, found] of [
+      ["cafe\u0301", ["Café"]],
+      ["café", ["Café"]],
+      ["CAFE", ["Café"]],
+      ["가", ["가게"]],
+      ["고", ["고객"]],
+    ] as const) {
+      await input.fill(query);
+      expect(await options.allTextContents()).toEqual(found);
+    }
+    expect(await options.first().locator("mark").allTextContents()).toEqual(["고"]);
+    await page.close();
+  });
+
+  it("shows the current page when it opens far down the list, and stays on it with Enter", async () => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const start = `${url("p24", many)}?theme=dark`;
+    await page.goto(start);
+    await page.keyboard.press("Control+k");
+    const finder = page.getByRole("dialog", { name: "Find a page" });
+    const selected = finder.locator("[aria-selected=true]");
+    expect(await selected.textContent()).toBe("Page 24");
+    const list = await finder.locator(".hm-find-list").boundingBox();
+    const row = await selected.boundingBox();
+    expect(row && list && row.y >= list.y && row.y + row.height <= list.y + list.height).toBe(true);
+    expect(await selected.getAttribute("href")).toBe(start);
+    await page.keyboard.press("Enter");
+    expect(await finder.isVisible()).toBe(false);
+    expect(page.url()).toBe(start);
+    await page.close();
+  });
+
+  it.each([
+    [390, 844],
+    [844, 390],
+  ])("fits the finder to the visible part of a %i × %i phone screen", async (width, height) => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await context.newPage();
+    await page.goto(url("p01", many));
+    await page.locator("[data-hm-find]:visible").tap();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.7 });
+    await page.waitForTimeout(200);
+    const gap = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>(".hm-find-list");
+      if (!list || !visualViewport) return Number.NaN;
+      list.scrollTop = list.scrollHeight;
+      const last = list.lastElementChild?.getBoundingClientRect();
+      return (
+        visualViewport.offsetTop +
+        visualViewport.height -
+        (last?.bottom ?? Number.POSITIVE_INFINITY)
+      );
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+    await context.close();
   });
 
   it("hides every part of the navigation in print and keeps the header brand", async () => {
