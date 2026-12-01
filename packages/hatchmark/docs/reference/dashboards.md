@@ -345,14 +345,17 @@ The built page stays static, so build computes what each choice needs:
   day-level totals;
 - within each, one run for "All" and one per value of each `select` filter (one per option with
   `options`);
-- within each, one run per value a reader can pick in a block.
+- within each, one run per value a reader can pick in a block. When no block a pick changes reads a
+  `select` filter, the pick is run once for that filter's choices and shared by all of them.
 
 Past 16 combinations, build warns with the count (HM4026); past 256 it stops (HM4025). Both name the
 fixes: a column with fewer values, or a split page. The page carries one combination's data whole
 and, for every other one, only what differs from it, so a block no filter changes is written once.
 Picks stay within 256 states and the page
 budget: columns with the most states are left out first, each named with HM4027 and its arithmetic,
-such as "43 values × 12 combinations of the other filters would need 516 more states". Show fewer
+such as "43 values × 12 combinations of the other filters would need 516 more states". Values that
+only show once another value is picked come last, and past 256 states HM4027 counts the picks left
+out, such as `leaves out 62 picks of "country"`. Show fewer
 values in those blocks (`limit`), drop a header filter, or move blocks to another dashboard. Above
 3 MB, build warns (HM5002) and names what weighs the most.
 

@@ -508,9 +508,10 @@ export async function runSegmentData(
  * fewest first, while the page stays within MAX_FILTER_STATES states and its picks within room
  * bytes; a column past either is left out with an HM4027 warning. A column whose blocks show more
  * than MAX_PICK_VALUES values offers no pick, without a warning. Values that only another pick
- * shows go in while both hold, and are left out without a warning past them: their rows show
- * without a pick. segments is the page's SegmentData, undefined without other filters; page is
- * the data and presets it shows then.
+ * shows go in while both hold; past room they are left out without a warning, and past
+ * MAX_FILTER_STATES with an HM4027 warning per column. Their rows show without a pick. segments
+ * is the page's SegmentData, undefined without other filters; page is the data and presets it
+ * shows then.
  */
 export async function runCrossfilterStates(
   project: Project,
@@ -583,7 +584,9 @@ export async function runCrossfilterStates(
   const warnings: Diagnostic[] = [];
   const pickWarnings = new Map<string, Diagnostic[]>();
   let used = segments ? 0 : bytes(Object.fromEntries(headers));
+  let ran = 0;
   const build = async (batch: [string, Candidate][]) => {
+    ran += batch.length;
     const bindings = batch.map(([, c]) => ({
       ...(segments ? stateBindings(segments, c.state) : {}),
       [c.id]: [c.option.value],
@@ -614,9 +617,9 @@ export async function runCrossfilterStates(
     return { errors, built: built.map(([key, c, state]) => [key, c, state] as const) };
   };
   const full: { c: Candidate; state: SegmentState }[] = [];
-  const keep = (key: string, c: Candidate, state: SegmentState) => {
+  const keep = (key: string, c: Candidate, state: SegmentState, size?: number) => {
     const pick = pickState(c.state, state);
-    used += bytes(pick);
+    used += size ?? bytes(pick);
     picks[key] = pick;
     warnings.push(...(pickWarnings.get(key) ?? []));
     full.push({ c, state });
@@ -629,19 +632,26 @@ export async function runCrossfilterStates(
     const pointer = plan.blocks.find((b) => b.blockId === id)?.pointer ?? "";
     return file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {};
   };
+  const cutWarning = (param: (typeof params)[number], message: string): Diagnostic => ({
+    code: "HM4027",
+    severity: "warning",
+    message,
+    ...located(param.crossfilter?.[0] ?? ""),
+    help: `a page computes the other blocks ahead for every value a reader can pick; show fewer "${param.column}" values in those blocks (a limit), drop a header filter, or move blocks to another dashboard`,
+    docs: docsCommand("HM4027"),
+  });
+  const blocksOf = (param: (typeof params)[number]) =>
+    param.crossfilter?.map((b) => `"${b}"`).join(", ");
   const leftOut = (
     param: (typeof params)[number],
     values: number,
     states: number,
     why: string,
-  ): Diagnostic => ({
-    code: "HM4027",
-    severity: "warning",
-    message: `dashboard "${dashboard}" offers no pick of "${param.column}" in ${param.crossfilter?.map((b) => `"${b}"`).join(", ")}: ${values} values${headers.length > 1 ? ` × ${headers.length} combinations of the other filters` : ""} would need ${states} more states, ${why}`,
-    ...located(param.crossfilter?.[0] ?? ""),
-    help: `a page computes the other blocks ahead for every value a reader can pick; show fewer "${param.column}" values in those blocks (a limit), drop a header filter, or move blocks to another dashboard`,
-    docs: docsCommand("HM4027"),
-  });
+  ): Diagnostic =>
+    cutWarning(
+      param,
+      `dashboard "${dashboard}" offers no pick of "${param.column}" in ${blocksOf(param)}: ${values} values${headers.length > 1 ? ` × ${headers.length} combinations of the other filters` : ""} would need ${states} more states, ${why}`,
+    );
   const first = unique(
     headers.flatMap(([header, state]) =>
       shownIn(
@@ -659,50 +669,205 @@ export async function runCrossfilterStates(
         a.pending.length - b.pending.length ||
         (a.param.id < b.param.id ? -1 : a.param.id > b.param.id ? 1 : 0),
     );
+  const readers = (id: string) =>
+    new Set(
+      plan.blocks
+        .filter((b) => b.queryIds.some((q) => queries.get(q)?.params.some((p) => p.id === id)))
+        .map((b) => b.blockId),
+    );
+  type Built = readonly [string, Candidate, SegmentState];
+  const sharedPicks = (id: string, pending: [string, Candidate][]) => {
+    const selects = segments?.selects ?? [];
+    if (selects.length === 0 || headers.some(([, s]) => s.periods?.custom !== undefined))
+      return undefined;
+    const own = readers(id);
+    const free = selects.flatMap((s, i) => {
+      const other = readers(s.id);
+      return [...own].some((b) => other.has(b)) ? [] : [i];
+    });
+    if (free.length === 0) return undefined;
+    const blocked = new Set(free.flatMap((i) => [...readers(selects[i]?.id ?? "")]));
+    const groupOf = (header: string) =>
+      JSON.stringify(
+        (JSON.parse(header) as unknown[]).map((slot, i) => (free.includes(i) ? null : slot)),
+      );
+    const groups = new Map<string, [string, SegmentState][]>();
+    for (const entry of headers) {
+      const group = groupOf(entry[0]);
+      groups.set(group, [...(groups.get(group) ?? []), entry]);
+    }
+    if ([...groups.values()].every((members) => members.length === 1)) return undefined;
+    const runs: [string, Candidate][] = [];
+    const add = (header: string, state: SegmentState, option: SelectOption) => {
+      const key = crossKey(header, id, option.key);
+      if (!runs.some(([k]) => k === key)) runs.push([key, { header, state, id, option }]);
+    };
+    for (const [group, [rep, ...others]] of groups) {
+      if (rep === undefined) continue;
+      for (const [, c] of pending) if (groupOf(c.header) === group) add(rep[0], rep[1], c.option);
+      for (const [header, state] of others) {
+        const probe = pending.find(([, c]) => c.header === header);
+        if (probe !== undefined) add(header, state, probe[1].option);
+      }
+    }
+    const text = (value: unknown) => JSON.stringify(value);
+    const swap = (
+      target: DashboardData | undefined,
+      base: DashboardData | undefined,
+      picked: DashboardData | undefined,
+    ): DashboardData | undefined => {
+      if (target === undefined || base === undefined || picked === undefined) return undefined;
+      const count = base.blocks.length;
+      if (target.blocks.length !== count || picked.blocks.length !== count) return undefined;
+      const blocks: BlockData[] = [];
+      for (const [i, before] of base.blocks.entries()) {
+        const after = picked.blocks[i] as BlockData;
+        const mine = target.blocks[i] as BlockData;
+        if (after.id !== before.id || mine.id !== before.id) return undefined;
+        if (text(after) === text(before)) blocks.push(mine);
+        else if (blocked.has(before.id) || text(mine) !== text(before)) return undefined;
+        else blocks.push(after);
+      }
+      return { ...target, blocks };
+    };
+    const derive = (
+      c: Candidate,
+      rep: SegmentState,
+      picked: SegmentState,
+    ): SegmentState | undefined => {
+      if (picked.periods?.custom !== undefined) return undefined;
+      const data = swap(c.state.data, rep.data, picked.data);
+      if (data === undefined) return undefined;
+      const select = { ...(c.state.select ?? {}), [id]: [c.option.value] };
+      const periods = c.state.periods;
+      if (periods === undefined)
+        return picked.periods === undefined && rep.periods === undefined
+          ? { selected: c.state.selected, select, data }
+          : undefined;
+      const keys = Object.keys(periods.presets);
+      if (
+        text(keys) !== text(Object.keys(rep.periods?.presets ?? {})) ||
+        text(keys) !== text(Object.keys(picked.periods?.presets ?? {}))
+      )
+        return undefined;
+      const presets: Record<string, DashboardData> = {};
+      for (const key of keys) {
+        const view = swap(
+          periods.presets[key],
+          rep.periods?.presets[key],
+          picked.periods?.presets[key],
+        );
+        if (view === undefined) return undefined;
+        presets[key] = view;
+      }
+      return { selected: c.state.selected, select, data, periods: { ...periods, presets } };
+    };
+    const copy = (column: readonly Built[]): Built[] | undefined => {
+      const ran = new Map(column.map((b) => [b[0], b]));
+      const copies: Built[] = [];
+      for (const [group, [rep]] of groups) {
+        if (rep === undefined) continue;
+        for (const [key, c] of pending) {
+          if (groupOf(c.header) !== group) continue;
+          const source = ran.get(crossKey(rep[0], id, c.option.key));
+          if (source === undefined) return undefined;
+          const state = derive(c, rep[1], source[2]);
+          if (state === undefined) return undefined;
+          const real = ran.get(key);
+          pickWarnings.set(key, pickWarnings.get(source[0]) ?? []);
+          if (real === undefined) copies.push([key, c, state]);
+          else if (text(pickState(c.state, real[2])) !== text(pickState(c.state, state)))
+            return undefined;
+        }
+      }
+      return copies;
+    };
+    return { runs, copy };
+  };
   const live: typeof params = [];
+  let refused = 0;
+  const built = () => headers.length + ran - refused;
   for (const { param, pending } of columns) {
     if (pending.length === 0) continue;
     const values = new Set(pending.map(([, c]) => c.option.key)).size;
     if (values > MAX_PICK_VALUES) continue;
-    const states = headers.length + Object.keys(picks).length;
-    if (states + pending.length > MAX_FILTER_STATES) {
+    const states = built();
+    const offer = sharedPicks(param.id, pending);
+    const under = (n: number) => states + n <= MAX_FILTER_STATES;
+    const worst = new Set([...(offer?.runs ?? []), ...pending].map(([key]) => key)).size;
+    const shared =
+      offer !== undefined &&
+      offer.runs.length < pending.length &&
+      (under(worst) || !under(pending.length))
+        ? offer
+        : undefined;
+    const runs = shared?.runs ?? pending;
+    if (states + runs.length > MAX_FILTER_STATES) {
       diagnostics.push(
         leftOut(
           param,
           values,
-          pending.length,
+          runs.length,
           `past the ${MAX_FILTER_STATES} a page builds (it has ${states})`,
         ),
       );
       continue;
     }
-    const [sample, ...rest] = pending;
+    const [sample, ...rest] = runs;
     if (sample === undefined) continue;
     const probe = await build([sample]);
     if (probe.errors.length > 0) return { diagnostics: probe.errors };
-    const [built] = probe.built;
-    if (built === undefined) continue;
+    const [first] = probe.built;
+    if (first === undefined) continue;
     const tooLarge = (size: number) =>
       leftOut(
         param,
         values,
-        pending.length,
+        runs.length,
         `about ${megabytes(size)} MB of data, past the ${megabytes(Math.max(0, room - used))} MB the page has left for picks`,
       );
-    const estimate = bytes(pickState(built[1].state, built[2])) * pending.length;
+    const estimate = bytes(pickState(first[1].state, first[2])) * runs.length;
     if (used + estimate > room) {
+      refused += 1;
       diagnostics.push(tooLarge(estimate));
       continue;
     }
     const done = await build(rest);
     if (done.errors.length > 0) return { diagnostics: done.errors };
-    const column = [built, ...done.built];
-    const size = column.reduce((sum, [, c, state]) => sum + bytes(pickState(c.state, state)), 0);
+    let column: (typeof done.built)[number][] = [first, ...done.built];
+    let copies: (typeof done.built)[number][] = [];
+    if (shared !== undefined) {
+      const copied = shared.copy(column);
+      if (copied === undefined) {
+        const ran = new Set(column.map(([key]) => key));
+        const left = pending.filter(([key]) => !ran.has(key));
+        if (built() + left.length > MAX_FILTER_STATES) {
+          diagnostics.push(
+            leftOut(
+              param,
+              values,
+              pending.length,
+              `past the ${MAX_FILTER_STATES} a page builds (it has ${built()})`,
+            ),
+          );
+          continue;
+        }
+        const more = await build(left);
+        if (more.errors.length > 0) return { diagnostics: more.errors };
+        column = [...column, ...more.built];
+      } else copies = copied;
+      const wanted = new Set(pending.map(([key]) => key));
+      column = column.filter(([key]) => wanted.has(key));
+    }
+    const size =
+      column.reduce((sum, [, c, state]) => sum + bytes(pickState(c.state, state)), 0) +
+      copies.reduce((sum, [key]) => sum + bytes({ like: key }), 0);
     if (used + size > room) {
       diagnostics.push(tooLarge(size));
       continue;
     }
     for (const b of column) keep(...b);
+    for (const b of copies) keep(...b, bytes({ like: b[0] }));
     live.push(param);
   }
   const ids = live.map((p) => p.id);
@@ -735,9 +900,13 @@ export async function runCrossfilterStates(
     ),
     ...survivors(),
   ]);
+  const cut = new Map<string, Set<string>>();
   while (revealed.length > 0) {
-    const left = Math.max(0, MAX_FILTER_STATES - headers.length - Object.keys(picks).length);
+    const left = Math.max(0, MAX_FILTER_STATES - built());
     const batch = used > room ? [] : revealed.slice(0, left);
+    if (used <= room)
+      for (const [key, c] of revealed.slice(left))
+        cut.set(c.id, (cut.get(c.id) ?? new Set()).add(key));
     if (batch.length === 0) break;
     for (const [key] of batch) tried.add(key);
     const done = await build(batch);
@@ -759,6 +928,16 @@ export async function runCrossfilterStates(
       ),
       ...survivors(),
     ]);
+  }
+  for (const param of live) {
+    const count = cut.get(param.id)?.size ?? 0;
+    if (count > 0)
+      diagnostics.push(
+        cutWarning(
+          param,
+          `dashboard "${dashboard}" leaves out ${count} picks of "${param.column}" in ${blocksOf(param)}, past the ${MAX_FILTER_STATES} a page builds`,
+        ),
+      );
   }
   const compare = compareOptions(page.data.locale);
   const crossfilter = live.flatMap((param): CrossfilterChoices[] => {
