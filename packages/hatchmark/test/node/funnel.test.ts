@@ -150,7 +150,7 @@ const DASHBOARDS = {
   dates: funnel({ start: "2026-02-03", end: "2026-03-17" }),
   all: funnel("all_time"),
   distinct: funnel({ last_complete: "quarter" }, ["users", "buyers"]),
-  late: funnel({ last_complete: "month" }, ["sessions", "product_viewers", "late_orders"]),
+  late: funnel("month_to_date", ["sessions", "product_viewers", "late_orders"]),
   empty: funnel({ start: "2025-03-01", end: "2025-04-01" }),
   social: {
     ...funnel({ start: "2026-01-01", end: "2026-05-01" }),
@@ -203,12 +203,14 @@ async function oracleFunnel(
   to: string | undefined,
   steps: string[],
   where = "TRUE",
+  through = "TRUE",
 ): Promise<{ values: (number | null)[]; shares: (number | null)[]; overall: number | null }> {
   const local = `CAST(event_at AT TIME ZONE '${NY}' AS DATE)`;
-  const window =
-    from === undefined
-      ? `${local} < DATE '${to}'`
-      : `${local} >= DATE '${from}' AND ${local} < DATE '${to}'`;
+  const window = [
+    from === undefined ? "TRUE" : `${local} >= DATE '${from}'`,
+    to === undefined ? "TRUE" : `${local} < DATE '${to}'`,
+    through,
+  ].join(" AND ");
   const sql: Record<string, string> = {
     sessions: "count(*) FILTER (WHERE event = 'session')",
     product_viewers: "count(*) FILTER (WHERE event = 'view')",
@@ -299,42 +301,49 @@ describe("funnel blocks against a SQL oracle", () => {
   });
 
   it.each([
-    ["the last complete month", "may", "2026-06-01", "2026-06-30"],
-    ["a range of dates", "dates", "2026-02-03", "2026-03-17"],
-    ["a rolling range", "rolling", "2026-04-01", "2026-06-30"],
-  ] as const)("reads every step and share over %s", async (_, name, from, to) => {
+    ["the last complete month", "may", "2026-05-01", "2026-06-01", "2026-06-01"],
+    ["a range of dates", "dates", "2026-02-03", "2026-03-17", "2026-03-17"],
+    ["a rolling range", "rolling", "2026-04-02", undefined, "2026-07-01"],
+  ] as const)("reads every step and share over %s", async (_, name, from, to, end) => {
     const out = await run(project.root, project.project, name);
     const b = block(out.data);
-    expect(b.window).toEqual({ start: from, end: to });
+    expect(b.window).toMatchObject({ start: from, end });
     expectMatches(b, await oracleFunnel(from, to, STEPS));
     expect(b.steps[1]?.fromPrevious).toBeLessThan(1);
   });
 
   it("reads all time over every row", async () => {
     const all = block((await run(project.root, project.project, "all")).data);
-    expectMatches(all, await oracleFunnel(undefined, "2026-06-30", STEPS));
+    expectMatches(all, await oracleFunnel(undefined, undefined, STEPS));
   });
 
   it("reads every step through the horizon of the step whose source ends first", async () => {
     const b = block((await run(project.root, project.project, "late")).data);
-    expect(b.window).toEqual({ start: "2026-06-01", end: "2026-06-19" });
+    expect(b.window).toMatchObject({ start: "2026-06-01", end: "2026-06-20" });
+    const late = path.join(project.root, "data/late.csv");
     expectMatches(
       b,
-      await oracleFunnel("2026-06-01", "2026-06-19", ["sessions", "product_viewers", "orders"]),
+      await oracleFunnel(
+        "2026-06-01",
+        undefined,
+        ["sessions", "product_viewers", "orders"],
+        "TRUE",
+        `event_at <= (SELECT max(event_at) FROM read_csv('${late}'))`,
+      ),
     );
   });
 
   it("reads distinct counts per step, never added up", async () => {
     const b = block((await run(project.root, project.project, "distinct")).data);
-    expect(b.window).toEqual({ start: "2026-04-01", end: "2026-06-30" });
-    expectMatches(b, await oracleFunnel("2026-04-01", "2026-06-30", ["users", "buyers"]));
+    expect(b.window).toEqual({ start: "2026-01-01", end: "2026-04-01" });
+    expectMatches(b, await oracleFunnel("2026-01-01", "2026-04-01", ["users", "buyers"]));
   });
 
   it("recomputes every step under a select filter, including a channel with no rows", async () => {
     const email = block((await run(project.root, project.project, "email")).data);
     expectMatches(
       email,
-      await oracleFunnel("2026-04-01", "2026-06-30", STEPS, "channel = 'Email'"),
+      await oracleFunnel("2026-01-01", "2026-04-01", STEPS, "channel = 'Email'"),
     );
     const social = block((await run(project.root, project.project, "social")).data);
     expect(social.window).toEqual({ start: "2026-01-01", end: "2026-05-01" });
