@@ -551,6 +551,40 @@ describe("map in a browser", () => {
     expect(await leaders("map-us-rate")).toEqual(expect.arrayContaining(["CT", "RI", "DC"]));
   });
 
+  it.each(["map-india-states", "map-us-rate"])(
+    "%s at 1440 px: no leader label takes the pointer over a region",
+    async (name) => {
+      const page = await open(name, 1440);
+      const stolen = await page.evaluate(() => {
+        const svg = document.querySelector<SVGSVGElement>("svg[data-hm-kind=map]");
+        const regions = [
+          ...document.querySelectorAll<SVGPathElement>(
+            "svg[data-hm-kind=map] .hm-regions path[data-hm-r]",
+          ),
+        ];
+        const matrix = svg?.getScreenCTM()?.inverse();
+        if (!svg || !matrix) return ["no map"];
+        const out: string[] = [];
+        for (const text of document.querySelectorAll(".hm-map-labels .hm-leader text")) {
+          if (!text.checkVisibility()) continue;
+          const b = text.getBoundingClientRect();
+          for (let x = b.left + 1; x < b.right; x += 2)
+            for (let y = b.top + 1; y < b.bottom; y += 2) {
+              const p = new DOMPoint(x, y).matrixTransform(matrix);
+              const under = regions.find((r) => r.isPointInFill(p));
+              if (!under) continue;
+              const hit = document.elementFromPoint(x, y)?.closest("[data-hm-r]");
+              if (hit?.closest(".hm-leader"))
+                out.push(`${under.dataset.hmR} at ${Math.round(x)},${Math.round(y)}`);
+            }
+        }
+        return out;
+      });
+      expect(stolen).toEqual([]);
+      await page.close();
+    },
+  );
+
   it("shows every break label on a wide legend", async () => {
     const page = await open("map-india-states", 1440);
     const shown = await page.$$eval(".hm-map-ticks span", (spans) =>

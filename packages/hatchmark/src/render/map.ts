@@ -303,16 +303,18 @@ export function mapLayers(
       g.leader === undefined ? [] : [[g.id, leaderLines(g)] as const],
     ),
   );
+  const span = (g: GeoRegion) => {
+    const top = (g.leader?.y ?? 0) * s - lineHeight / 2;
+    return [top, top + (lines.get(g.id)?.length || 1) * lineHeight] as const;
+  };
   const crowds = (g: GeoRegion) =>
-    geography.regions.some(
-      (o) =>
-        o !== g &&
-        o.leader !== undefined &&
-        g.leader !== undefined &&
-        (o.leader.side === "left") === (g.leader.side === "left") &&
-        Math.abs(o.leader.y - g.leader.y) * s <
-          ((lines.get(o.id)?.length ?? 1) + (lines.get(g.id)?.length ?? 1)) * (lineHeight / 2),
-    );
+    geography.regions.some((o) => {
+      if (o === g || o.leader === undefined || g.leader === undefined) return false;
+      if ((o.leader.side === "left") !== (g.leader.side === "left")) return false;
+      const [a0, a1] = span(g);
+      const [b0, b1] = span(o);
+      return a0 < b1 && b0 < a1;
+    });
   const labels = geography.regions.flatMap((g) => {
     if (symbols || g.leader === undefined) return [];
     const text = lines.get(g.id) ?? [];
@@ -333,7 +335,7 @@ export function mapLayers(
     const tx = left ? r(x - sw - u(leader.gap)) : r(x + sw + u(leader.gap));
     const label = text
       .map((line, i) =>
-        svgText(paint, tx, r(y + u((i - (text.length - 1) / 2) * lineHeight)), line, {
+        svgText(paint, tx, r(y + u(i * lineHeight)), line, {
           size: u(leader.size),
           color: "textMuted",
           lang: ctx.data.locale,
