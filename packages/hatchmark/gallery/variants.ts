@@ -80,26 +80,29 @@ import { TEXTS } from "./text.js";
 import { CARD_TITLES } from "./titles.js";
 import { WATERFALLS } from "./waterfalls.js";
 
+export const GALLERY_COMPONENTS = {
+  annotation: "svg",
+  bar: "svg",
+  "bar-list": "html",
+  "card-title": "html",
+  cohort: "html",
+  facet: "svg",
+  funnel: "html",
+  groups: "svg",
+  height: "html",
+  kpi: "html",
+  line: "svg",
+  map: "html",
+  pie: "svg",
+  scatter: "svg",
+  stacked: "svg",
+  table: "html",
+  text: "html",
+  waterfall: "svg",
+} as const satisfies Record<string, "html" | "svg">;
+
 export interface GalleryVariant {
-  component:
-    | "kpi"
-    | "line"
-    | "bar"
-    | "stacked"
-    | "pie"
-    | "bar-list"
-    | "cohort"
-    | "funnel"
-    | "scatter"
-    | "table"
-    | "groups"
-    | "facet"
-    | "height"
-    | "map"
-    | "text"
-    | "card-title"
-    | "waterfall"
-    | "annotation";
+  component: keyof typeof GALLERY_COMPONENTS;
   variant: string;
   title: string;
   data: DashboardData;

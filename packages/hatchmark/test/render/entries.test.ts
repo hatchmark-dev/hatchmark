@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { galleryEntries, galleryHead } from "../../gallery/entries.js";
-import { GALLERY } from "../../gallery/variants.js";
+import { GALLERY, GALLERY_COMPONENTS } from "../../gallery/variants.js";
 
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -13,26 +13,7 @@ describe("gallery entries", () => {
   it("registers every variant once with valid ids", () => {
     expect(entries).toHaveLength(GALLERY.length);
     expect(new Set(entries.map((e) => e.component))).toEqual(
-      new Set([
-        "kpi",
-        "line",
-        "bar",
-        "stacked",
-        "pie",
-        "bar-list",
-        "scatter",
-        "table",
-        "groups",
-        "facet",
-        "height",
-        "map",
-        "text",
-        "card-title",
-        "cohort",
-        "waterfall",
-        "annotation",
-        "funnel",
-      ]),
+      new Set(Object.keys(GALLERY_COMPONENTS)),
     );
     for (const e of entries) {
       expect(e.component).toMatch(ID);
