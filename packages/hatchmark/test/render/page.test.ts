@@ -33,7 +33,7 @@ describe("dashboard page", () => {
       const html = renderFragment(entry.data);
       expect(html, entry.variant).not.toMatch(/NaN|Infinity|undefined|\[object/);
     }
-  }, 30_000);
+  });
 
   it("gives every chart a text alternative and a data table", () => {
     const page = renderDashboardPage(SALES, { assets: ASSETS });

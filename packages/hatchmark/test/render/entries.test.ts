@@ -39,7 +39,7 @@ describe("gallery entries", () => {
       expect(e.html.startsWith('<div class="hm-root">')).toBe(true);
     }
     expect(new Set(entries.map((e) => `${e.component}/${e.variant}`)).size).toBe(entries.length);
-  }, 30_000);
+  });
 
   it("puts the styles, dark theme and runtime in the head", () => {
     const head = galleryHead("../_hatchmark/");
@@ -55,5 +55,5 @@ describe("gallery entries", () => {
     expect([...used].filter((c) => !head.includes(`.${c}{`))).toEqual([]);
     for (const c of ["hm-map-body", "hm-map-frame", "hm-map-list"])
       expect(head).toContain(`.${c}{`);
-  }, 30_000);
+  });
 });
