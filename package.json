@@ -13,6 +13,7 @@
     "lint": "node scripts/check-no-js.ts && node scripts/check-comments.ts && biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
+    "test:quick": "vitest run $(node scripts/test-quick.ts)",
     "gen:schema": "pnpm --filter hatchmark gen:schema",
     "test:workerd": "node scripts/workerd-smoke.ts",
     "test:durations": "node scripts/test-durations.ts",
