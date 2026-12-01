@@ -11,11 +11,20 @@ export interface PickDetail {
   cleared?: string;
 }
 
+function parsePicks(json: string): Picks {
+  try {
+    const value: unknown = JSON.parse(json);
+    return typeof value === "object" && value !== null ? (value as Picks) : {};
+  } catch {
+    return {};
+  }
+}
+
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
 /** Charts inside one scope share an endpoint and a theme, filter each other and show one build. */
 export class HatchmarkScope extends Base {
-  static observedAttributes = ["endpoint", "theme"];
+  static observedAttributes = ["endpoint", "theme", "picks"];
 
   #picks: Picks = {};
   #controlled = false;
@@ -38,13 +47,16 @@ export class HatchmarkScope extends Base {
     this.setAttribute("theme", value);
   }
 
-  /** The picks on screen. Setting them makes the scope controlled: a pick then only reports. */
+  /**
+   * The picks on screen. Setting them, or the picks attribute as JSON, makes the scope controlled:
+   * a pick then only reports. Setting undefined hands them back to the scope.
+   */
   get picks(): Picks {
     return this.#picks;
   }
-  set picks(value: Picks | undefined) {
-    this.#controlled = true;
-    this.#apply(value ?? {});
+  set picks(value: Picks | string | undefined) {
+    this.#controlled = value !== undefined;
+    this.#apply(typeof value === "string" ? parsePicks(value) : (value ?? {}));
   }
 
   connectedCallback(): void {
@@ -58,8 +70,10 @@ export class HatchmarkScope extends Base {
   }
 
   attributeChangedCallback(name: string, before: string | null, after: string | null): void {
-    if (before === after || !this.#connected) return;
-    if (name === "theme") retheme();
+    if (before === after) return;
+    if (name === "picks") this.picks = after ?? undefined;
+    else if (!this.#connected) return;
+    else if (name === "theme") retheme();
     else for (const chart of this.#charts()) chart.load();
   }
 

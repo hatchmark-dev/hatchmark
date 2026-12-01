@@ -25,6 +25,10 @@ const PAGE = `<!doctype html><html><body style="margin:0">
 let server: Server;
 let origin = "";
 let rendered = "";
+let pickedRendered = "";
+let picked: { state: { picks?: Record<string, string> }; block: unknown } | undefined;
+const BARE =
+  '<!doctype html><html><body><script type="module" src="/elements.js"></script></body></html>';
 const requests: string[] = [];
 
 beforeAll(async () => {
@@ -65,7 +69,15 @@ beforeAll(async () => {
     const [type, body] =
       url.pathname === "/elements.js"
         ? ["text/javascript", script]
-        : ["text/html", url.pathname === "/rendered" ? rendered : PAGE];
+        : [
+            "text/html",
+            (
+              { "/rendered": rendered, "/picked": pickedRendered, "/bare": BARE } as Record<
+                string,
+                string
+              >
+            )[url.pathname] ?? PAGE,
+          ];
     res.writeHead(200, { "content-type": type });
     res.end(body);
   });
@@ -74,6 +86,13 @@ beforeAll(async () => {
   origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
   const payload = await (await fetch(`${origin}/api/v1/dashboards/sales/blocks/revenue`)).json();
   rendered = `<!doctype html><html><body><hatchmark-scope endpoint="/api/v1">${renderChartHtml(payload, { theme: "dark" })}</hatchmark-scope><script type="module" src="/elements.js"></script></body></html>`;
+  const blocks = `${origin}/api/v1/dashboards/sales/blocks`;
+  const listed = await (await fetch(`${blocks}/countries`)).json();
+  const country = listed.block.pick.keys.find((k: string | null) => k !== null);
+  picked = await (await fetch(`${blocks}/revenue?country=${encodeURIComponent(country)}`)).json();
+  if (picked?.state.picks?.country !== country) throw new Error("no picked payload");
+  const picks = JSON.stringify({ sales: { country } }).replaceAll('"', "&quot;");
+  pickedRendered = `<!doctype html><html><body><hatchmark-scope endpoint="/api/v1" picks="${picks}">${renderChartHtml(picked as never)}</hatchmark-scope><script type="module" src="/elements.js"></script></body></html>`;
 }, 180_000);
 
 afterAll(async () => {
@@ -198,6 +217,49 @@ describe.each([
     expect(await chart.getAttribute("data-theme")).toBe("dark");
     expect(await chart.locator(".hm-kpi-value:visible").count()).toBe(1);
     expect(fetched).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("takes over a picked chart in a scope whose picks attribute names that pick, without a request", async () => {
+    const page = await browser.newPage();
+    requests.length = 0;
+    await page.goto(`${origin}/picked`, { waitUntil: "networkidle" });
+    const chart = page.locator("hatchmark-chart");
+    await expect
+      .poll(() =>
+        chart.evaluate((el) =>
+          JSON.stringify((el as { payload?: { block: unknown } }).payload?.block),
+        ),
+      )
+      .toBe(JSON.stringify(picked?.block));
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+    expect(requests).toEqual([]);
+    await page.close();
+  });
+
+  it("draws a picked payload given to a chart outside any scope", async () => {
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(`${origin}/bare`, { waitUntil: "networkidle" });
+    await page.evaluate(async (payload) => {
+      await customElements.whenDefined("hatchmark-chart");
+      const chart = document.createElement("hatchmark-chart") as HTMLElement & {
+        block: string;
+        payload: unknown;
+      };
+      chart.block = "sales.revenue";
+      chart.payload = payload;
+      document.body.append(chart);
+    }, picked);
+    await expect
+      .poll(() =>
+        page
+          .locator("hatchmark-chart")
+          .evaluate((el) => el.shadowRoot?.querySelectorAll(".hm-kpi-value").length),
+      )
+      .toBe(1);
     expect(errors).toEqual([]);
     await page.close();
   });

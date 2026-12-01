@@ -107,11 +107,12 @@ export class HatchmarkChart extends Base {
   }
 
   #givenFits(given: BlockPayload): boolean {
-    const picks = this.scope()?.picksOf(this.dashboard) ?? {};
+    const scope = this.scope();
     return (
       this.#givenFor === this.#query() &&
       `${given.dashboard}.${given.block.id}` === this.block &&
-      JSON.stringify(given.state.picks ?? {}) === JSON.stringify(picks)
+      (scope === null ||
+        JSON.stringify(given.state.picks ?? {}) === JSON.stringify(scope.picksOf(this.dashboard)))
     );
   }
 

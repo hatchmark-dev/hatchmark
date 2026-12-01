@@ -19,6 +19,8 @@ let origin = "";
 let page = "";
 let dark = "";
 let swap = "";
+let picked = "";
+let pickedValue = "";
 const requests: string[] = [];
 
 beforeAll(async () => {
@@ -64,7 +66,7 @@ beforeAll(async () => {
     if (url.pathname.startsWith("/api/")) requests.push(url.pathname + url.search);
     if (await api(req, res, url)) return;
     const script = scripts[url.pathname];
-    const html = { "/dark": dark, "/swap": swap }[url.pathname] ?? page;
+    const html = { "/dark": dark, "/swap": swap, "/picked": picked }[url.pathname] ?? page;
     const [type, body] = script === undefined ? ["text/html", html] : ["text/javascript", script];
     res.writeHead(200, { "content-type": type });
     res.end(body);
@@ -85,6 +87,18 @@ beforeAll(async () => {
     ),
   )}</body></html>`;
   swap = `<!doctype html><html><body><div id="root"></div><script type="application/json" id="props">${json}</script><script type="module" src="/swap.js"></script></body></html>`;
+  const endpoint = props.endpoint;
+  const listed = await fetchBlock("sales.countries", { endpoint });
+  const country = listed.block.pick?.keys.find((k) => k !== null) ?? "";
+  const pickedProps = {
+    endpoint,
+    initial: { sales: { country } },
+    revenue: await fetchBlock("sales.revenue", { endpoint, picks: { country } }),
+    countries: await fetchBlock("sales.countries", { endpoint, picks: { country } }),
+  };
+  expect(pickedProps.revenue.state.picks).toEqual({ country });
+  pickedValue = JSON.stringify(pickedProps.revenue.block);
+  picked = `<!doctype html><html><body><div id="root">${renderToString(createElement(App, pickedProps))}</div><script type="application/json" id="props">${JSON.stringify(pickedProps).replaceAll("<", "\\u003c")}</script><script type="module" src="/client.js"></script></body></html>`;
   page = `<!doctype html><html><body><div id="root">${renderToString(createElement(App, props))}</div><script type="application/json" id="props">${JSON.stringify(props).replaceAll("<", "\\u003c")}</script><script type="module" src="/client.js"></script></body></html>`;
 }, 180_000);
 
@@ -178,6 +192,35 @@ describe.each([
       .poll(() => tab.locator("#picks").textContent())
       .toBe(JSON.stringify({ sales: { country: key } }));
     await expect.poll(() => revenue.locator(".hm-kpi-value").textContent()).not.toBe(before);
+    expect(errors).toEqual([]);
+    await tab.close();
+  });
+
+  it("hydrates a controlled provider that starts with a pick without a request to serve", async () => {
+    const tab = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
+    const errors: string[] = [];
+    tab.on("pageerror", (e) => errors.push(String(e)));
+    tab.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    requests.length = 0;
+    await tab.goto(`${origin}/picked`, { waitUntil: "networkidle" });
+    await tab.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 300))),
+        ),
+    );
+    const revenue = tab.locator('hatchmark-chart[block="sales.revenue"]');
+    expect(
+      await revenue.evaluate((el) =>
+        JSON.stringify((el as { payload?: { block: unknown } }).payload?.block),
+      ),
+    ).toBe(pickedValue);
+    expect(
+      await tab.locator("hatchmark-chart[block='sales.countries'] tr[data-hm-k]").count(),
+    ).toBeGreaterThan(0);
+    expect(requests).toEqual([]);
     expect(errors).toEqual([]);
     await tab.close();
   });

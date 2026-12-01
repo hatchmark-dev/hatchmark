@@ -57,11 +57,6 @@ export function HatchmarkProvider({
   const ref = useRef<ScopeElement>(null);
   const report = useRef(onPick);
   report.current = onPick;
-  const picksKey = picks === undefined ? undefined : JSON.stringify(picks);
-  useBeforePaint(() => {
-    const scope = ref.current;
-    if (scope && picksKey !== undefined) scope.picks = JSON.parse(picksKey) as Picks;
-  }, [picksKey]);
   useEffect(() => {
     const scope = ref.current;
     if (!scope) return;
@@ -71,7 +66,14 @@ export function HatchmarkProvider({
   }, []);
   return (
     <Scope.Provider value={{ endpoint, theme, ...(picks ? { picks } : {}) }}>
-      <hatchmark-scope ref={ref} endpoint={endpoint} theme={theme} class={className} style={style}>
+      <hatchmark-scope
+        ref={ref}
+        endpoint={endpoint}
+        theme={theme}
+        picks={picks === undefined ? undefined : JSON.stringify(picks)}
+        class={className}
+        style={style}
+      >
         {children}
       </hatchmark-scope>
     </Scope.Provider>
@@ -227,7 +229,11 @@ type ElementProps<E> = {
 declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
-      "hatchmark-scope": ElementProps<ScopeElement> & { endpoint: string; theme: Theme };
+      "hatchmark-scope": ElementProps<ScopeElement> & {
+        endpoint: string;
+        theme: Theme;
+        picks?: string | undefined;
+      };
       "hatchmark-chart": ElementProps<ChartElement> & {
         block: string;
         endpoint?: string | undefined;

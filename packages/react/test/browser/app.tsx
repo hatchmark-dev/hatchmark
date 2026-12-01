@@ -6,8 +6,18 @@ import {
   type Picks,
 } from "../../src/index.js";
 
-export function App({ endpoint, revenue }: { endpoint: string; revenue: BlockPayload }) {
-  const [picks, setPicks] = useState<Picks>({});
+export function App({
+  endpoint,
+  revenue,
+  countries,
+  initial = {},
+}: {
+  endpoint: string;
+  revenue: BlockPayload;
+  countries?: BlockPayload;
+  initial?: Picks;
+}) {
+  const [picks, setPicks] = useState<Picks>(initial);
   return (
     <HatchmarkProvider
       endpoint={endpoint}
@@ -17,7 +27,11 @@ export function App({ endpoint, revenue }: { endpoint: string; revenue: BlockPay
     >
       <output id="picks">{JSON.stringify(picks)}</output>
       <HatchmarkChart block="sales.revenue" payload={revenue} />
-      <HatchmarkChart block="sales.countries" style={{ display: "block", width: 640 }} />
+      <HatchmarkChart
+        block="sales.countries"
+        payload={countries}
+        style={{ display: "block", width: 640 }}
+      />
     </HatchmarkProvider>
   );
 }
