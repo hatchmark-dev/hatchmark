@@ -263,9 +263,15 @@ function storageError(
   }
   const text =
     redact(error instanceof Error ? error.message : String(error), secrets).split("\n")[0] ?? "";
+  const sent = [source.path, ...(session.objects ?? [])].sort((x, y) => y.length - x.length);
+  const pathless = sent
+    .reduce((rest, sentPath) => rest.split(sentPath).join(""), text)
+    .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
+  const reasonAt = pathless.indexOf("Reason Phrase:");
+  const beforeReason = reasonAt < 0 ? pathless : pathless.slice(0, reasonAt);
   if (
     ambient !== undefined &&
-    (EXPIRED.test(text) || (ambient.expires !== undefined && now() >= ambient.expires))
+    (EXPIRED.test(beforeReason) || (ambient.expires !== undefined && now() >= ambient.expires))
   ) {
     return new DatabaseError(
       "HM2055",
@@ -273,12 +279,6 @@ function storageError(
       "run the command again for fresh credentials; for downloads that take longer than the credentials last, raise the role's session duration or set max_age so fewer runs download",
     );
   }
-  const sent = [source.path, ...(session.objects ?? [])].sort((x, y) => y.length - x.length);
-  const pathless = sent
-    .reduce((rest, sentPath) => rest.split(sentPath).join(""), text)
-    .replace(/'[a-z][a-z0-9+.-]*:\/\/[^']*'/gi, "''");
-  const reasonAt = pathless.indexOf("Reason Phrase:");
-  const beforeReason = reasonAt < 0 ? pathless : pathless.slice(0, reasonAt);
   const refusal = () =>
     new DatabaseError(
       "HM2048",
