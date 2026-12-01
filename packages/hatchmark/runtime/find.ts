@@ -132,8 +132,13 @@ export function mountFind(doc: Document): void {
   dialog.setAttribute("aria-label", "Find a page");
   const field = doc.createElement("div");
   field.className = "hm-find-field";
-  const icon = openers[0]?.querySelector("svg")?.cloneNode(true);
-  if (icon) field.append(icon);
+  const glyph = openers.find((o) => o.classList.contains("hm-nav-menu"));
+  for (const opener of new Set([openers[0], glyph])) {
+    const icon = opener?.querySelector("svg")?.cloneNode(true);
+    if (!(icon instanceof SVGElement)) continue;
+    if (opener === glyph) icon.classList.add("hm-find-glyph");
+    field.append(icon);
+  }
   const input = Object.assign(doc.createElement("input"), {
     type: "text",
     placeholder: "Find a page",
@@ -168,7 +173,6 @@ export function mountFind(doc: Document): void {
   options.tabIndex = -1;
   const empty = Object.assign(doc.createElement("p"), {
     className: "hm-find-empty",
-    textContent: "No matching pages",
     hidden: true,
   });
   const status = Object.assign(doc.createElement("p"), { className: "hm-sr" });
@@ -215,6 +219,7 @@ export function mountFind(doc: Document): void {
     });
     options.replaceChildren(...links);
     empty.hidden = links.length > 0;
+    empty.textContent = `No pages match "${query}"`;
     status.textContent = links.length === 1 ? "1 page" : `${links.length} pages`;
     active = -1;
     select(

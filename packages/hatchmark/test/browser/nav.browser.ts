@@ -285,7 +285,7 @@ describe("navigation", () => {
     expect(await options.first().locator("mark").allTextContents()).toEqual(["Fin"]);
     await input.fill("zzz");
     expect(await options.count()).toBe(0);
-    expect(await finder.getByText("No matching pages").isVisible()).toBe(true);
+    expect(await finder.getByText('No pages match "zzz"').isVisible()).toBe(true);
     await input.fill("sal");
     expect(await options.allTextContents()).toEqual(["Sales trendsFinance", "Global sales"]);
     await page.keyboard.press("ArrowUp");
@@ -357,6 +357,10 @@ describe("navigation", () => {
     });
     const input = finder.getByRole("combobox");
     expect(await input.evaluate((e) => getComputedStyle(e).fontSize)).toBe("16px");
+    expect(await finder.locator(".hm-find-field svg:visible").boundingBox()).toMatchObject({
+      x: 16,
+      width: 20,
+    });
     await finder.getByRole("button", { name: "Cancel" }).tap();
     expect(await finder.isVisible()).toBe(false);
     expect(await button.evaluate((e) => e === document.activeElement)).toBe(true);
