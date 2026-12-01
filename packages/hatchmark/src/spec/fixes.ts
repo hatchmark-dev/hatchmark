@@ -24,11 +24,11 @@ export function replaceValueFix(
 ): Fix | undefined {
   const found = document.locate(pointer);
   if (!found?.exact) return undefined;
-  const before = document.text.slice(0, found.node.start);
-  const tag = /![^\s,[\]{}]*[ \t]+$/.exec(before.slice(before.search(/[^\r\n]*$/)));
-  const start = tag ? found.node.start - tag[0].length : found.node.start;
   return {
-    range: document.rangeAt(start, found.node.end),
+    range: document.rangeAt(
+      document.tagOf(found.node.start)?.start ?? found.node.start,
+      found.node.end,
+    ),
     text: yamlText(value),
     applicability,
     description,

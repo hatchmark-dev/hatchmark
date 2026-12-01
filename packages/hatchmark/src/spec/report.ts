@@ -5,6 +5,7 @@ import {
   type SpecMember,
   type SpecNode,
   syntaxDiagnostics,
+  type TagRange,
 } from "../diagnostics/index.js";
 
 export const REPORT_EXTENSION = ".md";
@@ -64,6 +65,7 @@ export function readReport(file: string, text: string): ReportParts {
   const diagnostics: Diagnostic[] = [];
   const all = lines(text);
   let whole: SpecDocument | undefined;
+  const tags: TagRange[] = [];
   const at = () => {
     whole ??= new SpecDocument(file, text, { root: undefined, value: undefined });
     return whole;
@@ -89,6 +91,7 @@ export function readReport(file: string, text: string): ReportParts {
     }));
     diagnostics.push(...syntaxDiagnostics(at(), errors));
     if (part.root !== undefined) shift(part.root, start);
+    tags.push(...part.tags.map((t) => ({ start: t.start + start, end: t.end + start })));
     return { root: part.root, value: part.value, errors };
   };
 
@@ -214,6 +217,7 @@ export function readReport(file: string, text: string): ReportParts {
   const document = new SpecDocument(file, text, {
     root: { kind: "object", flow: false, start: 0, end: text.length, members },
     value: { ...head, blocks: values },
+    tags,
   });
   return { document, diagnostics, breaks };
 }

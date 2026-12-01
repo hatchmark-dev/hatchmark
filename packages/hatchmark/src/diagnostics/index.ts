@@ -27,5 +27,6 @@ export {
   type SpecMember,
   type SpecNode,
   type SpecSyntaxError,
+  type TagRange,
 } from "./yaml.js";
 export { parseYamlFile, syntaxDiagnostics } from "./yaml-diagnostics.js";

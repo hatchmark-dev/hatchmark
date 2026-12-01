@@ -85,6 +85,9 @@ type Built = { node: SpecNode; value: unknown };
 
 type PropToken = { type: "anchor" | "tag"; offset: number; source: string };
 
+/** Where a tag such as !!str is written, as UTF-16 offsets. */
+export type TagRange = { start: number; end: number };
+
 function propTokens(text: string): PropToken[] {
   const found: PropToken[] = [];
   const walk = (token: unknown): void => {
@@ -112,6 +115,12 @@ class Builder {
 
   constructor(private readonly text: string) {
     this.props = propTokens(text);
+  }
+
+  get tags(): TagRange[] {
+    return this.props
+      .filter((p) => p.type === "tag")
+      .map((p) => ({ start: p.offset, end: p.offset + p.source.length }));
   }
 
   private propBefore(type: PropToken["type"], at: number, source?: string): PropToken | undefined {
@@ -391,6 +400,7 @@ export class SpecDocument {
   /** The parsed value as plain data (YAML 1.2 core schema); undefined when the file did not parse. */
   readonly value: unknown;
   readonly errors: readonly SpecSyntaxError[];
+  readonly tags: readonly TagRange[];
   private readonly lineStarts: number[] = [0];
   private readonly astral: number[] = [];
 
@@ -401,18 +411,20 @@ export class SpecDocument {
   constructor(
     readonly file: string,
     readonly text: string,
-    parsed?: { root: SpecNode | undefined; value: unknown },
+    parsed?: { root: SpecNode | undefined; value: unknown; tags?: readonly TagRange[] },
   ) {
     if (parsed !== undefined) {
       this.root = parsed.root;
       this.value = parsed.value;
       this.errors = [];
+      this.tags = parsed.tags ?? [];
     } else {
       const builder = new Builder(text);
       const built = builder.parse();
       this.root = built?.node;
       this.value = built?.value;
       this.errors = builder.errors;
+      this.tags = builder.tags;
     }
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
@@ -425,6 +437,13 @@ export class SpecDocument {
         if (low >= 0xdc00 && low <= 0xdfff) this.astral.push(i);
       }
     }
+  }
+
+  /** The tag written on the value that starts at offset, before it on its line or a line above. */
+  tagOf(offset: number): TagRange | undefined {
+    const tag = this.tags.findLast((t) => t.end <= offset);
+    if (tag === undefined) return undefined;
+    return /^(?:\s|#[^\r\n]*)*$/.test(this.text.slice(tag.end, offset)) ? tag : undefined;
   }
 
   /** 1-based line and column; columns count Unicode code points, so emoji count once. O(log n). */

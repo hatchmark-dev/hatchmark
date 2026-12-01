@@ -174,6 +174,29 @@ function contexts(): { name: string; text: string; pointer: string }[] {
       pointer: "/0/x",
     });
   }
+  for (const [key, name] of [
+    ['"k!"', "k!"],
+    ["k!", "k!"],
+    ['"a!b"', "a!b"],
+    ["k!!", "k!!"],
+  ]) {
+    out.push({ name: `key ${key}`, text: `${key}: old\ny: 1\n`, pointer: `/${name}` });
+    out.push({ name: `flow key ${key}`, text: `{${key}: old}\n`, pointer: `/${name}` });
+    out.push({ name: `list key ${key}`, text: `- ${key}: old\n`, pointer: `/0/${name}` });
+  }
+  for (const [tag, old] of [
+    ["!!str", "old"],
+    ["!!str", "5"],
+    ["!!int", "5"],
+    ["!!str # kept as text", "true"],
+  ]) {
+    out.push({ name: `tag above ${tag}`, text: `x: ${tag}\n  ${old}\ny: 1\n`, pointer: "/x" });
+    out.push({
+      name: `list tag above ${tag}`,
+      text: `- x: ${tag}\n    ${old}\n`,
+      pointer: "/0/x",
+    });
+  }
   for (const old of ["old", "'old'", '"old"', "[a, b]", "{a: 1}", "5"]) {
     out.push({ name: `flow map ${old}`, text: `{x: ${old}, y: 1}\n`, pointer: "/x" });
     out.push({ name: `flow map last ${old}`, text: `z: {y: 1, x: ${old}}\n`, pointer: "/z/x" });
