@@ -227,6 +227,8 @@ describe("sqlite file sources", () => {
       [
         "CREATE TABLE ledger (id INTEGER PRIMARY KEY, region TEXT, amount REAL, at DATETIME, net REAL GENERATED ALWAYS AS (amount * 0.9) STORED, bucket INTEGER GENERATED ALWAYS AS (id % 7) VIRTUAL)",
         "INSERT INTO ledger (id, region, amount, at) SELECT id, region, amount, at FROM sales",
+        "CREATE TABLE pragma_table_xinfo (id INTEGER)",
+        "CREATE TABLE pragma_table_info (id INTEGER)",
       ],
     );
     await writeFile(

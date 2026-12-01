@@ -715,10 +715,14 @@ async function sqliteRelation(
 ): Promise<string> {
   const locate = async (schema: string | undefined, relation: string) => ({
     table: schema === undefined ? quote(relation) : `${quote(schema)}.${quote(relation)}`,
-    rows: await sqliteRows(
-      connection,
-      `SELECT name, type FROM pragma_table_xinfo(${sqlText(relation)}${schema === undefined ? "" : `, ${sqlText(schema)}`}) WHERE hidden <> 1`,
-    ),
+    rows: (
+      await sqliteRows(
+        connection,
+        `PRAGMA ${schema === undefined ? "" : `${quote(schema)}.`}table_xinfo(${sqlText(relation)})`,
+      )
+    )
+      .filter((column) => column[6] !== "1")
+      .map(([, column, declared]) => [column ?? null, declared ?? null]),
   });
   const dot = source.table.indexOf(".");
   let found = await locate(undefined, source.table);
