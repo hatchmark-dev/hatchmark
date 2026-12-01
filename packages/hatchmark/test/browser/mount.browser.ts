@@ -255,21 +255,68 @@ describe.each([
   it("keeps KPI help working in a subtree when a sibling subtree is disposed", async () => {
     const page = await blank(browser);
     const found = await page.evaluate((kpi) => {
-      const root = shadow(`<div>${kpi}</div><div>${kpi}</div>`);
-      const [first, second] = [...root.children];
+      const root = shadow(`<div>${kpi}</div><div>${kpi}</div><div>${kpi}</div>`);
+      const [first, second, third] = [...root.children] as HTMLElement[];
+      const button = (part: HTMLElement | undefined) =>
+        part?.querySelector("button") as HTMLButtonElement;
+      const expanded = (part: HTMLElement | undefined) =>
+        button(part).getAttribute("aria-expanded");
       const offFirst = hm.mount(first as HTMLElement);
       const offSecond = hm.mount(second as HTMLElement);
-      const about = second?.querySelector("button") as HTMLButtonElement;
+      hm.mount(third as HTMLElement);
       offFirst();
-      about.click();
-      const sibling = about.getAttribute("aria-expanded");
+      button(second).click();
+      const sibling = expanded(second);
+      button(first).click();
+      const disposedClick = [expanded(first), expanded(second)];
+      hm.release(third as HTMLElement);
+      button(third).click();
+      const released = expanded(third);
       offSecond();
-      const disposed = about.getAttribute("aria-expanded");
+      const disposed = expanded(second);
       hm.mount(second as HTMLElement);
-      about.click();
-      return { sibling, disposed, remounted: about.getAttribute("aria-expanded") };
+      button(second).click();
+      return { sibling, disposedClick, released, disposed, remounted: expanded(second) };
     }, KPI);
-    expect(found).toEqual({ sibling: "true", disposed: "false", remounted: "true" });
+    expect(found).toEqual({
+      sibling: "true",
+      disposedClick: ["false", "true"],
+      released: "false",
+      disposed: "false",
+      remounted: "true",
+    });
+    await page.close();
+  });
+
+  it("drops a table badge's queued placement once disposed or released", async () => {
+    const page = await blank(browser);
+    const found = await page.evaluate(async () => {
+      const result: Record<string, number[]> = {};
+      for (const mode of ["dispose", "release"]) {
+        const section = document.body.appendChild(document.createElement("section"));
+        section.className = "hm-table";
+        section.innerHTML =
+          '<div class="hm-table-wrap"><table class="hm-table"><thead><tr><th><span><button class="hm-win">Window</button><i class="hm-win-tip">Definition</i></span></th></tr></thead></table></div>';
+        const wrap = section.querySelector(".hm-table-wrap") as HTMLElement;
+        const measure = wrap.getBoundingClientRect.bind(wrap);
+        let calls = 0;
+        wrap.getBoundingClientRect = () => {
+          calls++;
+          return measure();
+        };
+        const dispose = hm.mount(section);
+        section.querySelector("button")?.click();
+        const clicked = calls;
+        if (mode === "dispose") dispose();
+        else hm.release(section);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        result[mode] = [clicked, calls];
+        section.remove();
+      }
+      return result;
+    });
+    expect(found.dispose?.[1]).toBe(found.dispose?.[0]);
+    expect(found.release?.[1]).toBe(found.release?.[0]);
     await page.close();
   });
 
@@ -360,7 +407,7 @@ describe.each([
         const html = JSON.stringify(`<section id="replaced">${CHART}</section>`);
         await route.fulfill({
           contentType: "application/javascript",
-          body: `window.hatchmarkPeriods={zoom:()=>${html}};`,
+          body: `window.zoomCalls=0;window.hatchmarkPeriods={zoom:()=>{window.zoomCalls++;return ${html};}};`,
         });
       } else {
         await route.fulfill({
@@ -394,10 +441,16 @@ describe.each([
     allow();
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => ({
+      calls: (window as unknown as { zoomCalls: number }).zoomCalls,
       replaced: document.querySelector("#replaced") !== null,
       zoom: new URL(location.href).searchParams.get("zoom.sales"),
     }));
-    expect({ buttons, ...after }).toEqual({ buttons: [0, 1], replaced: false, zoom: range });
+    expect({ buttons, ...after }).toEqual({
+      buttons: [0, 1],
+      calls: 0,
+      replaced: false,
+      zoom: range,
+    });
     await page.close();
   });
 

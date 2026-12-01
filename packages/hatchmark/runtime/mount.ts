@@ -3,7 +3,7 @@
 // makes .hm-root its containing block.
 
 import { attachCohort } from "./cohort.js";
-import { closeKpis, wireKpiAbout } from "./kpi-about.js";
+import { ownKpi, wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
 import { writeParam } from "./period-control.js";
@@ -855,6 +855,7 @@ const WIRED = {
   table: "section.hm-table",
   wrap: ".hm-table-wrap",
   picks: "[data-hm-pick]",
+  kpi: ".hm-kpi",
 } as const;
 
 type Wired = keyof typeof WIRED;
@@ -883,7 +884,6 @@ export function mount(root: ParentNode, parent?: AbortSignal): () => void {
   const controller = new AbortController();
   const { signal } = controller;
   parent?.addEventListener("abort", () => controller.abort(), { once: true, signal });
-  signal.addEventListener("abort", () => closeKpis(root), { once: true });
   const owner = root instanceof Node ? root.getRootNode() : root;
   if (owner instanceof Document || owner instanceof ShadowRoot) wireKpiAbout(owner, signal);
   const claim = (kind: Wired): [HTMLElement, AbortSignal][] =>
@@ -939,6 +939,7 @@ export function mount(root: ParentNode, parent?: AbortSignal): () => void {
   for (const [grid, own] of claim("cohort")) attachCohort(grid, own);
   for (const [card, own] of claim("table")) wireTable(card, own);
   for (const [host, own] of claim("picks")) listenForPicks(host, own);
+  for (const [kpi, own] of claim("kpi")) ownKpi(kpi, own);
   paintPicks(root);
   for (const [wrap, own] of claim("wrap")) {
     wrap.addEventListener(

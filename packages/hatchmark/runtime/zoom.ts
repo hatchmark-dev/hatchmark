@@ -156,7 +156,9 @@ async function draw(
   turns.set(id, turn);
   let html: string;
   try {
-    html = (await loading).zoom(payload, range && zoomText(range));
+    const renderer = await loading;
+    if (life.signal.aborted) return;
+    html = renderer.zoom(payload, range && zoomText(range));
   } catch {
     if (said !== undefined && !life.signal.aborted) announce("The zoom could not load");
     return;

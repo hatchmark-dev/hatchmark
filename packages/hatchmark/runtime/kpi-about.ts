@@ -5,8 +5,12 @@ const wirings = new WeakMap<
   { root: AbortController; users: Set<AbortSignal> }
 >();
 
-const kpiOf = (node: EventTarget | null): HTMLElement | null =>
-  node instanceof Element ? node.closest<HTMLElement>(".hm-kpi") : null;
+const owners = new WeakMap<HTMLElement, AbortSignal>();
+
+const kpiOf = (node: EventTarget | null): HTMLElement | null => {
+  const kpi = node instanceof Element ? node.closest<HTMLElement>(".hm-kpi") : null;
+  return kpi && owners.get(kpi)?.aborted === false ? kpi : null;
+};
 
 const aboutOf = (node: EventTarget | null): HTMLButtonElement | null =>
   node instanceof Element ? node.closest<HTMLButtonElement>(".hm-kpi-about") : null;
@@ -54,10 +58,10 @@ function closeAll(root: ParentNode, only?: (desc: HTMLElement) => boolean): void
   }
 }
 
-/** Closes the open KPI descriptions in node and inside it. */
-export function closeKpis(node: ParentNode): void {
-  if (node instanceof HTMLElement && node.matches(`.hm-kpi.${OPEN}`)) close(node);
-  closeAll(node);
+/** Lets the KPI's description open until signal aborts, and closes it then. */
+export function ownKpi(kpi: HTMLElement, signal: AbortSignal): void {
+  owners.set(kpi, signal);
+  signal.addEventListener("abort", () => close(kpi), { once: true });
 }
 
 /**
@@ -96,6 +100,7 @@ function listen(root: Document | ShadowRoot, controller: AbortController): void 
     (event) => {
       const about = aboutOf(event.target);
       const kpi = kpiOf(about);
+      if (about && !kpi) return;
       if (about && kpi) {
         const hovered = kpi.classList.contains(OPEN) && !pinned.has(kpi) && about.matches(":hover");
         if (hovered) pinned.add(kpi);

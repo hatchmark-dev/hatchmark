@@ -280,7 +280,9 @@ export function wireTable(card: HTMLElement, signal: AbortSignal): void {
     if (!box) continue;
     const show = () => {
       place(box);
-      requestAnimationFrame(() => place(box));
+      requestAnimationFrame(() => {
+        if (!signal.aborted) place(box);
+      });
     };
     mark.addEventListener(
       "click",
