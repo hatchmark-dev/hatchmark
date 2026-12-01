@@ -633,7 +633,7 @@ export const CODES = {
   HM4061: {
     title: "negative values in a part-of-whole chart",
     explanation:
-      "A chart stacked to 100%, a pie or a donut shows each value as a share of a whole, which only works when every part is zero or more: a negative part makes the others add up to more than 100%. A 100% stack is still drawn, with negative shares below zero, and the warning names the series. A pie or donut leaves negative and zero categories out, takes shares of the positive values, lists what it left out under the chart and still states the real total. Use stack: true, grouped bars or a bar chart, which show negative values honestly, or filter the metric to values that cannot be negative (such as gross revenue instead of net).",
+      "A chart stacked to 100%, a pie or a donut shows each value as a share of a whole, which only works when every part is zero or more: a negative part makes the others add up to more than 100%. A 100% stacked bar is still drawn, with negative shares below zero. A 100% stacked area draws each part as its share of the positive values and a negative part at zero, so its axis stays at 0–100%, and its tooltip keeps the real values and shares. The warning names the series, also when only a filter value or a picked category has negative values. A pie or donut leaves negative and zero categories out, takes shares of the positive values, lists what it left out under the chart and still states the real total. Use stack: true, grouped bars or a bar chart, which show negative values honestly, or filter the metric to values that cannot be negative (such as gross revenue instead of net).",
   },
   HM5050: {
     title: "text block longer than its budget",

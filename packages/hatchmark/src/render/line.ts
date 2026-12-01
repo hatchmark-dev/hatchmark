@@ -61,8 +61,9 @@ const LEGEND_GAP = 16;
 const LEGEND_ROW = LABEL_LINE + 4;
 
 export function stackBands(block: LineData): { lower: Value[][]; upper: Value[][] } {
-  const upper = block.series.map((s) => drawnValues(block, s));
-  if (!(block.type === "area" && block.stack)) return { lower: upper.map(() => []), upper };
+  const drawn = block.series.map((s) => drawnValues(block, s));
+  if (!(block.type === "area" && block.stack)) return { lower: drawn.map(() => []), upper: drawn };
+  const upper = block.percent ? positiveShares(drawn) : drawn;
   const up = block.axis.buckets.map(() => 0);
   const down = block.axis.buckets.map(() => 0);
   const lower: Value[][] = [];
@@ -79,6 +80,18 @@ export function stackBands(block: LineData): { lower: Value[][]; upper: Value[][
     );
   }
   return { lower, upper: stacked };
+}
+
+function positiveShares(values: Value[][]): Value[][] {
+  const wholes = (values[0] ?? []).map((_, i) =>
+    values.reduce((sum, v) => sum + Math.max(0, isNumber(v[i]) ? v[i] : 0), 0),
+  );
+  return values.map((v) =>
+    v.map((share, i) => {
+      const whole = wholes[i] as number;
+      return isNumber(share) && whole > 0 ? Math.max(0, share) / whole : null;
+    }),
+  );
 }
 
 export function drawnValues(block: LineData, s: LineData["series"][number]): Value[] {

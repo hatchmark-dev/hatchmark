@@ -84,7 +84,9 @@ split: decline_reason
 - Stacked bars print each total at the end of the bar when it fits. A 100% stack prints the totals
   too, so you see the parts and the size of the whole.
 - A 100% stack has a fixed axis: 0%, 25%, 50%, 75%, 100%.
-- Negative values stack downward from zero.
+- Negative values stack downward from zero. A 100% stacked area is the exception: it draws each
+  part as its share of the positive values and a negative part at zero, so the stack always fills
+  0–100%. The tooltip still shows the real value and share.
 - The tooltip lists every series with its value and share, and the total.
 - Stacked areas and vertical stacked bars over time [zoom like line charts](line.md#behavior).
   Each bucket keeps its values, shares and total.
@@ -101,7 +103,7 @@ A stacked area or bar draws the total's target over the stack ([line](line.md#ta
 | HM4001 | Error. A 100% stack or one bar of shares on a metric whose parts don't add up: an average, a ratio, a distinct count, a median, a min or max. |
 | HM4060 | Warning. `stack: true` on such a metric with a split or beside other metrics.                                                                 |
 | HM4062 | Error. Stacked metrics in different units or currencies.                                                                                      |
-| HM4061 | Warning. A 100% stack has negative values, so the shares no longer add up to 100%.                                                            |
+| HM4061 | Warning. A 100% stack has negative values, so the shares no longer add up to 100%. Also reported when only a filter value or a pick has them. |
 | HM4063 | Note. A SQL metric that isn't 0 or NULL over no rows shows no shares.                                                                         |
 | HM3007 | `orientation`, `sort`, `limit`, `target` or `facet` on one bar of shares.                                                                     |
 

@@ -239,6 +239,10 @@ async function selectChoices(
   return { selects, mixed, diagnostics: [] };
 }
 
+function negativeShareWarnings(diagnostics: readonly Diagnostic[] | undefined): Diagnostic[] {
+  return (diagnostics ?? []).filter((d) => d.code === "HM4061");
+}
+
 function subsets<T>(items: readonly T[]): T[][] {
   return Array.from({ length: 2 ** items.length }, (_, mask) =>
     items.filter((_, i) => Math.floor(mask / 2 ** i) % 2 === 1),
@@ -384,12 +388,15 @@ export async function runSegmentData(
         },
       }
     : {};
+  const warnings: Diagnostic[] = [];
   pending.forEach((c, i) => {
     const run = runs[i];
     diagnostics.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
+    warnings.push(...negativeShareWarnings(run?.diagnostics));
     if (run?.data) states[keyOf(c)] = { selected: c.segments, ...selectOf(c), data: run.data };
   });
   if (diagnostics.length > 0) return { diagnostics };
+  diagnostics.push(...warnings);
   if (total > QUIET_FILTER_STATES) diagnostics.push(combinationsDiagnostic(false));
   const sorted = Object.fromEntries(
     Object.entries(states).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
@@ -489,6 +496,7 @@ export async function runCrossfilterStates(
     return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   };
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+  const warnings: Diagnostic[] = [];
   let used = segments ? 0 : bytes(Object.fromEntries(headers));
   const build = async (batch: [string, Candidate][]) => {
     const bindings = batch.map(([, c]) => ({
@@ -501,6 +509,7 @@ export async function runCrossfilterStates(
     for (const [i, [key, c]] of batch.entries()) {
       const run = runs[i];
       errors.push(...(run?.diagnostics ?? []).filter((d) => d.severity === "error"));
+      warnings.push(...negativeShareWarnings(run?.diagnostics));
       if (run?.data === undefined) continue;
       const state: SegmentState = {
         selected: c.state.selected,
@@ -679,6 +688,7 @@ export async function runCrossfilterStates(
           },
         ];
   });
+  diagnostics.push(...warnings);
   if (crossfilter.length === 0) return { ...unchanged, diagnostics };
   const data: SegmentData = {
     ...(segments ?? {
