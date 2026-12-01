@@ -868,6 +868,13 @@ describe("map that switches values in a browser", () => {
     expect(await checked(encoded)).toBe("Payment volume");
     await encoded.close();
 
+    const lookalike = await at("?unrelated&?metric.map_payments=external&other%2Eparam=1");
+    await lookalike.locator(".hm-map-card .hm-seg button").nth(1).click();
+    expect(await search(lookalike)).toBe(
+      "?unrelated&?metric.map_payments=external&other%2Eparam=1&metric.map_payments=auth_rate",
+    );
+    await lookalike.close();
+
     const explicit = await at("?metric.map_payments=payment_volume");
     expect(await checked(explicit)).toBe("Payment volume");
     expect(await search(explicit)).toBe("");

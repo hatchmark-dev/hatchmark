@@ -50,7 +50,7 @@ function rewriteQuery(name: string, tokens: readonly string[], inPlace: boolean)
       .slice(1)
       .split("&")
       .filter((part) => part !== "");
-    const own = (part: string) => new URLSearchParams(part).keys().next().value === name;
+    const own = (part: string) => new URLSearchParams(`&${part}`).keys().next().value === name;
     const at = inPlace ? parts.findIndex(own) : -1;
     const kept = parts.filter((part) => !own(part));
     const spot = at < 0 ? kept.length : parts.slice(0, at).filter((part) => !own(part)).length;
