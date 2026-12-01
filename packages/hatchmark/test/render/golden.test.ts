@@ -19,7 +19,7 @@ import {
   type Theme,
 } from "../../src/render/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
-import { golden } from "./golden-file.js";
+import { golden, goldenPage } from "./golden-file.js";
 
 type Chart = LineData | BarData | PieData;
 
@@ -69,8 +69,8 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
   }
 
   it("the gallery's sample dashboard page", () => {
-    golden(
-      `${dir}sales.html`,
+    goldenPage(
+      `${dir}pages/sales.jsonl`,
       renderDashboardPage(SALES, { assets: ASSETS, theme, sources: ["orders.csv"] }),
     );
   });
@@ -79,8 +79,8 @@ describe.each(THEMES)("golden renders %s", (dir, theme) => {
 describe("golden example pages", () => {
   it("the global-sales example page, from the engine's DashboardData", () => {
     const data = GLOBAL_SALES as DashboardData;
-    golden(
-      "global-sales.html",
+    goldenPage(
+      "pages/global-sales.jsonl",
       renderDashboardPage(data, { assets: ASSETS, sources: ["orders.csv"] }),
     );
   });
@@ -88,8 +88,8 @@ describe("golden example pages", () => {
   for (const locale of ["de-DE", "ja-JP"]) {
     it(`the global-sales example page in ${locale}`, () => {
       const data = { ...(GLOBAL_SALES as DashboardData), locale };
-      golden(
-        `global-sales.${locale}.html`,
+      goldenPage(
+        `pages/global-sales.${locale}.jsonl`,
         renderDashboardPage(data, { assets: ASSETS, sources: ["orders.csv"] }),
       );
     });
