@@ -1,4 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GALLERY, SALES } from "../../gallery/variants.js";
 import type {
@@ -20,27 +19,9 @@ import {
   type Theme,
 } from "../../src/render/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
+import { golden } from "./golden-file.js";
 
 type Chart = LineData | BarData | PieData;
-
-const DIR = new URL("./goldens/", import.meta.url);
-const UPDATE = process.env.HATCHMARK_UPDATE_GOLDENS === "1";
-
-function golden(name: string, actual: string): void {
-  const file = new URL(name, DIR);
-  if (UPDATE || !existsSync(file)) {
-    if (!UPDATE) throw new Error(`missing golden ${name}; run pnpm test:update-goldens`);
-    mkdirSync(new URL(".", file), { recursive: true });
-    writeFileSync(file, actual);
-    return;
-  }
-  const expected = readFileSync(file, "utf8");
-  if (actual === expected) return;
-  let at = 0;
-  while (actual[at] === expected[at]) at++;
-  const around = (text: string) => text.slice(Math.max(0, at - 120), at + 120);
-  expect(around(actual), `${name} differs from its golden at offset ${at}`).toBe(around(expected));
-}
 
 const ASSETS = {
   runtime: "../_hatchmark/hatchmark.js",

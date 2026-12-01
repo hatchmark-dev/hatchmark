@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { MapData } from "../../src/compiler/dashboard-data.js";
@@ -11,6 +10,7 @@ import {
   symbolKeyValues,
   symbolRadius,
 } from "../../src/render/map.js";
+import { golden, goldenNames } from "./golden-file.js";
 
 const DESKTOP = 900;
 const PHONE = 340;
@@ -158,13 +158,13 @@ describe("symbol map styles", () => {
   });
 
   it("leave every full page without a symbol map byte-identical", () => {
-    const hashes: Record<string, string> = JSON.parse(
-      readFileSync(new URL("./goldens/map-legacy-pages.sha256.json", import.meta.url), "utf8"),
-    );
     const legacy = pages.filter((p) => !p.symbols);
-    expect(legacy.map((p) => p.variant).sort()).toEqual(Object.keys(hashes).sort());
     for (const p of legacy)
-      expect(createHash("sha256").update(p.html).digest("hex"), p.variant).toBe(hashes[p.variant]);
+      golden(
+        `map-pages/${p.variant}.sha256`,
+        `${createHash("sha256").update(p.html).digest("hex")}\n`,
+      );
+    expect(goldenNames("map-pages/")).toEqual(legacy.map((p) => `${p.variant}.sha256`).sort());
   });
 
   it("are on every page with a symbol map", () => {
