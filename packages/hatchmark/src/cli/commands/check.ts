@@ -111,7 +111,7 @@ export async function check(
   const projectErrors = diagnostics.some((d) => d.severity === "error");
   diagnostics.push(...explainDefaults(project));
   diagnostics = diagnostics.filter((d) => selected(d.file));
-  if (!diagnostics.some((d) => d.severity === "error")) {
+  if (!projectErrors) {
     for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (!selected(file.file)) continue;
       diagnostics.push(

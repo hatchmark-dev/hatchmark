@@ -138,6 +138,15 @@ describe("check reports the blocks build leaves out", () => {
     expect((await cli(["check", "--json", "--strict"], root)).code).toBe(1);
   });
 
+  it("reports nothing build would not, when a file outside the checked paths has an error", async () => {
+    const root = await trailingProject();
+    await writeFile(path.join(root, "metrics/unused.yaml"), "{\n");
+    const built = await cli(["build", "--json", "--out", path.join(root, "out")], root);
+    expect(leftOut(built.json().diagnostics)).toEqual([]);
+    const checked = await cli(["check", "--json", "--strict", "dashboards/sales.yaml"], root);
+    expect(leftOut(checked.json().diagnostics)).toEqual([]);
+  });
+
   it("reports only the files it is asked about", async () => {
     const root = await trailingProject();
     const checked = await cli(["check", "--json", "reports"], root);
