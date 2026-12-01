@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { DatabaseError } from "./database.js";
 
@@ -96,6 +96,26 @@ const linkLocal = (host: string) =>
 
 function noProxyRule(entry: string): (host: string, port: number) => boolean {
   if (entry === "*") return () => true;
+  const cidr = /^(?:\[([0-9a-f:.]+)\]|([0-9a-f:.]+))\/(\d{1,3})(?::(\d+))?$/i.exec(entry);
+  if (cidr !== null) {
+    const [, bracketed, plain, bits = "", port] = cidr;
+    const address = bracketed ?? plain ?? "";
+    const family = isIP(address);
+    const prefix = Number(bits);
+    if (
+      family === 0 ||
+      (bracketed !== undefined && family !== 6) ||
+      prefix > (family === 4 ? 32 : 128)
+    )
+      return () => false;
+    const type = family === 4 ? "ipv4" : "ipv6";
+    const range = new BlockList();
+    range.addSubnet(address, prefix, type);
+    return (host, destinationPort) =>
+      (port === undefined || Number(port) === destinationPort) &&
+      isIP(host) === family &&
+      range.check(host, type);
+  }
   const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(entry);
   const colon = entry.lastIndexOf(":");
   const [name, port] = bracketed
