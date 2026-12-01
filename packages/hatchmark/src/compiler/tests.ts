@@ -63,12 +63,10 @@ export function withTestData(project: Project, data: Readonly<Record<string, str
       const {
         type: _,
         env: _env,
-        table: _table,
         query: _query,
         max_age: _age,
-        read: _read,
         ...rest
-      } = source;
+      } = source.type === "posthog" ? source : (({ table: _t, read: _r, ...kept }) => kept)(source);
       const type = file.endsWith(".parquet") ? "parquet" : file.endsWith(".json") ? "json" : "csv";
       sources[name] = { ...rest, type, path: file };
     } else if (

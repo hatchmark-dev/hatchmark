@@ -575,7 +575,7 @@ async function readDatabase(
     const code =
       typeof problem.code === "string" && isDiagnosticCode(problem.code) ? problem.code : "HM2015";
     const key = DATABASE_POINTERS[code] ?? "";
-    const pointer = `/sources/${name}${key !== "" && (key !== "table" || source.table !== undefined) ? `/${key}` : ""}`;
+    const pointer = `/sources/${name}${key !== "" && (key !== "table" || ("table" in source && source.table !== undefined)) ? `/${key}` : ""}`;
     project.missingData.add(name);
     return [
       {

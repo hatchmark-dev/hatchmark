@@ -34,12 +34,13 @@ export type AmbientCredentials = {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-interface Reply {
+export interface Reply {
   status: number;
   body: string;
+  headers: import("node:http").IncomingHttpHeaders;
 }
 
-interface Call {
+export interface Call {
   url: URL;
   method?: string;
   headers?: Record<string, string>;
@@ -65,7 +66,7 @@ const value = (env: Env, name: string) => {
   return v === undefined || v === "" ? undefined : v;
 };
 
-const authority = (url: URL) =>
+export const authority = (url: URL) =>
   `${url.hostname}:${url.port || (url.protocol === "https:" ? "443" : "80")}`.toLowerCase();
 
 const IMDS_TIMEOUT_MS = 1_000;
@@ -91,7 +92,8 @@ function failure(
 const redact = (text: string, secrets: string[]) =>
   secrets.filter((s) => s.length >= 4).reduce((out, s) => out.split(s).join("***"), text);
 
-function sendThrough(guard: EgressGuard, ca: string | undefined) {
+/** Sends one request through an egress guard, with the bundle of HATCHMARK_CA_FILE for HTTPS. */
+export function sendThrough(guard: EgressGuard, ca: string | undefined) {
   const [guardHost = "127.0.0.1", guardPort = "0"] = guard.proxy.split(":");
   return (call: Call): Promise<Reply> =>
     new Promise((resolve, reject) => {
@@ -119,7 +121,7 @@ function sendThrough(guard: EgressGuard, ca: string | undefined) {
         });
         res.on("end", () => {
           clearTimeout(timer);
-          resolve({ status: res.statusCode ?? 0, body });
+          resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
         });
         res.on("error", (error) => {
           clearTimeout(timer);

@@ -12,6 +12,7 @@ import {
   type RemoteSource,
 } from "../spec/index.js";
 import { installExtension, networkSettings } from "./network.js";
+import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
@@ -40,7 +41,8 @@ export type DatabaseCode =
   | "HM2053"
   | "HM2054"
   | "HM2055"
-  | "HM2056";
+  | "HM2056"
+  | "HM2059";
 
 /** A failure to reach or read a database, with its diagnostic code and a redacted message. */
 export class DatabaseError extends Error {
@@ -97,6 +99,8 @@ interface Select {
   type: DatabaseSource["type"];
   table?: string;
   query_sha256?: string;
+  host?: string;
+  project?: number;
 }
 
 /**
@@ -156,8 +160,9 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const selectOf = (source: DatabaseSource): Select => ({
   type: source.type,
-  ...(source.table !== undefined ? { table: source.table } : {}),
+  ...("table" in source && source.table !== undefined ? { table: source.table } : {}),
   ...(source.query !== undefined ? { query_sha256: sha256(source.query) } : {}),
+  ...(source.type === "posthog" ? { host: posthogOrigin(source), project: source.project } : {}),
 });
 
 const maxAgeMs = (source: DatabaseSource): number | undefined => {
@@ -268,6 +273,7 @@ export function singleStatement(
   const mysql = type === "mysql";
   const pg = type === "postgres";
   const bq = type === "bigquery";
+  const ch = type === "posthog";
   let end = 0;
   let semicolon: number | undefined;
   let i = 0;
@@ -303,7 +309,7 @@ export function singleStatement(
       let depth = 1;
       i += 2;
       while (i < query.length && depth > 0) {
-        if (!mysql && !bq && query.startsWith("/*", i)) {
+        if (!mysql && !bq && !ch && query.startsWith("/*", i)) {
           depth++;
           i += 2;
         } else if (query.startsWith("*/", i)) {
@@ -330,10 +336,11 @@ export function singleStatement(
         "'",
         (mysql && backslashEscapes) ||
           bq ||
+          ch ||
           (pg && /[Ee]/.test(query[i - 1] ?? "") && !/\w/.test(query[i - 2] ?? "")),
       );
-    else if (c === '"') quoted('"', (mysql && backslashEscapes) || bq);
-    else if ((mysql || bq) && c === "`") quoted("`", bq);
+    else if (c === '"') quoted('"', (mysql && backslashEscapes) || bq || ch);
+    else if ((mysql || bq || ch) && c === "`") quoted("`", bq || ch);
     else if (type === "sqlserver" && c === "[") quoted("]", false);
     else if (tag !== null && !/\w/.test(query[i - 1] ?? "")) {
       const close = query.indexOf(tag[0], i + tag[0].length);
@@ -568,6 +575,7 @@ async function relationOf(
   name: string,
   source: DatabaseSource,
 ): Promise<Relation> {
+  if (source.type === "posthog") return { sql: POSTHOG_TABLE, statement: source.query };
   if (source.type === "bigquery") return bigqueryRelation(connection, name, source);
   if (source.query !== undefined) {
     if (source.type === "sqlserver") {
@@ -669,6 +677,7 @@ const CONNECTION_EXAMPLES: Record<DatabaseSource["type"], string> = {
   sqlserver:
     "the connection string, such as Server=db.example.com,1433;Database=shop;User Id=reader;Password=...;Encrypt=yes",
   bigquery: "the path of a service account key file, such as /etc/hatchmark/bigquery.json",
+  posthog: "a PostHog personal API key with the Query Read scope",
 };
 
 interface Credential {
@@ -848,10 +857,11 @@ async function withDatabase<T>(
   name: string,
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
+  rows = true,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await openDatabase(env, name, source, use);
+      return await openDatabase(env, name, source, use, rows);
     } catch (error) {
       if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
@@ -864,6 +874,7 @@ async function openDatabase<T>(
   name: string,
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
+  rows: boolean,
 ): Promise<T> {
   const secret = env[source.env];
   if (secret === undefined || secret === "") {
@@ -873,6 +884,7 @@ async function openDatabase<T>(
       `set ${source.env} to ${CONNECTION_EXAMPLES[source.type]}`,
     );
   }
+  if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
     throw new DatabaseError(
       "HM2041",
@@ -974,7 +986,11 @@ async function openDatabase<T>(
       if (error instanceof DatabaseError)
         throw new DatabaseError(error.code, clean(error.message), error.help);
       const text = message(error);
-      if (source.table !== undefined && /^Catalog Error: Table with name/.test(text)) {
+      if (
+        "table" in source &&
+        source.table !== undefined &&
+        /^Catalog Error: Table with name/.test(text)
+      ) {
         throw missingTable(name, source.table);
       }
       if (source.type === "bigquery") bigqueryFailure(name, source, text, fail);
@@ -985,6 +1001,43 @@ async function openDatabase<T>(
     } finally {
       if (source.type === "sqlserver") await connection.run("ROLLBACK").catch(() => undefined);
     }
+  } finally {
+    connection.closeSync();
+    instance.closeSync();
+  }
+}
+
+/**
+ * Runs a PostHog source's query into a table of a new in-memory DuckDB database, for use to read
+ * as its relation. Every message is redacted.
+ */
+async function withPosthog<T>(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  source: PosthogSource,
+  secret: string,
+  use: (connection: DuckDBConnection) => Promise<T>,
+  rows: boolean,
+): Promise<T> {
+  const instance = await DuckDBInstance.create(":memory:");
+  const connection = await instance.connect();
+  try {
+    await connection.run("SET TimeZone = 'UTC'");
+    const statement = oneStatement(name, source, source.query, true);
+    await loadPosthog(connection, { name, source, key: secret, env, statement, rows });
+    return await use(connection);
+  } catch (error) {
+    if (error instanceof DatabaseError) {
+      throw new DatabaseError(
+        error.code,
+        redact(error.message, secret).trim(),
+        error.help === undefined ? undefined : redact(error.help, secret).trim(),
+      );
+    }
+    throw new DatabaseError(
+      "HM2015",
+      redact(`database source "${name}": ${message(error)}`, secret).trim(),
+    );
   } finally {
     connection.closeSync();
     instance.closeSync();
@@ -1130,7 +1183,8 @@ async function describeRemote(
         source.type !== "bigquery" ||
         relation.statement !== undefined ||
         (relation.declared?.get(name)?.collation ?? null) !== null;
-      if (source.type !== "postgres" && type === "VARCHAR" && collated) texts.push(name);
+      if (source.type !== "postgres" && source.type !== "posthog" && type === "VARCHAR" && collated)
+        texts.push(name);
       columns.push({ name, type });
       select.push(column);
     }
@@ -1185,7 +1239,7 @@ function checkChars(name: string, source: DatabaseSource, chars: readonly string
     `column "${column}" of database source "${name}" is a PostgreSQL "char", whose space value DuckDB's postgres extension reads as an empty string`,
     source.query !== undefined
       ? `cast it in the query, such as SELECT ${column}::text AS ${column}`
-      : `read the table with query: and cast the column, such as SELECT ${column}::text AS ${column}, … FROM ${source.table}`,
+      : `read the table with query: and cast the column, such as SELECT ${column}::text AS ${column}, … FROM ${"table" in source ? source.table : ""}`,
   );
 }
 
@@ -1217,7 +1271,7 @@ function checkAmbiguous(name: string, source: DatabaseSource, ambiguous: string[
   );
 }
 
-type Collating = Exclude<DatabaseSource["type"], "postgres">;
+type Collating = Exclude<DatabaseSource["type"], "postgres" | "posthog">;
 
 interface Dialect {
   engine: string;
@@ -1557,7 +1611,7 @@ export function createDatabaseStore(options: {
   const keyOf = async (source: DatabaseSource, columns: Projection | undefined) => {
     const base = await baseOf(source);
     const kept =
-      source.read === "copy" || columns === undefined || columns === null
+      ("read" in source && source.read === "copy") || columns === undefined || columns === null
         ? null
         : [...new Set(columns.map((c) => c.toLowerCase()))].sort();
     return { base, key: kept === null ? base : await hmac({ base, columns: kept }), kept };
@@ -1723,13 +1777,19 @@ export function createDatabaseStore(options: {
           return usable(name, source, newest);
         }
       }
-      return withDatabase(env, name, source, async (connection) => {
-        const remote = await describeRemote(connection, name, source);
-        const { columns, decimals } = remote;
-        described.set(name, JSON.stringify(columns));
-        chars.set(name, remote.chars);
-        return { columns, decimals, origin: "database" as const };
-      });
+      return withDatabase(
+        env,
+        name,
+        source,
+        async (connection) => {
+          const remote = await describeRemote(connection, name, source);
+          const { columns, decimals } = remote;
+          described.set(name, JSON.stringify(columns));
+          chars.set(name, remote.chars);
+          return { columns, decimals, origin: "database" as const };
+        },
+        false,
+      );
     },
     checkChars(name, source, use) {
       checkChars(name, source, chars.get(name) ?? [], use);
@@ -1737,7 +1797,7 @@ export function createDatabaseStore(options: {
     async verify(name, source, use) {
       const copy = await store.copy(name, source);
       checkChars(name, source, headers.get(copy.file)?.chars ?? [], use);
-      if (source.type === "postgres") return;
+      if (source.type === "postgres" || source.type === "posthog") return;
       const dialect = DIALECTS[source.type];
       const done = await passedChecks(copy.file);
       const header = headers.get(copy.file);

@@ -71,6 +71,7 @@ const ENVIRONMENT_CODES = new Set([
   "HM2053",
   "HM2054",
   "HM2056",
+  "HM2059",
 ]);
 
 const LEFT_OUT_CODES = new Set(["HM4002", "HM4023"]);

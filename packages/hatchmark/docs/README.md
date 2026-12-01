@@ -14,6 +14,7 @@
 Task by task, in plain steps.
 
 - [connect-your-data.md](guides/connect-your-data.md): add a file or database table as a source.
+- [posthog.md](guides/posthog.md): chart PostHog events with a HogQL query.
 - [define-metrics.md](guides/define-metrics.md): an amount, a count and a rate, checked and tested.
 - [build-a-dashboard.md](guides/build-a-dashboard.md): from metrics to a page with filters.
 - [publish.md](guides/publish.md): build the pages and publish them behind your access control.

@@ -70,6 +70,7 @@
         "group": "Guides",
         "pages": [
           "guides/connect-your-data",
+          "guides/posthog",
           "guides/define-metrics",
           "guides/build-a-dashboard",
           "guides/publish",

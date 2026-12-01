@@ -101,6 +101,7 @@ const DATA_CODES = new Set([
   "HM2054",
   "HM2055",
   "HM2056",
+  "HM2059",
 ]);
 
 /**

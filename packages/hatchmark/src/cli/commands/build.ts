@@ -687,7 +687,7 @@ export function sourceNames(config: ProjectConfig): string[] {
           ? []
           : isFileSource(s)
             ? [path.posix.basename(s.path)]
-            : [s.table ?? name],
+            : ["table" in s && s.table !== undefined ? s.table : name],
       ),
     ),
   ].sort();

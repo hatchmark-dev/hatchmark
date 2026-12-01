@@ -150,7 +150,7 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "reference/sources.md": {
     sidebarTitle: "Data sources",
     description:
-      "Every source type and option: CSV, Parquet and JSON files, DuckDB and SQLite files, cloud storage, PostgreSQL, MySQL, SQL Server and BigQuery.",
+      "Every source type and option: CSV, Parquet and JSON files, DuckDB and SQLite files, cloud storage, PostgreSQL, MySQL, SQL Server, BigQuery and PostHog.",
   },
   "guides/publish.md": {
     description:
@@ -163,6 +163,11 @@ const PAGES: Record<string, { sidebarTitle?: string; description: string }> = {
   "guides/define-metrics.md": {
     description:
       "Define an amount, a count and a rate as metrics, check their values with hatchmark query, and pin them with a test.",
+  },
+  "guides/posthog.md": {
+    sidebarTitle: "PostHog",
+    description:
+      "Chart PostHog events: a HogQL query that aggregates them, a personal API key with Query Read, metrics on the result, and the limits of PostHog's query API.",
   },
   "guides/connect-your-data.md": {
     description:

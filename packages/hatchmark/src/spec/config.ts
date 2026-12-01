@@ -541,6 +541,54 @@ const bigquerySource = z
   })
   .meta({ description: "A table, view or query in Google BigQuery." });
 
+const posthogHost = z
+  .string()
+  .refine(
+    (text) => {
+      const url = URL.parse(text);
+      return (
+        url !== null &&
+        (url.protocol === "https:" || url.protocol === "http:") &&
+        url.username === "" &&
+        url.password === "" &&
+        url.search === "" &&
+        url.hash === "" &&
+        !text.includes("?") &&
+        !text.includes("#")
+      );
+    },
+    { error: 'must be the URL of a PostHog instance, such as "https://us.posthog.com"' },
+  )
+  .refine((text) => !/\.i\.posthog\.com$/i.test(URL.parse(text)?.hostname ?? ""), {
+    error:
+      'is PostHog\'s ingestion host, which does not answer queries; use "https://us.posthog.com" or "https://eu.posthog.com"',
+  });
+
+const posthogSource = z
+  .strictObject({
+    type: z.literal("posthog"),
+    env: envName.meta({
+      description:
+        "The environment variable that holds a PostHog personal API key with the Query Read scope, such as POSTHOG_API_KEY.",
+    }),
+    host: posthogHost.optional().meta({
+      description:
+        'The PostHog instance: "https://us.posthog.com" (default), "https://eu.posthog.com", or the URL of a self-hosted instance.',
+    }),
+    project: z
+      .number()
+      .int()
+      .positive()
+      .meta({ description: "The id of the PostHog project, from its project settings." }),
+    query: z.string().min(1).meta({
+      description:
+        "A HogQL SELECT that PostHog runs, returning fewer than 50,000 rows, such as daily counts of an event.",
+    }),
+    max_age: maxAge.optional(),
+    ...fileSourceOptions,
+  })
+  .meta({ description: "The result of a HogQL query in PostHog." });
+
 const lookupSchema = z
   .strictObject({
     table: identifier.meta({ description: "A file source to join onto the base table." }),
@@ -593,6 +641,7 @@ export const sourceSchema = z
     mysqlSource,
     sqlserverSource,
     bigquerySource,
+    posthogSource,
     lookupSource,
   ])
   .meta({
@@ -609,7 +658,7 @@ export type FileSource = Extract<
 >;
 export type DatabaseSource = Extract<
   Source,
-  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" }
+  { type: "postgres" | "mysql" | "sqlserver" | "bigquery" | "posthog" }
 >;
 /** A CSV, Parquet or JSON source whose path is in cloud storage. */
 export type RemoteSource = Extract<Source, { type: "csv" | "parquet" | "json" }> & {
@@ -629,7 +678,8 @@ export function isDatabaseSource(source: Source | undefined): source is Database
     source?.type === "postgres" ||
     source?.type === "mysql" ||
     source?.type === "sqlserver" ||
-    source?.type === "bigquery"
+    source?.type === "bigquery" ||
+    source?.type === "posthog"
   );
 }
 
@@ -820,7 +870,7 @@ export const projectConfigSchema = z
       }
     }
     for (const [name, source] of Object.entries(c.sources)) {
-      if (!isDatabaseSource(source)) continue;
+      if (!isDatabaseSource(source) || source.type === "posthog") continue;
       if (source.table !== undefined && source.query !== undefined) {
         ctx.addIssue(
           customIssue(

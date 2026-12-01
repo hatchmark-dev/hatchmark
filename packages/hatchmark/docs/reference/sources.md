@@ -336,8 +336,8 @@ The tests run against S3-compatible, GCS-compatible and Azure emulators, not the
 A `postgres`, `mysql` or `sqlserver` source reads a table, a view or a query from PostgreSQL, from MySQL or
 MariaDB (`type: mysql`; tested against MySQL 8.4 and MariaDB 11.4), or from SQL Server and Azure SQL
 (`type: sqlserver`, a preview; tested against SQL Server 2022, see [SQL Server](#sql-server)). A
-`bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)). Metrics use it exactly like a
-file source.
+`bigquery` source reads Google BigQuery (see [BigQuery](#bigquery)), and a `posthog` source the result
+of a HogQL query in PostHog (see [PostHog](#posthog)). Metrics use it exactly like a file source.
 
 ```yaml
 sources:
@@ -645,6 +645,65 @@ collation and the bytes disagree on a group, a distinct count or a filter. Colum
 are checked only when BigQuery declares a collation for them; every text column of a view or a `query` that
 a dashboard groups or filters is checked, which runs one more query job per copy. Remove the
 collation in the query to compare by bytes, such as `SELECT COLLATE(region, '') AS region`.
+
+### PostHog
+
+A `posthog` source reads the result of one HogQL query from PostHog Cloud or a self-hosted PostHog
+through PostHog's query API. The result is copied like any database source, so metrics, filters and
+`max_age` work on it as on a table. [Use PostHog data](../guides/posthog.md) walks through a first
+source.
+
+```yaml
+sources:
+  signups:
+    type: posthog
+    env: POSTHOG_API_KEY
+    host: https://eu.posthog.com
+    project: 12345
+    query: SELECT toDate(timestamp, 'Europe/London') AS day, count() AS signups FROM events WHERE event = 'signed_up' GROUP BY day
+```
+
+| Option    | Meaning                                                                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env`     | Required. The variable that holds a personal API key with the Query Read scope.                                                                                       |
+| `project` | Required. The project's id, a number, from the project's settings in PostHog.                                                                                         |
+| `query`   | Required. One HogQL `SELECT` returning fewer than 50,000 rows. Name every column, such as `count() AS signups`.                                                       |
+| `host`    | The PostHog instance: `https://us.posthog.com` (default), `https://eu.posthog.com`, or a self-hosted URL. The `*.i.posthog.com` ingestion hosts don't answer queries. |
+
+`max_age`, `timezone`, `freshness`, `snapshot` and `tests` work as for the other database sources. There is no
+`table` or `read` option.
+
+**How it reads.** Hatchmark runs `SELECT * FROM (<query>) LIMIT 0` for the column names and types, then
+runs the query itself and copies the rows. `check` validates columns from that first query alone, but
+the checks that need rows still run the query: `check --sql`, map region matching, and the distinct
+counts of a dashboard with a multi-select filter. Both run without PostHog's result
+cache and with timestamps in UTC. PostHog proves a result complete with one row past its limit, so a
+result of 50,000 rows or more fails with `HM2051` instead of being cut short. A request goes through
+`HTTPS_PROXY` (or `http_proxy` for an `http://` host) and trusts `HATCHMARK_CA_FILE`, as cloud storage does.
+
+**Limits.** PostHog's query API is meant for aggregate queries, and PostHog asks third-party tools not
+to use it to export events in bulk. It runs a query for at most 10 seconds, three at once per project,
+and counts queries against hourly limits and a budget of bytes read. Aggregate in the query, bound
+`timestamp`, and set `max_age`. A rate limit fails with `HM2059`, with the wait PostHog asks for when it sends one.
+
+**Errors.** A refused key, a missing project or an unreachable host fails with `HM2041`, a query PostHog
+rejects with `HM2051` and PostHog's message. The key is replaced with `***` in every diagnostic.
+
+| ClickHouse type                              | Read as                    | Numbers rule                                                                                       |
+| -------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Int8` to `Int64`, `UInt8` to `UInt64`       | the same width             | Exact, as `count()` and `uniqExact()` return. 64-bit values are sent as text, so no digit is lost. |
+| `Decimal(P, S)` with P up to 38              | `DECIMAL(P,S)`             | Exact: sent as text, since PostHog's JSON writes decimals as floats.                               |
+| `Float32`, `Float64`                         | `FLOAT`, `DOUBLE`          | Float rules (`HM4004`). NaN and infinity are kept.                                                 |
+| `DateTime`, `DateTime64`                     | `TIMESTAMP WITH TIME ZONE` | An instant, whatever zone the column carries.                                                      |
+| `Date`, `Date32`                             | `DATE`                     | A calendar date, as the query computed it.                                                         |
+| `String`, `UUID`, `Enum`, `IPv4`, `IPv6`     | `VARCHAR`                  | Text, compared by its bytes, as ClickHouse compares it.                                            |
+| `Bool`                                       | `BOOLEAN`                  |                                                                                                    |
+| `Array`, `Map`, `Tuple` and others           | `VARCHAR`                  | ClickHouse's text form, such as `['a','b']`.                                                       |
+| `Int128` and wider, `Decimal` with P over 38 | none                       | `HM2043`: cast it in the query, such as `toDecimal(amount, 2)`.                                    |
+
+Hatchmark asks PostHog to run the query in UTC, so date functions and date literals without a zone use
+UTC, not the PostHog project's time zone that PostHog's SQL editor uses. Name the zone, such as
+`toDate(timestamp, 'America/New_York')`, or return date-times and let Hatchmark bucket them. Count distinct people with `uniqExact`; `uniq` is an estimate.
 
 ### Checking without a connection
 
