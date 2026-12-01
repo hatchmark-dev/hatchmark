@@ -196,6 +196,45 @@ describe.each([
     await tab.close();
   });
 
+  it("reports a second click on a controlled provider's pick as a clear, and draws every block unfiltered again", async () => {
+    const tab = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
+    await tab.goto(origin);
+    const revenue = tab.locator('hatchmark-chart[block="sales.revenue"]');
+    await expect
+      .poll(() => revenue.evaluate((el) => el.shadowRoot?.querySelectorAll(".hm-kpi-value").length))
+      .toBe(1);
+    const before = await revenue.locator(".hm-kpi-value").textContent();
+    const row = tab
+      .locator('hatchmark-chart[block="sales.countries"] tr[data-hm-k]:visible')
+      .first();
+    await expect.poll(() => row.count()).toBe(1);
+    const key = (await row.getAttribute("data-hm-k")) ?? "";
+    const picked = await fetchBlock("sales.revenue", {
+      endpoint: `${origin}/api/v1`,
+      picks: { country: key },
+    });
+    const button = tab.locator(
+      `hatchmark-chart[block="sales.countries"] tr[data-hm-k="${key}"]:visible .hm-pick-b`,
+    );
+    await button.click();
+    await expect
+      .poll(() => tab.locator("#picks").textContent())
+      .toBe(JSON.stringify({ sales: { country: key } }));
+    await expect
+      .poll(() =>
+        revenue.evaluate((el) =>
+          JSON.stringify((el as { payload?: { block: unknown } }).payload?.block),
+        ),
+      )
+      .toBe(JSON.stringify(picked.block));
+    await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
+    await button.click();
+    await expect.poll(() => tab.locator("#picks").textContent()).toBe(JSON.stringify({}));
+    await expect.poll(() => revenue.locator(".hm-kpi-value").textContent()).toBe(before);
+    expect(await button.getAttribute("aria-pressed")).toBe("false");
+    await tab.close();
+  });
+
   it("hydrates a controlled provider that starts with a pick without a request to serve", async () => {
     const tab = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
     const errors: string[] = [];
