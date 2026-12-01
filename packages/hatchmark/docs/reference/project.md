@@ -57,7 +57,7 @@ phones, a bar at the top holds the project name and a menu button that drops the
 both, each by its `title`, in file-name order. The site root opens the first page it lists.
 
 To jump to a page, press Cmd+K (Ctrl+K on Windows and Linux) anywhere outside a text field, or
-use Find a page in the sidebar or the search button in the bottom bar. Type part of a page's name
+use Find a page in the sidebar or the search button in the top bar on phones and tablets. Type part of a page's name
 or its group, then pick it with the arrow keys and Enter, or tap it.
 
 Set `nav` when the default order no longer helps, such as for a team with ten or more dashboards:
