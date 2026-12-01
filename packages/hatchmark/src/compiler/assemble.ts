@@ -3,6 +3,7 @@ import { notDrawnIds } from "../geo/aliases.js";
 import type { Focus } from "../geo/focus.js";
 import { mapFocus } from "../geo/focus-presets.js";
 import { INSETS, insetOf } from "../geo/insets.js";
+import { formatValue } from "../render/format.js";
 import { DEFAULT_THEME } from "../render/theme.js";
 import { mapCategory, proratedTargetNote } from "../spec/graph.js";
 import type {
@@ -2061,11 +2062,20 @@ class Assembler {
     if (unexplained !== undefined && opening !== null && closing !== null) {
       const file = this.project.dashboards.get(this.plan.dashboard);
       const pointer = `${plan.pointer}/steps`;
-      const plain = (v: number) => String(Number(v.toPrecision(12)));
+      const spec = this.metric(block.metric);
+      const config = this.project.config.spec;
+      const shown = (v: number) => {
+        if (spec === undefined || config === undefined) return String(Number(v.toPrecision(12)));
+        const metric = { format: shownFormat(spec, config.currency) };
+        const text = formatValue(v, metric, config.locale, "full");
+        return v !== 0 && text === formatValue(0, metric, config.locale, "full")
+          ? String(Number(v.toPrecision(12)))
+          : text;
+      };
       this.diagnostics.push({
         code: "HM4092",
         severity: "warning",
-        message: `block "${plan.blockId}": "${block.metric}" moves by ${plain(closing - opening)} from the start of the period to its end, but its steps add up to ${plain(moved)}; the chart draws the other ${plain(unexplained)} as "Unexplained"`,
+        message: `block "${plan.blockId}": "${block.metric}" moves by ${shown(closing - opening)} from the start of the period to its end, but its steps add up to ${shown(moved)}; the chart draws the other ${shown(unexplained)} as "Unexplained"`,
         ...(file ? { file: file.file, pointer, ...file.document.locationOf(pointer) } : {}),
         help: "add a step for the change the steps miss, or align the filters and sources of the metric and its steps",
         docs: docsCommand("HM4092"),
@@ -3246,10 +3256,7 @@ export function assembleWith(
       name,
       label: metric.label,
       ...(metric.description === undefined ? {} : { description: metric.description }),
-      format:
-        metric.format.type === "currency"
-          ? { ...metric.format, currency: metric.format.currency ?? config.currency }
-          : metric.format,
+      format: shownFormat(metric, config.currency),
       better: metric.better,
       ...(pointMetrics.has(name) ? { nature: "point" as const } : {}),
     };
@@ -3315,6 +3322,12 @@ export function assembleWith(
     ...(others.length > 0 ? { others } : {}),
     folded: assembler.folded,
   };
+}
+
+function shownFormat(metric: Metric, currency: string | undefined): MetricInfo["format"] {
+  return metric.format.type === "currency"
+    ? { ...metric.format, currency: metric.format.currency ?? currency }
+    : metric.format;
 }
 
 function pageBreaks(breaks: readonly number[], leaves: readonly PlacedBlock[]): string[] {

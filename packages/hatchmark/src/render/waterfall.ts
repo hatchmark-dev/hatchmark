@@ -150,6 +150,10 @@ export function waterfallText(
   return signed && isNumber(bar.value) && bar.value > 0 ? `+${text}` : text;
 }
 
+function minimumSize(bar: WaterfallBar): number {
+  return bar.kind === "unexplained" ? 2 : 1;
+}
+
 function slotCount(block: WaterfallData, bars: readonly WaterfallBar[]): number {
   return bars.length === 1 ? block.steps.length + 2 : bars.length;
 }
@@ -228,7 +232,7 @@ function renderRows(
     const top = (i + layout.first) * h;
     const cy = top + h / 2;
     const left = x(Math.min(bar.from, bar.to));
-    const width = Math.max(1, x(Math.max(bar.from, bar.to)) - left);
+    const width = Math.max(minimumSize(bar), x(Math.max(bar.from, bar.to)) - left);
     if (!hidden(bar)) {
       parts.push(
         `<rect x="${r(left)}" y="${r(cy - thickness / 2)}" width="${r(width)}" height="${r(thickness)}" rx="${ctx.theme.radius.bar}"${paint.attrs(bar.color)}/>`,
@@ -347,7 +351,7 @@ export function renderWaterfall(
     const x = band(i + first) as number;
     const high = Math.max(bar.from, bar.to);
     const low = Math.min(bar.from, bar.to);
-    const h = Math.max(1, y(low) - y(high));
+    const h = Math.max(minimumSize(bar), y(low) - y(high));
     if (!hidden(bar)) {
       parts.push(
         `<rect x="${r(x)}" y="${r(y(high))}" width="${r(bw)}" height="${r(h)}" rx="${ctx.theme.radius.bar}"${paint.attrs(bar.color)}/>`,
