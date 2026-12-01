@@ -3,7 +3,7 @@ import { PHONE_VIEWPORT } from "../../hatchmark/src/render/block.js";
 import { themeVariables } from "../../hatchmark/src/render/page.js";
 import { pickChipStyles } from "../../hatchmark/src/render/pick.js";
 import { themeFor } from "../../hatchmark/src/render/theme.js";
-import { Base, HatchmarkChart, retheme } from "./chart.js";
+import { Base, type ChartState, HatchmarkChart, retheme } from "./chart.js";
 
 /** The pick of each dashboard in a scope, by dashboard and then by pick filter id. */
 export type Picks = Record<string, Record<string, string>>;
@@ -35,10 +35,25 @@ function chipStyles(): string {
     `.hm-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;font:${weight} ${size}px/${lineHeight}px var(--hm-font);--hm-font:"${theme.font.family}",${theme.font.fallback};${themeVariables(theme, "light", false)};--hm-shadow:0 4px 12px rgba(0,0,0,.08)}`,
     `.hm-chips[hidden]{display:none}.hm-chips[data-mode=dark]{${dark}}@media (prefers-color-scheme:dark){.hm-chips:not([data-mode]){${dark}}}`,
     pickChipStyles(theme, `@media ${PHONE_VIEWPORT}`),
+    `@media ${PHONE_VIEWPORT}{.hm-chips:not([data-float]) .hm-picks{position:static;justify-content:normal;padding:3px 3px 3px 10px;box-shadow:none}}`,
   ].join("");
 }
 
 const scopes = new Set<HatchmarkScope>();
+
+/** Scopes by when a reader last picked in them: only the latest one's chip floats on a phone. */
+const picked: HatchmarkScope[] = [];
+
+function forget(scope: HatchmarkScope): void {
+  const at = picked.indexOf(scope);
+  if (at !== -1) picked.splice(at, 1);
+}
+
+function refloat(): void {
+  const top =
+    picked.findLast((scope) => scope.hasPicks()) ?? [...scopes].find((scope) => scope.hasPicks());
+  for (const scope of scopes) scope.float(scope === top);
+}
 
 if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
   new MutationObserver(() => {
@@ -58,6 +73,7 @@ export class HatchmarkScope extends Base {
   #live: HTMLElement | undefined;
   #chips: HTMLElement | undefined;
   #labels = new Map<string, string>();
+  #sources = new Map<string, HatchmarkChart>();
   #connected = false;
 
   get endpoint(): string {
@@ -103,6 +119,18 @@ export class HatchmarkScope extends Base {
 
   disconnectedCallback(): void {
     scopes.delete(this);
+    forget(this);
+    refloat();
+  }
+
+  /** Whether any chart in the scope has a pick on. */
+  hasPicks(): boolean {
+    return Object.keys(this.#picks).length > 0;
+  }
+
+  /** Lets the scope's pick chips float at the bottom of a phone's screen. */
+  float(on: boolean): void {
+    this.#chips?.toggleAttribute("data-float", on);
   }
 
   /** Takes the scope's theme, or for auto the nearest ancestor's data-theme, for the pick chips. */
@@ -137,16 +165,34 @@ export class HatchmarkScope extends Base {
         clear.className = "hm-picks-clear";
         clear.setAttribute("aria-label", `Clear ${label}: ${key}`);
         clear.innerHTML = CLEAR_ICON;
-        clear.addEventListener("click", () => this.#clear(dashboard, label, key));
+        clear.addEventListener("click", (event) =>
+          this.#clear(dashboard, label, key, event.detail === 0),
+        );
         chip.append(text, clear);
         return chip;
       }),
     );
     bar.replaceChildren(...chips);
     bar.hidden = chips.length === 0;
+    refloat();
   }
 
-  #clear(dashboard: string, label: string, key: string): void {
+  #clear(dashboard: string, label: string, key: string, keyboard: boolean): void {
+    const source = this.#sources.get(dashboard);
+    if (keyboard && source?.isConnected) {
+      const refocus = (event: Event) => {
+        if ((event as CustomEvent<ChartState>).detail.status !== "ready") return;
+        source.removeEventListener("hatchmark-state", refocus);
+        const root = source.shadowRoot;
+        const target =
+          root?.getElementById(`hm-${source.block.slice(source.dashboard.length + 1)}-t`) ??
+          root?.querySelector<HTMLElement>(".hm-pick-b");
+        if (target && !target.hasAttribute("tabindex") && !target.matches("button"))
+          target.tabIndex = -1;
+        target?.focus();
+      };
+      source.addEventListener("hatchmark-state", refocus);
+    }
     const next = { ...this.#picks };
     delete next[dashboard];
     if (!this.#controlled) {
@@ -204,7 +250,12 @@ export class HatchmarkScope extends Base {
   choose(dashboard: string, pick: Pick | undefined, source: HatchmarkChart, text: string): void {
     const next = { ...this.#picks };
     if (pick === undefined) delete next[dashboard];
-    else next[dashboard] = { [pick.id]: pick.key };
+    else {
+      next[dashboard] = { [pick.id]: pick.key };
+      this.#sources.set(dashboard, source);
+      forget(this);
+      picked.push(this);
+    }
     if (!this.#controlled) {
       this.#apply(next);
       if (this.#live) this.#live.textContent = text;

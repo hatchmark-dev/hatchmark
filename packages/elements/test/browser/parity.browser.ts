@@ -28,6 +28,13 @@ ${KPIS.map((id) => `<hatchmark-chart block="sales.${id}" class="kpi"></hatchmark
 <script type="module" src="/_hatchmark/static/elements.js"></script>
 </body></html>`;
 
+const TWO = `<!doctype html><html><body style="margin:0;padding:16px">${["a", "b"]
+  .map(
+    (id) =>
+      `<hatchmark-scope id="${id}" endpoint="/api/v1"><hatchmark-chart block="sales.revenue"></hatchmark-chart><hatchmark-chart block="sales.countries"></hatchmark-chart></hatchmark-scope>`,
+  )
+  .join("")}<script type="module" src="/_hatchmark/static/elements.js"></script></body></html>`;
+
 let server: Server;
 let origin = "";
 
@@ -65,9 +72,9 @@ beforeAll(async () => {
   const files = createHandler(view);
   server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (url.pathname === "/app") {
+    if (url.pathname === "/app" || url.pathname === "/two") {
       res.writeHead(200, { "content-type": "text/html" });
-      res.end(APP);
+      res.end(url.pathname === "/app" ? APP : TWO);
       return;
     }
     if (!(await api(req, res, url))) await files(req, res);
@@ -197,5 +204,69 @@ describe.each([
         expect(await chip.count()).toBe(0);
         await page.close();
       });
+
+    it("gives focus back to the chart a pick came from when its chip clears it from the keyboard", async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(page, `${origin}/app`);
+      const value = page.locator('hatchmark-chart[block="sales.revenue"] .hm-kpi-value').first();
+      const before = await value.textContent();
+      const button = page
+        .locator('hatchmark-chart[block="sales.countries"] .hm-pick-b:visible')
+        .first();
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => value.textContent()).not.toBe(before);
+      await page.locator("hatchmark-scope .hm-picks-clear").focus();
+      await page.keyboard.press("Enter");
+      await expect.poll(() => value.textContent()).toBe(before);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const host = document.activeElement;
+            return `${host?.getAttribute("block")} ${host?.shadowRoot?.activeElement?.id}`;
+          }),
+        )
+        .toBe("sales.countries hm-countries-t");
+      await page.close();
+    });
+
+    it("floats only the latest picked scope's chip on a phone, so every chip's clear button can be pressed", async () => {
+      const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+      await settle(page, `${origin}/two`);
+      for (const id of ["a", "b"]) {
+        await page
+          .locator(`#${id} hatchmark-chart[block="sales.countries"] .hm-pick-b:visible`)
+          .first()
+          .click();
+        await expect.poll(() => page.locator(`#${id} .hm-picks`).count()).toBe(1);
+      }
+      const positions = await page.evaluate(() =>
+        ["a", "b"].map((id) => {
+          const chip = document
+            .getElementById(id)
+            ?.shadowRoot?.querySelector(".hm-picks") as Element;
+          return getComputedStyle(chip).position;
+        }),
+      );
+      expect(positions).toEqual(["static", "fixed"]);
+      for (const id of ["a", "b"]) {
+        const clear = page.locator(`#${id} .hm-picks-clear`);
+        await clear.scrollIntoViewIfNeeded();
+        const hit = await clear.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          const root = button.getRootNode() as ShadowRoot;
+          return (
+            root
+              .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+              ?.closest("button") === button
+          );
+        });
+        expect(hit, id).toBe(true);
+      }
+      await page.locator("#a .hm-picks-clear").click();
+      await expect.poll(() => page.locator("#a .hm-picks").count()).toBe(0);
+      expect(await page.locator("#b .hm-picks").count()).toBe(1);
+      await page.close();
+    });
   },
 );
