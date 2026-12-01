@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "./units.js";
 
+export { foldColumn, hasColumn, sameColumn } from "./columns.js";
 export {
   grainKey,
   grainUnit,
@@ -20,20 +21,6 @@ export const identifier = z
   .string()
   .regex(IDENTIFIER_PATTERN, { error: "must be lowercase snake_case, such as net_revenue" });
 
-/** Folds ASCII letters to lowercase, as DuckDB does when it matches identifiers. */
-export function foldColumn(name: string): string {
-  return name.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
-}
-
-/**
- * Whether two column names refer to the same column. DuckDB resolves identifiers, quoted or not,
- * case-insensitively for ASCII letters only (Region = region, but É is not é), and so does every
- * column comparison in Hatchmark.
- */
-export function sameColumn(a: string, b: string): boolean {
-  return foldColumn(a) === foldColumn(b);
-}
-
 /** A SQL metric expression that is one plain sum(column) or count(...) call, or undefined. */
 export function plainAggregate(sql: string): { fn: "sum" | "count"; column?: string } | undefined {
   const call = /^\s*(sum|count)\s*\(\s*([^()]*?)\s*\)\s*$/i.exec(sql);
@@ -42,14 +29,6 @@ export function plainAggregate(sql: string): { fn: "sum" | "count"; column?: str
   const name = /^(?:"([^"]+)"|([A-Za-z_]\w*))$/.exec(call[2] ?? "");
   const column = name?.[1] ?? name?.[2];
   return column === undefined ? undefined : { fn: "sum", column };
-}
-
-/** Whether known columns include a column (see sameColumn); undefined when they are unknown. */
-export function hasColumn(
-  columns: readonly string[] | undefined,
-  name: string,
-): boolean | undefined {
-  return columns?.some((column) => sameColumn(column, name));
 }
 
 export const columnName = z

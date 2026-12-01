@@ -774,7 +774,7 @@ export const CODES = {
   HM4096: {
     title: "map region with several categories",
     explanation:
-      "A category map colours each region by the value its rows have in the category column. Some region has rows with two or more values, after filters and picks, so the map draws the value most of its rows have (on a tie, the first in the key's order). Rows with a blank value don't count; a region whose rows are all blank is no data. Give each region one row, or one value across its rows, such as a status per country rather than a status per country and year.",
+      "A category map colours each region by the value its rows have in the category column. Some region has rows with two or more values, after filters and picks, so the map draws the value most of its rows have (on a tie, the first in sort order). Rows with a blank value don't count; a region whose rows are all blank is no data. Give each region one row, or one value across its rows, such as a status per country rather than a status per country and year.",
   },
   HM4095: {
     title: "funnel step without a time column",

@@ -2224,7 +2224,7 @@ class Assembler {
 
   /**
    * A map coloured by a column's value: each drawn region takes the value most of its rows with a
-   * value have (on a tie, the first in key order), and the key lists the values most regions
+   * value have (on a tie, the first in sort order), and the key lists the values most regions
    * first. A region whose rows have no value is no data. Regions follow the key's order, then id.
    */
   private categoryMap(

@@ -1,4 +1,5 @@
-import { hasColumn, normalizePath } from "./common.js";
+import { hasColumn } from "./columns.js";
+import { normalizePath } from "./common.js";
 import { isFileSource, type Source } from "./config.js";
 import { type LeafBlock, leafBlocks } from "./dashboard.js";
 import type { Filter, Metric, Target } from "./metric.js";
