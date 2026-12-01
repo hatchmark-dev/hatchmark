@@ -610,8 +610,8 @@ function builtQuery(
     if (components.some((c) => canonicalJson(c.filters) !== canonicalJson(shared))) {
       throw new Error("a sql metric with filters must be the only measure of its query");
     }
-    for (const filter of shared) where.push(filterSql(source, filter, context, sql));
   }
+  const metricWhere = (shared ?? []).map((filter) => filterSql(source, filter, context, sql));
   const measureSql = components.map((c) => {
     const inWhere = shared !== undefined;
     const filters = inWhere ? [] : c.filters.map((f) => filterSql(source, f, context, sql));
@@ -693,7 +693,7 @@ function builtQuery(
       sql,
       tag,
       windowed,
-      where,
+      where: [...where, ...metricWhere],
       dims,
       dimRefs,
       components,
@@ -727,25 +727,45 @@ function builtQuery(
   const fanned = (refs: string[]) => (fanRef === undefined ? refs : [fanRef, ...refs]);
   const groupingAt = dimRefs.length + measureSql.length;
   const from = `(SELECT *${dims.join("")} FROM ${relation}${cohort ? ' AS "hm_rows"' : ""}) AS "hm_rows"`;
-  const text = [
-    `${keys}SELECT ${select.join(", ")}`,
-    `FROM ${from}`,
-    ...(where.length > 0 ? [`WHERE ${where.join(" AND ")}`] : []),
-    ...(grouped
+  const whereSql = (parts: string[]) => (parts.length > 0 ? [`WHERE ${parts.join(" AND ")}`] : []);
+  const groupBy = grouped
+    ? [
+        `GROUP BY GROUPING SETS (${query.groupingSets
+          .map((set) => `(${fanned(set.map((i) => dimRefs[i] as string)).join(", ")})`)
+          .join(", ")})`,
+      ]
+    : fanRef === undefined
+      ? []
+      : [`GROUP BY ${fanRef}`];
+  const orderBy = (qualify: (ref: string) => string) =>
+    grouped && tag === undefined && fanRef === undefined
       ? [
-          `GROUP BY GROUPING SETS (${query.groupingSets
-            .map((set) => `(${fanned(set.map((i) => dimRefs[i] as string)).join(", ")})`)
-            .join(", ")})`,
+          `ORDER BY ${[`${groupingAt + 1}`, ...dimRefs.map((d) => `${qualify(d)} ASC NULLS LAST`)].join(", ")}`,
         ]
-      : fanRef === undefined
-        ? []
-        : [`GROUP BY ${fanRef}`]),
-    ...(grouped && tag === undefined && fanRef === undefined
-      ? [
-          `ORDER BY ${[`${groupingAt + 1}`, ...dimRefs.map((d) => `${d} ASC NULLS LAST`)].join(", ")}`,
-        ]
-      : []),
-  ].join("\n");
+      : [];
+  if (fanRef !== undefined && metricWhere.length > 0) {
+    throw new Error("a sql metric with filters runs once per context");
+  }
+  const text =
+    grouped && metricWhere.length > 0 && query.measures.every((m) => m.rows !== undefined)
+      ? keptGroupsSql({
+          tag,
+          from,
+          where,
+          metricWhere,
+          groupBy,
+          orderBy,
+          dimRefs,
+          measureSql,
+          free,
+        })
+      : [
+          `${keys}SELECT ${select.join(", ")}`,
+          `FROM ${from}`,
+          ...whereSql([...where, ...metricWhere]),
+          ...groupBy,
+          ...orderBy((d) => d),
+        ].join("\n");
   return {
     text,
     params: sql.values(),
@@ -754,6 +774,44 @@ function builtQuery(
     large: shown.map(({ m }) => m.metric),
     serial: components.some((c) => c.aggregate === "sql"),
   };
+}
+
+function keptGroupsSql(input: {
+  tag: number | undefined;
+  from: string;
+  where: string[];
+  metricWhere: string[];
+  groupBy: string[];
+  orderBy: (qualify: (ref: string) => string) => string[];
+  dimRefs: string[];
+  measureSql: string[];
+  free: (base: string) => string;
+}): string {
+  const { tag, from, where, metricWhere, groupBy, orderBy, dimRefs, measureSql, free } = input;
+  const set = free("hm_set");
+  const values = measureSql.map((_, i) => free(`hm_m${i}`));
+  const grouping = `GROUPING(${dimRefs.join(", ")}) AS ${set}`;
+  const filtered = (parts: string[]) => (parts.length > 0 ? ` WHERE ${parts.join(" AND ")}` : "");
+  const hits = `SELECT ${[...dimRefs, ...measureSql.map((m, i) => `${m} AS ${values[i]}`), grouping].join(", ")} FROM ${from}${filtered([...where, ...metricWhere])} ${groupBy.join(" ")}`;
+  const groups = `SELECT ${[...dimRefs, grouping].join(", ")} FROM ${from}${filtered(where)} ${groupBy.join(" ")}`;
+  const on = [set, ...dimRefs].map(
+    (ref) => `"hm_group".${ref} IS NOT DISTINCT FROM "hm_hit".${ref}`,
+  );
+  const select = [
+    ...(tag === undefined ? [] : [String(tag)]),
+    ...dimRefs.map((d) => `"hm_group".${d}`),
+    ...measureSql.map((m, i) => {
+      const none = `(SELECT ${m} FROM ${from} WHERE FALSE)`;
+      return `CASE WHEN "hm_hit".${set} IS NULL THEN ${none} ELSE "hm_hit".${values[i]} END`;
+    }),
+    `"hm_group".${set}`,
+  ];
+  return [
+    `WITH "hm_hits" AS (${hits}), "hm_groups" AS (${groups})`,
+    `SELECT ${select.join(", ")}`,
+    `FROM "hm_groups" AS "hm_group" LEFT JOIN "hm_hits" AS "hm_hit" ON ${on.join(" AND ")}`,
+    ...orderBy((d) => `"hm_group".${d}`),
+  ].join("\n");
 }
 
 function floatSumOf(source: SqlSource, c: MeasureComponent | undefined): boolean {
