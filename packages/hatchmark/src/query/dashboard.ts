@@ -221,19 +221,21 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
     bound.add(only);
   }
   const userFilters = (query.filters ?? []).filter((f) => !bound.has(f));
-  const querySegments = replaced
-    ? []
-    : (query.segments ?? []).flatMap((name) => project.segments.get(name)?.spec?.filters ?? []);
+  const checked = target === undefined ? (query.filters ?? []) : userFilters;
+  const querySegments =
+    target !== undefined && replaced
+      ? []
+      : (query.segments ?? []).flatMap((name) => project.segments.get(name)?.spec?.filters ?? []);
   const categories = target === undefined ? [] : categorySources(project, target[0]);
   const readsNothing =
     target !== undefined && query.metrics.length === 0 && categories.length === 0;
   const hidden = readsNothing
     ? []
-    : unexposedColumns(project, { ...query, filters: userFilters }, categories);
+    : unexposedColumns(project, { ...query, filters: checked }, categories);
   if (hidden.length > 0)
     return { shape, blocks: [], page: [], citable: false, diagnostics: hidden };
   const missing = filterColumnsMissingFromMetricSources(project, query, [
-    ...userFilters,
+    ...checked,
     ...querySegments,
   ]);
   if (missing.length > 0)

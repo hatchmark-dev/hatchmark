@@ -456,3 +456,62 @@ describe("a pick on a control that leaves some blocks alone", () => {
     });
   }
 });
+
+describe("a metric question on a control its metric's source can't take", () => {
+  it("refuses a select pick or segment the metric's source has no column for", async () => {
+    const written = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Membership",
+        sources: {
+          data: { type: "csv", path: "data.csv" },
+          all: { type: "csv", path: "all.csv" },
+        },
+      },
+      "data.csv": "city,team,status\nAustin,Alpha,Active\nBoston,Alpha,Inactive\n",
+      "all.csv": "n\n17\n25\n",
+      "metrics/total.yaml": metric({
+        type: "aggregate",
+        table: "all",
+        aggregate: "sum",
+        column: "n",
+      }),
+      "segments/boston.yaml": {
+        label: "Boston",
+        filters: [{ column: "city", op: "eq", value: "Boston" }],
+      },
+      "dashboards/roster.yaml": {
+        title: "Roster",
+        period: { asOf: "2026-05-01", range: "all_time", compare: "none" },
+        filters: [
+          { type: "select", id: "city", column: "city", options: ["Austin", "Boston"] },
+          { type: "segment", id: "cities", segments: ["boston"] },
+        ],
+        blocks: [
+          { type: "heatmap", id: "teams", x: "city", y: "team", value: "status" },
+          { type: "kpi", id: "total", metric: "total" },
+        ],
+      },
+    });
+    const config = written.project.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    const own = await createDuckDbExecutor({ root: written.root, config });
+    try {
+      for (const asked of [
+        { filters: [{ column: "city", op: "eq", value: "Boston" }] },
+        { segments: ["boston"] },
+      ]) {
+        const parsed = parseMetricQuery({ dashboard: "roster", metrics: ["total"], ...asked });
+        if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+        const result = await answerQuery(written.project, parsed.query, own);
+        expect(result.answer, JSON.stringify(asked)).toBeUndefined();
+        expect(
+          result.diagnostics.filter((d) => d.severity === "error").map((d) => d.code),
+          JSON.stringify(asked),
+        ).not.toEqual([]);
+      }
+    } finally {
+      await own.close();
+    }
+  });
+});
