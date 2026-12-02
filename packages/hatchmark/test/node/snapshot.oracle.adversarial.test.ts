@@ -617,15 +617,11 @@ async function check(c: Case, data: DashboardData | undefined, where: string): P
     : undefined;
   const asOfT = c.asOf === "latest_data" ? T : undefined;
   const asOfEnd = asOfT ? instantLit(asOfT) : wall(c, addDays(data.asOf, 1));
-  const H = own ? `least(${asOfEnd}, ${instantLit(own)})` : asOfEnd;
-  const D =
-    "timezone(" +
-    lit(c.tz) +
-    ", CAST(CAST(timezone(" +
-    lit(c.tz) +
-    ", " +
-    H +
-    ") AS DATE) AS TIMESTAMP))";
+  const reached = own ? `least(${asOfEnd}, ${instantLit(own)})` : asOfEnd;
+  const explicit = typeof c.range === "object" && c.range !== null && "start" in c.range;
+  const H = explicit
+    ? `timezone(${lit(c.tz)}, CAST(CAST(timezone(${lit(c.tz)}, ${reached}) AS DATE) AS TIMESTAMP))`
+    : reached;
   const one = async (name: string, win: string) =>
     (await evaluate(c, name, win)).get("[1]") ?? null;
   for (const name of Object.keys(METRICS)) {
@@ -634,7 +630,7 @@ async function check(c: Case, data: DashboardData | undefined, where: string): P
       out.push(`${where} k_${name}: missing`);
       continue;
     }
-    const win = k.current ? spanSql(c, k.current) : c.range === "all_time" ? `i < ${D}` : "FALSE";
+    const win = k.current ? spanSql(c, k.current) : c.range === "all_time" ? `i < ${H}` : "FALSE";
     const want = k.empty ? null : await one(name, win);
     if (!near(k.value, want))
       out.push(
@@ -725,7 +721,7 @@ async function check(c: Case, data: DashboardData | undefined, where: string): P
         ? k.current.endAt
           ? wall(c, k.current.endAt)
           : wall(c, k.current.end)
-        : D;
+        : H;
       const tv = await targetAt(c, endSql);
       if (tv !== null && tv !== undefined) stats.targets++;
       if (!near(k.target.value, tv))
@@ -857,7 +853,7 @@ async function check(c: Case, data: DashboardData | undefined, where: string): P
   const tableWin = t2?.window
     ? spanSql(c, t2.window)
     : c.range === "all_time"
-      ? `i < ${D}`
+      ? `i < ${H}`
       : "FALSE";
   for (const [id, by, names] of [
     ["t2", ["region", "plan"], TABLE2],
@@ -869,7 +865,7 @@ async function check(c: Case, data: DashboardData | undefined, where: string): P
       continue;
     }
     if (t.empty) continue;
-    const win = t.window ? spanSql(c, t.window) : c.range === "all_time" ? `i < ${D}` : "FALSE";
+    const win = t.window ? spanSql(c, t.window) : c.range === "all_time" ? `i < ${H}` : "FALSE";
     const plain = t.rows.filter((row) => row.kind === undefined);
     const groupsAll = await evaluate(c, names[0] as string, win, [...by], win);
     if (t.rowCount !== groupsAll.size)
@@ -1004,7 +1000,7 @@ async function check(c: Case, data: DashboardData | undefined, where: string): P
   }
   const pie = blocks.get("pie") as PieData | undefined;
   if (pie && !pie.empty) {
-    const win = pie.window ? spanSql(c, pie.window) : c.range === "all_time" ? `i < ${D}` : "FALSE";
+    const win = pie.window ? spanSql(c, pie.window) : c.range === "all_time" ? `i < ${H}` : "FALSE";
     const groups = await evaluate(c, pie.metric, win, ["region"], win);
     for (const s of pie.slices) {
       const want = groups.get(JSON.stringify([s.key])) ?? null;
