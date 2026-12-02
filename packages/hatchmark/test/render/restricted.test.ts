@@ -36,10 +36,10 @@ describe("restricted tiles", () => {
 
   it("names the metrics a chart uses, and keeps its title", () => {
     expect(text(tile(html("restricted-chart"), "margin_by_month"))).toBe(
-      "Gross margin by month This chart uses Gross margin You don't have access to it.",
+      "Gross margin by month This chart uses Gross margin You don't have access to this chart.",
     );
     expect(text(tile(html("restricted-ratio"), "margin_share"))).toContain(
-      "This chart uses Gross margin, Cost of goods and Revenue You don't have access to them.",
+      "This chart uses Gross margin, Cost of goods and Revenue You don't have access to this chart.",
     );
   });
 
@@ -51,12 +51,17 @@ describe("restricted tiles", () => {
     expect(text(summary)).toContain("This text uses Gross margin");
   });
 
-  it("holds the chart height of its preset", () => {
-    const min = (variant: string, id: string) =>
-      Number(/min-height:(\d+)px/.exec(tile(html(variant), id))?.[1]);
-    expect(min("restricted-tall", "cost_trend")).toBe(DEFAULT_THEME.height.tall.desktop.chart);
-    expect(min("restricted-chart", "margin_by_month")).toBe(
-      DEFAULT_THEME.height.default.desktop.chart,
-    );
+  it("holds the chart height of its preset on desktop and phone", () => {
+    const min = (variant: string, id: string, name: string) =>
+      Number(new RegExp(`--${name}:(\\d+)px`).exec(tile(html(variant), id))?.[1]);
+    for (const [variant, id, preset] of [
+      ["restricted-tall", "cost_trend", "tall"],
+      ["restricted-chart", "margin_by_month", "default"],
+    ] as const) {
+      expect(min(variant, id, "hm-restricted-h")).toBe(DEFAULT_THEME.height[preset].desktop.chart);
+      expect(min(variant, id, "hm-restricted-phone-h")).toBe(
+        DEFAULT_THEME.height[preset].phone.chart,
+      );
+    }
   });
 });

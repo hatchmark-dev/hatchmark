@@ -447,7 +447,11 @@ function mountStates(params: URLSearchParams): void {
     if (currentPick() === undefined && has(pick)) {
       setPick(pick);
       requestedAny = true;
-    } else writeParam(column.id, undefined);
+      continue;
+    }
+    writeParam(column.id, undefined);
+    if (wanted !== "")
+      live.textContent = `${column.label} ${wanted} cleared: no data for it under these filters`;
   }
   if (!requestedAny) {
     paintPicks(document);

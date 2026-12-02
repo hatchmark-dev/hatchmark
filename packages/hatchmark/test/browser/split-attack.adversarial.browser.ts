@@ -318,7 +318,13 @@ async function pickOff(
   expect(r.plain.picks).not.toEqual("");
   expect(r.split.picks).toEqual("");
   expect(new URLSearchParams(r.split.url).has(off)).toBe(false);
-  expect(r.split.cards).toEqual(base.plain.cards);
+  expect(r.split.cards.filter((c) => !base.plain.cards.includes(c))).toEqual([]);
+  const { page } = await open("split", query, dash);
+  const tiles = await page.locator("main [data-hm-restricted]").count();
+  const notice = await page.locator(".hm-sr[aria-live]").allTextContents();
+  await page.close();
+  expect(r.split.cards.length + tiles).toEqual(base.plain.cards.length);
+  expect(notice.join(" ")).toContain(`${new URLSearchParams(query).get(off)} cleared`);
   expect(pageErrors(r.split.errors)).toEqual([]);
 }
 

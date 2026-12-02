@@ -1349,7 +1349,7 @@ export function pageStyles(
     ...(cohorts ? [cohortStyles(theme, root)] : []),
     ...(funnels ? [funnelStyles(theme)] : []),
     ...(heatmaps ? [heatmapStyles(theme, root)] : []),
-    ...(restricted ? [restrictedStyles(theme)] : []),
+    ...(restricted ? [restrictedStyles(theme, edges)] : []),
     ...(facets ? [facetStyles(ladder, edges)] : []),
     COLOR_KEYS.filter((k) => /^[cf]\d$/.test(k))
       .map(

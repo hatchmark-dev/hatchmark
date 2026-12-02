@@ -3,6 +3,7 @@ import type { BlockData } from "./compiler/dashboard-data.js";
 import type { HeightPreset } from "./spec/layout.js";
 import { esc } from "./svg.js";
 import type { Theme } from "./theme.js";
+import { type Edges, PAGE_EDGES } from "./tiers.js";
 
 /**
  * A block drawn in place of one the reader can't open: its place in the layout, its title as the
@@ -50,19 +51,19 @@ export function restrictedCard(block: RestrictedBlock, ctx: RenderContext, span:
     block.metrics.length === 0
       ? `This ${kind} is restricted`
       : `This ${kind} uses ${listed(block.metrics)}`;
-  const min = ctx.theme.height[block.height ?? "default"].desktop.chart;
+  const { desktop, phone } = ctx.theme.height[block.height ?? "default"];
   const heading = title
     ? `<header class="hm-card-head"><h2 id="${esc(id)}">${esc(title)}</h2></header>`
     : "";
-  return `<section class="hm-card hm-restricted" style="--span:${span}"${title ? ` aria-labelledby="${esc(id)}"` : ""} data-hm-restricted="${esc(block.id)}">${heading}<div class="hm-restricted-box" style="min-height:${min}px"><p class="hm-restricted-head">${LOCK}${esc(uses)}</p><p class="hm-restricted-note">You don't have access to ${block.metrics.length > 1 ? "them" : "it"}.</p></div></section>`;
+  return `<section class="hm-card hm-restricted" style="--span:${span}"${title ? ` aria-labelledby="${esc(id)}"` : ""} data-hm-restricted="${esc(block.id)}">${heading}<div class="hm-restricted-box" style="--hm-restricted-h:${desktop.chart}px;--hm-restricted-phone-h:${phone.chart}px"><p class="hm-restricted-head">${LOCK}${esc(uses)}</p><p class="hm-restricted-note">You don't have access to this ${kind}.</p></div></section>`;
 }
 
-export function restrictedStyles(theme: Theme): string {
+export function restrictedStyles(theme: Theme, edges: Edges = PAGE_EDGES): string {
   return [
     `.hm-restricted-head{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--hm-text)}`,
     `.hm-kpi.hm-restricted .hm-restricted-head{margin:6px 0 2px}`,
     `.hm-lock{flex:none;color:var(--hm-text-muted)}`,
-    `.hm-restricted-box{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px;background:var(--hm-card-alt);border:1px dashed var(--hm-border-strong);border-radius:${theme.radius.control}px}`,
+    `.hm-restricted-box{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px;background:var(--hm-card-alt);border:1px dashed var(--hm-border-strong);border-radius:${theme.radius.control}px;min-height:var(--hm-restricted-h)}${edges.phone}{.hm-restricted-box{min-height:var(--hm-restricted-phone-h)}}`,
     `.hm-restricted-note{color:var(--hm-text-muted)}`,
   ].join("");
 }
