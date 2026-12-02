@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { nodeProjectHost } from "../../src/node/index.js";
-import { checkReferences, loadProject, parseDiagnostics } from "../../src/spec/index.js";
+import { API_PATH, EMBED_PATH } from "../../src/serve/api.js";
+import {
+  checkReferences,
+  loadProject,
+  parseDiagnostics,
+  RESERVED_PAGE_FOLDERS,
+} from "../../src/spec/index.js";
 import { fromYaml, toYaml } from "../yaml.js";
 import { applyFix, CONFIG, DASHBOARD, METRICS } from "./helpers.js";
 
@@ -168,6 +174,24 @@ describe("loadProject folders", () => {
         message: 'report "ops/weekly" has the name of the dashboard in dashboards/ops/weekly.yaml',
       },
     ]);
+  });
+
+  it("reports pages in the folders whose URLs the server answers itself", async () => {
+    const root = await tempProject({
+      "hatchmark.yaml": toYaml(CONFIG),
+      "dashboards/api/v1/sales.yaml": toYaml(DASHBOARD),
+      "dashboards/api/v2/sales.yaml": toYaml(DASHBOARD),
+      "dashboards/api.yaml": toYaml(DASHBOARD),
+      "reports/embed/v1.md": report("Embed"),
+    });
+    const { project } = await loadProject(nodeProjectHost(root));
+    if (project === undefined) throw new Error("no project");
+    expect(
+      parseDiagnostics(project)
+        .filter((d) => d.code === "HM1004")
+        .map((d) => d.file),
+    ).toEqual(["dashboards/api/v1/sales.yaml", "reports/embed/v1.md"]);
+    expect([API_PATH, EMBED_PATH]).toEqual(RESERVED_PAGE_FOLDERS.map((folder) => `/${folder}`));
   });
 
   it("reads only the top directory when the host lists no folders", async () => {

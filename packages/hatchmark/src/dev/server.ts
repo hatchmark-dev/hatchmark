@@ -633,7 +633,7 @@ export async function startDevServer(
           const match = /^\/([^/]+(?:\/[^/]+)*?)(\/(?:index\.html)?)?$/.exec(pathname);
           const name = match?.[1];
           if (name !== undefined && (pages.has(name) || project?.dashboards.has(name))) {
-            if (match?.[2] === undefined) return redirect(`/${pageHref(name)}`);
+            if (match?.[2] === undefined) return redirect(`/${pageHref(name)}${url.search}`);
             return html(page(name));
           }
           if (

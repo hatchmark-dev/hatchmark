@@ -14,6 +14,7 @@ import {
   IDENTIFIER_PATTERN,
   normalizePath,
   plainAggregate,
+  reservedPageFolder,
 } from "./common.js";
 import {
   type DatabaseSource,
@@ -163,6 +164,7 @@ export function parseSpecFile<K extends SpecKind>(
         docs: docsCommand("HM1004"),
       });
     }
+    if (kind === "dashboard") diagnostics.push(...reservedPage(name, file));
   }
   if (
     document.root === undefined ||
@@ -185,6 +187,21 @@ export function parseSpecFile<K extends SpecKind>(
 }
 
 export const REPORTS_DIR = "reports";
+
+function reservedPage(name: string, file: string): Diagnostic[] {
+  const folder = reservedPageFolder(name);
+  if (folder === undefined) return [];
+  return [
+    {
+      code: "HM1004",
+      severity: "error",
+      message: `"${name}" is in the folder ${folder}, whose URLs the server keeps for its own endpoints`,
+      file,
+      help: `move the page out of ${folder}/, such as into another folder`,
+      docs: docsCommand("HM1004"),
+    },
+  ];
+}
 
 /** One Markdown report, read as the dashboard its frontmatter, prose and block fences describe. */
 export function parseReportFile(file: string, text: string, path?: string): SpecFile<"dashboard"> {
@@ -211,6 +228,7 @@ export function parseReportFile(file: string, text: string, path?: string): Spec
       docs: docsCommand("HM1004"),
     });
   }
+  diagnostics.push(...reservedPage(name, file));
   if (diagnostics.some((d) => d.severity === "error")) return result;
   const parsed = reportSchema.safeParse(document.value);
   if (!parsed.success) {

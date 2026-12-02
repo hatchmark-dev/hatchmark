@@ -17,9 +17,14 @@ export {
 /** Metric, source, block and filter names: lowercase snake_case, so they are safe in SQL and URLs. */
 export const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]*$/;
 
-/** Dashboard and report names: the file name without .yaml, so lowercase letters, digits, _ and -. */
 /** A page's name with its folders, such as finance/close for dashboards/finance/close.yaml. */
 export const DASHBOARD_PATH_PATTERN = /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/;
+
+/** Folders whose URLs the server answers itself, so no page can live in them. */
+export const RESERVED_PAGE_FOLDERS = ["api/v1", "embed/v1"] as const;
+
+export const reservedPageFolder = (name: string): string | undefined =>
+  RESERVED_PAGE_FOLDERS.find((folder) => name === folder || name.startsWith(`${folder}/`));
 
 export const identifier = z
   .string()

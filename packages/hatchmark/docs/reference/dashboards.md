@@ -12,7 +12,8 @@ Dashboards can sit in folders under `dashboards/`. The page's name is its path w
 `hatchmark.yaml`, `hatchmark render finance/close` and `hatchmark query --dashboard finance/close`.
 Folder names follow the same rule as page names: lowercase letters, digits, `_` and `-`. Folders
 starting with `.` are skipped. Reports in folders under `reports/` work the same way, and a
-report can't share its path with a dashboard.
+report can't share its path with a dashboard. `api/v1` and `embed/v1` can't hold pages, since
+`hatchmark serve` answers those URLs with its [API](api.md) and [embeds](embed.md).
 
 ```yaml
 title: Global sales

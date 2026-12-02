@@ -446,6 +446,10 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
     expect(html).toContain('href="../../sales/"');
     const redirect = await fetch(new URL("/finance/close", server.url), { redirect: "manual" });
     expect(redirect.headers.get("location")).toBe("/finance/close/");
+    const themed = await fetch(new URL("/finance/close?theme=dark", server.url), {
+      redirect: "manual",
+    });
+    expect(themed.headers.get("location")).toBe("/finance/close/?theme=dark");
     const sales = await (await fetch(new URL("/sales/", server.url))).text();
     expect(sales).toContain('href="../finance/close/"');
 
