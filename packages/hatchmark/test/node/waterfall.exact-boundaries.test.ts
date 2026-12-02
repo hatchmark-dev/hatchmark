@@ -23,6 +23,7 @@ const wide = { ...bridge, metric: "wide_balance", steps: ["wide_gain", "wide_los
 const float = { ...bridge, metric: "float_balance", steps: ["float_gain", "float_loss"] };
 const floatSql = { ...float, steps: ["float_sql_gain", "float_loss"] };
 const cancel = { ...bridge, metric: "cancel_balance", steps: ["cancel_gain", "cancel_loss"] };
+const bucket = { ...bridge, metric: "bucket_balance", steps: ["bucket_gain", "bucket_loss"] };
 const picker = {
   type: "period",
   id: "period",
@@ -59,6 +60,8 @@ beforeAll(async () => {
         wide: { type: "parquet", path: "data/wide.parquet" },
         float: { type: "parquet", path: "data/float.parquet" },
         cancel: { type: "parquet", path: "data/cancel.parquet" },
+        bucket: { type: "parquet", path: "data/bucket.parquet" },
+        gap: { type: "parquet", path: "data/gap.parquet" },
       },
     },
     "metrics/balance.yaml": agg("balance", { over_time: "last" }),
@@ -86,6 +89,25 @@ beforeAll(async () => {
     "metrics/cancel_loss.yaml": agg("loss", { table: "cancel" }),
     "dashboards/cancel.yaml": dash("Cancel", RANGES.late, cancel),
     "dashboards/cancel_picker.yaml": dash("Cancel", "month_to_date", cancel, true),
+    "metrics/bucket_balance.yaml": agg("balance", { table: "bucket", over_time: "last" }),
+    "metrics/bucket_gain.yaml": agg("gain", { table: "bucket" }),
+    "metrics/bucket_loss.yaml": agg("loss", { table: "bucket" }),
+    "dashboards/bucket.yaml": dash("Bucket", RANGES.late, bucket),
+    "dashboards/bucket_picker.yaml": dash("Bucket", "month_to_date", bucket, true),
+    "metrics/gap_balance.yaml": agg("balance", { table: "gap", over_time: "last" }),
+    "metrics/gap_gain.yaml": agg("gain", { table: "gap" }),
+    "metrics/gap_loss.yaml": agg("loss", { table: "gap" }),
+    "dashboards/gap.yaml": dash("Gap", RANGES.late, {
+      ...bridge,
+      metric: "gap_balance",
+      steps: ["gap_gain", "gap_loss"],
+    }),
+    "dashboards/gap_picker.yaml": dash(
+      "Gap",
+      "month_to_date",
+      { ...bridge, metric: "gap_balance", steps: ["gap_gain", "gap_loss"] },
+      true,
+    ),
     ...Object.fromEntries(
       Object.entries(RANGES).map(([key, range]) => [`dashboards/${key}.yaml`, dash("East", range)]),
     ),
@@ -149,6 +171,20 @@ beforeAll(async () => {
       ('2026-06-12', '101', '0')
     ) AS t(d, balance, gain);
     COPY cancel TO '${path.join(project.root, "data/cancel.parquet")}' (FORMAT parquet);
+    CREATE TABLE bucket AS SELECT CAST(d AS DATE) AS d, 'Bucket' AS region, CAST(balance AS DOUBLE) AS balance, CAST(gain AS DOUBLE) AS gain, CAST(0 AS DOUBLE) AS loss FROM (VALUES
+      ('2026-06-03', '100', '100'),
+      ('2026-06-04', '10000000000000102', '10000000000000002'),
+      ('2026-06-04', '0', '1'),
+      ('2026-06-06', '101', '-10000000000000002'),
+      ('2026-06-12', '101', '0')
+    ) AS t(d, balance, gain);
+    COPY bucket TO '${path.join(project.root, "data/bucket.parquet")}' (FORMAT parquet);
+    CREATE TABLE gap AS SELECT CAST(d AS DATE) AS d, 'Gap' AS region, CAST(balance AS DOUBLE) AS balance, CAST(gain AS DOUBLE) AS gain, CAST(0 AS DOUBLE) AS loss FROM (VALUES
+      ('2026-06-03', '100.5', '100.5'),
+      ('2026-06-04', '150.25', '0.25'),
+      ('2026-06-12', '150.25', '0')
+    ) AS t(d, balance, gain);
+    COPY gap TO '${path.join(project.root, "data/gap.parquet")}' (FORMAT parquet);
     COPY (SELECT * FROM ledger WHERE region = 'Wide') TO '${path.join(project.root, "data/wide.parquet")}' (FORMAT parquet);
     COPY ledger TO '${path.join(project.root, "data/ledger.parquet")}' (FORMAT parquet)`);
   const config = project.project.config.spec;
@@ -179,7 +215,12 @@ const values = (b: WaterfallData) => [
 const day = (s: string) => `DATE '${s}'`;
 
 async function expected(group: string, { start, end }: Range) {
-  const own = group === "Float" ? "float" : group === "Cancel" ? "cancel" : "ledger";
+  const own =
+    group === "Float"
+      ? "float"
+      : group === "Cancel" || group === "Bucket"
+        ? group.toLowerCase()
+        : "ledger";
   const table = group === "East" ? "ledger" : "own";
   // DuckDB's sum() of DOUBLE depends on the order it adds rows in; fsum() is the correctly rounded total.
   const add = own === "ledger" ? "sum" : "fsum";
@@ -246,4 +287,26 @@ it.each([
   expect(values(b)).toEqual(
     [want.opening, want.gain, want.loss, want.closing].map(digits).concat([null]),
   );
+});
+
+it("draws no Unexplained bar when a day's DOUBLE sum rounds at 1e16", async () => {
+  const range = { ...RANGES.late, start: "2026-06-03" };
+  const want = await expected("Bucket", range);
+  expect([want.opening, want.gain, want.closing]).toEqual([100, 1, 101]);
+  const b = blockOf((await runDashboard(project.project, "bucket", db, NOW)).data);
+  const custom = blockOf(await browser("bucket_picker", range));
+  for (const block of [b, custom]) {
+    expect([block.opening, block.closing, block.unexplained]).toEqual([100, 101, undefined]);
+    // DuckDB returns each day's DOUBLE sum rounded to 53 bits, so at 1e16 the step may differ from fsum over rows by a few units.
+    expect(Math.abs((block.steps[0]?.value ?? 0) - 1)).toBeLessThanOrEqual(1e16 * 2 ** -52);
+  }
+});
+
+it("still draws an Unexplained bar for a real DOUBLE gap", async () => {
+  const range = { ...RANGES.late, start: "2026-06-03" };
+  const b = blockOf((await runDashboard(project.project, "gap", db, NOW)).data);
+  const custom = blockOf(await browser("gap_picker", range));
+  for (const block of [b, custom]) {
+    expect(values(block)).toEqual([100.5, 0.25, 0, 150.25, 49.5]);
+  }
 });

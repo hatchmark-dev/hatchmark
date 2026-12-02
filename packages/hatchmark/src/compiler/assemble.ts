@@ -275,6 +275,7 @@ function exactSum(
 ): {
   value: number;
   exact: Exact | undefined;
+  magnitude: number;
 } {
   const terms = values.filter(
     (v): v is { value: number; exact: Exact | undefined; unrounded: number | undefined } =>
@@ -282,13 +283,18 @@ function exactSum(
   );
   const exact = terms.map((t) => t.exact ?? exactDecimal(t.value));
   if (terms.some((t) => t.unrounded !== undefined) || exact.some((e) => e === undefined)) {
-    const sum = floatSum(terms.map((t) => t.unrounded ?? t.value));
-    return { value: Number.isFinite(sum) ? Number(sum.toPrecision(15)) : sum, exact: undefined };
+    const addends = terms.map((t) => t.unrounded ?? t.value);
+    const sum = floatSum(addends);
+    return {
+      value: Number.isFinite(sum) ? Number(sum.toPrecision(15)) : sum,
+      exact: undefined,
+      magnitude: addends.reduce((total, v) => total + Math.abs(v), 0),
+    };
   }
   const parts = exact as Exact[];
   const scale = Math.max(0, ...parts.map((e) => e.scale));
   const unscaled = parts.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n);
-  return { value: decimalNumber(unscaled, scale), exact: { unscaled, scale } };
+  return { value: decimalNumber(unscaled, scale), exact: { unscaled, scale }, magnitude: 0 };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -2075,6 +2081,7 @@ class Assembler {
   private waterfallGap(
     terms: [number, MeasureExpression | undefined, Exact | undefined][],
     balance: number,
+    days: number,
   ): number | undefined {
     const exact = terms.map(([value, expression, known]) => {
       if (known !== undefined) return known;
@@ -2094,7 +2101,7 @@ class Assembler {
       return gap === 0n ? undefined : decimalNumber(gap, scale);
     }
     const gap = terms.reduce((sum, [value]) => sum + value, 0);
-    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), 0);
+    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), days);
     return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
   }
 
@@ -2103,7 +2110,7 @@ class Assembler {
     keys: readonly Key[],
   ): Exact | undefined {
     const cell = this.componentCell(expression, keys);
-    return cell && cell.indexed.exact.get(cell.id);
+    return cell?.indexed.exact.get(cell.id);
   }
 
   private unroundedCell(
@@ -2111,7 +2118,7 @@ class Assembler {
     keys: readonly Key[],
   ): number | undefined {
     const cell = this.componentCell(expression, keys);
-    return cell && cell.indexed.unrounded.get(cell.id);
+    return cell?.indexed.unrounded.get(cell.id);
   }
 
   private componentCell(
@@ -2133,7 +2140,7 @@ class Assembler {
         opening: number;
         openingExact: Exact | undefined;
         start: string;
-        steps: { value: number; exact: Exact | undefined }[];
+        steps: { value: number; exact: Exact | undefined; magnitude: number }[];
       }
     | undefined {
     const balance = daily?.[block.metric];
@@ -2211,6 +2218,7 @@ class Assembler {
               }),
             ],
             Math.max(Math.abs(opening), Math.abs(closing)),
+            late?.steps.reduce((total, s) => total + s.magnitude, 0) ?? 0,
           );
     if (unexplained !== undefined && opening !== null && closing !== null) {
       const file = this.project.dashboards.get(this.plan.dashboard);
