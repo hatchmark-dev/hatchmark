@@ -9,7 +9,6 @@ hatchmark build            # writes outDir from hatchmark.yaml (dist by default)
 hatchmark build --out site # writes site/ instead, relative to --cwd
 hatchmark build --json     # one line of JSON on stdout
 hatchmark build --no-cache # run every query instead of reusing .hatchmark/cache/
-hatchmark build --split    # one data file per block, for a server that gates blocks
 ```
 
 To rebuild on a schedule and serve the pages from inside your network, see
@@ -99,26 +98,6 @@ internal web server or intranet behind your company's sign-in, a private bucket 
 your cloud's signed or authenticated access, or a static host with its own access policy. A public
 static host suits only data you would publish anyway. `hatchmark dev` is a preview for the author,
 not a way to share pages ([cli.md](cli.md#dev)).
-
-## Split output
-
-`hatchmark build --split` writes each page without its blocks' data, and each block's data in a
-file of its own, so a server in front of `dist/` can decide block by block who receives which
-numbers:
-
-```
-dist/
-  sales/index.html                 the page: layout, header, filters, no block data
-  sales/_blocks/revenue.json       one block's data in every state the page reaches
-  sales/_blocks/revenue@region.json  the block's data under picks of region that other blocks show
-  _hatchmark/split.json            every page's block files, each with the metrics whose numbers it holds
-```
-
-The page fetches its block files when it opens and draws the blocks it gets; a block whose file
-doesn't load is left out. A block file holds the numbers of the metrics `split.json` lists for it:
-the metrics the block shows, those its title or text names, and every metric they are built from.
-The page and the files of other blocks hold none of them. Filter options, the period shown and how
-recent each source's data is stay visible to everyone who opens the page.
 
 ## Network access
 

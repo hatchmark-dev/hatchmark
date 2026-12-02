@@ -86,7 +86,7 @@ export const buildHelp: CommandHelp = {
   name: "build",
   summary:
     "Build every dashboard into static HTML: check, run the queries, render, write the output directory.",
-  usage: "hatchmark build [--out <dir>] [--no-cache] [--split]",
+  usage: "hatchmark build [--out <dir>] [--no-cache]",
   options: [
     {
       flag: "--out <dir>",
@@ -97,11 +97,6 @@ export const buildHelp: CommandHelp = {
       flag: "--no-cache",
       description:
         "Run every query instead of reusing results from .hatchmark/cache/, and write no cache entries. The output is the same either way.",
-    },
-    {
-      flag: "--split",
-      description:
-        "Write each page without its data and each block's data in a file of its own, so a server can decide block by block who receives which numbers.",
     },
   ],
   example: {
