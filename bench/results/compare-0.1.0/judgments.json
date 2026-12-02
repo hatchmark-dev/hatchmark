@@ -911,7 +911,8 @@
       "mobile": "A",
       "polish": "A",
       "reason": "A labels its numbers with prior-period values, currency on the axis, a zero baseline and a marked in-progress month, while B's chart has no units and a truncated y-axis, and its Orders change repeats Revenue's +31.5% where A shows +31.6%, which looks like a copy error.",
-      "overallArm": "tie"
+      "overallArm": null,
+      "overall": null
     },
     {
       "task": "fix-check",
@@ -2706,8 +2707,8 @@
       "mobile": "A",
       "polish": "A",
       "overall": "A",
-      " reason": "A labels its bars directly with $ values, sorts and spaces its horizontal channel bars so they stay readable on a phone, and shows clear periods and currency, while B uses unlabeled axes with no currency, a truncated y-axis on the line chart, redundant legends and rotated labels on mobile.",
-      "overallArm": "hatchmark"
+      "overallArm": "hatchmark",
+      "reason": "A labels its bars directly with $ values, sorts and spaces its horizontal channel bars so they stay readable on a phone, and shows clear periods and currency, while B uses unlabeled axes with no currency, a truncated y-axis on the line chart, redundant legends and rotated labels on mobile."
     },
     {
       "task": "channel-bars",

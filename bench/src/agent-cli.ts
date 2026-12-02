@@ -204,10 +204,17 @@ if (command === "tasks") {
     ),
   );
   const csv = setupCsv(rows);
-  const grade =
-    arm === "plain"
-      ? await gradePlain(task.id, dir, csv)
-      : { ...(await task.grade(dir, runner, csv)), page: await hatchmarkPage(task.id, dir, csv) };
+  const gradeHatchmark = async () => {
+    const structural = await task.grade(dir, runner, csv);
+    const page = await hatchmarkPage(task.id, dir, csv);
+    const pageFailures = page === null ? ["no HTML page"] : page.failures;
+    return {
+      passed: structural.passed && page?.passed === true,
+      failures: [...structural.failures, ...pageFailures],
+      page,
+    };
+  };
+  const grade = arm === "plain" ? await gradePlain(task.id, dir, csv) : await gradeHatchmark();
   const optional = (value: string | undefined) => (value === undefined ? null : Number(value));
   const record: RunRecord = {
     task: task.id,

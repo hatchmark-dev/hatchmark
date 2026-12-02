@@ -323,8 +323,9 @@ Hatchmark it was a plain project with the same overview (two KPIs and a monthly 
 line): a Node script that writes a static page with Chart.js 4.6.2. Both arms ran in the same
 session, interleaved, with three runs per task and model, and both prompts told the agent not to open
 apps or windows. Both arms were graded the same way: the built page is opened in headless Chromium
-and the numbers it shows are compared with values computed from the CSV; a page with a script error
-or no drawn chart fails.
+and the numbers it shows, each read next to its own label, date or column, are compared with values
+computed from the CSV; a page with a script error fails, and so does a chart task whose chart draws
+nothing. In both arms a run counts as correct only when its page passes.
 
 | Model             | Arm               | Correct page | Wall time | Output tokens |
 | ----------------- | ----------------- | ------------ | --------- | ------------- |
@@ -335,7 +336,7 @@ or no drawn chart fails.
 | GPT-6.2 Sol       | Hatchmark         | 18 of 18     | 54 s      | 1,310         |
 | GPT-6.2 Sol       | without Hatchmark | 17 of 17     | 2.0 min   | 4,738         |
 
-Both arms built correct pages. Without Hatchmark the agents wrote more, up to five times as many
+Both arms built correct pages. Without Hatchmark the agents wrote more, about 5.4 times as many
 output tokens to add the region filter (median 7,024 against 1,296). In setup, the Hatchmark arm's
 wall time includes the wait for the scripted reply, because the setup page tells the agent to ask
 which data to use: a median of 100 s, or 83 s without the wait, against 135 s without Hatchmark,
@@ -344,11 +345,12 @@ the agent's environment, so it is left out of every number on this page, the jud
 
 **How the pages compare.** Each pair of pages (same model, task and run) was captured at 1440 and
 390 px, labelled only A and B, and judged in both orders by Claude Opus 5.5 and GPT-6.2 Astra against
-a short rubric: numbers, layout, charts, mobile, polish and overall. The Hatchmark page won 160 of
-212 judgments overall (51 went to the page without Hatchmark, 1 was a tie), mostly on charts (174)
-and mobile (167). The page without Hatchmark won setup (18 of 32), where it led with last week's
+a short rubric: numbers, layout, charts, mobile, polish and overall. Of the 211 judgments with an
+overall verdict, the Hatchmark page won 160 and the page without Hatchmark 51, mostly on charts (174)
+and mobile (167); one judgment came back without an overall verdict and is counted as missing. The page without Hatchmark won setup (18 of 32), where it led with last week's
 revenue and a full weekly table, and the country table (24 of 36), where Hatchmark's table cut a
-column at 390 px. The same judge picked the same page in both orders for 98 of 106 pairs.
+column at 390 px. The same judge picked the same page in both orders for 98 of the 105 pairs with
+both verdicts.
 
 | Task          | Hatchmark page won | Page without Hatchmark won |
 | ------------- | ------------------ | -------------------------- |
@@ -357,7 +359,7 @@ column at 390 px. The same judge picked the same page in both orders for 98 of 1
 | Channel bars  | 36                 | 0                          |
 | Country table | 12                 | 24                         |
 | Region filter | 36                 | 0                          |
-| Fix check     | 34                 | 1 (and 1 tie)              |
+| Fix check     | 34                 | 1 (and 1 missing)          |
 
 Every screenshot, run record and judgment is in
 [`bench/results/compare-0.1.0/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench/results/compare-0.1.0), so you can judge the pages
@@ -372,13 +374,19 @@ yourself.
 - **Three runs per cell** is enough to catch a broken path.
 - **Contamination detection sees only the transcript.** It flags steps that name the repository's
   source, tests or docs paths, or its GitHub file pages; a read that names none of them would pass.
-- **The plain starting project is ours.** Its look is where every page without Hatchmark began, and
-  a different stack might have done better or worse.
+- **The plain starting project for the five edit tasks is ours.** Its look is where those pages
+  without Hatchmark began, and a different stack might have done better or worse. Setup starts from
+  the same CSV in both arms; only the Hatchmark arm's scripted reply defines paid revenue.
+- **The two starting projects compare with slightly different prior periods.** The plain one compares
+  the last 12 calendar months with the 12 before them (8,108 paid orders, +31.5%); Hatchmark's previous
+  period is anchored to the latest data (8,104, +31.6%). Current-period figures match (10,665). One judge's comment calls the
+  plain page's +31.5% a possible copy error; that figure came from the starting project, not the agent.
 - **The agent's environment knew Hatchmark existed,** so with a neutral prompt one agent used it
   anyway; the prompt without Hatchmark names it as excluded, and a run that touched Hatchmark would
   count as contaminated (none did).
-- **One judge shares a family with two of the agents.** Judges see screenshots only, so interactions
-  such as the region filter are checked by the grader, not the judges.
+- **Both judges share a family with agents.** Claude Opus 5.5 judged pages built by Claude Opus 5.5
+  and Sonnet 5.5, and GPT-6.2 Astra judged pages built by GPT-6.2 Sol. Judges see screenshots only, so
+  interactions such as the region filter are checked by the grader, not the judges.
 
 ## Run it yourself
 

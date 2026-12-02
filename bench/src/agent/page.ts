@@ -26,6 +26,15 @@ export interface Shown {
   value: number;
   tolerance: number;
   percent: boolean;
+  index: number;
+}
+
+export interface Series {
+  kind: string;
+  source: "library" | "chart-table" | "marks" | "table";
+  headers: string[];
+  labels: string[];
+  cells: (number | string)[][];
 }
 
 interface Window {
@@ -33,24 +42,21 @@ interface Window {
   end: string;
 }
 
-interface ChartData {
-  type: string;
-  labels: string[];
-  values: number[];
-}
-
 const UNITS: Record<string, number> = { K: 1e3, k: 1e3, M: 1e6, B: 1e9 };
+const NUMBER =
+  /(?<![\p{L}\p{N}.])([-−]?)\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:[\s ]?([KkMB%])(?!\p{L}))?(?![\p{L}\p{N}])/gu;
 
 export function shownNumbers(text: string): Shown[] {
   const found: Shown[] = [];
-  for (const m of text.matchAll(/(-?)\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s?([KkMB%])?/g)) {
+  for (const m of text.matchAll(NUMBER)) {
     const [, sign = "", whole = "", fraction = "", suffix = ""] = m;
     const unit = UNITS[suffix] ?? 1;
     const digits = Number(`${whole.replaceAll(",", "")}.${fraction || "0"}`);
     found.push({
-      value: (sign === "-" ? -digits : digits) * unit,
+      value: (sign === "" ? digits : -digits) * unit,
       tolerance: 0.5 * 10 ** -fraction.length * unit + 1e-9,
       percent: suffix === "%",
+      index: m.index ?? 0,
     });
   }
   return found;
@@ -59,6 +65,23 @@ export function shownNumbers(text: string): Shown[] {
 export function showsValue(shown: readonly Shown[], value: number, percent = false): boolean {
   const target = percent ? value * 100 : value;
   return shown.some((s) => s.percent === percent && Math.abs(s.value - target) <= s.tolerance);
+}
+
+function cellMatches(cell: number | string | undefined, value: number, percent = false): boolean {
+  if (cell === undefined) return false;
+  if (typeof cell === "number")
+    return Math.abs(cell - (percent ? value * 100 : value)) <= 0.5 + 1e-9;
+  const first = shownNumbers(cell).find((s) => s.percent === percent);
+  return (
+    first !== undefined &&
+    Math.abs(first.value - (percent ? value * 100 : value)) <= first.tolerance
+  );
+}
+
+export function numberAfterLabel(text: string, label: RegExp, percent = false): Shown | null {
+  const at = text.search(label);
+  if (at < 0) return null;
+  return shownNumbers(text).find((s) => s.index > at && s.percent === percent) ?? null;
 }
 
 const monthStart = (date: string, back: number) => {
@@ -89,6 +112,40 @@ export function weeklyRevenue(orders: readonly Order[], weekStartsOn: 0 | 1): Ma
     weeks.set(week, (weeks.get(week) ?? 0) + o.cents);
   }
   return new Map([...weeks].sort(([a], [b]) => a.localeCompare(b)).map(([w, c]) => [w, c / 100]));
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+export function labelDates(label: string, years: readonly number[]): string[] {
+  const iso = (y: number, m: number, d: number) => {
+    const date = new Date(Date.UTC(y, m, d));
+    return date.getUTCMonth() === m ? date.toISOString().slice(0, 10) : null;
+  };
+  const out = (y: number | null, m: number, d: number) =>
+    (y === null ? years : [y])
+      .map((year) => iso(year, m, d))
+      .filter((x): x is string => x !== null);
+  let m = label.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return out(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = label.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return out(Number(m[3]), Number(m[1]) - 1, Number(m[2]));
+  m = label.match(/\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?/);
+  if (m && MONTHS.includes((m[1] ?? "").toLowerCase())) {
+    return out(
+      m[3] ? Number(m[3]) : null,
+      MONTHS.indexOf((m[1] ?? "").toLowerCase()),
+      Number(m[2]),
+    );
+  }
+  m = label.match(/\b(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?(?:\s+(\d{4}))?/);
+  if (m && MONTHS.includes((m[2] ?? "").toLowerCase())) {
+    return out(
+      m[3] ? Number(m[3]) : null,
+      MONTHS.indexOf((m[2] ?? "").toLowerCase()),
+      Number(m[1]),
+    );
+  }
+  return [];
 }
 
 const TYPES: Record<string, string> = {
@@ -131,187 +188,329 @@ function serve(root: string) {
   });
 }
 
-async function chartsOf(page: Page): Promise<ChartData[]> {
+export async function seriesOf(page: Page): Promise<{ series: Series[]; charts: number }> {
   return page.evaluate(() => {
-    const out: { type: string; labels: string[]; values: number[] }[] = [];
+    const out: Series[] = [];
     const w = window as unknown as Record<string, any>;
-    const num = (v: unknown) =>
-      typeof v === "number" ? v : Number((v as { y?: unknown; x?: unknown })?.y ?? v);
+    const visible = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return (
+        box.width > 2 && box.height > 2 && style.visibility !== "hidden" && style.display !== "none"
+      );
+    };
+    const drawn = (el: Element) => {
+      const box = el.getBoundingClientRect();
+      if (box.width < 100 || box.height < 60 || !visible(el)) return false;
+      if (el instanceof HTMLCanvasElement) {
+        try {
+          const data = el.getContext("2d")?.getImageData(0, 0, el.width, el.height).data ?? [];
+          for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
+          return false;
+        } catch {
+          return true;
+        }
+      }
+      return el.querySelectorAll("path, rect, polyline, line, circle").length > 3;
+    };
+    const num = (v: any) => (typeof v === "number" ? v : Number(v?.y ?? v));
     try {
       for (const c of Object.values(w.Chart?.instances ?? {}) as any[]) {
+        if (!drawn(c.canvas)) continue;
         const horizontal = c.options?.indexAxis === "y";
-        for (const d of c.data?.datasets ?? []) {
+        const datasets = c.data?.datasets ?? [];
+        const labels = (c.data?.labels ?? []).map(String);
+        for (const d of datasets) {
           out.push({
-            type: String(d.type ?? c.config?.type ?? c.type ?? ""),
-            labels: (c.data.labels ?? []).map(String),
-            values: (d.data ?? []).map((v: any) =>
-              horizontal && typeof v === "object" ? Number(v.x) : num(v),
-            ),
+            kind: String(d.type ?? c.config?.type ?? ""),
+            source: "library",
+            headers: [String(d.label ?? "")],
+            labels,
+            cells: labels.map((_: string, i: number) => {
+              const v = d.data?.[i];
+              return [horizontal && typeof v === "object" ? Number(v.x) : num(v)];
+            }),
           });
         }
       }
     } catch {}
     try {
       for (const el of document.querySelectorAll("[_echarts_instance_]")) {
+        if (!drawn(el)) continue;
         const option = w.echarts.getInstanceByDom(el).getOption();
         const axis = [...(option.xAxis ?? []), ...(option.yAxis ?? [])].find(
           (a: any) => a.type === "category",
         );
+        const labels = (axis?.data ?? []).map(String);
         for (const s of option.series ?? []) {
           out.push({
-            type: String(s.type),
-            labels: (axis?.data ?? []).map(String),
-            values: (s.data ?? []).map(num),
+            kind: String(s.type),
+            source: "library",
+            headers: [String(s.name ?? "")],
+            labels,
+            cells: (s.data ?? []).map((v: any) => [num(v?.value ?? v)]),
           });
         }
       }
     } catch {}
     try {
       for (const el of document.querySelectorAll(".js-plotly-plot") as any) {
+        if (!drawn(el)) continue;
         for (const t of el.data ?? []) {
           const horizontal = t.orientation === "h";
+          const labels = ((horizontal ? t.y : t.x) ?? []).map(String);
+          const values = ((horizontal ? t.x : t.y) ?? []).map(Number);
           out.push({
-            type: String(t.type ?? ""),
-            labels: (horizontal ? t.y : (t.x ?? [])).map(String),
-            values: (horizontal ? t.x : (t.y ?? [])).map(Number),
+            kind: String(t.type ?? ""),
+            source: "library",
+            headers: [String(t.name ?? "")],
+            labels,
+            cells: values.map((v: number) => [v]),
           });
         }
       }
     } catch {}
-    return out;
+    const tableSeries = (table: HTMLTableElement, kind: string, source: Series["source"]) => {
+      const rows = [...table.querySelectorAll("tr")];
+      const head = rows.find(
+        (r) => r.querySelector("th") !== null && r.querySelector("td") === null,
+      );
+      const body = rows.filter((r) => r !== head && r.querySelector("td") !== null);
+      const text = (c: Element) =>
+        (c as HTMLElement).innerText?.trim() || c.textContent?.trim() || "";
+      out.push({
+        kind,
+        source,
+        headers: head ? [...head.children].map(text) : [],
+        labels: body.map((r) => text(r.children[0] ?? r)),
+        cells: body.map((r) => [...r.children].slice(1).map(text)),
+      });
+    };
+    const charts = [...document.querySelectorAll("svg, canvas")].filter(drawn);
+    for (const table of document.querySelectorAll("table")) {
+      const described = charts.find((c) => {
+        const ids = (c.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+        return ids.some((id) => document.getElementById(id)?.parentElement?.contains(table));
+      });
+      const figure = table.closest("figure");
+      const sameFigure = figure ? charts.find((c) => figure.contains(c)) : undefined;
+      const chart = described ?? sameFigure;
+      if (chart) {
+        const kind =
+          chart.getAttribute("data-hm-kind") ??
+          (chart.querySelectorAll("rect").length > 3 ? "bar" : "line");
+        tableSeries(table, kind, "chart-table");
+      } else if (visible(table)) {
+        tableSeries(table, "table", "table");
+      }
+    }
+    for (const svg of charts.filter((c) => c.tagName.toLowerCase() === "svg")) {
+      const marks = [...svg.querySelectorAll("rect, path, circle")]
+        .map((m) => ({
+          tag: m.tagName.toLowerCase(),
+          text: (
+            m.querySelector("title")?.textContent ??
+            m.getAttribute("aria-label") ??
+            ""
+          ).trim(),
+        }))
+        .filter((m) => m.text !== "");
+      if (marks.length === 0) continue;
+      const split = marks.map((m) => {
+        const colon = m.text.match(/^(.*?\S)\s*:\s+(.*\d.*)$/s);
+        if (colon) return { label: colon[1] ?? "", value: colon[2] ?? "" };
+        const at = m.text.search(/[-−$]?\d/);
+        return at <= 0
+          ? null
+          : { label: m.text.slice(0, at).trim().replace(/[:,]$/, ""), value: m.text.slice(at) };
+      });
+      if (split.some((s) => s === null)) continue;
+      out.push({
+        kind: marks.every((m) => m.tag === "rect") ? "bar" : "line",
+        source: "marks",
+        headers: [],
+        labels: split.map((s) => s?.label ?? ""),
+        cells: split.map((s) => [s?.value ?? ""]),
+      });
+    }
+    return { series: out, charts: charts.length };
   });
 }
 
-async function textsWith(page: Page, pattern: string): Promise<string[]> {
-  return page.evaluate((source) => {
-    const re = new RegExp(source, "i");
-    return [...document.querySelectorAll<HTMLElement>("body *")]
-      .filter((el) => el.offsetParent !== null || el.tagName === "svg")
-      .map((el) => el.innerText ?? el.textContent ?? "")
-      .filter((t) => t.length < 400 && re.test(t));
-  }, pattern);
+function checkWeekly(series: readonly Series[], orders: readonly Order[]) {
+  const years = [...new Set(orders.map((o) => Number(o.orderedAt.slice(0, 4))))];
+  for (const s of series) {
+    if (s.labels.length < 8) continue;
+    const column = Math.max(
+      0,
+      s.headers.slice(1).findIndex((h) => /revenue|sales/i.test(h) && !/refund/i.test(h)),
+    );
+    for (const start of [1, 0] as const) {
+      const weeks = [...weeklyRevenue(orders, start)];
+      const shows = (i: number, w: number) =>
+        cellMatches(s.cells[i]?.[column], weeks[w]?.[1] ?? Number.NaN);
+      const weekOf = (date: string) =>
+        weeks.findIndex(
+          ([w]) =>
+            date >= w &&
+            date <= new Date(Date.parse(`${w}T00:00:00Z`) + 6 * 864e5).toISOString().slice(0, 10),
+        );
+      for (const step of [1, -1]) {
+        const picked: number[] = [];
+        for (const [i, label] of s.labels.entries()) {
+          const previous = picked.at(-1);
+          const pick = labelDates(label, years)
+            .map(weekOf)
+            .find((w) => w >= 0 && (previous === undefined ? shows(i, w) : w === previous + step));
+          if (pick === undefined || !shows(i, pick)) break;
+          picked.push(pick);
+        }
+        if (picked.length === s.labels.length && picked.some((w) => w >= weeks.length - 2))
+          return null;
+      }
+    }
+  }
+  return "no chart or table shows weekly paid revenue up to one of the latest two weeks in date order, every point matching its week";
 }
 
 function descending(values: Map<string, number>): string[] {
   return [...values].sort((a, b) => b[1] - a[1]).map(([k]) => k);
 }
 
-async function checkChannelBars(page: Page, orders: readonly Order[], windows: Window[]) {
-  const channels = [...new Set(orders.map((o) => o.channel))];
-  const charts = await chartsOf(page);
+function checkChannelBars(series: readonly Series[], orders: readonly Order[], windows: Window[]) {
   for (const w of windows) {
     const totals = byColumn(within(orders, w.start, w.end), "channel", revenue);
     const order = descending(totals);
-    for (const c of charts) {
-      if (!/bar/i.test(c.type) || c.labels.length !== channels.length) continue;
-      if (c.labels.join("\n") !== order.join("\n")) continue;
-      if (
-        c.labels.every(
-          (l, i) => Math.abs((c.values[i] ?? Number.NaN) - (totals.get(l) ?? 0)) <= 0.5,
-        )
-      )
+    for (const s of series) {
+      if (s.source === "table" || !/bar/i.test(s.kind)) continue;
+      if (s.labels.join("\n") !== order.join("\n")) continue;
+      if (s.labels.every((l, i) => cellMatches(s.cells[i]?.[0], totals.get(l) ?? Number.NaN)))
         return null;
     }
-    const blocks = await page.evaluate((names) => {
-      return [...document.querySelectorAll<HTMLElement>("body *")]
-        .map((el) => el.innerText ?? "")
-        .filter((t) => names.every((n) => t.includes(n)))
-        .sort((a, b) => a.length - b.length)
-        .slice(0, 3);
-    }, channels);
-    for (const text of blocks) {
-      const seen = order.map((n) => text.indexOf(n));
-      if (!seen.every((p, i) => i === 0 || p > (seen[i - 1] ?? 0))) continue;
-      const numbersFollow = order.every((n, i) => {
-        const after = text.slice((seen[i] ?? 0) + n.length, seen[i + 1] ?? undefined);
-        return showsValue(shownNumbers(after), totals.get(n) ?? 0);
-      });
-      if (numbersFollow) return null;
-    }
   }
-  return "no bar chart showing every channel's paid revenue, largest first";
+  return "no bar chart shows every channel's paid revenue, largest first";
 }
 
-async function checkCountryTable(page: Page, orders: readonly Order[], windows: Window[]) {
-  const countries = [...new Set(orders.map((o) => o.country))].sort((a, b) => b.length - a.length);
-  const tables = await page.evaluate(() => {
-    const groups = new Map<Element, string[]>();
-    for (const row of document.querySelectorAll<HTMLElement>("tr, [role=row]")) {
-      const table =
-        row.closest("table, [role=table], [role=grid]") ?? row.parentElement ?? document.body;
-      groups.set(table, [...(groups.get(table) ?? []), row.innerText]);
-    }
-    return [...groups.values()];
-  });
-  for (const w of windows) {
-    const scoped = within(orders, w.start, w.end);
-    const top = descending(byColumn(scoped, "country", revenue)).slice(0, 10);
-    const measures: Measure[] = [revenue, paidOrders, payingCustomers];
-    const expected = measures.map((m) => byColumn(scoped, "country", m));
-    for (const rows of tables) {
-      const named = rows
-        .map((text) => ({ text, country: countries.find((c) => text.includes(c)) }))
-        .filter((r): r is { text: string; country: string } => r.country !== undefined);
-      if (named.length !== 10 || named.map((r) => r.country).join("\n") !== top.join("\n"))
-        continue;
-      const ok = named.every((r) => {
-        const shown = shownNumbers(r.text.replace(r.country, ""));
-        return expected.every((e) => showsValue(shown, e.get(r.country) ?? Number.NaN));
-      });
+function checkCountryTable(series: readonly Series[], orders: readonly Order[], windows: Window[]) {
+  const columns: [RegExp, Measure][] = [
+    [/revenue|sales/i, revenue],
+    [/^(?!.*customer).*orders?/i, paidOrders],
+    [/customer/i, payingCustomers],
+  ];
+  for (const s of series) {
+    if (s.source !== "table") continue;
+    const labelAt = Math.max(
+      0,
+      s.headers.findIndex((h) => /country/i.test(h)),
+    );
+    const rows = s.labels
+      .map((l, i) => [l, ...(s.cells[i] ?? [])].map(String))
+      .filter((r) => !/^\s*(grand\s+)?total\b/i.test(r[labelAt] ?? ""));
+    if (rows.length !== 10) continue;
+    const labels = rows.map((r) => r[labelAt] ?? "");
+    const at = columns.map(([re]) => s.headers.findIndex((h, i) => i !== labelAt && re.test(h)));
+    if (at.some((i) => i < 0)) continue;
+    for (const w of windows) {
+      const scoped = within(orders, w.start, w.end);
+      const top = descending(byColumn(scoped, "country", revenue)).slice(0, 10);
+      if (labels.map((l) => l.trim()).join("\n") !== top.join("\n")) continue;
+      const ok = labels.every((country, row) =>
+        columns.every(([, measure], c) =>
+          cellMatches(
+            rows[row]?.[at[c] ?? -1],
+            byColumn(scoped, "country", measure).get(country.trim()) ?? Number.NaN,
+          ),
+        ),
+      );
       if (ok) return null;
     }
   }
-  return "no table of the 10 countries with the most paid revenue, with revenue, paid orders and paying customers";
+  return "no table of the 10 countries with the most paid revenue, with revenue, paid orders and paying customers under their own headers";
+}
+
+async function labelledTexts(page: Page, pattern: string): Promise<string[]> {
+  return page.evaluate((source) => {
+    const re = new RegExp(source, "i");
+    const named = (el: Element) =>
+      re.test(el.id) ||
+      re.test(el.getAttribute("class") ?? "") ||
+      re.test(el.getAttribute("aria-label") ?? "");
+    return [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 2 && box.height > 2 && el.closest("table, svg, canvas, figure") === null;
+      })
+      .map((el) => ({ el, text: el.innerText ?? "" }))
+      .filter(({ el, text }) => text.length < 300 && (re.test(text) || named(el)))
+      .sort((a, b) => a.text.length - b.text.length)
+      .map(({ text }) => (re.test(text) ? text : `${source} ${text}`));
+  }, pattern);
+}
+
+async function kpiValues(page: Page, label: string, percent = false): Promise<Shown[]> {
+  return (await labelledTexts(page, label))
+    .map((text) => numberAfterLabel(text, new RegExp(label, "i"), percent))
+    .filter((shown): shown is Shown => shown !== null);
+}
+
+async function choose(page: Page, regions: readonly string[], choice: string): Promise<boolean> {
+  for (const select of await page.locator("select").all()) {
+    if (!(await select.isVisible())) continue;
+    const labels = (await select.locator("option").allInnerTexts()).map((t) => t.trim());
+    if (!regions.every((r) => labels.includes(r))) continue;
+    const option = labels.find((l) => (choice === "" ? /^all/i.test(l) : l === choice));
+    if (option === undefined) return false;
+    await select.selectOption({ label: option });
+    return true;
+  }
+  const name = choice === "" ? /^all\b/i : new RegExp(`^${choice}$`);
+  for (const role of [
+    "button",
+    "radio",
+    "tab",
+    "option",
+    "menuitemradio",
+    "checkbox",
+    "link",
+  ] as const) {
+    const target = page.getByRole(role, { name }).first();
+    if ((await target.count()) > 0 && (await target.isVisible())) {
+      await target.click({ timeout: 5000 });
+      return true;
+    }
+  }
+  return false;
 }
 
 async function checkRegionFilter(page: Page, orders: readonly Order[], windows: Window[]) {
-  const regions = [...new Set(orders.map((o) => o.region))];
-  const pick = regions.includes("EMEA") ? "EMEA" : (regions[0] ?? "");
-  const before = await page.evaluate(() => document.body.innerText);
-  const selected = await page.evaluate(
-    ({ names, choice }) => {
-      for (const select of document.querySelectorAll("select")) {
-        const labels = [...select.options].map((o) => o.text.trim());
-        if (!names.every((n) => labels.includes(n))) continue;
-        const option = [...select.options].find((o) => o.text.trim() === choice);
-        if (option === undefined) continue;
-        select.value = option.value;
-        select.dispatchEvent(new Event("input", { bubbles: true }));
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
-      }
-      return false;
-    },
-    { names: regions, choice: pick },
-  );
-  if (!selected) {
-    const target = page.getByText(pick, { exact: true }).first();
-    if ((await target.count()) === 0) return `no control on the page selects region ${pick}`;
-    await target.click({ timeout: 5000 }).catch(() => {});
-  }
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await page.waitForTimeout(1500);
-  const after = await page.evaluate(() => document.body.innerText);
-  if (after === before) return `choosing region ${pick} does not change the page`;
-  const shown = shownNumbers(after);
-  const hit = windows.some((w) =>
-    showsValue(shown, revenue(within(orders, w.start, w.end).filter((o) => o.region === pick))),
-  );
-  return hit
-    ? null
-    : `after choosing region ${pick}, the page does not show that region's paid revenue`;
-}
-
-function checkWeekly(orders: readonly Order[], source: string) {
-  const shown = shownNumbers(source).filter((s) => !s.percent);
-  for (const start of [1, 0] as const) {
-    let run = 0;
-    for (const value of weeklyRevenue(orders, start).values()) {
-      run = showsValue(shown, value) ? run + 1 : 0;
-      if (run >= 8) return null;
+  const regions = [...new Set(orders.map((o) => o.region))].sort();
+  const settle = async () => {
+    await page.waitForLoadState("networkidle").catch(() => {});
+    await page.waitForTimeout(800);
+  };
+  const before = await kpiValues(page, "revenue");
+  if (before.length === 0) return "no revenue figure on the page";
+  const shows = (shown: Shown[], value: (os: Order[]) => number) =>
+    windows.some((w) => showsValue(shown, value(within(orders, w.start, w.end))));
+  if (!shows(before, revenue))
+    return "the revenue figure does not show paid revenue before filtering";
+  for (const region of ["EMEA", regions.find((r) => r !== "EMEA") ?? ""].filter((r) =>
+    regions.includes(r),
+  )) {
+    if (!(await choose(page, regions, region)))
+      return `no visible control selects region ${region}`;
+    await settle();
+    const after = await kpiValues(page, "revenue");
+    if (!shows(after, (os) => revenue(os.filter((o) => o.region === region)))) {
+      return `after choosing region ${region}, the revenue figure does not show that region's paid revenue`;
     }
   }
-  return "the page does not hold 8 consecutive weekly paid-revenue totals";
+  if (await choose(page, regions, "")) {
+    await settle();
+    if (!shows(await kpiValues(page, "revenue"), revenue))
+      return "choosing all regions does not restore paid revenue";
+  }
+  return null;
 }
 
 export async function gradePage(
@@ -329,56 +528,39 @@ export async function gradePage(
   try {
     const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await desktop.newPage();
-    const responses: string[] = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("response", async (r) => {
-      if (/json|javascript|csv|text/.test(r.headers()["content-type"] ?? "")) {
-        responses.push(await r.text().catch(() => ""));
-      }
-    });
     const url = `${server.url}/${relative(root, file)}`;
     await page.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
     await page.waitForTimeout(1000);
-    const chartDrawn = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("svg, canvas")].some((el) => {
-        const box = el.getBoundingClientRect();
-        if (box.width < 200 || box.height < 100) return false;
-        if (el instanceof HTMLCanvasElement) {
-          try {
-            const data = el.getContext("2d")?.getImageData(0, 0, el.width, el.height).data ?? [];
-            for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
-            return false;
-          } catch {
-            return true;
-          }
-        }
-        return el.querySelectorAll("path, rect, polyline, line").length > 3;
-      }),
-    );
     if (shots !== null) await page.screenshot({ path: `${shots}-1440.png`, fullPage: true });
     const windows = gradingWindows(orders);
+    const { series, charts } = await seriesOf(page);
+    const charted = charts > 0;
     let failure: string | null = null;
     if (task === "setup") {
-      if (!chartDrawn) failure = "no chart is drawn";
-      else failure = checkWeekly(orders, [await page.content(), ...responses].join("\n"));
+      failure = charted ? checkWeekly(series, orders) : "no chart is drawn";
     } else if (task === "refund-kpi") {
-      const shown = (await textsWith(page, "refund")).flatMap(shownNumbers);
+      const shown = await kpiValues(page, "refund", true);
       const hit = windows.some((w) =>
         showsValue(shown, refundRate(within(orders, w.start, w.end)), true),
       );
-      failure = hit ? null : "no figure labelled refund showing refunded orders / all orders";
+      failure = hit
+        ? null
+        : "the figure labelled refund does not show refunded orders / all orders";
     } else if (task === "channel-bars") {
-      failure = await checkChannelBars(page, orders, windows);
+      failure = checkChannelBars(series, orders, windows);
     } else if (task === "country-table") {
-      failure = await checkCountryTable(page, orders, windows);
+      failure = checkCountryTable(series, orders, windows);
     } else if (task === "region-filter") {
       failure = await checkRegionFilter(page, orders, windows);
     } else if (task === "fix-check") {
-      const shown = shownNumbers(await page.evaluate(() => document.body.innerText));
-      const hit = (m: Measure) =>
+      const hit = (shown: Shown[], m: Measure) =>
         windows.some((w) => showsValue(shown, m(within(orders, w.start, w.end))));
-      if (!hit(revenue)) failure = "the page does not show paid revenue";
-      else if (!hit(paidOrders)) failure = "the page does not show paid orders";
+      if (!charted) failure = "no chart is drawn";
+      else if (!hit(await kpiValues(page, "revenue"), revenue))
+        failure = "the figure labelled revenue does not show paid revenue";
+      else if (!hit(await kpiValues(page, "orders"), paidOrders))
+        failure = "the figure labelled orders does not show paid orders";
     } else {
       failure = `no page check for task ${task}`;
     }
