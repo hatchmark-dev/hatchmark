@@ -899,7 +899,7 @@ function planBlockAt(
             undefined,
             false,
             false,
-            true,
+            ctx.metrics.get(block.metric)?.type !== "ratio",
           ),
         };
       case "table": {

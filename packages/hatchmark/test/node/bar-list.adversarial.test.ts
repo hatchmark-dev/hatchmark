@@ -405,7 +405,7 @@ async function metricValues(
   if (metric in ORDER_SQL) {
     return grouped("orders", ORDER_SQL[metric] as string, by, w, reads(metric));
   }
-  const orders = await grouped("orders", PAID, by, w, reads("revenue"));
+  const orders = await grouped("orders", PAID, by, w, where);
   const returns = await grouped("returns", "sum(amount)", by, w, where);
   const keys = new Set([...orders.keys(), ...returns.keys()]);
   const out = new Map<Key, number | null>();

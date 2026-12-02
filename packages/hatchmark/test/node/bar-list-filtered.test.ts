@@ -47,6 +47,17 @@ const METRICS = {
     { type: "ratio", numerator: "paid_orders", denominator: "orders" },
     { type: "percent" },
   ),
+  paid_amounts: order({ aggregate: "count_distinct", column: "amount", filters: paid }),
+  amounts: order({ aggregate: "count_distinct", column: "amount" }),
+  refunds: order({
+    aggregate: "count",
+    filters: [{ column: "status", op: "eq", value: "refunded" }],
+  }),
+  voided: order({ aggregate: "count", filters: [{ column: "status", op: "eq", value: "void" }] }),
+  paid_amount_share: metric(
+    { type: "ratio", numerator: "paid_amounts", denominator: "amounts" },
+    { type: "percent" },
+  ),
 };
 const READS: Record<string, string> = {
   revenue: "status = 'paid'",
@@ -58,6 +69,8 @@ const SQL: Record<string, string> = {
   orders: "count(*)",
   net: "sum(amount)",
   paid_rate: "count(*) FILTER (WHERE status = 'paid') / count(*)",
+  paid_amount_share:
+    "count(DISTINCT amount) FILTER (WHERE status = 'paid') / count(DISTINCT amount)",
 };
 
 const list = (id: string, extra = {}) => ({ type: "bar_list", id, by: "browser", ...extra });
@@ -79,6 +92,8 @@ const DASHBOARD = {
     list("paid_bottom", { metric: "paid_orders", order: "asc", limit: 2 }),
     list("net", { metric: "net" }),
     list("paid_rate", { metric: "paid_rate" }),
+    list("paid_amount_share", { metric: "paid_amount_share" }),
+    list("paid_amount_share_asc", { metric: "paid_amount_share", order: "asc" }),
     {
       type: "table",
       id: "table",
@@ -91,7 +106,11 @@ const DASHBOARD = {
   ],
 };
 
+const ONLY = (metric: string) => ({ ...DASHBOARD, blocks: [list(metric, { metric })] });
+const SPANS = ["browsers", "refunds", "voided"];
+
 let oracle: Oracle;
+const spans: Record<string, unknown> = {};
 let csv: string;
 let preset: DashboardData;
 let custom: DashboardData;
@@ -137,6 +156,8 @@ beforeAll(async () => {
     },
     ...Object.fromEntries(Object.entries(METRICS).map(([n, m]) => [`metrics/${n}.yaml`, m])),
     "dashboards/browsers.yaml": DASHBOARD,
+    "dashboards/refunds.yaml": ONLY("refunds"),
+    "dashboards/voided.yaml": ONLY("voided"),
   });
   await mkdir(path.join(written.root, "data"), { recursive: true });
   csv = path.join(written.root, "data", "orders.csv");
@@ -155,6 +176,11 @@ beforeAll(async () => {
     const periods = await runPeriodData(written.project, "browsers", executor, preset);
     if (periods.data?.custom === undefined) throw new Error("no custom range data");
     custom = customRangeDashboard(periods.data.custom, periods.data.filter, LATE);
+    for (const name of SPANS) {
+      const base = (await run(written.root, written.project, name)).data;
+      if (base === undefined) throw new Error(`no data for ${name}`);
+      spans[name] = (await runPeriodData(written.project, name, executor, base)).data?.custom?.span;
+    }
   } finally {
     await executor.close();
   }
@@ -197,6 +223,15 @@ describe("a bar list of a filtered metric", () => {
     expect(shown(preset, "paid_rate")).toEqual(await expected("paid_rate", NOV));
     const zero = block<BarListData>(preset, "paid_rate").rows.filter((r) => r.value === 0);
     expect(zero.map((r) => r.key)).toEqual(["Firefox", null]);
+    expect(shown(preset, "paid_amount_share")).toEqual(await expected("paid_amount_share", NOV));
+    expect(shown(preset, "paid_amount_share_asc")).toEqual(
+      await expected("paid_amount_share", NOV, "asc"),
+    );
+    const distinct = block<BarListData>(preset, "paid_amount_share_asc").rows.slice(0, 2);
+    expect(distinct.map((r) => [r.key, r.value, r.rank])).toEqual([
+      ["Firefox", 0, 1],
+      [null, 0, 1],
+    ]);
   });
 
   it("drops categories the same way on a custom range", async () => {
@@ -205,6 +240,14 @@ describe("a bar list of a filtered metric", () => {
     expect(keys(custom, "revenue")).not.toContain("Vivaldi");
     expect(shown(custom, "net")).toEqual(await expected("net", LATE));
     expect(shown(custom, "paid_rate")).toEqual(await expected("paid_rate", LATE));
+  });
+});
+
+describe("the custom range span beside a filtered bar list", () => {
+  it("spans every day of data whether or not the metric's filters keep a row", () => {
+    expect(spans.browsers).toMatchObject({ start: "2026-10-20" });
+    expect(spans.refunds).toEqual(spans.browsers);
+    expect(spans.voided).toEqual(spans.browsers);
   });
 });
 

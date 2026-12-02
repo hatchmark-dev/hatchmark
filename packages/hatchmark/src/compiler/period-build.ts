@@ -628,6 +628,7 @@ export async function runCubeData(
       empty?: Record<string, number | null>;
     }
   >();
+  const spans = new Map<string, QueryResult>();
   const shown = new Set(
     plan.blocks.flatMap((b) =>
       [
@@ -671,6 +672,14 @@ export async function runCubeData(
           ...(empty === undefined ? {} : { empty }),
         });
       }
+      const { where: _where, ...unfiltered } = query;
+      const spanQuery =
+        query.where === undefined || spanStart !== undefined
+          ? undefined
+          : dayCubeQuery(unfiltered, keyed);
+      if (spanQuery !== undefined && !spans.has(spanQuery.id)) {
+        spans.set(spanQuery.id, await executor.execute(spanQuery, context));
+      }
     }
     const period = spec.filters?.find((f) => f.type === "period");
     const windows: [string, ParamBindings][] = period
@@ -713,7 +722,8 @@ export async function runCubeData(
     };
   }
   let first = spanStart === undefined ? last + 1 : dayNumber(spanStart);
-  for (const { result } of spanStart === undefined ? runs.values() : []) {
+  const extents = [...[...runs.values()].map((r) => r.result), ...spans.values()];
+  for (const result of spanStart === undefined ? extents : []) {
     for (const row of result.rows) {
       if (typeof row[0] === "string") first = Math.min(first, dayNumber(row[0]));
     }
