@@ -1,6 +1,4 @@
 import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
-import { pickHasRows } from "../src/compiler/pick-rows.js";
-import { mountFind } from "./find.js";
 import {
   cardKey,
   checkButton,
@@ -11,17 +9,8 @@ import {
   release,
   segmented,
   selectGrain,
-} from "./mount.js";
-import { mountNav } from "./nav.js";
-import { linkPages } from "./pages.js";
-import {
-  loadEngine,
-  mountPeriod,
-  type PeriodView,
-  writeBareParam,
-  writeParam,
-  writeParams,
-} from "./period-control.js";
+} from "@hatchmark/render/interact";
+import { loadEngine, type PeriodView } from "@hatchmark/render/interact/period-engine.js";
 import {
   crossKey,
   currentPick,
@@ -30,9 +19,15 @@ import {
   paintPicks,
   setPick,
   wirePicks,
-} from "./picks.js";
+} from "@hatchmark/render/interact/picks.js";
+import { writeBareParam, writeParam, writeParams } from "@hatchmark/render/interact/query.js";
+import { readZooms, settleZooms } from "@hatchmark/render/interact/zoom.js";
+import { pickHasRows } from "../src/compiler/pick-rows.js";
+import { mountFind } from "./find.js";
+import { mountNav } from "./nav.js";
+import { linkPages } from "./pages.js";
+import { mountPeriod } from "./period-control.js";
 import { mountSelect, type SelectHandle } from "./select.js";
-import { readZooms, settleZooms } from "./zoom.js";
 
 let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 

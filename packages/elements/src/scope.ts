@@ -1,5 +1,5 @@
-import type { Pick } from "../../hatchmark/runtime/picks.js";
 import { PHONE_VIEWPORT } from "../../render/src/block.js";
+import type { Pick } from "../../render/src/interact/picks.js";
 import { themeVariables } from "../../render/src/page.js";
 import { pickChipStyles } from "../../render/src/pick.js";
 import { themeFor } from "../../render/src/theme.js";

@@ -1,7 +1,7 @@
-import type * as MapRuntime from "../../../hatchmark/runtime/map.js";
 import type * as Focus from "../../../render/src/geo/focus.js";
 import type * as Insets from "../../../render/src/geo/insets.js";
 import type * as Tiles from "../../../render/src/geo/us-tiles.js";
+import type * as MapRuntime from "../../../render/src/interact/map.js";
 import type * as MapModule from "../../../render/src/map.js";
 
 type Map = typeof MapModule & typeof MapRuntime & typeof Focus & typeof Insets & typeof Tiles;
@@ -22,7 +22,7 @@ export let SPLIT_FROM: Readonly<Record<string, string>> = {};
 export function loadMap(): Promise<void> {
   loading ??= Promise.all([
     import("../../../render/src/map.js"),
-    import("../../../hatchmark/runtime/map.js"),
+    import("../../../render/src/interact/map.js"),
     import("../../../render/src/geo/focus.js"),
     import("../../../render/src/geo/insets.js"),
     import("../../../render/src/geo/us-tiles.js"),

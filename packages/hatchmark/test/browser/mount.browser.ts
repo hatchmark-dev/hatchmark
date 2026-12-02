@@ -22,7 +22,7 @@ beforeAll(async () => {
         'import { readZooms } from "./zoom.ts";',
         "globalThis.hm = { mount, release, wirePicks, readZooms };",
       ].join("\n"),
-      resolveDir: new URL("../../runtime", import.meta.url).pathname,
+      resolveDir: new URL("../../../render/src/interact", import.meta.url).pathname,
       loader: "ts",
     },
     bundle: true,

@@ -1,8 +1,8 @@
-import { redrawAll } from "../../hatchmark/runtime/marks.js";
-import { mount } from "../../hatchmark/runtime/mount.js";
-import { type Pick, setPick, wirePicks } from "../../hatchmark/runtime/picks.js";
 import { blockStyles, PHONE_VIEWPORT, renderBlock } from "../../render/src/block.js";
 import type { Geographies } from "../../render/src/chart.js";
+import { redrawAll } from "../../render/src/interact/marks.js";
+import { mount } from "../../render/src/interact/mount.js";
+import { type Pick, setPick, wirePicks } from "../../render/src/interact/picks.js";
 import type { BlockPayload } from "../../render/src/payload.js";
 import { registerFonts } from "./fonts.js";
 import { prepare } from "./geo.js";

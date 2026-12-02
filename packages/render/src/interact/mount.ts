@@ -6,8 +6,8 @@ import { attachGrid } from "./cohort.js";
 import { ownKpi, wireKpiAbout } from "./kpi-about.js";
 import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
-import { writeParam } from "./period-control.js";
 import { canPick, listenForPicks, paintPicks, tagPicks } from "./picks.js";
+import { writeParam } from "./query.js";
 import { pinToViewport, wireTable } from "./table.js";
 import { attachZoom, type Lifetime, prepareZoom, resetZoom, zoomLabel, zoomTo } from "./zoom.js";
 
