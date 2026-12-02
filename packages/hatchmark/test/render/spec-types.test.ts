@@ -10,7 +10,9 @@ type SelectOption = NonNullable<
 >[number];
 type MapGeography = Extract<Spec.LeafBlock, { type: "map" }>["geo"];
 type ConfigAnchors = {
-  [K in keyof Render.Anchors]-?: NonNullable<NonNullable<Spec.ProjectConfig["anchors"]>[K]>;
+  [K in keyof NonNullable<Spec.ProjectConfig["anchors"]>]-?: NonNullable<
+    NonNullable<Spec.ProjectConfig["anchors"]>[K]
+  >;
 };
 
 describe("the render model's spec types", () => {
