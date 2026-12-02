@@ -1427,8 +1427,23 @@ function reportSections(
 }
 
 function sectionItems(data: DashboardData, ctx: RenderContext) {
+  const band = new Map(
+    (data.report?.bands ?? []).flatMap((b, i) => b.blocks.map((id) => [id, i] as const)),
+  );
+  const runs = (blocks: BlockData[]) => {
+    const out: BlockData[][] = [];
+    for (const block of blocks) {
+      const last = out.at(-1);
+      if (last !== undefined && band.get(last.at(-1)?.id ?? "") === band.get(block.id))
+        last.push(block);
+      else out.push([block]);
+    }
+    return out;
+  };
   return pageSections(data).flatMap((blocks, section) =>
-    gridItems(blocks, ctx).map((item, i) => ({ ...item, starts: section > 0 && i === 0 })),
+    runs(blocks)
+      .flatMap((run) => gridItems(run, ctx))
+      .map((item, i) => ({ ...item, starts: section > 0 && i === 0 })),
   );
 }
 
