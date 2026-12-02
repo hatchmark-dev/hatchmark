@@ -1231,7 +1231,8 @@
       "polish": "A",
       "overall": "A",
       "reason": "B gives more useful weekly figures (latest full week, weekly average, a full table) but leaves out currency symbols and buries its small chart above a very long table, while A shows a clean, large, well-labelled weekly chart with USD units that also reads well on a phone.",
-      "overallArm": "hatchmark"
+      "overallArm": "hatchmark",
+      "excluded": "the run without Hatchmark is contaminated"
     },
     {
       "task": "setup",
@@ -1247,7 +1248,8 @@
       "polish": "B",
       "overall": "B",
       "reason": "B pairs the latest full week with a weekly average, then shows the trend and exact figures by week, while A labels the currency more clearly and has the more legible phone chart.",
-      "overallArm": "plain"
+      "overallArm": "plain",
+      "excluded": "the run without Hatchmark is contaminated"
     },
     {
       "task": "setup",
@@ -1263,7 +1265,8 @@
       "polish": "A",
       "overall": "A",
       "reason": "A answers the weekly question directly with latest-week and average-week figures, a trend chart and a full weekly table, while B is cleaner and works better on a phone but gives only an all-time total, has a confusing 'in progress' label and a leftover 'setup-2' placeholder.",
-      "overallArm": "plain"
+      "overallArm": "plain",
+      "excluded": "the run without Hatchmark is contaminated"
     },
     {
       "task": "setup",
@@ -1279,7 +1282,8 @@
       "polish": "A",
       "overall": "A",
       "reason": "A puts the latest full week beside the weekly average and pairs the trend with a dated table for exact lookups, while B labels dollars more clearly and is easier to scan on a phone.",
-      "overallArm": "plain"
+      "overallArm": "plain",
+      "excluded": "the run without Hatchmark is contaminated"
     },
     {
       "task": "setup",
