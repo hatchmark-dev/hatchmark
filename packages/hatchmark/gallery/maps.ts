@@ -3,6 +3,7 @@ import { classOf, type MapScaleSpec, mapScale } from "@hatchmark/render/compiler
 import { insetOf } from "@hatchmark/render/geo/insets.js";
 import { SPLIT_FROM } from "@hatchmark/render/geo/world-parts.js";
 import { mapFocus } from "../src/geo/focus-presets.js";
+import "../src/geo/counties.js";
 import { GEOGRAPHY_DATA, regionName } from "../src/geo/index.js";
 import type { GeographyId } from "../src/spec/index.js";
 import { COUNTY_SAMPLE } from "./county-sample.js";

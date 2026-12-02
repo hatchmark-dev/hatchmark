@@ -6,9 +6,9 @@ import {
   projectWorld,
   remoteRegions,
 } from "@hatchmark/render/geo/focus.js";
+import { WORLD_COUNTRIES } from "@hatchmark/render/geo/world-countries.js";
 import { describe, expect, it } from "vitest";
 import { focusPresets, mapFocus, resolveFocus } from "../../src/geo/focus-presets.js";
-import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 
 const region = (id: string) => {
   const found = WORLD_COUNTRIES.regions.find((g) => g.id === id);

@@ -34,18 +34,7 @@ export default defineConfig(({ mode }) => {
   return {
     logLevel: "warn",
     plugins: entry === ENTRIES.main.entry ? [copyPdfjs()] : [],
-    resolve: {
-      conditions: ["hatchmark-source", ...defaultClientConditions],
-      alias:
-        entry === ENTRIES.periods.entry
-          ? [
-              {
-                find: /^\.\/us-counties\.js$/,
-                replacement: path.join(import.meta.dirname, "runtime/us-counties.ts"),
-              },
-            ]
-          : [],
-    },
+    resolve: { conditions: ["hatchmark-source", ...defaultClientConditions] },
     build: {
       outDir: "assets/runtime",
       emptyOutDir: entry === ENTRIES.main.entry,

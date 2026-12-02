@@ -1,6 +1,7 @@
 import path from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
 import { VERSION } from "@hatchmark/render/version.js";
+import "../geo/counties.js";
 import { build, buildHelp } from "./commands/build.js";
 import { check, checkHelp } from "./commands/check.js";
 import { data, dataHelp } from "./commands/data.js";

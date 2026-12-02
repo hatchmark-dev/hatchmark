@@ -13,6 +13,10 @@ import {
   type PeriodData,
 } from "../src/compiler/period-data.js";
 import { parseDaysKey } from "../src/compiler/periods.js";
+import { useCountyRegions } from "../src/geo/aliases.js";
+import { pageCountyRegions } from "./us-counties.js";
+
+useCountyRegions(pageCountyRegions);
 
 export interface PeriodView {
   key: string;
