@@ -136,8 +136,8 @@ function svgItems(): TextItem[] {
       const r = node.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const style = getComputedStyle(node);
-      const ctm = node.getScreenCTM();
-      const size = Number.parseFloat(style.fontSize) * Math.hypot(ctm?.a ?? 1, ctm?.b ?? 0);
+      const { a = 1, b = 0, c = 0, d = 1 } = node.getScreenCTM() ?? {};
+      const size = (Number.parseFloat(style.fontSize) * Math.abs(a * d - b * c)) / Math.hypot(a, b);
       const m = metrics(style, content, `${size}px`);
       const cell = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
       const scale = r.height / cell;

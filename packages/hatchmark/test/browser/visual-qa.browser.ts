@@ -379,6 +379,9 @@ const SAMPLES = `<style>:root{--hm-c1:#2563eb;--hm-c2:#d4d4d8}body{margin:20px;f
 <svg width="300" height="60" viewBox="0 0 30 6" style="display:block" font-family="sans-serif">
   <text x="1" y="2" font-size="1.2" fill="#18181b">Scaled to twelve</text>
   <text x="1" y="5" font-size="1" fill="#18181b">Scaled to ten</text>
+</svg>
+<svg width="300" height="50" style="display:block" font-family="sans-serif">
+  <text x="10" y="60" font-size="20" transform="scale(1 .5)" fill="#18181b">Squashed ten</text>
 </svg>`;
 
 describe("the checker itself", () => {
@@ -451,6 +454,7 @@ describe("the checker itself", () => {
           "overflow: Quarterly revenue by region",
           "small: Eleven pixel note",
           "small: Scaled to ten",
+          "small: Squashed ten",
           "small: Ten pixel note",
         ].sort(),
       );

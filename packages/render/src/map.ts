@@ -33,6 +33,7 @@ const LEADER_LINES = 3;
 const INSET_CAPTION = { size: 12, pad: 6 };
 const TILE_LABEL_MIN = 8;
 const TILE_LABEL_SHARE = 0.5;
+const TILE_LABEL_PAD = 2;
 const SYMBOL_NARROW = 400;
 const SYMBOL_LABEL_GAP = 4;
 const SYMBOL_KEY_GAP = 8;
@@ -572,7 +573,14 @@ function tileLabels(
   box: string,
 ): string {
   const pitch = Math.sqrt(geography.regions[0]?.area ?? 0) * scale;
-  const size = Math.min(ctx.theme.leader.size, Math.floor(pitch * TILE_LABEL_SHARE));
+  const full = ctx.theme.leader.size;
+  const widest = Math.max(
+    ...geography.regions.map((g) => textWidth(g.id, { size: full, weight: 500 })),
+  );
+  const size =
+    widest + 2 * TILE_LABEL_PAD <= pitch
+      ? full
+      : Math.min(full, Math.floor(pitch * TILE_LABEL_SHARE));
   if (size < TILE_LABEL_MIN) return "";
   const u = (px: number) => Math.round((px / scale) * 1e3) / 1e3;
   const texts = geography.regions.map(
