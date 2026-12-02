@@ -81,6 +81,37 @@ export function blockMetricSets(project: Project, dashboard: string): Map<string
 }
 
 /**
+ * Every source each block of a dashboard reads rows from, by block id: those of its metric set
+ * (readSources), a category map's or heatmap's source, and its target's table. Sorted.
+ */
+export function blockSources(project: Project, dashboard: string): Map<string, string[]> {
+  const spec = project.dashboards.get(dashboard)?.spec;
+  const metrics = new Map<string, Metric>();
+  for (const [name, file] of project.metrics) if (file.spec) metrics.set(name, file.spec);
+  return new Map(
+    leafBlocks(spec?.blocks ?? []).map(({ block, index }) => {
+      const found = new Set<string>();
+      for (const name of metricClosure(project, blockMetricRefs(project, block)))
+        for (const source of readSources(project, name)) found.add(source);
+      const category = mapCategory(project, block)?.source;
+      if (category !== undefined) found.add(category);
+      const table = blockTarget(block, metrics)?.target.table;
+      if (table !== undefined) found.add(table);
+      if (block.type === "heatmap") {
+        const sources = heatmapCategorySources(
+          block,
+          project.metrics,
+          project.config.spec?.sources ?? {},
+          project.columns,
+        );
+        if (sources.length === 1) found.add(sources[0] as string);
+      }
+      return [blockId(block, index), [...found].sort()];
+    }),
+  );
+}
+
+/**
  * The file and database sources whose columns include both a map's region column and its value,
  * when value names no metric: the sources a category map could read. Sources with unknown columns
  * are left out.

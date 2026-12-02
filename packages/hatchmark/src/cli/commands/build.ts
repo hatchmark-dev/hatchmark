@@ -63,6 +63,7 @@ import {
 import { apiFiles } from "../../serve/api-files.js";
 import {
   blockMetricSets,
+  blockSources,
   checkReferences,
   type FaviconFile,
   type GeographyId,
@@ -135,8 +136,11 @@ export interface SplitManifest {
   pages: {
     page: string;
     file: string;
-    /** metrics: every metric whose numbers the block's file holds (blockMetricSets). */
-    blocks: { id: string; file: string; metrics: string[] }[];
+    /**
+     * Each block's file, then its pick files: a pick file holds the block's data while a category
+     * of another block's column is picked. metrics: every metric whose numbers the file holds.
+     */
+    parts: { block: string; pick?: string; file: string; metrics: string[] }[];
   }[];
 }
 
@@ -341,8 +345,12 @@ export async function build(
   const manifest: SplitManifest = { format_version: "1", pages: [] };
   for (const page of pages) {
     const { data } = page;
-    const sets = flags.split ? blockMetricSets(project, data.name) : undefined;
-    const split = sets === undefined ? undefined : splitPage(page, sets);
+    const split = flags.split
+      ? splitPage(page, {
+          metrics: blockMetricSets(project, data.name),
+          sources: blockSources(project, data.name),
+        })
+      : undefined;
     const shown = split?.shell.page ?? page;
     const { periods, segments } = shown;
     const rendered = renderDashboardPage(shown.data, {
@@ -358,16 +366,24 @@ export async function build(
     });
     let html = rendered;
     if (split !== undefined) {
-      const blocks = [...split.parts].map(([id, part]) => {
-        const file = `${data.name}/${BLOCKS_DIR}/${id}.json`;
-        files.set(file, JSON.stringify(part));
-        return { id, file, metrics: sets?.get(id) ?? [] };
+      const parts = split.parts.map(({ block, pick, metrics, page: part }) => {
+        const name = `${BLOCKS_DIR}/${pick === undefined ? block : `${block}@${pick}`}.json`;
+        files.set(`${data.name}/${name}`, JSON.stringify(part));
+        return { block, ...(pick === undefined ? {} : { pick }), name, metrics };
       });
-      manifest.pages.push({ page: data.name, file: `${data.name}/index.html`, blocks });
+      manifest.pages.push({
+        page: data.name,
+        file: `${data.name}/index.html`,
+        parts: parts.map(({ name, ...part }) => ({ ...part, file: `${data.name}/${name}` })),
+      });
       const own = {
         data: split.shell.page.data,
         order: split.shell.order,
-        blocks: Object.fromEntries(blocks.map((b) => [b.id, `${BLOCKS_DIR}/${b.id}.json`])),
+        parts: parts.map(({ block, pick, name }) => ({
+          block,
+          ...(pick ? { pick } : {}),
+          href: name,
+        })),
       };
       html = rendered.replace(
         "</body>",

@@ -6,7 +6,7 @@ import { build } from "../../src/cli/commands/build.js";
 import type { CommandContext } from "../../src/cli/io.js";
 import { joinPage, splitPage } from "../../src/compiler/index.js";
 import type { PageData } from "../../src/compiler/page-state.js";
-import { blockMetricSets, type Project } from "../../src/spec/index.js";
+import { blockMetricSets, blockSources, type Project } from "../../src/spec/index.js";
 import { EXAMPLE, loadAt, removeProjects, writeProject } from "../node/fixture.js";
 
 const REPO_EXAMPLES = path.resolve(EXAMPLE, "../../../../examples");
@@ -129,21 +129,31 @@ describe("splitPage and joinPage", { timeout: 120_000 }, async () => {
       const { project, pages } = await builtPages(example);
       expect(pages.size).toBeGreaterThan(0);
       for (const [name, page] of pages) {
-        const sets = blockMetricSets(project, name);
-        const { shell, parts } = splitPage(page, sets);
-        const joined = joinPage(shell, [...parts.values()]);
+        const reach = {
+          metrics: blockMetricSets(project, name),
+          sources: blockSources(project, name),
+        };
+        const { shell, parts } = splitPage(page, reach);
+        const joined = joinPage(
+          shell,
+          parts.map((p) => p.page),
+        );
         expect(sortedTexts(joined)).toEqual(sortedTexts(page));
-        for (const part of parts.values())
-          for (const [at, list] of textOrders(part))
+        for (const part of parts)
+          for (const [at, list] of textOrders(part.page))
             expect(isSubsequence(list, textOrders(page).get(at) ?? []), at).toBe(true);
 
         const own = carried(shell.page);
         expect([...own.blocks]).toEqual([]);
         expect([...own.metrics]).toEqual([]);
         expect([...own.measures]).toEqual([]);
+        expect(shell.page.segments?.crossfilter?.flatMap((c) => c.options) ?? []).toEqual([]);
+        expect(Object.keys(shell.page.segments?.picks ?? {})).toEqual([]);
+        const read = new Set([...reach.sources.values()].flat());
+        expect(shell.page.data.horizons.filter((h) => read.has(h.source))).toEqual([]);
 
-        for (const [id, part] of parts) {
-          const set = new Set(sets.get(id) ?? []);
+        for (const { block: id, metrics, page: part } of parts) {
+          const set = new Set(metrics);
           const found = carried(part);
           expect([...found.blocks].filter((b) => b !== id)).toEqual([]);
           expect([...found.metrics].filter((m) => !set.has(m))).toEqual([]);
@@ -256,7 +266,14 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
         await readFile(path.join(root, "dist/_hatchmark/api/dashboards/margins.json"), "utf8"),
       );
       const sets = blockMetricSets(project, "margins");
-      return { sets, ...splitPage(page as PageData, sets) };
+      const split = splitPage(page as PageData, {
+        metrics: sets,
+        sources: blockSources(project, "margins"),
+      });
+      const byKey = new Map(
+        split.parts.map((p) => [p.pick === undefined ? p.block : `${p.block}@${p.pick}`, p]),
+      );
+      return { sets, shell: split.shell, parts: byKey };
     };
     const before = await split(1);
     const after = await split(3);
@@ -270,13 +287,20 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
       cost_note: ["cost"],
     });
     expect(after.shell).toEqual(before.shell);
-    expect(before.parts.get("revenue")?.periods?.custom).toBeDefined();
-    expect(before.parts.get("by_channel")?.segments?.combine).toBeDefined();
+    expect(before.parts.get("revenue")?.page.periods?.custom).toBeDefined();
+    expect(before.parts.get("by_channel")?.page.segments?.combine).toBeDefined();
+    expect(before.parts.get("revenue@channel")?.metrics).toEqual(["revenue"]);
+    expect(before.parts.get("cost_share@channel")?.metrics).toEqual([
+      "cost",
+      "cost_share",
+      "revenue",
+    ]);
     expect([...before.parts.keys()]).not.toContain("profit");
-    for (const [id, set] of before.sets) {
-      if (id === "profit") continue;
-      if (set.includes("cost")) expect(after.parts.get(id), id).not.toEqual(before.parts.get(id));
-      else expect(after.parts.get(id), id).toEqual(before.parts.get(id));
+    expect([...after.parts.keys()]).toEqual([...before.parts.keys()]);
+    for (const [key, part] of before.parts) {
+      const changed = after.parts.get(key);
+      if (part.metrics.includes("cost")) expect(changed, key).not.toEqual(part);
+      else expect(changed, key).toEqual(part);
     }
   });
   it("writes split pages whose HTML holds none of the metric's numbers, and a manifest of block files", async () => {
@@ -300,12 +324,12 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
         {
           page: "margins",
           file: "margins/index.html",
-          blocks: ["revenue", "cost_share", "by_channel", "trend", "note", "cost_note"].map(
-            (id) => ({
-              id,
-              file: `margins/_blocks/${id}.json`,
+          parts: expect.arrayContaining(
+            ["revenue", "cost_share", "by_channel", "trend", "note", "cost_note"].map((block) => ({
+              block,
+              file: `margins/_blocks/${block}.json`,
               metrics: expect.any(Array),
-            }),
+            })),
           ),
         },
       ],
@@ -313,9 +337,9 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
     const html = await before.read("margins/index.html");
     expect(html).toContain('<script type="application/json" data-hm-split>');
     expect(await after.read("margins/index.html")).toBe(html);
-    for (const { id, file, metrics } of manifest.pages[0].blocks) {
+    for (const { file, metrics } of manifest.pages[0].parts) {
       const same = (await after.read(file)) === (await before.read(file));
-      expect(same, id).toBe(!metrics.includes("cost"));
+      expect(same, file).toBe(!metrics.includes("cost"));
     }
   });
 });

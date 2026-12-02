@@ -8,20 +8,38 @@ import type {
   PeriodData,
 } from "./period-data.js";
 import type { BlockPlan, PlannedQuery, QueryPlan, QueryResult } from "./plan.js";
-import type { PickState, SegmentState } from "./segment-build.js";
+import type { PickState, SegmentData, SegmentState } from "./segment-build.js";
 
 /**
- * A built page cut into a shell and one part per block (splitPage). The shell holds everything
- * but the blocks: layout, filters and their choices, captions, the page spec and the plan's
- * parameters. A part holds one block's data in every state the page reaches, the display info and
- * definitions of the metrics in its metric set, and the query measures and day-cube columns the
- * block reads. joinPage puts any set of parts back into the shell; with every part it gives back
- * the page as built.
+ * A built page cut into a shell and parts (splitPage). The shell holds what every reader of the
+ * page sees: layout, captions, the page filters, the page spec and the plan's parameters. A block's
+ * part holds its data in every state the page reaches, the display info and definitions of the
+ * metrics in its metric set, the query measures and day-cube columns it reads, the horizons of the
+ * sources it reads, and the values and picks of the category columns it draws. joinPage puts any
+ * set of parts back into the shell; with every part it gives back the page as built.
  */
 export interface SplitPage {
   shell: PageShell;
-  /** By block id, in page order. */
-  parts: Map<string, PageData>;
+  /** Each block's part, in page order, each followed by its pick parts. */
+  parts: SplitPart[];
+}
+
+export interface SplitPart {
+  block: string;
+  /**
+   * For a pick part: the category column, drawn by other blocks, whose picks it holds the block's
+   * data for. Its metric set adds those blocks' sets, since a pick shows the column's values.
+   */
+  pick?: string;
+  /** Every metric whose numbers the part holds. */
+  metrics: string[];
+  page: PageData;
+}
+
+/** What each block of a page reaches, by block id (blockMetricSets and blockSources). */
+export interface BlockReach {
+  metrics: ReadonlyMap<string, readonly string[]>;
+  sources: ReadonlyMap<string, readonly string[]>;
 }
 
 /** A page without its blocks, and the order joinPage puts the parts' pieces back in. */
@@ -53,6 +71,14 @@ function at<T>(list: readonly Record<string, T>[], key: string): T[] {
 function byKey<T>(list: readonly Record<string, T>[], merge: (items: T[]) => T): Record<string, T> {
   const first = list[0] ?? {};
   return Object.fromEntries(Object.keys(first).map((key) => [key, merge(at(list, key))]));
+}
+
+function byAnyKey<T>(
+  list: readonly Record<string, T>[],
+  merge: (items: T[]) => T,
+): Record<string, T> {
+  const keys = new Set(list.flatMap((r) => Object.keys(r)));
+  return Object.fromEntries([...keys].map((key) => [key, merge(at(list, key))]));
 }
 
 function periodsOf(list: PeriodData[], ops: PieceOps): PeriodData {
@@ -104,7 +130,7 @@ function eachPiece(pages: readonly PageData[], ops: PieceOps): PageData {
       state,
     ),
     ...(combines.length > 0 ? { combine: ops.combine(combines) } : {}),
-    ...(picks.length > 0 ? { picks: byKey(picks, pick) } : {}),
+    ...(picks.length > 0 ? { picks: byAnyKey(picks, pick) } : {}),
   };
   return out;
 }
@@ -184,6 +210,7 @@ const componentsOf = (query: PlannedQuery) =>
 interface Cut {
   block: (id: string) => boolean;
   metric: (name: string) => boolean;
+  source: (name: string) => boolean;
   query: (id: string) => boolean;
   measure: (queryId: string, metric: string) => boolean;
   component: (queryId: string, component: string) => boolean;
@@ -253,6 +280,7 @@ function cutOps(cut: Cut): PieceOps {
         ...data,
         blocks: data.blocks.filter((b) => cut.block(b.id)),
         metrics: metrics(data.metrics),
+        horizons: data.horizons.filter((h) => cut.source(h.source)),
       };
     },
     blocks: ([b]) => (b as BlockData[]).filter((block) => cut.block(block.id)),
@@ -308,7 +336,12 @@ function cutOps(cut: Cut): PieceOps {
   };
 }
 
-function blockCut(plans: readonly QueryPlan[], block: string, metrics: ReadonlySet<string>): Cut {
+function blockCut(
+  plans: readonly QueryPlan[],
+  block: string,
+  metrics: ReadonlySet<string>,
+  sources: ReadonlySet<string>,
+): Cut {
   const reads = new Map<string, Set<string>>();
   const components = new Map<string, Map<string, string>>();
   for (const plan of plans) {
@@ -322,6 +355,7 @@ function blockCut(plans: readonly QueryPlan[], block: string, metrics: ReadonlyS
   return {
     block: (id) => id === block,
     metric: (name) => metrics.has(name),
+    source: (name) => sources.has(name),
     query: (id) => reads.has(id),
     measure,
     component: (queryId, name) => {
@@ -331,13 +365,16 @@ function blockCut(plans: readonly QueryPlan[], block: string, metrics: ReadonlyS
   };
 }
 
-const SHELL: Cut = {
-  block: () => false,
-  metric: () => false,
-  query: () => false,
-  measure: () => false,
-  component: () => false,
-};
+function shellCut(read: ReadonlySet<string>): Cut {
+  return {
+    block: () => false,
+    metric: () => false,
+    source: (name) => !read.has(name),
+    query: () => false,
+    measure: () => false,
+    component: () => false,
+  };
+}
 
 const identity: PieceOps = {
   data: ([d]) => d as DashboardData,
@@ -407,10 +444,7 @@ function ownTexts(page: PageData): PageData {
  * Cuts a built page into its shell and a part per block. metrics gives each block's metric set
  * (blockMetricSets): a part keeps the display info and definitions of those metrics only.
  */
-export function splitPage(
-  page: PageData,
-  metrics: ReadonlyMap<string, readonly string[]>,
-): SplitPage {
+export function splitPage(page: PageData, reach: BlockReach): SplitPage {
   const plans = plansOf(page);
   const blocks = [
     ...new Set([
@@ -426,15 +460,68 @@ export function splitPage(
     const order = queries[id] ?? { measures: [], columns: [] };
     queries[id] = { ...order, columns: result.columns.map((c) => c.name) };
   }
-  return {
-    shell: { page: ownTexts(eachPiece([page], cutOps(SHELL))), order: { blocks, queries } },
-    parts: new Map(
-      blocks.map((id) => [
-        id,
-        ownTexts(eachPiece([page], cutOps(blockCut(plans, id, new Set(metrics.get(id) ?? []))))),
-      ]),
-    ),
-  };
+  const read = new Set([...reach.sources.values()].flat());
+  const shell = ownTexts(eachPiece([page], cutOps(shellCut(read))));
+  const choices = page.segments?.crossfilter ?? [];
+  const columnOf = (key: string) => (JSON.parse(key) as [string, string, string])[1];
+  if (shell.segments) {
+    shell.segments.crossfilter &&= shell.segments.crossfilter.map((c) => ({ ...c, options: [] }));
+    if (shell.segments.picks) shell.segments.picks = {};
+  }
+  const setOf = (id: string) => reach.metrics.get(id) ?? [];
+  const parts = blocks.flatMap((block): SplitPart[] => {
+    const cut = blockCut(plans, block, new Set(setOf(block)), new Set(reach.sources.get(block)));
+    const own = ownTexts(eachPiece([page], cutOps(cut)));
+    const drawn = new Set(choices.filter((c) => c.blocks.includes(block)).map((c) => c.id));
+    const picks = own.segments?.picks ?? {};
+    const picksOf = (column: string) =>
+      Object.fromEntries(Object.entries(picks).filter(([key]) => columnOf(key) === column));
+    const main: SplitPart = {
+      block,
+      metrics: [...setOf(block)],
+      page: own.segments
+        ? {
+            ...own,
+            segments: {
+              ...own.segments,
+              ...(own.segments.crossfilter
+                ? { crossfilter: own.segments.crossfilter.filter((c) => drawn.has(c.id)) }
+                : {}),
+              ...(own.segments.picks
+                ? {
+                    picks: Object.fromEntries(
+                      Object.entries(picks).filter(([key]) => drawn.has(columnOf(key))),
+                    ),
+                  }
+                : {}),
+            },
+          }
+        : own,
+    };
+    const pickParts = choices
+      .filter((c) => !drawn.has(c.id) && Object.values(picksOf(c.id)).some(holdsData))
+      .map(
+        (c): SplitPart => ({
+          block,
+          pick: c.id,
+          metrics: [...new Set([...setOf(block), ...c.blocks.flatMap(setOf)])].sort(),
+          page: {
+            ...shell,
+            segments: { ...(shell.segments as SegmentData), crossfilter: [], picks: picksOf(c.id) },
+          },
+        }),
+      );
+    return [main, ...pickParts];
+  });
+  return { shell: { page: shell, order: { blocks, queries } }, parts };
+}
+
+function holdsData(pick: PickState): boolean {
+  return (
+    Object.values(pick.blocks).some((list) => list.length > 0) ||
+    Object.keys(pick.custom?.queries ?? {}).length > 0 ||
+    (pick.custom?.plan?.blocks.length ?? 0) > 0
+  );
 }
 
 /**
@@ -595,6 +682,19 @@ export function joinPage(shell: PageShell, parts: readonly PageData[]): PageData
         blocks,
       ),
       metrics: union(list.map((d) => d.metrics)),
+      horizons: ordered(
+        list.flatMap((d) => d.horizons),
+        (h) => `${h.source}\u0000${h.column ?? ""}`,
+        [],
+      ).sort((a, b) =>
+        a.source === b.source
+          ? (a.column ?? "") < (b.column ?? "")
+            ? -1
+            : 1
+          : a.source < b.source
+            ? -1
+            : 1,
+      ),
     }),
     blocks: (list) => ordered(list.flat(), (b) => b.id, blocks),
     custom: <T extends Custom>(list: T[]): T => {
@@ -648,5 +748,11 @@ export function joinPage(shell: PageShell, parts: readonly PageData[]): PageData
       };
     },
   };
-  return eachPiece([shell.page, ...parts], ops);
+  const page = eachPiece([shell.page, ...parts], ops);
+  const choices = parts.flatMap((p) => p.segments?.crossfilter ?? []);
+  if (page.segments?.crossfilter)
+    page.segments.crossfilter = page.segments.crossfilter.map(
+      (c) => choices.find((own) => own.id === c.id) ?? c,
+    );
+  return page;
 }
