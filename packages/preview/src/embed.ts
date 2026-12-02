@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import "../../hatchmark/src/geo/counties.js";
 import { createApi } from "../../hatchmark/src/serve/api.js";
 
 const DASHBOARD = "global_payments";

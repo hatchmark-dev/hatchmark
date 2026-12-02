@@ -255,8 +255,8 @@ const SAINT: readonly (readonly [RegExp, string])[] = [
 let countyRegions: (() => readonly Pick<GeoRegion, "id" | "name">[]) | undefined;
 
 /**
- * Sets where county aliases read county names. Each host passes the county boundaries it has, so
- * the period engine reads the ones its page loaded instead of carrying them.
+ * Sets where us-counties matching reads county names, replacing any earlier registration and the
+ * alias table and SQL map built from it. County matching throws until a host has called this.
  */
 export function useCountyRegions(regions: () => readonly Pick<GeoRegion, "id" | "name">[]): void {
   countyRegions = regions;
