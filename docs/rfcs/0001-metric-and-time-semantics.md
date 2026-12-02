@@ -348,7 +348,7 @@ They compile to `exists` / `not exists`, never `not in (subquery)`, so a null in
 - `data` optionally swaps a source for a small fixture: `"data": { "subscription_items": "tests/data/items_small.csv" }`. Fixture tests pin the _definition_; tests on real data pin the _number_ the owner signed off on.
 - `tolerance` is absolute, in display units; the default compares after rounding both sides to 6 decimal places.
 - `hatchmark check` runs every test of every metric a dashboard uses; `hatchmark test` runs them all. A failure is HM4030 with expected, actual and difference. The fix that rewrites `expect` is marked **unsafe**, so an agent has to say it changed a pinned number.
-- A test that reads past the source's horizon (section 6) gets HM4031: the number can still change.
+- A test that reads past the source's horizon (section 6) gets HM4031: the number can still change. A `window` test reads like a page's last N days, up to the horizon with the partial last day, never whole days only.
 
 Check also runs **built-in invariants** that need no test: every table total equals SQL `ROLLUP` over the same rows; for every point-in-time metric, group values at a point sum to the total when it is group-additive. A failed invariant is HM9002 (an internal error, because it means Hatchmark is wrong, not the spec).
 
