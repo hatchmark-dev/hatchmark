@@ -189,6 +189,10 @@ Build keeps every query result, and the latest date of every time column it meas
 `.hatchmark/cache/` as Parquet files, so the next build runs only the queries whose inputs
 changed. `hatchmark init` adds `.hatchmark/` to `.gitignore`.
 
+When `HATCHMARK_STATE_DIR` is set, every command keeps what it would write under `.hatchmark/`
+there instead: the build cache, `tmp/`, database copies and `copy-key`. Set it to build a
+read-only checkout, such as in CI or a container; the project itself is then never written.
+
 - A result is reused only when everything that decides it is unchanged: the query (its metric,
   filters, grouping, window and the source's reader options in `hatchmark.yaml`), the as-of date,
   time zone, week and year anchors and filter defaults, the contents of the data files it reads,

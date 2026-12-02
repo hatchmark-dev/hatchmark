@@ -33,6 +33,7 @@ import {
   planningSources,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
+import { copyPath, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
   query.source,
@@ -152,9 +153,14 @@ const KIND_DIR = {
 
 const CACHE_DIRS = [KIND_DIR.query, KIND_DIR.horizon, "tmp"];
 
-async function unsafeDir(root: string, under: string, writing = true): Promise<string | undefined> {
-  let at = root;
-  for (const part of [".hatchmark", ...under.split("/")]) {
+async function unsafeDir(
+  root: string,
+  state: string,
+  under: string,
+  writing = true,
+): Promise<string | undefined> {
+  let at = state;
+  for (const part of ["", ...under.split("/")]) {
     at = path.join(at, part);
     let info: Awaited<ReturnType<typeof lstat>>;
     try {
@@ -162,10 +168,10 @@ async function unsafeDir(root: string, under: string, writing = true): Promise<s
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === "ENOENT") return undefined;
-      return `${path.relative(root, at)} cannot be read (${code ?? String(error)})`;
+      return `${shownPath(root, at)} cannot be read (${code ?? String(error)})`;
     }
     if (info.isSymbolicLink() || !info.isDirectory()) {
-      return `${path.relative(root, at)} is not a real directory`;
+      return `${shownPath(root, at)} is not a real directory`;
     }
     const needed = constants.R_OK | constants.X_OK | (writing ? constants.W_OK : 0);
     if (
@@ -174,7 +180,7 @@ async function unsafeDir(root: string, under: string, writing = true): Promise<s
         () => false,
       ))
     ) {
-      return `${path.relative(root, at)} is not ${writing ? "readable and writable" : "readable"}`;
+      return `${shownPath(root, at)} is not ${writing ? "readable and writable" : "readable"}`;
     }
   }
   return undefined;
@@ -212,15 +218,32 @@ const SQL_TYPE: Record<Storage, string> = {
 export async function createCachedExecutor(options: {
   root: string;
   config: ProjectConfig;
-  /** Makes the executor, rooted at the project or at a snapshot of its data files. */
-  createInner(root: string, databases: DatabaseStore | undefined): Promise<InnerExecutor>;
+  /**
+   * Makes the executor, rooted at the project or at a snapshot of its data files; state stands in
+   * for that root's .hatchmark.
+   */
+  createInner(
+    root: string,
+    databases: DatabaseStore | undefined,
+    state: string,
+  ): Promise<InnerExecutor>;
   readOnly?: boolean;
-  /** Where database sources' rows come from; a store of its own over process.env when absent. */
+  /**
+   * Where database sources' rows come from, and whose state directory holds the cache; a store of
+   * its own over process.env when absent.
+   */
   databases?: DatabaseStore;
   sweep?: boolean;
 }): Promise<CachedExecutor> {
   const { root, config } = options;
-  const stats: CacheStats = { enabled: true, dir: CACHE_DIR, hits: 0, misses: 0, written: 0 };
+  const state = options.databases?.state ?? stateDir(root, process.env);
+  const stats: CacheStats = {
+    enabled: true,
+    dir: shownPath(root, path.join(state, "cache")),
+    hits: 0,
+    misses: 0,
+    written: 0,
+  };
   const turnOff = (reason: string) => {
     if (!stats.enabled) return;
     stats.enabled = false;
@@ -230,7 +253,7 @@ export async function createCachedExecutor(options: {
     `${doing} failed (${(error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error))})`;
   for (const under of CACHE_DIRS) {
     if (options.readOnly && under === "tmp") continue;
-    const unsafe = await unsafeDir(root, under, !options.readOnly);
+    const unsafe = await unsafeDir(root, state, under, !options.readOnly);
     if (unsafe !== undefined) turnOff(unsafe);
   }
   const instance = await DuckDBInstance.create(":memory:");
@@ -250,7 +273,8 @@ export async function createCachedExecutor(options: {
     return { get: () => (made ??= make()), made: () => made };
   };
   const snapshotting = stats.enabled && !options.readOnly;
-  const snapshot = path.join(root, ".hatchmark", "tmp", randomUUID());
+  const scratch = path.join(state, "tmp");
+  const snapshot = path.join(scratch, randomUUID());
   let snapshotted = false;
   const ownStore =
     options.databases === undefined &&
@@ -258,18 +282,24 @@ export async function createCachedExecutor(options: {
       ? createDatabaseStore({ root, env: process.env, readOnly: options.readOnly === true })
       : undefined;
   const databases = options.databases ?? ownStore;
-  const projectExecutor = lazy(() => options.createInner(root, databases));
-  const snapshotExecutor = lazy(() => options.createInner(snapshot, databases));
+  const projectExecutor = lazy(() => options.createInner(root, databases, state));
+  const snapshotExecutor = lazy(() =>
+    options.createInner(snapshot, databases, path.join(snapshot, ".hatchmark")),
+  );
 
   const fingerprints = new Map<string, Promise<DataFile>>();
-  const fingerprint = (source: string, file: string): Promise<DataFile> => {
-    let found = fingerprints.get(file);
+  const fingerprint = (source: string, file: string, generated = false): Promise<DataFile> => {
+    const original = generated ? copyPath(root, state, file) : path.join(root, ...file.split("/"));
+    const memo = `${original}\n${file}`;
+    let found = fingerprints.get(memo);
     if (found === undefined) {
       found = (async () => {
         if (file.startsWith("../") || path.posix.isAbsolute(file)) {
           throw new Error(`${file} is outside the project`);
         }
-        const original = path.join(root, ...file.split("/"));
+        if (snapshotting && copyPath(root, state, file) !== original) {
+          throw new Error(`${file} would share its snapshot with a database copy`);
+        }
         if (!snapshotting) return { source, file, ...(await hashFile(original)) };
         await stat(original);
         const copy = path.join(snapshot, ...file.split("/"));
@@ -279,11 +309,11 @@ export async function createCachedExecutor(options: {
           await copyFile(original, copy, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
           return { source, file, ...(await hashFile(copy)) };
         } catch (error) {
-          turnOff(failure(`copying ${file} into .hatchmark/tmp`, error));
+          turnOff(failure(`copying ${file} into ${shownPath(root, scratch)}`, error));
           throw error;
         }
       })();
-      fingerprints.set(file, found);
+      fingerprints.set(memo, found);
     }
     return found;
   };
@@ -302,7 +332,7 @@ export async function createCachedExecutor(options: {
             return undefined;
           }
           const copy = await databases.copy(name, s);
-          out.push({ ...(await fingerprint(name, copy.file)), fetched_at: copy.stored_at });
+          out.push({ ...(await fingerprint(name, copy.file, true)), fetched_at: copy.stored_at });
           continue;
         }
         out.push(await fingerprint(name, normalizePath(s.path)));
@@ -341,8 +371,7 @@ export async function createCachedExecutor(options: {
     };
   };
 
-  const entryDir = (kind: KeyParts["kind"]) =>
-    path.join(root, ".hatchmark", ...KIND_DIR[kind].split("/"));
+  const entryDir = (kind: KeyParts["kind"]) => path.join(state, ...KIND_DIR[kind].split("/"));
   const entryName = (id: string, key: string) => `${id}.${key.slice(0, 32)}.parquet`;
 
   const readHeader = async (file: string): Promise<Header | undefined> => {
@@ -451,7 +480,7 @@ export async function createCachedExecutor(options: {
       });
       appender.closeSync();
       await mkdir(target, { recursive: true });
-      const unsafe = await unsafeDir(root, KIND_DIR[entry.kind]);
+      const unsafe = await unsafeDir(root, state, KIND_DIR[entry.kind]);
       if (unsafe !== undefined) {
         turnOff(unsafe);
         return;
@@ -661,7 +690,7 @@ export async function createCachedExecutor(options: {
         }
         for (const kind of ["query", "horizon"] as const) {
           if (options.readOnly || !options.sweep || !stats.enabled) break;
-          const unsafe = await unsafeDir(root, KIND_DIR[kind]);
+          const unsafe = await unsafeDir(root, state, KIND_DIR[kind]);
           if (unsafe !== undefined) {
             turnOff(unsafe);
             break;

@@ -361,7 +361,12 @@ export async function startDevServer(
       if (configChanged || dataChanged.size > 0 || executor === undefined || pushes) {
         await executor?.close();
         executor = undefined;
-        executor = await deps.createExecutor({ root, config: spec, databases });
+        executor = await deps.createExecutor({
+          root,
+          config: spec,
+          databases,
+          state: databases.state,
+        });
       }
       const nextIcons = faviconAssets(next);
       const iconsChanged =

@@ -24,6 +24,7 @@ import {
 } from "../spec/index.js";
 import { DatabaseError, type DatabaseStore } from "./database.js";
 import { type LoadedSource, loadSource } from "./duckdb.js";
+import { copyPath } from "./state.js";
 
 export type ColumnKind = "time" | "number" | "boolean" | "text" | "other";
 export type JsonValue =
@@ -143,7 +144,11 @@ export async function openDataSession(options: {
         ? options.databases === undefined
           ? Promise.reject(new SourceReadError(`database source "${name}" needs a database store`))
           : options.databases.copy(name, source).then((copy) => ({
-              file: absolute(copy.file),
+              file: copyPath(
+                options.root,
+                options.databases?.state ?? path.join(options.root, ".hatchmark"),
+                copy.file,
+              ),
               source: {
                 type: "parquet" as const,
                 path: copy.file,

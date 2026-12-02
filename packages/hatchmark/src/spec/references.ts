@@ -2556,7 +2556,8 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
   leaves.forEach(({ index, pointer }) => {
     const sources = blockSources[index] ?? new Set<string>();
     if (sources.size < 2) return;
-    const list = [...sources].sort();
+    const list = [...sources].sort().filter((s) => !project.missingData.has(s));
+    if (list.length < 2) return;
     for (const filter of dashboard.filters ?? []) {
       if (filter.type !== "segment") continue;
       for (const name of filter.segments) {
@@ -2584,7 +2585,6 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     }
     for (const filter of dashboard.filters ?? []) {
       if (filter.type !== "select") continue;
-      const list = [...sources].sort();
       const unknown = list.filter((s) => columnsOf(project, s) === undefined);
       const lacking = list.filter(
         (s) => columnsOf(project, s)?.has(foldColumn(filter.column)) === false,

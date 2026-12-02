@@ -61,6 +61,7 @@ export type CreateSqlExecutor = (options: {
   root: string;
   config: ProjectConfig;
   databases?: DatabaseStore;
+  state?: string;
 }) => Promise<SqlExecutor & { close(): Promise<void> }>;
 
 export type ExplainedWithCache = ExplainedQuery & { cache?: CacheProbe };
@@ -167,7 +168,7 @@ export async function explain(
   const executor = await createCachedExecutor({
     root: ctx.root,
     config,
-    createInner: (root) => createExecutor({ root, config, databases }),
+    createInner: (root, _, state) => createExecutor({ root, config, databases, state }),
     readOnly: true,
     databases,
   });

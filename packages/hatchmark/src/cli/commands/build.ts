@@ -118,6 +118,7 @@ export interface BuildDeps {
     root: string;
     config: ProjectConfig;
     databases?: DatabaseStore;
+    state?: string;
   }): Promise<DashboardExecutor & { close(): Promise<void> }>;
   runDashboard: typeof runDashboard;
 }
@@ -1053,12 +1054,19 @@ export async function runAll(
     ? await createCachedExecutor({
         root,
         config,
-        createInner: (at) => deps.createExecutor({ root: at, config, databases }),
+        createInner: (at, _, state) => deps.createExecutor({ root: at, config, databases, state }),
         sweep: only === undefined,
         databases,
       })
     : undefined;
-  const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
+  const executor =
+    cached ??
+    (await deps.createExecutor({
+      root,
+      config,
+      databases,
+      ...(databases.state === undefined ? {} : { state: databases.state }),
+    }));
   const crossed: Project = { ...project, crossfilter: true };
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {

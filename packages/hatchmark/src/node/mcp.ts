@@ -34,7 +34,8 @@ export function nodeMcpHost(
           const executor = await createCachedExecutor({
             root,
             config,
-            createInner: (at) => createDuckDbExecutor({ root: at, config, databases }),
+            createInner: (at, _, state) =>
+              createDuckDbExecutor({ root: at, config, databases, state }),
             readOnly: true,
             databases,
           });
