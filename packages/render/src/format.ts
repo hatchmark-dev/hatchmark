@@ -143,7 +143,9 @@ export function formatChange(
 
 export function parseDate(date: string): Date {
   const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y as number, (m as number) - 1, d as number));
+  const out = new Date(0);
+  out.setUTCFullYear(y as number, (m as number) - 1, d as number);
+  return out;
 }
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
@@ -507,7 +509,7 @@ export function dataThrough(data: Pick<DashboardData, "asOf" | "asOfTime" | "tim
     })
       .formatToParts(at)
       .find((p) => p.type === type)?.value ?? "";
-  const day = `${part("year")}-${part("month")}-${part("day")}`;
+  const day = `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
   const midnight =
     `${part("hour")}${part("minute")}${part("second")}` === "000000" &&
     /\.0{6}Z$/.test(data.asOfTime);

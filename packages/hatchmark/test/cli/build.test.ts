@@ -74,6 +74,77 @@ async function tree(dir: string): Promise<Record<string, string>> {
 }
 
 describe("hatchmark build", () => {
+  it("reports the local day each page's data runs through, as the page header shows it", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: { ...structuredClone(SALES), name, asOfTime: "2026-10-30T02:00:00.000000Z" },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "2026-10-29",
+    );
+    const html = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+    expect(html).toContain("Data through Oct 29, 2026");
+  });
+
+  it("writes the data-through day with a four-digit year before year 1000", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: {
+            ...structuredClone(SALES),
+            name,
+            asOf: "0999-10-31",
+            asOfTime: "0999-10-29T18:54:00.000000Z",
+            timezone: "UTC",
+          },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "0999-10-29",
+    );
+  });
+
+  it("keeps a two-digit year when the data stops at a midnight", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: {
+            ...structuredClone(SALES),
+            name,
+            asOf: "0099-10-31",
+            asOfTime: "0099-10-30T00:00:00.000000Z",
+            timezone: "UTC",
+          },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "0099-10-29",
+    );
+  });
+
   it("writes one page per dashboard plus hashed assets, with relative URLs only", async () => {
     const root = await project();
     const result = await build(ctx(root), {}, deps);
@@ -82,7 +153,13 @@ describe("hatchmark build", () => {
       format_version: "1",
       ok: true,
       out_dir: "dist",
-      pages: [{ dashboard: "sales", path: "dist/sales/index.html" }],
+      pages: [
+        {
+          dashboard: "sales",
+          path: "dist/sales/index.html",
+          data_through: "2026-10-31",
+        },
+      ],
     });
     const files = Object.keys(await tree(path.join(root, "dist"))).sort();
     expect(files.filter((f) => !f.startsWith("_hatchmark"))).toEqual([

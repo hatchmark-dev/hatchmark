@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { dataThrough } from "@hatchmark/render/format.js";
 import {
   dashboardCards,
   FONT_FILES,
@@ -352,6 +353,7 @@ export async function build(
   const written = pages.map(({ data: p }) => ({
     dashboard: p.name,
     path: `${outLabel}/${p.name}/index.html`,
+    data_through: dataThrough(p).day,
     blocks: blockDigests(p, look.theme),
   }));
   const json = {
