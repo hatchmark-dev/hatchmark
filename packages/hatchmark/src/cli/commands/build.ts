@@ -10,6 +10,7 @@ import {
   rename,
   rm,
   rmdir,
+  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,6 +62,7 @@ import {
   createDuckDbExecutor,
   type DatabaseStore,
   nodeProjectHost,
+  stateDir,
 } from "../../node/index.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
@@ -69,6 +71,7 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  metricDeps,
   type NavGroup,
   type Project,
   type ProjectConfig,
@@ -111,7 +114,7 @@ const ELEMENTS = "hatchmark-elements.js";
 const MANIFEST = `${ASSET_DIR}/manifest.json`;
 const STATUS = `${ASSET_DIR}/status.json`;
 const BLOCKS_DIR = "_blocks";
-const SPLIT_MANIFEST = `${ASSET_DIR}/split.json`;
+const SPLIT_MANIFEST = "split.json";
 
 export interface BuildDeps {
   createExecutor(options: {
@@ -131,7 +134,10 @@ export interface Page {
   segments?: SegmentData;
 }
 
-/** _hatchmark/split.json of a build with --split: every page's block files, in page order. */
+/**
+ * split.json in the engine's state directory after a build with --split, outside the output
+ * directory so publishing the site never serves it: every page's block files, in page order.
+ */
 export interface SplitManifest {
   format_version: "1";
   pages: {
@@ -143,6 +149,8 @@ export interface SplitManifest {
      */
     parts: { block: string; pick?: string; file: string; metrics: string[] }[];
   }[];
+  /** Every metric of the project with the metrics it is built from (ratio operands, formula references, a per_entity metric's metric). */
+  metrics: { name: string; uses: string[] }[];
 }
 
 function hashedName(file: string, content: Uint8Array): string {
@@ -343,7 +351,15 @@ export async function build(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
   );
   const nav = siteNav(project);
-  const manifest: SplitManifest = { format_version: "1", pages: [] };
+  const manifest: SplitManifest = {
+    format_version: "1",
+    pages: [],
+    metrics: [...project.metrics]
+      .flatMap(([name, file]) =>
+        file.spec ? [{ name, uses: [...new Set(metricDeps(file.spec))].sort() }] : [],
+      )
+      .sort((a, b) => (a.name < b.name ? -1 : 1)),
+  };
   for (const page of pages) {
     const { data } = page;
     const split = flags.split ? splitPage(page, blockReach(project, data.name)) : undefined;
@@ -398,7 +414,6 @@ export async function build(
     const heavy = pageWeight(project, data.name, html, periods, segments);
     if (heavy) diagnostics.push(heavy);
   }
-  if (flags.split) files.set(SPLIT_MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
   if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
   if (flags.freshness && !flags.split)
     for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
@@ -406,6 +421,11 @@ export async function build(
   const generation = flags.freshness ? stampGeneration(files) : undefined;
   const refused = await writeOutput(ctx.root, outDir, files);
   if (refused !== undefined) return refused;
+  if (flags.split) {
+    const state = stateDir(ctx.root, ctx.io.env);
+    await mkdir(state, { recursive: true });
+    await writeFile(path.join(state, SPLIT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  }
 
   const report = createReport(diagnostics);
   const maps = pages.flatMap(({ data: p }) => matchReports(p));

@@ -300,13 +300,15 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
       const dist = path.join(root, "dist");
       const read = (file: string) => readFile(path.join(dist, file), "utf8");
       const files = (await readdir(dist, { recursive: true })).sort();
-      return { read, files };
+      const manifest = () => readFile(path.join(root, ".hatchmark", "split.json"), "utf8");
+      return { read, files, manifest };
     };
     const before = await built(1);
     const after = await built(3);
     expect(after.files).toEqual(before.files);
     expect(before.files.filter((f) => f.startsWith("_hatchmark/api"))).toEqual([]);
-    const manifest = JSON.parse(await before.read("_hatchmark/split.json"));
+    expect(before.files.filter((f) => f.endsWith("split.json"))).toEqual([]);
+    const manifest = JSON.parse(await before.manifest());
     expect(manifest).toEqual({
       format_version: "1",
       pages: [
@@ -322,6 +324,12 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
           ),
         },
       ],
+      metrics: [
+        { name: "cost", uses: [] },
+        { name: "cost_share", uses: ["cost", "revenue"] },
+        { name: "profit", uses: ["cost", "revenue"] },
+        { name: "revenue", uses: [] },
+      ],
     });
     const html = await before.read("margins/index.html");
     expect(html).toContain('<script type="application/json" data-hm-split>');
@@ -330,5 +338,23 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
       const same = (await after.read(file)) === (await before.read(file));
       expect(same, file).toBe(!metrics.includes("cost"));
     }
+  });
+
+  it("writes the manifest to HATCHMARK_STATE_DIR when it is set, and never into the output directory", async () => {
+    const root = await costProject(1);
+    const state = path.join(root, "state");
+    const ctx: CommandContext = {
+      io: { ...io, env: { HATCHMARK_STATE_DIR: state } },
+      root,
+      mode: "json",
+      color: false,
+      quiet: false,
+    };
+    expect((await build(ctx, { split: true, cache: false })).json).toMatchObject({ ok: true });
+    expect(JSON.parse(await readFile(path.join(state, "split.json"), "utf8"))).toMatchObject({
+      format_version: "1",
+    });
+    const files = await readdir(path.join(root, "dist"), { recursive: true });
+    expect(files.filter((f) => f.endsWith("split.json"))).toEqual([]);
   });
 });

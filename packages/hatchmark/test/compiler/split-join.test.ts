@@ -55,7 +55,7 @@ async function built(root: string, split = false) {
   expect(result.json).toMatchObject({ ok: true });
   const read = async (file: string) =>
     JSON.parse(await readFile(path.join(root, "dist", file), "utf8"));
-  if (split) return read("_hatchmark/split.json");
+  if (split) return JSON.parse(await readFile(path.join(root, ".hatchmark", "split.json"), "utf8"));
   const { positional: _, ...page } = await read("_hatchmark/api/dashboards/sales.json");
   return page as PageData;
 }
