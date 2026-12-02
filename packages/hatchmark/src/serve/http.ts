@@ -1,7 +1,7 @@
-import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { type FileHandle, lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { API_DIR } from "./api-files.js";
 
 const TYPES: Record<string, string> = {
@@ -64,6 +64,39 @@ const NOT_READY = `<!doctype html>
 <body><h1>Dashboards are not ready yet</h1><p>No build has finished successfully yet. This page reloads every 30 seconds.</p><p>If it stays here, whoever runs this server can see why in its logs.</p></body></html>
 `;
 
+const insideApi = (relative: string) =>
+  `${relative}/`.toLowerCase().startsWith(`${API_DIR.toLowerCase()}/`);
+
+async function openInside(
+  root: string,
+  file: string,
+): Promise<{ handle: FileHandle; size: number } | undefined> {
+  const handle = await open(file, "r").catch(() => undefined);
+  if (handle === undefined) return undefined;
+  try {
+    const [opened, realRoot, real] = await Promise.all([
+      handle.stat(),
+      realpath(root),
+      realpath(file),
+    ]);
+    const named = await lstat(real);
+    const relative = path.relative(realRoot, real);
+    const parts = relative.split(path.sep);
+    if (
+      opened.isFile() &&
+      named.isFile() &&
+      named.dev === opened.dev &&
+      named.ino === opened.ino &&
+      !path.isAbsolute(relative) &&
+      parts[0] !== ".." &&
+      !insideApi(parts.join("/"))
+    )
+      return { handle, size: opened.size };
+  } catch {}
+  await handle.close();
+  return undefined;
+}
+
 async function onlyDashboard(dir: string): Promise<string | undefined> {
   const names = (await readdir(dir, { withFileTypes: true }))
     .filter((e) => e.isDirectory() && e.name !== "_hatchmark")
@@ -110,7 +143,7 @@ export function createHandler(view: ServeView) {
     if (
       relative.includes("\0") ||
       parts.some((p) => p === ".." || p === "." || p.includes("\\")) ||
-      `${parts.join("/")}/`.toLowerCase().startsWith(`${API_DIR.toLowerCase()}/`)
+      insideApi(parts.join("/"))
     ) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
@@ -130,7 +163,8 @@ export function createHandler(view: ServeView) {
       });
       return;
     }
-    let file = path.join(current, ...parts);
+    let root = current;
+    let file = path.join(root, ...parts);
     let info = await stat(file).catch(() => undefined);
     if (info?.isDirectory()) {
       if (!url.pathname.endsWith("/")) {
@@ -151,27 +185,28 @@ export function createHandler(view: ServeView) {
     }
     const hashed = parts[0] === "_hatchmark" && /\.[0-9a-f]{10}\.[a-z0-9]+$/.test(file);
     if (!info?.isFile() && hashed && parts.length === 2) {
-      file = path.join(view.assets(), parts[1] as string);
+      root = view.assets();
+      file = path.join(root, parts[1] as string);
       info = await stat(file).catch(() => undefined);
     }
-    if (!info?.isFile()) {
+    const opened = info?.isFile() ? await openInside(root, file) : undefined;
+    if (opened === undefined) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
     }
     const type = TYPES[path.extname(file)] ?? "application/octet-stream";
     res.writeHead(200, {
       "content-type": type,
-      "content-length": String(info.size),
+      "content-length": String(opened.size),
       "x-content-type-options": "nosniff",
       "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
       ...(hashed ? { "access-control-allow-origin": "*" } : {}),
     });
     if (req.method === "HEAD") {
+      await opened.handle.close();
       res.end();
       return;
     }
-    createReadStream(file)
-      .on("error", () => res.destroy())
-      .pipe(res);
+    pipeline(opened.handle.createReadStream(), res, () => {});
   };
 }

@@ -149,6 +149,53 @@ describe("the serve HTTP handler", () => {
     }
   });
 
+  it("never follows a symlink out of the build or into the API state", async () => {
+    const parent = await site({
+      "secret.txt": "token",
+      "build/sales/index.html": "<h1>Sales</h1>",
+      "build/_hatchmark/api/dashboards.json": '{"title":"api-state"}',
+    });
+    const dir = path.join(parent, "build");
+    await symlink("_hatchmark/api", path.join(dir, "linkapi"));
+    await symlink("_hatchmark", path.join(dir, "linkhm"));
+    await symlink("..", path.join(dir, "up"));
+    await symlink(path.join(parent, "secret.txt"), path.join(dir, "sales", "secret.txt"));
+    await symlink("../_hatchmark/api/dashboards.json", path.join(dir, "sales", "state.json"));
+    await symlink("sales", path.join(dir, "latest"));
+    const base = await start(view(dir));
+    for (const attempt of [
+      "/linkapi/dashboards.json",
+      "/linkhm/api/dashboards.json",
+      "/up/secret.txt",
+      "/up/build/_hatchmark/api/dashboards.json",
+      "/sales/secret.txt",
+      "/sales/state.json",
+    ]) {
+      const response = await raw(base, attempt);
+      expect(response.status, attempt).toBe(404);
+      expect(response.body, attempt).not.toMatch(/token|api-state/);
+    }
+    expect(await raw(base, "/latest/")).toMatchObject({ status: 200, body: "<h1>Sales</h1>" });
+  });
+
+  it("never follows a symlink out of the asset pool", async () => {
+    const parent = await site({
+      "secret.0123456789.js": "token",
+      "build/sales/index.html": "x",
+      "pool/hatchmark-periods.0123456789.js": "old()",
+    });
+    const pool = path.join(parent, "pool");
+    await symlink(path.join(parent, "secret.0123456789.js"), path.join(pool, "leak.0123456789.js"));
+    const base = await start(view(path.join(parent, "build"), pool));
+    expect(await raw(base, "/_hatchmark/hatchmark-periods.0123456789.js")).toMatchObject({
+      status: 200,
+      body: "old()",
+    });
+    const leak = await raw(base, "/_hatchmark/leak.0123456789.js");
+    expect(leak.status).toBe(404);
+    expect(leak.body).not.toContain("token");
+  });
+
   it("serves only immutable scripts and fonts with no dashboard data under the public prefix", async () => {
     const out = await serveBuild(path.join(EXAMPLES, "meridian-pay"));
     const base = await start(view(out));
