@@ -351,6 +351,7 @@ export async function build(
   const written = pages.map(({ data: p }) => ({
     dashboard: p.name,
     path: `${outLabel}/${p.name}/index.html`,
+    as_of: p.asOf,
     blocks: blockDigests(p, look.theme),
   }));
   const json = {

@@ -82,7 +82,13 @@ describe("hatchmark build", () => {
       format_version: "1",
       ok: true,
       out_dir: "dist",
-      pages: [{ dashboard: "sales", path: "dist/sales/index.html" }],
+      pages: [
+        {
+          dashboard: "sales",
+          path: "dist/sales/index.html",
+          as_of: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        },
+      ],
     });
     const files = Object.keys(await tree(path.join(root, "dist"))).sort();
     expect(files.filter((f) => !f.startsWith("_hatchmark"))).toEqual([
