@@ -784,7 +784,17 @@ function strip(
   const parts = kpis.map((k) =>
     isRestricted(k) ? restrictedKpi(k) : renderKpi(k, ctx, period !== undefined),
   );
-  const fit = deltaFit(open, ctx, height, span, direction, grouped, outerWidths, stacks);
+  const fit = deltaFit(
+    open,
+    kpis.length,
+    ctx,
+    height,
+    span,
+    direction,
+    grouped,
+    outerWidths,
+    stacks,
+  );
   const kpiRules = (h: BlockHeight, scope: string) =>
     `${scope} .hm-kpi-value{font-size:${h.kpiSize}px;line-height:${h.kpiLineHeight}px}${scope} .hm-spark{height:${h.sparkline}px}`;
   const presets = [...new Set(kpis.map((k) => k.height ?? "default"))];
@@ -821,6 +831,7 @@ interface DeltaFit {
 
 function deltaFit(
   kpis: readonly KpiData[],
+  tiles: number,
   ctx: RenderContext,
   height: HeightPreset,
   span: number,
@@ -846,7 +857,7 @@ function deltaFit(
   tiers(ctx).forEach((layout, i) => {
     const full = layout.grid
       ? direction === "column" || stacks.includes(i)
-      : layout.mobile || ((grouped || ctx.alone === true) && kpis.length === 1);
+      : layout.mobile || ((grouped || ctx.alone === true) && tiles === 1);
     const sizes = figures.map(({ kpi, value, delta }) => {
       const preset = layout.grid ? height : (kpi.height ?? "default");
       const size = ctx.theme.height[preset][layout.mobile ? "phone" : "desktop"].kpiSize;

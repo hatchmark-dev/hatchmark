@@ -322,8 +322,10 @@ async function pickOff(
   const { page } = await open("split", query, dash);
   const tiles = await page.locator("main [data-hm-restricted]").count();
   const notice = await page.locator(".hm-sr[aria-live]").allTextContents();
+  const shown = await page.locator(".hm-picks-off").innerText();
   await page.close();
   expect(r.split.cards.length + tiles).toEqual(base.plain.cards.length);
+  expect(shown).toMatch(/^Picking by .+ isn't available on this page\.$/);
   expect(notice.join(" ")).toContain(`${new URLSearchParams(query).get(off)} cleared`);
   expect(pageErrors(r.split.errors)).toEqual([]);
 }
@@ -385,6 +387,7 @@ describe("picks page: failed parts", () => {
       "drawer refused under its pick",
       { "_blocks/by_channel.json": "403", "_blocks/by_channel@channel.json": "403" },
       "?channel=Social",
+      "channel",
     ],
     [
       "map and table refused under a country pick",
@@ -459,7 +462,7 @@ describe("a reader without one metric", () => {
   for (const [query, kept] of [
     ["", ""],
     ["?channel=Social", ""],
-    ["?country=Canada&region=Americas", "?country=Canada&region=Americas"],
+    ["?country=Canada&region=Americas", "?region=Americas"],
   ] as const) {
     it(`sees every block that doesn't use it (${query || "default"})`, async () => {
       const manifest = JSON.parse(

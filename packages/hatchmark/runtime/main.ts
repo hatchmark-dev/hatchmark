@@ -512,9 +512,7 @@ async function loadParts(): Promise<void> {
   const failed = (pick: boolean) =>
     split.parts.filter((part, i) => loaded[i] === undefined && (part.pick !== undefined) === pick);
   const refused = new Set(failed(false).map((part) => part.block));
-  const off = new Set(
-    failed(true).flatMap((part) => (refused.has(part.block) ? [] : [part.pick as string])),
-  );
+  const off = new Set(failed(true).map((part) => part.pick as string));
   engine.restrict(
     split.stubs.filter((stub) => refused.has(stub.id)),
     split.order.blocks,
@@ -528,6 +526,14 @@ async function loadParts(): Promise<void> {
     | { crossfilter?: PickColumn[]; picks?: Record<string, unknown> }
     | undefined;
   if (picked && off.size > 0) {
+    const labels = (picked.crossfilter ?? []).flatMap((c) => (off.has(c.id) ? [c.label] : []));
+    if (labels.length > 0) {
+      const note = document.createElement("p");
+      note.className = "hm-picks-off";
+      note.setAttribute("role", "status");
+      note.textContent = `Picking by ${labels.join(", ")} isn't available on this page.`;
+      grid.before(note);
+    }
     picked.crossfilter &&= picked.crossfilter.map((column) =>
       off.has(column.id) ? { ...column, blocks: [], options: [] } : column,
     );

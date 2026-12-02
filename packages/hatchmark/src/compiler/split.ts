@@ -1,4 +1,5 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { ownMetrics } from "@hatchmark/render/payload.js";
 import { reportBandPlan } from "@hatchmark/render/report-layout.js";
 import type { RestrictedBlock } from "@hatchmark/render/restricted.js";
 import { blockMetricSets, blockSources, type Project } from "../spec/index.js";
@@ -625,7 +626,7 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
       ...(title === undefined ? {} : { title }),
       span: b.span,
       ...(b.height === undefined ? {} : { height: b.height }),
-      metrics: setOf(b.id).map(label),
+      metrics: [...new Set(ownMetrics(b))].map(label),
     };
   });
   return { shell: { page: shell, order: { blocks, queries } }, parts, stubs };

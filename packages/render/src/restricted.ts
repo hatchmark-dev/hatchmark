@@ -65,5 +65,6 @@ export function restrictedStyles(theme: Theme, edges: Edges = PAGE_EDGES): strin
     `.hm-lock{flex:none;color:var(--hm-text-muted)}`,
     `.hm-restricted-box{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:16px;background:var(--hm-card-alt);border:1px dashed var(--hm-border-strong);border-radius:${theme.radius.control}px;min-height:var(--hm-restricted-h)}${edges.phone}{.hm-restricted-box{min-height:var(--hm-restricted-phone-h)}}`,
     `.hm-restricted-note{color:var(--hm-text-muted)}`,
+    `.hm-picks-off{margin:0;font-size:13px;line-height:18px;color:var(--hm-text-muted)}`,
   ].join("");
 }
