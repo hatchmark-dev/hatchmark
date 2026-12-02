@@ -16,6 +16,7 @@
     "test:quick": "vitest run $(node scripts/test-quick.ts)",
     "gen:schema": "pnpm --filter hatchmark gen:schema",
     "test:workerd": "node scripts/workerd-smoke.ts",
+    "test:same-output": "node scripts/same-output.ts",
     "test:durations": "node scripts/test-durations.ts",
     "test:update-goldens": "HATCHMARK_UPDATE_GOLDENS=1 vitest run packages/hatchmark/test/render/golden.test.ts packages/hatchmark/test/render/map-symbols.test.ts",
     "test:browser": "vitest run --config vitest.browser.config.ts",

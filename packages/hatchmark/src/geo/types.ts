@@ -1,4 +1,4 @@
-import type { GeographyId } from "../spec/units.js";
+import type { GeographyId } from "../render/spec-types.js";
 
 /** One drawable region of a geography, pre-projected into the geography's viewBox. */
 export interface GeoRegion {

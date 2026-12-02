@@ -1,5 +1,6 @@
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion } from "../geo/aliases.js";
+import type { SelectChoices, SelectOption } from "../render/select.js";
 import type { Project } from "../spec/index.js";
 import { misreadDefault } from "../spec/select-default.js";
 import { columnLabel, pickValues } from "./assemble.js";
@@ -18,27 +19,9 @@ import { type DashboardExecutor, dataFailure, runDashboardBindings } from "./run
  * is the executor's. Each state carries its own period data when the dashboard also has a period
  * filter. Plain JSON, deterministic for identical input.
  */
+export type { SelectChoices, SelectOption };
+
 export const SEGMENT_DATA_VERSION = 1;
-
-/** One choice of a select filter: its key (also its text) and the value bound for it. */
-export interface SelectOption {
-  key: string;
-  value: SelectValue;
-}
-
-/** A select filter's choices: every value its column holds in the sources it filters. */
-export interface SelectChoices {
-  id: string;
-  multiple: boolean;
-  options: SelectOption[];
-  /**
-   * Some rows hold no option (null or empty text): "All" keeps them, every value checked leaves them
-   * out. Without them, every value of a multiple select is "All".
-   */
-  blanks?: true;
-  /** The options are the filter's own list, in its order, and there is no "All". */
-  listed?: true;
-}
 
 export interface SegmentState {
   /** The segments on, in the filter's order. */

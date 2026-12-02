@@ -18,15 +18,11 @@ import type {
   TableData,
   WaterfallData,
 } from "../compiler/dashboard-data.js";
-import type { PeriodData } from "../compiler/period-data.js";
-import type { SegmentData } from "../compiler/segment-build.js";
-import { embedSegments } from "../compiler/state-patch.js";
+import { type BuiltSegments, embedSegments, type Selection } from "../compiler/state-patch.js";
 import { focusGeography, foldParts } from "../geo/focus.js";
 import { withoutInsets } from "../geo/insets.js";
 import { tileGeography } from "../geo/us-tiles.js";
 import { OVERSEAS_OF, SPLIT_FROM } from "../geo/world-parts.js";
-import type { DashboardFilter } from "../spec/dashboard.js";
-import type { FaviconFile } from "../spec/favicon.js";
 import {
   type GroupDirection,
   type HeightPreset,
@@ -42,7 +38,6 @@ import {
   stripFits,
 } from "../spec/layout.js";
 import type { NavGroup } from "../spec/nav.js";
-import type { GeographyId } from "../spec/units.js";
 import { barCategories, barHeight, renderBar } from "./bar.js";
 import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
 import { type Geographies, isNumber, metricOf, type RenderContext } from "./chart.js";
@@ -83,7 +78,8 @@ import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
-import { SELECT_MOBILE, selectControl, selectStyles } from "./select.js";
+import { SELECT_MOBILE, type SelectChoices, selectControl, selectStyles } from "./select.js";
+import type { FaviconFile, GeographyId } from "./spec-types.js";
 import { esc, scriptJson } from "./svg.js";
 import { renderWaterfall, waterfallHeight } from "./waterfall.js";
 
@@ -177,15 +173,27 @@ export interface PageAssets {
   icons?: Partial<Record<FaviconFile, string>>;
 }
 
+/** A dashboard's data for each preset of its period filter, by rangeKey (PeriodData). */
+export interface PagePeriods {
+  presets: Record<string, DashboardData>;
+}
+
+/** Every built combination of a page's filters (SegmentData), as far as the page reads it. */
+export interface PageSegments extends BuiltSegments {
+  states: Record<string, Selection & { data: DashboardData; periods?: PagePeriods }>;
+  selects?: SelectChoices[];
+  crossfilter?: readonly unknown[];
+}
+
 export interface PageOptions {
   assets: PageAssets;
   theme?: Theme;
   /** The project's SVG logo (brand.logo), drawn in the header in place of the accent square. */
   logo?: string;
   sources?: string[];
-  periods?: PeriodData;
+  periods?: PagePeriods;
   /** Every combination of the segment filter, embedded in the page (runSegmentData). */
-  segments?: SegmentData;
+  segments?: PageSegments;
   /** Boundaries for the page's map blocks. */
   geographies?: Geographies;
   /** URL of serve's status file, relative to the page: the footer shows its update time, and a banner says when the data is late or a newer build replaced this page. */
@@ -206,11 +214,19 @@ export interface PageLink {
   filters: string[];
 }
 
+/** A dashboard filter as its spec gives it. */
+export interface SpecFilter {
+  type: string;
+  id: string;
+  column?: string;
+  [key: string]: unknown;
+}
+
 /**
  * What a filter's query parameter means: a link carries the parameter only to a page whose filter
  * has the same key.
  */
-export function filterKey(filter: DashboardFilter): string {
+export function filterKey(filter: SpecFilter): string {
   return filter.type === "select"
     ? `select:${filter.id}:${filter.column}`
     : `${filter.type}:${filter.id}`;
@@ -220,7 +236,7 @@ export function filterKey(filter: DashboardFilter): string {
 export function pageLinks(
   dashboards: readonly {
     name: string;
-    spec?: { filters?: readonly DashboardFilter[] | undefined } | undefined;
+    spec?: { filters?: readonly SpecFilter[] | undefined } | undefined;
   }[],
 ): PageLink[] | undefined {
   const links = dashboards.flatMap(({ name, spec }) =>

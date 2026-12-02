@@ -8,7 +8,6 @@ import type {
   TextData,
   Value,
 } from "../compiler/dashboard-data.js";
-import type { NavConfig } from "../spec/config.js";
 import { layoutItems, layoutLeaves, nestBlocks } from "../spec/layout.js";
 import { type NavPage, projectNav } from "../spec/nav.js";
 import { type InlineToken, inlineTokens, markdownBlocks } from "../spec/text.js";
@@ -20,6 +19,7 @@ import { KPI_SPARK_COLUMN, kpiDelta, renderKpi, stripPeriod } from "./kpi.js";
 import { lineHeight, renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
+import type { NavConfig } from "./spec-types.js";
 import { renderTable } from "./table.js";
 import {
   REPORT_TYPE,

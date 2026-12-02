@@ -1,8 +1,9 @@
-import type { PaletteName } from "../spec/config.js";
 import type { HeightPreset } from "../spec/layout.js";
 import type { FontWeight } from "./measure.js";
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
 import westCoastTokens from "./themes/west-coast.json" with { type: "json" };
+
+export type PaletteName = "bluebell" | keyof typeof paletteTokens.palettes;
 
 export const CHROME_COLORS = [
   "page",
