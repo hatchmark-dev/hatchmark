@@ -219,6 +219,12 @@ export interface PlannedQuery {
    */
   noRows?: true;
   /**
+   * Reads only the rows passing these filters, so a group none of them pass has no row. Set only
+   * where every component already carries exactly these filters, so the values of the groups that
+   * remain are the same as without it.
+   */
+  where?: Filter[];
+  /**
    * Reads only the rows whose values of these dimensions are one of rows (null matches null): the
    * rows an Other row folds, so a SQL metric's Other is its SQL over exactly those rows.
    */

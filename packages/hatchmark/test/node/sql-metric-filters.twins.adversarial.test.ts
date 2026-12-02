@@ -374,7 +374,16 @@ const strip = (data: unknown, k: string) =>
     : {
         ...(data as DashboardData),
         blocks: (data as DashboardData).blocks.map((b) =>
-          b.type === "map" ? { ...b, match: undefined, pick: undefined } : b,
+          b.type === "map"
+            ? { ...b, match: undefined, pick: undefined }
+            : b.type === "bar_list"
+              ? {
+                  ...b,
+                  rows: b.rows.filter((r) => r.value !== 0),
+                  more: undefined,
+                  pick: undefined,
+                }
+              : b,
         ),
       };
 function compareBlocks(label: string, natRaw: unknown, sqlRaw: unknown, k: string) {

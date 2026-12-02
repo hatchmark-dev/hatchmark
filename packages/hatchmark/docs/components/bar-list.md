@@ -41,6 +41,10 @@ limit: 5
 
 - Each row is the metric over that category's rows, recomputed in SQL, so ratios and distinct
   counts are right per row.
+- A category is listed when at least one of its rows in the window passes the metric's own
+  filters. With a filtered metric such as refunded orders, a country without a refunded order is
+  left out of the list and out of "top 10 of 24". A category whose kept rows add up to 0 stays,
+  as does a ratio's category when either side has rows.
 - Ties share a rank (1, 2, 2, 4). Categories with no value come last, unranked. A null category is
   "(empty)".
 - With `limit` the subtitle says "top 10 of 24", or "bottom" with `asc`.

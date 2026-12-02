@@ -169,6 +169,7 @@ function render(
     refuse("a metric counts rows over several time columns");
   }
   where.push(...windowOn(query.window.column));
+  where.push(...(query.where ?? []).map(filterSql));
   for (const param of query.params) {
     if (param.kind === "segment") {
       const on = segmentValues(param, context.bindings);

@@ -151,6 +151,7 @@ export function dayCubeQuery(
     source: query.source,
     input: query.input,
     ...(query.tables === undefined ? {} : { tables: query.tables }),
+    ...(query.where === undefined ? {} : { where: query.where }),
     measures: query.measures,
     dimensions: [...days, ...columns],
     groupingSets: [[...days.keys(), ...columns.map((_, i) => i + days.length)]],
