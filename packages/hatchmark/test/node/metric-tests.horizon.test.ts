@@ -146,6 +146,24 @@ describe("hatchmark test: a window past the newest data", () => {
     expect(out.diagnostics).toEqual([]);
   });
 
+  it("reads a window longer than a dashboard's rolling range may be written", async () => {
+    const whole = await sum("sold >= TIMESTAMP '2015-01-01' AND sold < TIMESTAMP '2026-03-08'");
+    const through = await sum("sold >= TIMESTAMP '2015-01-01'");
+    const { code, out } = await hm([
+      { window: ["2015-01-01", "2026-03-07"], expect: whole },
+      { window: ["2015-01-01", "2026-03-31"], expect: through },
+      { window: ["0001-01-01", "2026-03-31"], expect: through },
+    ]);
+    expect(code).toBe(0);
+    expect(
+      out.results.map((r: { status: string; actual: unknown }) => [r.status, r.actual]),
+    ).toEqual([
+      ["pass", whole],
+      ["pass", through],
+      ["pass", through],
+    ]);
+  });
+
   it("still has no value for a window that starts after the data ends", async () => {
     const { out } = await hm([{ window: ["2026-03-09", "2026-03-10"], expect: 0 }]);
     expect(out.results[0]).toMatchObject({ status: "fail", actual: null });

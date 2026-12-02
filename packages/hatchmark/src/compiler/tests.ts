@@ -10,6 +10,7 @@ import {
   type Project,
   parseSpecFile,
   planningSources,
+  type RangeSpec,
   readSources,
   type SourceTest,
   type SpecFile,
@@ -164,9 +165,23 @@ function withoutSourceTests(project: Project, keep?: ReadonlySet<string>): Proje
   };
 }
 
-function withDashboard(project: Project, spec: Record<string, unknown>): Project {
+interface TestPeriod {
+  asOf: string;
+  range: RangeSpec;
+  compare: "none";
+}
+
+function withDashboard(
+  project: Project,
+  spec: Record<string, unknown>,
+  period?: TestPeriod,
+): Project {
   const parsed = parseSpecFile("dashboard", `dashboards/${DASHBOARD}.yaml`, JSON.stringify(spec));
-  return { ...project, dashboards: new Map([[DASHBOARD, parsed]]) };
+  const dashboard =
+    period === undefined || parsed.spec === undefined
+      ? parsed
+      : { ...parsed, spec: { ...parsed.spec, period } };
+  return { ...project, dashboards: new Map([[DASHBOARD, dashboard]]) };
 }
 
 async function readBlock(
@@ -316,18 +331,14 @@ export async function runMetricTest(
       : { id: BLOCK, type: "table", metrics: [metric], by: [test.by], limit: 1000 };
   const blocks = test.by === undefined ? [block] : [block, { id: TOTAL, type: "kpi", metric }];
   const filtered = testProject(project, metric, test.where ?? [], test.segments ?? []);
-  const run = withDashboard(filtered, {
-    title: metric,
-    period: {
-      asOf: end,
-      range:
-        test.window === undefined
-          ? { start, end: nextDay(end) }
-          : { last: daysThrough(start, end), unit: "day" },
-      compare: "none",
-    },
-    blocks,
-  });
+  const period: TestPeriod = { asOf: end, range: { start, end: nextDay(end) }, compare: "none" };
+  const run = withDashboard(
+    filtered,
+    { title: metric, period, blocks },
+    test.window === undefined
+      ? undefined
+      : { ...period, range: { last: daysThrough(start, end), unit: "day" } },
+  );
   const read = await readBlock(run, executor, now);
   const diagnostics = read.diagnostics.map((d) =>
     relocate(d, [`dashboards/${DASHBOARD}.yaml`], { file: base.file }),
