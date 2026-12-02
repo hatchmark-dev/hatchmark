@@ -177,3 +177,48 @@ it("joins custom-range text orders in the page's locale order", async () => {
     customRangeDashboard(custom(page) as never, "period", range).blocks,
   );
 });
+
+it("keeps a block's part free of picks another block's metric chooses in a filter state", async () => {
+  const sum = (column: string) =>
+    metric({
+      type: "aggregate",
+      table: "events",
+      time: "day",
+      aggregate: "sum",
+      column,
+      filters: [{ column, op: "gt", value: 0 }],
+    });
+  const revenuePart = async (costTop: "CA" | "MX") => {
+    const { root } = await writeProject({
+      "hatchmark.yaml": config,
+      "data/events.csv": `${[
+        "day,channel,region,revenue,cost",
+        "2026-06-25,Direct,US,300,10",
+        `2026-06-25,Direct,CA,0,${costTop === "CA" ? 300 : 0}`,
+        `2026-06-25,Direct,MX,30,${costTop === "MX" ? 300 : 100}`,
+        "2026-06-25,Partner,US,10,30",
+        "2026-06-25,Partner,CA,250,20",
+        "2026-06-25,Partner,MX,20,500",
+      ].join("\n")}\n`,
+      "metrics/revenue.yaml": sum("revenue"),
+      "metrics/cost.yaml": sum("cost"),
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period,
+        filters: [{ type: "select", id: "channel", column: "channel", label: "Channel" }],
+        blocks: [
+          { type: "bar_list", id: "rev", metric: "revenue", by: "region", limit: 1 },
+          { type: "bar_list", id: "cost_bar", metric: "cost", by: "region", limit: 1 },
+          { type: "kpi", id: "revenue_kpi", metric: "revenue" },
+        ],
+      },
+    });
+    const manifest = await built(root, true);
+    const own = manifest.pages[0].parts.find(
+      (p: { block: string; pick?: string }) => p.block === "rev" && p.pick === undefined,
+    );
+    expect(own.metrics).toEqual(["revenue"]);
+    return readFile(path.join(root, "dist", own.file), "utf8");
+  };
+  expect(await revenuePart("CA")).toBe(await revenuePart("MX"));
+});

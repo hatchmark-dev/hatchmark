@@ -12,6 +12,7 @@ import type { BlockPlan, PlannedQuery, QueryPlan, QueryResult } from "./plan.js"
 import {
   type CrossfilterChoices,
   compareOptions,
+  crossKey,
   type PickState,
   type SegmentData,
   type SegmentState,
@@ -497,11 +498,13 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
     const own = ownTexts(eachPiece([page], cutOps(cut)));
     const shown = shownKeys(own, block);
     const picks = own.segments?.picks ?? {};
-    const mine = ([key]: [string, PickState]) =>
-      shown.get(columnOf(key))?.has(optionOf(key)) === true;
+    const mine = ([key]: [string, PickState]) => shown.has(key);
+    const options = new Set(
+      [...shown].map((key) => JSON.stringify([columnOf(key), optionOf(key)])),
+    );
     const kept = (c: CrossfilterChoices) => ({
       ...c,
-      options: c.options.filter((o) => shown.get(c.id)?.has(o.key)),
+      options: c.options.filter((o) => options.has(JSON.stringify([c.id, o.key]))),
     });
     const main: SplitPart = {
       block,
@@ -552,21 +555,21 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
   return { shell: { page: shell, order: { blocks, queries } }, parts };
 }
 
-function shownKeys(page: PageData, block: string): Map<string, Set<string>> {
-  const shown = new Map<string, Set<string>>();
-  const walk = (value: unknown): void => {
-    if (Array.isArray(value)) for (const item of value) walk(item);
+function shownKeys(page: PageData, block: string): Set<string> {
+  const shown = new Set<string>();
+  const walk = (header: string, value: unknown): void => {
+    if (Array.isArray(value)) for (const item of value) walk(header, item);
     else if (typeof value === "object" && value !== null) {
       const node = value as Partial<BlockData>;
-      if (node.id === block && node.pick !== undefined) {
-        const keys = shown.get(node.pick.id) ?? new Set<string>();
-        for (const key of node.pick.keys) if (key !== null) keys.add(key);
-        shown.set(node.pick.id, keys);
-      }
-      for (const [key, item] of Object.entries(value)) if (key !== "picks") walk(item);
+      if (node.id === block && node.pick !== undefined)
+        for (const key of node.pick.keys)
+          if (key !== null) shown.add(crossKey(header, node.pick.id, key));
+      for (const item of Object.values(value)) walk(header, item);
     }
   };
-  walk({ data: page.data, periods: page.periods, segments: page.segments });
+  const states = page.segments?.states ?? { "": { data: page.data, periods: page.periods } };
+  for (const [header, state] of Object.entries(states))
+    walk(header, { data: state.data, periods: state.periods });
   return shown;
 }
 
