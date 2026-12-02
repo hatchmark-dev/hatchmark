@@ -387,7 +387,6 @@ describe("picks page: failed parts", () => {
       "drawer refused under its pick",
       { "_blocks/by_channel.json": "403", "_blocks/by_channel@channel.json": "403" },
       "?channel=Social",
-      "channel",
     ],
     [
       "map and table refused under a country pick",
@@ -462,7 +461,7 @@ describe("a reader without one metric", () => {
   for (const [query, kept] of [
     ["", ""],
     ["?channel=Social", ""],
-    ["?country=Canada&region=Americas", "?region=Americas"],
+    ["?country=Canada&region=Americas", "?country=Canada&region=Americas"],
   ] as const) {
     it(`sees every block that doesn't use it (${query || "default"})`, async () => {
       const manifest = JSON.parse(
@@ -476,7 +475,9 @@ describe("a reader without one metric", () => {
         const r = await both(query, undefined, "picks");
         const { page } = await open("split", query, "picks");
         const tiles = await page.locator("main [data-hm-restricted]").count();
+        const note = await page.locator(".hm-picks-off").innerText();
         await page.close();
+        expect(note).toBe("Picking by Channel isn't available on this page.");
         const base = await both(kept, undefined, "picks");
         expect(tiles).toBeGreaterThan(0);
         expect(r.split.cards.length).toBeGreaterThan(0);

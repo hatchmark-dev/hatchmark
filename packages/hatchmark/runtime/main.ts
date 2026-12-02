@@ -512,7 +512,9 @@ async function loadParts(): Promise<void> {
   const failed = (pick: boolean) =>
     split.parts.filter((part, i) => loaded[i] === undefined && (part.pick !== undefined) === pick);
   const refused = new Set(failed(false).map((part) => part.block));
-  const off = new Set(failed(true).map((part) => part.pick as string));
+  const off = new Set(
+    failed(true).flatMap((part) => (refused.has(part.block) ? [] : [part.pick as string])),
+  );
   engine.restrict(
     split.stubs.filter((stub) => refused.has(stub.id)),
     split.order.blocks,
