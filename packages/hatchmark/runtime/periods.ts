@@ -6,6 +6,7 @@ import { periodCaption, periodText } from "@hatchmark/render/period.js";
 import { type LayoutTier, NAV_LAYOUTS } from "@hatchmark/render/spec/layout.js";
 import { valueLang } from "@hatchmark/render/svg.js";
 import { parseZoom } from "@hatchmark/render/zoom.js";
+import type { PageData } from "../src/compiler/page-state.js";
 import {
   type CombineData,
   combinedState,
@@ -13,6 +14,7 @@ import {
   type PeriodData,
 } from "../src/compiler/period-data.js";
 import { parseDaysKey } from "../src/compiler/periods.js";
+import { joinPage, type PageShell } from "../src/compiler/split.js";
 import { useCountyRegions } from "../src/geo/aliases.js";
 import { pageCountyRegions } from "./us-counties.js";
 
@@ -98,4 +100,5 @@ function render(
   ) => combinedState(combine, base, chosen, values),
   zoom: (payload: ZoomPayload, range: string | undefined) =>
     zoomCard(payload, range === undefined ? undefined : parseZoom(range), layouts()),
+  join: (shell: PageShell, parts: PageData[]) => joinPage(shell, parts),
 };

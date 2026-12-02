@@ -86,7 +86,7 @@ export const buildHelp: CommandHelp = {
   name: "build",
   summary:
     "Build every dashboard into static HTML: check, run the queries, render, write the output directory.",
-  usage: "hatchmark build [--out <dir>] [--no-cache]",
+  usage: "hatchmark build [--out <dir>] [--no-cache] [--split]",
   options: [
     {
       flag: "--out <dir>",
@@ -97,6 +97,11 @@ export const buildHelp: CommandHelp = {
       flag: "--no-cache",
       description:
         "Run every query instead of reusing results from .hatchmark/cache/, and write no cache entries. The output is the same either way.",
+    },
+    {
+      flag: "--split",
+      description:
+        "Write each page without its data and each block's data in a file of its own, so a server can decide block by block who receives which numbers.",
     },
   ],
   example: {
@@ -349,14 +354,17 @@ export async function build(
     const split = flags.split ? splitPage(page, blockReach(project, data.name)) : undefined;
     const shown = split?.shell.page ?? page;
     const { periods, segments } = shown;
+    const pageAssets = assetsFrom(pageRoot(data.name));
+    const geographies = usedGeographies(data.blocks);
     const rendered = renderDashboardPage(shown.data, {
-      assets: assetsFrom(pageRoot(data.name)),
+      assets: pageAssets,
       ...look,
       ...(links ? { pages: links } : {}),
       ...(pages.length > 1 ? { nav: { groups: nav.groups, current: data.name } } : {}),
       sources,
       ...(flags.freshness ? { status: `${pageRoot(data.name)}${STATUS}` } : {}),
-      geographies: usedGeographies(data.blocks),
+      geographies,
+      ...(split ? { whole: page } : {}),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
     });
@@ -380,6 +388,10 @@ export async function build(
           ...(pick ? { pick } : {}),
           href: name,
         })),
+        engine: pageAssets.periods,
+        geo: (Object.keys(geographies) as GeographyId[]).flatMap(
+          (id) => pageAssets.geo?.[id] ?? [],
+        ),
       };
       html = rendered.replace(
         "</body>",

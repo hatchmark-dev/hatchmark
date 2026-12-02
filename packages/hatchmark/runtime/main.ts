@@ -31,23 +31,27 @@ import { mountSelect, type SelectHandle } from "./select.js";
 
 let redrawn: ((picks: NonNullable<PeriodView["picks"]>) => void) | undefined;
 
-function redraw(view: PeriodView): void {
-  const grid = document.querySelector<HTMLElement>("main");
-  if (!grid) return;
-  release(grid);
+function fillGrid(grid: HTMLElement, blocks: string): void {
   const bands = new Map(
     [...grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")].map((b) => [
       b.dataset.hmFilterBand,
       b,
     ]),
   );
-  const focused = document.activeElement;
-  const scrolled = window.scrollY;
-  grid.innerHTML = view.blocks;
+  grid.innerHTML = blocks;
   for (const empty of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
     const live = bands.get(empty.dataset.hmFilterBand);
     if (live) empty.replaceWith(live);
   }
+}
+
+function redraw(view: PeriodView): void {
+  const grid = document.querySelector<HTMLElement>("main");
+  if (!grid) return;
+  release(grid);
+  const focused = document.activeElement;
+  const scrolled = window.scrollY;
+  fillGrid(grid, view.blocks);
   mount(grid);
   if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
   if (
@@ -466,6 +470,50 @@ declare global {
   }
 }
 
+interface SplitPage {
+  data: unknown;
+  order: unknown;
+  parts: { href: string }[];
+  engine: string;
+  geo: string[];
+}
+
+async function loadParts(): Promise<void> {
+  const script = document.querySelector("script[data-hm-split]");
+  const grid = document.querySelector<HTMLElement>("main");
+  if (!script?.textContent || !grid) return;
+  const split = JSON.parse(script.textContent) as SplitPage;
+  const periods = document.querySelector("script[data-hm-periods]");
+  const segments = document.querySelector("script[data-hm-segments]");
+  const page = {
+    data: split.data,
+    ...(periods?.textContent ? { periods: JSON.parse(periods.textContent) } : {}),
+    ...(segments?.textContent ? { segments: readSegments(JSON.parse(segments.textContent)) } : {}),
+  };
+  const fetched = Promise.all(
+    split.parts.map((part) =>
+      fetch(part.href).then(
+        (response) => (response.ok ? (response.json() as Promise<unknown>) : undefined),
+        () => undefined,
+      ),
+    ),
+  );
+  const engine = await loadEngine(split.engine, split.geo);
+  const parts = (await fetched).filter((part) => part !== undefined);
+  const joined = engine.join({ page, order: split.order }, parts);
+  if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
+  if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);
+  const ranges = JSON.parse(document.querySelector("script[data-hm-ranges]")?.textContent ?? "{}");
+  const { blocks, caption } = engine.render(joined.data, ranges);
+  fillGrid(grid, blocks);
+  const shown = document.querySelector("[data-hm-caption]");
+  if (shown) shown.textContent = caption;
+}
+
 window.hatchmark = { mount, release, refresh };
-start();
-linkPages();
+void loadParts()
+  .catch((error: unknown) => console.error(error))
+  .then(() => {
+    start();
+    linkPages();
+  });

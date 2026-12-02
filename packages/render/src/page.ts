@@ -208,6 +208,11 @@ export interface PageOptions {
   pages?: readonly PageLink[];
   /** Links to every page of the project, drawn as a sidebar or a menu. */
   nav?: PageNav;
+  /**
+   * For a page drawn without its blocks, which the runtime puts in once they load: the whole page,
+   * whose blocks the page's styles, formatted ranges and engine cover.
+   */
+  whole?: { data: DashboardData; periods?: PagePeriods; segments?: PageSegments };
 }
 
 /** A dashboard of the project, as links to it see it. */
@@ -1589,13 +1594,19 @@ export function renderFragment(
 }
 
 export function renderDashboardPage(data: DashboardData, options: PageOptions): string {
-  const { periods, segments } = options;
+  const { periods, segments, whole } = options;
   const { result: html, ranges } = recordRanges(() => {
     const page = dashboardPage(data, options);
-    const states = Object.values(segments?.states ?? {});
+    const states = [
+      ...Object.values(segments?.states ?? {}),
+      ...Object.values(whole?.segments?.states ?? {}),
+    ];
     const shown = [
+      ...(whole ? [whole.data] : []),
       ...states.map((s) => s.data),
-      ...[periods, ...states.map((s) => s.periods)].flatMap((p) => Object.values(p?.presets ?? {})),
+      ...[periods, whole?.periods, ...states.map((s) => s.periods)].flatMap((p) =>
+        Object.values(p?.presets ?? {}),
+      ),
     ];
     for (const preset of shown) {
       renderDashboardBlocks(
@@ -1692,7 +1703,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       ? `<footer class="hm-footer"><span>${esc(sources)}${updated}</span></footer>`
       : "";
   const engine =
-    options.assets.periods && data.blocks.some(zoomable)
+    options.assets.periods && (options.whole?.data ?? data).blocks.some(zoomable)
       ? ` data-hm-engine="${esc(options.assets.periods)}"${options.periods || options.segments ? geoAttr(geo) : ""}`
       : "";
   const main = data.report
@@ -1708,7 +1719,7 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
   return document(
     `${data.title} \u00B7 ${data.project}`,
     `${pageHead(options.assets, theme, {
-      ...blockFeatures(data),
+      ...blockFeatures(options.whole?.data ?? data),
       layoutGroups: (data.layoutGroups?.length ?? 0) > 0,
       segments: data.segmentFilter !== undefined,
       selects: (data.selectFilters?.length ?? 0) > 0,
