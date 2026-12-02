@@ -239,7 +239,9 @@ hatchmark query --query '{"metrics":["revenue"],"range":"year_to_date","by":["re
 numbers that block shows, for any block type: a chart, a table, a map, a waterfall or a cohort.
 The block brings its own metrics, grain and groups, so `metrics`, `grain`, `by`, `sort` and
 `limit` are HM3007 beside it. `range`, `as_of`, `compare`, `filters` and `segments` read the
-block as the page would under them.
+block as the page would under them. A range the page's period filter offers, a filter that picks
+values a page select offers, and segments the page's segment control offers read the page with
+that pick, as a reader would see it; `segments: []` clears the selection.
 
 ```sh
 hatchmark query --query '{"dashboard":"revenue","block":"waterfall_5"}'
