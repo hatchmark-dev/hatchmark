@@ -69,6 +69,7 @@ import {
   type GeographyId,
   isFileSource,
   loadProject,
+  metricDeps,
   type NavGroup,
   type Project,
   type ProjectConfig,
@@ -143,6 +144,8 @@ export interface SplitManifest {
      */
     parts: { block: string; pick?: string; file: string; metrics: string[] }[];
   }[];
+  /** Every metric of the project with the metrics it is built from (ratio operands, formula references, a per_entity metric's metric). */
+  metrics: { name: string; uses: string[] }[];
 }
 
 function hashedName(file: string, content: Uint8Array): string {
@@ -343,7 +346,15 @@ export async function build(
     pages.map(({ data }) => ({ name: data.name, spec: project.dashboards.get(data.name)?.spec })),
   );
   const nav = siteNav(project);
-  const manifest: SplitManifest = { format_version: "1", pages: [] };
+  const manifest: SplitManifest = {
+    format_version: "1",
+    pages: [],
+    metrics: [...project.metrics]
+      .flatMap(([name, file]) =>
+        file.spec ? [{ name, uses: [...new Set(metricDeps(file.spec))].sort() }] : [],
+      )
+      .sort((a, b) => (a.name < b.name ? -1 : 1)),
+  };
   for (const page of pages) {
     const { data } = page;
     const split = flags.split ? splitPage(page, blockReach(project, data.name)) : undefined;

@@ -322,6 +322,12 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
           ),
         },
       ],
+      metrics: [
+        { name: "cost", uses: [] },
+        { name: "cost_share", uses: ["cost", "revenue"] },
+        { name: "profit", uses: ["cost", "revenue"] },
+        { name: "revenue", uses: [] },
+      ],
     });
     const html = await before.read("margins/index.html");
     expect(html).toContain('<script type="application/json" data-hm-split>');
