@@ -385,3 +385,74 @@ describe("a pick a reader makes on the page's selects and segments", () => {
     });
   }
 });
+
+describe("a pick on a control that leaves some blocks alone", () => {
+  for (const kind of ["select", "segment"] as const) {
+    it(kind, async () => {
+      const select = kind === "select";
+      const written = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "Membership",
+          sources: {
+            data: { type: "csv", path: "data.csv" },
+            all: { type: "csv", path: "all.csv" },
+          },
+        },
+        "data.csv":
+          "city,team,status\nAustin,Alpha,Active\nBoston,Alpha,Inactive\nBoston,Beta,Active\n",
+        "all.csv": "n\n17\n25\n",
+        "metrics/total.yaml": metric({
+          type: "aggregate",
+          table: "all",
+          aggregate: "sum",
+          column: "n",
+        }),
+        "segments/boston.yaml": {
+          label: "Boston",
+          filters: [{ column: "city", op: "eq", value: "Boston" }],
+        },
+        "dashboards/roster.yaml": {
+          title: "Roster",
+          period: { asOf: "2026-05-01", range: "all_time", compare: "none" },
+          filters: select
+            ? [{ type: "select", id: "city", column: "city", options: ["Austin", "Boston"] }]
+            : [{ type: "segment", id: "cities", segments: ["boston"] }],
+          blocks: [
+            { type: "heatmap", id: "teams", x: "city", y: "team", value: "status" },
+            { type: "kpi", id: "total", metric: "total" },
+          ],
+        },
+      });
+      const config = written.project.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const own = await createDuckDbExecutor({ root: written.root, config });
+      try {
+        const built = await runDashboard(
+          written.project,
+          "roster",
+          own,
+          undefined,
+          select ? { city: "Boston" } : { cities: ["boston"] },
+        );
+        for (const block of built.data?.blocks ?? []) {
+          const parsed = parseMetricQuery({
+            dashboard: "roster",
+            block: block.id,
+            ...(select
+              ? { filters: [{ column: "city", op: "eq", value: "Boston" }] }
+              : { segments: ["boston"] }),
+          });
+          if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+          const result = await answerQuery(written.project, parsed.query, own);
+          expect(errors(result), block.id).toEqual([]);
+          expect(result.answer?.block?.data, block.id).toEqual(block);
+        }
+        const card = built.data?.blocks.find((b) => b.id === "total");
+        expect(card?.type === "kpi" ? card.value : undefined).toBe(42);
+      } finally {
+        await own.close();
+      }
+    });
+  }
+});

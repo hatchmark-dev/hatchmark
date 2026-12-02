@@ -402,3 +402,52 @@ describe("every state a reader can pick on a page", () => {
     }, 300_000);
   }
 });
+
+const PICKS: [string, string, string, string[]][] = [
+  ["northwind-cloud", "revenue", "plan", ["Starter", "Growth", "Enterprise"]],
+  ["northwind-cloud", "revenue", "region", ["Americas", "EMEA", "APAC"]],
+  ["harbor-hotels", "portfolio", "brand", ["Harbor Hotels", "Harbor Stay", "Harbor Reserve"]],
+  ["harbor-hotels", "portfolio", "region", ["Europe", "Americas", "Asia Pacific"]],
+  ["juniper-co", "online_store", "channel", ["Paid search", "Organic search", "Email"]],
+  ["meridian-pay", "global_payments", "network", ["Visa", "Mastercard", "Amex"]],
+];
+
+describe("a select pick on an example page, including blocks the select leaves alone", () => {
+  for (const [name, dashboard, column, values] of FULL ? PICKS : PICKS.slice(4, 5)) {
+    it(`${name} ${column}`, async () => {
+      const root = await copy(`${EXAMPLES}${name}/`);
+      const { project } = await loadAt(root);
+      const config = project.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const select = project.dashboards
+        .get(dashboard)
+        ?.spec?.filters?.find((f) => f.type === "select" && f.column === column);
+      if (select === undefined) throw new Error(`no ${column} select`);
+      const executor = await createDuckDbExecutor({ root, config });
+      try {
+        for (const value of values) {
+          const shown = await runDashboard(project, dashboard, executor, undefined, {
+            [select.id]: value,
+          });
+          for (const block of shown.data?.blocks ?? []) {
+            const parsed = parseMetricQuery({
+              dashboard,
+              block: block.id,
+              filters: [{ column, op: "eq", value }],
+            });
+            if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+            const result = await answerQuery(project, parsed.query, executor);
+            const at = `${block.id} ${value}`;
+            expect(
+              result.diagnostics.filter((d) => d.severity === "error"),
+              at,
+            ).toEqual([]);
+            expect(result.answer?.block?.data, at).toEqual(block);
+          }
+        }
+      } finally {
+        await executor.close();
+      }
+    }, 300_000);
+  }
+});

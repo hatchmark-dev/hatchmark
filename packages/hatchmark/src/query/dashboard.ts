@@ -221,13 +221,15 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
     bound.add(only);
   }
   const userFilters = (query.filters ?? []).filter((f) => !bound.has(f));
-  const querySegments = (query.segments ?? []).flatMap(
-    (name) => project.segments.get(name)?.spec?.filters ?? [],
-  );
+  const querySegments = replaced
+    ? []
+    : (query.segments ?? []).flatMap((name) => project.segments.get(name)?.spec?.filters ?? []);
   const categories = target === undefined ? [] : categorySources(project, target[0]);
   const readsNothing =
     target !== undefined && query.metrics.length === 0 && categories.length === 0;
-  const hidden = readsNothing ? [] : unexposedColumns(project, query, categories);
+  const hidden = readsNothing
+    ? []
+    : unexposedColumns(project, { ...query, filters: userFilters }, categories);
   if (hidden.length > 0)
     return { shape, blocks: [], page: [], citable: false, diagnostics: hidden };
   const missing = filterColumnsMissingFromMetricSources(project, query, [
