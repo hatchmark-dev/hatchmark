@@ -22,6 +22,7 @@ const VIEWPORTS = [
 ] as const;
 const THEMES = ["light", "dark"] as const;
 const FOCUS_STOPS = 6;
+const SHEET_TILES = 120;
 
 interface Known {
   page: RegExp;
@@ -337,35 +338,20 @@ async function writeSheet(): Promise<void> {
   );
   if (flags.length === 0 || !browser) return;
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  const tiles = flags
-    .map(
-      (f) =>
-        '<figure class="' +
-        (f.known ? "known" : "new") +
-        '"><img src="' +
-        f.crop +
-        '"><figcaption><b>' +
-        esc(f.rule) +
-        "</b> " +
-        esc(f.page) +
-        " · " +
-        f.viewport +
-        " " +
-        f.theme +
-        "<br>" +
-        esc(f.text) +
-        "<br><i>" +
-        esc(f.detail) +
-        (f.known ? " (known)" : "") +
-        "</i></figcaption></figure>",
-    )
-    .join("");
+  const tile = (f: Flag) =>
+    `<figure class="${f.known ? "known" : "new"}"><img src="${f.crop}"><figcaption><b>${esc(f.rule)}</b> ${esc(f.page)} · ${f.viewport} ${f.theme}<br>${esc(f.text)}<br><i>${esc(f.detail)}${f.known ? " (known)" : ""}</i></figcaption></figure>`;
+  const ordered = [...flags.filter((f) => !f.known), ...flags.filter((f) => f.known)];
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  await page.setContent(
-    "<style>body{margin:16px;font:12px system-ui;background:#f4f4f5;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}figure{margin:0;padding:8px;background:#fff;border:2px solid #e5004c;max-width:380px}figure.known{border-color:#a1a1aa}img{display:block;max-width:360px;max-height:240px;object-fit:contain;object-position:left top;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0/12px 12px}figcaption{margin-top:6px;word-break:break-word}</style>" +
-      tiles,
-  );
-  await page.screenshot({ path: path.join(OUT, "contact-sheet.png"), fullPage: true });
+  for (let start = 0; start < ordered.length; start += SHEET_TILES) {
+    await page.setContent(
+      `<style>body{margin:16px;font:12px system-ui;background:#f4f4f5;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}figure{margin:0;padding:8px;background:#fff;border:2px solid #e5004c;width:360px}figure.known{border-color:#a1a1aa}img{display:block;max-width:360px;max-height:200px;object-fit:contain;object-position:left top;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0/12px 12px}figcaption{margin-top:6px;word-break:break-word}</style>${ordered
+        .slice(start, start + SHEET_TILES)
+        .map(tile)
+        .join("")}`,
+    );
+    const name = start === 0 ? "contact-sheet.png" : `contact-sheet-${start / SHEET_TILES + 1}.png`;
+    await page.screenshot({ path: path.join(OUT, name), fullPage: true });
+  }
   await page.close();
 }
 
