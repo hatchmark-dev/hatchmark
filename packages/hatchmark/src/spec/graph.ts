@@ -65,6 +65,17 @@ function metricClosure(project: Project, names: readonly string[]): Set<string> 
   return found;
 }
 
+/** The metrics each block of a dashboard shows or names in its title and text, by block id, from its spec alone. */
+export function blockShownMetrics(project: Project, dashboard: string): Map<string, string[]> {
+  const spec = project.dashboards.get(dashboard)?.spec;
+  return new Map(
+    leafBlocks(spec?.blocks ?? []).map(({ block, index }) => [
+      blockId(block, index),
+      [...new Set(blockMetricRefs(project, block))],
+    ]),
+  );
+}
+
 /**
  * Every metric whose numbers each block of a dashboard can reveal, by block id: the metrics it
  * shows, those its title and text name, and everything those are built from (ratio operands,

@@ -71,8 +71,7 @@ export interface BlockPayload {
   freshness?: { updatedAt: string; staleAt?: string; late: boolean };
 }
 
-/** The metrics a block draws, by name, without the inputs of a formula or ratio. */
-export function ownMetrics(block: BlockData): string[] {
+function ownMetrics(block: BlockData): string[] {
   switch (block.type) {
     case "kpi":
     case "pie":

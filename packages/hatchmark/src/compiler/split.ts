@@ -1,8 +1,7 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
-import { ownMetrics } from "@hatchmark/render/payload.js";
 import { reportBandPlan } from "@hatchmark/render/report-layout.js";
 import type { RestrictedBlock } from "@hatchmark/render/restricted.js";
-import { blockMetricSets, blockSources, type Project } from "../spec/index.js";
+import { blockMetricSets, blockShownMetrics, blockSources, type Project } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { PageData } from "./page-state.js";
 import type {
@@ -54,6 +53,8 @@ export interface SplitPart {
 export interface BlockReach {
   metrics: ReadonlyMap<string, readonly string[]>;
   sources: ReadonlyMap<string, readonly string[]>;
+  /** The metrics each block shows or names (blockShownMetrics), which a restricted tile lists. */
+  shown: ReadonlyMap<string, readonly string[]>;
   /** The crossfilter columns whose picks change the block's data, each with the blocks drawing it. */
   picks: ReadonlyMap<string, readonly BlockPick[]>;
 }
@@ -69,6 +70,7 @@ export function blockReach(project: Project, dashboard: string): BlockReach {
   return {
     metrics: blockMetricSets(project, dashboard),
     sources: blockSources(project, dashboard),
+    shown: blockShownMetrics(project, dashboard),
     picks: plan ? blockPicks(plan) : new Map(),
   };
 }
@@ -626,7 +628,7 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
       ...(title === undefined ? {} : { title }),
       span: b.span,
       ...(b.height === undefined ? {} : { height: b.height }),
-      metrics: [...new Set(ownMetrics(b))].map(label),
+      metrics: (reach.shown.get(b.id) ?? []).map(label),
     };
   });
   return { shell: { page: shell, order: { blocks, queries } }, parts, stubs };

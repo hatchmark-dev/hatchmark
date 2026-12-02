@@ -18,7 +18,7 @@ const io = {
   isAgent: async () => false,
 };
 
-function orders(variant: number): string {
+function orders(variant: number, year = 2026): string {
   const lines = ["ordered_at,region,channel,amount,cost"];
   const regions =
     variant === 1
@@ -26,7 +26,7 @@ function orders(variant: number): string {
       : ["US", "Europe", "Asia Pacific", "Latin America", "Africa"];
   const channels = ["Direct", "Partner"];
   for (let day = 0; day < 300; day++) {
-    const date = new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
+    const date = new Date(Date.UTC(year, 0, 1 + day)).toISOString().slice(0, 10);
     for (const [r, region] of regions.entries())
       for (const [c, channel] of channels.entries()) {
         const amount = 100 + ((day * 7 + r * 13 + c * 5) % 50);
@@ -37,7 +37,7 @@ function orders(variant: number): string {
   return `${lines.join("\n")}\n`;
 }
 
-async function stubsOf(variant: number) {
+async function stubsOf(variant: number, year = 2026) {
   const metric = (body: Record<string, unknown>) => ({
     format: { type: "currency" },
     better: "up",
@@ -67,7 +67,7 @@ async function stubsOf(variant: number) {
       telemetry: false,
       sources: { orders: { type: "csv", path: "data/orders.csv" } },
     },
-    "data/orders.csv": orders(variant),
+    "data/orders.csv": orders(variant, year),
     "metrics/revenue.yaml": sum("Revenue", "amount"),
     "metrics/cost.yaml": sum("Cost", "cost"),
     "metrics/profit.yaml": metric({ label: "Profit", type: "formula", expr: "revenue - cost" }),
@@ -79,7 +79,7 @@ async function stubsOf(variant: number) {
     }),
     "dashboards/margins.yaml": {
       title: "Margins",
-      period: { asOf: "latest_data", range: "last_90_days", compare: "previous_period" },
+      period: { asOf: "2026-10-27", range: "last_90_days", compare: "previous_period" },
       filters: [
         {
           type: "period",
@@ -115,6 +115,10 @@ async function stubsOf(variant: number) {
           title: "Revenue against {{cost}} of cost",
         },
         { type: "text", id: "cost_note", markdown: "Cost was {{cost}}." },
+        { type: "bar", id: "both", metrics: ["cost", "revenue"], by: "region" },
+        { type: "line", id: "split_cost", metrics: ["cost"], grain: "week", split: "region" },
+        { type: "area", id: "split_rev", metrics: ["revenue"], grain: "week", split: "channel" },
+        { type: "bar", id: "share", metrics: ["cost"], split: "region" },
       ],
     },
   });
@@ -133,6 +137,12 @@ async function stubsOf(variant: number) {
 }
 
 describe("restricted stubs", { timeout: 120_000 }, () => {
+  it("are identical when the page's window holds no rows at all", async () => {
+    const full = await stubsOf(1);
+    const empty = await stubsOf(1, 2020);
+    expect(empty.stubs).toEqual(full.stubs);
+  });
+
   it("are identical when the numbers, the ranking and the row count of the data change", async () => {
     const a = await stubsOf(1);
     const b = await stubsOf(2);
@@ -144,11 +154,13 @@ describe("restricted stubs", { timeout: 120_000 }, () => {
     expect(a.stubs.map((s) => s.id)).toEqual(a.page.data.blocks.map((b) => b.id));
   });
 
-  it("name only the metrics a block draws, not a formula's inputs", async () => {
+  it("name the metrics a block shows or names, not a formula's inputs", async () => {
     const { stubs } = await stubsOf(1);
     const metrics = Object.fromEntries(stubs.map((s) => [s.id, s.metrics]));
     expect(metrics.cost_share).toEqual(["Cost share"]);
-    expect(metrics.trend).toEqual(["Revenue"]);
+    expect(metrics.trend).toEqual(["Revenue", "Cost"]);
+    expect(metrics.split_cost).toEqual(["Cost"]);
+    expect(metrics.split_rev).toEqual(["Revenue"]);
     expect(metrics.regions).toEqual(["Cost", "Revenue"]);
   });
 });
