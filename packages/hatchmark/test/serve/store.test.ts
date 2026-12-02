@@ -24,6 +24,19 @@ describe("the serve state store", () => {
     expect(await readdir(store.assets)).toEqual(["hatchmark.0123456789.js"]);
   });
 
+  it("keeps nothing when a build's asset directory is a symlink", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-store-"));
+    dirs.push(dir);
+    const store = createStateStore(dir);
+    const build = path.join(dir, "build");
+    await mkdir(path.join(dir, "elsewhere"), { recursive: true });
+    await mkdir(build, { recursive: true });
+    await writeFile(path.join(dir, "elsewhere", "secret.0123456789.json"), "{}");
+    await symlink(path.join(dir, "elsewhere"), path.join(build, "_hatchmark"));
+    await store.keepAssets(build, new Date("2026-11-30T06:00:00Z"));
+    expect(await readdir(store.assets)).toEqual([]);
+  });
+
   it("writes saves in the order they were made, so an older one never lands last", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-store-"));
     dirs.push(dir);

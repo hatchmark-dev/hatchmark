@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   copyFile,
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -48,9 +49,12 @@ export function createStateStore(stateDir: string): StateStore {
     async keepAssets(build, now) {
       const pool = path.join(stateDir, "assets");
       await mkdir(pool, { recursive: true });
-      const names = (
-        await readdir(path.join(build, "_hatchmark"), { withFileTypes: true }).catch(() => [])
-      )
+      const source = path.join(build, "_hatchmark");
+      const real = await lstat(source).then(
+        (s) => s.isDirectory(),
+        () => false,
+      );
+      const names = (real ? await readdir(source, { withFileTypes: true }).catch(() => []) : [])
         .filter((entry) => entry.isFile() && HASHED.test(entry.name))
         .map((entry) => entry.name);
       for (const name of names) {
@@ -62,7 +66,7 @@ export function createStateStore(stateDir: string): StateStore {
           ))
         ) {
           const staged = `${kept}.${randomUUID()}.tmp`;
-          await copyFile(path.join(build, "_hatchmark", name), staged);
+          await copyFile(path.join(source, name), staged);
           await rename(staged, kept);
         }
         await utimes(kept, now, now);
