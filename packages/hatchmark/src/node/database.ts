@@ -338,6 +338,7 @@ export function redact(
   connection: string | undefined,
   type: DatabaseSource["type"],
 ): string {
+  if (type === undefined) throw new TypeError("redact needs the database source type");
   let out = message;
   if (connection !== undefined) {
     for (const secret of secretsOf(connection, type)) out = out.split(secret).join("***");

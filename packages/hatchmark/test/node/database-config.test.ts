@@ -266,13 +266,14 @@ describe("redact", () => {
   }, 60_000);
 
   it("refuses to guess how to read a connection string without its source type", () => {
-    const untyped = redact as (message: string, connection: string) => string;
+    const untyped = redact as (message: string, connection: string | undefined) => string;
     expect(() =>
       untyped(
         'missing "=" after "midFAKESECRET"',
         'password="fake midFAKESECRET last" host=127.0.0.1 application_name=a;b',
       ),
     ).toThrow(TypeError);
+    expect(() => untyped("ordinary diagnostic", undefined)).toThrow(TypeError);
   });
 
   it("masks URL and keyword passwords even from another connection string", () => {
