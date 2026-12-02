@@ -87,7 +87,8 @@ Units are `day`, `week`, `month`, `quarter` and `year`.
 `previous_period` is the previous calendar unit for calendar ranges (October against September;
 to-date ranges compare the same elapsed span), and the same length just before for rolling ranges.
 `previous_year` is the same span a year earlier. `{ shift: { unit: week, by: -1 } }` moves the
-window by whole units.
+window by whole units. A `month` or `quarter` shift ends on the same calendar day, a month's last
+day on the target month's last day, whatever form the range takes.
 
 ## Blocks
 

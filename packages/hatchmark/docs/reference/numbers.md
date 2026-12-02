@@ -45,18 +45,22 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   its horizon as no data, never 0, and its KPI says how many days behind it is. A last complete
   unit is never partial: it is the last unit the page horizon completes (September as of Oct 31,
   6:54 p.m.), and it compares with the whole unit before it, cut at the same elapsed time when its
-  source lags inside the unit. The comparison covers the same elapsed time of its own window, in local days and time
+  source lags inside the unit (at the same calendar day for a month or quarter shift, below). The comparison covers the same elapsed time of its own window, in local days and time
   of day, never past that window's end (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
   2:03 p.m.; a complete Feb 28 month-to-date against Jan 1 to Jan 28). When the comparison window
   is shorter, it is read whole instead (Mar 1 to Mar 31, 2:03 p.m. against all of February). That
-  holds for flows. A point-in-time metric (`over_time` `last` or `first`) compares at the same
-  calendar point instead: its cutoff moves by the shift's months or days, a month's last day stays
-  a month's last day (a reading through Sep 30 compares with one through Aug 31), and a cutoff
-  inside a day keeps its time. An
+  holds for flows compared with `previous_period`, `previous_year` or a day, week or year shift.
+  A `{ shift: { unit: month } }` or `quarter` shift, on any range form, and every comparison of a
+  point-in-time metric (`over_time` `last` or `first`), compare at the same calendar point
+  instead: the cutoff moves by the shift's months or days, a month's last day stays a month's last
+  day (a source read through Sep 30 compares with one read through Aug 31, on a year-to-date page
+  as on a `last_12_months` one), and a cutoff inside a day keeps its time. An
   explicit `{start, end}` range names whole days, so in every block it ends at the last complete
   day, the local midnight at or before the horizon, and its comparison covers the same number of
   days, except that a complete range of whole months compares with whole months (February 2025
-  against all of February 2024, Feb 29 included). An explicit range whose first day isn't complete yet shows no value rather than 0
+  against all of February 2024, Feb 29 included), and a month or quarter shift ends on the same
+  calendar day, a month's last day on the target month's last day (Feb 15 to 29, 2024 a month
+  back is Jan 15 to 31). An explicit range whose first day isn't complete yet shows no value rather than 0
   (`empty: "no_complete_day"`, note HM4024).
 - **Buckets.** Time series bucket by local date; weeks start on the week anchor, and quarters and
   years on their `MM-DD` anchors (hatchmark.yaml `anchors`, or a block's `{ unit, anchor }`
