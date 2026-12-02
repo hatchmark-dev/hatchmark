@@ -223,16 +223,10 @@ export function renderScatter(
       );
     });
     for (const c of placed) {
+      const color = scatterColor(block, c.p);
+      const geom = `cx="${r(c.cx)}" cy="${r(c.cy)}" r="${r(c.r)}"`;
       marks.push(
-        '<circle cx="' +
-          r(c.cx) +
-          '" cy="' +
-          r(c.cy) +
-          '" r="' +
-          r(c.r) +
-          '"' +
-          paint.attrs(scatterColor(block, c.p), "card") +
-          ' fill-opacity="0.7"/>',
+        `<circle ${geom}${paint.attrs("none", "card", "hm-pt-halo")} stroke-width="3"/><circle ${geom}${paint.attrs(color, color, "hm-pt")} fill-opacity="0.7"/>`,
       );
     }
     front.push(
@@ -281,7 +275,7 @@ export function renderScatter(
     ...attrs,
     fill: density.fill,
     solo: density.solo.join(" "),
-    edge: density.edge ? "card" : ms ? "large" : "none",
+    edge: density.edge ? "series" : ms ? "large" : "none",
   };
   const interactive = svgRoot(root, label, marked, front.join(""), undefined).replace(
     "<svg ",

@@ -26,7 +26,7 @@ describe("scatter marks on a canvas", () => {
     const below = renderScatter(withPoints(CANVAS_FROM - 1), ctx, size);
     expect(below.startsWith("<svg ")).toBe(true);
     expect(below).not.toContain("<canvas");
-    expect(below.match(/<circle /g)).toHaveLength(CANVAS_FROM - 1);
+    expect(below.match(/<circle [^>]*class="hm-pt[ "]/g)).toHaveLength(CANVAS_FROM - 1);
     const at = renderScatter(withPoints(CANVAS_FROM), ctx, size);
     expect(at).toMatch(/^<div class="hm-layers" style="[^"]*"><svg style="[^"]*" /);
     expect(at).toMatch(
@@ -51,7 +51,7 @@ describe("scatter marks on a canvas", () => {
     expect(root).toContain('role="img"');
     const body = /^<svg [^>]*><rect [^>]*\/>(.*)<\/svg>$/.exec(svg)?.[1] ?? "";
     const circles = body.match(/<circle [^>]*\/>/g) ?? [];
-    expect(circles).toHaveLength(block.points.length);
+    expect(circles).toHaveLength(2 * block.points.length);
     expect(body).toBe(under + circles.join("") + over);
   });
 
@@ -87,7 +87,7 @@ describe("scatter marks on a canvas", () => {
 
   it("keeps the edge and full fill when marks cover little of the plot", () => {
     const roomy = renderScatter(block, ctx, { width: 9000, height: 6000 });
-    expect(attr(roomy, "edge")).toBe("card");
+    expect(attr(roomy, "edge")).toBe("series");
     expect(attr(roomy, "fill")).toBe("0.7");
     expect(attr(roomy, "solo")).toBe("");
   });
@@ -95,6 +95,6 @@ describe("scatter marks on a canvas", () => {
   it("a standalone SVG always draws circles", () => {
     const svg = renderScatter(block, ctx, size, standalone);
     expect(svg).not.toContain("<canvas");
-    expect(svg.match(/<circle /g)).toHaveLength(block.points.length);
+    expect(svg.match(/<circle [^>]*class="hm-pt[ "]/g)).toHaveLength(block.points.length);
   });
 });

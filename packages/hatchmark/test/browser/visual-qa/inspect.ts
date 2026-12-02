@@ -656,9 +656,14 @@ export function marks(): Mark[] {
   for (const mark of document.querySelectorAll<SVGGeometryElement>(MARKS)) {
     if (mark.closest("defs,clipPath,mask,pattern,marker,symbol,text") || hidden(mark)) continue;
     const style = getComputedStyle(mark);
-    if (style.fill !== "none" && !style.fill.startsWith("url"))
+    const stroked = style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0;
+    const outlined =
+      stroked &&
+      Number(style.strokeOpacity) >= 1 &&
+      series(style).has(hex(parseColor(style.stroke)));
+    if (!outlined && style.fill !== "none" && !style.fill.startsWith("url"))
       add(mark, style, style.fill, Number(style.fillOpacity), 0);
-    else if (style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0) {
+    else if (stroked) {
       const scale =
         style.vectorEffect === "non-scaling-stroke"
           ? 1
