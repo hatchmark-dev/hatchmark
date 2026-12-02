@@ -59,6 +59,7 @@ import {
   type PlanResult,
   type QueryPlan,
   type SnapshotPick,
+  waterfallRows,
 } from "./plan.js";
 
 /** Block types the planner builds in phase 1; the others get an HM4002 warning and no plan. */
@@ -847,16 +848,31 @@ function planBlockAt(
         };
       case "waterfall": {
         const names = [block.metric, ...block.steps];
+        const balance = ctx.metrics.get(block.metric);
+        const rows = waterfallRows(block.metric);
+        const counted =
+          balance?.type === "aggregate"
+            ? {
+                ...ctx,
+                metrics: new Map(ctx.metrics).set(rows, {
+                  ...balance,
+                  aggregate: "count",
+                  column: undefined,
+                  over_time: undefined,
+                } as Metric),
+              }
+            : ctx;
+        const read = counted === ctx ? [block.metric] : [block.metric, rows];
         return {
           measures: planReading(ctx, names, [], [[]], "none", true),
-          previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
+          previous: planReading(counted, read, [], [[]], "opening", names),
           daily: planReading(
-            ctx,
-            names,
+            counted,
+            [...read, ...block.steps],
             [{ kind: "time", grain: { unit: "day" } }],
             [[0]],
             "none",
-            true,
+            names,
           ),
         };
       }

@@ -347,6 +347,14 @@ export interface PlannedTarget {
   segments?: string[];
 }
 
+/**
+ * The measure name under which a waterfall's plan reads the rows of its metric (a count with the
+ * metric's own filters), in BlockPlan.previous and BlockPlan.daily. Never a metric file name.
+ */
+export function waterfallRows(metric: string): string {
+  return `${metric} rows`;
+}
+
 export interface BlockPlan {
   /** blockId(block, index) from the spec. */
   blockId: string;
@@ -363,9 +371,9 @@ export interface BlockPlan {
   /** A KPI's metric by month over the current window, when the block asks for a sparkline. */
   sparkline?: Record<string, MeasureExpression>;
   /**
-   * A waterfall's metric and steps by local day over its window. When the metric has no value at
-   * the window's start, the bridge opens at the first day that has one and the steps cover the
-   * days after it.
+   * A waterfall's metric, its row count (waterfallRows) and its steps by local day over its window.
+   * When the metric's own rows hold none before the window starts, the bridge opens at the first
+   * day that has them and the steps cover the days after it.
    */
   daily?: Record<string, MeasureExpression>;
   /**

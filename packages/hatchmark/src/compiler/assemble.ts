@@ -110,6 +110,7 @@ import type {
   QueryPlan,
   QueryResult,
 } from "./plan.js";
+import { waterfallRows } from "./plan.js";
 import { tableGroupingSets } from "./planner.js";
 import { elapsedShare, flowTarget, pointTarget, targetBuckets } from "./targets.js";
 import {
@@ -236,9 +237,9 @@ function exactDecimal(value: number): { unscaled: bigint; scale: number } | unde
     : { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
 }
 
-function withoutDays(total: Value, days: readonly Value[]): Value {
-  if (total === null) return null;
-  const terms = [total, ...days.filter((d): d is number => d !== null).map((d) => -d)];
+function exactSum(values: readonly Value[]): number {
+  const terms = values.filter((v): v is number => v !== null);
+  if (terms.length === 0) return 0;
   const exact = terms.map(exactDecimal);
   if (exact.some((e) => e === undefined)) return terms.reduce((sum, t) => sum + t, 0);
   const parts = exact as { unscaled: bigint; scale: number }[];
@@ -2058,23 +2059,21 @@ class Assembler {
   private firstDay(
     block: Block & { type: "waterfall" },
     daily: BlockPlan["daily"],
-  ): { opening: number; start: string; before: Record<string, (number | null)[]> } | undefined {
+  ): { opening: number; start: string; steps: Value[] } | undefined {
     const balance = daily?.[block.metric];
-    if (daily === undefined || balance === undefined) return undefined;
+    const rows = daily?.[waterfallRows(block.metric)];
+    if (daily === undefined || balance === undefined || rows === undefined) return undefined;
     const days = this.timeAxis([balance], { unit: "day" }).buckets;
-    const at = days.findIndex((d) => this.evaluate(balance, 0, [d]) !== null);
+    const at = days.findIndex((d) => (this.evaluate(rows, 0, [d]) ?? 0) > 0);
     const day = days[at];
     const opening = day === undefined ? null : this.evaluate(balance, 0, [day]);
     if (day === undefined || opening === null) return undefined;
-    const before = days.slice(0, at + 1);
+    const after = days.slice(at + 1);
     return {
       opening,
-      start: nextDay(day),
-      before: Object.fromEntries(
-        block.steps.map((metric) => [
-          metric,
-          before.map((d) => this.evaluate(daily[metric], 0, [d])),
-        ]),
+      start: after[0] ?? day,
+      steps: block.steps.map((metric) =>
+        exactSum(after.map((d) => this.evaluate(daily[metric], 0, [d]))),
       ),
     };
   }
@@ -2088,15 +2087,19 @@ class Assembler {
       emptyWindow || this.empty(expression) ? null : this.evaluate(expression, 0, []);
     const closing = read(closingExpression);
     const whole = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const openingRows = plan.previous?.[waterfallRows(block.metric)];
     const late =
-      bounds?.kind === "bounded" && closing !== null && read(openingExpression) === null
+      bounds?.kind === "bounded" &&
+      closing !== null &&
+      openingRows !== undefined &&
+      (read(openingRows) ?? 0) === 0
         ? this.firstDay(block, plan.daily)
         : undefined;
     const opening = bounds?.kind === "unbounded" ? 0 : (late?.opening ?? read(openingExpression));
     const startExpression = late ? plan.daily?.[block.metric] : openingExpression;
-    const steps = whole.map((s) => ({
+    const steps = whole.map((s, i) => ({
       metric: s.metric,
-      value: late ? withoutDays(s.value, late.before[s.metric] ?? []) : s.value,
+      value: late && s.value !== null ? (late.steps[i] ?? null) : s.value,
     }));
     const moved = steps.reduce((sum, s) => sum + (s.value ?? 0), 0);
     const unexplained =

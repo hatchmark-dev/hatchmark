@@ -38,8 +38,9 @@ additive: true
   the end, the gap is its own "Unexplained" bar (HM4092). Hatchmark never moves a number to close it.
 - The gap is exact for integer and decimal columns. Float columns allow for rounding.
 - With `range: all_time` the bridge starts at 0.
-- When the data starts inside the period, the bridge starts at the first day that has a value, and
-  the steps cover the days after it, so that day's changes aren't counted twice.
+- When the metric's rows, under the block's filters, start inside the period, the bridge starts
+  at the first day that has them, and the steps cover the days after it, so that day's changes
+  aren't counted twice. A one-day period that holds that first day starts and ends on it.
 
 ## Behavior
 
@@ -47,7 +48,8 @@ additive: true
 - A step's colour follows the metric's `better`: good when it moves the balance the right way.
 - Each bar carries its signed value. On narrow cards the chart becomes rows, so step names aren't cut.
 - Hover, tap or the arrow keys show the change and the balance after it.
-- When the data begins inside the period, the card draws the end alone and says why.
+- When the period has an end value but its metric has no rows before the period or inside it,
+  the card draws the end alone and says why.
 
 ## Checks
 

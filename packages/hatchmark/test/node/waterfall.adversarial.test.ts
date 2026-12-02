@@ -222,6 +222,12 @@ const DASHBOARDS: Record<string, unknown> = {
     { last_complete: "quarter" },
     { filters: [{ type: "segment", id: "seg", segments: ["east", "big"] }] },
   ),
+  east_before_data: dash(RANGES.before_data, {
+    filters: [{ type: "select", id: "region", column: "region", default: "East" }],
+  }),
+  seg_before_data: dash(RANGES.before_data, {
+    filters: [{ type: "segment", id: "seg", segments: ["east", "big"] }],
+  }),
   picker: dash(
     { last_complete: "quarter" },
     {
@@ -456,21 +462,33 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
 
   it("matches SQL under a select filter and every segment state", async () => {
     const p = projects.aligned?.p as P;
-    const east = await run(p.root, p.project, "east");
-    const bad = await audit("aligned", QUARTER, east.data, east.diagnostics, "region = 'East'");
+    const bad: string[] = [];
+    for (const [name, range] of [
+      ["east", QUARTER],
+      ["east_before_data", RANGES.before_data],
+    ] as const) {
+      const east = await run(p.root, p.project, name);
+      for (const b of await audit("aligned", range, east.data, east.diagnostics, "region = 'East'"))
+        bad.push(`${name}: ${b}`);
+    }
     const config = p.project.config.spec;
     if (config === undefined) throw new Error("no config");
-    const base = (await run(p.root, p.project, "seg")).data as DashboardData;
     const executor = await createDuckDbExecutor({ root: p.root, config });
     try {
-      const seg = await runSegmentData(p.project, "seg", executor, base);
-      for (const [key, state] of Object.entries(seg.data?.states ?? {})) {
-        const conds: string[] = [];
-        if (state.selected.includes("east")) conds.push("region = 'East'");
-        if (state.selected.includes("big")) conds.push("region IN ('East','West')");
-        const where = conds.join(" AND ") || "TRUE";
-        for (const b of await audit("aligned", QUARTER, state.data, undefined, where))
-          bad.push(`${key}: ${b}`);
+      for (const [name, range] of [
+        ["seg", QUARTER],
+        ["seg_before_data", RANGES.before_data],
+      ] as const) {
+        const base = (await run(p.root, p.project, name)).data as DashboardData;
+        const seg = await runSegmentData(p.project, name, executor, base);
+        for (const [key, state] of Object.entries(seg.data?.states ?? {})) {
+          const conds: string[] = [];
+          if (state.selected.includes("east")) conds.push("region = 'East'");
+          if (state.selected.includes("big")) conds.push("region IN ('East','West')");
+          const where = conds.join(" AND ") || "TRUE";
+          for (const b of await audit("aligned", range, state.data, undefined, where))
+            bad.push(`${name} ${key}: ${b}`);
+        }
       }
     } finally {
       await executor.close();
