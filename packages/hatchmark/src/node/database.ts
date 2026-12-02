@@ -962,6 +962,10 @@ const isDeadlockVictim = (text: string) =>
  * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
  * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted. A SQL
  * Server deadlock victim reruns `use` on a new session, up to DEADLOCK_ATTEMPTS times in all.
+ * After ATTACH the session turns off extension autoinstall, autoload and community extensions and
+ * locks its configuration. Except for BigQuery it also turns external access off, so `use` reads
+ * no local file, loads no extension, and writes no file except the one `output` names. A BigQuery
+ * session keeps external access on, and turns the local file system off unless it writes `output`.
  */
 async function withDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
@@ -969,10 +973,11 @@ async function withDatabase<T>(
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
   rows = true,
+  output?: () => string,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await openDatabase(env, name, source, use, rows);
+      return await openDatabase(env, name, source, use, rows, output);
     } catch (error) {
       if (!(error instanceof DeadlockVictim) || attempt === DEADLOCK_ATTEMPTS) throw error;
       await new Promise((resolve) => setTimeout(resolve, 100 * attempt * (1 + Math.random())));
@@ -986,6 +991,7 @@ async function openDatabase<T>(
   source: DatabaseSource,
   use: (connection: DuckDBConnection) => Promise<T>,
   rows: boolean,
+  output: (() => string) | undefined,
 ): Promise<T> {
   const secret = env[source.env];
   if (secret === undefined || secret === "") {
@@ -995,6 +1001,7 @@ async function openDatabase<T>(
       `set ${source.env} to ${CONNECTION_EXAMPLES[source.type]}`,
     );
   }
+  const writable = output?.();
   if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
     throw new DatabaseError(
@@ -1090,6 +1097,16 @@ async function openDatabase<T>(
     } finally {
       clearTimeout(timer);
     }
+    if (writable !== undefined)
+      await connection.run(`SET allowed_paths = [${stringLiteral(writable)}]`);
+    await connection.run("SET autoinstall_known_extensions = false");
+    await connection.run("SET autoload_known_extensions = false");
+    await connection.run("SET allow_community_extensions = false");
+    // The bigquery extension refuses every scan while enable_external_access is false.
+    if (source.type !== "bigquery") await connection.run("SET enable_external_access = false");
+    else if (writable === undefined)
+      await connection.run("SET disabled_filesystems = 'LocalFileSystem'");
+    await connection.run("SET lock_configuration = true");
     if (source.type === "sqlserver") await connection.run("BEGIN TRANSACTION");
     try {
       return await use(connection);
@@ -1738,61 +1755,72 @@ export function createDatabaseStore(options: {
     name: string,
     source: DatabaseSource,
     { base, key, kept }: { base: string; key: string; kept: string[] | null },
-  ): Promise<DatabaseCopy> =>
-    withDatabase(env, name, source, async (connection) => {
-      const remote = await describeRemote(connection, name, source);
-      const copied = projected(kept, remote.columns);
-      const seen = described.get(name);
-      if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
-        throw new DatabaseError(
-          "HM2015",
-          `the columns of database source "${name}" changed while the command ran`,
-          "run the command again",
-        );
-      }
-      const header: Header = {
-        format: FORMAT,
-        key,
-        source: name,
-        select: selectOf(source),
-        stored_at: now().toISOString(),
-        columns: remote.columns,
-        decimals: remote.decimals,
-        texts: remote.texts,
-        ambiguous: remote.ambiguous,
-        chars: remote.chars,
-        padded: remote.padded,
-        base,
-        ...(copied !== undefined ? { copied } : {}),
-      };
-      const relative = options.readOnly
-        ? `${temporary}/${name}.parquet`
-        : `${DATABASE_DIR}/${name}.${key.slice(0, 32)}.parquet`;
-      const final = absolute(relative);
-      await mkdir(path.dirname(final), { recursive: true });
-      if (options.readOnly) wroteTemporary = true;
-      const fresh = `${final}.${randomUUID()}.tmp`;
-      const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
-      try {
-        await connection.run(
-          `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
-        );
-        await rm(`${final}${CHECKS}`, { force: true });
-        await rename(fresh, final);
-      } catch (error) {
-        await rm(fresh, { force: true });
-        throw error;
-      }
-      if (!options.readOnly) {
-        for (const other of await copiesOf(name)) {
-          const file = path.join(dir, other);
-          if (file === final) continue;
-          await rm(file, { force: true });
-          await rm(`${file}${CHECKS}`, { force: true });
+  ): Promise<DatabaseCopy> => {
+    const relative = options.readOnly
+      ? `${temporary}/${name}.parquet`
+      : `${DATABASE_DIR}/${name}.${key.slice(0, 32)}.parquet`;
+    const final = absolute(relative);
+    let fresh = "";
+    return withDatabase(
+      env,
+      name,
+      source,
+      async (connection) => {
+        const remote = await describeRemote(connection, name, source);
+        const copied = projected(kept, remote.columns);
+        const seen = described.get(name);
+        if (seen !== undefined && seen !== JSON.stringify(remote.columns)) {
+          throw new DatabaseError(
+            "HM2015",
+            `the columns of database source "${name}" changed while the command ran`,
+            "run the command again",
+          );
         }
-      }
-      return toCopy(relative, header, "database");
-    });
+        const header: Header = {
+          format: FORMAT,
+          key,
+          source: name,
+          select: selectOf(source),
+          stored_at: now().toISOString(),
+          columns: remote.columns,
+          decimals: remote.decimals,
+          texts: remote.texts,
+          ambiguous: remote.ambiguous,
+          chars: remote.chars,
+          padded: remote.padded,
+          base,
+          ...(copied !== undefined ? { copied } : {}),
+        };
+        await mkdir(path.dirname(final), { recursive: true });
+        if (options.readOnly) wroteTemporary = true;
+        const encoded = Buffer.from(JSON.stringify(header), "utf8").toString("base64");
+        try {
+          await connection.run(
+            `COPY (${remote.select(copied)}) TO ${stringLiteral(fresh)} (FORMAT parquet, KV_METADATA {hatchmark: '${encoded}'})`,
+          );
+          await rm(`${final}${CHECKS}`, { force: true });
+          await rename(fresh, final);
+        } catch (error) {
+          await rm(fresh, { force: true });
+          throw error;
+        }
+        if (!options.readOnly) {
+          for (const other of await copiesOf(name)) {
+            const file = path.join(dir, other);
+            if (file === final) continue;
+            await rm(file, { force: true });
+            await rm(`${file}${CHECKS}`, { force: true });
+          }
+        }
+        return toCopy(relative, header, "database");
+      },
+      true,
+      () => {
+        fresh = `${final}.${randomUUID()}.tmp`;
+        return fresh;
+      },
+    );
+  };
 
   const usable = (name: string, source: DatabaseSource, copy: DatabaseCopy): DatabaseCopy => {
     checkAmbiguous(name, source, headers.get(copy.file)?.ambiguous ?? []);
