@@ -170,6 +170,7 @@ interface IndexedQuery {
   merged: Set<string>;
   floats: Set<string>;
   exact: Map<string, Exact>;
+  unrounded: Map<string, number>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -220,6 +221,15 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
       if (unscaled !== null) exact.set(JSON.stringify([key, name]), { unscaled, scale });
     });
   }
+  const unrounded = new Map<string, number>();
+  for (const [name, sums] of Object.entries(result.unrounded ?? {})) {
+    sums.forEach((sum, i) => {
+      const row = result.rows[i];
+      if (sum === null || row === undefined) return;
+      const key = rowKey(result.groupingSet?.[i] ?? 0, row.slice(0, dims).map(toKey));
+      unrounded.set(JSON.stringify([key, name]), sum);
+    });
+  }
   const others = new Map(
     (result.others ?? []).map((o) => [
       JSON.stringify([o.set ?? 0, o.rows, o.window ?? null]),
@@ -238,6 +248,7 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     merged,
     floats: new Set(result.floats),
     exact,
+    unrounded,
   };
 }
 
@@ -259,16 +270,20 @@ interface Exact {
   scale: number;
 }
 
-function exactSum(values: readonly { value: Value; exact: Exact | undefined }[]): {
+function exactSum(
+  values: readonly { value: Value; exact: Exact | undefined; unrounded: number | undefined }[],
+): {
   value: number;
   exact: Exact | undefined;
 } {
   const terms = values.filter(
-    (v): v is { value: number; exact: Exact | undefined } => v.value !== null,
+    (v): v is { value: number; exact: Exact | undefined; unrounded: number | undefined } =>
+      v.value !== null,
   );
   const exact = terms.map((t) => t.exact ?? exactDecimal(t.value));
-  if (exact.some((e) => e === undefined)) {
-    return { value: terms.reduce((sum, t) => sum + t.value, 0), exact: undefined };
+  if (terms.some((t) => t.unrounded !== undefined) || exact.some((e) => e === undefined)) {
+    const sum = terms.reduce((total, t) => total + (t.unrounded ?? t.value), 0);
+    return { value: Number.isFinite(sum) ? Number(sum.toPrecision(15)) : sum, exact: undefined };
   }
   const parts = exact as Exact[];
   const scale = Math.max(0, ...parts.map((e) => e.scale));
@@ -2087,11 +2102,27 @@ class Assembler {
     expression: MeasureExpression | undefined,
     keys: readonly Key[],
   ): Exact | undefined {
+    const cell = this.componentCell(expression, keys);
+    return cell && cell.indexed.exact.get(cell.id);
+  }
+
+  private unroundedCell(
+    expression: MeasureExpression | undefined,
+    keys: readonly Key[],
+  ): number | undefined {
+    const cell = this.componentCell(expression, keys);
+    return cell && cell.indexed.unrounded.get(cell.id);
+  }
+
+  private componentCell(
+    expression: MeasureExpression | undefined,
+    keys: readonly Key[],
+  ): { indexed: IndexedQuery; id: string } | undefined {
     if (expression?.op !== "ref") return undefined;
     const indexed = this.queries.get(expression.queryId);
     const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
-    if (measure?.combine.op !== "identity") return undefined;
-    return indexed?.exact.get(JSON.stringify([rowKey(0, keys), measure.combine.component]));
+    if (indexed === undefined || measure?.combine.op !== "identity") return undefined;
+    return { indexed, id: JSON.stringify([rowKey(0, keys), measure.combine.component]) };
   }
 
   private firstDay(
@@ -2123,6 +2154,7 @@ class Assembler {
           after.map((d) => ({
             value: this.evaluate(daily[metric], 0, [d]),
             exact: this.exactCell(daily[metric], [d]),
+            unrounded: this.unroundedCell(daily[metric], [d]),
           })),
         ),
       ),

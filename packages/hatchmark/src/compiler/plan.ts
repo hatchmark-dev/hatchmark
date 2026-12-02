@@ -220,6 +220,11 @@ export interface PlannedQuery {
    */
   noRows?: true;
   /**
+   * Asks the executor for QueryResult.unrounded: a waterfall's day reading, whose steps add the
+   * days after the bridge opens and apply the 15-digit rule once.
+   */
+  unrounded?: true;
+  /**
    * Reads only the rows passing these filters, so a group none of them pass has no row. Set only
    * where every component already carries exactly these filters, so the values of the groups that
    * remain are the same as without it.
@@ -545,6 +550,12 @@ export interface QueryResult {
    * number spells it exactly (cellUnscaled) or the cell is null.
    */
   scaled?: Record<string, (string | null)[]>;
+  /**
+   * Floating measure columns whose 15-digit cells differ from the sum DuckDB returned: that sum,
+   * aligned with rows, null where the cell already equals it or is null. Sums over several cells
+   * add these and apply the 15-digit rule once.
+   */
+  unrounded?: Record<string, (number | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
    * dimension keeps its value for PlannedQuery.among, and a measure marks a group whose value is

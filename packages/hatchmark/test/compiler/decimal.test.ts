@@ -43,7 +43,7 @@ describe("numberUnscaled", () => {
 });
 
 describe("keyedResult", () => {
-  it("does not mark a re-added sum as an exact DECIMAL, since its number is rounded", () => {
+  it("marks a re-added sum as an exact DECIMAL with its unscaled text, since its number is rounded", () => {
     const query = {
       dimensions: [],
       groupingSets: [[]],
@@ -62,8 +62,8 @@ describe("keyedResult", () => {
       {},
     );
     expect(out.rows).toEqual([[9007199254740992]]);
-    expect(out.decimals).toBeUndefined();
-    expect(out.scaled).toBeUndefined();
+    expect(out.decimals).toEqual({ amount: 0 });
+    expect(out.scaled).toEqual({ amount: ["9007199254740993"] });
   });
 });
 

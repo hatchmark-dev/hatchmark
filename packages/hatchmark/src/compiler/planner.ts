@@ -309,6 +309,7 @@ function planReading(
   allPeriods = false,
   rows = false,
   matchedRowsOnly = false,
+  unrounded = false,
 ): Reading {
   const groups = new Map<
     string,
@@ -425,6 +426,7 @@ function planReading(
       ...(group.pick === undefined || group.time === undefined
         ? {}
         : { evaluation: { kind: "snapshot" as const, column: group.time, pick: group.pick } }),
+      ...(unrounded ? { unrounded: true as const } : {}),
     };
     const id = queryId(shape);
     ids.set(key, id);
@@ -877,6 +879,11 @@ function planBlockAt(
             [[0]],
             "none",
             names,
+            undefined,
+            false,
+            false,
+            false,
+            true,
           ),
         };
       }

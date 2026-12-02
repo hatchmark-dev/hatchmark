@@ -77,6 +77,8 @@ export interface DayCube {
   decimals?: Record<string, number>;
   /** Unscaled integers in text, as QueryResult.scaled, aligned with days. */
   scaled?: Record<string, (string | null)[]>;
+  /** Float sums before the 15-digit rule, as QueryResult.unrounded, aligned with days. */
+  unrounded?: Record<string, (number | null)[]>;
 }
 
 /** The part of a metric assembly reads: its label, format and direction. */
@@ -211,14 +213,8 @@ export function cubeResult(
     });
   }
   const aggregate = (c: MeasureComponent, rows: number[]) => reaggregate(cube, c, rows);
-  const decimals = Object.fromEntries(
-    components.flatMap((c) => {
-      const scale = cube.decimals?.[c.id];
-      return c.reaggregate === "sum" && scale !== undefined ? [[c.id, scale] as const] : [];
-    }),
-  );
-  const scaled: Record<string, (string | null)[]> = {};
   const rows: unknown[][] = [];
+  const members: number[][] = [];
   const groupingSet: number[] = [];
   query.groupingSets.forEach((set, s) => {
     const found = [...(groups[s]?.values() ?? [])];
@@ -226,27 +222,11 @@ export function cubeResult(
       found.push({ keys: dims.map(() => null), rows: [] });
     found.sort((a, b) => compareRow(a.keys, b.keys));
     for (const group of found) {
-      const cells = components.map((c) => aggregate(c, group.rows));
-      components.forEach((c, k) => {
-        const scale = decimals[c.id];
-        if (scale === undefined) return;
-        const total = unscaledSum(cube, c, group.rows, scale);
-        const value = cells[k];
-        const spelled =
-          total === undefined ||
-          (typeof value === "number" && numberUnscaled(value, scale) === total);
-        const column = scaled[c.id] ?? [];
-        column[rows.length] = spelled ? null : String(total);
-        scaled[c.id] = column;
-      });
-      rows.push([...group.keys, ...cells]);
+      rows.push([...group.keys, ...components.map((c) => aggregate(c, group.rows))]);
+      members.push(group.rows);
       groupingSet.push(s);
     }
   });
-  for (const [id, column] of Object.entries(scaled)) {
-    if (column.every((t) => t === null)) delete scaled[id];
-    else for (let i = 0; i < rows.length; i++) column[i] ??= null;
-  }
   return {
     columns: [
       ...dims.map((d) => ({
@@ -259,18 +239,81 @@ export function cubeResult(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(cube.empty === undefined ? {} : { empty: cube.empty }),
     ...(cube.floats ? { floats: cube.floats } : {}),
-    ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
-    ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
+    ...exactColumns(cube, components, members, rows, dims.length),
   };
 }
 
-type Aggregates = Pick<DayCube, "values" | "empty" | "floats" | "decimals" | "scaled">;
+type Aggregates = Pick<
+  DayCube,
+  "values" | "empty" | "floats" | "decimals" | "scaled" | "unrounded"
+>;
+
+/**
+ * What a re-aggregated result keeps beyond its numbers, as the executor sends it: each summed
+ * integer or DECIMAL cell's unscaled integer when its number cannot spell it, and each summed
+ * float cell's sum before the 15-digit rule when that differs.
+ */
+function exactColumns(
+  source: Aggregates,
+  components: readonly MeasureComponent[],
+  members: readonly number[][],
+  rows: readonly unknown[][],
+  width: number,
+): Pick<QueryResult, "decimals" | "scaled" | "unrounded"> {
+  const decimals: Record<string, number> = {};
+  const scaled: Record<string, (string | null)[]> = {};
+  const unrounded: Record<string, (number | null)[]> = {};
+  components.forEach((c, k) => {
+    if (c.reaggregate !== "sum") return;
+    const cell = (r: number) => rows[r]?.[width + k];
+    const scale = source.decimals?.[c.id];
+    if (scale !== undefined) {
+      decimals[c.id] = scale;
+      const texts = members.map((group, r) => {
+        const total = unscaledSum(source, c, group, scale);
+        const value = cell(r);
+        return total === undefined ||
+          (typeof value === "number" && numberUnscaled(value, scale) === total)
+          ? null
+          : String(total);
+      });
+      if (texts.some((t) => t !== null)) scaled[c.id] = texts;
+      return;
+    }
+    if (!source.floats?.includes(c.id)) return;
+    const sums = members.map((group, r) => {
+      const sum = rawSum(source, c, group);
+      return sum === null || sum === cell(r) ? null : sum;
+    });
+    if (sums.some((v) => v !== null)) unrounded[c.id] = sums;
+  });
+  return {
+    ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
+    ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
+    ...(Object.keys(unrounded).length > 0 ? { unrounded } : {}),
+  };
+}
+
+function rawSum(source: Aggregates, c: MeasureComponent, rows: number[]): number | null {
+  const values = source.values[c.id] ?? [];
+  const raw = source.unrounded?.[c.id];
+  let sum: number | null = null;
+  for (const i of rows) {
+    const v = raw?.[i] ?? values[i] ?? null;
+    if (v !== null) sum = (sum ?? 0) + v;
+  }
+  return sum;
+}
 
 function reaggregate(source: Aggregates, c: MeasureComponent, rows: number[]): Value {
   const values = source.values[c.id] ?? [];
   if (c.reaggregate === "none") return null;
   const exact = c.reaggregate === "sum" ? exactSum(source, c, rows) : undefined;
   if (exact !== undefined) return exact;
+  if (c.reaggregate === "sum") {
+    const sum = rawSum(source, c, rows);
+    if (sum !== null) return executorFloat(sum, source, c);
+  }
   let acc: number | null = null;
   for (const i of rows) {
     const v = values[i] ?? null;
@@ -343,6 +386,7 @@ export function keyedResult(
     ...(keyed.floats ? { floats: keyed.floats } : {}),
     ...(keyed.decimals ? { decimals: keyed.decimals } : {}),
     ...(keyed.scaled ? { scaled: keyed.scaled } : {}),
+    ...(keyed.unrounded ? { unrounded: keyed.unrounded } : {}),
   };
   const groups = query.groupingSets.map(() => new Map<string, { keys: Key[]; rows: number[] }>());
   keyed.rows.forEach((row, r) => {
@@ -359,6 +403,7 @@ export function keyedResult(
     });
   });
   const rows: unknown[][] = [];
+  const members: number[][] = [];
   const groupingSet: number[] = [];
   query.groupingSets.forEach((set, s) => {
     const found = [...(groups[s]?.values() ?? [])];
@@ -367,6 +412,7 @@ export function keyedResult(
     found.sort((a, b) => compareRow(a.keys, b.keys));
     for (const group of found) {
       rows.push([...group.keys, ...components.map((c) => reaggregate(source, c, group.rows))]);
+      members.push(group.rows);
       groupingSet.push(s);
     }
   });
@@ -381,6 +427,7 @@ export function keyedResult(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(keyed.empty ? { empty: keyed.empty } : {}),
     ...(keyed.floats ? { floats: keyed.floats } : {}),
+    ...exactColumns(source, components, members, rows, width),
   };
 }
 
@@ -411,6 +458,14 @@ function snapshotCubeResult(
   },
 ): QueryResult {
   const components = query.measures.flatMap((m) => m.components);
+  const single = evaluation.pick === "last" || evaluation.pick === "first";
+  const decimals: Record<string, number> = Object.fromEntries(
+    components.flatMap((c) => {
+      const scale = cube.decimals?.[c.id];
+      return single && scale !== undefined && innerCombine(c) === "sum" ? [[c.id, scale]] : [];
+    }),
+  );
+  const scaled: Record<string, (string | null)[]> = {};
   const dims = query.dimensions;
   let columns = 0;
   const columnAt = dims.map((d) => (d.kind !== "time" ? columns++ : -1));
@@ -501,6 +556,7 @@ function snapshotCubeResult(
     }
     const found: Key[][] = [];
     const values: Value[][] = [];
+    const texts: (string | null)[][] = [];
     for (const [bucketId, bucket] of chosen) {
       for (const [groupId, group] of domain) {
         found.push(
@@ -511,31 +567,53 @@ function snapshotCubeResult(
             return o >= 0 ? (group[o] ?? null) : null;
           }),
         );
-        values.push(
+        const cells = components.map((c, j) => {
+          if (innerCombine(c) === undefined) return null;
+          const empty = c.aggregate === "sum" || c.aggregate === "count" ? 0 : null;
+          const at = bucket.instants
+            .map((instant) => acc.get(JSON.stringify([bucketId, instant, groupId]))?.[j] ?? empty)
+            .filter((v): v is number => v !== null);
+          if (at.length === 0) return null;
+          if (evaluation.pick === "avg") {
+            return executorFloat(at.reduce((a, v) => a + v, 0) / at.length, cube, c, true);
+          }
+          if (evaluation.pick === "min") return Math.min(...at);
+          if (evaluation.pick === "max") return Math.max(...at);
+          return executorFloat(at[0] ?? 0, cube, c);
+        });
+        values.push(cells);
+        texts.push(
           components.map((c, j) => {
-            if (innerCombine(c) === undefined) return null;
-            const empty = c.aggregate === "sum" || c.aggregate === "count" ? 0 : null;
-            const at = bucket.instants
-              .map((instant) => acc.get(JSON.stringify([bucketId, instant, groupId]))?.[j] ?? empty)
-              .filter((v): v is number => v !== null);
-            if (at.length === 0) return null;
-            if (evaluation.pick === "avg") {
-              return executorFloat(at.reduce((a, v) => a + v, 0) / at.length, cube, c, true);
-            }
-            if (evaluation.pick === "min") return Math.min(...at);
-            if (evaluation.pick === "max") return Math.max(...at);
-            return executorFloat(at[0] ?? 0, cube, c);
+            const scale = decimals[c.id];
+            const value = cells[j];
+            if (scale === undefined || typeof value !== "number") return null;
+            const instant = bucket.instants[0];
+            const units = exact.get(JSON.stringify([bucketId, instant, groupId]))?.[j] ?? 0n;
+            return numberUnscaled(value, scale) === units ? null : String(units);
           }),
         );
       }
     }
     const order = found.map((_, i) => i).sort((a, b) => compareRow(found[a] ?? [], found[b] ?? []));
     for (const i of order) {
+      components.forEach((c, j) => {
+        if (decimals[c.id] === undefined) return;
+        const column = scaled[c.id] ?? [];
+        column[rows.length] = texts[i]?.[j] ?? null;
+        scaled[c.id] = column;
+      });
       rows.push([...(found[i] ?? []), ...(values[i] ?? [])]);
       groupingSet.push(s);
     }
   });
+  for (const [id, column] of Object.entries(scaled)) {
+    if (column.every((t) => t === null)) delete scaled[id];
+    else for (let i = 0; i < rows.length; i++) column[i] ??= null;
+  }
   if (dims.length === 0 && rows.length === 0) rows.push(components.map(() => null));
+  for (const column of Object.values(scaled)) {
+    for (let i = 0; i < rows.length; i++) column[i] ??= null;
+  }
   return {
     columns: [
       ...dims.map((d) => ({
@@ -547,6 +625,8 @@ function snapshotCubeResult(
     rows,
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(cube.floats ? { floats: cube.floats } : {}),
+    ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
+    ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
   };
 }
 
@@ -790,6 +870,13 @@ export function filterCube(cube: DayCube, chosen: Record<string, readonly string
     values: Object.fromEntries(Object.entries(cube.values).map(([id, v]) => [id, pick(v)])),
     ...(cube.scaled
       ? { scaled: Object.fromEntries(Object.entries(cube.scaled).map(([id, v]) => [id, pick(v)])) }
+      : {}),
+    ...(cube.unrounded
+      ? {
+          unrounded: Object.fromEntries(
+            Object.entries(cube.unrounded).map(([id, v]) => [id, pick(v)]),
+          ),
+        }
       : {}),
   };
 }
