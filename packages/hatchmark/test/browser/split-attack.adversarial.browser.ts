@@ -101,9 +101,8 @@ const roots: Record<string, string> = {};
 beforeAll(async () => {
   const plain = await writeExample({}, { orders: DASHBOARD, picks: PICKS });
   const split = await writeExample({}, { orders: DASHBOARD, picks: PICKS });
-  const built = await buildProject(plain);
-  expect(built.code).toBe(0);
-  expect((await buildProject(split, ["--split"])).code).toBe(0);
+  const built = await Promise.all([buildProject(plain), buildProject(split, ["--split"])]);
+  expect(built.map((b) => b.code)).toEqual([0, 0]);
   roots.plain = path.join(plain, "dist");
   roots.split = path.join(split, "dist");
   server = createServer((req, res) => {
@@ -138,7 +137,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
   browser = await chromium.launch();
-});
+}, 240_000);
 
 afterAll(async () => {
   modes.clear();
