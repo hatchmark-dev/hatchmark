@@ -255,22 +255,22 @@ a fresh agent that knows Hatchmark only from the installed CLI and `hatchmark do
 against the data rather than against what the agent says it did. The tasks and the graders live in
 [`bench/src/agent/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench/src/agent).
 
-### Results for 0.1
+### Results for 0.1.0
 
 Every model passed all six tasks on the first try in each of its 18 runs. The medians per run:
 
 | Model             | First-try success | `check` runs | CLI errors | Wall time | Output tokens |
 | ----------------- | ----------------- | ------------ | ---------- | --------- | ------------- |
-| Claude Sonnet 5.5 | 18 of 18          | 1            | 0          | 26 s      | 1,653         |
-| Claude Opus 5.5   | 18 of 18          | 1            | 0.5        | 44 s      | 3,042         |
-| GPT-6.2 Sol       | 18 of 18          | 1            | 0          | 1.1 min   | 1,455         |
+| Claude Sonnet 5.5 | 18 of 18          | 1            | 0          | 25 s      | 1,317         |
+| Claude Opus 5.5   | 18 of 18          | 1            | 0          | 42 s      | 2,546         |
+| GPT-6.2 Sol       | 18 of 18          | 1            | 0          | 55 s      | 1,263         |
 
-Three runs per task and model, 54 runs in all, at commit b1856e1 of the 0.1 release candidate, with a
-20,000-row orders dataset. The agent is a general-purpose coding agent with shell, file and web tools, run with each model in
+Three runs per task and model, 54 runs in all, with the `hatchmark` 0.1.0 package installed from npm and
+a 20,000-row orders dataset. The agent is a general-purpose coding agent with shell, file and web tools, run with each model in
 turn; its system prompt is its own, not Claude Code's or Codex's. No step in any run's transcript
 named a path into Hatchmark's source, tests or docs, or a GitHub file page of the repository. The raw results,
 with each run's log of where the agent got lost, are in
-[`bench/results/agent-0.1.json`](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/results/agent-0.1.json).
+[`bench/results/agent-0.1.0.json`](https://github.com/hatchmark-dev/hatchmark/blob/main/bench/results/agent-0.1.0.json).
 
 ### The tasks
 
@@ -303,15 +303,14 @@ this directory. Revenue is the amount of paid orders."
 
 ### Where agents got lost
 
-- **Fixing a broken project** went the same way for every model: `HM2003` (unknown metric) and
-  `HM2010` (data file not found) on the first check, then `HM2018` (unknown column) once the path was
-  right.
-- **Setup** first checks sometimes flagged a metric written without `label`, `format` or `better`
-  (`HM3001`), or without the `time` column a weekly chart needs (`HM2005`), both fixed before the run
-  ended.
-- **Verifying their own work,** agents tried `hatchmark render --filter region=EMEA` before the
-  dashboard had a filter, and passed block positions (`--block 1`) where `explain` and `render` take
-  block ids.
+- **Fixing a broken project** started the same way for every model: `HM2003` (unknown metric) and
+  `HM2010` (data file not found) on the first check. The Claude models then saw `HM2018` (unknown
+  column) once the path was right; GPT-6.2 Sol fixed the column before its second check.
+- **Setup** went through in most runs. In one, the agent ran commands against a source named
+  `orders` before the project defined it, and its first check flagged the same (`HM2001`, unknown
+  source); it fixed both before the run ended.
+- **Verifying their own work,** agents passed block positions (`--block 2`) where `explain` takes
+  block ids, and once grouped a query by a column its metric's source doesn't expose (`HM2052`).
 - The docs agents read most were the topic list (`hatchmark docs`), the dashboards and metrics
   references, and the component page of the chart they were adding.
 
