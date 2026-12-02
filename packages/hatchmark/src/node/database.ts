@@ -175,8 +175,13 @@ const maxAgeMs = (source: DatabaseSource): number | undefined => {
   return age.days * 86_400_000;
 };
 
-const PASSWORD_PARAM =
-  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)/gi;
+const PARAM_VALUE = String.raw`\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)`;
+const PASSWORD_PARAM = new RegExp(`\\b((?:password|passwd|pwd)${PARAM_VALUE}`, "gi");
+const SECRET_QUERY_KEYS = new Set(["password", "sslpassword", "oauth_client_secret"]);
+const SECRET_PARAM = new RegExp(
+  `\\b((?:password|passwd|pwd|sslpassword|oauth_client_secret)${PARAM_VALUE}`,
+  "gi",
+);
 
 function urlPassword(connection: string): string | undefined {
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
@@ -274,7 +279,8 @@ export function secretsOf(connection: string, type: DatabaseSource["type"]): str
       out.add(url.password);
       out.add(decodeURIComponent(url.password));
     }
-    for (const param of url.searchParams.getAll("password")) out.add(param);
+    for (const [key, param] of url.searchParams)
+      if (SECRET_QUERY_KEYS.has(key.toLowerCase())) out.add(param);
   } catch {}
   for (const pair of (/\?([^#]*)/.exec(connection)?.[1] ?? "").split("&")) {
     const equals = pair.indexOf("=");
@@ -282,7 +288,7 @@ export function secretsOf(connection: string, type: DatabaseSource["type"]): str
     try {
       key = decodeURIComponent(key);
     } catch {}
-    if (key.toLowerCase() !== "password") continue;
+    if (!SECRET_QUERY_KEYS.has(key.toLowerCase())) continue;
     const value = pair.slice(equals + 1);
     out.add(value);
     try {
@@ -304,7 +310,7 @@ export function secretsOf(connection: string, type: DatabaseSource["type"]): str
     }
   }
   const semicolonDelimited = type === "sqlserver";
-  for (const match of connection.matchAll(PASSWORD_PARAM)) {
+  for (const match of connection.matchAll(SECRET_PARAM)) {
     const value = match[2] ?? "";
     const whole = semicolonValues.get((match.index ?? 0) + (match[1] ?? "").length);
     const firstWordOfSpacedPassword =
@@ -343,7 +349,7 @@ export function redact(
   if (connection !== undefined) {
     for (const secret of secretsOf(connection, type)) out = out.split(secret).join("***");
   }
-  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
+  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(SECRET_PARAM, "$1***");
 }
 
 /**

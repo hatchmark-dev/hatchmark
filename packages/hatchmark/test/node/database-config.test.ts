@@ -232,6 +232,17 @@ describe("redact", () => {
       ['host=127.0.0.1 port=1 password="fake leakFAKESECRET=x last" dbname=shop', "leakFAKESECRET"],
       ["host=127.0.0.1 port=1 dbname=shop password=fake leakFAKESECRET=x", "leakFAKESECRET"],
       ["host=127.0.0.1 port=1 password='fake' leakFAKESECRET=x dbname=shop", "leakFAKESECRET"],
+      ["host=127.0.0.1 port=1 dbname=shop sslpassword=fake leakFAKESECRET", "leakFAKESECRET"],
+      [
+        'host=127.0.0.1 port=1 sslpassword="fake leakFAKESECRET last" dbname=shop',
+        "leakFAKESECRET",
+      ],
+      ["oauth_client_secret=fake leakFAKESECRET host=127.0.0.1 port=1", "leakFAKESECRET"],
+      ["postgresql://reader@127.0.0.1:1/shop?sslpassword=fake%zzleakFAKESECRET", "leakFAKESECRET"],
+      [
+        "postgresql://reader@127.0.0.1:1/shop?oauth_client_secret=fake%zzleakFAKESECRET",
+        "leakFAKESECRET",
+      ],
       [
         'host=127.0.0.1 port=1 password="fake mid"leakFAKESECRET last dbname=shop',
         "leakFAKESECRET",
