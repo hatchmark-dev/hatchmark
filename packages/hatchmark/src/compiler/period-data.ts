@@ -6,7 +6,7 @@ import type {
 } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
-import { cellUnscaled, decimalNumber } from "./decimal.js";
+import { cellUnscaled, decimalNumber, numberUnscaled } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { SelectValue } from "./params.js";
 import { rangeKey } from "./periods.js";
@@ -211,6 +211,13 @@ export function cubeResult(
     });
   }
   const aggregate = (c: MeasureComponent, rows: number[]) => reaggregate(cube, c, rows);
+  const decimals = Object.fromEntries(
+    components.flatMap((c) => {
+      const scale = cube.decimals?.[c.id];
+      return c.reaggregate === "sum" && scale !== undefined ? [[c.id, scale] as const] : [];
+    }),
+  );
+  const scaled: Record<string, (string | null)[]> = {};
   const rows: unknown[][] = [];
   const groupingSet: number[] = [];
   query.groupingSets.forEach((set, s) => {
@@ -219,10 +226,27 @@ export function cubeResult(
       found.push({ keys: dims.map(() => null), rows: [] });
     found.sort((a, b) => compareRow(a.keys, b.keys));
     for (const group of found) {
-      rows.push([...group.keys, ...components.map((c) => aggregate(c, group.rows))]);
+      const cells = components.map((c) => aggregate(c, group.rows));
+      components.forEach((c, k) => {
+        const scale = decimals[c.id];
+        if (scale === undefined) return;
+        const total = unscaledSum(cube, c, group.rows, scale);
+        const value = cells[k];
+        const spelled =
+          total === undefined ||
+          (typeof value === "number" && numberUnscaled(value, scale) === total);
+        const column = scaled[c.id] ?? [];
+        column[rows.length] = spelled ? null : String(total);
+        scaled[c.id] = column;
+      });
+      rows.push([...group.keys, ...cells]);
       groupingSet.push(s);
     }
   });
+  for (const [id, column] of Object.entries(scaled)) {
+    if (column.every((t) => t === null)) delete scaled[id];
+    else for (let i = 0; i < rows.length; i++) column[i] ??= null;
+  }
   return {
     columns: [
       ...dims.map((d) => ({
@@ -235,6 +259,8 @@ export function cubeResult(
     ...(query.groupingSets.length > 1 ? { groupingSet } : {}),
     ...(cube.empty === undefined ? {} : { empty: cube.empty }),
     ...(cube.floats ? { floats: cube.floats } : {}),
+    ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
+    ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
   };
 }
 
@@ -539,13 +565,24 @@ function exactSum(cube: Aggregates, c: MeasureComponent, rows: number[]): number
     }
     return total === undefined ? undefined : Number(total);
   }
+  const total = unscaledSum(cube, c, rows, scale);
+  return total === undefined ? undefined : decimalNumber(total, scale);
+}
+
+function unscaledSum(
+  cube: Aggregates,
+  c: MeasureComponent,
+  rows: number[],
+  scale: number,
+): bigint | undefined {
+  const values = cube.values[c.id] ?? [];
   const texts = cube.scaled?.[c.id];
   let total: bigint | undefined;
   for (const i of rows) {
     const v = cellUnscaled(values[i] ?? null, texts?.[i], scale);
     if (v !== null) total = (total ?? 0n) + v;
   }
-  return total === undefined ? undefined : decimalNumber(total, scale);
+  return total;
 }
 
 // DuckDB adds floats in a thread-dependent order, so the executor keeps 15 significant digits of a

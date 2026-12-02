@@ -93,7 +93,7 @@ import {
   type PlacedBlock,
   resolveGrain,
 } from "../spec/units.js";
-import { decimalNumber } from "./decimal.js";
+import { cellUnscaled, decimalNumber } from "./decimal.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
@@ -169,6 +169,7 @@ interface IndexedQuery {
   nonFinite: Set<string>;
   merged: Set<string>;
   floats: Set<string>;
+  exact: Map<string, Exact>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -204,6 +205,21 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     raw.set(key, [...(raw.get(key) ?? []), held]);
   });
   const components = new Map(result.columns.map((c, i) => [c.name, i]));
+  const exact = new Map<string, Exact>();
+  for (const [name, scale] of Object.entries(result.decimals ?? {})) {
+    const column = components.get(name);
+    if (column === undefined) continue;
+    result.rows.forEach((row, i) => {
+      const value = row[column];
+      const unscaled = cellUnscaled(
+        typeof value === "number" ? value : null,
+        result.scaled?.[name]?.[i],
+        scale,
+      );
+      const key = rowKey(result.groupingSet?.[i] ?? 0, row.slice(0, dims).map(toKey));
+      if (unscaled !== null) exact.set(JSON.stringify([key, name]), { unscaled, scale });
+    });
+  }
   const others = new Map(
     (result.others ?? []).map((o) => [
       JSON.stringify([o.set ?? 0, o.rows, o.window ?? null]),
@@ -221,10 +237,11 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     nonFinite,
     merged,
     floats: new Set(result.floats),
+    exact,
   };
 }
 
-function exactDecimal(value: number): { unscaled: bigint; scale: number } | undefined {
+function exactDecimal(value: number): Exact | undefined {
   if (Number.isSafeInteger(value)) return { unscaled: BigInt(value), scale: 0 };
   const parts = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value));
   if (parts === null) return undefined;
@@ -237,17 +254,26 @@ function exactDecimal(value: number): { unscaled: bigint; scale: number } | unde
     : { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
 }
 
-function exactSum(values: readonly Value[]): number {
-  const terms = values.filter((v): v is number => v !== null);
-  if (terms.length === 0) return 0;
-  const exact = terms.map(exactDecimal);
-  if (exact.some((e) => e === undefined)) return terms.reduce((sum, t) => sum + t, 0);
-  const parts = exact as { unscaled: bigint; scale: number }[];
-  const scale = Math.max(...parts.map((e) => e.scale));
-  return decimalNumber(
-    parts.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n),
-    scale,
+interface Exact {
+  unscaled: bigint;
+  scale: number;
+}
+
+function exactSum(values: readonly { value: Value; exact: Exact | undefined }[]): {
+  value: number;
+  exact: Exact | undefined;
+} {
+  const terms = values.filter(
+    (v): v is { value: number; exact: Exact | undefined } => v.value !== null,
   );
+  const exact = terms.map((t) => t.exact ?? exactDecimal(t.value));
+  if (exact.some((e) => e === undefined)) {
+    return { value: terms.reduce((sum, t) => sum + t.value, 0), exact: undefined };
+  }
+  const parts = exact as Exact[];
+  const scale = Math.max(0, ...parts.map((e) => e.scale));
+  const unscaled = parts.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n);
+  return { value: decimalNumber(unscaled, scale), exact: { unscaled, scale } };
 }
 
 function divide(a: Value, b: Value): Value {
@@ -2032,10 +2058,11 @@ class Assembler {
   }
 
   private waterfallGap(
-    terms: [number, MeasureExpression | undefined][],
+    terms: [number, MeasureExpression | undefined, Exact | undefined][],
     balance: number,
   ): number | undefined {
-    const exact = terms.map(([value, expression]) => {
+    const exact = terms.map(([value, expression, known]) => {
+      if (known !== undefined) return known;
       if (expression !== undefined) {
         if (expression.op !== "ref") return undefined;
         const indexed = this.queries.get(expression.queryId);
@@ -2056,10 +2083,28 @@ class Assembler {
     return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
   }
 
+  private exactCell(
+    expression: MeasureExpression | undefined,
+    keys: readonly Key[],
+  ): Exact | undefined {
+    if (expression?.op !== "ref") return undefined;
+    const indexed = this.queries.get(expression.queryId);
+    const measure = indexed?.query.measures.find((m) => m.metric === expression.metric);
+    if (measure?.combine.op !== "identity") return undefined;
+    return indexed?.exact.get(JSON.stringify([rowKey(0, keys), measure.combine.component]));
+  }
+
   private firstDay(
     block: Block & { type: "waterfall" },
     daily: BlockPlan["daily"],
-  ): { opening: number; start: string; steps: Value[] } | undefined {
+  ):
+    | {
+        opening: number;
+        openingExact: Exact | undefined;
+        start: string;
+        steps: { value: number; exact: Exact | undefined }[];
+      }
+    | undefined {
     const balance = daily?.[block.metric];
     const rows = daily?.[waterfallRows(block.metric)];
     if (daily === undefined || balance === undefined || rows === undefined) return undefined;
@@ -2071,9 +2116,15 @@ class Assembler {
     const after = days.slice(at + 1);
     return {
       opening,
+      openingExact: this.exactCell(balance, [day]),
       start: after[0] ?? day,
       steps: block.steps.map((metric) =>
-        exactSum(after.map((d) => this.evaluate(daily[metric], 0, [d]))),
+        exactSum(
+          after.map((d) => ({
+            value: this.evaluate(daily[metric], 0, [d]),
+            exact: this.exactCell(daily[metric], [d]),
+          })),
+        ),
       ),
     };
   }
@@ -2099,20 +2150,33 @@ class Assembler {
     const startExpression = late ? plan.daily?.[block.metric] : openingExpression;
     const steps = whole.map((s, i) => ({
       metric: s.metric,
-      value: late && s.value !== null ? (late.steps[i] ?? null) : s.value,
+      value: late && s.value !== null ? (late.steps[i]?.value ?? null) : s.value,
     }));
+    const negate = (e: Exact | undefined) => e && { unscaled: -e.unscaled, scale: e.scale };
     const moved = steps.reduce((sum, s) => sum + (s.value ?? 0), 0);
     const unexplained =
       opening === null || closing === null
         ? undefined
         : this.waterfallGap(
             [
-              [closing, closingExpression],
-              [-opening, bounds?.kind === "unbounded" ? undefined : startExpression],
-              ...steps.map((s, i): [number, MeasureExpression | undefined] => [
-                -(s.value ?? 0),
-                plan.measures[block.steps[i] as string],
-              ]),
+              [closing, closingExpression, this.exactCell(closingExpression, [])],
+              bounds?.kind === "unbounded"
+                ? [-opening, undefined, { unscaled: 0n, scale: 0 }]
+                : [
+                    -opening,
+                    startExpression,
+                    negate(late ? late.openingExact : this.exactCell(openingExpression, [])),
+                  ],
+              ...steps.map((s, i): [number, MeasureExpression | undefined, Exact | undefined] => {
+                const expression = plan.measures[block.steps[i] as string];
+                return [
+                  -(s.value ?? 0),
+                  expression,
+                  s.value === null
+                    ? { unscaled: 0n, scale: 0 }
+                    : negate(late ? late.steps[i]?.exact : this.exactCell(expression, [])),
+                ];
+              }),
             ],
             Math.max(Math.abs(opening), Math.abs(closing)),
           );

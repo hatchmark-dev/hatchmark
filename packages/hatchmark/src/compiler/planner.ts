@@ -863,9 +863,13 @@ function planBlockAt(
               }
             : ctx;
         const read = counted === ctx ? [block.metric] : [block.metric, rows];
+        const opening = planReading(ctx, [block.metric], [], [[]], "opening", names);
         return {
           measures: planReading(ctx, names, [], [[]], "none", true),
-          previous: planReading(counted, read, [], [[]], "opening", names),
+          previous:
+            counted === ctx
+              ? opening
+              : mergeReadings([opening, planReading(counted, [rows], [], [[]], "before", names)]),
           daily: planReading(
             counted,
             [...read, ...block.steps],

@@ -155,9 +155,10 @@ export interface PlannedWindow {
    * the executable definition; KPI and text comparisons use it with each block's compare override.
    * "opening" reads the window that ends where the range's own window starts, as many days long, so
    * a point-in-time metric over it is its value when the range starts (a waterfall's first bar);
-   * all_time has none.
+   * all_time has none. "before" reads every row before the range's own window starts (a
+   * waterfall's test for whether a group has any row before the period).
    */
-  shift: Comparison | "opening";
+  shift: Comparison | "opening" | "before";
   /** The metric's time column that places rows in the window. Absent only for "all_time". */
   column?: string;
   /**
