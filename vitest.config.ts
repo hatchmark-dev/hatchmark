@@ -14,6 +14,7 @@ export default defineConfig({
       "action/test/*.test.ts",
     ],
     globalSetup: ["packages/hatchmark/test/setup-runtime.ts"],
+    setupFiles: ["packages/hatchmark/test/setup-counties.ts"],
     sequence: { sequencer: DurationSequencer },
   },
 });

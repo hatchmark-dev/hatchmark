@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     include: ["packages/*/test/browser/**/*.browser.ts", "bench/test/**/*.browser.ts"],
     globalSetup: ["packages/hatchmark/test/setup-runtime.ts"],
+    setupFiles: ["packages/hatchmark/test/setup-counties.ts"],
     testTimeout: 60_000,
     hookTimeout: 60_000,
   },

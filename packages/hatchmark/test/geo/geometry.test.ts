@@ -119,7 +119,7 @@ describe.each([
   });
 
   it(`stays within ${budget} KB gzipped`, () => {
-    const source = readFileSync(new URL(`../../src/geo/${file}`, import.meta.url));
+    const source = readFileSync(new URL(`../../../render/src/geo/${file}`, import.meta.url));
     expect(gzipSync(source, { level: 9 }).length).toBeLessThanOrEqual(budget * 1024);
   });
 });

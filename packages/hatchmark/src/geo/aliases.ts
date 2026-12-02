@@ -5,7 +5,7 @@ import {
   US_RETIRED_COUNTIES,
   US_STATE_ENTRIES,
 } from "@hatchmark/render/geo/aliases-us.js";
-import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
+import type { GeoRegion } from "@hatchmark/render/geo/types.js";
 import { editDistance } from "../diagnostics/suggest.js";
 import { ADMIN1, type Admin1GeoId } from "./aliases-admin1.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "./aliases-world.js";
@@ -252,12 +252,21 @@ const SAINT: readonly (readonly [RegExp, string])[] = [
   [/\bSte\. /g, "Sainte "],
 ];
 
+let countyRegions: (() => readonly Pick<GeoRegion, "id" | "name">[]) | undefined;
+
+/**
+ * Sets where county aliases read county names. Each host passes the county boundaries it has, so
+ * the period engine reads the ones its page loaded instead of carrying them.
+ */
+export function useCountyRegions(regions: () => readonly Pick<GeoRegion, "id" | "name">[]): void {
+  countyRegions = regions;
+  tables.delete("us-counties");
+}
+
 function usCountyTable(): AliasTable {
+  if (countyRegions === undefined) throw new Error("no county names: call useCountyRegions first");
   const states = new Map(US_STATE_ENTRIES.map((s) => [s.usps, s.name]));
-  const counties = [
-    ...US_COUNTIES.regions,
-    ...US_RETIRED_COUNTIES.map((c) => ({ id: c.fips, ...c })),
-  ];
+  const counties = [...countyRegions(), ...US_RETIRED_COUNTIES.map((c) => ({ id: c.fips, ...c }))];
   const sources = counties.map(({ id: fips, name: label }): Source => {
     const full = label.slice(0, -4);
     const usps = label.slice(-2);
