@@ -231,7 +231,7 @@ describe.each([
     await button.click();
     await expect.poll(() => tab.locator("#picks").textContent()).toBe(JSON.stringify({}));
     await expect.poll(() => revenue.locator(".hm-kpi-value").textContent()).toBe(before);
-    expect(await button.getAttribute("aria-pressed")).toBe("false");
+    await expect.poll(() => button.getAttribute("aria-pressed")).toBe("false");
     await tab.close();
   });
 

@@ -230,6 +230,15 @@ describe.each([
         await page.evaluate(() => (document.querySelector("hatchmark-scope") as Scope).picks),
       ).toEqual({});
       await expect.poll(() => focused(page)).toBe("ranges.top_countries hm-top_countries-t");
+      await page.locator('hatchmark-chart[block="ranges.top_countries"]').evaluate(
+        (el) =>
+          new Promise((redrawn) => {
+            new MutationObserver(redrawn).observe(el.shadowRoot as ShadowRoot, { childList: true });
+            (el.closest("hatchmark-scope") as HTMLElement).style.cssText =
+              "display:block;width:1000px";
+          }),
+      );
+      expect(await focused(page)).toBe("ranges.top_countries hm-top_countries-t");
       await page.close();
     });
 
@@ -246,6 +255,38 @@ describe.each([
     await page.keyboard.press("Enter");
     await expect.poll(() => chips(page)).toEqual([]);
     await expect.poll(() => focused(page)).toMatch(/^global_payments\.top_countries /);
+    await page.close();
+  });
+
+  it("keeps a keyboard reader's focus on the pick when the chart redraws before its picked rows arrive", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/Germany/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${served.origin}/two`);
+    const list = page.locator('hatchmark-chart[block="global_payments.top_countries"]');
+    const button = pickButton(page, "global_payments.top_countries", "Germany");
+    await expect.poll(() => button.count()).toBe(1);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => {
+      (document.querySelector("hatchmark-scope") as HTMLElement).style.cssText =
+        "display:block;width:1000px";
+    });
+    await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
+    expect(await focused(page)).toBe("global_payments.top_countries hm-pick-b");
+    release();
+    await expect
+      .poll(() => list.evaluate((el) => (el as Chart).payload?.state.picks))
+      .toEqual({ country: "Germany" });
+    expect(await focused(page)).toBe("global_payments.top_countries hm-pick-b");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => chips(page)).toEqual([]);
     await page.close();
   });
 

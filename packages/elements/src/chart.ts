@@ -259,11 +259,34 @@ export class HatchmarkChart extends Base {
     const measured = this.#width ?? Math.floor(this.getBoundingClientRect().width);
     const width = measured > 0 ? measured : "tiers";
     const phone = phoneViewport?.matches ?? false;
+    const refocus = this.#keepFocus(root);
     this.#paint(
       `<style>${blockStyles(payload, width, phone)}</style>${lateNotice(payload)}${renderBlock(payload, { width, phone, geographies: this.#geographies })}`,
     );
     this.#wirePicks(payload, root);
     this.#unmount = mount(root);
+    refocus();
+  }
+
+  #keepFocus(root: ShadowRoot): () => void {
+    const held = root.activeElement;
+    if (held === null) return () => {};
+    const tabIndex = held.getAttribute("tabindex");
+    const key = held.closest<HTMLElement>("[data-hm-k]")?.dataset.hmK;
+    const selector =
+      key !== undefined
+        ? `[data-hm-k="${CSS.escape(key)}"] .hm-pick-b`
+        : held.id
+          ? `#${CSS.escape(held.id)}`
+          : undefined;
+    return () => {
+      if (selector === undefined || root.activeElement !== null) return;
+      const target = root.querySelector<HTMLElement>(selector);
+      if (target === null) return;
+      if (tabIndex !== null && !target.hasAttribute("tabindex"))
+        target.setAttribute("tabindex", tabIndex);
+      target.focus({ preventScroll: true });
+    };
   }
 
   #paint(html: string): void {
