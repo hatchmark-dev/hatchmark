@@ -168,8 +168,8 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
 - A question with no single answer, such as `--compare previous_period` with `--by` or `--limit`
   on a series, is HM3007. `--compare none` with `--grain` or `--by` changes nothing.
 - With `--dashboard` and nothing else that changes the page, a series or rows answer reads the
-  page at its own comparison, so it gives the numbers the page's charts and tables show. Charts and tables show no comparison, so neither does
-  the answer: its `window.compare` is `none`.
+  page at its own comparison, so it gives the numbers the page's charts and tables show. Charts
+  and tables show no comparison, so neither does the answer: its `window.compare` is `none`.
 - Diagnostics about the data give only their code and title, since their text can quote data;
   `check` and `build` print the details.
 - Human output prints the formatted values, or a Markdown table of at most 50 rows, then the
