@@ -122,7 +122,7 @@ async function open(site: string, layout: string, query: string) {
 
 const kpis = (page: Page) =>
   page
-    .locator("main .hm-kpi")
+    .locator("main .hm-kpi:not([data-hm-restricted])")
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText.trim()));
 
 async function controls(page: Page) {
@@ -157,6 +157,12 @@ for (const layout of Object.keys(LAYOUTS)) {
         const { page, errors } = await open("split", layout, query);
         const kept = BLOCKS.flatMap((id, i) => (refused.includes(id) ? [] : [all[i]]));
         expect(await kpis(page), at).toEqual(kept);
+        expect(
+          await page
+            .locator("main [data-hm-restricted]")
+            .evaluateAll((els) => els.map((el) => el.getAttribute("data-hm-restricted"))),
+          at,
+        ).toEqual(BLOCKS.filter((id) => refused.includes(id)));
         expect(
           await page
             .locator("main [data-hm-filter-band]")

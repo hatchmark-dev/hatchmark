@@ -16,7 +16,10 @@ import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type:
 const LOOK = { palette: "bluebell" } as const;
 
 const dashboards: [string, DashboardData][] = [
-  ...GALLERY.map((e): [string, DashboardData] => [`${e.component}/${e.variant}`, e.data]),
+  ...GALLERY.filter((e) => e.component !== "restricted").map((e): [string, DashboardData] => [
+    `${e.component}/${e.variant}`,
+    e.data,
+  ]),
   ["global-sales", GLOBAL_SALES as unknown as DashboardData],
 ];
 

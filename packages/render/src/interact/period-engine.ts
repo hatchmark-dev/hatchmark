@@ -25,6 +25,7 @@ export interface Engine {
     parts: unknown[],
   ): { data: unknown; periods?: unknown; segments?: unknown };
   look(palette: string): void;
+  restrict(stubs: unknown[], order: readonly string[]): void;
 }
 
 let engine: Promise<Engine> | undefined;

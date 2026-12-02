@@ -80,7 +80,7 @@ function sliceChart(chart: unknown, first: number, count: number): unknown {
   );
 }
 
-const zoomed = GALLERY.flatMap((entry) =>
+const zoomed = GALLERY.filter((entry) => entry.component !== "restricted").flatMap((entry) =>
   entry.data.blocks
     .filter(zoomable)
     .map((block) => [`${entry.component}/${entry.variant}/${block.id}`, entry, block.id] as const),

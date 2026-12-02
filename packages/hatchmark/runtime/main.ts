@@ -475,8 +475,9 @@ declare global {
 
 interface SplitPage {
   data: unknown;
-  order: unknown;
-  parts: { block: string; href: string }[];
+  order: { blocks: string[] };
+  parts: { block: string; pick?: string; href: string }[];
+  stubs: { id: string }[];
   engine: string;
   geo: string[];
   palette: string;
@@ -506,6 +507,10 @@ async function loadParts(): Promise<void> {
   const loaded = await fetched;
   const refused = new Set(
     split.parts.filter((_, i) => loaded[i] === undefined).map((p) => p.block),
+  );
+  engine.restrict(
+    split.stubs.filter((stub) => refused.has(stub.id)),
+    split.order.blocks,
   );
   const parts = loaded.filter(
     (part, i) => part !== undefined && !refused.has(split.parts[i]?.block ?? ""),

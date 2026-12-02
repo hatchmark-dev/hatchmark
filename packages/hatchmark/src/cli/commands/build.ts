@@ -399,6 +399,7 @@ export async function build(
           ...(pick ? { pick } : {}),
           href: name,
         })),
+        stubs: split.stubs,
         engine: pageAssets.periods,
         palette: look.theme.palette,
         geo: (Object.keys(geographies) as GeographyId[]).flatMap(

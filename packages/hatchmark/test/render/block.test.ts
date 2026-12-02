@@ -24,7 +24,7 @@ const LOOK = { palette: "bluebell" } as const;
 const WIDTHS = [190, 333, 599, 600, 1111, 1600];
 
 const dashboards: DashboardData[] = [
-  ...GALLERY.map((e) => e.data),
+  ...GALLERY.filter((e) => e.component !== "restricted").map((e) => e.data),
   GLOBAL_SALES as unknown as DashboardData,
 ];
 

@@ -167,6 +167,7 @@ async function cards(page: Page) {
   return page.evaluate(() =>
     [...document.querySelectorAll("main > *")]
       .flatMap((el) => (el.querySelector(".hm-kpi") ? [...el.querySelectorAll(".hm-kpi")] : [el]))
+      .filter((el) => !el.matches("[data-hm-restricted]"))
       .map((el) => (el as HTMLElement).innerText.trim())
       .filter(Boolean),
   );

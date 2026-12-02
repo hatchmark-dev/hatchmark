@@ -1,5 +1,6 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { reportBandPlan } from "@hatchmark/render/report-layout.js";
+import type { RestrictedBlock } from "@hatchmark/render/restricted.js";
 import { blockMetricSets, blockSources, type Project } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { PageData } from "./page-state.js";
@@ -32,6 +33,8 @@ export interface SplitPage {
   shell: PageShell;
   /** Each block's part, in page order, each followed by its pick parts. */
   parts: SplitPart[];
+  /** What the page draws in place of each block, in page order, when the reader can't open it. */
+  stubs: RestrictedBlock[];
 }
 
 export interface SplitPart {
@@ -607,7 +610,25 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
     });
     return [main, ...pickParts];
   });
-  return { shell: { page: shell, order: { blocks, queries } }, parts };
+  const label = (metric: string) => page.data.metrics[metric]?.label ?? metric;
+  const stubs = page.data.blocks.map((b): RestrictedBlock => {
+    const title =
+      b.title !== undefined && !b.title.includes("{{")
+        ? b.title
+        : b.type === "kpi"
+          ? label(b.metric)
+          : undefined;
+    return {
+      id: b.id,
+      type: b.type,
+      restricted: true,
+      ...(title === undefined ? {} : { title }),
+      span: b.span,
+      ...(b.height === undefined ? {} : { height: b.height }),
+      metrics: setOf(b.id).map(label),
+    };
+  });
+  return { shell: { page: shell, order: { blocks, queries } }, parts, stubs };
 }
 
 function shownKeys(page: PageData, block: string): Set<string> {
