@@ -314,7 +314,12 @@ describe("resolveRange (#14)", () => {
           if (moved?.kind !== "bounded") throw new Error("unbounded");
           const aligned = window.start.endsWith("-01") && window.end.endsWith("-01");
           const start = oracle(window.start, by);
-          const end = aligned ? oracle(window.end, by) : iso(Date.parse(oracle(lastDay, by)) + DAY);
+          const monthEnd = window.end.endsWith("-01");
+          const end = aligned
+            ? oracle(window.end, by)
+            : monthEnd
+              ? oracle(`${lastDay.slice(0, 8)}01`, by + 1)
+              : iso(Date.parse(oracle(lastDay, by)) + DAY);
           const delta = length(moved) - days;
           const sameMonth = !aligned && window.start.slice(0, 7) === lastDay.slice(0, 7);
           if (
@@ -322,7 +327,7 @@ describe("resolveRange (#14)", () => {
             moved.end !== end ||
             length(moved) <= 0 ||
             (by % 12 === 0 && Math.abs(delta) > 1) ||
-            (sameMonth && (delta > 0 || delta < -3))
+            (sameMonth && Math.abs(delta) > 3)
           ) {
             failures.push(
               `${window.start} +${days}d by ${by}: got ${moved.start}..${moved.end} want ${start}..${end}`,

@@ -19,13 +19,13 @@ const isMonthEnd = (d: string) =>
 
 const monthly = [
   "date,amount",
-  ...days("2024-01-01", "2026-09-30")
+  ...days("2023-01-01", "2026-09-30")
     .filter(isMonthEnd)
     .map((d, i) => `${d},${100 + ((i * 37) % 41)}`),
 ].join("\n");
 const daily = [
   "date,amount",
-  ...days("2024-01-01", "2026-09-30").map((d, i) => `${d},${(i * 7) % 13}`),
+  ...days("2023-01-01", "2026-09-30").map((d, i) => `${d},${(i * 7) % 13}`),
 ].join("\n");
 const anchor = ["date,amount", "2026-10-31,1"].join("\n");
 
@@ -43,6 +43,16 @@ const RANGES: Record<string, { spec: unknown; start: string; end: string }> = {
     spec: { start: "2026-01-15", end: "2026-12-20" },
     start: "2026-01-15",
     end: "2026-12-20",
+  },
+  explicit_month_end: {
+    spec: { start: "2026-02-15", end: "2026-03-01" },
+    start: "2026-02-15",
+    end: "2026-03-01",
+  },
+  explicit_leap: {
+    spec: { start: "2024-03-15", end: "2024-04-01" },
+    start: "2024-03-15",
+    end: "2024-04-01",
   },
 };
 const SHIFTS = [

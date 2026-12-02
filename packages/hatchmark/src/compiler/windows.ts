@@ -151,8 +151,9 @@ function anchored(unit: TimeGrain, anchors: Anchors): ResolvedGrain {
  *   A window of whole months (start and end on the 1st) shifted by months, quarters or years moves
  *   both ends and stays whole months. Any other window moves its first and last day, each keeping
  *   its day of the month clamped to the target month (Mar 31 minus a month is Feb 28/29), so it is
- *   never empty; day and week shifts keep its day count exactly, and a to-date range covers the
- *   same elapsed days of its bucket.
+ *   never empty, and a {shift} by months or quarters moves a last day at a month's end to the
+ *   target month's end (Feb 29 minus a month is Jan 31); day and week shifts keep its day count
+ *   exactly, and a to-date range covers the same elapsed days of its bucket.
  * - all_time is unbounded and has no comparison: undefined for any shift but "none".
  * - Throws a RangeError for a window that reaches outside SUPPORTED_DATES, current or shifted.
  */
@@ -182,10 +183,18 @@ export function resolveRange(
         : typeof shift === "object"
           ? moved(shift.shift.unit, shift.shift.by)
           : undefined;
+  const monthEnds =
+    typeof shift === "object" && (shift.shift.unit === "month" || shift.shift.unit === "quarter");
+  const lastDay = (last: Ymd, s: { unit: TimeGrain; n: number }) => {
+    const moved = addUnits(last, s.unit, s.n);
+    return monthEnds && last.d === daysInMonth(last.y, last.m)
+      ? { ...moved, d: daysInMonth(moved.y, moved.m) }
+      : moved;
+  };
   const move = (start: Ymd, end: Ymd, s: { unit: TimeGrain; n: number }) =>
     s.unit !== "day" && s.unit !== "week" && start.d === 1 && end.d === 1
       ? result(addUnits(start, s.unit, s.n), addUnits(end, s.unit, s.n))
-      : result(addUnits(start, s.unit, s.n), addDays(addUnits(addDays(end, -1), s.unit, s.n), 1));
+      : result(addUnits(start, s.unit, s.n), addDays(lastDay(addDays(end, -1), s), 1));
 
   if ("start" in spec) {
     const start = parse(spec.start);
