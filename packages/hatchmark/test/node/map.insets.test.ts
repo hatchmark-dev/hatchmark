@@ -1,14 +1,14 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, KpiData, MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { US_STATE_ENTRIES } from "@hatchmark/render/geo/aliases-us.js";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { runAll } from "../../src/cli/commands/build.js";
-import type { DashboardData, KpiData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { runDashboard } from "../../src/compiler/run.js";
-import { US_STATE_ENTRIES } from "../../src/geo/aliases-us.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { createDatabaseStore, createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 import {

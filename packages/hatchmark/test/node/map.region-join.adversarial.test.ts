@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { MapData, MapValue } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { MapData, MapValue } from "../../src/compiler/dashboard-data.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { loadAt, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

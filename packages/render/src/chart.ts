@@ -1,3 +1,4 @@
+import { yTicks } from "./axis.js";
 import type {
   BlockCommon,
   DashboardData,
@@ -5,12 +6,11 @@ import type {
   Series,
   SeriesGroup,
   Value,
-} from "../compiler/dashboard-data.js";
-import type { Geography } from "../geo/types.js";
-import type { LayoutTier } from "../spec/layout.js";
-import { yTicks } from "./axis.js";
+} from "./compiler/dashboard-data.js";
 import { formatTicks } from "./format.js";
+import type { Geography } from "./geo/types.js";
 import { textWidth } from "./measure.js";
+import type { LayoutTier } from "./spec/layout.js";
 import type { GeographyId } from "./spec-types.js";
 import { esc, r, svgLine, svgText } from "./svg.js";
 import type { Paint, Theme } from "./theme.js";

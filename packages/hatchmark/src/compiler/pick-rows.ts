@@ -1,4 +1,4 @@
-import type { BlockData } from "./dashboard-data.js";
+import type { BlockData } from "@hatchmark/render/compiler/dashboard-data.js";
 
 type BlockPick = NonNullable<BlockData["pick"]>;
 

@@ -1,11 +1,15 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type {
+  BarListData,
+  DashboardData,
+  TableData,
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, describe, expect, it } from "vitest";
-import type { BarListData, DashboardData, TableData } from "../../src/compiler/dashboard-data.js";
 import { crossKey } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";

@@ -1,6 +1,6 @@
+import { cohortScale, cssPaint, DEFAULT_THEME, renderBlocks } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { cohortScale, cssPaint, DEFAULT_THEME, renderBlocks } from "../../src/render/index.js";
 
 const number = (text: string) => Number(text.replace(/[%,$\s]/g, "").replace("\u2212", "-"));
 

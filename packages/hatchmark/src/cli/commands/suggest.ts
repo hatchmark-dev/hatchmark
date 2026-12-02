@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { VERSION } from "@hatchmark/render/version.js";
 import {
   createReport,
   type Diagnostic,
   docsCommand,
   renderHuman,
 } from "../../diagnostics/index.js";
-import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type ExitCode } from "../io.js";
 

@@ -1,19 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
 import type {
   BlockData,
   DashboardData,
   KpiData,
   LineData,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   cssPaint,
   DEFAULT_THEME,
   LAYOUTS,
   renderBlocks,
   renderDashboardPage,
-} from "../../src/render/index.js";
-import type { GroupLayout } from "../../src/spec/layout.js";
+} from "@hatchmark/render/index.js";
+import type { GroupLayout } from "@hatchmark/render/spec/layout.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 const sample = (variant: string) => {
   const found = GALLERY.find((v) => v.variant === variant);

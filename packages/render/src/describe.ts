@@ -1,12 +1,3 @@
-import type {
-  BarData,
-  LineData,
-  PieData,
-  ScatterData,
-  ScatterPoint,
-  Value,
-  WaterfallData,
-} from "../compiler/dashboard-data.js";
 import { describeNotes, type NoteRuntime, noteRuntime, placeNotes } from "./annotations.js";
 import { barCategories } from "./bar.js";
 import {
@@ -18,6 +9,15 @@ import {
   SHARE,
   seriesName,
 } from "./chart.js";
+import type {
+  BarData,
+  LineData,
+  PieData,
+  ScatterData,
+  ScatterPoint,
+  Value,
+  WaterfallData,
+} from "./compiler/dashboard-data.js";
 import { formatBucket, formatSpan, formatValue } from "./format.js";
 import { plottedValues, readoutHead, readoutValue } from "./line.js";
 import { bucketLines, bucketName, partialPositions } from "./partial.js";

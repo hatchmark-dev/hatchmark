@@ -1,4 +1,4 @@
-import { LAYOUTS, type LayoutTier, NAV_SIDEBAR_MIN, NAV_TIER } from "../spec/layout.js";
+import { LAYOUTS, type LayoutTier, NAV_SIDEBAR_MIN, NAV_TIER } from "./spec/layout.js";
 
 /** The page width below which blocks are drawn for phones. */
 const PHONE = Math.min(...LAYOUTS.filter((l) => !l.mobile).map((l) => l.min));

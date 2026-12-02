@@ -1,8 +1,8 @@
+import { cardWidth, LAYOUTS } from "@hatchmark/render/page.js";
+import { textMetrics } from "@hatchmark/render/spec/text.js";
+import { renderMarkdown, textCardHeight } from "@hatchmark/render/text.js";
 import { describe, expect, it } from "vitest";
-import { cardWidth, LAYOUTS } from "../../src/render/page.js";
-import { renderMarkdown, textCardHeight } from "../../src/render/text.js";
 import { checkReferences } from "../../src/spec/index.js";
-import { textMetrics } from "../../src/spec/text.js";
 import { projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };

@@ -11,6 +11,8 @@ const FONT_URL = /"(?:\.\.\/)+hatchmark\/assets\/fonts\/([\w-]+\.woff2)"/g;
 /** Engine code a browser package must never carry: the CLI, data adapters, servers and MCP. */
 export const SERVER_ONLY = /packages\/hatchmark\/src\/(?:cli|data|dev|mcp|serve)\/|duckdb|^node:/;
 
+const BUNDLED = new Set(["@hatchmark/render"]);
+
 /**
  * Builds a package for npm into its dist folder: an ESM bundle of each entry with the engine code it
  * uses and the fonts it loads, its declarations, and nothing from SERVER_ONLY. The entries named in
@@ -22,9 +24,10 @@ export async function buildPackage(
   lazy: string[] = [],
 ): Promise<string[]> {
   const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
-  const external = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }).flatMap(
-    (name) => [name, `${name}/*`],
-  );
+  const dependencies = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
+  const external = dependencies
+    .filter((name) => !BUNDLED.has(name))
+    .flatMap((name) => [name, `${name}/*`]);
   const out = path.join(root, "dist");
   await rm(out, { recursive: true, force: true });
   const groups = [true, false]
@@ -44,6 +47,7 @@ export async function buildPackage(
         target: "es2022",
         jsx: "automatic",
         external,
+        conditions: ["hatchmark-source"],
         outdir: out,
         chunkNames: "[name]-[hash]",
         metafile: true,
@@ -89,7 +93,7 @@ export async function buildPackage(
       if (specifier === undefined) continue;
       if (!specifier.startsWith(".")) {
         const name = specifier.match(/^(@[^/]+\/)?[^/]+/)?.[0] ?? specifier;
-        if (!external.includes(name)) unresolved.push(`${file}: ${specifier}`);
+        if (!dependencies.includes(name)) unresolved.push(`${file}: ${specifier}`);
         continue;
       }
       const target = path.join(types, path.dirname(file), specifier);

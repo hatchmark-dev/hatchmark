@@ -1,5 +1,5 @@
-import type { BarData, LineData } from "../compiler/dashboard-data.js";
 import { isNumber, type RenderContext } from "./chart.js";
+import type { BarData, LineData } from "./compiler/dashboard-data.js";
 import { formatBucket, formatDay, formatRange, parseDate } from "./format.js";
 import { r } from "./svg.js";
 import type { ColorKey, Paint } from "./theme.js";

@@ -1,4 +1,4 @@
-import type { DashboardData } from "../compiler/dashboard-data.js";
+import type { DashboardData } from "./compiler/dashboard-data.js";
 import { esc } from "./svg.js";
 import { type Theme, typeCss } from "./theme.js";
 

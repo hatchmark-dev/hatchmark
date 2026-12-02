@@ -1,10 +1,14 @@
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type {
+  DashboardData,
+  GrainSwitch,
+  Series,
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { formatBucket, formatValue } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, GrainSwitch, Series } from "../../src/compiler/dashboard-data.js";
-import { formatBucket, formatValue } from "../../src/render/index.js";
 import type { TimeGrain } from "../../src/spec/index.js";
 import {
   buildProject,

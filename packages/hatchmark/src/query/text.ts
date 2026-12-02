@@ -1,11 +1,11 @@
-import type { DateSpan } from "../compiler/index.js";
 import {
   formatDate,
   formatKey,
   formatPreviousSpan,
   formatReadAt,
   formatSpan,
-} from "../render/format.js";
+} from "@hatchmark/render/format.js";
+import type { DateSpan } from "../compiler/index.js";
 import type { QueryAnswer, RowValue, ValueAnswer } from "./answer.js";
 
 export const ANSWER_TEXT_MAX_LINES = 50;

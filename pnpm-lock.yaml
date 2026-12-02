@@ -211,6 +211,9 @@ importers:
 
   packages/elements:
     dependencies:
+      '@hatchmark/render':
+        specifier: workspace:*
+        version: link:../render
       d3-array:
         specifier: ^3.2.5
         version: 3.2.5
@@ -233,6 +236,9 @@ importers:
       '@duckdb/node-api':
         specifier: 2.0.1-r.1
         version: 2.0.1-r.1
+      '@hatchmark/render':
+        specifier: workspace:*
+        version: link:../render
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -312,6 +318,9 @@ importers:
 
   packages/preview:
     dependencies:
+      '@hatchmark/render':
+        specifier: workspace:*
+        version: link:../render
       d3-array:
         specifier: ^3.2.5
         version: 3.2.5
@@ -356,6 +365,28 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.3.1(react@19.3.1)
+
+  packages/render:
+    dependencies:
+      d3-array:
+        specifier: ^3.2.5
+        version: 3.2.5
+      d3-scale:
+        specifier: ^4.0.3
+        version: 4.0.3
+      d3-shape:
+        specifier: ^3.2.1
+        version: 3.2.1
+    devDependencies:
+      '@types/d3-array':
+        specifier: ^3.2.2
+        version: 3.2.2
+      '@types/d3-scale':
+        specifier: ^4.0.9
+        version: 4.0.9
+      '@types/d3-shape':
+        specifier: ^3.2.0
+        version: 3.2.0
 
 packages:
 

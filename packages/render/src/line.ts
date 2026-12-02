@@ -1,5 +1,4 @@
 import { area as d3area, line as d3line } from "d3-shape";
-import type { LineData, Value } from "../compiler/dashboard-data.js";
 import {
   NOTE_ROW,
   type NotePlan,
@@ -30,6 +29,7 @@ import {
   svgRoot,
   yAxis,
 } from "./chart.js";
+import type { LineData, Value } from "./compiler/dashboard-data.js";
 import { formatValue } from "./format.js";
 import { stackLabels } from "./labels.js";
 import { textWidth, truncateEnd } from "./measure.js";

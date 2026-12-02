@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import type * as render from "@hatchmark/render/index.js";
 import { chromium } from "playwright";
 import type {
   BarData,
@@ -13,10 +14,9 @@ import type {
   MetricInfo,
   TableData,
 } from "../src/compiler/index.js";
-import type * as render from "../src/render/index.js";
 
 const { FONT_FILES, renderDashboardPage }: typeof render = await import(
-  new URL("../dist/render/index.js", import.meta.url).href
+  new URL("../../render/dist/index.js", import.meta.url).href
 );
 
 interface Dataset {

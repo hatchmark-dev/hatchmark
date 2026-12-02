@@ -1,3 +1,5 @@
+export * from "@hatchmark/render/spec/nav.js";
+export * from "@hatchmark/render/spec/text.js";
 export * from "./common.js";
 export * from "./config.js";
 export * from "./dashboard.js";
@@ -7,10 +9,8 @@ export * from "./graph.js";
 export * from "./heatmap.js";
 export * from "./json-schema.js";
 export * from "./metric.js";
-export * from "./nav.js";
 export * from "./project.js";
 export * from "./references.js";
 export * from "./segment.js";
 export * from "./semantics.js";
 export * from "./temporal.js";
-export * from "./text.js";

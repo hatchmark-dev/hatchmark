@@ -1,7 +1,7 @@
+import type { BarData, DashboardData, PieData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { formatValue, renderChartSvg } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { BarData, DashboardData, PieData } from "../../src/compiler/dashboard-data.js";
-import { formatValue, renderChartSvg } from "../../src/render/index.js";
 
 function variant<T>(name: string, values: (data: DashboardData, block: T) => void) {
   const found = GALLERY.find((v) => v.variant === name)?.data;

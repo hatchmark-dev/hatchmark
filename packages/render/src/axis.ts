@@ -1,5 +1,5 @@
 import { scaleLinear } from "d3-scale";
-import type { TimeAxis } from "../compiler/dashboard-data.js";
+import type { TimeAxis } from "./compiler/dashboard-data.js";
 import { formatBucketTick, formatDay, parseDate } from "./format.js";
 import { type TickCandidate, thinTicks } from "./labels.js";
 import { textWidth } from "./measure.js";

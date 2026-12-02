@@ -44,6 +44,7 @@
     "prepack": "node scripts/build.ts && node -e \"for (const f of ['LICENSE', 'NOTICE']) require('fs').copyFileSync('../../' + f, f)\""
   },
   "dependencies": {
+    "@hatchmark/render": "workspace:*",
     "d3-array": "^3.2.5",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",

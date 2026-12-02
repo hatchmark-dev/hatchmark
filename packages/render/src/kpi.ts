@@ -1,5 +1,5 @@
-import type { DashboardData, KpiData, LineData, MetricInfo } from "../compiler/dashboard-data.js";
 import { fraction, isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
+import type { DashboardData, KpiData, LineData, MetricInfo } from "./compiler/dashboard-data.js";
 import {
   dataThrough,
   formatBucket,

@@ -1,3 +1,32 @@
+import { kpiLabelOverflows } from "@hatchmark/render/kpi.js";
+import {
+  columnsWidth,
+  type GroupMeasure,
+  type HeightPreset,
+  LAYOUTS,
+  type LayoutItem,
+  layoutItems,
+  layoutLeaves,
+  MIN_CHART_SPAN,
+  MIN_TEXT_SPAN,
+  rowWidths,
+} from "@hatchmark/render/spec/layout.js";
+import { hasNav, navEntryPage } from "@hatchmark/render/spec/nav.js";
+import {
+  LITERAL_AMOUNT,
+  proseText,
+  sentenceCount,
+  TEXT_REFERENCE_FIELDS,
+  type TextReference,
+  textMetrics,
+  textReferences,
+  titleMetrics,
+  titleReferences,
+  titleUnclosed,
+  unclosedReferences,
+  unsupportedMarkdown,
+} from "@hatchmark/render/spec/text.js";
+import { DEFAULT_THEME, type Theme } from "@hatchmark/render/theme.js";
 import {
   closestMatch,
   type Diagnostic,
@@ -9,8 +38,6 @@ import {
 } from "../diagnostics/index.js";
 import { regionName } from "../geo/aliases.js";
 import { resolveFocus } from "../geo/focus-presets.js";
-import { kpiLabelOverflows } from "../render/kpi.js";
-import { DEFAULT_THEME, type Theme } from "../render/theme.js";
 import {
   foldColumn,
   GLOB_CHARACTERS,
@@ -60,25 +87,12 @@ import {
 import { heatmapCategorySources } from "./heatmap.js";
 import { type KpiFill, kpiFills } from "./kpi-fit.js";
 import {
-  columnsWidth,
-  type GroupMeasure,
-  type HeightPreset,
-  LAYOUTS,
-  type LayoutItem,
-  layoutItems,
-  layoutLeaves,
-  MIN_CHART_SPAN,
-  MIN_TEXT_SPAN,
-  rowWidths,
-} from "./layout.js";
-import {
   type Filter,
   type Metric,
   type MetricTest,
   ownTimeNature,
   type TableMetric,
 } from "./metric.js";
-import { hasNav, navEntryPage } from "./nav.js";
 import type { Project, SpecFile } from "./project.js";
 import { misreadDefault } from "./select-default.js";
 import {
@@ -91,20 +105,6 @@ import {
   timeNature,
 } from "./semantics.js";
 import { parseTemporal, temporalRepair } from "./temporal.js";
-import {
-  LITERAL_AMOUNT,
-  proseText,
-  sentenceCount,
-  TEXT_REFERENCE_FIELDS,
-  type TextReference,
-  textMetrics,
-  textReferences,
-  titleMetrics,
-  titleReferences,
-  titleUnclosed,
-  unclosedReferences,
-  unsupportedMarkdown,
-} from "./text.js";
 import { rowTier } from "./text-fit.js";
 import { GROUP_MAX_COUNT, GROUP_MAX_SIZE, mapValues, rangeKey } from "./units.js";
 

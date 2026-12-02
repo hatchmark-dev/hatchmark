@@ -1,8 +1,8 @@
+import { embedSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project } from "../spec/index.js";
 import type { PeriodData } from "./period-data.js";
 import type { SegmentData } from "./segment-build.js";
-import { embedSegments } from "./state-patch.js";
 
 /**
  * The most a dashboard page should weigh, in bytes of HTML: everything the page carries, the

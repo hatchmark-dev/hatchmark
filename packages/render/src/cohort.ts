@@ -1,7 +1,7 @@
 import { tickStep } from "d3-array";
-import type { CohortCell, CohortData, MapScale } from "../compiler/dashboard-data.js";
-import { classOf } from "../compiler/map-scale.js";
 import { lowerFirst, metricOf, type RenderContext } from "./chart.js";
+import type { CohortCell, CohortData, MapScale } from "./compiler/dashboard-data.js";
+import { classOf } from "./compiler/map-scale.js";
 import { formatBucket, formatDate, formatSpan, formatValue } from "./format.js";
 import { classColors } from "./map.js";
 import { timeOf } from "./partial.js";

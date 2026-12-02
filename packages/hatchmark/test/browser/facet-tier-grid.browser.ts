@@ -1,7 +1,7 @@
+import { renderDashboardPage } from "@hatchmark/render/page.js";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { renderDashboardPage } from "../../src/render/page.js";
 
 it("uses the same navigation tier for the facet grid and its SVG variants", async () => {
   const data = GALLERY.find((variant) => variant.variant === "facet-bar-category")?.data;

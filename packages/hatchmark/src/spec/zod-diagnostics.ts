@@ -1,3 +1,5 @@
+import { HEIGHT_PRESETS } from "@hatchmark/render/spec/layout.js";
+import tokens from "@hatchmark/render/themes/west-coast.json" with { type: "json" };
 import type { core, z } from "zod";
 import {
   closestMatch,
@@ -8,9 +10,7 @@ import {
   type SpecDocument,
   toPointer,
 } from "../diagnostics/index.js";
-import tokens from "../render/themes/west-coast.json" with { type: "json" };
 import { addPropertyFix, removePropertyFix, replaceValueFix, yamlText } from "./fixes.js";
-import { HEIGHT_PRESETS } from "./layout.js";
 
 type Path = (string | number)[];
 type Schema = core.$ZodType;

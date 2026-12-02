@@ -1,10 +1,10 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 
 it("moves the tooltip owner when tapping the same value slot in a different facet", async () => {
   const data = GALLERY.find((v) => v.variant === "facet-bar-category")?.data;

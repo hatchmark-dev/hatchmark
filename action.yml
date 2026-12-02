@@ -34,8 +34,8 @@ runs:
       run: |
         if [ "$(realpath .)" = "$(realpath "$GITHUB_WORKSPACE")" ]; then
           spec=$(node -p 'require("./package.json").packageManager')
-          npx --yes "$spec" install --frozen-lockfile --filter hatchmark --filter hatchmark-monorepo --reporter=append-only
-          npx --yes "$spec" --filter hatchmark build
+          npx --yes "$spec" install --frozen-lockfile --filter "hatchmark..." --filter hatchmark-monorepo --reporter=append-only
+          npx --yes "$spec" --filter "hatchmark..." build
           echo "bin=$PWD/packages/hatchmark/dist/cli/bin.js" >> "$GITHUB_OUTPUT"
         else
           version=$(node -p 'require("./packages/hatchmark/package.json").version')

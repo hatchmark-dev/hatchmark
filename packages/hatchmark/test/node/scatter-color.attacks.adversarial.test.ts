@@ -1,9 +1,9 @@
 import path from "node:path";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DashboardData, ScatterData } from "../../src/compiler/index.js";
 import { runDashboardBindings } from "../../src/compiler/run.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

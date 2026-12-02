@@ -1,6 +1,6 @@
+import { INSETS } from "@hatchmark/render/geo/insets.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { mapFocus } from "../geo/focus-presets.js";
-import { INSETS } from "../geo/insets.js";
 import {
   type Anchors,
   aggregateFoldable,

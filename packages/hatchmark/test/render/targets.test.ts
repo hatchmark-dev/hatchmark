@@ -1,20 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
 import type {
   BarData,
   DashboardData,
   KpiData,
   LineData,
-} from "../../src/compiler/dashboard-data.js";
-import { chartRuntimeData, chartTable, describeChart } from "../../src/render/describe.js";
-import { pageStyles, renderFragment, usesTargets } from "../../src/render/page.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData, chartTable, describeChart } from "@hatchmark/render/describe.js";
+import { pageStyles, renderFragment, usesTargets } from "@hatchmark/render/page.js";
 import {
   attainmentPercent,
   chartTargets,
   kpiJudgement,
   kpiMeter,
-} from "../../src/render/target.js";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
+} from "@hatchmark/render/target.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 function variant(name: string): DashboardData {
   const data = GALLERY.find((v) => v.variant === name)?.data;

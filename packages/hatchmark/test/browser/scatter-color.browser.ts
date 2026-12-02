@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
 import { fileURLToPath } from "node:url";
+import type { ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { DEFAULT_THEME, pageStyles, renderFragment } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { ScatterData } from "../../src/compiler/dashboard-data.js";
-import { DEFAULT_THEME, pageStyles, renderFragment } from "../../src/render/index.js";
 
 const RUNTIME = fileURLToPath(new URL("../../assets/runtime/hatchmark.js", import.meta.url));
 

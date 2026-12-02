@@ -1,6 +1,6 @@
-import type { DashboardData } from "../compiler/dashboard-data.js";
-import { LAYOUTS } from "../spec/layout.js";
+import type { DashboardData } from "./compiler/dashboard-data.js";
 import { textWidth } from "./measure.js";
+import { LAYOUTS } from "./spec/layout.js";
 import type { SelectValue } from "./spec-types.js";
 import { esc } from "./svg.js";
 import { DEFAULT_THEME, sizeCss, type Theme, typeCss } from "./theme.js";

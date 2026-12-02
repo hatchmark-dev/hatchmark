@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
+import type { DashboardData, MapData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";

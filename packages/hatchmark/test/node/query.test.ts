@@ -1,3 +1,4 @@
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type BarData,
@@ -14,7 +15,6 @@ import {
   parseMetricQuery,
   type QueryAnswer,
 } from "../../src/query/index.js";
-import { renderFragment } from "../../src/render/page.js";
 import { type Grain, leafBlocks, type Project } from "../../src/spec/index.js";
 import { EXAMPLE, loadAt, run } from "./fixture.js";
 

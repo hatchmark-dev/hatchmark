@@ -1,4 +1,4 @@
-import type { GeographyId } from "../render/spec-types.js";
+import type { GeographyId } from "../spec-types.js";
 import { boxOf, parsed } from "./focus.js";
 import type { Geography, GeoInset, GeoRegion } from "./types.js";
 

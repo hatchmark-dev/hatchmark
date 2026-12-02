@@ -1,5 +1,4 @@
 import { scaleBand } from "d3-scale";
-import type { Value, WaterfallData } from "../compiler/dashboard-data.js";
 import {
   CAPTION,
   type ChartSize,
@@ -13,6 +12,7 @@ import {
   svgRoot,
   yAxis,
 } from "./chart.js";
+import type { Value, WaterfallData } from "./compiler/dashboard-data.js";
 import { formatDate, formatValue } from "./format.js";
 import { textWidth, wrapLines } from "./measure.js";
 import { r, svgLine, svgText } from "./svg.js";

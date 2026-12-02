@@ -1,3 +1,5 @@
+import { barHeight, renderBar } from "./bar.js";
+import { type ChartSize, isNumber, metricOf, type RenderContext } from "./chart.js";
 import type {
   BarData,
   BlockData,
@@ -7,18 +9,16 @@ import type {
   TableData,
   TextData,
   Value,
-} from "../compiler/dashboard-data.js";
-import { layoutItems, layoutLeaves, nestBlocks } from "../spec/layout.js";
-import { type NavPage, projectNav } from "../spec/nav.js";
-import { type InlineToken, inlineTokens, markdownBlocks } from "../spec/text.js";
-import { barHeight, renderBar } from "./bar.js";
-import { type ChartSize, isNumber, metricOf, type RenderContext } from "./chart.js";
+} from "./compiler/dashboard-data.js";
 import { type ChartRuntimeData, chartRuntimeData } from "./describe.js";
 import { formatValue } from "./format.js";
 import { KPI_SPARK_COLUMN, kpiDelta, renderKpi, stripPeriod } from "./kpi.js";
 import { lineHeight, renderLine } from "./line.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { blockHeading } from "./page.js";
+import { layoutItems, layoutLeaves, nestBlocks } from "./spec/layout.js";
+import { type NavPage, projectNav } from "./spec/nav.js";
+import { type InlineToken, inlineTokens, markdownBlocks } from "./spec/text.js";
 import type { NavConfig } from "./spec-types.js";
 import { renderTable } from "./table.js";
 import {

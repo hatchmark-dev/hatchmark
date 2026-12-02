@@ -1,9 +1,9 @@
+import type { BarData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { blockDrawList, type ChartDrawList } from "@hatchmark/render/draw.js";
+import { breakLines, textWidth, wrapWhole } from "@hatchmark/render/measure.js";
+import { renderChartSvg } from "@hatchmark/render/page.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { BarData, DashboardData } from "../../src/compiler/dashboard-data.js";
-import { blockDrawList, type ChartDrawList } from "../../src/render/draw.js";
-import { breakLines, textWidth, wrapWhole } from "../../src/render/measure.js";
-import { renderChartSvg } from "../../src/render/page.js";
 
 const variant = (name: string) => GALLERY.find((g) => g.variant === name)?.data as DashboardData;
 const bar = (name: string) => {

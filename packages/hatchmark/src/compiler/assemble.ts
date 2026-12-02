@@ -1,43 +1,3 @@
-import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
-import { notDrawnIds } from "../geo/aliases.js";
-import type { Focus } from "../geo/focus.js";
-import { mapFocus } from "../geo/focus-presets.js";
-import { INSETS, insetOf } from "../geo/insets.js";
-import { formatValue } from "../render/format.js";
-import { DEFAULT_THEME } from "../render/theme.js";
-import { HEATMAP_DEFAULT_LIMIT } from "../spec/dashboard.js";
-import { mapCategory, proratedTargetNote } from "../spec/graph.js";
-import type {
-  Block,
-  Comparison,
-  DashboardFilter,
-  Metric,
-  Project,
-  RangeSpec,
-  ResolvedGrain,
-} from "../spec/index.js";
-import type { GroupLayout } from "../spec/layout.js";
-import { hasNav } from "../spec/nav.js";
-import {
-  plainNumbers,
-  proseText,
-  textMetrics,
-  textReferences,
-  titleReferences,
-} from "../spec/text.js";
-import { fitTier, textFits } from "../spec/text-fit.js";
-import {
-  BAR_LIST_DEFAULT_LIMIT,
-  blockId,
-  FACET_PANELS,
-  grainKey,
-  groupLayouts,
-  leafBlocks,
-  mapValues,
-  PIE_DEFAULT_LIMIT,
-  type PlacedBlock,
-  resolveGrain,
-} from "../spec/units.js";
 import {
   type BarData,
   type BarListData,
@@ -91,12 +51,52 @@ import {
   type TimeAxis,
   type Value,
   type WaterfallData,
-} from "./dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { classOf, mapScale } from "@hatchmark/render/compiler/map-scale.js";
+import { formatValue } from "@hatchmark/render/format.js";
+import type { Focus } from "@hatchmark/render/geo/focus.js";
+import { INSETS, insetOf } from "@hatchmark/render/geo/insets.js";
+import type { GroupLayout } from "@hatchmark/render/spec/layout.js";
+import { hasNav } from "@hatchmark/render/spec/nav.js";
+import {
+  plainNumbers,
+  proseText,
+  textMetrics,
+  textReferences,
+  titleReferences,
+} from "@hatchmark/render/spec/text.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
+import { notDrawnIds } from "../geo/aliases.js";
+import { mapFocus } from "../geo/focus-presets.js";
+import { HEATMAP_DEFAULT_LIMIT } from "../spec/dashboard.js";
+import { mapCategory, proratedTargetNote } from "../spec/graph.js";
+import type {
+  Block,
+  Comparison,
+  DashboardFilter,
+  Metric,
+  Project,
+  RangeSpec,
+  ResolvedGrain,
+} from "../spec/index.js";
+import { fitTier, textFits } from "../spec/text-fit.js";
+import {
+  BAR_LIST_DEFAULT_LIMIT,
+  blockId,
+  FACET_PANELS,
+  grainKey,
+  groupLayouts,
+  leafBlocks,
+  mapValues,
+  PIE_DEFAULT_LIMIT,
+  type PlacedBlock,
+  resolveGrain,
+} from "../spec/units.js";
 import { decimalNumber } from "./decimal.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
-import { classOf, mapScale } from "./map-scale.js";
 import { optionKey, segmentValues, selectValues } from "./params.js";
 import { rangeKey, rangeName } from "./periods.js";
 import type {

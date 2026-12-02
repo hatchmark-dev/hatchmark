@@ -1,8 +1,8 @@
-import type { TableData, TableRow } from "../compiler/dashboard-data.js";
-import type { HeightPreset } from "../spec/layout.js";
 import { isNumber, metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
+import type { TableData, TableRow } from "./compiler/dashboard-data.js";
 import { formatDate, formatKey, formatSpan, formatValue, parseDate } from "./format.js";
 import { timeOf } from "./partial.js";
+import type { HeightPreset } from "./spec/layout.js";
 import { esc, langAttr, r } from "./svg.js";
 import type { Theme } from "./theme.js";
 

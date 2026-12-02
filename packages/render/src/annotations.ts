@@ -1,5 +1,5 @@
-import type { Annotation, BarData, LineData } from "../compiler/dashboard-data.js";
 import { CAPTION, LABEL_LINE, type RenderContext } from "./chart.js";
+import type { Annotation, BarData, LineData } from "./compiler/dashboard-data.js";
 import { formatDay, formatRange, parseDate } from "./format.js";
 import { textWidth, truncateEnd } from "./measure.js";
 import { r, svgText } from "./svg.js";

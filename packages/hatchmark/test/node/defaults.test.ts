@@ -1,6 +1,6 @@
+import { periodCaption } from "@hatchmark/render/period.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { explainDefaults, type LineData } from "../../src/compiler/index.js";
-import { periodCaption } from "../../src/render/period.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

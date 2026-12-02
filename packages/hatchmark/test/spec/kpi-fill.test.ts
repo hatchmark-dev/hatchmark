@@ -1,5 +1,5 @@
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { kpiShapeHeight } from "../../src/spec/kpi-fit.js";
 import { DASHBOARD, METRICS, projectFrom } from "./helpers.js";

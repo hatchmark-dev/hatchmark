@@ -6,7 +6,7 @@ import type {
   SeriesTarget,
   TimeAxis,
   Value,
-} from "../compiler/dashboard-data.js";
+} from "./compiler/dashboard-data.js";
 
 export type ZoomBlock = LineData | (BarData & { axis: TimeAxis });
 

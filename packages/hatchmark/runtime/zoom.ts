@@ -1,5 +1,5 @@
-import type { TimeAxis } from "../src/compiler/dashboard-data.js";
-import { formatSpan } from "../src/render/format.js";
+import type { TimeAxis } from "@hatchmark/render/compiler/dashboard-data.js";
+import { formatSpan } from "@hatchmark/render/format.js";
 import {
   bucketRange,
   parseZoom,
@@ -8,7 +8,7 @@ import {
   zoomIndices,
   zoomSpan,
   zoomText,
-} from "../src/render/zoom.js";
+} from "@hatchmark/render/zoom.js";
 import { loadEngine, writeParam } from "./period-control.js";
 
 /** The life of a mounted card: signal aborts when it is removed, and remount wires its replacement. */

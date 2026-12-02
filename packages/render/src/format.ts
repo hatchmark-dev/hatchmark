@@ -1,4 +1,4 @@
-import type { DashboardData, DateSpan, MetricInfo, Value } from "../compiler/dashboard-data.js";
+import type { DashboardData, DateSpan, MetricInfo, Value } from "./compiler/dashboard-data.js";
 import type { TimeGrain } from "./spec-types.js";
 
 export type NumberStyle = "full" | "compact" | "axis" | "headline";

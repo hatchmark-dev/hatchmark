@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync, inflateRawSync } from "node:zlib";
+import type * as UsAliases from "@hatchmark/render/geo/aliases-us.js";
+import type { Geography, GeoInset, GeoRegion } from "@hatchmark/render/geo/types.js";
 import {
   type ExtendedFeature,
   type GeoProjection,
@@ -21,8 +23,6 @@ import {
 import { feature } from "topojson-client";
 import type * as Admin1Aliases from "../src/geo/aliases-admin1.js";
 import type { Admin1GeoId } from "../src/geo/aliases-admin1.js";
-import type * as UsAliases from "../src/geo/aliases-us.js";
-import type { Geography, GeoInset, GeoRegion } from "../src/geo/types.js";
 
 const { countyShortName, US_NOT_DRAWN, US_RETIRED_COUNTIES, US_STATE_ENTRIES }: typeof UsAliases =
   await import(new URL("../src/geo/aliases-us.ts", import.meta.url).href);

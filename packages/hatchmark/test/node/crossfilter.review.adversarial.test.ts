@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, expect, it, vi } from "vitest";
 import {
   type BarListData,
@@ -7,7 +8,6 @@ import {
   type KpiData,
   type SegmentData,
 } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 

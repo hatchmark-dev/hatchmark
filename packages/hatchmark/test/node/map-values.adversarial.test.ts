@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { MapData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, describe, expect, it } from "vitest";
-import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";
 

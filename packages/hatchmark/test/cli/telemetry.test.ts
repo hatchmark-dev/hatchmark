@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { VERSION } from "@hatchmark/render/version.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { run } from "../../src/cli/main.js";
 import {
@@ -14,7 +15,6 @@ import {
   type TelemetryBatch,
   type TelemetryEvent,
 } from "../../src/cli/telemetry.js";
-import { VERSION } from "../../src/version.js";
 
 const START = Date.UTC(2026, 10, 30, 12, 0, 0);
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

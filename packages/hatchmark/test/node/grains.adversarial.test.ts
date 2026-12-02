@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   DashboardData,
   GrainSwitch,
   KpiData,
   Series,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { planDashboard, planHash } from "../../src/compiler/index.js";
 import { checkReferences, parseDiagnostics } from "../../src/spec/index.js";
 import { fromYaml } from "../yaml.js";

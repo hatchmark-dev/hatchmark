@@ -1,6 +1,6 @@
+import type { DashboardData, LineData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderChartSvg } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
-import type { DashboardData, LineData } from "../../src/compiler/dashboard-data.js";
-import { renderChartSvg } from "../../src/render/index.js";
 
 const data = {
   locale: "en-US",

@@ -27,6 +27,7 @@ const result = await build({
   outdir: OUT,
   chunkNames: "[name]-[hash]",
   write: false,
+  conditions: ["hatchmark-source"],
   plugins: [swapping(SWAPS)],
   logLevel: "warning",
 });

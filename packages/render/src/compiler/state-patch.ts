@@ -1,4 +1,4 @@
-import type { SelectValue } from "../render/spec-types.js";
+import type { SelectValue } from "../spec-types.js";
 
 /**
  * A JSON value written as its changes from a reference value: [value] replaces it, a patch with

@@ -1,5 +1,5 @@
-import type { BarListData } from "../compiler/dashboard-data.js";
 import { isNumber, lowerFirst, metricOf, type RenderContext } from "./chart.js";
+import type { BarListData } from "./compiler/dashboard-data.js";
 import { formatSpan, formatValue } from "./format.js";
 import { esc, langAttr } from "./svg.js";
 import { sizeCss, type Theme } from "./theme.js";

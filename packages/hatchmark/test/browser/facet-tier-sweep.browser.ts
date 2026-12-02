@@ -1,7 +1,7 @@
+import { renderDashboardPage } from "@hatchmark/render/page.js";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { renderDashboardPage } from "../../src/render/page.js";
 
 const FULL = process.env.HM_SWEEP === "full";
 const WIDTHS = FULL

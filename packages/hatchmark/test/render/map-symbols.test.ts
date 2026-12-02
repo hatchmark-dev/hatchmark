@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import type { MapData } from "../../src/compiler/dashboard-data.js";
-import { usedGeographies } from "../../src/geo/index.js";
-import { DEFAULT_THEME, renderDashboardPage } from "../../src/render/index.js";
+import type { MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { DEFAULT_THEME, renderDashboardPage } from "@hatchmark/render/index.js";
 import {
   symbolDotLimit,
   symbolKeyLabel,
   symbolKeyValues,
   symbolRadius,
-} from "../../src/render/map.js";
+} from "@hatchmark/render/map.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
+import { usedGeographies } from "../../src/geo/index.js";
 import { golden, goldenNames } from "./golden-file.js";
 
 const DESKTOP = 900;

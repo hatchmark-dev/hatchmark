@@ -1,11 +1,14 @@
+import { metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
 import type {
   BlockData,
   DashboardData,
   MetricInfo,
   TextData,
   TextValue,
-} from "../compiler/dashboard-data.js";
-import { MIN_TEXT_SPAN } from "../spec/layout.js";
+} from "./compiler/dashboard-data.js";
+import { formatChange, formatValue } from "./format.js";
+import { type TextStyle, textWidth } from "./measure.js";
+import { MIN_TEXT_SPAN } from "./spec/layout.js";
 import {
   type InlineToken,
   inlineTokens,
@@ -13,10 +16,7 @@ import {
   parseReference,
   proseText,
   titleText,
-} from "../spec/text.js";
-import { metricOf, type RenderContext, withheldLabels, withheldText } from "./chart.js";
-import { formatChange, formatValue } from "./format.js";
-import { type TextStyle, textWidth } from "./measure.js";
+} from "./spec/text.js";
 import { esc, langAttr } from "./svg.js";
 import { sizeCss, type Theme } from "./theme.js";
 

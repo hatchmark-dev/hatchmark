@@ -1,7 +1,7 @@
+import type { DashboardData, PeriodFilter } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
+import { periodControl } from "@hatchmark/render/period.js";
 import { describe, expect, it } from "vitest";
-import type { DashboardData, PeriodFilter } from "../../src/compiler/dashboard-data.js";
-import { renderDashboardPage } from "../../src/render/index.js";
-import { periodControl } from "../../src/render/period.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const ASSETS = { runtime: "hatchmark.js", fonts: {} };

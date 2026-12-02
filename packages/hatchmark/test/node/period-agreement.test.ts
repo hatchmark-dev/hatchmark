@@ -1,7 +1,7 @@
+import { blockHeading, renderDashboardPage } from "@hatchmark/render/index.js";
 import { afterAll, expect, it } from "vitest";
 import type { KpiData, LineData, TableData } from "../../src/compiler/index.js";
 import { windowAt } from "../../src/compiler/windows.js";
-import { blockHeading, renderDashboardPage } from "../../src/render/index.js";
 import { DEFAULT_ANCHORS, PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

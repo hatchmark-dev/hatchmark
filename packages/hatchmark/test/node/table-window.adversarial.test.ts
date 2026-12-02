@@ -1,7 +1,7 @@
 import path from "node:path";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, expect, it } from "vitest";
 import type { TableData } from "../../src/compiler/index.js";
-import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

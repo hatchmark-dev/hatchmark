@@ -3,14 +3,14 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { DashboardData, ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
+import { CANVAS_FROM } from "@hatchmark/render/scatter.js";
+import { colorValue, DEFAULT_THEME } from "@hatchmark/render/theme.js";
 import { type Browser, type BrowserType, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import { run } from "../../src/cli/main.js";
-import type { DashboardData, ScatterData } from "../../src/compiler/dashboard-data.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
-import { CANVAS_FROM } from "../../src/render/scatter.js";
-import { colorValue, DEFAULT_THEME } from "../../src/render/theme.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
 const RUNTIME = fileURLToPath(new URL("../../assets/runtime/hatchmark.js", import.meta.url));

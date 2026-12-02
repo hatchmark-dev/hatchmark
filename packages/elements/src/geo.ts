@@ -1,7 +1,7 @@
-import type { Geography } from "../../hatchmark/src/geo/types.js";
-import type { Geographies } from "../../hatchmark/src/render/chart.js";
-import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
 import type { GeographyId } from "../../hatchmark/src/spec/units.js";
+import type { Geographies } from "../../render/src/chart.js";
+import type { Geography } from "../../render/src/geo/types.js";
+import type { BlockPayload } from "../../render/src/payload.js";
 import { loadDrawing } from "./drawing.js";
 
 const LOADERS: Record<GeographyId, () => Promise<Geography>> = {

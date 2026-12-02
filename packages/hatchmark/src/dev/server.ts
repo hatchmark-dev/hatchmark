@@ -3,6 +3,23 @@ import { realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  cssPaint,
+  DEFAULT_THEME,
+  type GridItem,
+  gridItems,
+  type PageAssets,
+  type PageLink,
+  pageHead,
+  pageLinks,
+  pageLinksScript,
+  pageSections,
+  renderDashboardPage,
+  renderRootPage,
+  scriptJson,
+} from "@hatchmark/render/index.js";
+import { NAV_LAYOUTS } from "@hatchmark/render/spec/layout.js";
+import { esc } from "@hatchmark/render/svg.js";
 import type { Plugin, ViteDevServer } from "vite";
 import {
   type BuildDeps,
@@ -35,22 +52,6 @@ import {
   projectPath,
 } from "../node/index.js";
 import {
-  cssPaint,
-  DEFAULT_THEME,
-  type GridItem,
-  gridItems,
-  type PageAssets,
-  type PageLink,
-  pageHead,
-  pageLinks,
-  pageLinksScript,
-  pageSections,
-  renderDashboardPage,
-  renderRootPage,
-  scriptJson,
-} from "../render/index.js";
-import { esc } from "../render/svg.js";
-import {
   CONFIG_FILE,
   checkReferences,
   type GeographyId,
@@ -64,7 +65,6 @@ import {
   REPORTS_DIR,
   UNREAD_CONFIG_FILES,
 } from "../spec/index.js";
-import { NAV_LAYOUTS } from "../spec/layout.js";
 import { overlayHtml } from "./overlay.js";
 
 const ASSET_TYPES: Record<string, string> = {

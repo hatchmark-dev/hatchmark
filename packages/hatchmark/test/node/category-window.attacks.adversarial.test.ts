@@ -1,12 +1,12 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { blockHeading, formatDate, formatSpan } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { BarData, DashboardData, DateSpan, MetricRead } from "../../src/compiler/index.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { blockHeading, formatDate, formatSpan } from "../../src/render/index.js";
 import { loadAt, Oracle, removeProjects, run, writeExample } from "./fixture.js";
 import {
   clipped,

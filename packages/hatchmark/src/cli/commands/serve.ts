@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "@hatchmark/render/version.js";
 import type { Diagnostic } from "../../diagnostics/index.js";
 import { nodeMcpHost } from "../../node/mcp.js";
 import {
@@ -38,7 +39,6 @@ import {
 } from "../../serve/schedule.js";
 import { createStateStore } from "../../serve/store.js";
 import { syncProject } from "../../serve/workspace.js";
-import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT, type PrintedResult } from "../io.js";
 import { usageError } from "../usage.js";

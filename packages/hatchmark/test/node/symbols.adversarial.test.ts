@@ -1,18 +1,18 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { DEFAULT_THEME } from "@hatchmark/render/index.js";
+import { mapLayout } from "@hatchmark/render/map.js";
+import { cardWidth, LAYOUTS, renderDashboardBlocks } from "@hatchmark/render/page.js";
+import { NAV_LAYOUTS } from "@hatchmark/render/spec/layout.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { parseDaysKey } from "../../src/compiler/periods.js";
 import type { SegmentData } from "../../src/compiler/segment-build.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { usedGeographies } from "../../src/geo/index.js";
-import { DEFAULT_THEME } from "../../src/render/index.js";
-import { mapLayout } from "../../src/render/map.js";
-import { cardWidth, LAYOUTS, renderDashboardBlocks } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { NAV_LAYOUTS } from "../../src/spec/layout.js";
 import { Oracle, removeProjects, writeProject } from "./fixture.js";
 
 const FULL = process.env.HM_SWEEP === "full";

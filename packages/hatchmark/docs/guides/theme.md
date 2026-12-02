@@ -3,8 +3,8 @@
 Every dashboard renders with the same theme: each block sits on a card, a surface a step off
 the page with a 1px border and rounded corners, and all text is set in IBM Plex Sans. The theme
 sets type, colour, spacing and chart styling, each in light and dark. Its tokens live in
-[src/render/themes/west-coast.json](../../src/render/themes/west-coast.json), and the renderer reads
-them through `src/render/theme.ts`. A project gives its dashboards its own colours with `palette`
+[packages/render/src/themes/west-coast.json](../../../render/src/themes/west-coast.json), and the renderer reads
+them through `packages/render/src/theme.ts`. A project gives its dashboards its own colours with `palette`
 and its own mark with `brand.logo` ([Palettes](#palettes)) and its own browser icon with a
 `favicon.svg` next to hatchmark.yaml ([Favicon](#favicon)). Light and dark follow the viewer's
 system setting; `?theme=light` or `?theme=dark` on a page forces one.
@@ -75,7 +75,7 @@ lead's hue; that family takes slot 1 when a dashboard uses groups. The map class
 lead's hue.
 
 Every palette passes the same checks as Bluebell, recorded in `checks.<mode>` of
-[src/render/themes/palettes.json](../../src/render/themes/palettes.json) and recomputed by
+[packages/render/src/themes/palettes.json](../../../render/src/themes/palettes.json) and recomputed by
 `test/render/tokens.test.ts`: series, group and map contrast and colour-vision separation, plus
 checks on the lead and the ramp. The lead is at least ΔE2000 15 from every other slot (20 when the
 two are within 30° of hue), and at least 8 from good, bad, context, no-data and text under every

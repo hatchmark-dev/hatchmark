@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
+import type { TableData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { TableData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import {
   createDatabaseStore,

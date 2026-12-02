@@ -1,11 +1,11 @@
-import type { BarData, Facet, LineData, Value } from "../compiler/dashboard-data.js";
-import { type HeightPreset, LAYOUTS, type LayoutTier } from "../spec/layout.js";
 import { noteKey, placeNotes } from "./annotations.js";
 import { barHeight, barMarks, drawKey, renderBar } from "./bar.js";
 import { isNumber, type RenderContext, seriesName } from "./chart.js";
+import type { BarData, Facet, LineData, Value } from "./compiler/dashboard-data.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { renderLine, stackBands } from "./line.js";
 import { bucketLines } from "./partial.js";
+import { type HeightPreset, LAYOUTS, type LayoutTier } from "./spec/layout.js";
 import { esc, scriptJson } from "./svg.js";
 import { seriesPaints } from "./theme.js";
 import { type Edges, PAGE_EDGES, tierRule } from "./tiers.js";

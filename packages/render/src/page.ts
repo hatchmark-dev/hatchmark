@@ -1,3 +1,7 @@
+import { barCategories, barHeight, renderBar } from "./bar.js";
+import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
+import { type Geographies, isNumber, metricOf, type RenderContext } from "./chart.js";
+import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
 import type {
   BarData,
   BarListData,
@@ -17,35 +21,16 @@ import type {
   ScatterData,
   TableData,
   WaterfallData,
-} from "../compiler/dashboard-data.js";
-import { type BuiltSegments, embedSegments, type Selection } from "../compiler/state-patch.js";
-import { focusGeography, foldParts } from "../geo/focus.js";
-import { withoutInsets } from "../geo/insets.js";
-import { tileGeography } from "../geo/us-tiles.js";
-import { OVERSEAS_OF, SPLIT_FROM } from "../geo/world-parts.js";
-import {
-  type GroupDirection,
-  type HeightPreset,
-  LAYOUTS,
-  type LayoutItem,
-  type LayoutTier,
-  layoutItems,
-  MIN_CHART_SPAN,
-  NAV_LAYOUTS,
-  NAV_SIDEBAR_MIN,
-  nestBlocks,
-  rowWidths,
-  stripFits,
-} from "../spec/layout.js";
-import type { NavGroup } from "../spec/nav.js";
-import { barCategories, barHeight, renderBar } from "./bar.js";
-import { barListHeading, barListStyles, renderBarList } from "./bar-list.js";
-import { type Geographies, isNumber, metricOf, type RenderContext } from "./chart.js";
-import { cohortHeading, cohortStyles, renderCohort } from "./cohort.js";
+} from "./compiler/dashboard-data.js";
+import { type BuiltSegments, embedSegments, type Selection } from "./compiler/state-patch.js";
 import { chartRuntimeData, chartTable, describeChart } from "./describe.js";
 import { facetBody, facetStyles, isFaceted } from "./facet.js";
 import { formatDate, formatSpan, formatThrough, recordRanges } from "./format.js";
 import { funnelHeading, funnelStyles, renderFunnel } from "./funnel.js";
+import { focusGeography, foldParts } from "./geo/focus.js";
+import { withoutInsets } from "./geo/insets.js";
+import { tileGeography } from "./geo/us-tiles.js";
+import { OVERSEAS_OF, SPLIT_FROM } from "./geo/world-parts.js";
 import { heatmapHeading, heatmapStyles, renderHeatmap } from "./heatmap.js";
 import {
   KPI_GOAL_MAX,
@@ -79,6 +64,21 @@ import { isPie, pieHeight, renderPie } from "./pie.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, type SelectChoices, selectControl, selectStyles } from "./select.js";
+import {
+  type GroupDirection,
+  type HeightPreset,
+  LAYOUTS,
+  type LayoutItem,
+  type LayoutTier,
+  layoutItems,
+  MIN_CHART_SPAN,
+  NAV_LAYOUTS,
+  NAV_SIDEBAR_MIN,
+  nestBlocks,
+  rowWidths,
+  stripFits,
+} from "./spec/layout.js";
+import type { NavGroup } from "./spec/nav.js";
 import type { FaviconFile, GeographyId } from "./spec-types.js";
 import { esc, scriptJson } from "./svg.js";
 import { renderWaterfall, waterfallHeight } from "./waterfall.js";
@@ -146,7 +146,10 @@ const LATIN1 =
 const LATIN2 =
   "U+0100-0101, U+0104-0130, U+0132-0151, U+0154-017F, U+018F, U+0192, U+01A0-01A1, U+01AF-01B0, U+01FA-01FF, U+0218-021B, U+0237, U+0259, U+1E80-1E85, U+1E9E, U+20A1, U+20A4, U+20A6, U+20A8-20AA, U+20AD-20AE, U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BD, U+20BF";
 
-/** The IBM Plex Sans subsets in assets/fonts that pages use (SIL OFL 1.1, see assets/fonts/OFL.txt). */
+/**
+ * The IBM Plex Sans subsets in packages/hatchmark/assets/fonts that pages use (SIL OFL 1.1, see
+ * packages/hatchmark/assets/fonts/OFL.txt).
+ */
 export const FONT_FILES: FontFile[] = (
   [
     [400, "Regular"],

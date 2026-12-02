@@ -1,9 +1,9 @@
+import type { TextData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { cssPaint, DEFAULT_THEME, renderFragment } from "@hatchmark/render/index.js";
+import { safeHref } from "@hatchmark/render/spec/text.js";
+import { referenceText, renderMarkdown } from "@hatchmark/render/text.js";
 import { describe, expect, it } from "vitest";
 import { dashboard } from "../../gallery/fixtures.js";
-import type { TextData } from "../../src/compiler/dashboard-data.js";
-import { cssPaint, DEFAULT_THEME, renderFragment } from "../../src/render/index.js";
-import { referenceText, renderMarkdown } from "../../src/render/text.js";
-import { safeHref } from "../../src/spec/text.js";
 
 const plain = (raw: string) => `[${raw}]`;
 const md = (markdown: string) => renderMarkdown(markdown, plain);

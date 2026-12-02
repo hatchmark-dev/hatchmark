@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../hatchmark/gallery/variants.js";
-import { blockPayload } from "../../hatchmark/src/render/index.js";
+import { blockPayload } from "../../render/src/index.js";
 import { buildPackage, SERVER_ONLY } from "../scripts/package.ts";
 
 const PACKAGES = path.join(import.meta.dirname, "../..");
@@ -29,7 +29,7 @@ describe("the @hatchmark/elements and @hatchmark/react packages", () => {
     for (const name of ["elements", "react"]) {
       expect(inputs[name]?.filter((input) => SERVER_ONLY.test(input))).toEqual([]);
     }
-    expect(inputs.elements).toContain("packages/hatchmark/src/render/block.ts");
+    expect(inputs.elements).toContain("packages/render/src/block.ts");
   });
 
   it("are released with the engine, at its exact version", async () => {

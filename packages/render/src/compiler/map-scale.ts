@@ -1,5 +1,5 @@
 import { quantileSorted } from "d3-array";
-import { MAP_DEFAULT_CLASSES } from "../render/spec-types.js";
+import { MAP_DEFAULT_CLASSES } from "../spec-types.js";
 import type { MapScale } from "./dashboard-data.js";
 
 /** A map block's scale as written: every field optional. */

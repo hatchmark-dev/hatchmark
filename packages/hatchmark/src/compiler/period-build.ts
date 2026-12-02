@@ -1,7 +1,7 @@
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import type { Project, RangeSpec } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
-import type { DashboardData } from "./dashboard-data.js";
 import { DAY_NS, firstAtWall, isRepeated, parseInstant, toLocal } from "./instants.js";
 import { optionKey, type SelectValue } from "./params.js";
 import {

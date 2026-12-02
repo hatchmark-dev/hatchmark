@@ -1,5 +1,5 @@
-import type { FunnelData } from "../compiler/dashboard-data.js";
 import { isNumber, metricOf, type RenderContext, withheldText } from "./chart.js";
+import type { FunnelData } from "./compiler/dashboard-data.js";
 import { formatSpan, formatValue } from "./format.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";

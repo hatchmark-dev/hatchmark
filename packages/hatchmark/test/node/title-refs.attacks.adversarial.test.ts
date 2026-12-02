@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { renderDashboardBlocks, zoomCard } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type BlockData,
@@ -10,8 +12,6 @@ import {
   type TextData,
 } from "../../src/compiler/index.js";
 import { combinedState, customRangeDashboard } from "../../src/compiler/period-data.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { renderDashboardBlocks, zoomCard } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 

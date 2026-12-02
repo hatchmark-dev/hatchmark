@@ -1,6 +1,6 @@
-import type { HeatmapCell, HeatmapData, MetricInfo } from "../compiler/dashboard-data.js";
-import { classOf } from "../compiler/map-scale.js";
 import { lowerFirst, metricOf, type RenderContext, withheldText } from "./chart.js";
+import type { HeatmapCell, HeatmapData, MetricInfo } from "./compiler/dashboard-data.js";
+import { classOf } from "./compiler/map-scale.js";
 import { formatSpan, formatValue } from "./format.js";
 import { classColors } from "./map.js";
 import { esc, langAttr } from "./svg.js";

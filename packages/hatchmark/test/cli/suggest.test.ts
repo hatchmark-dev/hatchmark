@@ -4,6 +4,7 @@ import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { VERSION } from "@hatchmark/render/version.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   SUGGEST_PRIVACY_NOTICE,
@@ -12,7 +13,6 @@ import {
 } from "../../src/cli/commands/suggest.js";
 import type { CliIO } from "../../src/cli/io.js";
 import { run } from "../../src/cli/main.js";
-import { VERSION } from "../../src/version.js";
 
 const TITLE = "Bubble maps for totals";
 const BODY = "Show revenue by state as sized circles instead of shading.";

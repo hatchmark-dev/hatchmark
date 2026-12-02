@@ -1,4 +1,3 @@
-import type { PieData, Value } from "../compiler/dashboard-data.js";
 import {
   BODY,
   CAPTION,
@@ -10,6 +9,7 @@ import {
   SHARE,
   svgRoot,
 } from "./chart.js";
+import type { PieData, Value } from "./compiler/dashboard-data.js";
 import { formatValue } from "./format.js";
 import { textWidth, truncateEnd, wrapLines } from "./measure.js";
 import { r, svgText } from "./svg.js";

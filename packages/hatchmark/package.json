@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
+    "@hatchmark/render": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "@vercel/detect-agent": "^1.2.7",
     "d3-array": "^3.2.5",

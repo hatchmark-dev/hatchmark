@@ -1,8 +1,8 @@
-import type { LayoutTier } from "../spec/layout.js";
 import type { Geographies } from "./chart.js";
 import { withRanges } from "./format.js";
 import { blockFeatures, gridItems, PHONE_WIDTH, pageStyles } from "./page.js";
 import { type BlockPayload, payloadDashboard } from "./payload.js";
+import type { LayoutTier } from "./spec/layout.js";
 import { cssPaint, themeFor } from "./theme.js";
 import { BLOCK_EDGES } from "./tiers.js";
 

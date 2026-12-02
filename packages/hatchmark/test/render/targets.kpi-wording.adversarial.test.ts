@@ -1,7 +1,7 @@
+import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/page.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
-import { renderFragment } from "../../src/render/page.js";
 
 const base = GALLERY.find((v) => v.variant === "target-kpi-share")?.data as DashboardData;
 const kpi = base.blocks.find((b) => b.type === "kpi" && (b as KpiData).target) as KpiData;

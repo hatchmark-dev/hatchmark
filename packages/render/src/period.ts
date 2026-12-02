@@ -1,4 +1,4 @@
-import type { DashboardData, DateSpan, PeriodFilter } from "../compiler/dashboard-data.js";
+import type { DashboardData, DateSpan, PeriodFilter } from "./compiler/dashboard-data.js";
 import { formatSpan } from "./format.js";
 import { timeOf } from "./partial.js";
 import { esc, langAttr } from "./svg.js";

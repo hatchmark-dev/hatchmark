@@ -1,15 +1,15 @@
 import path from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
 import type {
   DashboardData,
   LineData,
   Series,
   TimeAxis,
   Value,
-} from "../../src/compiler/dashboard-data.js";
-import { formatValue } from "../../src/render/format.js";
-import { renderDashboardBlocks, type ZoomPayload, zoomCard } from "../../src/render/page.js";
-import { bucketRange, zoomBlock, zoomIndices } from "../../src/render/zoom.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { formatValue } from "@hatchmark/render/format.js";
+import { renderDashboardBlocks, type ZoomPayload, zoomCard } from "@hatchmark/render/page.js";
+import { bucketRange, zoomBlock, zoomIndices } from "@hatchmark/render/zoom.js";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { loadAt, Oracle, removeProjects, run, writeExample } from "./fixture.js";
 
 const TZ = "America/New_York";

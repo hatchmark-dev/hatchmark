@@ -1,8 +1,8 @@
+import type { Anchors } from "@hatchmark/render/spec-types.js";
 import { z } from "zod";
-import type { Anchors } from "../render/spec-types.js";
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "./units.js";
 
-export type { Anchors, ResolvedGrain } from "../render/spec-types.js";
+export type { Anchors, ResolvedGrain } from "@hatchmark/render/spec-types.js";
 
 export { foldColumn, hasColumn, sameColumn } from "./columns.js";
 export {

@@ -1,6 +1,6 @@
+import palettes from "@hatchmark/render/themes/palettes.json" with { type: "json" };
+import tokens from "@hatchmark/render/themes/west-coast.json" with { type: "json" };
 import { describe, expect, test } from "vitest";
-import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
-import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
 
 type Rgb = [number, number, number];
 type Matrix = [Rgb, Rgb, Rgb];

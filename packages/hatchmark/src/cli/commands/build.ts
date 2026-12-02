@@ -14,6 +14,18 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  dashboardCards,
+  FONT_FILES,
+  type GridItem,
+  type PageAssets,
+  pageLinks,
+  renderDashboardPage,
+  renderRootPage,
+  type Theme,
+  themeFor,
+} from "@hatchmark/render/index.js";
+import { zoomable } from "@hatchmark/render/zoom.js";
+import {
   type CombineData,
   type DashboardData,
   type DashboardExecutor,
@@ -46,18 +58,6 @@ import {
   type DatabaseStore,
   nodeProjectHost,
 } from "../../node/index.js";
-import {
-  dashboardCards,
-  FONT_FILES,
-  type GridItem,
-  type PageAssets,
-  pageLinks,
-  renderDashboardPage,
-  renderRootPage,
-  type Theme,
-  themeFor,
-} from "../../render/index.js";
-import { zoomable } from "../../render/zoom.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
   checkReferences,

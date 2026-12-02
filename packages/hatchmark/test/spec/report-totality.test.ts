@@ -1,5 +1,5 @@
+import { renderMarkdown } from "@hatchmark/render/text.js";
 import { describe, expect, it } from "vitest";
-import { renderMarkdown } from "../../src/render/text.js";
 import { checkReferences, parseReportFile } from "../../src/spec/index.js";
 import { projectFrom } from "./helpers.js";
 

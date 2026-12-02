@@ -14,6 +14,7 @@ import {
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DuckDBInstance } from "@duckdb/node-api";
+import { VERSION } from "@hatchmark/render/version.js";
 import {
   canonicalJson,
   type DashboardExecutor,
@@ -31,7 +32,6 @@ import {
   type ProjectConfig,
   planningSources,
 } from "../spec/index.js";
-import { VERSION } from "../version.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
 
 const readSources = (query: PlannedQuery): string[] => [

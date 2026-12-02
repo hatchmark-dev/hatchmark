@@ -1,4 +1,5 @@
 import type { Focus } from "../geo/focus.js";
+import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import type {
   Anchors,
   Comparison,
@@ -7,8 +8,7 @@ import type {
   RangeSpec,
   ResolvedGrain,
   TimeGrain,
-} from "../render/spec-types.js";
-import type { GroupLayout, HeightPreset } from "../spec/layout.js";
+} from "../spec-types.js";
 
 /**
  * DashboardData: everything the renderer needs to draw one dashboard, produced by the engine from a

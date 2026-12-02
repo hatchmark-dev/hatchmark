@@ -5,7 +5,7 @@ import type {
   LineData,
   Series,
   Value,
-} from "../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   CHANNELS,
   COUNTRIES,

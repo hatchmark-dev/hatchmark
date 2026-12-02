@@ -1,3 +1,6 @@
+import { formatBucket, formatValue } from "@hatchmark/render/format.js";
+import { kpiDelta } from "@hatchmark/render/kpi.js";
+import { VERSION } from "@hatchmark/render/version.js";
 import {
   type BarData,
   type BlockData,
@@ -16,10 +19,7 @@ import {
   type TableData,
   type Value,
 } from "../compiler/index.js";
-import { formatBucket, formatValue } from "../render/format.js";
-import { kpiDelta } from "../render/kpi.js";
 import type { Comparison, Project, RangeSpec } from "../spec/index.js";
-import { VERSION } from "../version.js";
 import type { MetricQuery, QueryShape } from "./schema.js";
 
 export const ANSWER_FORMAT_VERSION = "1";

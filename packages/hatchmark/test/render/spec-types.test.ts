@@ -1,8 +1,8 @@
+import type { PagePeriods, PageSegments, SpecFilter } from "@hatchmark/render/page.js";
+import type * as Render from "@hatchmark/render/spec-types.js";
 import { describe, expectTypeOf, it } from "vitest";
 import type { PeriodData } from "../../src/compiler/period-data.js";
 import type { SegmentData } from "../../src/compiler/segment-build.js";
-import type { PagePeriods, PageSegments, SpecFilter } from "../../src/render/page.js";
-import type * as Render from "../../src/render/spec-types.js";
 import type * as Spec from "../../src/spec/index.js";
 
 type SelectOption = NonNullable<

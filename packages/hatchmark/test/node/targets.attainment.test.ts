@@ -1,7 +1,7 @@
+import { chartTargets } from "@hatchmark/render/target.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { BarData, DashboardData, KpiData, LineData } from "../../src/compiler/index.js";
-import { chartTargets } from "../../src/render/target.js";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

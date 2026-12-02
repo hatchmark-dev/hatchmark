@@ -1,7 +1,6 @@
-import type { MapData, MapMatch, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
-import type { Geography, GeoRegion } from "../geo/types.js";
 import { rankedListStyles, rankedRow } from "./bar-list.js";
 import { CAPTION, isNumber, lowerFirst, metricOf, type RenderContext, SHARE } from "./chart.js";
+import type { MapData, MapMatch, MapRegion, MapScale, Value } from "./compiler/dashboard-data.js";
 import {
   formatKey,
   formatScientific,
@@ -9,6 +8,7 @@ import {
   formatValue,
   type NumberStyle,
 } from "./format.js";
+import type { Geography, GeoRegion } from "./geo/types.js";
 import { textWidth } from "./measure.js";
 import type { Format } from "./spec-types.js";
 import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";

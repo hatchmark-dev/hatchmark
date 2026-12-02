@@ -1,8 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
+import type { BarListData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { BarListData, DashboardData } from "../../src/compiler/dashboard-data.js";
 import {
   combinedState,
   customRangeDashboard,
@@ -10,7 +11,6 @@ import {
   runDashboardBindings,
   runPeriodData,
 } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import {
   createDatabaseStore,
   createDuckDbExecutor,

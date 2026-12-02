@@ -1,4 +1,3 @@
-import type { MetricInfo, ScatterData, ScatterPoint } from "../compiler/dashboard-data.js";
 import { scatterTicks } from "./axis.js";
 import { drawKey } from "./bar.js";
 import {
@@ -15,6 +14,7 @@ import {
   TICK_PADDING,
   type YAxis,
 } from "./chart.js";
+import type { MetricInfo, ScatterData, ScatterPoint } from "./compiler/dashboard-data.js";
 import { formatTicks } from "./format.js";
 import { textWidth } from "./measure.js";
 import { r, svgLine, svgText } from "./svg.js";

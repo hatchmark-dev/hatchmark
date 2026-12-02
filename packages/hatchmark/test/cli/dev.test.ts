@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import palettes from "@hatchmark/render/themes/palettes.json" with { type: "json" };
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dev } from "../../src/cli/commands/dev.js";
 import type { CommandContext } from "../../src/cli/io.js";
@@ -8,7 +9,6 @@ import { run } from "../../src/cli/main.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { type DevServer, startDevServer } from "../../src/dev/server.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
 import { copyProject, EXAMPLE } from "../node/fixture.js";
 
 interface HmrMessage {

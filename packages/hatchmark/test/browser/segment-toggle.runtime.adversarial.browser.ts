@@ -1,16 +1,16 @@
 /// <reference lib="dom" />
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { formatValue } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
 import {
   customRangeDashboard,
   type PeriodData,
   type SegmentData,
 } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { formatValue } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "../node/fixture.js";
 

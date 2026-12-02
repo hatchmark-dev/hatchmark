@@ -2,12 +2,12 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
+import tokens from "@hatchmark/render/themes/west-coast.json" with { type: "json" };
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import type { DashboardData } from "../../src/compiler/index.js";
-import { renderDashboardPage } from "../../src/render/index.js";
-import tokens from "../../src/render/themes/west-coast.json" with { type: "json" };
 
 let browser: Browser;
 let dir: string;

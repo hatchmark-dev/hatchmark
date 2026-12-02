@@ -1,10 +1,10 @@
+import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import type { SelectChoices, SelectOption } from "@hatchmark/render/select.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion } from "../geo/aliases.js";
-import type { SelectChoices, SelectOption } from "../render/select.js";
 import type { Project } from "../spec/index.js";
 import { misreadDefault } from "../spec/select-default.js";
 import { columnLabel, pickValues } from "./assemble.js";
-import type { BlockData, DashboardData } from "./dashboard-data.js";
 import { optionKey, type SelectValue } from "./params.js";
 import { dayCubeQuery } from "./period-build.js";
 import type { CombineData, CustomRangeData, PeriodData } from "./period-data.js";

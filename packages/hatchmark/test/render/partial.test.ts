@@ -1,10 +1,14 @@
+import type {
+  DashboardData,
+  KpiData,
+  LineData,
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData, chartTable, describeChart } from "@hatchmark/render/describe.js";
+import { renderFragment } from "@hatchmark/render/page.js";
+import { partialBar, partialPositions } from "@hatchmark/render/partial.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, KpiData, LineData } from "../../src/compiler/dashboard-data.js";
-import { chartRuntimeData, chartTable, describeChart } from "../../src/render/describe.js";
-import { renderFragment } from "../../src/render/page.js";
-import { partialBar, partialPositions } from "../../src/render/partial.js";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
 
 function variant(name: string): { block: LineData; data: DashboardData } {
   const data = GALLERY.find((v) => v.variant === name)?.data;

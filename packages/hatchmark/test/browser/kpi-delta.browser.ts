@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dashboard, kpi } from "../../gallery/fixtures.js";
 import type { DashboardData } from "../../src/compiler/index.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
 
 const WIDTHS = [1440, 1280, 1024, 900, 390, 375, 360, 320];
 

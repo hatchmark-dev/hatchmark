@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defaultClientConditions, defineConfig, type Plugin } from "vite";
 
 const PDFJS_FILES = ["build/pdf.min.mjs", "build/pdf.worker.min.mjs", "LICENSE"];
 
@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => {
     logLevel: "warn",
     plugins: entry === ENTRIES.main.entry ? [copyPdfjs()] : [],
     resolve: {
+      conditions: ["hatchmark-source", ...defaultClientConditions],
       alias:
         entry === ENTRIES.periods.entry
           ? [

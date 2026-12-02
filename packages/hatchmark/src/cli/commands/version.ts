@@ -1,4 +1,4 @@
-import { VERSION } from "../../version.js";
+import { VERSION } from "@hatchmark/render/version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 

@@ -1,7 +1,7 @@
-import { blockStyles, renderBlock } from "../../hatchmark/src/render/block.js";
-import type { Geographies } from "../../hatchmark/src/render/chart.js";
-import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
-import { esc, scriptJson } from "../../hatchmark/src/render/svg.js";
+import { blockStyles, renderBlock } from "../../render/src/block.js";
+import type { Geographies } from "../../render/src/chart.js";
+import type { BlockPayload } from "../../render/src/payload.js";
+import { esc, scriptJson } from "../../render/src/svg.js";
 
 export { prepare as geographiesFor } from "./geo.js";
 

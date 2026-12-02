@@ -1,4 +1,4 @@
-import type { MetricInfo, ScatterData } from "../src/compiler/dashboard-data.js";
+import type { MetricInfo, ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { COUNTY_GROWTH } from "./county-growth.js";
 import { dashboard, METRICS, span } from "./fixtures.js";
 import { colored } from "./scatter-colors.js";

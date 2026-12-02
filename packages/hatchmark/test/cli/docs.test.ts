@@ -1,11 +1,11 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { VERSION } from "@hatchmark/render/version.js";
 import { describe, expect, it } from "vitest";
 import { docs, headingAnchor } from "../../src/cli/commands/docs.js";
 import { run } from "../../src/cli/main.js";
 import { agentsBlock } from "../../src/cli/sample.js";
-import { VERSION } from "../../src/version.js";
 
 const DOCS = path.resolve(import.meta.dirname, "../../docs");
 

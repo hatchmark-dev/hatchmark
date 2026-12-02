@@ -1,6 +1,6 @@
+import { plainNumbers, sentenceCount, unsupportedMarkdown } from "@hatchmark/render/spec/text.js";
 import { describe, expect, it } from "vitest";
 import { checkReferences } from "../../src/spec/index.js";
-import { plainNumbers, sentenceCount, unsupportedMarkdown } from "../../src/spec/text.js";
 import { applyFix, projectFrom } from "./helpers.js";
 
 const PERIOD = { asOf: "latest_data", range: "last_12_months", compare: "previous_period" };

@@ -1,5 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { blockPayload } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   combinedState,
@@ -8,9 +10,7 @@ import {
   type SegmentData,
 } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { blockPayload } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { rangeKey } from "../../src/spec/units.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";

@@ -5,7 +5,7 @@ import type {
   LineData,
   MetricInfo,
   Value,
-} from "../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import { CHANNELS, dashboard, METRICS, round, series } from "./fixtures.js";
 import { MONTH, revenueSwitch } from "./grains.js";
 import type { GalleryVariant } from "./variants.js";

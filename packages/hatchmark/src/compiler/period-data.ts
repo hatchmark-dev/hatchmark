@@ -1,6 +1,11 @@
+import type {
+  DashboardData,
+  DateSpan,
+  TextValue,
+  Value,
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
-import type { DashboardData, DateSpan, TextValue, Value } from "./dashboard-data.js";
 import { cellUnscaled, decimalNumber } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { SelectValue } from "./params.js";

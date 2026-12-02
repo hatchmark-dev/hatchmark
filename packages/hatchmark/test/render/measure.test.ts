@@ -1,6 +1,6 @@
+import { textWidth, truncateEnd, wrapLines } from "@hatchmark/render/index.js";
+import { truncateDistinct } from "@hatchmark/render/measure.js";
 import { describe, expect, it } from "vitest";
-import { textWidth, truncateEnd, wrapLines } from "../../src/render/index.js";
-import { truncateDistinct } from "../../src/render/measure.js";
 
 describe("textWidth", () => {
   it("measures IBM Plex Sans advances with kerning, scaled by size", () => {

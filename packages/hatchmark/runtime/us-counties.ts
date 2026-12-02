@@ -1,4 +1,4 @@
-import type { Geography } from "../src/geo/types.js";
+import type { Geography } from "@hatchmark/render/geo/types.js";
 
 /**
  * The period engine's stand-in for src/geo/us-counties.ts: county aliases read the boundaries the

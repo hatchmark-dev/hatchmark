@@ -1,3 +1,4 @@
+import { CAPTION, isNumber, LABEL_LINE, type RenderContext, SHARE } from "./chart.js";
 import type {
   BarData,
   KpiTarget,
@@ -5,8 +6,7 @@ import type {
   MetricInfo,
   TargetHidden,
   Value,
-} from "../compiler/dashboard-data.js";
-import { CAPTION, isNumber, LABEL_LINE, type RenderContext, SHARE } from "./chart.js";
+} from "./compiler/dashboard-data.js";
 import { formatValue } from "./format.js";
 import { textWidth, truncateEnd, wrapWhole } from "./measure.js";
 import { r, svgText } from "./svg.js";

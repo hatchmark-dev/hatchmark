@@ -1,5 +1,4 @@
 import { scaleBand } from "d3-scale";
-import type { BarData, Value } from "../compiler/dashboard-data.js";
 import {
   NOTE_ROW,
   noteBands,
@@ -28,6 +27,7 @@ import {
   svgRoot,
   yAxis,
 } from "./chart.js";
+import type { BarData, Value } from "./compiler/dashboard-data.js";
 import { formatBucket, formatKey, formatValue } from "./format.js";
 import { thinTicks } from "./labels.js";
 import {

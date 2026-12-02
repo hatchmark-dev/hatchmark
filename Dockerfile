@@ -4,8 +4,8 @@ FROM node:22-bookworm-slim AS build
 RUN corepack enable
 WORKDIR /src
 COPY . .
-RUN pnpm install --frozen-lockfile --filter hatchmark \
-  && pnpm --filter hatchmark build \
+RUN pnpm install --frozen-lockfile --filter "hatchmark..." \
+  && pnpm --filter "hatchmark..." build \
   && pnpm --filter hatchmark deploy --prod --legacy /opt/hatchmark \
   && cp LICENSE NOTICE /opt/hatchmark/
 

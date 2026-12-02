@@ -16,8 +16,8 @@
       "!packages/hatchmark/src/geo/us-states.ts",
       "!packages/hatchmark/src/geo/world-codes.ts",
       "!packages/hatchmark/src/geo/world-countries.ts",
-      "!packages/hatchmark/src/render/text-metrics.ts",
-      "!packages/hatchmark/src/render/themes",
+      "!packages/render/src/text-metrics.ts",
+      "!packages/render/src/themes",
       "!packages/hatchmark/test/render/goldens",
       "!bench/dashboards/evidence/pages"
     ]

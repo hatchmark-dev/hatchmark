@@ -1,3 +1,4 @@
+import { renderDashboardPage, renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, expect, it } from "vitest";
 import {
   customRangeDashboard,
@@ -6,7 +7,6 @@ import {
   runPeriodData,
 } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderDashboardPage, renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

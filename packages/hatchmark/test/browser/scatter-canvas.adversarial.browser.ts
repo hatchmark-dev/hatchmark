@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
+
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, type BrowserType, chromium, type Page, webkit } from "playwright";
 import { afterAll, describe, expect, it } from "vitest";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 import { type Density, densityOracle, densityPages } from "../node/scatter-density-oracle.js";
 
 const FULL = process.env.HM_SWEEP === "full";

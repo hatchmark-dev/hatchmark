@@ -1,4 +1,4 @@
-import type { FunnelData, MetricInfo, Value } from "../src/compiler/dashboard-data.js";
+import type { FunnelData, MetricInfo, Value } from "@hatchmark/render/compiler/dashboard-data.js";
 import { dashboard, METRICS, OCT } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";
 

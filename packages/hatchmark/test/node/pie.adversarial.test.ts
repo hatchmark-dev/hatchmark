@@ -1,10 +1,10 @@
 import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, PieData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { DashboardData, PieData } from "../../src/compiler/dashboard-data.js";
 import type { Diagnostic } from "../../src/diagnostics/diagnostic.js";
-import { renderFragment } from "../../src/render/page.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { toYaml } from "../yaml.js";
 import { Oracle, removeProjects, run, writeProject } from "./fixture.js";

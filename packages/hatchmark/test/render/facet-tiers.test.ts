@@ -1,6 +1,6 @@
+import { facetStyles } from "@hatchmark/render/facet.js";
+import { LAYOUTS, NAV_LAYOUTS, NAV_TIER } from "@hatchmark/render/spec/layout.js";
 import { expect, it } from "vitest";
-import { facetStyles } from "../../src/render/facet.js";
-import { LAYOUTS, NAV_LAYOUTS, NAV_TIER } from "../../src/spec/layout.js";
 
 it("switches facet grid columns at the tiers of the page the chart sits on", () => {
   const plain = facetStyles(LAYOUTS);

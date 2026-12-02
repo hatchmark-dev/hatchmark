@@ -1,4 +1,9 @@
-import type { BlockData, KpiData, MetricInfo, TextValue } from "../src/compiler/dashboard-data.js";
+import type {
+  BlockData,
+  KpiData,
+  MetricInfo,
+  TextValue,
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   COUNTRY_BAR,
   COUNTRY_TABLE,

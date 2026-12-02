@@ -1,5 +1,5 @@
-import type { HeightPreset } from "../spec/layout.js";
 import type { FontWeight } from "./measure.js";
+import type { HeightPreset } from "./spec/layout.js";
 import paletteTokens from "./themes/palettes.json" with { type: "json" };
 import westCoastTokens from "./themes/west-coast.json" with { type: "json" };
 

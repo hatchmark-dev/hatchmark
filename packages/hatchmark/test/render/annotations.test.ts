@@ -1,27 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
+import {
+  layoutNotes,
+  type PlacedNote,
+  placeNotes,
+  planNotes,
+} from "@hatchmark/render/annotations.js";
+import { renderBar } from "@hatchmark/render/bar.js";
+import { CAPTION, type RenderContext } from "@hatchmark/render/chart.js";
 import type {
   Annotation,
   BarData,
   DashboardData,
   LineData,
   TimeAxis,
-} from "../../src/compiler/dashboard-data.js";
-import {
-  layoutNotes,
-  type PlacedNote,
-  placeNotes,
-  planNotes,
-} from "../../src/render/annotations.js";
-import { renderBar } from "../../src/render/bar.js";
-import { CAPTION, type RenderContext } from "../../src/render/chart.js";
-import { chartRuntimeData, describeChart } from "../../src/render/describe.js";
-import { facetBody } from "../../src/render/facet.js";
-import { renderLine } from "../../src/render/line.js";
-import { textWidth } from "../../src/render/measure.js";
-import { cssPaint, DEFAULT_THEME } from "../../src/render/theme.js";
-import { zoomBlock } from "../../src/render/zoom.js";
-import { LAYOUTS } from "../../src/spec/layout.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData, describeChart } from "@hatchmark/render/describe.js";
+import { facetBody } from "@hatchmark/render/facet.js";
+import { renderLine } from "@hatchmark/render/line.js";
+import { textWidth } from "@hatchmark/render/measure.js";
+import { LAYOUTS } from "@hatchmark/render/spec/layout.js";
+import { cssPaint, DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { zoomBlock } from "@hatchmark/render/zoom.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 function variant<T extends LineData | BarData>(name: string): { block: T; data: DashboardData } {
   const data = GALLERY.find((v) => v.variant === name)?.data;

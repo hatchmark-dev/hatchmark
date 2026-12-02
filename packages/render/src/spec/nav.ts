@@ -1,4 +1,4 @@
-import type { NavConfig } from "../render/spec-types.js";
+import type { NavConfig } from "../spec-types.js";
 
 export interface NavPage {
   name: string;

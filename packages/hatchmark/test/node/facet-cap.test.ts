@@ -1,6 +1,6 @@
+import type { LineData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, expect, it } from "vitest";
-import type { LineData } from "../../src/compiler/dashboard-data.js";
-import { renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
