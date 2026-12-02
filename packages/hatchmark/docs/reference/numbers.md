@@ -15,7 +15,8 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   `{ to_date: quarter }`, `{ last_complete: month }`) or a named alias of one
   (`last_30_days`). A comparison is the range shifted by whole units (`previous_period`,
   `previous_year` or `{ shift: { unit: week, by: -1 } }`), with days clamped to the target
-  month. `resolveRange()` in `src/compiler/windows.ts` is the definition of every range and
+  month; under a `month` or `quarter` shift a first or last day on a month's end moves to the
+  target month's end. `resolveRange()` in `src/compiler/windows.ts` is the definition of every range and
   comparison. A row is in the window when its local time is.
 - **Horizons.** A source is complete through its horizon: by default the latest value of the time
   column a metric uses, over all rows, ignoring filters. A timestamp gives that instant; a date is
@@ -60,7 +61,8 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   days, except that a complete range of whole months compares with whole months (February 2025
   against all of February 2024, Feb 29 included), and a month or quarter shift ends on the same
   calendar day, a month's last day on the target month's last day (Feb 15 to 29, 2024 a month
-  back is Jan 15 to 31). An explicit range whose first day isn't complete yet shows no value rather than 0
+  back is Jan 15 to 31), and a first day on a month's end starts on the target month's last day
+  (Feb 28, 2026 alone a month back is Jan 31 alone). An explicit range whose first day isn't complete yet shows no value rather than 0
   (`empty: "no_complete_day"`, note HM4024).
 - **Buckets.** Time series bucket by local date; weeks start on the week anchor, and quarters and
   years on their `MM-DD` anchors (hatchmark.yaml `anchors`, or a block's `{ unit, anchor }`

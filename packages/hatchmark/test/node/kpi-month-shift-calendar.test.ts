@@ -49,6 +49,26 @@ const RANGES: Record<string, { spec: unknown; start: string; end: string }> = {
     start: "2026-02-15",
     end: "2026-03-01",
   },
+  explicit_sep_30: {
+    spec: { start: "2026-09-30", end: "2026-10-01" },
+    start: "2026-09-30",
+    end: "2026-10-01",
+  },
+  explicit_feb_28: {
+    spec: { start: "2026-02-28", end: "2026-03-01" },
+    start: "2026-02-28",
+    end: "2026-03-01",
+  },
+  explicit_feb_week: {
+    spec: { start: "2026-02-22", end: "2026-03-01" },
+    start: "2026-02-22",
+    end: "2026-03-01",
+  },
+  explicit_from_month_end: {
+    spec: { start: "2026-04-30", end: "2026-06-15" },
+    start: "2026-04-30",
+    end: "2026-06-15",
+  },
   explicit_leap: {
     spec: { start: "2024-03-15", end: "2024-04-01" },
     start: "2024-03-15",
@@ -158,13 +178,14 @@ async function expected(
               least(DATE '${range.end}', (SELECT max(date) FROM ${table}) + 1, DATE '2026-11-01') - 1 AS last
      ),
      p AS (
-       SELECT (s + INTERVAL (${months}) MONTH)::DATE AS s,
+       SELECT (${shift("s")})::DATE AS s,
               least((${shift("last")})::DATE + 1, (DATE '${range.end}' + INTERVAL (${months}) MONTH)::DATE) AS e
        FROM w
      )
      SELECT
        (SELECT ${aggregate}(amount) FROM ${table}, w WHERE date >= w.s AND date <= w.last) AS value,
        (SELECT ${aggregate}(amount) FROM ${table}, p WHERE date >= p.s AND date < p.e) AS previous,
+       (SELECT strftime(s, '%Y-%m-%d') FROM p) AS previous_start,
        (SELECT strftime(e, '%Y-%m-%d') FROM p) AS previous_end`,
   );
   return row;
@@ -185,6 +206,7 @@ describe("a month or quarter shift compares the same calendar span on every rang
           const got = {
             value: block?.value,
             previous: block?.previousValue,
+            previous_start: block?.previous?.start,
             previous_end: block?.previous?.end,
           };
           expect
@@ -194,12 +216,27 @@ describe("a month or quarter shift compares the same calendar span on every rang
             )
             .toEqual({ value: want?.value, previous: want?.previous });
           expect
-            .soft(got.previous_end, `${range} ${name} ${s.unit} ${s.by} end`)
-            .toBe(want?.previous_end);
+            .soft(
+              [got.previous_start, got.previous_end],
+              `${range} ${name} ${s.unit} ${s.by} bounds`,
+            )
+            .toEqual([want?.previous_start, want?.previous_end]);
         }
       }
     });
   }
+
+  it.each([
+    ["explicit_sep_30", { start: "2026-08-31", end: "2026-09-01" }],
+    ["explicit_feb_28", { start: "2026-01-31", end: "2026-02-01" }],
+    ["explicit_feb_week", { start: "2026-01-22", end: "2026-02-01" }],
+  ])("aligns a month-end start with the month before's last day on %s", async (range, previous) => {
+    const result = await run(root, project, range, { threads: 1 });
+    const block = ((result.data?.blocks ?? []) as Kpi[]).find(
+      (b) => b.id === "daily_total_month_1",
+    );
+    expect(block?.previous).toMatchObject(previous);
+  });
 
   it("keeps a month-end reading in the month before on year-to-date", async () => {
     const result = await run(root, project, "year_to_date", { threads: 1 });
