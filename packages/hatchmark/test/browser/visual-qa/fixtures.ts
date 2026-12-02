@@ -1,5 +1,5 @@
+import type { BarData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { GALLERY } from "../../../gallery/variants.js";
-import type { BarData, DashboardData } from "../../../src/compiler/dashboard-data.js";
 
 const MEMBERS: [string, number, number][] = [
   ["Luxembourg", 1_015, 3_412],

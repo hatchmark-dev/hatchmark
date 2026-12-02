@@ -5,16 +5,16 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
 import { build } from "esbuild";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
 import { buildProject, copyProject, removeProjects } from "../node/fixture.js";
 import { CROWDED_GROUPED_BARS } from "./visual-qa/fixtures.js";
 import type { Finding, Limits, Rule, TextItem } from "./visual-qa/inspect.js";
 
-const LIMITS: Limits = { minSize: 11, clipSlack: 1, overlap: 1, labelGap: 2 };
+const LIMITS: Limits = { minSize: 11, clipSlack: 1, overlap: 1, labelGap: 2.5 };
 
 const VIEWPORTS = [
   { name: "1440", width: 1440, height: 900 },
@@ -319,7 +319,7 @@ const SAMPLES = `<style>body{margin:20px;font:12px/16px sans-serif;color:#18181b
   <text x="10" y="50" fill="#18181b">$1,204</text>
   <text x="30" y="54" fill="#18181b">$988</text>
   <text x="10" y="80" fill="#18181b">€269</text>
-  <text x="10" y="91" fill="#18181b">€328</text>
+  <text x="10" y="90" fill="#18181b">€328</text>
   <text x="140" y="80" fill="#18181b">€412</text>
   <text x="140" y="98" fill="#18181b">€341</text>
   <rect x="10" y="110" width="40" height="20" fill="#2563eb"/>
