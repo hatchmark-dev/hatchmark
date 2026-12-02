@@ -62,6 +62,7 @@ beforeAll(async () => {
         cancel: { type: "parquet", path: "data/cancel.parquet" },
         bucket: { type: "parquet", path: "data/bucket.parquet" },
         gap: { type: "parquet", path: "data/gap.parquet" },
+        drift: { type: "parquet", path: "data/drift.parquet" },
       },
     },
     "metrics/balance.yaml": agg("balance", { over_time: "last" }),
@@ -94,6 +95,20 @@ beforeAll(async () => {
     "metrics/bucket_loss.yaml": agg("loss", { table: "bucket" }),
     "dashboards/bucket.yaml": dash("Bucket", RANGES.late, bucket),
     "dashboards/bucket_picker.yaml": dash("Bucket", "month_to_date", bucket, true),
+    "metrics/drift_balance.yaml": agg("balance", { table: "drift", over_time: "last" }),
+    "metrics/drift_gain.yaml": agg("gain", { table: "drift" }),
+    "metrics/drift_loss.yaml": agg("loss", { table: "drift" }),
+    "dashboards/drift.yaml": dash("Drift", RANGES.late, {
+      ...bridge,
+      metric: "drift_balance",
+      steps: ["drift_gain", "drift_loss"],
+    }),
+    "dashboards/drift_picker.yaml": dash(
+      "Drift",
+      "month_to_date",
+      { ...bridge, metric: "drift_balance", steps: ["drift_gain", "drift_loss"] },
+      true,
+    ),
     "metrics/gap_balance.yaml": agg("balance", { table: "gap", over_time: "last" }),
     "metrics/gap_gain.yaml": agg("gain", { table: "gap" }),
     "metrics/gap_loss.yaml": agg("loss", { table: "gap" }),
@@ -185,6 +200,12 @@ beforeAll(async () => {
       ('2026-06-12', '150.25', '0')
     ) AS t(d, balance, gain);
     COPY gap TO '${path.join(project.root, "data/gap.parquet")}' (FORMAT parquet);
+    CREATE TABLE drift AS SELECT CAST(d AS DATE) AS d, 'Drift' AS region, CAST(balance AS DOUBLE) AS balance, CAST(gain AS DOUBLE) AS gain, CAST(0 AS DOUBLE) AS loss FROM (VALUES
+      ('2026-06-03', '1000000000', '1000000000'),
+      ('2026-06-04', '1000000000.26', '0.25'),
+      ('2026-06-12', '1000000000.26', '0')
+    ) AS t(d, balance, gain);
+    COPY drift TO '${path.join(project.root, "data/drift.parquet")}' (FORMAT parquet);
     COPY (SELECT * FROM ledger WHERE region = 'Wide') TO '${path.join(project.root, "data/wide.parquet")}' (FORMAT parquet);
     COPY ledger TO '${path.join(project.root, "data/ledger.parquet")}' (FORMAT parquet)`);
   const config = project.project.config.spec;
@@ -308,5 +329,17 @@ it("still draws an Unexplained bar for a real DOUBLE gap", async () => {
   const custom = blockOf(await browser("gap_picker", range));
   for (const block of [b, custom]) {
     expect(values(block)).toEqual([100.5, 0.25, 0, 150.25, 49.5]);
+  }
+});
+
+it("draws a DOUBLE gap above 1e-12 of the bridge's size", async () => {
+  const range = { ...RANGES.late, start: "2026-06-03" };
+  const b = blockOf((await runDashboard(project.project, "drift", db, NOW)).data);
+  const custom = blockOf(await browser("drift_picker", range));
+  const gap = 1e9 + 0.26 - 1e9 - 0.25;
+  expect(gap).toBeGreaterThan(4 * 1e-12 * (1e9 + 0.25 + 1e9 + 0.26));
+  for (const block of [b, custom]) {
+    expect(values(block).slice(0, 4)).toEqual([1e9, 0.25, 0, 1e9 + 0.26]);
+    expect(block.unexplained).toBeCloseTo(gap, 6);
   }
 });

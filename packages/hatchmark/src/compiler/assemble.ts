@@ -2080,7 +2080,6 @@ class Assembler {
 
   private waterfallGap(
     terms: [number, MeasureExpression | undefined, Exact | undefined][],
-    balance: number,
     days: number,
   ): number | undefined {
     const exact = terms.map(([value, expression, known]) => {
@@ -2102,7 +2101,7 @@ class Assembler {
     }
     const gap = terms.reduce((sum, [value]) => sum + value, 0);
     const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), days);
-    return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
+    return Math.abs(gap) > gross * 1e-12 ? gap : undefined;
   }
 
   private exactCell(
@@ -2217,7 +2216,6 @@ class Assembler {
                 ];
               }),
             ],
-            Math.max(Math.abs(opening), Math.abs(closing)),
             late?.steps.reduce((total, s) => total + s.magnitude, 0) ?? 0,
           );
     if (unexplained !== undefined && opening !== null && closing !== null) {
