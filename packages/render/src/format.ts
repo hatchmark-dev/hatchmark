@@ -507,7 +507,7 @@ export function dataThrough(data: Pick<DashboardData, "asOf" | "asOfTime" | "tim
     })
       .formatToParts(at)
       .find((p) => p.type === type)?.value ?? "";
-  const day = `${part("year")}-${part("month")}-${part("day")}`;
+  const day = `${part("year").padStart(4, "0")}-${part("month")}-${part("day")}`;
   const midnight =
     `${part("hour")}${part("minute")}${part("second")}` === "000000" &&
     /\.0{6}Z$/.test(data.asOfTime);

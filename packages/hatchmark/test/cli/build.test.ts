@@ -95,6 +95,31 @@ describe("hatchmark build", () => {
     expect(html).toContain("Data through Oct 29, 2026");
   });
 
+  it("writes the data-through day with a four-digit year before year 1000", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: {
+            ...structuredClone(SALES),
+            name,
+            asOf: "0999-10-31",
+            asOfTime: "0999-10-29T18:54:00.000000Z",
+            timezone: "UTC",
+          },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "0999-10-29",
+    );
+  });
+
   it("writes one page per dashboard plus hashed assets, with relative URLs only", async () => {
     const root = await project();
     const result = await build(ctx(root), {}, deps);
