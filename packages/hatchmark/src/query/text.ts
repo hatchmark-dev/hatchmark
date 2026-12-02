@@ -88,6 +88,13 @@ export function answerText(answer: QueryAnswer): string {
   const { locale } = answer.provenance;
   const label = (m: string) => answer.metrics[m]?.label ?? m;
   const lines: string[] = [];
+  if (answer.block !== undefined) {
+    const { dashboard, id, type } = answer.block;
+    lines.push(`Block ${safe(id)} (${type}) on dashboard ${safe(dashboard)}.`);
+    if (answer.values === undefined && answer.series === undefined && answer.rows === undefined) {
+      lines.push("Every number the block shows is in block.data.");
+    }
+  }
   if (answer.values !== undefined) {
     lines.push(...answer.values.map((v) => valueLine(v, answer, locale)));
   }
@@ -171,7 +178,7 @@ export function answerText(answer: QueryAnswer): string {
   lines.push(
     `As of ${formatDate(answer.provenance.as_of, locale)}${sources === "" ? "" : ` (${sources})`}.`,
   );
-  for (const match of answer.matches) {
+  for (const match of answer.block === undefined ? answer.matches : []) {
     lines.push(`Same numbers as block ${safe(match.block)} on dashboard ${safe(match.dashboard)}.`);
   }
   return lines.join("\n");

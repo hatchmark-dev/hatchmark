@@ -30,7 +30,9 @@ export function parseMetricQuery(input: unknown): {
   diagnostics: Diagnostic[];
 } {
   const parsed = metricQuerySchema.safeParse(input);
-  if (parsed.success) return { query: parsed.data, diagnostics: [] };
+  if (parsed.success) {
+    return { query: { ...parsed.data, metrics: parsed.data.metrics ?? [] }, diagnostics: [] };
+  }
   const document = new SpecDocument(QUERY_INPUT, JSON.stringify(input ?? null));
   return {
     diagnostics: issuesToDiagnostics(parsed.error.issues, {
@@ -105,7 +107,7 @@ async function answerUnfiltered(
   if (run.data === undefined || plan === undefined) return { diagnostics };
   return {
     answer: toAnswer(
-      query,
+      { ...query, metrics: built.metrics ?? query.metrics },
       built.shape,
       built.blocks,
       run.data,
@@ -113,6 +115,7 @@ async function answerUnfiltered(
       built.citable ? built.page : [],
       built.project,
       built.lowest,
+      built.citable,
     ),
     diagnostics,
   };

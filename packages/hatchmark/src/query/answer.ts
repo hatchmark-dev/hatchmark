@@ -135,6 +135,11 @@ export interface QueryAnswer {
   values?: ValueAnswer[];
   series?: SeriesAnswer;
   rows?: RowsAnswer;
+  /**
+   * On a block question: the block as the page assembles it, every number it shows in data. A KPI
+   * also gives values, a line or area over time series, and a table rows, with their formatted text.
+   */
+  block?: { dashboard: string; id: string; type: BlockData["type"]; data: BlockData };
   provenance: Provenance;
   matches: AnswerMatch[];
 }
@@ -216,7 +221,7 @@ const UNCHECKED =
 function rowsAnswer(
   block: TableData,
   data: DashboardData,
-  lowest: ReadonlyMap<string, TableData | undefined>,
+  lowest?: ReadonlyMap<string, TableData | undefined>,
 ): RowsAnswer {
   const columns = block.by.map((b) => b.column);
   const items: RowsAnswer["items"] = [];
@@ -224,9 +229,9 @@ function rowsAnswer(
   const nonNegative = (v: Value | undefined) => v === undefined || v === null || v >= 0;
   const folded = block.rows.some((r) => r.kind === "other");
   const reasons = new Map<string, string>();
-  for (const m of block.metrics) {
+  for (const m of lowest === undefined ? [] : block.metrics) {
     const total = block.total?.values[m];
-    const smallest = lowest.get(m);
+    const smallest = lowest?.get(m);
     if (folded && smallest === undefined) reasons.set(m, UNCHECKED);
     else if (
       !(
@@ -428,6 +433,7 @@ export function toAnswer(
   page: readonly string[],
   queried: Project,
   lowest: Readonly<Record<string, string>> = {},
+  citable = false,
 ): QueryAnswer {
   const shown = data.blocks.filter((b) => blocks.includes(b.id));
   const metrics = Object.fromEntries(
@@ -456,7 +462,19 @@ export function toAnswer(
     provenance: provenance(queried, data, plan, query.metrics, blocks),
     matches: answerMatches(query.dashboard, plan, data, blocks, page),
   };
-  if (shape === "value") {
+  if (shape === "block") {
+    const [block] = shown;
+    if (block === undefined || query.dashboard === undefined) return answer;
+    answer.block = { dashboard: query.dashboard, id: block.id, type: block.type, data: block };
+    if (citable) {
+      answer.matches = [
+        { dashboard: query.dashboard, block: block.id, metrics: [...query.metrics].sort() },
+      ];
+    }
+    if (block.type === "kpi") answer.values = [valueAnswer(block, data)];
+    if (isTimeSeries(block) && block.type !== "bar") answer.series = seriesAnswer(block, data);
+    if (block.type === "table") answer.rows = rowsAnswer(block, data);
+  } else if (shape === "value") {
     answer.values = shown.flatMap((b) => (b.type === "kpi" ? [valueAnswer(b, data)] : []));
   } else if (shape === "series") {
     const block = shown.find((b): b is LineData => b.type === "line");

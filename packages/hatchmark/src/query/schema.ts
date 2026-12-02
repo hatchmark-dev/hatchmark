@@ -27,11 +27,9 @@ const sortSchema = z.strictObject({
  */
 export const metricQuerySchema = z
   .strictObject({
-    metrics: z
-      .array(identifier)
-      .min(1)
-      .max(QUERY_MAX_METRICS)
-      .meta({ description: "Metric names, the file names under metrics/." }),
+    metrics: z.array(identifier).min(1).max(QUERY_MAX_METRICS).optional().meta({
+      description: "Metric names, the file names under metrics/. Required unless block is set.",
+    }),
     range: rangeSchema.optional().meta({
       description:
         'The window, as a dashboard period range. Defaults to the dashboard\'s period when "dashboard" is set, else last_12_months.',
@@ -82,6 +80,10 @@ export const metricQuerySchema = z
         description:
           "A dashboard name: read with its period and filter defaults, as that page shows its numbers.",
       }),
+    block: z.string().min(1).optional().meta({
+      description:
+        "A block id of the dashboard, as list_dashboards gives it: answers with exactly the numbers that block shows, for any block type. The block brings its own metrics, grain and groups.",
+    }),
     project: z.string().min(1).optional(),
   })
   .superRefine((q, ctx) => {
@@ -101,6 +103,20 @@ export const metricQuerySchema = z
         );
       }
     });
+    if (q.block !== undefined) {
+      if (q.dashboard === undefined) {
+        issue(["block"], "a block belongs to a dashboard; add dashboard");
+      }
+      for (const key of ["metrics", "grain", "by", "sort", "limit"] as const) {
+        if (q[key] !== undefined) {
+          issue([key], `the block shows its own ${key}; remove "${key}", or remove block`);
+        }
+      }
+      return;
+    }
+    if (q.metrics === undefined) {
+      issue(["metrics"], "name the metrics to read, or a dashboard and one of its blocks");
+    }
     const grouped = q.grain !== undefined || q.by !== undefined;
     if (grouped && q.compare !== undefined && q.compare !== "none") {
       issue(
@@ -111,7 +127,7 @@ export const metricQuerySchema = z
     if (q.grain !== undefined) {
       if ((q.by?.length ?? 0) > 1) {
         issue(["by"], "a series splits by one column; remove a column from by, or remove grain");
-      } else if (q.by !== undefined && q.metrics.length > 1) {
+      } else if (q.by !== undefined && (q.metrics?.length ?? 0) > 1) {
         issue(["by"], "a series split by a column shows one metric; keep one metric, or remove by");
       }
       for (const key of ["sort", "limit"] as const) {
@@ -131,11 +147,15 @@ export const metricQuerySchema = z
   })
   .meta({ id: "MetricQuery" });
 
-export type MetricQuery = z.infer<typeof metricQuerySchema>;
+/** A parsed question. On a block question, metrics is empty until the block's metrics fill it. */
+export type MetricQuery = Omit<z.infer<typeof metricQuerySchema>, "metrics"> & {
+  metrics: string[];
+};
 
-export type QueryShape = "value" | "series" | "rows";
+export type QueryShape = "value" | "series" | "rows" | "block";
 
-export function queryShape(query: Pick<MetricQuery, "grain" | "by">): QueryShape {
+export function queryShape(query: Pick<MetricQuery, "grain" | "by" | "block">): QueryShape {
+  if (query.block !== undefined) return "block";
   if (query.grain !== undefined) return "series";
   return query.by === undefined ? "value" : "rows";
 }
