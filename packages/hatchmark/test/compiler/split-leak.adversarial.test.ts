@@ -283,6 +283,18 @@ describe("crossfilter picks", { timeout: 600_000 }, () => {
       expect(out).toEqual([]);
     });
   }
+  it("a column drawn by a revenue block and a cost block, both limited", async () => {
+    const { out } = await leaks(
+      [
+        { type: "bar_list", id: "rev_region", metric: "revenue", by: "region", limit: 2 },
+        { type: "bar_list", id: "cost_region", metric: "cost", by: "region", limit: 2 },
+        { type: "kpi", id: "rev", metric: "revenue" },
+      ],
+      {},
+      PERIOD_ONLY,
+    );
+    expect(out).toEqual([]);
+  });
 });
 
 describe("more", { timeout: 600_000 }, () => {

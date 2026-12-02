@@ -116,7 +116,7 @@ export function stateKey(selects: readonly (readonly string[])[], segments: stri
 
 const TYPE_ORDER = { boolean: 0, number: 1, string: 2 } as const;
 
-function compareOptions(locale: string): (a: SelectOption, b: SelectOption) => number {
+export function compareOptions(locale: string): (a: SelectOption, b: SelectOption) => number {
   const supported = Intl.Collator.supportedLocalesOf(locale).length > 0;
   const text = new Intl.Collator(supported ? locale : "en-US", { numeric: true }).compare;
   return (a, b) => {
