@@ -447,16 +447,14 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
     120_000,
   );
 
-  it("draws a missed change as Unexplained, and not a change below the tolerance", async () => {
+  it("draws a missed change as Unexplained, down to a tenth of a cent", async () => {
     for (const [proj, unexplained] of [
       ["fx_big", 1],
-      ["fx_small", undefined],
+      ["fx_small", 0.001],
     ] as const) {
       const p = projects[proj]?.p as P;
       const out = await run(p.root, p.project, "last_quarter");
-      const gap = blockOf(out.data, "bridge").unexplained;
-      if (unexplained === undefined) expect(gap).toBeUndefined();
-      else expect(gap).toBeCloseTo(unexplained, 6);
+      expect(blockOf(out.data, "bridge").unexplained).toBeCloseTo(unexplained, 6);
     }
   }, 60_000);
 

@@ -18,6 +18,11 @@ const RANGES = {
 };
 type Range = { start: string; end: string };
 
+const DRIFT: Record<string, [number, number, number]> = {
+  drift: [1e9, 0.25, 1e9 + 0.26],
+  drift_half: [1e9, 1, 1e9 + 1.5],
+  drift_wide: [1e12, 900, 1e12 + 1000],
+};
 const bridge = { type: "waterfall", id: "bridge", metric: "balance", steps: ["gain", "loss"] };
 const wide = { ...bridge, metric: "wide_balance", steps: ["wide_gain", "wide_loss"] };
 const float = { ...bridge, metric: "float_balance", steps: ["float_gain", "float_loss"] };
@@ -62,7 +67,9 @@ beforeAll(async () => {
         cancel: { type: "parquet", path: "data/cancel.parquet" },
         bucket: { type: "parquet", path: "data/bucket.parquet" },
         gap: { type: "parquet", path: "data/gap.parquet" },
-        drift: { type: "parquet", path: "data/drift.parquet" },
+        ...Object.fromEntries(
+          Object.keys(DRIFT).map((t) => [t, { type: "parquet", path: `data/${t}.parquet` }]),
+        ),
       },
     },
     "metrics/balance.yaml": agg("balance", { over_time: "last" }),
@@ -95,19 +102,17 @@ beforeAll(async () => {
     "metrics/bucket_loss.yaml": agg("loss", { table: "bucket" }),
     "dashboards/bucket.yaml": dash("Bucket", RANGES.late, bucket),
     "dashboards/bucket_picker.yaml": dash("Bucket", "month_to_date", bucket, true),
-    "metrics/drift_balance.yaml": agg("balance", { table: "drift", over_time: "last" }),
-    "metrics/drift_gain.yaml": agg("gain", { table: "drift" }),
-    "metrics/drift_loss.yaml": agg("loss", { table: "drift" }),
-    "dashboards/drift.yaml": dash("Drift", RANGES.late, {
-      ...bridge,
-      metric: "drift_balance",
-      steps: ["drift_gain", "drift_loss"],
-    }),
-    "dashboards/drift_picker.yaml": dash(
-      "Drift",
-      "month_to_date",
-      { ...bridge, metric: "drift_balance", steps: ["drift_gain", "drift_loss"] },
-      true,
+    ...Object.fromEntries(
+      Object.keys(DRIFT).flatMap((t) => {
+        const block = { ...bridge, metric: `${t}_balance`, steps: [`${t}_gain`, `${t}_loss`] };
+        return [
+          [`metrics/${t}_balance.yaml`, agg("balance", { table: t, over_time: "last" })],
+          [`metrics/${t}_gain.yaml`, agg("gain", { table: t })],
+          [`metrics/${t}_loss.yaml`, agg("loss", { table: t })],
+          [`dashboards/${t}.yaml`, dash("Drift", RANGES.late, block)],
+          [`dashboards/${t}_picker.yaml`, dash("Drift", "month_to_date", block, true)],
+        ];
+      }),
     ),
     "metrics/gap_balance.yaml": agg("balance", { table: "gap", over_time: "last" }),
     "metrics/gap_gain.yaml": agg("gain", { table: "gap" }),
@@ -200,12 +205,17 @@ beforeAll(async () => {
       ('2026-06-12', '150.25', '0')
     ) AS t(d, balance, gain);
     COPY gap TO '${path.join(project.root, "data/gap.parquet")}' (FORMAT parquet);
-    CREATE TABLE drift AS SELECT CAST(d AS DATE) AS d, 'Drift' AS region, CAST(balance AS DOUBLE) AS balance, CAST(gain AS DOUBLE) AS gain, CAST(0 AS DOUBLE) AS loss FROM (VALUES
-      ('2026-06-03', '1000000000', '1000000000'),
-      ('2026-06-04', '1000000000.26', '0.25'),
-      ('2026-06-12', '1000000000.26', '0')
+    ${Object.entries(DRIFT)
+      .map(
+        ([t, [open, gain, close]]) => `
+    CREATE TABLE ${t} AS SELECT CAST(d AS DATE) AS d, 'Drift' AS region, CAST(balance AS DOUBLE) AS balance, CAST(gain AS DOUBLE) AS gain, CAST(0 AS DOUBLE) AS loss FROM (VALUES
+      ('2026-06-03', ${open}, ${open}),
+      ('2026-06-04', ${close}, ${gain}),
+      ('2026-06-12', ${close}, 0)
     ) AS t(d, balance, gain);
-    COPY drift TO '${path.join(project.root, "data/drift.parquet")}' (FORMAT parquet);
+    COPY ${t} TO '${path.join(project.root, `data/${t}.parquet`)}' (FORMAT parquet);`,
+      )
+      .join("")}
     COPY (SELECT * FROM ledger WHERE region = 'Wide') TO '${path.join(project.root, "data/wide.parquet")}' (FORMAT parquet);
     COPY ledger TO '${path.join(project.root, "data/ledger.parquet")}' (FORMAT parquet)`);
   const config = project.project.config.spec;
@@ -332,14 +342,17 @@ it("still draws an Unexplained bar for a real DOUBLE gap", async () => {
   }
 });
 
-it("draws a DOUBLE gap above 1e-12 of the bridge's size", async () => {
-  const range = { ...RANGES.late, start: "2026-06-03" };
-  const b = blockOf((await runDashboard(project.project, "drift", db, NOW)).data);
-  const custom = blockOf(await browser("drift_picker", range));
-  const gap = 1e9 + 0.26 - 1e9 - 0.25;
-  expect(gap).toBeGreaterThan(4 * 1e-12 * (1e9 + 0.25 + 1e9 + 0.26));
-  for (const block of [b, custom]) {
-    expect(values(block).slice(0, 4)).toEqual([1e9, 0.25, 0, 1e9 + 0.26]);
-    expect(block.unexplained).toBeCloseTo(gap, 6);
-  }
-});
+it.each(Object.entries(DRIFT))(
+  "draws a DOUBLE gap above 1e-12 of the bridge's size, %s",
+  async (t, [open, gain, close]) => {
+    const range = { ...RANGES.late, start: "2026-06-03" };
+    const b = blockOf((await runDashboard(project.project, t, db, NOW)).data);
+    const custom = blockOf(await browser(`${t}_picker`, range));
+    const gap = close - open - gain;
+    expect(gap).toBeGreaterThan(4 * 1e-12 * (open + gain + close));
+    for (const block of [b, custom]) {
+      expect(values(block).slice(0, 4)).toEqual([open, gain, 0, close]);
+      expect(block.unexplained).toBeCloseTo(gap, 6);
+    }
+  },
+);
