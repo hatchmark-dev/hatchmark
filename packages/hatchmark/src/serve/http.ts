@@ -207,6 +207,11 @@ export function createHandler(view: ServeView) {
       res.end();
       return;
     }
-    pipeline(opened.handle.createReadStream(), res, () => {});
+    const body = opened.handle.createReadStream();
+    if (res.destroyed) {
+      body.destroy();
+      return;
+    }
+    pipeline(body, res, () => {});
   };
 }
