@@ -290,7 +290,8 @@ export async function createCachedExecutor(options: {
   const fingerprints = new Map<string, Promise<DataFile>>();
   const fingerprint = (source: string, file: string, generated = false): Promise<DataFile> => {
     const original = generated ? copyPath(root, state, file) : path.join(root, ...file.split("/"));
-    let found = fingerprints.get(original);
+    const memo = `${original}\n${file}`;
+    let found = fingerprints.get(memo);
     if (found === undefined) {
       found = (async () => {
         if (file.startsWith("../") || path.posix.isAbsolute(file)) {
@@ -312,7 +313,7 @@ export async function createCachedExecutor(options: {
           throw error;
         }
       })();
-      fingerprints.set(original, found);
+      fingerprints.set(memo, found);
     }
     return found;
   };

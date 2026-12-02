@@ -473,3 +473,55 @@ describe("HATCHMARK_STATE_DIR copies and snapshots", () => {
     }
   });
 });
+
+describe("HATCHMARK_STATE_DIR inside the project", () => {
+  it("keeps distinct snapshot slots when authored and generated paths reach one file", async () => {
+    const root = await temporary("hm-state-project-");
+    const state = path.join(root, "state");
+    const file = path.posix.join(DATABASE_DIR, "events.parquet");
+    const authored = file.replace(/^\.hatchmark\//, "state/");
+    const full = path.join(root, authored);
+    await mkdir(path.dirname(full), { recursive: true });
+    const instance = await DuckDBInstance.create(":memory:");
+    const conn = await instance.connect();
+    await conn.run(`COPY (SELECT DATE '2025-03-01' AS at) TO '${full}' (FORMAT PARQUET)`);
+    const store = createDatabaseStore({ root, env: { HATCHMARK_STATE_DIR: state } });
+    const databases = {
+      ...store,
+      copy: async () => ({
+        file,
+        stored_at: "2025-04-01",
+        origin: "copy" as const,
+        columns: [{ name: "at", type: "DATE" }],
+        decimals: [],
+      }),
+    };
+    const config = {
+      ...PROJECT_DEFAULTS,
+      name: "Shop",
+      sources: {
+        authored: { type: "parquet", path: authored },
+        events: { type: "postgres", env: "HM_DB_URL", table: "events", read: "copy" },
+      },
+    } as never;
+    const executor = await createCachedExecutor({
+      root,
+      config,
+      databases,
+      createInner: (root, _, state) => createDuckDbExecutor({ root, config, databases, state }),
+    });
+    try {
+      expect((await executor.horizon({ source: "authored", column: "at" })).latest).toBe(
+        "2025-03-01",
+      );
+      expect((await executor.horizon({ source: "events", column: "at" })).latest).toBe(
+        "2025-03-01",
+      );
+    } finally {
+      await executor.close();
+      await store.close();
+      conn.closeSync();
+      instance.closeSync();
+    }
+  });
+});
