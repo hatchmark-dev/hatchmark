@@ -29,7 +29,7 @@ const DASHBOARD = {
   blocks: [
     { type: "kpi", id: "revenue", metric: "revenue", sparkline: true },
     { type: "kpi", id: "orders", metric: "orders" },
-    { type: "bar_list", id: "by_channel", metric: "revenue", by: "channel" },
+    { type: "bar", id: "by_channel", metrics: ["orders"], by: "channel" },
     { type: "line", id: "trend", metrics: ["revenue"], grain: "month" },
     { type: "text", id: "note", markdown: "Revenue was {{revenue}}." },
   ],
@@ -92,11 +92,12 @@ async function shown(site: string, query = "") {
 }
 
 describe("split pages", () => {
-  for (const query of ["", "?region=Europe", "?period=last_30_days", "?channel=Social"]) {
+  for (const query of ["", "?region=EMEA", "?period=last_30_days", "?channel=Social"]) {
     it(`show what the whole page shows once their parts load (${query || "default"})`, async () => {
       const plain = await shown("plain", query);
       const split = await shown("split", query);
       expect(plain.text.length).toBeGreaterThan(0);
+      if (query !== "") expect(plain.text).not.toEqual((await shown("plain", "")).text);
       expect(split).toEqual(plain);
     });
   }

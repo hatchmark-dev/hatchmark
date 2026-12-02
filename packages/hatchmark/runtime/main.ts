@@ -39,9 +39,12 @@ function fillGrid(grid: HTMLElement, blocks: string): void {
     ]),
   );
   grid.innerHTML = blocks;
-  for (const empty of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
-    const live = bands.get(empty.dataset.hmFilterBand);
-    if (live) empty.replaceWith(live);
+  for (const band of grid.querySelectorAll<HTMLElement>("[data-hm-filter-band]")) {
+    const live = bands.get(band.dataset.hmFilterBand);
+    if (live) band.replaceChildren(...live.childNodes);
+    const idle = new Set(band.dataset.hmIdle?.split(" "));
+    for (const control of band.querySelectorAll<HTMLElement>("[data-hm-select]"))
+      control.hidden = idle.has(control.dataset.hmSelect ?? "");
   }
 }
 
@@ -473,7 +476,7 @@ declare global {
 interface SplitPage {
   data: unknown;
   order: unknown;
-  parts: { href: string }[];
+  parts: { block: string; href: string }[];
   engine: string;
   geo: string[];
   palette: string;
@@ -500,7 +503,13 @@ async function loadParts(): Promise<void> {
   );
   const engine = await loadEngine(split.engine, split.geo);
   engine.look(split.palette);
-  const parts = (await fetched).filter((part) => part !== undefined);
+  const loaded = await fetched;
+  const refused = new Set(
+    split.parts.filter((_, i) => loaded[i] === undefined).map((p) => p.block),
+  );
+  const parts = loaded.filter(
+    (part, i) => part !== undefined && !refused.has(split.parts[i]?.block ?? ""),
+  );
   const joined = engine.join({ page, order: split.order }, parts);
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
   if (segments && joined.segments) segments.textContent = JSON.stringify(joined.segments);

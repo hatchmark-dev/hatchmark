@@ -61,6 +61,7 @@ import { timeOf } from "./partial.js";
 import { PERIOD_MOBILE, periodCaption, periodControl, periodStyles, periodText } from "./period.js";
 import { PICK_SLOT, pickStyles } from "./pick.js";
 import { isPie, pieHeight, renderPie } from "./pie.js";
+import { inPage, type PageSelect, pageSections, reportBands } from "./report-layout.js";
 import { renderScatter } from "./scatter.js";
 import { segmentControl, segmentStyles } from "./segment.js";
 import { SELECT_MOBILE, type SelectChoices, selectControl, selectStyles } from "./select.js";
@@ -1379,26 +1380,8 @@ function reportStyles(theme: Theme): string {
     `.hm-report .hm-text{padding:0;border:0;background:none}.hm-report .hm-text .hm-prose{font-size:${REPORT_TYPE.size}px;line-height:${REPORT_TYPE.lineHeight}px}`,
     `.hm-report .hm-text .hm-prose{display:block;max-width:none}.hm-report .hm-prose>:not(.hm-h2,.hm-h3){max-width:${MEASURE}ch}.hm-report .hm-prose>*{margin:0 0 16px}.hm-report .hm-prose>:last-child{margin-bottom:0}.hm-report .hm-prose :is(ul,ol){display:block}.hm-report .hm-prose li+li{margin-top:.25em}`,
     `.hm-prose .hm-h2{font-size:18px;line-height:26px;font-weight:600;letter-spacing:-0.01em}.hm-prose .hm-h3{font-size:15px;line-height:22px;font-weight:600}.hm-report .hm-prose>:is(.hm-h2,.hm-h3){margin:${REPORT_HEADING_SPACE}px 0 ${REPORT_HEADING_GAP}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):first-child{margin-top:${above}px}.hm-report .hm-prose>:is(.hm-h2,.hm-h3):last-child{margin-bottom:${REPORT_HEADING_GAP - theme.density.gap}px}.hm-sections>.hm-grid:first-child>.hm-text:first-child .hm-prose>:first-child{margin-top:0}`,
-    `.hm-sections,.hm-band{display:flex;flex-direction:column;gap:${theme.density.gap}px}.hm-band-controls{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:-8px;padding:8px 0;background:var(--hm-page)}.hm-band-controls .hm-select-panel{left:0;right:auto}@media (max-width:${NAV_SIDEBAR_MIN - 0.02}px){.hm-shell:has(>.hm-nav) .hm-band-controls{top:${BAR_HEIGHT}px}}@media print{.hm-sections .hm-break{break-before:page}.hm-band-controls{position:static}}`,
+    `.hm-sections,.hm-band{display:flex;flex-direction:column;gap:${theme.density.gap}px}.hm-band[hidden],.hm-band-controls>[hidden]{display:none}.hm-band-controls{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:-8px;padding:8px 0;background:var(--hm-page)}.hm-band-controls .hm-select-panel{left:0;right:auto}@media (max-width:${NAV_SIDEBAR_MIN - 0.02}px){.hm-shell:has(>.hm-nav) .hm-band-controls{top:${BAR_HEIGHT}px}}@media print{.hm-sections .hm-break{break-before:page}.hm-band-controls{position:static}}`,
   ].join("");
-}
-
-export function pageSections(data: DashboardData): BlockData[][] {
-  if (data.report === undefined) return [data.blocks];
-  const breaks = new Set(data.report.breaks);
-  const sections: BlockData[][] = [];
-  for (const block of data.blocks) {
-    const last = sections.at(-1);
-    if (last === undefined || breaks.has(block.id)) sections.push([block]);
-    else last.push(block);
-  }
-  return sections;
-}
-
-type PageSelect = NonNullable<DashboardData["selectFilters"]>[number];
-
-function inPage(data: DashboardData, filter: PageSelect): boolean {
-  return data.report !== undefined && (filter.blocks?.length ?? 0) > 0;
 }
 
 function reportSections(
@@ -1424,13 +1407,20 @@ function reportSections(
     if (html !== "") out.push(gridSection(html, starts));
     return out.join("");
   };
-  for (const band of reportBands(data, items)) {
-    html += grids(items.slice(next, band.first));
+  for (const band of placedBands(data, items)) {
     const ids = band.filters.map((f) => f.id).join(" ");
     const controls = control === undefined ? "" : band.filters.map(control).join("");
-    const [head, ...rest] = items.slice(band.first, band.last + 1);
+    const idle = band.idle.length === 0 ? "" : ` data-hm-idle="${esc(band.idle.join(" "))}"`;
+    const bar = `<div class="hm-band-controls" data-hm-filter-band="${esc(ids)}"${idle}>${controls}</div>`;
+    const first = Math.max(band.first, next);
+    if (band.last < first) {
+      html += `<div class="hm-band" hidden>${bar}</div>`;
+      continue;
+    }
+    html += grids(items.slice(next, first));
+    const [head, ...rest] = items.slice(first, band.last + 1);
     const starts = head?.starts === true;
-    html += `<div class="hm-band${starts ? " hm-break" : ""}"><div class="hm-band-controls" data-hm-filter-band="${esc(ids)}">${controls}</div>${grids([...(head ? [{ ...head, starts: false }] : []), ...rest])}</div>`;
+    html += `<div class="hm-band${starts ? " hm-break" : ""}">${bar}${grids([...(head ? [{ ...head, starts: false }] : []), ...rest])}</div>`;
     next = band.last + 1;
   }
   return html + grids(items.slice(next));
@@ -1442,30 +1432,25 @@ function sectionItems(data: DashboardData, ctx: RenderContext) {
   );
 }
 
-/** The bands of a report's in-page select filters: each spans the items its filters reach. */
-function reportBands(
-  data: DashboardData,
-  items: readonly GridItem[],
-): { first: number; last: number; filters: PageSelect[] }[] {
-  const reach = (filter: PageSelect) => {
-    const at = items.flatMap((item, i) =>
-      item.blocks.some((id) => filter.blocks?.includes(id)) ? [i] : [],
-    );
-    return { filter, first: at[0] ?? -1, last: at.at(-1) ?? -1 };
-  };
-  const bands: { first: number; last: number; filters: PageSelect[] }[] = [];
-  for (const { filter, first, last } of (data.selectFilters ?? [])
-    .filter((f) => inPage(data, f))
-    .map(reach)
-    .filter((r) => r.first >= 0)
-    .sort((a, b) => a.first - b.first)) {
-    const open = bands.at(-1);
-    if (open !== undefined && first <= open.last) {
-      open.last = Math.max(open.last, last);
-      open.filters.push(filter);
-    } else bands.push({ first, last, filters: [filter] });
-  }
-  return bands;
+function placedBands(data: DashboardData, items: readonly GridItem[]) {
+  const plan = data.report?.bands;
+  if (plan === undefined) return reportBands(data, items).map((band) => ({ ...band, idle: [] }));
+  const shown = new Set(data.blocks.map((b) => b.id));
+  const byId = new Map((data.selectFilters ?? []).map((f) => [f.id, f]));
+  return plan.map((band) => {
+    const own = new Set(band.blocks);
+    const at = items.flatMap((item, i) => (item.blocks.some((id) => own.has(id)) ? [i] : []));
+    const filters = band.filters.flatMap((id) => {
+      const filter = byId.get(id);
+      return filter === undefined ? [] : [filter];
+    });
+    return {
+      filters,
+      first: at[0] ?? -1,
+      last: at.at(-1) ?? -1,
+      idle: filters.filter((f) => !f.blocks?.some((id) => shown.has(id))).map((f) => f.id),
+    };
+  });
 }
 
 function gridSection(html: string, starts: boolean): string {
@@ -1724,25 +1709,8 @@ function dashboardPage(data: DashboardData, options: PageOptions): string {
       options.segments?.selects?.find((s) => s.id === filter.id),
       theme,
     );
-  const whole = options.whole;
-  const waiting =
-    data.report && whole
-      ? reportBands(
-          whole.data,
-          sectionItems(whole.data, context(whole.data, theme, options.geographies, ctx.layouts)),
-        )
-      : [];
-  const bands =
-    waiting.length === 0
-      ? ""
-      : `<div hidden>${waiting
-          .map(
-            (band) =>
-              `<div class="hm-band-controls" data-hm-filter-band="${esc(band.filters.map((f) => f.id).join(" "))}">${band.filters.map(control).join("")}</div>`,
-          )
-          .join("")}</div>`;
   const main = data.report
-    ? `<main class="hm-sections"${engine}>${reportSections(data, ctx, control)}${bands}</main>`
+    ? `<main class="hm-sections"${engine}>${reportSections(data, ctx, control)}</main>`
     : `<main class="hm-grid"${engine}>${renderBlocks(data.blocks, ctx)}</main>`;
   const body = `<div class="hm-page${data.report ? " hm-report" : ""}">${freshBanner(options, locale)}${header}${main}${footer}</div>${embedded}`;
   return document(
@@ -1975,3 +1943,5 @@ export function renderChartSvg(
     standalone,
   );
 }
+
+export { pageSections };

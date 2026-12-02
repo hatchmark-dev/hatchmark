@@ -1,4 +1,5 @@
 import type { Focus } from "../geo/focus.js";
+import type { ReportBand } from "../report-layout.js";
 import type { GroupLayout, HeightPreset } from "../spec/layout.js";
 import type {
   Anchors,
@@ -1054,8 +1055,11 @@ export interface DashboardData {
   blocks: BlockData[];
   /** Group blocks, holding the ids of the blocks they lay out together. */
   layoutGroups?: GroupLayout[];
-  /** Set for a Markdown report: the blocks that start a new printed page, by id. */
-  report?: { breaks: string[] };
+  /**
+   * Set for a Markdown report: the blocks that start a new printed page, by id, and, for a page
+   * that may draw only some of its blocks, the whole page's filter bands (reportBandPlan).
+   */
+  report?: { breaks: string[]; bands?: ReportBand[] };
 }
 
 /**
