@@ -413,6 +413,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test:browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: visual-qa
+          path: test-results/visual-qa/
+          if-no-files-found: ignore
+          retention-days: 14
 
   docs:
     if: github.event_name != 'push'
