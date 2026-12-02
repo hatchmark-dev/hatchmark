@@ -1,4 +1,4 @@
-import { type FileHandle, open, readdir, realpath, stat } from "node:fs/promises";
+import { type FileHandle, lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { pipeline } from "node:stream";
@@ -79,11 +79,12 @@ async function openInside(
       realpath(root),
       realpath(file),
     ]);
-    const named = await stat(real);
+    const named = await lstat(real);
     const relative = path.relative(realRoot, real);
     const parts = relative.split(path.sep);
     if (
       opened.isFile() &&
+      named.isFile() &&
       named.dev === opened.dev &&
       named.ino === opened.ino &&
       !path.isAbsolute(relative) &&

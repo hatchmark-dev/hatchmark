@@ -20,7 +20,7 @@ describe("the serve state store", () => {
     await writeFile(path.join(build, "_hatchmark", "hatchmark.0123456789.js"), "run()");
     await writeFile(path.join(build, "_hatchmark", "api", "dashboards.json"), "{}");
     await symlink("api/dashboards.json", path.join(build, "_hatchmark", "leak.0123456789.json"));
-    await store.keepAssets(build, new Date("2026-11-30T06:00:00Z"));
+    expect(await store.keepAssets(build, new Date("2026-11-30T06:00:00Z"))).toBe(true);
     expect(await readdir(store.assets)).toEqual(["hatchmark.0123456789.js"]);
   });
 
@@ -33,7 +33,7 @@ describe("the serve state store", () => {
     await mkdir(build, { recursive: true });
     await writeFile(path.join(dir, "elsewhere", "secret.0123456789.json"), "{}");
     await symlink(path.join(dir, "elsewhere"), path.join(build, "_hatchmark"));
-    await store.keepAssets(build, new Date("2026-11-30T06:00:00Z"));
+    expect(await store.keepAssets(build, new Date("2026-11-30T06:00:00Z"))).toBe(false);
     expect(await readdir(store.assets)).toEqual([]);
   });
 

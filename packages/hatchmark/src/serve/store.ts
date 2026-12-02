@@ -21,7 +21,8 @@ export interface StateStore {
   workspace: string;
   /** Hashed assets of recent builds, so pages served before a swap still load theirs. */
   assets: string;
-  keepAssets(build: string, now: Date): Promise<void>;
+  /** False when the build's asset directory is not a real directory, so nothing was kept from it. */
+  keepAssets(build: string, now: Date): Promise<boolean>;
   saveState(state: ServeState): Promise<void>;
   load(): Promise<ServeState>;
   newBuildDir(at: Date): string;
@@ -50,11 +51,13 @@ export function createStateStore(stateDir: string): StateStore {
       const pool = path.join(stateDir, "assets");
       await mkdir(pool, { recursive: true });
       const source = path.join(build, "_hatchmark");
-      const real = await lstat(source).then(
-        (s) => s.isDirectory(),
-        () => false,
+      const kind = await lstat(source).then(
+        (s) => (s.isDirectory() ? "directory" : "other"),
+        () => "missing",
       );
-      const names = (real ? await readdir(source, { withFileTypes: true }).catch(() => []) : [])
+      const names = (
+        kind === "directory" ? await readdir(source, { withFileTypes: true }).catch(() => []) : []
+      )
         .filter((entry) => entry.isFile() && HASHED.test(entry.name))
         .map((entry) => entry.name);
       for (const name of names) {
@@ -83,6 +86,7 @@ export function createStateStore(stateDir: string): StateStore {
         )
           await rm(file, { force: true });
       }
+      return kind !== "other";
     },
     async load() {
       const text = await readFile(file, "utf8").catch(() => undefined);
