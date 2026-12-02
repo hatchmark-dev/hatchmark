@@ -14,6 +14,7 @@ import {
   normalizeRegionKeySql,
   regionAliases,
   regionKeySql,
+  useCountyRegions,
 } from "../../src/geo/aliases.js";
 import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "../../src/geo/aliases-world.js";
@@ -256,4 +257,19 @@ describe.each(GEOS)("regionKeySql(%s) against matchRegion", (geo) => {
     expect(Number(rows[0]?.[0])).toBeGreaterThan(80000);
     expect(elapsed).toBeLessThan(5000);
   }, 15_000);
+});
+
+describe("re-registering county names", () => {
+  afterAll(() => useCountyRegions(() => US_COUNTIES.regions));
+
+  it("moves the DuckDB keys along with matchRegion", async () => {
+    const name = "Review County, CA";
+    for (const id of ["06037", "06059"]) {
+      useCountyRegions(() => [{ id, name }]);
+      const rows = (
+        await connection.runAndReadAll(`SELECT ${regionKeySql("us-counties", `'${name}'`)}`)
+      ).getRows();
+      expect([rows[0]?.[0], expectedId("us-counties", name)]).toEqual([id, id]);
+    }
+  });
 });

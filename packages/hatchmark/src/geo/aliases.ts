@@ -261,6 +261,7 @@ let countyRegions: (() => readonly Pick<GeoRegion, "id" | "name">[]) | undefined
 export function useCountyRegions(regions: () => readonly Pick<GeoRegion, "id" | "name">[]): void {
   countyRegions = regions;
   tables.delete("us-counties");
+  sqlCache.delete("us-counties");
 }
 
 function usCountyTable(): AliasTable {
