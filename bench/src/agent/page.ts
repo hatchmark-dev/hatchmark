@@ -220,7 +220,8 @@ export async function seriesOf(page: Page): Promise<{ series: Series[]; charts: 
         const horizontal = c.options?.indexAxis === "y";
         const datasets = c.data?.datasets ?? [];
         const labels = (c.data?.labels ?? []).map(String);
-        for (const d of datasets) {
+        for (const [i, d] of datasets.entries()) {
+          if (c.isDatasetVisible?.(i) === false) continue;
           out.push({
             kind: String(d.type ?? c.config?.type ?? ""),
             source: "library",
@@ -341,10 +342,11 @@ function checkWeekly(series: readonly Series[], orders: readonly Order[]) {
   const years = [...new Set(orders.map((o) => Number(o.orderedAt.slice(0, 4))))];
   for (const s of series) {
     if (s.labels.length < 8) continue;
-    const column = Math.max(
-      0,
-      s.headers.slice(1).findIndex((h) => /revenue|sales/i.test(h) && !/refund/i.test(h)),
-    );
+    const named = s.headers
+      .slice(1)
+      .findIndex((h) => /revenue|sales/i.test(h) && !/refund/i.test(h));
+    if ((s.source === "table" || s.source === "chart-table") && named < 0) continue;
+    const column = Math.max(0, named);
     for (const start of [1, 0] as const) {
       const weeks = [...weeklyRevenue(orders, start)];
       const shows = (i: number, w: number) =>
@@ -428,8 +430,17 @@ function checkCountryTable(series: readonly Series[], orders: readonly Order[], 
   return "no table of the 10 countries with the most paid revenue, with revenue, paid orders and paying customers under their own headers";
 }
 
-async function labelledTexts(page: Page, pattern: string): Promise<string[]> {
+interface Labelled {
+  path: string;
+  text: string;
+}
+
+async function labelledTexts(page: Page, pattern: string): Promise<Labelled[]> {
   return page.evaluate((source) => {
+    const pathOf = (el: Element): string =>
+      el.parentElement === null
+        ? el.tagName
+        : `${pathOf(el.parentElement)}>${[...el.parentElement.children].indexOf(el)}`;
     const re = new RegExp(source, "i");
     const named = (el: Element) =>
       re.test(el.id) ||
@@ -438,19 +449,36 @@ async function labelledTexts(page: Page, pattern: string): Promise<string[]> {
     return [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((el) => {
         const box = el.getBoundingClientRect();
-        return box.width > 2 && box.height > 2 && el.closest("table, svg, canvas, figure") === null;
+        return (
+          box.width > 2 &&
+          box.height > 2 &&
+          el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          el.closest("table, svg, canvas, figure") === null
+        );
       })
       .map((el) => ({ el, text: el.innerText ?? "" }))
       .filter(({ el, text }) => text.length < 300 && (re.test(text) || named(el)))
       .sort((a, b) => a.text.length - b.text.length)
-      .map(({ text }) => (re.test(text) ? text : `${source} ${text}`));
+      .map(({ el, text }) => ({
+        path: pathOf(el),
+        text: re.test(text) ? text : `${source} ${text}`,
+      }));
   }, pattern);
 }
 
+async function labelledValues(
+  page: Page,
+  label: string,
+  percent = false,
+): Promise<{ path: string; shown: Shown }[]> {
+  return (await labelledTexts(page, label)).flatMap(({ path, text }) => {
+    const shown = numberAfterLabel(text, new RegExp(label, "i"), percent);
+    return shown === null ? [] : [{ path, shown }];
+  });
+}
+
 async function kpiValues(page: Page, label: string, percent = false): Promise<Shown[]> {
-  return (await labelledTexts(page, label))
-    .map((text) => numberAfterLabel(text, new RegExp(label, "i"), percent))
-    .filter((shown): shown is Shown => shown !== null);
+  return (await labelledValues(page, label, percent)).map(({ shown }) => shown);
 }
 
 async function choose(page: Page, regions: readonly string[], choice: string): Promise<boolean> {
@@ -488,28 +516,31 @@ async function checkRegionFilter(page: Page, orders: readonly Order[], windows: 
     await page.waitForLoadState("networkidle").catch(() => {});
     await page.waitForTimeout(800);
   };
-  const before = await kpiValues(page, "revenue");
-  if (before.length === 0) return "no revenue figure on the page";
-  const shows = (shown: Shown[], value: (os: Order[]) => number) =>
-    windows.some((w) => showsValue(shown, value(within(orders, w.start, w.end))));
-  if (!shows(before, revenue))
-    return "the revenue figure does not show paid revenue before filtering";
+  let tracked = new Set<string>();
+  const follow = async (value: (os: Order[]) => number) => {
+    const now = await labelledValues(page, "revenue");
+    const showing = now.filter(({ shown }) =>
+      windows.some((w) => showsValue([shown], value(within(orders, w.start, w.end)))),
+    );
+    tracked = new Set(
+      showing.map(({ path }) => path).filter((p) => tracked.size === 0 || tracked.has(p)),
+    );
+    return tracked.size > 0;
+  };
+  if (!(await follow(revenue))) return "no revenue figure shows paid revenue before filtering";
   for (const region of ["EMEA", regions.find((r) => r !== "EMEA") ?? ""].filter((r) =>
     regions.includes(r),
   )) {
     if (!(await choose(page, regions, region)))
       return `no visible control selects region ${region}`;
     await settle();
-    const after = await kpiValues(page, "revenue");
-    if (!shows(after, (os) => revenue(os.filter((o) => o.region === region)))) {
-      return `after choosing region ${region}, the revenue figure does not show that region's paid revenue`;
+    if (!(await follow((os) => revenue(os.filter((o) => o.region === region))))) {
+      return `after choosing region ${region}, the same revenue figure does not show that region's paid revenue`;
     }
   }
-  if (await choose(page, regions, "")) {
-    await settle();
-    if (!shows(await kpiValues(page, "revenue"), revenue))
-      return "choosing all regions does not restore paid revenue";
-  }
+  if (!(await choose(page, regions, ""))) return "no visible control selects all regions";
+  await settle();
+  if (!(await follow(revenue))) return "choosing all regions does not restore the revenue figure";
   return null;
 }
 

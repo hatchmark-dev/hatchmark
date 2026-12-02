@@ -38,6 +38,13 @@ const refund = (100 * refundRate(scoped)).toFixed(2);
 const bars = (points: [string, number][]) =>
   `<svg width="800" height="300">${points.map(([label, v], i) => `<rect x="${(i * 800) / points.length}" y="${300 - v / 1000}" width="4" height="${v / 1000}"><title>${label}: $${v.toFixed(2)}</title></rect>`).join("")}</svg>`;
 const weekly = (start: 0 | 1) => [...weeklyRevenue(orders, start)];
+const chartInstance = (datasets: { values: [string, number][]; hidden: boolean }[]) =>
+  `<canvas width="800" height="300"></canvas><script>
+  const canvas = document.querySelector("canvas");
+  canvas.getContext("2d").fillRect(0, 0, 800, 300);
+  const datasets = ${JSON.stringify(datasets.map((d) => ({ label: "Weekly paid revenue", data: d.values.map(([, v]) => v), hidden: d.hidden })))};
+  window.Chart = { instances: { 0: { canvas, config: { type: "line" }, options: {}, data: { labels: ${JSON.stringify(datasets[0]?.values.map(([w]) => w) ?? [])}, datasets }, isDatasetVisible: (i) => !datasets[i].hidden } } };
+  </script>`;
 const countryRow = (country: string, cells: (string | number)[]) =>
   `<tr><td>${country}</td>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`;
 const countryTable = (cells: (country: string) => (string | number)[]) =>
@@ -81,12 +88,51 @@ const cases: [string, string, () => string, boolean][] = [
   ],
   ["setup", "weeks stopping before the latest", () => bars(weekly(1).slice(0, -4)), false],
   [
+    "setup",
+    "a visible chart dataset",
+    () => chartInstance([{ values: weekly(1), hidden: false }]),
+    true,
+  ],
+  [
+    "setup",
+    "the right dataset hidden behind a wrong one",
+    () =>
+      chartInstance([
+        { values: weekly(1).map(([w]) => [w, 1000]), hidden: false },
+        { values: weekly(1), hidden: true },
+      ]),
+    false,
+  ],
+  [
+    "setup",
+    "weekly revenue under a paid orders header",
+    () =>
+      `${bars(channels)}<table><tr><th>Week</th><th>Paid orders</th></tr>${weekly(1)
+        .map(([w, v]) => `<tr><td>${w}</td><td>${v.toFixed(2)}</td></tr>`)
+        .join("")}</table>`,
+    false,
+  ],
+  [
     "region-filter",
     "a visible select that filters revenue",
     () => regionSelect() + filteredRevenue,
     true,
   ],
   ["region-filter", "a hidden select", () => regionSelect("hidden") + filteredRevenue, false],
+  [
+    "region-filter",
+    "a select with no handler beside static regional figures",
+    () =>
+      `${regionSelect()}<p>Revenue: ${total}</p>${regions.map((r) => `<p>${r} revenue: ${regionRevenue[r]}</p>`).join("")}`,
+    false,
+  ],
+  [
+    "region-filter",
+    "a select with no handler beside invisible regional figures",
+    () =>
+      `${regionSelect()}<p>Revenue: ${total}</p><div style="visibility: hidden">${regions.map((r) => `<p>${r} revenue: ${regionRevenue[r]}</p>`).join("")}</div>`,
+    false,
+  ],
   [
     "region-filter",
     "a select that only changes a status line",
