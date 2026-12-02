@@ -374,19 +374,8 @@ yourself.
 - **Three runs per cell** is enough to catch a broken path.
 - **Contamination detection sees only the transcript.** It flags steps that name the repository's
   source, tests or docs paths, or its GitHub file pages; a read that names none of them would pass.
-- **The plain starting project for the five edit tasks is ours.** Its look is where those pages
-  without Hatchmark began, and a different stack might have done better or worse. Setup starts from
-  the same CSV in both arms; only the Hatchmark arm's scripted reply defines paid revenue.
-- **The two starting projects compare with slightly different prior periods.** The plain one compares
-  the last 12 calendar months with the 12 before them (8,108 paid orders, +31.5%); Hatchmark's previous
-  period is anchored to the latest data (8,104, +31.6%). Current-period figures match (10,665). One judge's comment calls the
-  plain page's +31.5% a possible copy error; that figure came from the starting project, not the agent.
-- **The agent's environment knew Hatchmark existed,** so with a neutral prompt one agent used it
-  anyway; the prompt without Hatchmark names it as excluded, and a run that touched Hatchmark would
-  count as contaminated (none did).
-- **Both judges share a family with agents.** Claude Opus 5.5 judged pages built by Claude Opus 5.5
-  and Sonnet 5.5, and GPT-6.2 Astra judged pages built by GPT-6.2 Sol. Judges see screenshots only, so
-  interactions such as the region filter are checked by the grader, not the judges.
+- **Judges see screenshots only,** so interactions such as the region filter are checked by the
+  grader, not the judges.
 
 ## Run it yourself
 
