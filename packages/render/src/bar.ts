@@ -51,7 +51,11 @@ import {
 import { type ColorKey, type Paint, type SeriesPaint, seriesPaints, type Theme } from "./theme.js";
 
 const BAR_THICKNESS = 10;
-const GROUPED_THICKNESS = 8;
+const GROUPED_LANE = LABEL_LINE;
+const GROUPED_GAP = 4;
+const GROUPED_THICKNESS = GROUPED_LANE - GROUPED_GAP;
+const GROUP_GAP = 12;
+const laneOffset = (k: number, count: number) => (k - (count - 1) / 2) * GROUPED_LANE;
 const VALUE_GAP = 6;
 const KEY_GAP = 16;
 
@@ -202,9 +206,12 @@ export function barRowHeight(
   rows: BarRows,
 ): number {
   const n = Math.max(1, barCategories(block, ctx.data.locale).length);
-  if (block.series.length > 1 && !block.stack) {
-    const thick = block.series.length * GROUPED_THICKNESS + (block.series.length - 1) * 2;
-    return Math.max(rows.barRow, thick + 12);
+  const count = block.series.length;
+  if (count > 1 && !block.stack) {
+    const span = block.percent
+      ? (count + 1) * BAR_THICKNESS
+      : count * GROUPED_LANE - GROUPED_GAP + GROUP_GAP;
+    return Math.max(rows.barRow, span);
   }
   return Math.max(rows.barRow, Math.min(rows.barRowMax, Math.floor(chartHeight / n)));
 }
@@ -288,8 +295,7 @@ function labelledRows(
 
 const ROW_LINE = 16;
 const ROW_NAME_GAP = 4;
-const ROW_BAR = 12;
-const ROW_BAR_GAP = 2;
+const ROW_BAR = GROUPED_THICKNESS;
 const ROW_GAP = 10;
 const EMPTY_BAND = 24;
 
@@ -325,9 +331,7 @@ function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   });
   const nameLines = Math.max(1, ...wrapped.map((lines) => lines.length));
   const grouped = block.series.length > 1 && !block.stack && !block.percent;
-  const bars = grouped
-    ? block.series.length * ROW_BAR + (block.series.length - 1) * ROW_BAR_GAP
-    : ROW_BAR;
+  const bars = grouped ? block.series.length * GROUPED_LANE - GROUPED_GAP : ROW_BAR;
   const barTop = nameLines * ROW_LINE + ROW_NAME_GAP;
   return {
     names,
@@ -441,13 +445,20 @@ export function renderBar(
     const rows = rowsLayout(block, ctx, size.width);
     const inset = goals && !empty ? goalPad : 0;
     const [lo, hi] = [Math.min(0, ...ends), Math.max(0, ...ends)];
-    const scale = (v: number) =>
-      hi === lo ? inset : inset + fraction(v, lo, hi) * (size.width - 2 * inset);
+    const valueTexts = rows.grouped
+      ? series.map((s) =>
+          s.values.map((v) => (isNumber(v) ? formatValue(v, metric, locale, "compact") : "")),
+        )
+      : [];
+    const valueStyle = { size: CAPTION, weight: 500 } as const;
+    const labelRoom =
+      Math.max(0, ...valueTexts.flat().map((t) => textWidth(t, valueStyle))) + VALUE_GAP + inset;
+    const showValues = rows.grouped && size.width - labelRoom * (lo < 0 ? 2 : 1) >= size.width / 2;
+    const left = showValues && lo < 0 ? labelRoom : inset;
+    const right = size.width - (showValues ? labelRoom : inset);
+    const scale = (v: number) => (hi === lo ? left : left + fraction(v, lo, hi) * (right - left));
     const barY = (i: number, k?: number) =>
-      top +
-      i * rows.rowH +
-      rows.barTop +
-      (rows.grouped && k !== undefined ? k * (ROW_BAR + ROW_BAR_GAP) : 0);
+      top + i * rows.rowH + rows.barTop + (rows.grouped && k !== undefined ? k * GROUPED_LANE : 0);
     parts.push(defs(0, top));
     names.forEach((name, i) => {
       const y0 = top + i * rows.rowH;
@@ -487,6 +498,20 @@ export function renderBar(
         );
         if (markers[k]?.has(i))
           marks.push(hollowPoint(ctx, strokeOf(k), scale(b), y + ROW_BAR / 2));
+        if (showValues) {
+          const neg = b < 0;
+          const { far, pad } = clear(b, goalReach(goals, i, k), neg);
+          const gap = VALUE_GAP + pad;
+          parts.push(
+            svgText(
+              paint,
+              scale(far) + (neg ? -gap : gap),
+              y + ROW_BAR / 2,
+              (valueTexts[k] as string[])[i] as string,
+              { ...valueStyle, anchor: neg ? "end" : "start", color: "textMuted", lang: locale },
+            ),
+          );
+        }
       });
       if (lo < 0) {
         const y = barY(i);
@@ -593,7 +618,7 @@ export function renderBar(
         const [a, b] = (ext[k] as [number, number][])[i] as [number, number];
         if (a === b) return;
         const thick = grouped ? GROUPED_THICKNESS : BAR_THICKNESS;
-        const offset = grouped ? (k - (series.length - 1) / 2) * (GROUPED_THICKNESS + 2) : 0;
+        const offset = grouped ? laneOffset(k, series.length) : 0;
         const x0 = Math.min(scale(a), scale(b));
         const w = Math.max(1, Math.abs(scale(b) - scale(a)));
         parts.push(
@@ -658,10 +683,7 @@ export function renderBar(
           across: (i, k) => {
             const thick = grouped ? GROUPED_THICKNESS : BAR_THICKNESS;
             const cy = top + i * rowH + rowH / 2;
-            const offset =
-              k === undefined || !grouped
-                ? 0
-                : (k - (series.length - 1) / 2) * (GROUPED_THICKNESS + 2);
+            const offset = k === undefined || !grouped ? 0 : laneOffset(k, series.length);
             return [cy + offset - thick / 2, cy + offset + thick / 2];
           },
           spans: [[top, top + n * rowH]],
