@@ -9,7 +9,7 @@ interface CardUpdate {
 
 const state = JSON.parse(document.getElementById("hm-dev")?.textContent ?? "{}") as {
   dashboard?: string;
-  version?: number;
+  version?: string;
 };
 
 const fragment = (html: string): Element | null => {

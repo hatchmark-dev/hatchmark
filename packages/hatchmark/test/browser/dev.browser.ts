@@ -344,6 +344,49 @@ describe("an open dev tab whose dashboard comes and goes", () => {
   });
 });
 
+describe("a dev tab across a server restart", () => {
+  it("reloads a page the previous server rendered when its client connects to the new one", async () => {
+    const own = await ownServer();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    const url = new URL("/sales/", own.server.url);
+    const file = path.join(own.root, "dashboards/sales.yaml");
+    let restarted: DevServer | undefined;
+    try {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/@vite/client", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(url.href, { waitUntil: "commit" });
+      await expect.poll(() => page.locator("h1").textContent()).toBe("Global sales");
+      await own.server.close();
+      await writeFile(
+        file,
+        (await readFile(file, "utf8")).replace("title: Global sales\n", "title: Restarted sales\n"),
+      );
+      const started = await startDevServer({
+        root: own.root,
+        port: Number(url.port),
+        host: "127.0.0.1",
+        log: () => {},
+      });
+      if ("report" in started) throw new Error(JSON.stringify(started.report));
+      restarted = started.server;
+      const live = connected(page);
+      release();
+      await live;
+      expect(await page.locator("h1").textContent()).toBe("Restarted sales");
+    } finally {
+      await page.close();
+      await (restarted ?? own.server).close();
+      await rm(own.root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("a dev tab on a removed report", () => {
   it("names the report's own file when it is moved away", async () => {
     const own = await ownServer(async (root) => {
