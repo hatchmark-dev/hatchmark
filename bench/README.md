@@ -358,7 +358,7 @@ From the repository root, with the CLI installed outside the checkout so the age
 source:
 
 ```sh
-pnpm install --frozen-lockfile && pnpm --filter hatchmark build
+pnpm install --frozen-lockfile && pnpm --filter "hatchmark..." build
 HM=/tmp/hatchmark-agent-bench
 mkdir -p "$HM/cli"
 (cd packages/hatchmark && pnpm pack --pack-destination "$HM")
