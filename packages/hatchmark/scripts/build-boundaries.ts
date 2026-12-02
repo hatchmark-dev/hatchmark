@@ -25,7 +25,7 @@ import type * as Admin1Aliases from "../src/geo/aliases-admin1.js";
 import type { Admin1GeoId } from "../src/geo/aliases-admin1.js";
 
 const { countyShortName, US_NOT_DRAWN, US_RETIRED_COUNTIES, US_STATE_ENTRIES }: typeof UsAliases =
-  await import(new URL("../src/geo/aliases-us.ts", import.meta.url).href);
+  await import(new URL("../../render/src/geo/aliases-us.ts", import.meta.url).href);
 const { ADMIN1 }: typeof Admin1Aliases = await import(
   new URL("../src/geo/aliases-admin1.ts", import.meta.url).href
 );
@@ -1625,7 +1625,7 @@ function geographyModule(name: string, from: string, g: Geography): string {
     );
     return [
       ...HEADER(from),
-      'import type { Geography, GeoRegion } from "./types.js";',
+      'import type { Geography, GeoRegion } from "@hatchmark/render/geo/types.js";',
       "",
       ...chunks.flatMap((chunk, i) => [
         `const REGIONS_${i}: GeoRegion[] = [`,
@@ -1642,7 +1642,7 @@ function geographyModule(name: string, from: string, g: Geography): string {
   }
   return [
     ...HEADER(from),
-    'import type { Geography } from "./types.js";',
+    'import type { Geography } from "@hatchmark/render/geo/types.js";',
     "",
     `export const ${name}: Geography = {`,
     ...geographyFields(g),
