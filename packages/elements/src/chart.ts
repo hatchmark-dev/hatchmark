@@ -273,15 +273,24 @@ export class HatchmarkChart extends Base {
     if (held === null) return () => {};
     const tabIndex = held.getAttribute("tabindex");
     const key = held.closest<HTMLElement>("[data-hm-k]")?.dataset.hmK;
-    const selector =
-      key !== undefined
-        ? `[data-hm-k="${CSS.escape(key)}"] .hm-pick-b`
-        : held.id
-          ? `#${CSS.escape(held.id)}`
-          : undefined;
+    const kind = held.getAttribute("data-hm-kind");
+    const figure = held.closest("figure");
+    const figureAt = figure === null ? -1 : [...root.querySelectorAll("figure")].indexOf(figure);
+    const find = (): HTMLElement | SVGElement | null => {
+      if (key !== undefined)
+        return root.querySelector<HTMLElement>(`[data-hm-k="${CSS.escape(key)}"] .hm-pick-b`);
+      if (held.id) return root.getElementById(held.id);
+      if (kind === null || figureAt < 0) return null;
+      const marks = root
+        .querySelectorAll("figure")
+        [figureAt]?.querySelectorAll<SVGElement>(`svg[data-hm-kind="${CSS.escape(kind)}"]`);
+      return [...(marks ?? [])].find((svg) => svg.getBoundingClientRect().width > 0) ?? null;
+    };
     return () => {
-      if (selector === undefined || root.activeElement !== null) return;
-      const target = root.querySelector<HTMLElement>(selector);
+      const outside = document.activeElement;
+      if (root.activeElement !== null) return;
+      if (outside !== null && outside !== document.body && outside !== this) return;
+      const target = find();
       if (target === null) return;
       if (tabIndex !== null && !target.hasAttribute("tabindex"))
         target.setAttribute("tabindex", tabIndex);

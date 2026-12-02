@@ -98,7 +98,7 @@ const inWindow = (r: { date: string }, start: string, end: string) =>
 describe.each([
   ["Chromium", chromium],
   ["WebKit", webkit],
-] as [string, BrowserType][])("picks on embedded charts in %s", (_, type) => {
+] as [string, BrowserType][])("picks on embedded charts in %s", (engine, type) => {
   let browser: Browser;
   beforeAll(async () => {
     browser = await type.launch();
@@ -287,6 +287,65 @@ describe.each([
     expect(await focused(page)).toBe("global_payments.top_countries hm-pick-b");
     await page.keyboard.press("Enter");
     await expect.poll(() => chips(page)).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves focus where the page moved it while a chart redraws", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`${served.origin}/two`);
+    const button = pickButton(page, "global_payments.top_countries", "Germany");
+    await expect.poll(() => button.count()).toBe(1);
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.id = "outside";
+      outside.textContent = "Outside";
+      document.body.prepend(outside);
+    });
+    await button.focus();
+    await page.locator('hatchmark-chart[block="global_payments.top_countries"]').evaluate(
+      (el) =>
+        new Promise((redrawn) => {
+          const root = el.shadowRoot as ShadowRoot;
+          root.addEventListener("focusout", () => document.getElementById("outside")?.focus(), {
+            once: true,
+          });
+          new MutationObserver(redrawn).observe(root, { childList: true });
+          (el.closest("hatchmark-scope") as HTMLElement).style.cssText =
+            "display:block;width:1000px";
+        }),
+    );
+    const blurred = await page.evaluate(() => document.activeElement?.id === "outside");
+    if (engine === "Chromium") expect(blurred).toBe(true);
+    expect(await focused(page)).toBe(
+      blurred ? "button -" : "global_payments.top_countries hm-pick-b",
+    );
+    await page.close();
+  });
+
+  it("keeps focus on a chart's keyboard-pickable marks when the chart redraws", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
+    await page.goto(`${served.origin}/picks`);
+    const bars = page.locator('hatchmark-chart[block="picks.auth_by_region"]');
+    const marks = bars.locator("figure[data-hm-pick] svg[data-hm-kind][tabindex]:visible");
+    await expect.poll(() => marks.count()).toBe(1);
+    const kind = await marks.getAttribute("data-hm-kind");
+    await marks.focus();
+    await bars.evaluate(
+      (el) =>
+        new Promise((redrawn) => {
+          new MutationObserver(redrawn).observe(el.shadowRoot as ShadowRoot, { childList: true });
+          (el.closest("hatchmark-scope") as HTMLElement).style.cssText =
+            "display:block;width:1000px";
+        }),
+    );
+    expect(
+      await bars.evaluate((el) => {
+        const inner = el.shadowRoot?.activeElement;
+        return document.activeElement === el && inner?.matches("figure[data-hm-pick] svg")
+          ? [inner.getAttribute("data-hm-kind"), inner.getBoundingClientRect().width > 0]
+          : null;
+      }),
+    ).toEqual([kind, true]);
     await page.close();
   });
 
