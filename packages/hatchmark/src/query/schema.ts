@@ -54,12 +54,10 @@ export const metricQuerySchema = z
     filters: z.array(filterSchema).min(1).optional().meta({
       description: "Row filters, all of which must hold, in the metric filter grammar.",
     }),
-    segments: z
-      .array(identifier)
-      .min(1)
-      .max(QUERY_MAX_SEGMENTS)
-      .optional()
-      .meta({ description: "Segment names, combined with AND as on a dashboard." }),
+    segments: z.array(identifier).max(QUERY_MAX_SEGMENTS).optional().meta({
+      description:
+        "Segment names, combined with AND as on a dashboard. With dashboard, names the page's segment control offers replace its selection, as a reader's pick does; [] clears it.",
+    }),
     sort: sortSchema.optional(),
     limit: z
       .number()

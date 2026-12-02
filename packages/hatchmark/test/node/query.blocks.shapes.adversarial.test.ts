@@ -308,3 +308,80 @@ describe("a heatmap coloured by a column", () => {
     }
   });
 });
+
+describe("a pick a reader makes on the page's selects and segments", () => {
+  for (const kind of ["select", "segment", "cleared segments"] as const) {
+    it(kind, async () => {
+      const select = kind === "select";
+      const clear = kind === "cleared segments";
+      const written = await writeProject({
+        "hatchmark.yaml": {
+          ...PROJECT_DEFAULTS,
+          name: "Membership",
+          sources: { data: { type: "csv", path: "data.csv" } },
+        },
+        "data.csv":
+          "city,team,status\nAustin,Alpha,Active\nBoston,Alpha,Inactive\nBoston,Beta,Active\n",
+        "segments/austin.yaml": {
+          label: "Austin",
+          filters: [{ column: "city", op: "eq", value: "Austin" }],
+        },
+        "segments/boston.yaml": {
+          label: "Boston",
+          filters: [{ column: "city", op: "eq", value: "Boston" }],
+        },
+        "dashboards/roster.yaml": {
+          title: "Roster",
+          period: { asOf: "2026-05-01", range: "all_time", compare: "none" },
+          filters: select
+            ? [
+                {
+                  type: "select",
+                  id: "city",
+                  column: "city",
+                  default: "Austin",
+                  options: ["Austin", "Boston"],
+                },
+              ]
+            : [
+                {
+                  type: "segment",
+                  id: "cities",
+                  segments: ["austin", "boston"],
+                  default: ["austin"],
+                },
+              ],
+          blocks: [{ type: "heatmap", id: "teams", x: "city", y: "team", value: "status" }],
+        },
+      });
+      const config = written.project.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const own = await createDuckDbExecutor({ root: written.root, config });
+      try {
+        const built = await runDashboard(
+          written.project,
+          "roster",
+          own,
+          undefined,
+          select ? { city: "Boston" } : { cities: clear ? [] : ["boston"] },
+        );
+        const grid = built.data?.blocks[0];
+        if (grid?.type !== "heatmap") throw new Error("no heatmap");
+        expect(grid.columns.map((c) => c.key)).toEqual(clear ? ["Boston", "Austin"] : ["Boston"]);
+        const parsed = parseMetricQuery({
+          dashboard: "roster",
+          block: "teams",
+          ...(select
+            ? { filters: [{ column: "city", op: "eq", value: "Boston" }] }
+            : { segments: clear ? [] : ["boston"] }),
+        });
+        if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+        const result = await answerQuery(written.project, parsed.query, own);
+        expect(errors(result)).toEqual([]);
+        expect(result.answer?.block?.data).toEqual(grid);
+      } finally {
+        await own.close();
+      }
+    });
+  }
+});

@@ -97,6 +97,10 @@ describe("a block question answers with exactly the numbers the block shows", ()
     const card = await ask({ block: kpi.id });
     expect(card.answer?.values?.[0]?.previous).toBe(kpi.previousValue);
     expect(card.answer?.values?.[0]?.change_formatted).toBeDefined();
+    const off = await ask({ block: kpi.id, compare: "none" });
+    expect(off.answer?.values?.[0]?.previous).toBeUndefined();
+    expect(off.answer?.window.compare).toBe("none");
+    expect(off.answer?.matches).toEqual([]);
 
     const area = page.blocks.find((b) => b.type === "area");
     if (area?.type !== "area") throw new Error("no area");

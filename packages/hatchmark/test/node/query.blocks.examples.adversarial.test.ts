@@ -326,3 +326,79 @@ describe("a range a reader picks on a page that offers the calendar", () => {
     }, 300_000);
   }
 });
+
+type State = { name: string; bindings: Record<string, unknown>; question: Record<string, unknown> };
+
+const CUSTOM = { start: "2026-01-01", end: "2026-07-01" };
+const region = (value: string) => ({ filters: [{ column: "region", op: "eq", value }] });
+const STATES: State[] = [
+  ...[
+    "last_12_months",
+    { to_date: "quarter" },
+    CUSTOM,
+    { start: "2025-02-10", end: "2025-03-03" },
+  ].map((range) => ({
+    name: `range ${JSON.stringify(range)}`,
+    bindings: { period: range },
+    question: { range },
+  })),
+  ...["Americas", "EMEA", "APAC"].map((value) => ({
+    name: `region ${value}`,
+    bindings: { region: value },
+    question: region(value),
+  })),
+  ...["Direct", "Social"].map((value) => ({
+    name: `channel ${value}`,
+    bindings: { channel: value },
+    question: { filters: [{ column: "channel", op: "eq", value }] },
+  })),
+  { name: "segment big", bindings: { seg: ["big"] }, question: { segments: ["big"] } },
+  {
+    name: "segments big and small",
+    bindings: { seg: ["big", "small"] },
+    question: { segments: ["big", "small"] },
+  },
+  {
+    name: "custom range, a region and a segment",
+    bindings: { period: CUSTOM, region: "EMEA", seg: ["big"] },
+    question: { range: CUSTOM, ...region("EMEA"), segments: ["big"] },
+  },
+  {
+    name: "a preset and a region",
+    bindings: { period: { to_date: "quarter" }, region: "APAC" },
+    question: { range: { to_date: "quarter" }, ...region("APAC") },
+  },
+];
+
+describe("every state a reader can pick on a page", () => {
+  for (const state of STATES) {
+    it(state.name, async () => {
+      const root = await kitchen(withFilter(KITCHEN, "period", { custom: true }));
+      const { project } = await loadAt(root);
+      const config = project.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const executor = await createDuckDbExecutor({ root, config });
+      try {
+        const shown = await runDashboard(project, "kitchen", executor, undefined, state.bindings);
+        expect(shown.data?.blocks.length).toBe(23);
+        for (const block of shown.data?.blocks ?? []) {
+          const parsed = parseMetricQuery({
+            dashboard: "kitchen",
+            block: block.id,
+            ...state.question,
+          });
+          if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+          const result = await answerQuery(project, parsed.query, executor);
+          expect(
+            result.diagnostics.filter((d) => d.severity === "error"),
+            block.id,
+          ).toEqual([]);
+          expect(result.answer?.provenance.as_of, block.id).toBe(shown.data?.asOf);
+          expect(result.answer?.block?.data, block.id).toEqual(block);
+        }
+      } finally {
+        await executor.close();
+      }
+    }, 300_000);
+  }
+});

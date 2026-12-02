@@ -6,6 +6,7 @@ import {
   type DashboardFilter,
   DEFAULT_PERIOD,
   type Filter,
+  foldColumn,
   groupAdditive,
   hasColumn,
   heatmapCategorySources,
@@ -179,8 +180,13 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
         (picker.custom !== false && typeof range === "object" && "start" in range
           ? range
           : undefined));
-  const bindings: ParamBindings =
+  const bindings: Record<string, unknown> =
     picker === undefined || picked === undefined ? {} : { [picker.id]: picked };
+  const control = segmentFilter?.type === "segment" ? segmentFilter : undefined;
+  const replaced =
+    query.segments !== undefined &&
+    control !== undefined &&
+    query.segments.every((s) => control.segments.includes(s));
   const filters: DashboardFilter[] = own.filter(
     (f) =>
       f.type !== "segment" && (f.type !== "period" || range === undefined || picked !== undefined),
@@ -194,7 +200,27 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
     query.filters === undefined &&
     query.segments === undefined;
 
-  const userFilters = query.filters ?? [];
+  const bound = new Set<Filter>();
+  for (const select of own) {
+    if (select.type !== "select") continue;
+    const onColumn = (query.filters ?? []).filter(
+      (f) => foldColumn(f.column) === foldColumn(select.column),
+    );
+    const [only] = onColumn;
+    if (only === undefined || onColumn.length > 1) continue;
+    const values =
+      only.op === "eq"
+        ? [only.value]
+        : only.op === "in" && (select.multiple === true || only.values.length === 1)
+          ? only.values
+          : undefined;
+    const pickable = (v: unknown) =>
+      select.options === undefined || select.options.some((o) => String(o) === String(v));
+    if (values === undefined || !values.every(pickable)) continue;
+    bindings[select.id] = select.multiple === true ? values : values[0];
+    bound.add(only);
+  }
+  const userFilters = (query.filters ?? []).filter((f) => !bound.has(f));
   const querySegments = (query.segments ?? []).flatMap(
     (name) => project.segments.get(name)?.spec?.filters ?? [],
   );
@@ -212,7 +238,11 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
     return { shape, blocks: [], page: [], citable: false, diagnostics: missing };
 
   const segments = new Map(project.segments);
-  const on = [...new Set([...(segmentFilter?.default ?? []), ...(query.segments ?? [])])];
+  const on = [
+    ...new Set(
+      replaced ? (query.segments ?? []) : [...(control?.default ?? []), ...(query.segments ?? [])],
+    ),
+  ];
   let segmentFile: string | undefined;
   if (userFilters.length > 0) {
     const name = freeName(SEGMENT_NAME, (n) => segments.has(n));
