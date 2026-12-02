@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { readdir, realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { API_DIR } from "./api-files.js";
@@ -64,6 +64,18 @@ const NOT_READY = `<!doctype html>
 <body><h1>Dashboards are not ready yet</h1><p>No build has finished successfully yet. This page reloads every 30 seconds.</p><p>If it stays here, whoever runs this server can see why in its logs.</p></body></html>
 `;
 
+const insideApi = (relative: string) =>
+  `${relative}/`.toLowerCase().startsWith(`${API_DIR.toLowerCase()}/`);
+
+async function resolveInside(root: string, file: string): Promise<string | undefined> {
+  const real = await Promise.all([realpath(root), realpath(file)]).catch(() => undefined);
+  if (real === undefined) return undefined;
+  const parts = path.relative(real[0], real[1]).split(path.sep);
+  if (path.isAbsolute(parts.join(path.sep)) || parts[0] === ".." || insideApi(parts.join("/")))
+    return undefined;
+  return real[1];
+}
+
 async function onlyDashboard(dir: string): Promise<string | undefined> {
   const names = (await readdir(dir, { withFileTypes: true }))
     .filter((e) => e.isDirectory() && e.name !== "_hatchmark")
@@ -110,7 +122,7 @@ export function createHandler(view: ServeView) {
     if (
       relative.includes("\0") ||
       parts.some((p) => p === ".." || p === "." || p.includes("\\")) ||
-      `${parts.join("/")}/`.toLowerCase().startsWith(`${API_DIR.toLowerCase()}/`)
+      insideApi(parts.join("/"))
     ) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
@@ -130,7 +142,8 @@ export function createHandler(view: ServeView) {
       });
       return;
     }
-    let file = path.join(current, ...parts);
+    let root = current;
+    let file = path.join(root, ...parts);
     let info = await stat(file).catch(() => undefined);
     if (info?.isDirectory()) {
       if (!url.pathname.endsWith("/")) {
@@ -151,10 +164,12 @@ export function createHandler(view: ServeView) {
     }
     const hashed = parts[0] === "_hatchmark" && /\.[0-9a-f]{10}\.[a-z0-9]+$/.test(file);
     if (!info?.isFile() && hashed && parts.length === 2) {
-      file = path.join(view.assets(), parts[1] as string);
+      root = view.assets();
+      file = path.join(root, parts[1] as string);
       info = await stat(file).catch(() => undefined);
     }
-    if (!info?.isFile()) {
+    const real = info?.isFile() ? await resolveInside(root, file) : undefined;
+    if (info === undefined || real === undefined) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
     }
@@ -170,7 +185,7 @@ export function createHandler(view: ServeView) {
       res.end();
       return;
     }
-    createReadStream(file)
+    createReadStream(real)
       .on("error", () => res.destroy())
       .pipe(res);
   };
