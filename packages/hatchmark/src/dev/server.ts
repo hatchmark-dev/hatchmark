@@ -55,6 +55,7 @@ import {
 import {
   CONFIG_FILE,
   checkReferences,
+  DASHBOARD_PATH_PATTERN,
   type GeographyId,
   isFileSource,
   loadProject,
@@ -62,6 +63,8 @@ import {
   normalizePath,
   type Project,
   type ProjectConfig,
+  pageHref,
+  pageRoot,
   parseDiagnostics,
   REPORTS_DIR,
   UNREAD_CONFIG_FILES,
@@ -278,7 +281,7 @@ export async function startDevServer(
   const render = ({ data, periods, segments }: Page): Rendered => {
     const geographies = usedGeographies(data.blocks);
     const html = renderDashboardPage(data, {
-      assets: pageAssets("../"),
+      assets: pageAssets(pageRoot(data.name)),
       ...(project ? pageLook(project) : {}),
       ...(links ? { pages: links } : {}),
       sources: config ? sourceNames(config) : [],
@@ -580,7 +583,7 @@ export async function startDevServer(
       html = renderRootPage(config.name, nav.first);
     } else {
       html = statePage(
-        name === undefined ? pageAssets("") : pageAssets("../"),
+        pageAssets(name === undefined ? "" : pageRoot(name)),
         removed ? `${gone?.report ? "Report" : "Dashboard"} removed` : "Waiting for a good build",
         removed
           ? `${gone?.file ?? `${config?.dashboardsDir ?? "dashboards"}/${name}.yaml`} does not exist. This page reloads when it comes back.`
@@ -635,13 +638,17 @@ export async function startDevServer(
           if (pathname === "/" || pathname === "/index.html") {
             return html(page(undefined));
           }
-          const match = /^\/([^/]+)(\/(?:index\.html)?)?$/.exec(pathname);
+          const match = /^\/([^/]+(?:\/[^/]+)*?)(\/(?:index\.html)?)?$/.exec(pathname);
           const name = match?.[1];
           if (name !== undefined && (pages.has(name) || project?.dashboards.has(name))) {
-            if (match?.[2] === undefined) return redirect(`/${encodeURIComponent(name)}/`);
+            if (match?.[2] === undefined) return redirect(`/${pageHref(name)}${url.search}`);
             return html(page(name));
           }
-          if (name !== undefined && match?.[2] !== undefined && /^[\w.-]+$/.test(name)) {
+          if (
+            name !== undefined &&
+            match?.[2] !== undefined &&
+            (/^[\w.-]+$/.test(name) || DASHBOARD_PATH_PATTERN.test(name))
+          ) {
             res.writeHead(404, {
               "content-type": "text/html; charset=utf-8",
               "cache-control": "no-store",
@@ -691,7 +698,7 @@ export async function startDevServer(
   const urls = [...(vite.resolvedUrls?.local ?? []), ...(vite.resolvedUrls?.network ?? [])];
   const base = urls[0] ?? `http://localhost:${options.port ?? 5173}/`;
   const only = pages.size === 1 ? [...pages.keys()][0] : undefined;
-  const url = only === undefined ? base : new URL(`${encodeURIComponent(only)}/`, base).href;
+  const url = only === undefined ? base : new URL(pageHref(only), base).href;
   if (options.open) vite.openBrowser();
   const server = vite;
   return {

@@ -4,6 +4,17 @@ A dashboard is one page: a title, a period, filters and blocks in reading order.
 the page's name and URL: `dashboards/sales.yaml` builds `dist/sales/index.html`. For a walkthrough,
 see [Build a dashboard](../guides/build-a-dashboard.md). `hatchmark schema dashboard` prints the JSON Schema.
 
+## Folders
+
+Dashboards can sit in folders under `dashboards/`. The page's name is its path without `.yaml`:
+`dashboards/finance/close.yaml` is the page `finance/close` and builds
+`dist/finance/close/index.html`. Use that name wherever a page is named, such as `nav` in
+`hatchmark.yaml`, `hatchmark render finance/close` and `hatchmark query --dashboard finance/close`.
+Folder names follow the same rule as page names: lowercase letters, digits, `_` and `-`. Folders
+starting with `.` are skipped. Reports in folders under `reports/` work the same way, and a
+report can't share its path with a dashboard. `api/v1` and `embed/v1` can't hold pages, since
+`hatchmark serve` answers those URLs with its [API](api.md) and [embeds](embed.md).
+
 ```yaml
 title: Global sales
 description: Orders from every market, last 12 months against the 12 before.

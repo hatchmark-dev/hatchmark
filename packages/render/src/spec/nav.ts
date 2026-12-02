@@ -20,6 +20,16 @@ export interface NavGroup {
 type NavEntry = NavConfig[number];
 type NavPageEntry = Exclude<NavEntry, { group: string }>;
 
+/** The relative URL from a page back to the site root, such as ../../ for finance/close. */
+export function pageRoot(name: string): string {
+  return "../".repeat(name.split("/").length);
+}
+
+/** A page's URL relative to the site root, each folder encoded on its own, such as finance/close/. */
+export function pageHref(name: string): string {
+  return `${name.split("/").map(encodeURIComponent).join("/")}/`;
+}
+
 export function navEntryPage(entry: string | { page: string }): string {
   return typeof entry === "string" ? entry : entry.page;
 }

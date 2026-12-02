@@ -3,6 +3,8 @@ import {
   checkReferences,
   type NavConfig,
   type NavPage,
+  pageHref,
+  pageRoot,
   parseSpecFile,
   projectNav,
 } from "../../src/spec/index.js";
@@ -219,5 +221,19 @@ describe("layout checks on pages beside the navigation", () => {
           "at 1440 px beside the navigation this row group is too narrow to give each of its blocks its minimum width, so they are drawn one above the other",
       },
     ]);
+  });
+});
+
+describe("page URLs", () => {
+  it("climbs one level per folder back to the site root", () => {
+    expect(pageRoot("sales")).toBe("../");
+    expect(pageRoot("finance/close")).toBe("../../");
+    expect(pageRoot("finance/emea/close")).toBe("../../../");
+  });
+
+  it("keeps the folder slashes and encodes each part", () => {
+    expect(pageHref("sales")).toBe("sales/");
+    expect(pageHref("finance/close")).toBe("finance/close/");
+    expect(pageHref("a b/c?d")).toBe("a%20b/c%3Fd/");
   });
 });

@@ -33,6 +33,10 @@ export function nodeProjectHost(
       const entries = await readdir(resolve(dir), { withFileTypes: true }).catch(() => []);
       return entries.filter((e) => e.isFile()).map((e) => e.name);
     },
+    async listDirs(dir) {
+      const entries = await readdir(resolve(dir), { withFileTypes: true }).catch(() => []);
+      return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+    },
     listNames: (dir) => readdir(resolve(dir)).catch(() => []),
     isFile: (file) =>
       stat(resolve(file)).then(
