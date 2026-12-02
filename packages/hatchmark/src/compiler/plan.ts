@@ -220,8 +220,8 @@ export interface PlannedQuery {
    */
   noRows?: true;
   /**
-   * Asks the executor for QueryResult.unrounded: a waterfall's day reading, whose steps add the
-   * days after the bridge opens and apply the 15-digit rule once.
+   * Asks the executor for QueryResult.unrounded: a waterfall's readings, whose steps add days (the
+   * days after a late bridge opens, or a custom range's days) and apply the 15-digit rule once.
    */
   unrounded?: true;
   /**
@@ -556,6 +556,12 @@ export interface QueryResult {
    * add these and apply the 15-digit rule once.
    */
   unrounded?: Record<string, (number | null)[]>;
+  /**
+   * Floating measure columns added up from smaller sums, such as a custom range's days, where the
+   * 15-digit rule moved at least one of those sums: the sum of their absolute values before the
+   * rule, aligned with rows, null where none was moved.
+   */
+  magnitudes?: Record<string, (number | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
    * dimension keeps its value for PlannedQuery.among, and a measure marks a group whose value is

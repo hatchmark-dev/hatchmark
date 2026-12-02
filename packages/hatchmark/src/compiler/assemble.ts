@@ -171,6 +171,7 @@ interface IndexedQuery {
   floats: Set<string>;
   exact: Map<string, Exact>;
   unrounded: Map<string, number>;
+  magnitudes: Map<string, number>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -221,15 +222,18 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
       if (unscaled !== null) exact.set(JSON.stringify([key, name]), { unscaled, scale });
     });
   }
-  const unrounded = new Map<string, number>();
-  for (const [name, sums] of Object.entries(result.unrounded ?? {})) {
-    sums.forEach((sum, i) => {
-      const row = result.rows[i];
-      if (sum === null || row === undefined) return;
-      const key = rowKey(result.groupingSet?.[i] ?? 0, row.slice(0, dims).map(toKey));
-      unrounded.set(JSON.stringify([key, name]), sum);
-    });
-  }
+  const byCell = (columns: Record<string, (number | null)[]> | undefined) => {
+    const cells = new Map<string, number>();
+    for (const [name, values] of Object.entries(columns ?? {})) {
+      values.forEach((value, i) => {
+        const row = result.rows[i];
+        if (value === null || row === undefined) return;
+        const key = rowKey(result.groupingSet?.[i] ?? 0, row.slice(0, dims).map(toKey));
+        cells.set(JSON.stringify([key, name]), value);
+      });
+    }
+    return cells;
+  };
   const others = new Map(
     (result.others ?? []).map((o) => [
       JSON.stringify([o.set ?? 0, o.rows, o.window ?? null]),
@@ -248,7 +252,8 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     merged,
     floats: new Set(result.floats),
     exact,
-    unrounded,
+    unrounded: byCell(result.unrounded),
+    magnitudes: byCell(result.magnitudes),
   };
 }
 
@@ -2080,7 +2085,7 @@ class Assembler {
 
   private waterfallGap(
     terms: [number, MeasureExpression | undefined, Exact | undefined][],
-    days: number,
+    magnitude: number,
   ): number | undefined {
     const exact = terms.map(([value, expression, known]) => {
       if (known !== undefined) return known;
@@ -2100,7 +2105,7 @@ class Assembler {
       return gap === 0n ? undefined : decimalNumber(gap, scale);
     }
     const gap = terms.reduce((sum, [value]) => sum + value, 0);
-    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), days);
+    const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), magnitude);
     return Math.abs(gap) > gross * 1e-12 ? gap : undefined;
   }
 
@@ -2118,6 +2123,11 @@ class Assembler {
   ): number | undefined {
     const cell = this.componentCell(expression, keys);
     return cell?.indexed.unrounded.get(cell.id);
+  }
+
+  private magnitudeCell(expression: MeasureExpression | undefined): number {
+    const cell = this.componentCell(expression, []);
+    return cell?.indexed.magnitudes.get(cell.id) ?? 0;
   }
 
   private componentCell(
@@ -2216,7 +2226,12 @@ class Assembler {
                 ];
               }),
             ],
-            late?.steps.reduce((total, s) => total + s.magnitude, 0) ?? 0,
+            late
+              ? late.steps.reduce((total, s) => total + s.magnitude, 0)
+              : block.steps.reduce(
+                  (total, metric) => total + this.magnitudeCell(plan.measures[metric]),
+                  0,
+                ),
           );
     if (unexplained !== undefined && opening !== null && closing !== null) {
       const file = this.project.dashboards.get(this.plan.dashboard);
