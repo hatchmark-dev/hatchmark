@@ -113,7 +113,6 @@ async function splitBuild(root: string) {
   return { read, manifest, files: (await readdir(dist, { recursive: true })).sort() };
 }
 
-/** Builds twice with cost values that rank regions differently; lists every file outside cost's reach that differs. */
 async function leaks(blocks: unknown[], extra: Record<string, unknown> = {}, filters?: unknown[]) {
   const a = await splitBuild(await attackProject(1, blocks, extra, filters));
   const b = await splitBuild(await attackProject(3, blocks, extra, filters));

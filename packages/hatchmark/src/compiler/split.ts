@@ -57,7 +57,6 @@ export interface PageShell {
 type Readings = Pick<CustomRangeData, "queries" | "cubes">;
 type Custom = Partial<CustomRangeData>;
 
-/** How a traversal of aligned pages combines each kind of piece. */
 interface PieceOps {
   data(list: DashboardData[]): DashboardData;
   blocks(list: BlockData[][]): BlockData[];
@@ -95,7 +94,6 @@ function periodsOf(list: PeriodData[], ops: PieceOps): PeriodData {
   };
 }
 
-/** Rebuilds the first page from the aligned pieces of every page; all pages share its shape. */
 function eachPiece(pages: readonly PageData[], ops: PieceOps): PageData {
   const [first] = pages as [PageData];
   const periods = pages.flatMap((p) => (p.periods ? [p.periods] : []));
@@ -182,7 +180,6 @@ function readingsOf(page: PageData): Map<string, QueryResult> {
 const pickKeys = <T>(record: Record<string, T>, keep: (key: string) => boolean) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => keep(key)));
 
-/** The metrics each query of a block plan is read for; a query named only by id maps to none. */
 function blockReads(plan: BlockPlan, into: Map<string, Set<string>>): void {
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) for (const item of value) walk(item);
@@ -403,7 +400,6 @@ const identity: PieceOps = {
   combine: ([c]) => c as CombineData,
 };
 
-/** Every text value in a page's day cubes and query results: what its textOrder lists. */
 function textsOf(page: PageData): Set<string> {
   const texts = new Set<string>();
   const add = (cells: readonly unknown[]) => {
@@ -435,7 +431,6 @@ function textsOf(page: PageData): Set<string> {
   return texts;
 }
 
-/** The page with each textOrder cut to the texts its own readings hold. */
 function ownTexts(page: PageData): PageData {
   const texts = textsOf(page);
   const keep = (order: string[]) => order.filter((t) => texts.has(t));
@@ -461,8 +456,9 @@ function ownTexts(page: PageData): PageData {
 }
 
 /**
- * Cuts a built page into its shell and a part per block. metrics gives each block's metric set
- * (blockMetricSets): a part keeps the display info and definitions of those metrics only.
+ * Cuts a built page into its shell and a part per block, plus a pick part per category column a
+ * block's data is picked by when other blocks draw it. reach gives each block's metric set and
+ * sources: a part keeps the display info, definitions and horizons of those only.
  */
 export function splitPage(page: PageData, reach: BlockReach): SplitPage {
   const plans = plansOf(page);

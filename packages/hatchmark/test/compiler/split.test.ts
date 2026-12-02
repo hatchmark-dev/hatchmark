@@ -58,10 +58,6 @@ function collect(value: unknown, visit: (key: string, value: unknown) => void): 
     }
 }
 
-/**
- * Every block, metric display entry, metric definition and planned measure a page carries, outside
- * the dashboard spec the custom-range engine reads.
- */
 function carried(page: PageData) {
   const blocks = new Set<string>();
   const metrics = new Set<string>();
@@ -95,7 +91,6 @@ function textOrders(page: PageData): Map<string, string[]> {
   return found;
 }
 
-/** The page with each textOrder sorted: joinPage keeps every text but may interleave the parts'. */
 function sortedTexts(page: PageData): unknown {
   return JSON.parse(JSON.stringify(page), (key, value) =>
     key === "textOrder" && Array.isArray(value) ? [...value].sort() : value,
