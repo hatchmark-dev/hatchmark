@@ -962,9 +962,9 @@ const isDeadlockVictim = (text: string) =>
  * Opens one DuckDB session on the source's database. Connection problems become HM2040, HM2041
  * and HM2044, a missing table HM2042, anything else HM2015; every message is redacted. A SQL
  * Server deadlock victim reruns `use` on a new session, up to DEADLOCK_ATTEMPTS times in all.
- * After ATTACH the session's configuration is locked with external access off, so `use` reads
- * no local file, loads no extension, and writes no file except the one `output` names for that
- * session.
+ * After ATTACH the session turns off extension autoinstall, autoload and community extensions and
+ * locks its configuration. Except for BigQuery it also turns external access off, so `use` reads
+ * no local file, loads no extension, and writes no file except the one `output` names.
  */
 async function withDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
@@ -1101,7 +1101,8 @@ async function openDatabase<T>(
     await connection.run("SET autoinstall_known_extensions = false");
     await connection.run("SET autoload_known_extensions = false");
     await connection.run("SET allow_community_extensions = false");
-    await connection.run("SET enable_external_access = false");
+    // The bigquery extension refuses every scan while enable_external_access is false.
+    if (source.type !== "bigquery") await connection.run("SET enable_external_access = false");
     await connection.run("SET lock_configuration = true");
     if (source.type === "sqlserver") await connection.run("BEGIN TRANSACTION");
     try {
