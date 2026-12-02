@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { blockPayload, payloadDashboard, renderDashboardBlocks } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type {
   BlockData,
@@ -8,8 +10,6 @@ import type {
   SegmentData,
 } from "../../src/compiler/index.js";
 import { type CustomRangeData, customRangeDashboard } from "../../src/compiler/period-data.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { blockPayload, payloadDashboard, renderDashboardBlocks } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { blockValidator } from "../render/block-validator.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";

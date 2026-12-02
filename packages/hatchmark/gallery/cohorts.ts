@@ -4,7 +4,7 @@ import type {
   CohortRow,
   DashboardData,
   MetricInfo,
-} from "../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import type { GalleryVariant } from "./variants.js";
 
 function random(seed: number): () => number {

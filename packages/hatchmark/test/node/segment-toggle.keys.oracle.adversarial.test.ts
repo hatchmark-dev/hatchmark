@@ -1,5 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   combinedState,
@@ -12,7 +13,6 @@ import {
   stateKey,
   type TableData,
 } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 

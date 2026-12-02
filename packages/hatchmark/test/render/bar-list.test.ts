@@ -1,7 +1,7 @@
+import { renderDashboardPage, renderFragment } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { BAR_LISTS } from "../../gallery/bar-lists.js";
 import { SALES } from "../../gallery/variants.js";
-import { renderDashboardPage, renderFragment } from "../../src/render/index.js";
 
 const html = (variant: string) => {
   const found = BAR_LISTS.find((v) => v.variant === variant);

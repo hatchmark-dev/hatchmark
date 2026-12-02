@@ -1,8 +1,8 @@
+import type { ScatterData, ScatterPoint } from "@hatchmark/render/compiler/dashboard-data.js";
+import { chartRuntimeData, chartTable } from "@hatchmark/render/describe.js";
+import { cssPaint, DEFAULT_THEME, type RenderContext } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { ScatterData, ScatterPoint } from "../../src/compiler/dashboard-data.js";
-import { chartRuntimeData, chartTable } from "../../src/render/describe.js";
-import { cssPaint, DEFAULT_THEME, type RenderContext } from "../../src/render/index.js";
 
 const variant = GALLERY.find((v) => v.variant === "scatter-color-other");
 if (variant === undefined) throw new Error("scatter-color-other gallery variant missing");

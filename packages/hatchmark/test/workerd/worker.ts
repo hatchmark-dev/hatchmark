@@ -1,3 +1,4 @@
+import { renderChartSvg, renderDashboardPage, textWidth } from "@hatchmark/render/index.js";
 import { REVENUE_LINE, SALES } from "../../gallery/fixtures.js";
 import {
   assemble,
@@ -9,7 +10,6 @@ import {
   resolveRange,
 } from "../../src/compiler/index.js";
 import { createReport, renderHuman } from "../../src/diagnostics/index.js";
-import { renderChartSvg, renderDashboardPage, textWidth } from "../../src/render/index.js";
 import {
   checkReferences,
   DEFAULT_ANCHORS,

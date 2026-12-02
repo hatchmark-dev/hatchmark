@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import {
   DOT_FOCUS_MIN,
   focusFrame,
@@ -6,7 +5,8 @@ import {
   mainBodyBox,
   projectWorld,
   remoteRegions,
-} from "../../src/geo/focus.js";
+} from "@hatchmark/render/geo/focus.js";
+import { describe, expect, it } from "vitest";
 import { focusPresets, mapFocus, resolveFocus } from "../../src/geo/focus-presets.js";
 import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 

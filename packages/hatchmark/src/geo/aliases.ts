@@ -1,12 +1,12 @@
-import { editDistance } from "../diagnostics/suggest.js";
-import { ADMIN1, type Admin1GeoId } from "./aliases-admin1.js";
 import {
   countyShortName,
   US_AMBIGUOUS,
   US_NOT_DRAWN,
   US_RETIRED_COUNTIES,
   US_STATE_ENTRIES,
-} from "./aliases-us.js";
+} from "@hatchmark/render/geo/aliases-us.js";
+import { editDistance } from "../diagnostics/suggest.js";
+import { ADMIN1, type Admin1GeoId } from "./aliases-admin1.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "./aliases-world.js";
 import { US_COUNTIES } from "./us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "./world-codes.js";

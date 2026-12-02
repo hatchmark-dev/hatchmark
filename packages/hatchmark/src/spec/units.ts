@@ -1,6 +1,6 @@
+import type { GroupLayout } from "@hatchmark/render/spec/layout.js";
 import type { Anchors, Grain, RangeSpec, ResolvedGrain, TimeGrain, Weekday } from "./common.js";
 import type { Block, GroupBlock, LeafBlock, NestedGroupBlock } from "./dashboard.js";
-import type { GroupLayout } from "./layout.js";
 
 export {
   GEOGRAPHIES,
@@ -9,7 +9,7 @@ export {
   PERIOD_RANGES,
   TIME_GRAINS,
   WEEKDAYS,
-} from "../render/spec-types.js";
+} from "@hatchmark/render/spec-types.js";
 
 export const GROUP_MAX_SIZE = 3;
 export const GROUP_MAX_COUNT = 3;

@@ -3,12 +3,12 @@ import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { dashboardDrawList } from "@hatchmark/render/draw.js";
+import { FONT_FILES, renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
-import { dashboardDrawList } from "../../src/render/draw.js";
-import { FONT_FILES, renderDashboardPage } from "../../src/render/index.js";
 
 const variant = (name: string) => GALLERY.find((v) => v.variant === name)?.data as DashboardData;
 const states = variant("target-kpi-states");

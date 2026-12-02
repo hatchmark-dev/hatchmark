@@ -1,4 +1,3 @@
-import { grainLabels } from "../src/compiler/assemble.js";
 import type {
   BarData,
   DateSpan,
@@ -7,7 +6,8 @@ import type {
   PartialBucket,
   Series,
   Value,
-} from "../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { grainLabels } from "../src/compiler/assemble.js";
 import { timeBuckets } from "../src/compiler/windows.js";
 import { grainKey, type ResolvedGrain } from "../src/spec/index.js";
 import { MONTHLY_REVENUE, MONTHS, REGIONS, round, series, span } from "./fixtures.js";

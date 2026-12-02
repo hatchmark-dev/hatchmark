@@ -1,5 +1,5 @@
-import { FONT_FILES } from "../../../hatchmark/src/render/page.js";
-import { DEFAULT_THEME } from "../../../hatchmark/src/render/theme.js";
+import { FONT_FILES } from "../../../render/src/page.js";
+import { DEFAULT_THEME } from "../../../render/src/theme.js";
 import { ASSETS, assetUrl } from "./assets.js";
 
 let registered = false;

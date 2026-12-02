@@ -1,4 +1,4 @@
-import type * as Cohort from "../../../hatchmark/src/render/cohort.js";
+import type * as Cohort from "../../../render/src/cohort.js";
 import { loadGrid } from "./grid.js";
 import { loadMap } from "./map.js";
 
@@ -15,7 +15,7 @@ export function loadCohort(): Promise<void> {
   loading ??= Promise.all([
     loadMap(),
     loadGrid(),
-    import("../../../hatchmark/src/render/cohort.js").then((m) => {
+    import("../../../render/src/cohort.js").then((m) => {
       real = m;
     }),
   ]).then(() => undefined);

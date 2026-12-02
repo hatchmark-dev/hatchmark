@@ -1,3 +1,4 @@
+import type { Geography } from "@hatchmark/render/geo/types.js";
 import type { GeographyId } from "../spec/units.js";
 import { AUSTRALIA_STATES } from "./australia-states.js";
 import { BRAZIL_STATES } from "./brazil-states.js";
@@ -7,16 +8,15 @@ import { GERMANY_STATES } from "./germany-states.js";
 import { INDIA_STATES } from "./india-states.js";
 import { JAPAN_PREFECTURES } from "./japan-prefectures.js";
 import { MEXICO_STATES } from "./mexico-states.js";
-import type { Geography } from "./types.js";
 import { UK_NATIONS } from "./uk-nations.js";
 import { UK_REGIONS } from "./uk-regions.js";
 import { US_COUNTIES } from "./us-counties.js";
 import { US_STATES } from "./us-states.js";
 import { WORLD_COUNTRIES } from "./world-countries.js";
 
+export type * from "@hatchmark/render/geo/types.js";
+export { type TileShape, tileGeography } from "@hatchmark/render/geo/us-tiles.js";
 export * from "./aliases.js";
-export type * from "./types.js";
-export { type TileShape, tileGeography } from "./us-tiles.js";
 
 /** Every geography's boundaries, by id. */
 export const GEOGRAPHY_DATA: Record<GeographyId, Geography> = {

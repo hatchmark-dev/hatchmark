@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
 import {
   colorValue,
   contrastRatio,
   DEFAULT_THEME,
   MAP_COLORS,
   onMapColor,
-} from "../../src/render/theme.js";
+} from "@hatchmark/render/theme.js";
+import { describe, expect, it } from "vitest";
 
 const AA = 4.5;
 

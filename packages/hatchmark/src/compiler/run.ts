@@ -1,3 +1,4 @@
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { type Diagnostic, docsCommand, isDiagnosticCode } from "../diagnostics/index.js";
 import {
   blockId,
@@ -14,7 +15,6 @@ import {
   timeNature,
 } from "../spec/index.js";
 import { assembleWith, type OtherRequest } from "./assemble.js";
-import type { DashboardData } from "./dashboard-data.js";
 import { canonicalJson } from "./hash.js";
 import {
   type PlannedHorizon,

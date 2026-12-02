@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { resolveRange } from "../../src/compiler/windows.js";
 import {
   formatDate,
   formatRelation,
   formatSpan,
   formatTrailingSpan,
-} from "../../src/render/index.js";
+} from "@hatchmark/render/index.js";
+import { describe, expect, it } from "vitest";
+import { resolveRange } from "../../src/compiler/windows.js";
 
 const span = (start: string, end: string) => ({ start, end });
 

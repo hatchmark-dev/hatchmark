@@ -1,4 +1,4 @@
-import type * as Heatmap from "../../../hatchmark/src/render/heatmap.js";
+import type * as Heatmap from "../../../render/src/heatmap.js";
 import { loadGrid } from "./grid.js";
 import { loadMap } from "./map.js";
 
@@ -15,7 +15,7 @@ export function loadHeatmap(): Promise<void> {
   loading ??= Promise.all([
     loadMap(),
     loadGrid(),
-    import("../../../hatchmark/src/render/heatmap.js").then((m) => {
+    import("../../../render/src/heatmap.js").then((m) => {
       real = m;
     }),
   ]).then(() => undefined);

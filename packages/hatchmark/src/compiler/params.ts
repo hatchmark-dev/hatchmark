@@ -1,5 +1,5 @@
+import type { SelectValue } from "@hatchmark/render/spec-types.js";
 import { matchRegion, regionName } from "../geo/aliases.js";
-import type { SelectValue } from "../render/spec-types.js";
 import {
   blockId,
   blockMetricNames,

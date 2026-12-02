@@ -1,4 +1,4 @@
-import type { KpiData, TextData, TextValue } from "../src/compiler/dashboard-data.js";
+import type { KpiData, TextData, TextValue } from "@hatchmark/render/compiler/dashboard-data.js";
 import { dashboard, kpi, REVENUE_LINE } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";
 

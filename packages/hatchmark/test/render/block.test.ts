@@ -1,7 +1,4 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
-import { usedGeographies } from "../../src/geo/index.js";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   BLOCK_TIERS,
   type BlockPayload,
@@ -16,8 +13,11 @@ import {
   recordRanges,
   renderBlock,
   themeFor,
-} from "../../src/render/index.js";
-import type { LayoutTier } from "../../src/spec/layout.js";
+} from "@hatchmark/render/index.js";
+import type { LayoutTier } from "@hatchmark/render/spec/layout.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
+import { usedGeographies } from "../../src/geo/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const LOOK = { palette: "bluebell" } as const;

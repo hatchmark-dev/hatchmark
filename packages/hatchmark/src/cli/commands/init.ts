@@ -1,8 +1,8 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { VERSION } from "@hatchmark/render/version.js";
 import { Document, isScalar, visit } from "yaml";
 import { CONFIG_FILE } from "../../spec/index.js";
-import { VERSION } from "../../version.js";
 import type { CommandHelp } from "../help.js";
 import { type CommandContext, type CommandResult, EXIT } from "../io.js";
 import {

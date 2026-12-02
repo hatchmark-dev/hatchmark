@@ -1,10 +1,6 @@
 /// <reference lib="dom" />
-import { build } from "esbuild";
-import { type Browser, type BrowserType, chromium, webkit } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
-import { usedGeographies } from "../../src/geo/index.js";
+
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   BLOCK_TIERS,
   type BlockOptions,
@@ -12,7 +8,12 @@ import {
   blockPayload,
   blockStyles,
   renderBlock,
-} from "../../src/render/index.js";
+} from "@hatchmark/render/index.js";
+import { build } from "esbuild";
+import { type Browser, type BrowserType, chromium, webkit } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
+import { usedGeographies } from "../../src/geo/index.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const WIDTHS: BlockOptions["width"][] = ["tiers", 333, 640, 1111];
@@ -38,7 +39,7 @@ async function rendererScript(): Promise<string> {
   const out = await build({
     stdin: {
       contents:
-        'import { renderBlock } from "../../src/render/block.js"; globalThis.renderBlock = renderBlock;',
+        'import { renderBlock } from "@hatchmark/render/block.js"; globalThis.renderBlock = renderBlock;',
       resolveDir: new URL(".", import.meta.url).pathname,
       loader: "ts",
     },

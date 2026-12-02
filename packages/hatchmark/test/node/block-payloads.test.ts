@@ -1,18 +1,18 @@
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import type { MetricInfo } from "../../src/compiler/dashboard-data.js";
-import { runDashboard } from "../../src/compiler/index.js";
-import { usedGeographies } from "../../src/geo/index.js";
-import { createDuckDbExecutor, nodeProjectHost } from "../../src/node/index.js";
+import type { MetricInfo } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   blockPayload,
   cssPaint,
   gridItems,
   payloadDashboard,
   themeFor,
-} from "../../src/render/index.js";
+} from "@hatchmark/render/index.js";
+import { describe, expect, it } from "vitest";
+import { runDashboard } from "../../src/compiler/index.js";
+import { usedGeographies } from "../../src/geo/index.js";
+import { createDuckDbExecutor, nodeProjectHost } from "../../src/node/index.js";
 import { loadProject } from "../../src/spec/index.js";
 import { blockValidator } from "../render/block-validator.js";
 

@@ -9,8 +9,8 @@ import type {
   Series,
   TableData,
   Value,
-} from "../src/compiler/dashboard-data.js";
-import { HEIGHT_PRESETS, type HeightPreset } from "../src/spec/layout.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { HEIGHT_PRESETS, type HeightPreset } from "@hatchmark/render/spec/layout.js";
 import { ANNOTATIONS } from "./annotations.js";
 import { BAR_LISTS } from "./bar-lists.js";
 import { COHORTS } from "./cohorts.js";

@@ -1,8 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
+import type { KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { KpiData } from "../../src/compiler/dashboard-data.js";
 import { singleStatement } from "../../src/node/database.js";
 import {
   ALL_TIME,

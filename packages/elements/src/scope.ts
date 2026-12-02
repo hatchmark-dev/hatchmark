@@ -1,8 +1,8 @@
 import type { Pick } from "../../hatchmark/runtime/picks.js";
-import { PHONE_VIEWPORT } from "../../hatchmark/src/render/block.js";
-import { themeVariables } from "../../hatchmark/src/render/page.js";
-import { pickChipStyles } from "../../hatchmark/src/render/pick.js";
-import { themeFor } from "../../hatchmark/src/render/theme.js";
+import { PHONE_VIEWPORT } from "../../render/src/block.js";
+import { themeVariables } from "../../render/src/page.js";
+import { pickChipStyles } from "../../render/src/pick.js";
+import { themeFor } from "../../render/src/theme.js";
 import { Base, type ChartState, HatchmarkChart, retheme } from "./chart.js";
 
 /** The pick of each dashboard in a scope, by dashboard and then by pick filter id. */

@@ -1,4 +1,4 @@
-import { formatRange, useRanges } from "../src/render/format.js";
+import { formatRange, useRanges } from "@hatchmark/render/format.js";
 
 export interface PeriodView {
   key: string;

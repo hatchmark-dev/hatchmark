@@ -1,7 +1,7 @@
+import type { DashboardData, KpiData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { cssPaint, DEFAULT_THEME, LAYOUTS, renderBlocks } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, KpiData } from "../../src/compiler/dashboard-data.js";
-import { cssPaint, DEFAULT_THEME, LAYOUTS, renderBlocks } from "../../src/render/index.js";
 
 const found = GALLERY.find((v) => v.variant === "kpi-sparkline");
 if (found === undefined) throw new Error("gallery variant kpi-sparkline missing");

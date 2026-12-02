@@ -1,9 +1,9 @@
 import { redrawAll } from "../../hatchmark/runtime/marks.js";
 import { mount } from "../../hatchmark/runtime/mount.js";
 import { type Pick, setPick, wirePicks } from "../../hatchmark/runtime/picks.js";
-import { blockStyles, PHONE_VIEWPORT, renderBlock } from "../../hatchmark/src/render/block.js";
-import type { Geographies } from "../../hatchmark/src/render/chart.js";
-import type { BlockPayload } from "../../hatchmark/src/render/payload.js";
+import { blockStyles, PHONE_VIEWPORT, renderBlock } from "../../render/src/block.js";
+import type { Geographies } from "../../render/src/chart.js";
+import type { BlockPayload } from "../../render/src/payload.js";
 import { registerFonts } from "./fonts.js";
 import { prepare } from "./geo.js";
 import type { BlockName } from "./register.js";

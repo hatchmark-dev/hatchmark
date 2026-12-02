@@ -1,11 +1,11 @@
-import type { Theme } from "../render/theme.js";
 import {
   columnsWidth,
   type GroupMeasure,
   type HeightPreset,
   type LayoutItem,
   stripFits,
-} from "./layout.js";
+} from "@hatchmark/render/spec/layout.js";
+import type { Theme } from "@hatchmark/render/theme.js";
 import { chartCardHeight, fixedHeightChart } from "./text-fit.js";
 
 /** HM5080 warns when the KPIs of a row fill less than this share of its height at 1440 px. */

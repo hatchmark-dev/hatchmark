@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { VERSION } from "@hatchmark/render/version.js";
 import { parseDocument } from "yaml";
 import { operatorEnvironment } from "../node/network.js";
 import { CONFIG_FILE } from "../spec/index.js";
-import { VERSION } from "../version.js";
 import type { CliIO } from "./io.js";
 
 export const TELEMETRY_URL = "https://api.hatchmark.dev/v1/telemetry";

@@ -1,3 +1,4 @@
+import type { KpiData, TableData, Value } from "@hatchmark/render/compiler/dashboard-data.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import {
   CONFIG_FILE,
@@ -16,7 +17,6 @@ import {
   type SpecFile,
   testsOfSource,
 } from "../spec/index.js";
-import type { KpiData, TableData, Value } from "./dashboard-data.js";
 import { type DashboardExecutor, runDashboard } from "./run.js";
 import { nextDay, previousDay, SUPPORTED_DATES } from "./windows.js";
 

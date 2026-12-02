@@ -3,7 +3,7 @@ import type {
   ScatterColor,
   ScatterData,
   ScatterPoint,
-} from "../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import { dashboard, METRICS, OCT } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";
 

@@ -1,6 +1,6 @@
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { afterAll, expect, it } from "vitest";
 import type { KpiData, LineData } from "../../src/compiler/index.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

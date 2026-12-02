@@ -7,7 +7,7 @@ on:
       - action/**
       - .github/workflows/action.yml
       - packages/hatchmark/src/cli/**
-      - packages/hatchmark/src/render/**
+      - packages/render/src/**
 
 permissions: {}
 

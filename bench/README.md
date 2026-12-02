@@ -358,11 +358,12 @@ From the repository root, with the CLI installed outside the checkout so the age
 source:
 
 ```sh
-pnpm install --frozen-lockfile && pnpm --filter hatchmark build
+pnpm install --frozen-lockfile && pnpm --filter "hatchmark..." build
 HM=/tmp/hatchmark-agent-bench
 mkdir -p "$HM/cli"
+(cd packages/render && pnpm pack --pack-destination "$HM")
 (cd packages/hatchmark && pnpm pack --pack-destination "$HM")
-(cd "$HM/cli" && npm init -y >/dev/null && npm install "$HM"/hatchmark-*.tgz)
+(cd "$HM/cli" && npm init -y >/dev/null && npm install "$HM"/hatchmark-render-*.tgz "$HM"/hatchmark-0*.tgz)
 CLI="$HM/cli/node_modules/hatchmark/dist/cli/bin.js"
 MODEL="claude-sonnet-5-5"
 node bench/src/agent-cli.ts prepare refund-kpi "$HM/runs/refund-kpi-1" --cli "$CLI"   # prints the prompt

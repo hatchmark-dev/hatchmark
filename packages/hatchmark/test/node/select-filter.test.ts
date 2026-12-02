@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { SELECT_SEARCH_FROM, selectControl } from "@hatchmark/render/select.js";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SegmentData, stateKey } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { SELECT_SEARCH_FROM, selectControl } from "../../src/render/select.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, removeProjects, writeProject } from "./fixture.js";
 

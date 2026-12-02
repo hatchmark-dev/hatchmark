@@ -1,7 +1,7 @@
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type DashboardData, type KpiData, runDashboard } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS, type Project } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, writeProject } from "./fixture.js";
 

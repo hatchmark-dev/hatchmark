@@ -1,16 +1,16 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
   BarListData,
   DashboardData,
   KpiData,
   TableData,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/page.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

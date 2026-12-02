@@ -1,6 +1,3 @@
-import { describe, expect, it } from "vitest";
-import { dashboard, kpi } from "../../gallery/fixtures.js";
-import { GALLERY } from "../../gallery/variants.js";
 import type {
   BarData,
   DashboardData,
@@ -9,7 +6,7 @@ import type {
   MetricInfo,
   TableData,
   TextData,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   blockDrawList,
   type ChartDrawList,
@@ -25,10 +22,13 @@ import {
   renderTable,
   type TableDrawList,
   type TextDrawList,
-} from "../../src/render/index.js";
-import { KPI_SPARK_COLUMN } from "../../src/render/kpi.js";
-import { textWidth } from "../../src/render/measure.js";
-import { REPORT_TYPE, readTitle, renderText } from "../../src/render/text.js";
+} from "@hatchmark/render/index.js";
+import { KPI_SPARK_COLUMN } from "@hatchmark/render/kpi.js";
+import { textWidth } from "@hatchmark/render/measure.js";
+import { REPORT_TYPE, readTitle, renderText } from "@hatchmark/render/text.js";
+import { describe, expect, it } from "vitest";
+import { dashboard, kpi } from "../../gallery/fixtures.js";
+import { GALLERY } from "../../gallery/variants.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const WIDTH = 329;

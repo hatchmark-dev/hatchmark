@@ -1,9 +1,9 @@
+import type { MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, expect, it } from "vitest";
-import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/run.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

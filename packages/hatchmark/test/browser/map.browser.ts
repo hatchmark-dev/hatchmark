@@ -1,13 +1,13 @@
 /// <reference lib="dom" />
 import { fileURLToPath } from "node:url";
+import type { DashboardData, MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { focusGeography } from "@hatchmark/render/geo/focus.js";
+import { DEFAULT_THEME, pageStyles, renderFragment } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page, webkit } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, MapData } from "../../src/compiler/dashboard-data.js";
-import { focusGeography } from "../../src/geo/focus.js";
 import { usedGeographies } from "../../src/geo/index.js";
 import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
-import { DEFAULT_THEME, pageStyles, renderFragment } from "../../src/render/index.js";
 
 const RUNTIME = fileURLToPath(new URL("../../assets/runtime/hatchmark.js", import.meta.url));
 

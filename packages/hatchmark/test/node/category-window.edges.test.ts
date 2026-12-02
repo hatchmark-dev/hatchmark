@@ -1,6 +1,6 @@
+import { blockHeading } from "@hatchmark/render/index.js";
 import { afterAll, describe, expect, it } from "vitest";
 import type { BarData, DashboardData, KpiData } from "../../src/compiler/index.js";
-import { blockHeading } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

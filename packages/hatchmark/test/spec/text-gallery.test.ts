@@ -1,6 +1,6 @@
+import type { LineData, TextData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { describe, expect, it } from "vitest";
 import { TEXTS } from "../../gallery/text.js";
-import type { LineData, TextData } from "../../src/compiler/dashboard-data.js";
 import { checkReferences } from "../../src/spec/index.js";
 import { textFits } from "../../src/spec/text-fit.js";
 import { projectFrom } from "./helpers.js";

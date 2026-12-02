@@ -1,6 +1,6 @@
+import type { PaletteName } from "@hatchmark/render/theme.js";
+import paletteTokens from "@hatchmark/render/themes/palettes.json" with { type: "json" };
 import { z } from "zod";
-import type { PaletteName } from "../render/theme.js";
-import paletteTokens from "../render/themes/palettes.json" with { type: "json" };
 import {
   type Anchors,
   columnName,

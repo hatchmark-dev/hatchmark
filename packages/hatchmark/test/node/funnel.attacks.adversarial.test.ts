@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { funnelHeading } from "@hatchmark/render/funnel.js";
+import { cssPaint, DEFAULT_THEME, renderDashboardBlocks } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
 import {
@@ -11,10 +14,7 @@ import {
   stateKey,
 } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
-import { funnelHeading } from "../../src/render/funnel.js";
-import { cssPaint, DEFAULT_THEME, renderDashboardBlocks } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { loadAt, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

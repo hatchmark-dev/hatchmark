@@ -1,19 +1,19 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { SALES } from "../../gallery/variants.js";
-import { pageLook } from "../../src/cli/commands/build.js";
-import { nodeProjectHost } from "../../src/node/index.js";
 import {
   colorValue,
   DEFAULT_THEME,
   FONT_FILES,
   renderDashboardPage,
   themeFor,
-} from "../../src/render/index.js";
-import palettes from "../../src/render/themes/palettes.json" with { type: "json" };
-import westCoast from "../../src/render/themes/west-coast.json" with { type: "json" };
+} from "@hatchmark/render/index.js";
+import palettes from "@hatchmark/render/themes/palettes.json" with { type: "json" };
+import westCoast from "@hatchmark/render/themes/west-coast.json" with { type: "json" };
+import { afterEach, describe, expect, it } from "vitest";
+import { SALES } from "../../gallery/variants.js";
+import { pageLook } from "../../src/cli/commands/build.js";
+import { nodeProjectHost } from "../../src/node/index.js";
 import { loadProject, projectConfigSchema } from "../../src/spec/index.js";
 import { CONFIG } from "../spec/helpers.js";
 import { toYaml } from "../yaml.js";

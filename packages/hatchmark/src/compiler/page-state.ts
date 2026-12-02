@@ -1,4 +1,4 @@
-import type { BlockData, DashboardData } from "./dashboard-data.js";
+import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   type CustomRangeData,
   combinedState,

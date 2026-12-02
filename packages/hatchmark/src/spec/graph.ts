@@ -1,3 +1,4 @@
+import { textMetrics, titleMetrics } from "@hatchmark/render/spec/text.js";
 import { hasColumn } from "./columns.js";
 import { normalizePath } from "./common.js";
 import { isFileSource, type Source } from "./config.js";
@@ -6,7 +7,6 @@ import { heatmapCategorySources } from "./heatmap.js";
 import type { Filter, Metric, Target } from "./metric.js";
 import type { Project } from "./project.js";
 import { metricDeps } from "./semantics.js";
-import { textMetrics, titleMetrics } from "./text.js";
 import { mapValues } from "./units.js";
 
 export interface DashboardDependencies {

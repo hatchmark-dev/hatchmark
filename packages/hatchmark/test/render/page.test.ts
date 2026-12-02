@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY, SALES } from "../../gallery/variants.js";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   type PageLink,
   pageLinks,
   renderDashboardPage,
   renderFragment,
-} from "../../src/render/index.js";
+} from "@hatchmark/render/index.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY, SALES } from "../../gallery/variants.js";
 import type { DashboardFilter } from "../../src/spec/dashboard.js";
 import TRENDS from "../fixtures/global-sales/trends.data.json" with { type: "json" };
 

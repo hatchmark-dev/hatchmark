@@ -1,5 +1,5 @@
+import { FAVICON_FILES, type FaviconFile } from "@hatchmark/render/spec-types.js";
 import { SaxesParser } from "saxes";
-import { FAVICON_FILES, type FaviconFile } from "../render/spec-types.js";
 import { svgProblem } from "./svg.js";
 
 export { FAVICON_FILES, type FaviconFile };

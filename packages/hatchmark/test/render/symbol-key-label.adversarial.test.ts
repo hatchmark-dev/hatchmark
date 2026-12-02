@@ -1,6 +1,6 @@
+import { DEFAULT_THEME } from "@hatchmark/render/index.js";
+import { symbolDotLimit, symbolKeyLabel } from "@hatchmark/render/map.js";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME } from "../../src/render/index.js";
-import { symbolDotLimit, symbolKeyLabel } from "../../src/render/map.js";
 
 function seeded(seed: number) {
   let a = seed >>> 0;

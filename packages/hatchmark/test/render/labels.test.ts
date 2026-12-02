@@ -1,5 +1,5 @@
+import { stackLabels, thinTicks } from "@hatchmark/render/index.js";
 import { describe, expect, it } from "vitest";
-import { stackLabels, thinTicks } from "../../src/render/index.js";
 
 describe("stackLabels", () => {
   it("keeps labels at their targets when they do not overlap", () => {

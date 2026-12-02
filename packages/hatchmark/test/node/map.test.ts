@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { MapData } from "../../src/compiler/dashboard-data.js";
 import { matchReports } from "../../src/compiler/map-report.js";
 import { customRangeDashboard, type PeriodData } from "../../src/compiler/period-data.js";
 import { planDashboard } from "../../src/compiler/planner.js";
 import { usedGeographies } from "../../src/geo/index.js";
-import { renderFragment } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

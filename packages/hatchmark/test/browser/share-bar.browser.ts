@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
+
+import { renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import { renderDashboardPage } from "../../src/render/index.js";
 
 let browser: Browser;
 beforeAll(async () => {

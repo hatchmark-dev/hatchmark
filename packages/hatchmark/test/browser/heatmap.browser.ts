@@ -2,13 +2,17 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type {
+  DashboardData,
+  HeatmapData,
+  KpiData,
+} from "@hatchmark/render/compiler/dashboard-data.js";
+import { readSegments } from "@hatchmark/render/compiler/state-patch.js";
+import { formatValue, renderDashboardPage } from "@hatchmark/render/index.js";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData, HeatmapData, KpiData } from "../../src/compiler/dashboard-data.js";
 import { crossKey, type SegmentData } from "../../src/compiler/index.js";
-import { readSegments } from "../../src/compiler/state-patch.js";
-import { formatValue, renderDashboardPage } from "../../src/render/index.js";
 import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
 
 let browser: Browser;

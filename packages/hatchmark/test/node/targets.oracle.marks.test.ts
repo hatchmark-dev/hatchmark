@@ -1,6 +1,6 @@
+import { renderFragment } from "@hatchmark/render/page.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { DashboardData } from "../../src/compiler/index.js";
-import { renderFragment } from "../../src/render/page.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, removeProjects, run, writeProject } from "./fixture.js";
 

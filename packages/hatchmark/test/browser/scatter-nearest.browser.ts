@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
 import { fileURLToPath } from "node:url";
+import type { ScatterData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { renderFragment } from "@hatchmark/render/index.js";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
-import type { ScatterData } from "../../src/compiler/dashboard-data.js";
-import { renderFragment } from "../../src/render/index.js";
 
 it.each([5, 1000])(
   "picks the foreground center with size %s, including matching radii",

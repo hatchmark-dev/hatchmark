@@ -3,7 +3,7 @@ import type {
   HeatmapCell,
   HeatmapData,
   MetricInfo,
-} from "../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import { heatmapScale } from "../src/compiler/heatmap.js";
 import { dashboard, METRICS, OCT } from "./fixtures.js";
 import type { GalleryVariant } from "./variants.js";

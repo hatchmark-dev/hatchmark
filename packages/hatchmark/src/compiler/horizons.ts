@@ -1,5 +1,5 @@
+import type { SourceHorizon } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { Source } from "../spec/index.js";
-import type { SourceHorizon } from "./dashboard-data.js";
 import type { PlannedQuery, QueryPlan } from "./plan.js";
 
 export type { SourceHorizon };

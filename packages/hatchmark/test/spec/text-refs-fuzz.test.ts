@@ -1,10 +1,10 @@
-import { expect, it } from "vitest";
 import {
   type InlineToken,
   inlineTokens,
   markdownBlocks,
   textReferences,
-} from "../../src/spec/text.js";
+} from "@hatchmark/render/spec/text.js";
+import { expect, it } from "vitest";
 
 function visible(markdown: string): string[] {
   const walk = (tokens: InlineToken[]): string[] =>

@@ -2,6 +2,10 @@ import { defineConfig } from "vitest/config";
 import { DurationSequencer } from "./scripts/test-shards.ts";
 
 export default defineConfig({
+  resolve: { conditions: ["hatchmark-source", "module", "browser", "development|production"] },
+  ssr: {
+    resolve: { conditions: ["hatchmark-source", "module", "node", "development|production"] },
+  },
   test: {
     include: [
       "packages/*/test/**/*.test.ts",

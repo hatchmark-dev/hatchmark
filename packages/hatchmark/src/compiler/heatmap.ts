@@ -1,5 +1,5 @@
+import type { MapScale } from "@hatchmark/render/compiler/dashboard-data.js";
 import { tickStep } from "d3-array";
-import type { MapScale } from "./dashboard-data.js";
 
 type AxisKey = string | number | boolean | null;
 

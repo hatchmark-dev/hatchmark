@@ -1,5 +1,5 @@
+import { colorValue, DEFAULT_THEME, type Theme } from "@hatchmark/render/theme.js";
 import { expect, test } from "vitest";
-import { colorValue, DEFAULT_THEME, type Theme } from "../../src/render/theme.js";
 
 test("fill slots resolve to the fill set", () => {
   expect(colorValue(DEFAULT_THEME, "light", "f2")).toBe(DEFAULT_THEME.categoricalFill?.light[1]);

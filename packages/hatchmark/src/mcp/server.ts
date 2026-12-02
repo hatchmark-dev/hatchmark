@@ -1,3 +1,4 @@
+import { VERSION } from "@hatchmark/render/version.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { createReport, type Diagnostic, docsCommand, renderHuman } from "../diagnostics/index.js";
@@ -15,7 +16,6 @@ import {
   type QueryAnswer,
 } from "../query/index.js";
 import { identifier, type Project, parseDiagnostics } from "../spec/index.js";
-import { VERSION } from "../version.js";
 
 /** A project read fresh for one tool call, and how to answer metric queries against it. */
 export interface McpSession {

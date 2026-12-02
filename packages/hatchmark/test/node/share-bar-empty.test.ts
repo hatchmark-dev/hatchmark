@@ -1,6 +1,6 @@
 import path from "node:path";
+import { renderChartSvg } from "@hatchmark/render/index.js";
 import { afterAll, expect, it } from "vitest";
-import { renderChartSvg } from "../../src/render/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 

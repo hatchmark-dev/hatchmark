@@ -1,11 +1,11 @@
+import type { DashboardData, MapData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { classOf } from "@hatchmark/render/compiler/map-scale.js";
+import { formatSpan } from "@hatchmark/render/format.js";
+import { selectText } from "@hatchmark/render/select.js";
 import { type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import { matchRegion, regionName } from "../geo/aliases.js";
-import { formatSpan } from "../render/format.js";
-import { selectText } from "../render/select.js";
 import { leafBlocks, type Project } from "../spec/index.js";
 import { blockId } from "../spec/units.js";
-import type { DashboardData, MapData } from "./dashboard-data.js";
-import { classOf } from "./map-scale.js";
 
 /** One distinct value of a map's region column and what became of its rows. */
 export interface MatchReportEntry {

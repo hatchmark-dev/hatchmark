@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
-import type { SegmentData } from "../../src/compiler/segment-build.js";
 import {
   applyJson,
   diffJson,
   embedSegments,
   readSegments,
-} from "../../src/compiler/state-patch.js";
+} from "@hatchmark/render/compiler/state-patch.js";
+import { describe, expect, it } from "vitest";
+import type { SegmentData } from "../../src/compiler/segment-build.js";
 
 function random(seed: number): () => number {
   let s = seed >>> 0;

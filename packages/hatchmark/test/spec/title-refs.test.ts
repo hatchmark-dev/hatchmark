@@ -1,8 +1,8 @@
+import { titleMetrics, titleParts, titleText, titleUnclosed } from "@hatchmark/render/spec/text.js";
+import { readTitle } from "@hatchmark/render/text.js";
 import { describe, expect, it } from "vitest";
 import { dashboard } from "../../gallery/fixtures.js";
-import { readTitle } from "../../src/render/text.js";
 import { checkReferences, parseSpecFile } from "../../src/spec/index.js";
-import { titleMetrics, titleParts, titleText, titleUnclosed } from "../../src/spec/text.js";
 import { toYaml } from "../yaml.js";
 import { CONFIG, projectFrom } from "./helpers.js";
 

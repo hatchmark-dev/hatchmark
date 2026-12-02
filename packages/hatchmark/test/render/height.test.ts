@@ -1,12 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { GALLERY } from "../../gallery/variants.js";
 import type {
   BarData,
   BlockData,
   DashboardData,
   LineData,
   TableData,
-} from "../../src/compiler/dashboard-data.js";
+} from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   cssPaint,
   DEFAULT_THEME,
@@ -14,8 +12,10 @@ import {
   type RenderContext,
   renderBlocks,
   renderChartSvg,
-} from "../../src/render/index.js";
-import type { HeightPreset } from "../../src/spec/layout.js";
+} from "@hatchmark/render/index.js";
+import type { HeightPreset } from "@hatchmark/render/spec/layout.js";
+import { describe, expect, it } from "vitest";
+import { GALLERY } from "../../gallery/variants.js";
 
 const entry = (variant: string) => {
   const found = GALLERY.find((v) => v.variant === variant);

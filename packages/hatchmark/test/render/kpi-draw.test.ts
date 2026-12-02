@@ -1,16 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { dashboard, kpi } from "../../gallery/fixtures.js";
-import { GALLERY } from "../../gallery/variants.js";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import {
   blockDrawList,
   type ChartDrawList,
   type DrawItem,
   dashboardDrawList,
-} from "../../src/render/draw.js";
-import { KPI_SPARK_COLUMN } from "../../src/render/kpi.js";
-import { textWidth } from "../../src/render/measure.js";
-import { DEFAULT_THEME } from "../../src/render/theme.js";
+} from "@hatchmark/render/draw.js";
+import { KPI_SPARK_COLUMN } from "@hatchmark/render/kpi.js";
+import { textWidth } from "@hatchmark/render/measure.js";
+import { DEFAULT_THEME } from "@hatchmark/render/theme.js";
+import { describe, expect, it } from "vitest";
+import { dashboard, kpi } from "../../gallery/fixtures.js";
+import { GALLERY } from "../../gallery/variants.js";
 import GLOBAL_SALES from "../fixtures/global-sales/sales.data.json" with { type: "json" };
 
 const variant = (name: string) => GALLERY.find((g) => g.variant === name)?.data as DashboardData;

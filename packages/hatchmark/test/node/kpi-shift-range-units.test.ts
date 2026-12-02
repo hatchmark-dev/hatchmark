@@ -1,6 +1,6 @@
 import path from "node:path";
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
 import { metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
 const monthEnds = (from: string, to: string): string[] => {
