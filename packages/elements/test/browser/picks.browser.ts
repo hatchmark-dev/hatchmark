@@ -322,6 +322,38 @@ describe.each([
     await page.close();
   });
 
+  it("leaves focus on a control the reader moved to while a pick was loading", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/Germany/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${served.origin}/two`);
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.id = "outside";
+      outside.textContent = "Outside";
+      document.body.prepend(outside);
+    });
+    const list = page.locator('hatchmark-chart[block="global_payments.top_countries"]');
+    const button = pickButton(page, "global_payments.top_countries", "Germany");
+    await expect.poll(() => button.count()).toBe(1);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => chips(page)).toEqual(["Country: Germany"]);
+    await page.locator("#outside").focus();
+    release();
+    await expect
+      .poll(() => list.evaluate((el) => (el as Chart).payload?.state.picks))
+      .toEqual({ country: "Germany" });
+    expect(await focused(page)).toBe("button -");
+    await page.close();
+  });
+
   it("keeps focus on a chart's keyboard-pickable marks when the chart redraws", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
     await page.goto(`${served.origin}/picks`);

@@ -23,7 +23,9 @@ type PickRoot = Document | ShadowRoot;
 interface PickContext {
   wiring?: Wiring;
   current?: Pick | undefined;
-  refocus?: (Pick & { used?: string | undefined; from?: string | undefined }) | undefined;
+  refocus?:
+    | (Pick & { used?: string | undefined; from?: string | undefined; held: Element | null })
+    | undefined;
   pickedIn?: string | undefined;
 }
 
@@ -79,7 +81,9 @@ export function setPick(pick: Pick | undefined, root: PickRoot = document): void
   clear.innerHTML =
     '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   clear.addEventListener("click", () => {
-    context.refocus = focused() ? { ...pick, from: context.pickedIn } : undefined;
+    context.refocus = focused()
+      ? { ...pick, from: context.pickedIn, held: document.activeElement }
+      : undefined;
     context.wiring?.choose(
       undefined,
       `Cleared ${column.label}: ${pick.key}, showing every ${column.label.toLowerCase()}`,
@@ -100,7 +104,9 @@ function toggle(id: string, key: string | null | undefined, from: Element): void
   if (!wiring || !column || key === null || key === undefined) return;
   const keyboard = focused();
   if (current?.id === id && current.key === key) {
-    context.refocus = keyboard ? { id, key, used: cardOf(from), from: cardOf(from) } : undefined;
+    context.refocus = keyboard
+      ? { id, key, used: cardOf(from), from: cardOf(from), held: document.activeElement }
+      : undefined;
     wiring.choose(
       undefined,
       `Cleared ${column.label}: ${key}, showing every ${column.label.toLowerCase()}`,
@@ -111,7 +117,9 @@ function toggle(id: string, key: string | null | undefined, from: Element): void
   if (!wiring.has(pick)) return;
   const pickedIn = cardOf(from);
   context.pickedIn = pickedIn;
-  context.refocus = keyboard ? { ...pick, used: pickedIn, from: pickedIn } : undefined;
+  context.refocus = keyboard
+    ? { ...pick, used: pickedIn, from: pickedIn, held: document.activeElement }
+    : undefined;
   wiring.choose(pick, `Filtered to ${column.label}: ${key}`);
 }
 
@@ -316,6 +324,13 @@ export function paintPicks(root: Node & ParentNode): void {
   }
   if (target === undefined) return;
   context.refocus = undefined;
+  const active = document.activeElement;
+  if (
+    active !== null &&
+    active !== document.body &&
+    (active !== target.held || (active.shadowRoot?.activeElement ?? null) !== null)
+  )
+    return;
   const used = hosts.filter(
     (h) => target.used !== undefined && cardOf(h) === target.used && h.checkVisibility(),
   );
