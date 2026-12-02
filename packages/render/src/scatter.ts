@@ -171,7 +171,6 @@ export function renderScatter(
   };
   const placed: Placed[] = points.map((p) => ({ p, cx: x(p.x), cy: y(p.y), r: radius(p) }));
 
-  const marks: string[] = [];
   const front: string[] = [];
   const parts: string[] = [
     colorKey.svg,
@@ -222,13 +221,6 @@ export function renderScatter(
         }),
       );
     });
-    for (const c of placed) {
-      const color = scatterColor(block, c.p);
-      const geom = `cx="${r(c.cx)}" cy="${r(c.cy)}" r="${r(c.r)}"`;
-      marks.push(
-        `<circle ${geom}${paint.attrs("none", "card", "hm-pt-halo")} stroke-width="3"/><circle ${geom}${paint.attrs(color, color, "hm-pt")} fill-opacity="0.7"/>`,
-      );
-    }
     front.push(
       ...directLabels(ctx, placed, block.size !== undefined, plotWidth, {
         left: plotLeft,
@@ -260,13 +252,17 @@ export function renderScatter(
     pts,
   };
   if (standalone !== undefined || placed.length < CANVAS_FROM) {
-    return svgRoot(
-      root,
-      label,
-      attrs,
-      parts.join("") + marks.join("") + front.join(""),
-      standalone,
-    );
+    const outlined = markDensity(placed, scatterOrder(block), plotWidth * plotHeight).edge;
+    const marks = placed
+      .map((c) => {
+        const color = scatterColor(block, c.p);
+        const geom = `cx="${r(c.cx)}" cy="${r(c.cy)}" r="${r(c.r)}"`;
+        return outlined
+          ? `<circle ${geom}${paint.attrs("none", "card", "hm-pt-halo")} stroke-width="3"/><circle ${geom}${paint.attrs(color, color, "hm-pt")} fill-opacity="${MARK_FILL}"/>`
+          : `<circle ${geom}${paint.attrs(color, "card", "hm-pt")} fill-opacity="${MARK_FILL}"/>`;
+      })
+      .join("");
+    return svgRoot(root, label, attrs, parts.join("") + marks + front.join(""), standalone);
   }
   const view = `width="${r(root.width)}" height="${r(root.height)}" viewBox="0 0 ${r(root.width)} ${r(root.height)}"`;
   const layer = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none";

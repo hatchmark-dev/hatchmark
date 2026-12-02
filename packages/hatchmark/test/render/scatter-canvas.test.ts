@@ -51,7 +51,7 @@ describe("scatter marks on a canvas", () => {
     expect(root).toContain('role="img"');
     const body = /^<svg [^>]*><rect [^>]*\/>(.*)<\/svg>$/.exec(svg)?.[1] ?? "";
     const circles = body.match(/<circle [^>]*\/>/g) ?? [];
-    expect(circles).toHaveLength(2 * block.points.length);
+    expect(circles).toHaveLength(block.points.length);
     expect(body).toBe(under + circles.join("") + over);
   });
 
@@ -96,5 +96,14 @@ describe("scatter marks on a canvas", () => {
     const svg = renderScatter(block, ctx, size, standalone);
     expect(svg).not.toContain("<canvas");
     expect(svg.match(/<circle [^>]*class="hm-pt[ "]/g)).toHaveLength(block.points.length);
+  });
+
+  it("outlines and haloes SVG marks only where the canvas would keep their edge", () => {
+    const dense = renderScatter(block, ctx, size, standalone);
+    expect(dense.match(/<circle /g)).toHaveLength(block.points.length);
+    expect(dense).not.toContain("hm-pt-halo");
+    const roomy = renderScatter(block, ctx, { width: 9000, height: 6000 }, standalone);
+    expect(roomy.match(/<circle /g)).toHaveLength(2 * block.points.length);
+    expect(roomy.match(/hm-pt-halo/g)).toHaveLength(block.points.length);
   });
 });

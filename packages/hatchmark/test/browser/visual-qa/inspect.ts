@@ -659,7 +659,7 @@ export function marks(): Mark[] {
     const stroked = style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0;
     const outlined =
       stroked &&
-      Number(style.strokeOpacity) >= 1 &&
+      parseColor(style.stroke)[3] * Number(style.strokeOpacity) * opacity(mark) >= 1 &&
       series(style).has(hex(parseColor(style.stroke)));
     if (!outlined && style.fill !== "none" && !style.fill.startsWith("url"))
       add(mark, style, style.fill, Number(style.fillOpacity), 0);
