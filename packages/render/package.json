@@ -15,7 +15,10 @@
       "types": "./src/*.ts",
       "default": "./dist/*.js"
     },
-    "./themes/*.json": "./src/themes/*.json"
+    "./themes/*.json": {
+      "hatchmark-source": "./src/themes/*.json",
+      "default": "./dist/themes/*.json"
+    }
   },
   "files": [
     "dist",
