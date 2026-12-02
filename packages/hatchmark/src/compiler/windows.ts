@@ -497,7 +497,9 @@ function rangeWindow(
   const base = resolveRange(range, "none", context.asOf, anchors);
   const spec = range === "all_time" ? undefined : typeof range === "string" ? NAMED[range] : range;
   const horizon = shift !== "none" && own !== undefined && own < page ? own : page;
-  const step = calendar ? shiftStep(shift, spec) : undefined;
+  const months =
+    typeof shift === "object" && (shift.shift.unit === "month" || shift.shift.unit === "quarter");
+  const step = calendar || months ? shiftStep(shift, spec) : undefined;
   if (spec !== undefined && "last_complete" in spec && base?.kind === "bounded") {
     const asOf =
       page >= boundInstant(base.end, tz)

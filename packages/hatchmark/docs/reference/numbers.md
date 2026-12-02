@@ -49,10 +49,12 @@ ZONE` value is converted to it. A timestamp without an offset (`2026-01-31 18:30
   of day, never past that window's end (Nov 1 to Nov 26, 2:03 p.m. against Oct 1 to Oct 26,
   2:03 p.m.; a complete Feb 28 month-to-date against Jan 1 to Jan 28). When the comparison window
   is shorter, it is read whole instead (Mar 1 to Mar 31, 2:03 p.m. against all of February). That
-  holds for flows. A point-in-time metric (`over_time` `last` or `first`) compares at the same
-  calendar point instead: its cutoff moves by the shift's months or days, a month's last day stays
-  a month's last day (a reading through Sep 30 compares with one through Aug 31), and a cutoff
-  inside a day keeps its time. An
+  holds for flows compared with `previous_period`, `previous_year` or a day, week or year shift.
+  A `{ shift: { unit: month } }` or `quarter` shift, on any range form, and every comparison of a
+  point-in-time metric (`over_time` `last` or `first`), compare at the same calendar point
+  instead: the cutoff moves by the shift's months or days, a month's last day stays a month's last
+  day (a source read through Sep 30 compares with one read through Aug 31, on a year-to-date page
+  as on a `last_12_months` one), and a cutoff inside a day keeps its time. An
   explicit `{start, end}` range names whole days, so in every block it ends at the last complete
   day, the local midnight at or before the horizon, and its comparison covers the same number of
   days, except that a complete range of whole months compares with whole months (February 2025
