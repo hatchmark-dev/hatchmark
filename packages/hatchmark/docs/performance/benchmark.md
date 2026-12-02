@@ -314,6 +314,57 @@ this directory. Revenue is the amount of paid orders."
 - The docs agents read most were the topic list (`hatchmark docs`), the dashboards and metrics
   references, and the component page of the chart they were adding.
 
+### Compared with working without Hatchmark
+
+The same agent, models, data and machine ran every task a second time without Hatchmark, told to use
+any tools and libraries it liked except Hatchmark. In setup, both arms started from `orders.csv`
+alone. Only the five tasks that change an existing dashboard used a starting project, and without
+Hatchmark it was a plain project with the same overview (two KPIs and a monthly revenue
+line): a Node script that writes a static page with Chart.js 4.6.2. Both arms ran in the same
+session, interleaved, with three runs per task and model, and both prompts told the agent not to open
+apps or windows. Both arms were graded the same way: the built page is opened in headless Chromium
+and the numbers it shows, each read next to its own label, date or column, are compared with values
+computed from the CSV; a page with a script error fails, and so does a chart task whose chart draws
+nothing. In both arms a run counts as correct only when its page passes.
+
+| Model             | Arm               | Correct page | Wall time | Output tokens |
+| ----------------- | ----------------- | ------------ | --------- | ------------- |
+| Claude Sonnet 5.5 | Hatchmark         | 18 of 18     | 26 s      | 1,589         |
+| Claude Sonnet 5.5 | without Hatchmark | 18 of 18     | 24 s      | 2,110         |
+| Claude Opus 5.5   | Hatchmark         | 18 of 18     | 43 s      | 2,553         |
+| Claude Opus 5.5   | without Hatchmark | 18 of 18     | 46 s      | 4,732         |
+| GPT-6.2 Sol       | Hatchmark         | 18 of 18     | 54 s      | 1,310         |
+| GPT-6.2 Sol       | without Hatchmark | 17 of 17     | 2.0 min   | 4,738         |
+
+Both arms built correct pages. Without Hatchmark the agents wrote more, about 5.4 times as many
+output tokens to add the region filter (median 7,024 against 1,296). In setup, the Hatchmark arm's
+wall time includes the wait for the scripted reply, because the setup page tells the agent to ask
+which data to use: a median of 100 s, or 83 s without the wait, against 135 s without Hatchmark,
+where no agent asked. One run without Hatchmark (GPT-6.2 Sol, setup) read a page-design guide from
+the agent's environment, so it is left out of every number on this page, the judgments included.
+
+**How the pages compare.** Each pair of pages (same model, task and run) was captured at 1440 and
+390 px, labelled only A and B, and judged in both orders by Claude Opus 5.5 and GPT-6.2 Astra against
+a short rubric: numbers, layout, charts, mobile, polish and overall. Of the 211 judgments with an
+overall verdict, the Hatchmark page won 160 and the page without Hatchmark 51, mostly on charts (174)
+and mobile (167); one judgment came back without an overall verdict and is counted as missing. The page without Hatchmark won setup (18 of 32), where it led with last week's
+revenue and a full weekly table, and the country table (24 of 36), where Hatchmark's table cut a
+column at 390 px. The same judge picked the same page in both orders for 98 of the 105 pairs with
+both verdicts.
+
+| Task          | Hatchmark page won | Page without Hatchmark won |
+| ------------- | ------------------ | -------------------------- |
+| Setup         | 14                 | 18                         |
+| Refund KPI    | 28                 | 8                          |
+| Channel bars  | 36                 | 0                          |
+| Country table | 12                 | 24                         |
+| Region filter | 36                 | 0                          |
+| Fix check     | 34                 | 1 (and 1 missing)          |
+
+Every screenshot, run record and judgment is in
+[`bench/results/compare-0.1.0/`](https://github.com/hatchmark-dev/hatchmark/tree/main/bench/results/compare-0.1.0), so you can judge the pages
+yourself.
+
 ### Agent benchmark caveats
 
 - **A workflow check, not a model comparison.** Every model passed every task, so these results show
@@ -323,6 +374,8 @@ this directory. Revenue is the amount of paid orders."
 - **Three runs per cell** is enough to catch a broken path.
 - **Contamination detection sees only the transcript.** It flags steps that name the repository's
   source, tests or docs paths, or its GitHub file pages; a read that names none of them would pass.
+- **Judges see screenshots only,** so interactions such as the region filter are checked by the
+  grader, not the judges.
 
 ## Run it yourself
 

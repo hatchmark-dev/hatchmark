@@ -1,4 +1,5 @@
 import { summarize } from "../stats.ts";
+import type { PageGrade } from "./page.ts";
 import type { LostEntry } from "./steps.ts";
 import { TASKS } from "./tasks.ts";
 
@@ -16,10 +17,13 @@ export interface RunRecord {
   checkRuns: number;
   firstCheckClean: boolean | null;
   lost: LostEntry[];
+  page?: PageGrade | null;
+  replyWaitSeconds?: number | null;
 }
 
 export interface Results {
   format: 1;
+  arm?: "hatchmark" | "plain";
   release: string;
   cli: string;
   rows: number;
