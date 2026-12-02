@@ -4,7 +4,7 @@ import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
-import type { LineData, TableData } from "../../src/compiler/dashboard-data.js";
+import type { BarListData, LineData, TableData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import {
   createDatabaseStore,
@@ -91,6 +91,7 @@ const DASHBOARDS = {
       },
       { type: "line", id: "monthly", metrics: ["orders", "revenue"], grain: "month" },
       { type: "line", id: "weekly", metrics: ["units"], grain: "week" },
+      { type: "bar_list", id: "west_by_region", metric: "west", by: "region" },
     ],
   },
   fallback: {
@@ -285,6 +286,15 @@ describe.skipIf(URL === undefined)("read: aggregate on PostgreSQL", () => {
       if (typeof value === "number" && value !== 0) got[bucket] = value;
     });
     expect(got).toEqual(Object.fromEntries(months.map(([m, n]) => [String(m), Number(n)])));
+    const kept = await query(
+      "SELECT region, CAST(sum(amount) AS text) FROM " +
+        table +
+        " WHERE region IN ('West', 'East') GROUP BY region",
+    );
+    const list = data?.blocks.find((b) => b.id === "west_by_region") as BarListData;
+    expect(new Map(list.rows.map((r) => [r.key, r.value]))).toEqual(
+      new Map(kept.map(([region, sum]) => [region, Number(sum)])),
+    );
   });
 
   it("fetches the copy a query falls back to on every command, whatever max_age says", async () => {

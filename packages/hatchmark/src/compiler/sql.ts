@@ -593,6 +593,7 @@ function builtQuery(
     );
   }
   where.push(...bound);
+  for (const filter of query.where ?? []) where.push(filterSql(source, filter, context, sql));
   if (query.noRows) where.push("FALSE");
   if (query.among !== undefined) {
     const on = query.among.dimensions.map((d) => dimensionSql(source, d, context, sql, regionKey));

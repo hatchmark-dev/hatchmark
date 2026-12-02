@@ -307,6 +307,7 @@ function planReading(
   edges?: "clip",
   allPeriods = false,
   rows = false,
+  matchedRowsOnly = false,
 ): Reading {
   const groups = new Map<
     string,
@@ -314,6 +315,7 @@ function planReading(
       source: string;
       time?: string;
       pick?: SnapshotPick;
+      matched?: true;
       horizons: TimeColumn[];
       metrics: string[];
     }
@@ -344,10 +346,11 @@ function planReading(
     if (metric === undefined || (metric.type !== "aggregate" && metric.type !== "sql")) continue;
     const isolated = metric.type === "sql" && (metric.filters ?? []).length > 0;
     const pick = snapshotPick(metric);
+    const matched = matchedRowsOnly && pick === undefined && (metric.filters ?? []).length > 0;
     const key = canonicalJson([
       metric.table,
       metric.time ?? null,
-      isolated ? leaf : null,
+      isolated || matched ? leaf : null,
       horizons,
       ...(pick === undefined ? [] : [pick]),
     ]);
@@ -355,6 +358,7 @@ function planReading(
       source: metric.table,
       ...(metric.time === undefined ? {} : { time: metric.time }),
       ...(pick === undefined ? {} : { pick }),
+      ...(matched ? { matched: true as const } : {}),
       horizons,
       metrics: [],
     };
@@ -395,10 +399,12 @@ function planReading(
           : axis,
     );
     const tables = filterTables(ctx.sources, measures, ctx.params, group.source);
+    const where = group.matched ? measures[0]?.components[0]?.filters : undefined;
     const shape: Omit<PlannedQuery, "id"> = {
       source: group.source,
       input,
       ...(tables === undefined ? {} : { tables }),
+      ...(where === undefined ? {} : { where }),
       measures,
       dimensions,
       groupingSets,
@@ -533,6 +539,7 @@ interface BlockReadings {
   report?: Reading;
   rowsOf?: Record<string, string[]>;
   insetRows?: Reading;
+  members?: Reading;
   grain?: ResolvedGrain;
   grains?: { grain: ResolvedGrain; reading: Reading }[];
   facet?: { column: string; reading: Reading };
@@ -881,16 +888,24 @@ function planBlockAt(
           },
         };
       }
-      case "bar_list":
-        return {
-          measures: planReading(
+      case "bar_list": {
+        const reading = (matched: boolean) =>
+          planReading(
             ctx,
             [block.metric],
             [{ kind: "column", column: block.by }],
             [[0]],
             "none",
-          ),
-        };
+            false,
+            undefined,
+            false,
+            false,
+            matched,
+          );
+        return ctx.metrics.get(block.metric)?.type === "ratio"
+          ? { measures: reading(false), members: reading(true) }
+          : { measures: reading(true) };
+      }
       case "table": {
         const axes: AxisDimension[] = block.by.map((column) => ({ kind: "column", column }));
         return {
@@ -1010,6 +1025,7 @@ function planBlockAt(
     readings.domain,
     readings.report,
     readings.insetRows,
+    readings.members,
     ...(readings.grains ?? []).map((g) => g.reading),
     readings.facet?.reading,
     ...(target?.query ? [{ queries: [target.query] }] : []),
@@ -1035,6 +1051,7 @@ function planBlockAt(
           }
         : {}),
       ...(readings.insetRows ? { insetRows: readings.insetRows.queries.map((q) => q.id) } : {}),
+      ...(readings.members ? { members: readings.members.measures } : {}),
       ...(readings.grain ? { grain: readings.grain } : {}),
       ...(title
         ? {
