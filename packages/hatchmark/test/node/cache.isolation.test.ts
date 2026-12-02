@@ -22,8 +22,9 @@ afterAll(removeCacheRoots);
 
 describe("build cache", { timeout: 90_000 }, () => {
   const digitRounds = process.env.HM_SWEEP === "full" ? 40 : 3;
+  const builds = 1 + 2 * digitRounds;
   it("matches --no-cache after random same-size, same-mtime digit edits (HM_SWEEP=full for 40)", {
-    timeout: digitRounds * 30_000,
+    timeout: builds * 30_000,
   }, async () => {
     const root = await example();
     const file = path.join(root, "data", "orders.csv");
