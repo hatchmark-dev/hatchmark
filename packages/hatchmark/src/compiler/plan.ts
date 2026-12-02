@@ -404,6 +404,11 @@ export interface BlockPlan {
    * data never names (MapData.hiddenInsets).
    */
   insetRows?: string[];
+  /**
+   * A bar list of a ratio: its metric with each operand reading only the rows its own filters keep.
+   * The list shows the categories these give a row, with values from measures.
+   */
+  members?: Record<string, MeasureExpression>;
   /** The target the block names, by the metric it belongs to. */
   targets?: Record<string, PlannedTarget>;
   /**

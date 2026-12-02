@@ -8,7 +8,7 @@ import { customRangeDashboard } from "../../src/compiler/period-data.js";
 import { readSegments } from "../../src/compiler/state-patch.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { buildProject, metric, removeProjects, run, writeProject } from "./fixture.js";
+import { buildProject, metric, Oracle, removeProjects, run, writeProject } from "./fixture.js";
 
 afterAll(removeProjects);
 
@@ -76,6 +76,50 @@ describe("a bar list of a ratio with a filtered numerator", () => {
       ["Firefox", 0, 2],
     ]);
     expect(rows(out.data, "bottom")).toEqual([["Firefox", 0, 1]]);
+  });
+  it("ranks a zero one side reads and drops a category neither side reads", async () => {
+    const counted = { ...base, type: "aggregate", aggregate: "count_distinct", column: "customer" };
+    const p = await writeProject({
+      "hatchmark.yaml": config,
+      "data/orders.csv":
+        "at,browser,status,customer\n2026-11-05,Chrome,paid,C1\n2026-11-05,Safari,refunded,C2\n2026-11-05,Firefox,browsing,C3\n2026-12-02,Chrome,paid,C1\n",
+      "metrics/paid.yaml": metric({ ...counted, filters: [paid] }),
+      "metrics/completed.yaml": metric({
+        ...counted,
+        filters: [{ column: "status", op: "in", values: ["paid", "refunded"] }],
+      }),
+      "metrics/share.yaml": metric(
+        { type: "ratio", numerator: "paid", denominator: "completed" },
+        { type: "percent" },
+      ),
+      "dashboards/repro.yaml": {
+        title: "Repro",
+        period,
+        blocks: [
+          { type: "bar_list", id: "list", metric: "share", by: "browser", order: "asc", limit: 1 },
+          { type: "table", id: "table", metrics: ["share"], by: ["browser"] },
+        ],
+      },
+    });
+    const oracle = await Oracle.open();
+    try {
+      const eligible = await oracle.rows(
+        `SELECT browser, CAST(count(DISTINCT customer) FILTER (WHERE status = 'paid') AS DOUBLE) / nullif(count(DISTINCT customer) FILTER (WHERE status IN ('paid', 'refunded')), 0) AS share FROM read_csv('${p.root}/data/orders.csv') WHERE "at" >= DATE '2026-11-01' AND "at" < DATE '2026-12-01' GROUP BY browser HAVING count(*) FILTER (WHERE status IN ('paid', 'refunded')) > 0 ORDER BY share, browser`,
+      );
+      expect(eligible).toEqual([
+        { browser: "Safari", share: 0 },
+        { browser: "Chrome", share: 1 },
+      ]);
+      const out = await run(p.root, p.project, "repro", { threads: 1 });
+      expect(out.diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+      const table = out.data?.blocks.find((b) => b.id === "table") as TableData | undefined;
+      expect(table?.rows.some((r) => r.keys[0] === "Firefox")).toBe(true);
+      expect(rows(out.data, "list")).toEqual([["Safari", 0, 1]]);
+      const list = out.data?.blocks.find((b) => b.id === "list") as BarListData | undefined;
+      expect(list?.more).toBe(1);
+    } finally {
+      oracle.close();
+    }
   });
 });
 

@@ -539,6 +539,7 @@ interface BlockReadings {
   report?: Reading;
   rowsOf?: Record<string, string[]>;
   insetRows?: Reading;
+  members?: Reading;
   grain?: ResolvedGrain;
   grains?: { grain: ResolvedGrain; reading: Reading }[];
   facet?: { column: string; reading: Reading };
@@ -887,9 +888,9 @@ function planBlockAt(
           },
         };
       }
-      case "bar_list":
-        return {
-          measures: planReading(
+      case "bar_list": {
+        const reading = (matched: boolean) =>
+          planReading(
             ctx,
             [block.metric],
             [{ kind: "column", column: block.by }],
@@ -899,9 +900,12 @@ function planBlockAt(
             undefined,
             false,
             false,
-            ctx.metrics.get(block.metric)?.type !== "ratio",
-          ),
-        };
+            matched,
+          );
+        return ctx.metrics.get(block.metric)?.type === "ratio"
+          ? { measures: reading(false), members: reading(true) }
+          : { measures: reading(true) };
+      }
       case "table": {
         const axes: AxisDimension[] = block.by.map((column) => ({ kind: "column", column }));
         return {
@@ -1021,6 +1025,7 @@ function planBlockAt(
     readings.domain,
     readings.report,
     readings.insetRows,
+    readings.members,
     ...(readings.grains ?? []).map((g) => g.reading),
     readings.facet?.reading,
     ...(target?.query ? [{ queries: [target.query] }] : []),
@@ -1046,6 +1051,7 @@ function planBlockAt(
           }
         : {}),
       ...(readings.insetRows ? { insetRows: readings.insetRows.queries.map((q) => q.id) } : {}),
+      ...(readings.members ? { members: readings.members.measures } : {}),
       ...(readings.grain ? { grain: readings.grain } : {}),
       ...(title
         ? {

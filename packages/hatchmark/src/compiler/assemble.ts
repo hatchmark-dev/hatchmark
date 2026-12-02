@@ -2330,7 +2330,8 @@ class Assembler {
     const order = block.order ?? "desc";
     const limit = block.limit ?? BAR_LIST_DEFAULT_LIMIT;
     const emptyWindow = this.empty(expression);
-    const found = (emptyWindow ? [] : this.keys([expression], 0)).map((keys) => {
+    const members = plan.members?.[block.metric] ?? expression;
+    const found = (emptyWindow ? [] : this.keys([members], 0)).map((keys) => {
       const key = keys[0] ?? null;
       return {
         key,
