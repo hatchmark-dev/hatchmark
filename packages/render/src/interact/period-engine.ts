@@ -20,6 +20,11 @@ export interface Engine {
     values: Record<string, (string | number | boolean)[]>,
   ): { data: unknown; periods?: unknown } | undefined;
   zoom(payload: unknown, range: string | undefined): string;
+  join(
+    shell: { page: unknown; order: unknown },
+    parts: unknown[],
+  ): { data: unknown; periods?: unknown; segments?: unknown };
+  look(palette: string): void;
 }
 
 let engine: Promise<Engine> | undefined;

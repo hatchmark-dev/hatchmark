@@ -349,14 +349,17 @@ export async function build(
     const split = flags.split ? splitPage(page, blockReach(project, data.name)) : undefined;
     const shown = split?.shell.page ?? page;
     const { periods, segments } = shown;
+    const pageAssets = assetsFrom(pageRoot(data.name));
+    const geographies = usedGeographies(data.blocks);
     const rendered = renderDashboardPage(shown.data, {
-      assets: assetsFrom(pageRoot(data.name)),
+      assets: pageAssets,
       ...look,
       ...(links ? { pages: links } : {}),
       ...(pages.length > 1 ? { nav: { groups: nav.groups, current: data.name } } : {}),
       sources,
       ...(flags.freshness ? { status: `${pageRoot(data.name)}${STATUS}` } : {}),
-      geographies: usedGeographies(data.blocks),
+      geographies,
+      ...(split ? { whole: page } : {}),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
     });
@@ -380,6 +383,11 @@ export async function build(
           ...(pick ? { pick } : {}),
           href: name,
         })),
+        engine: pageAssets.periods,
+        palette: look.theme.palette,
+        geo: (Object.keys(geographies) as GeographyId[]).flatMap(
+          (id) => pageAssets.geo?.[id] ?? [],
+        ),
       };
       html = rendered.replace(
         "</body>",

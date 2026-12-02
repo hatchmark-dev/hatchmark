@@ -5,7 +5,9 @@ import { renderDashboardBlocks, type ZoomPayload, zoomCard } from "@hatchmark/re
 import { periodCaption, periodText } from "@hatchmark/render/period.js";
 import { type LayoutTier, NAV_LAYOUTS } from "@hatchmark/render/spec/layout.js";
 import { valueLang } from "@hatchmark/render/svg.js";
+import { type PaletteName, type Theme, themeFor } from "@hatchmark/render/theme.js";
 import { parseZoom } from "@hatchmark/render/zoom.js";
+import type { PageData } from "../src/compiler/page-state.js";
 import {
   type CombineData,
   combinedState,
@@ -13,10 +15,13 @@ import {
   type PeriodData,
 } from "../src/compiler/period-data.js";
 import { parseDaysKey } from "../src/compiler/periods.js";
+import { joinPage, type PageShell } from "../src/compiler/split.js";
 import { useCountyRegions } from "../src/geo/aliases.js";
 import { pageCountyRegions } from "./us-counties.js";
 
 useCountyRegions(pageCountyRegions);
+
+let theme: Theme | undefined;
 
 export interface PeriodView {
   key: string;
@@ -52,7 +57,7 @@ function view(
     key,
     blocks: renderDashboardBlocks(
       data,
-      undefined,
+      theme,
       (globalThis as { hatchmarkGeo?: Geographies }).hatchmarkGeo,
       layouts(),
     ),
@@ -79,7 +84,7 @@ function render(
   return {
     blocks: renderDashboardBlocks(
       data,
-      undefined,
+      theme,
       (globalThis as { hatchmarkGeo?: Geographies }).hatchmarkGeo,
       layouts(),
     ),
@@ -98,4 +103,8 @@ function render(
   ) => combinedState(combine, base, chosen, values),
   zoom: (payload: ZoomPayload, range: string | undefined) =>
     zoomCard(payload, range === undefined ? undefined : parseZoom(range), layouts()),
+  join: (shell: PageShell, parts: PageData[]) => joinPage(shell, parts),
+  look: (palette: PaletteName) => {
+    theme = themeFor(palette);
+  },
 };

@@ -1,4 +1,5 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { reportBandPlan } from "@hatchmark/render/report-layout.js";
 import { blockMetricSets, blockSources, type Project } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { PageData } from "./page-state.js";
@@ -523,7 +524,16 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
     queries[id] = { ...order, columns: result.columns.map((c) => c.name) };
   }
   const read = new Set([...reach.sources.values()].flat());
-  const shell = ownTexts(eachPiece([page], cutOps(shellCut(read))));
+  const bands = reportBandPlan(page.data);
+  const shell = eachPiece([ownTexts(eachPiece([page], cutOps(shellCut(read))))], {
+    ...identity,
+    data: ([d]) => {
+      const data = d as DashboardData;
+      return data.report && bands.length > 0
+        ? { ...data, report: { ...data.report, bands } }
+        : data;
+    },
+  });
   const choices = page.segments?.crossfilter ?? [];
   const columnOf = (key: string) => (JSON.parse(key) as [string, string, string])[1];
   const optionOf = (key: string) => (JSON.parse(key) as [string, string, string])[2];
@@ -757,29 +767,45 @@ export function joinPage(shell: PageShell, parts: readonly PageData[]): PageData
     }
     return { queries: queriesOut, cubes };
   };
+  const keepBreaks = (data: DashboardData): DashboardData => {
+    if (data.report === undefined) return data;
+    const shown = new Set(data.blocks.map((b) => b.id));
+    const starts = new Set(data.report.breaks);
+    const breaks: string[] = [];
+    let open = false;
+    for (const id of blocks) {
+      if (starts.has(id)) open = true;
+      if (open && shown.has(id)) {
+        breaks.push(id);
+        open = false;
+      }
+    }
+    return { ...data, report: { ...data.report, breaks } };
+  };
   const ops: PieceOps = {
-    data: (list) => ({
-      ...(list[0] as DashboardData),
-      blocks: ordered(
-        list.flatMap((d) => d.blocks),
-        (b) => b.id,
-        blocks,
-      ),
-      metrics: union(list.map((d) => d.metrics)),
-      horizons: ordered(
-        list.flatMap((d) => d.horizons),
-        (h) => `${h.source}\u0000${h.column ?? ""}`,
-        [],
-      ).sort((a, b) =>
-        a.source === b.source
-          ? (a.column ?? "") < (b.column ?? "")
-            ? -1
-            : 1
-          : a.source < b.source
-            ? -1
-            : 1,
-      ),
-    }),
+    data: (list) =>
+      keepBreaks({
+        ...(list[0] as DashboardData),
+        blocks: ordered(
+          list.flatMap((d) => d.blocks),
+          (b) => b.id,
+          blocks,
+        ),
+        metrics: union(list.map((d) => d.metrics)),
+        horizons: ordered(
+          list.flatMap((d) => d.horizons),
+          (h) => `${h.source}\u0000${h.column ?? ""}`,
+          [],
+        ).sort((a, b) =>
+          a.source === b.source
+            ? (a.column ?? "") < (b.column ?? "")
+              ? -1
+              : 1
+            : a.source < b.source
+              ? -1
+              : 1,
+        ),
+      }),
     blocks: (list) => ordered(list.flat(), (b) => b.id, blocks),
     custom: <T extends Custom>(list: T[]): T => {
       const [first] = list as [T];
