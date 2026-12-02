@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,6 +11,19 @@ afterEach(async () => {
 });
 
 describe("the serve state store", () => {
+  it("keeps only the hashed files a build wrote, never what a symlink points at", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-store-"));
+    dirs.push(dir);
+    const store = createStateStore(dir);
+    const build = path.join(dir, "build");
+    await mkdir(path.join(build, "_hatchmark", "api"), { recursive: true });
+    await writeFile(path.join(build, "_hatchmark", "hatchmark.0123456789.js"), "run()");
+    await writeFile(path.join(build, "_hatchmark", "api", "dashboards.json"), "{}");
+    await symlink("api/dashboards.json", path.join(build, "_hatchmark", "leak.0123456789.json"));
+    await store.keepAssets(build, new Date("2026-11-30T06:00:00Z"));
+    expect(await readdir(store.assets)).toEqual(["hatchmark.0123456789.js"]);
+  });
+
   it("writes saves in the order they were made, so an older one never lands last", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "hatchmark-store-"));
     dirs.push(dir);

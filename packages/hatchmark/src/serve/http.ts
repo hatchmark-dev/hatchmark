@@ -1,7 +1,7 @@
-import { createReadStream } from "node:fs";
-import { readdir, realpath, stat } from "node:fs/promises";
+import { type FileHandle, open, readdir, realpath, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { API_DIR } from "./api-files.js";
 
 const TYPES: Record<string, string> = {
@@ -67,13 +67,33 @@ const NOT_READY = `<!doctype html>
 const insideApi = (relative: string) =>
   `${relative}/`.toLowerCase().startsWith(`${API_DIR.toLowerCase()}/`);
 
-async function resolveInside(root: string, file: string): Promise<string | undefined> {
-  const real = await Promise.all([realpath(root), realpath(file)]).catch(() => undefined);
-  if (real === undefined) return undefined;
-  const parts = path.relative(real[0], real[1]).split(path.sep);
-  if (path.isAbsolute(parts.join(path.sep)) || parts[0] === ".." || insideApi(parts.join("/")))
-    return undefined;
-  return real[1];
+async function openInside(
+  root: string,
+  file: string,
+): Promise<{ handle: FileHandle; size: number } | undefined> {
+  const handle = await open(file, "r").catch(() => undefined);
+  if (handle === undefined) return undefined;
+  try {
+    const [opened, realRoot, real] = await Promise.all([
+      handle.stat(),
+      realpath(root),
+      realpath(file),
+    ]);
+    const named = await stat(real);
+    const relative = path.relative(realRoot, real);
+    const parts = relative.split(path.sep);
+    if (
+      opened.isFile() &&
+      named.dev === opened.dev &&
+      named.ino === opened.ino &&
+      !path.isAbsolute(relative) &&
+      parts[0] !== ".." &&
+      !insideApi(parts.join("/"))
+    )
+      return { handle, size: opened.size };
+  } catch {}
+  await handle.close();
+  return undefined;
 }
 
 async function onlyDashboard(dir: string): Promise<string | undefined> {
@@ -168,25 +188,24 @@ export function createHandler(view: ServeView) {
       file = path.join(root, parts[1] as string);
       info = await stat(file).catch(() => undefined);
     }
-    const real = info?.isFile() ? await resolveInside(root, file) : undefined;
-    if (info === undefined || real === undefined) {
+    const opened = info?.isFile() ? await openInside(root, file) : undefined;
+    if (opened === undefined) {
       send(res, 404, TYPES[".txt"] as string, "Not found\n");
       return;
     }
     const type = TYPES[path.extname(file)] ?? "application/octet-stream";
     res.writeHead(200, {
       "content-type": type,
-      "content-length": String(info.size),
+      "content-length": String(opened.size),
       "x-content-type-options": "nosniff",
       "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache",
       ...(hashed ? { "access-control-allow-origin": "*" } : {}),
     });
     if (req.method === "HEAD") {
+      await opened.handle.close();
       res.end();
       return;
     }
-    createReadStream(real)
-      .on("error", () => res.destroy())
-      .pipe(res);
+    pipeline(opened.handle.createReadStream(), res, () => {});
   };
 }

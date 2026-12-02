@@ -49,8 +49,10 @@ export function createStateStore(stateDir: string): StateStore {
       const pool = path.join(stateDir, "assets");
       await mkdir(pool, { recursive: true });
       const names = (
-        await readdir(path.join(build, "_hatchmark")).catch(() => [] as string[])
-      ).filter((name) => HASHED.test(name));
+        await readdir(path.join(build, "_hatchmark"), { withFileTypes: true }).catch(() => [])
+      )
+        .filter((entry) => entry.isFile() && HASHED.test(entry.name))
+        .map((entry) => entry.name);
       for (const name of names) {
         const kept = path.join(pool, name);
         if (
