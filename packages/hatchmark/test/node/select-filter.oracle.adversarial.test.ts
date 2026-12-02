@@ -285,7 +285,9 @@ describe("select filter states", () => {
     const data = states("m");
     expect(data.selects?.[0]?.options).toEqual(STATE_OPTIONS.map((key) => ({ key, value: key })));
     const page = pages.get("m") ?? "";
-    expect(page).toContain("data-hm-select-value>California</span>");
+    expect(page).toMatch(
+      /aria-checked="true" tabindex="0" data-hm-option="California">California</,
+    );
     const spellings: Record<string, string[]> = {
       California: ["CA", "California", "ca"],
       Texas: ["TX", "Texas"],

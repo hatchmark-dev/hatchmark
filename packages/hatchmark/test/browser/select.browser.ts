@@ -466,6 +466,17 @@ describe("select filter", () => {
     const phone = await open("channel", "", { width: 375 });
     const box = await button(phone.page, "channel").boundingBox();
     expect(box?.width).toBeGreaterThan(300);
+    const wide = await open("channel", "", { width: 560 });
+    const edges = await button(wide.page, "channel").evaluate((b) => {
+      const chevron = b.querySelector(".hm-select-chevron")?.getBoundingClientRect();
+      const value = b.querySelector(".hm-select-value")?.getBoundingClientRect();
+      return {
+        gap: b.getBoundingClientRect().right - (chevron?.right ?? 0),
+        overlap: (value?.right ?? 0) - (chevron?.left ?? 0),
+      };
+    });
+    expect(edges.gap).toBeLessThanOrEqual(12);
+    expect(edges.overlap).toBeLessThanOrEqual(0);
     await button(phone.page, "channel").click();
     const panel = await phone.page
       .locator('[data-hm-select="channel"] .hm-select-panel')

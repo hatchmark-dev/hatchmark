@@ -169,6 +169,24 @@ describe("selectControl", () => {
     expect(listed.match(/role="radio"/g)).toHaveLength(3);
   });
 
+  it("draws six short listed choices as buttons and keeps a list past a 390 px line or seven choices", () => {
+    const listed = (keys: string[]) => ({
+      id: "club",
+      multiple: false,
+      listed: true as const,
+      options: keys.map((key) => ({ key, value: key })),
+    });
+    const clubs = ["EU", "Euro area", "Schengen", "EEA", "EFTA", "NATO"];
+    const club = { ...filter, id: "club", label: "Club", selected: ["EU"] };
+    expect(selectControl(club, listed(clubs)).match(/role="radio"/g)).toHaveLength(6);
+    expect(selectControl(club, listed([...clubs, "Council of Europe"]))).toContain(
+      'aria-haspopup="listbox"',
+    );
+    expect(selectControl(club, listed([...clubs, "OSCE", "G7"]))).toContain(
+      'aria-haspopup="listbox"',
+    );
+  });
+
   it("keeps a list for choices too wide for a phone line, without All when listed", () => {
     const wide = (n: number) => ({
       ...choices(n),

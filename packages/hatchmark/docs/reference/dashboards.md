@@ -225,8 +225,8 @@ Keeps the rows whose `column` equals the chosen value, in every block whose sour
 | `multiple` | boolean                          | `false`                       | Let the reader pick any set of values. |
 | `default`  | value, or a list with `multiple` | the first option, else All    | The value the page shows first.        |
 
-- When the choices fit on one line of a phone screen, a single select is a row of buttons, one per
-  choice, and one click switches the page. The arrow keys move between the buttons, and screen
+- When up to seven choices fit on one line of a phone screen, a single select is a row of buttons,
+  one per choice, and one click switches the page. The arrow keys move between the buttons, and screen
   readers announce them as a group of radio buttons.
 - Otherwise it's a button that names the filter and what the page shows, "Region West" or "Region
   All", and opens a list. Lists of 9 values or more have a search field. The list works with the

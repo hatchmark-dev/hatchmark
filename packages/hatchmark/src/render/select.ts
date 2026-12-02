@@ -1,5 +1,6 @@
 import type { DashboardData } from "../compiler/dashboard-data.js";
 import type { SelectChoices } from "../compiler/segment-build.js";
+import { LAYOUTS } from "../spec/layout.js";
 import { textWidth } from "./measure.js";
 import { esc } from "./svg.js";
 import { DEFAULT_THEME, sizeCss, type Theme, typeCss } from "./theme.js";
@@ -20,15 +21,18 @@ export function selectText(selected: readonly string[]): string {
   return selected.length === 0 ? "All" : selected.join(", ");
 }
 
-const SEGMENTED_MAX_WIDTH = 288;
+const SEGMENTED_MAX_WIDTH = Math.min(...LAYOUTS.filter((l) => l.min > 0).map((l) => l.content));
 
 function choiceTexts(choices: SelectChoices): string[] {
   return [...(choices.listed ? [] : ["All"]), ...choices.options.map((o) => o.key)];
 }
 
+const SEGMENTED_MAX_CHOICES = 7;
+
 function selectSegmented(choices: SelectChoices, theme: Theme = DEFAULT_THEME): boolean {
   if (choices.multiple) return false;
   const texts = choiceTexts(choices);
+  if (texts.length > SEGMENTED_MAX_CHOICES) return false;
   const style = { size: theme.type.label.size, weight: 500 as const };
   const width = texts.reduce((sum, text) => sum + textWidth(text, style) + 20, 0);
   return width + 2 * (texts.length - 1) + 6 <= SEGMENTED_MAX_WIDTH;
@@ -48,11 +52,12 @@ function segmentedControl(filter: SelectFilter, choices: SelectChoices): string 
 }
 
 /**
- * A select filter. A single select whose choices fit one line draws as a row of buttons, one per
- * choice. Otherwise it is a button naming the filter and the values the page shows, which opens a
- * list of "All" (unless the filter lists its options) and every value, with a search field above
- * long lists. Both state the applied values on a page without scripts and in print. Without
- * choices (a page built without them) only the statement is drawn.
+ * A select filter. A single select of at most seven choices that fit one line of a 390 px phone
+ * draws as a row of buttons, one per choice, which wraps on narrower screens. Otherwise it is a
+ * button naming the filter and the values the page shows, which opens a list of "All" (unless the
+ * filter lists its options) and every value, with a search field above long lists. Both state the
+ * applied values on a page without scripts and in print. Without choices (a page built without
+ * them) only the statement is drawn.
  */
 export function selectControl(
   filter: SelectFilter,
@@ -88,7 +93,7 @@ export function selectStyles(theme: Theme): string {
   const r = theme.radius.control;
   return [
     `.hm-select{position:relative;max-width:100%;min-width:0}.hm-select-button{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;font:inherit;${typeCss(theme.type.label)};padding:5px 10px;background:var(--hm-card);color:var(--hm-text);border:1px solid var(--hm-border);border-radius:${r}px;white-space:nowrap}button.hm-select-button{cursor:pointer}button.hm-select-button:hover{border-color:var(--hm-border-strong)}.hm-select-button[aria-expanded=true]{border-color:var(--hm-border-strong);box-shadow:0 0 0 1px var(--hm-border-strong)}.hm-select-button:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px}`,
-    `.hm-select-seg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.hm-select-seg>.hm-select-label{${sizeCss(theme.type.label)}}.hm-select-label{flex-shrink:0;font-weight:400;color:var(--hm-text-muted)}.hm-select-value{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}.hm-select-chevron{flex-shrink:0;color:var(--hm-text-muted)}`,
+    `.hm-select-seg{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.hm-select-seg>.hm-select-label{${sizeCss(theme.type.label)}}.hm-select-label{flex-shrink:0;font-weight:400;color:var(--hm-text-muted)}.hm-select-value{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis}.hm-select-chevron{flex-shrink:0;margin-left:auto;color:var(--hm-text-muted)}`,
     `.hm-select-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;gap:6px;width:max-content;min-width:100%;max-width:min(320px,calc(100vw - 32px));padding:6px;background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${theme.radius.card}px;box-shadow:var(--hm-shadow);text-align:left}.hm-select-panel[hidden]{display:none}`,
     `.hm-select-search{width:100%;font:inherit;${sizeCss(theme.type.body)};padding:5px 8px;color:var(--hm-text);background:var(--hm-card);border:1px solid var(--hm-border-strong);border-radius:${r}px;min-width:0}.hm-select-search:focus-visible{outline:2px solid var(--hm-focus);outline-offset:0}`,
     `.hm-select-list{list-style:none;margin:0;padding:0;max-height:288px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.hm-select-list:focus{outline:none}.hm-select-list:focus-visible{outline:2px solid var(--hm-focus);outline-offset:1px;border-radius:${r}px}`,
@@ -100,4 +105,4 @@ export function selectStyles(theme: Theme): string {
 }
 
 export const SELECT_MOBILE =
-  ".hm-select{align-self:stretch}.hm-select-button{width:100%}.hm-select-value{max-width:none;flex:1 1 auto;text-align:left}.hm-select-panel{left:0;right:0;width:auto;max-width:none}.hm-select-list{max-height:min(320px,50vh)}.hm-select-list li{min-height:40px}";
+  ".hm-select{align-self:stretch}.hm-select-button{width:100%}.hm-select-button>.hm-select-value{max-width:none;flex:1 1 auto;text-align:left}.hm-select-panel{left:0;right:0;width:auto;max-width:none}.hm-select-list{max-height:min(320px,50vh)}.hm-select-list li{min-height:40px}";
