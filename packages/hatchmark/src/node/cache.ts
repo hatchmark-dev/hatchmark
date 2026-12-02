@@ -289,15 +289,16 @@ export async function createCachedExecutor(options: {
 
   const fingerprints = new Map<string, Promise<DataFile>>();
   const fingerprint = (source: string, file: string, generated = false): Promise<DataFile> => {
-    let found = fingerprints.get(file);
+    const original = generated ? copyPath(root, state, file) : path.join(root, ...file.split("/"));
+    let found = fingerprints.get(original);
     if (found === undefined) {
       found = (async () => {
         if (file.startsWith("../") || path.posix.isAbsolute(file)) {
           throw new Error(`${file} is outside the project`);
         }
-        const original = generated
-          ? copyPath(root, state, file)
-          : path.join(root, ...file.split("/"));
+        if (snapshotting && copyPath(root, state, file) !== original) {
+          throw new Error(`${file} would share its snapshot with a database copy`);
+        }
         if (!snapshotting) return { source, file, ...(await hashFile(original)) };
         await stat(original);
         const copy = path.join(snapshot, ...file.split("/"));
@@ -311,7 +312,7 @@ export async function createCachedExecutor(options: {
           throw error;
         }
       })();
-      fingerprints.set(file, found);
+      fingerprints.set(original, found);
     }
     return found;
   };

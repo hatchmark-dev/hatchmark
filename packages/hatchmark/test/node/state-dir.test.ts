@@ -348,3 +348,128 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR boundaries with a databas
     expect(await readdir(root)).not.toContain(".hatchmark");
   });
 });
+
+describe("HATCHMARK_STATE_DIR copies and snapshots", () => {
+  it("preserves proven HM2013 when only a third source is unreadable", async () => {
+    const root = await project(true);
+    const configFile = path.join(root, "hatchmark.yaml");
+    const config = fromYaml(await readFile(configFile, "utf8"));
+    config.sources.unsegmented = { type: "csv", path: "data/unsegmented.csv" };
+    await writeFile(configFile, toYaml(config));
+    await writeFile(
+      path.join(root, "data/unsegmented.csv"),
+      "other,target,at\nWest,12,2025-01-01\n",
+    );
+    await writeFile(
+      path.join(root, "metrics/unsegmented.yaml"),
+      toYaml(metric("unsegmented", "target")),
+    );
+    const dashboard = path.join(root, "dashboards/totals.yaml");
+    const contents = fromYaml(await readFile(dashboard, "utf8"));
+    contents.blocks = [{ type: "text", markdown: "{{revenue}} {{target}} {{unsegmented}}" }];
+    await writeFile(dashboard, toYaml(contents));
+    const checked = await hatchmark(root, ["check"], {});
+    expect(checked.codes).toContain("HM2040");
+    expect(checked.report.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "HM2013",
+        message: expect.stringContaining("would apply to targets but not to unsegmented"),
+      }),
+    );
+  });
+
+  async function copies() {
+    const root = await temporary("hm-state-project-");
+    const state = await temporary("hm-state-dir-");
+    const file = path.posix.join(DATABASE_DIR, "events.parquet");
+    const live = path.join(state, file.replace(/^\.hatchmark\//, ""));
+    const local = path.join(root, file);
+    const instance = await DuckDBInstance.create(":memory:");
+    const connection = await instance.connect();
+    const put = async (file: string, date: string) => {
+      await mkdir(path.dirname(file), { recursive: true });
+      await connection.run(`COPY (SELECT DATE '${date}' AS at) TO '${file}' (FORMAT PARQUET)`);
+    };
+    await put(live, "2025-03-01");
+    const store = createDatabaseStore({ root, env: { HATCHMARK_STATE_DIR: state } });
+    const databases = {
+      ...store,
+      copy: async () => ({
+        file,
+        stored_at: "2025-04-01",
+        origin: "copy" as const,
+        columns: [{ name: "at", type: "DATE" }],
+        decimals: [],
+      }),
+    };
+    const events = { type: "postgres", env: "HM_DB_URL", table: "events", read: "copy" } as const;
+    return {
+      root,
+      file,
+      local,
+      put,
+      databases,
+      events,
+      async close() {
+        await store.close();
+        connection.closeSync();
+        instance.closeSync();
+      },
+    };
+  }
+
+  it("supports a two-argument factory when the cache bypasses snapshotting", async () => {
+    const fixture = await copies();
+    const { root, databases, events } = fixture;
+    const config = { ...PROJECT_DEFAULTS, name: "Shop", sources: { events } } as never;
+    const make = (at: string, store: typeof databases | undefined) =>
+      createDuckDbExecutor({
+        root: at,
+        config,
+        ...(store === undefined ? {} : { databases: store }),
+      });
+    const executor = await createCachedExecutor({
+      root,
+      config,
+      databases,
+      readOnly: true,
+      createInner: (at, store) => make(at, store as typeof databases | undefined),
+    });
+    try {
+      expect((await executor.horizon({ source: "events", column: "at" })).latest).toBe(
+        "2025-03-01",
+      );
+    } finally {
+      await executor.close();
+      await fixture.close();
+    }
+  });
+
+  it("snapshots authored and generated files with the same logical path separately", async () => {
+    const fixture = await copies();
+    const { root, databases, events, file, local } = fixture;
+    await fixture.put(local, "2025-01-01");
+    const config = {
+      ...PROJECT_DEFAULTS,
+      name: "Shop",
+      sources: { events, authored: { type: "parquet", path: file } },
+    } as never;
+    const executor = await createCachedExecutor({
+      root,
+      config,
+      databases,
+      createInner: (root, _, state) => createDuckDbExecutor({ root, config, databases, state }),
+    });
+    try {
+      expect((await executor.horizon({ source: "authored", column: "at" })).latest).toBe(
+        "2025-01-01",
+      );
+      expect((await executor.horizon({ source: "events", column: "at" })).latest).toBe(
+        "2025-03-01",
+      );
+    } finally {
+      await executor.close();
+      await fixture.close();
+    }
+  });
+});

@@ -137,6 +137,8 @@ export interface DatabaseStore {
    * HATCHMARK_STATE_DIR when set.
    */
   readonly state?: string;
+  /** The project directory the store's copies belong to. */
+  readonly root?: string;
   close(): Promise<void>;
 }
 
@@ -1637,7 +1639,7 @@ export function createDatabaseStore(options: {
   /** Fetch into .hatchmark/tmp and remove the copies on close, leaving the cache as it was. */
   readOnly?: boolean;
   now?: () => Date;
-}): DatabaseStore & { state: string } {
+}): DatabaseStore & { state: string; root: string } {
   const { root } = options;
   const state = stateDir(root, options.env);
   const env = operatorEnvironment(options.env);
@@ -1876,7 +1878,7 @@ export function createDatabaseStore(options: {
     return loaded;
   };
 
-  const store: DatabaseStore & { state: string } = {
+  const store: DatabaseStore & { state: string; root: string } = {
     project(columns) {
       projection = columns;
     },
@@ -1974,6 +1976,7 @@ export function createDatabaseStore(options: {
       return openSession(name, source);
     },
     state,
+    root,
     async close() {
       for (const session of [...sessions]) await session.close();
       await remote.close();
