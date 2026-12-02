@@ -313,7 +313,9 @@ describe("resolveRange (#14)", () => {
           const moved = resolveRange(window, shift("month", by), "2026-01-01", DEFAULT_ANCHORS);
           if (moved?.kind !== "bounded") throw new Error("unbounded");
           const aligned = window.start.endsWith("-01") && window.end.endsWith("-01");
-          const start = oracle(window.start, by);
+          const start = iso(Date.parse(window.start) + DAY).endsWith("-01")
+            ? iso(Date.parse(oracle(`${window.start.slice(0, 8)}01`, by + 1)) - DAY)
+            : oracle(window.start, by);
           const monthEnd = window.end.endsWith("-01");
           const end = aligned
             ? oracle(window.end, by)

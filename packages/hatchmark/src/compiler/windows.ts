@@ -194,7 +194,7 @@ export function resolveRange(
   const move = (start: Ymd, end: Ymd, s: { unit: TimeGrain; n: number }) =>
     s.unit !== "day" && s.unit !== "week" && start.d === 1 && end.d === 1
       ? result(addUnits(start, s.unit, s.n), addUnits(end, s.unit, s.n))
-      : result(addUnits(start, s.unit, s.n), addDays(lastDay(addDays(end, -1), s), 1));
+      : result(lastDay(start, s), addDays(lastDay(addDays(end, -1), s), 1));
 
   if ("start" in spec) {
     const start = parse(spec.start);
