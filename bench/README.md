@@ -383,4 +383,33 @@ time. Without a transcript, `grade` still reads the wrapper's log. A results fil
 count; `report` prints a table per agent and model, the most common places agents got lost, and the
 docs they looked up most.
 
+### Without Hatchmark
+
+`--arm plain` runs the same tasks with no Hatchmark: `prepare` writes `orders.csv` for `setup`, and for
+the other tasks a plain project with the same overview (`build.mjs`, a Node script that writes
+`dist/index.html` with Chart.js; the `fix-check` copy has a wrong data path, a misspelt column and a
+misspelt metric). Its prompt tells the agent to use any tools and libraries except Hatchmark, and a
+step that names Hatchmark marks the run contaminated. Both arms' prompts tell the agent not to open
+apps or windows. Plain projects are defined in [`src/agent/plain.ts`](src/agent/plain.ts).
+
+`grade` grades the page in both arms with [`src/agent/page.ts`](src/agent/page.ts): it builds the
+project, opens the page in headless Chromium and checks what the page shows against the CSV, at the
+precision it is shown (`$982K` matches anything that rounds to it), over the last 12 calendar months
+of the data or the whole dataset. A page error or a chart that draws nothing fails. Per task:
+
+| Task            | The page must show                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `setup`         | a drawn chart and at least 8 consecutive weekly paid-revenue totals (weeks starting Monday or Sunday)             |
+| `refund-kpi`    | a figure in an element that mentions refunds, equal to refunded orders / all orders as a percent                  |
+| `channel-bars`  | a bar chart of every channel's paid revenue, largest first                                                        |
+| `country-table` | a table whose 10 country rows are the top 10 by paid revenue, each with revenue, paid orders and paying customers |
+| `region-filter` | a control that selects region `EMEA` and then shows EMEA's paid revenue                                           |
+| `fix-check`     | paid revenue and paid orders after `npm run build` succeeds                                                       |
+
+The run record keeps the result under `page`, with whether the page overflows at 390 px, and writes
+screenshots at 1440 and 390 px to `<dir>.page/`. `--reply-wait-seconds` records how long a `setup`
+run waited for the scripted reply, so wall time can be shown with and without it. The comparison for
+0.1.0, with every screenshot and the blind pairwise judgments, is in
+[`results/compare-0.1.0/`](results/compare-0.1.0/).
+
 The results published for each release are in [`results/`](results/).
