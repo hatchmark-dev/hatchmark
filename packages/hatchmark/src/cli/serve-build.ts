@@ -1,3 +1,4 @@
+import "../geo/counties.js";
 import { build } from "./commands/build.js";
 import { EXIT } from "./io.js";
 
