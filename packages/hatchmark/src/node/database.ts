@@ -964,7 +964,8 @@ const isDeadlockVictim = (text: string) =>
  * Server deadlock victim reruns `use` on a new session, up to DEADLOCK_ATTEMPTS times in all.
  * After ATTACH the session turns off extension autoinstall, autoload and community extensions and
  * locks its configuration. Except for BigQuery it also turns external access off, so `use` reads
- * no local file, loads no extension, and writes no file except the one `output` names.
+ * no local file, loads no extension, and writes no file except the one `output` names. A BigQuery
+ * session keeps external access on, and turns the local file system off unless it writes `output`.
  */
 async function withDatabase<T>(
   env: Readonly<Record<string, string | undefined>>,
@@ -1103,6 +1104,8 @@ async function openDatabase<T>(
     await connection.run("SET allow_community_extensions = false");
     // The bigquery extension refuses every scan while enable_external_access is false.
     if (source.type !== "bigquery") await connection.run("SET enable_external_access = false");
+    else if (writable === undefined)
+      await connection.run("SET disabled_filesystems = 'LocalFileSystem'");
     await connection.run("SET lock_configuration = true");
     if (source.type === "sqlserver") await connection.run("BEGIN TRANSACTION");
     try {
