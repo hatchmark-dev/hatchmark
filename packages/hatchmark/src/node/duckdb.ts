@@ -1360,7 +1360,7 @@ function resultOf(
   );
   const unrounded = Object.fromEntries(
     components.flatMap((c, j) => {
-      if (!query.unrounded || c.aggregate !== "sum" || !floats.includes(c.id)) return [];
+      if (!query.unrounded || c.reaggregate !== "sum" || !floats.includes(c.id)) return [];
       const sums = all.map((row, r) => {
         const raw = row[dimCount + j];
         return typeof raw === "number" && Number.isFinite(raw) && raw !== rows[r]?.[dimCount + j]

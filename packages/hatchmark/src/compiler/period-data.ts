@@ -6,7 +6,7 @@ import type {
 } from "@hatchmark/render/compiler/dashboard-data.js";
 import type { Dashboard, Format, Project, ReadEdge } from "../spec/index.js";
 import { assembleWith } from "./assemble.js";
-import { cellUnscaled, decimalNumber, numberUnscaled } from "./decimal.js";
+import { cellUnscaled, decimalNumber, floatSum, numberUnscaled } from "./decimal.js";
 import { formatWall, fromLocal, parseInstant, toLocal } from "./instants.js";
 import type { SelectValue } from "./params.js";
 import { rangeKey } from "./periods.js";
@@ -297,12 +297,11 @@ function exactColumns(
 function rawSum(source: Aggregates, c: MeasureComponent, rows: number[]): number | null {
   const values = source.values[c.id] ?? [];
   const raw = source.unrounded?.[c.id];
-  let sum: number | null = null;
-  for (const i of rows) {
+  const terms = rows.flatMap((i) => {
     const v = raw?.[i] ?? values[i] ?? null;
-    if (v !== null) sum = (sum ?? 0) + v;
-  }
-  return sum;
+    return v === null ? [] : [v];
+  });
+  return terms.length === 0 ? null : floatSum(terms);
 }
 
 function reaggregate(source: Aggregates, c: MeasureComponent, rows: number[]): Value {

@@ -167,7 +167,7 @@ it("adds late-opening bridges exactly on DECIMAL and DOUBLE sources, in every pa
       const st = async (k: string) =>
         (
           await oracle.rows(
-            "SELECT CAST(coalesce(sum(amt), 0) AS VARCHAR) v FROM cc WHERE " +
+            `SELECT CAST(coalesce(${type === "DOUBLE" ? "fsum" : "sum"}(amt), 0) AS VARCHAR) v FROM cc WHERE ` +
               where +
               " AND kind = '" +
               k +

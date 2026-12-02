@@ -21,6 +21,8 @@ type Range = { start: string; end: string };
 const bridge = { type: "waterfall", id: "bridge", metric: "balance", steps: ["gain", "loss"] };
 const wide = { ...bridge, metric: "wide_balance", steps: ["wide_gain", "wide_loss"] };
 const float = { ...bridge, metric: "float_balance", steps: ["float_gain", "float_loss"] };
+const floatSql = { ...float, steps: ["float_sql_gain", "float_loss"] };
+const cancel = { ...bridge, metric: "cancel_balance", steps: ["cancel_gain", "cancel_loss"] };
 const picker = {
   type: "period",
   id: "period",
@@ -56,6 +58,7 @@ beforeAll(async () => {
         ledger: { type: "parquet", path: "data/ledger.parquet" },
         wide: { type: "parquet", path: "data/wide.parquet" },
         float: { type: "parquet", path: "data/float.parquet" },
+        cancel: { type: "parquet", path: "data/cancel.parquet" },
       },
     },
     "metrics/balance.yaml": agg("balance", { over_time: "last" }),
@@ -69,6 +72,20 @@ beforeAll(async () => {
     "metrics/float_loss.yaml": agg("loss", { table: "float" }),
     "dashboards/float.yaml": dash("Float", RANGES.late, float),
     "dashboards/float_picker.yaml": dash("Float", "month_to_date", float, true),
+    "metrics/float_sql_gain.yaml": metric({
+      type: "sql",
+      table: "float",
+      time: "d",
+      sql: "sum(gain)",
+      additive: true,
+    }),
+    "dashboards/float_sql.yaml": dash("Float", RANGES.late, floatSql),
+    "dashboards/float_sql_picker.yaml": dash("Float", "month_to_date", floatSql, true),
+    "metrics/cancel_balance.yaml": agg("balance", { table: "cancel", over_time: "last" }),
+    "metrics/cancel_gain.yaml": agg("gain", { table: "cancel" }),
+    "metrics/cancel_loss.yaml": agg("loss", { table: "cancel" }),
+    "dashboards/cancel.yaml": dash("Cancel", RANGES.late, cancel),
+    "dashboards/cancel_picker.yaml": dash("Cancel", "month_to_date", cancel, true),
     ...Object.fromEntries(
       Object.entries(RANGES).map(([key, range]) => [`dashboards/${key}.yaml`, dash("East", range)]),
     ),
@@ -124,6 +141,14 @@ beforeAll(async () => {
       ('2026-06-12', '100.125', '0')
     ) AS t(d,balance,gain);
     COPY float TO '${path.join(project.root, "data/float.parquet")}' (FORMAT parquet);
+    CREATE TABLE cancel AS SELECT CAST(d AS DATE) AS d, 'Cancel' AS region, CAST(balance AS DOUBLE) AS balance, CAST(gain AS DOUBLE) AS gain, CAST(0 AS DOUBLE) AS loss FROM (VALUES
+      ('2026-06-03', '100', '100'),
+      ('2026-06-04', '10000000000000102', '10000000000000002'),
+      ('2026-06-05', '10000000000000103', '1'),
+      ('2026-06-06', '101', '-10000000000000002'),
+      ('2026-06-12', '101', '0')
+    ) AS t(d, balance, gain);
+    COPY cancel TO '${path.join(project.root, "data/cancel.parquet")}' (FORMAT parquet);
     COPY (SELECT * FROM ledger WHERE region = 'Wide') TO '${path.join(project.root, "data/wide.parquet")}' (FORMAT parquet);
     COPY ledger TO '${path.join(project.root, "data/ledger.parquet")}' (FORMAT parquet)`);
   const config = project.project.config.spec;
@@ -154,8 +179,10 @@ const values = (b: WaterfallData) => [
 const day = (s: string) => `DATE '${s}'`;
 
 async function expected(group: string, { start, end }: Range) {
-  const own = group === "Float" ? "float" : "ledger";
+  const own = group === "Float" ? "float" : group === "Cancel" ? "cancel" : "ledger";
   const table = group === "East" ? "ledger" : "own";
+  // DuckDB's sum() of DOUBLE depends on the order it adds rows in; fsum() is the correctly rounded total.
+  const add = own === "ledger" ? "sum" : "fsum";
   const [row] = await oracle.rows(`
     WITH own AS (SELECT * FROM ${own} WHERE region = '${group}'),
     dates AS (
@@ -171,10 +198,10 @@ async function expected(group: string, { start, end }: Range) {
       FROM dates
     )
     SELECT
-      (SELECT CAST(sum(balance) AS DOUBLE) FROM own WHERE d = coalesce(prior, first_day)) AS opening,
-      (SELECT CAST(coalesce(sum(gain), 0) AS DOUBLE) FROM own WHERE d >= moves_from AND d < ${day(end)} AND (prior IS NOT NULL OR d > first_day)) AS gain,
-      (SELECT CAST(coalesce(sum(loss), 0) AS DOUBLE) FROM own WHERE d >= moves_from AND d < ${day(end)} AND (prior IS NOT NULL OR d > first_day)) AS loss,
-      (SELECT CASE WHEN last_day IS NULL THEN NULL ELSE CAST(coalesce(sum(balance), 0) AS DOUBLE) END FROM own WHERE d = last_day) AS closing,
+      (SELECT CAST(${add}(balance) AS DOUBLE) FROM own WHERE d = coalesce(prior, first_day)) AS opening,
+      (SELECT CAST(coalesce(${add}(gain), 0) AS DOUBLE) FROM own WHERE d >= moves_from AND d < ${day(end)} AND (prior IS NOT NULL OR d > first_day)) AS gain,
+      (SELECT CAST(coalesce(${add}(loss), 0) AS DOUBLE) FROM own WHERE d >= moves_from AND d < ${day(end)} AND (prior IS NOT NULL OR d > first_day)) AS loss,
+      (SELECT CASE WHEN last_day IS NULL THEN NULL ELSE CAST(coalesce(${add}(balance), 0) AS DOUBLE) END FROM own WHERE d = last_day) AS closing,
       strftime(moves_from, '%Y-%m-%d') AS moves_from
     FROM moves`);
   if (row === undefined) throw new Error("no oracle row");
@@ -205,11 +232,15 @@ it("ties exact DECIMAL snapshot boundaries in build and browser", async () => {
   expect(values(b)).toEqual([want.opening, want.gain, want.loss, want.closing, null]);
 });
 
-it("sums retained DOUBLE days before rounding", async () => {
+it.each([
+  ["float", "Float"],
+  ["float_sql", "Float"],
+  ["cancel", "Cancel"],
+])("adds retained DOUBLE days exactly on %s, as fsum does", async (name, group) => {
   const range = { ...RANGES.late, start: "2026-06-03" };
-  const want = await expected("Float", range);
-  const b = blockOf((await runDashboard(project.project, "float", db, NOW)).data);
-  const custom = blockOf(await browser("float_picker", range));
+  const want = await expected(group, range);
+  const b = blockOf((await runDashboard(project.project, name, db, NOW)).data);
+  const custom = blockOf(await browser(`${name}_picker`, range));
   const digits = (v: unknown) => (typeof v === "number" ? Number(v.toPrecision(15)) : v);
   expect(values(custom)).toEqual(values(b));
   expect(values(b)).toEqual(

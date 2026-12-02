@@ -93,7 +93,7 @@ import {
   type PlacedBlock,
   resolveGrain,
 } from "../spec/units.js";
-import { cellUnscaled, decimalNumber } from "./decimal.js";
+import { cellUnscaled, decimalNumber, floatSum } from "./decimal.js";
 import { allYears, heatmapScale, naturalOrder } from "./heatmap.js";
 import type { SourceHorizon } from "./horizons.js";
 import { formatInstant, formatWall, lastWallBefore, parseInstant, toLocal } from "./instants.js";
@@ -282,7 +282,7 @@ function exactSum(
   );
   const exact = terms.map((t) => t.exact ?? exactDecimal(t.value));
   if (terms.some((t) => t.unrounded !== undefined) || exact.some((e) => e === undefined)) {
-    const sum = terms.reduce((total, t) => total + (t.unrounded ?? t.value), 0);
+    const sum = floatSum(terms.map((t) => t.unrounded ?? t.value));
     return { value: Number.isFinite(sum) ? Number(sum.toPrecision(15)) : sum, exact: undefined };
   }
   const parts = exact as Exact[];
