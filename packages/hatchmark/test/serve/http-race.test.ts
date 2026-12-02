@@ -1,16 +1,25 @@
-import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { type FileHandle, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { createServer, request, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHandler } from "../../src/serve/http.js";
 
-const swap = vi.hoisted(() => ({ file: "", run: undefined as undefined | (() => Promise<void>) }));
+const swap = vi.hoisted(() => ({
+  file: "",
+  run: undefined as undefined | (() => Promise<void>),
+  opened: [] as FileHandle[],
+}));
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof import("node:fs/promises")>();
   return {
     ...fs,
     default: fs,
+    open: async (...args: Parameters<typeof fs.open>) => {
+      const handle = await fs.open(...args);
+      swap.opened.push(handle);
+      return handle;
+    },
     realpath: async (file: string) => {
       const run = file === swap.file ? swap.run : undefined;
       if (run === undefined) return fs.realpath(file);
@@ -26,6 +35,7 @@ vi.mock("node:fs/promises", async (original) => {
 const dirs: string[] = [];
 const servers: Server[] = [];
 afterEach(async () => {
+  swap.opened.length = 0;
   for (const s of servers.splice(0)) {
     s.closeAllConnections();
     await new Promise((r) => s.close(r));
@@ -123,6 +133,7 @@ it("answers a client that left while its request was checked without an error", 
   await vi.waitFor(() => expect(handled).toHaveLength(1));
   await expect(handled[0]).resolves.toBeUndefined();
   expect(left).toBe(true);
+  await vi.waitFor(() => expect(swap.opened.map((h) => h.fd)).toEqual([-1]));
   expect(await get(base, "/sales/data.json")).toEqual({ status: 200, body: "public" });
 });
 
@@ -132,7 +143,7 @@ it("stops streaming when the client cancels mid-response and keeps serving", asy
   await mkdir(path.join(dir, "sales"), { recursive: true });
   await writeFile(path.join(dir, "sales", "big.csv"), "x".repeat(8 * 1024 * 1024));
   await writeFile(path.join(dir, "sales", "index.html"), "<h1>Sales</h1>");
-  const { base, handled } = await serving(dir);
+  const { base, handled, responses } = await serving(dir);
   await new Promise<void>((resolve) => {
     const client = request(`${base}/sales/big.csv`, (res) => {
       res.once("data", () => {
@@ -144,5 +155,7 @@ it("stops streaming when the client cancels mid-response and keeps serving", asy
     client.end();
   });
   await expect(handled[0]).resolves.toBeUndefined();
+  await vi.waitFor(() => expect(swap.opened.map((h) => h.fd)).toEqual([-1]));
+  expect(responses[0]?.writableFinished).toBe(false);
   expect(await get(base, "/sales/")).toEqual({ status: 200, body: "<h1>Sales</h1>" });
 });
