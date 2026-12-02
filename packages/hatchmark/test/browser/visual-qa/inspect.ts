@@ -15,6 +15,7 @@ export interface Finding {
   other?: Box;
   detail: string;
   measure?: number;
+  scope?: string;
 }
 
 export interface Limits {
@@ -35,11 +36,17 @@ export interface TextItem {
   bold: boolean;
   disabled: boolean;
   halo: boolean;
+  scope: string;
   color: [number, number, number, number];
 }
 
 const SKIP = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "TITLE", "DESC", "OPTION"]);
 const MARKS = "rect,circle,ellipse,path,line,polyline,polygon";
+
+function scopeOf(element: Element): string {
+  const card = element.closest(".hm-card");
+  return `${element.closest("svg") ? "svg" : "html"} ${card ? card.className : "page"}`;
+}
 
 const canvas = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
 const elementIds = new Map<Element, number>();
@@ -145,6 +152,7 @@ function svgItems(): TextItem[] {
         size: Number.parseFloat(style.fontSize) * scale,
         bold: Number(style.fontWeight) >= 700,
         disabled: false,
+        scope: scopeOf(text),
         halo:
           style.stroke !== "none" &&
           parseColor(style.stroke)[3] * Number(style.strokeOpacity) > 0 &&
@@ -186,6 +194,7 @@ function htmlItems(): TextItem[] {
         bold: Number(style.fontWeight) >= 700,
         disabled: parent.closest(":disabled,[aria-disabled=true]") !== null,
         halo: false,
+        scope: scopeOf(parent),
         color,
       });
     }
@@ -404,6 +413,7 @@ function textCollisions(items: TextItem[], limits: Limits): Finding[] {
           ? `labels overlap by ${x.toFixed(1)}x${y.toFixed(1)}px`
           : `labels ${(-y).toFixed(1)}px apart`,
         measure: overlapping ? -Math.min(x, y) : -y,
+        scope: a.scope === b.scope ? a.scope : `${a.scope} | ${b.scope}`,
       });
     }
   }
@@ -461,6 +471,7 @@ function markCollisions(items: TextItem[], limits: Limits): Finding[] {
         box: ink,
         other: box,
         detail: (fill ? "label straddles a " : "a line crosses the label: ") + mark.tagName,
+        scope: item.scope,
       });
     }
   }
@@ -474,7 +485,7 @@ export function inspect(limits: Limits): { items: TextItem[]; findings: Finding[
   const findings: Finding[] = [];
   for (const item of items) {
     const clip = clipped(item, limits.clipSlack);
-    if (clip) findings.push(clip);
+    if (clip) findings.push({ ...clip, scope: item.scope });
     if (item.visible && item.size < limits.minSize - 0.01) {
       findings.push({
         rule: "small",
@@ -482,6 +493,7 @@ export function inspect(limits: Limits): { items: TextItem[]; findings: Finding[
         box: item.ink,
         detail: `${item.size.toFixed(1)}px type`,
         measure: item.size,
+        scope: item.scope,
       });
     }
   }
@@ -544,6 +556,7 @@ export async function contrast(items: TextItem[], png: string): Promise<Finding[
         box: item.ink,
         detail: `${median.toFixed(2)}:1, needs ${needed}:1`,
         measure: median,
+        scope: item.scope,
       });
     }
   }
@@ -584,6 +597,7 @@ export interface Mark {
   box: Box;
   color: [number, number, number, number];
   label: string;
+  scope: string;
 }
 
 const hex = ([r, g, b]: number[]) =>
@@ -614,29 +628,53 @@ function series(style: CSSStyleDeclaration): Map<string, string> {
 
 export function marks(): Mark[] {
   const found: Mark[] = [];
-  const add = (element: Element, style: CSSStyleDeclaration, value: string, alpha: number) => {
+  const add = (
+    element: Element,
+    style: CSSStyleDeclaration,
+    value: string,
+    alpha: number,
+    reach: number,
+  ) => {
     const color = parseColor(value);
     color[3] *= alpha * opacity(element);
     const key = series(style).get(hex(color));
     if (!key || color[3] < 0.5) return;
     const r = element.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) return;
+    if (r.width + 2 * reach <= 0 || r.height + 2 * reach <= 0) return;
     element.classList.add("hm-qa-mark");
-    found.push({ box: page(r), color, label: `series colour ${key} ${hex(color)}` });
+    found.push({
+      box: page(
+        new DOMRect(r.left - reach, r.top - reach, r.width + 2 * reach, r.height + 2 * reach),
+      ),
+      color,
+      label: `series colour ${key} ${hex(color)}`,
+      scope: scopeOf(element),
+    });
   };
   for (const mark of document.querySelectorAll<SVGGeometryElement>(MARKS)) {
     if (mark.closest("defs,clipPath,mask,pattern,marker,symbol,text") || hidden(mark)) continue;
     const style = getComputedStyle(mark);
     if (style.fill !== "none" && !style.fill.startsWith("url"))
-      add(mark, style, style.fill, Number(style.fillOpacity));
-    else if (style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0)
-      add(mark, style, style.stroke, Number(style.strokeOpacity));
+      add(mark, style, style.fill, Number(style.fillOpacity), 0);
+    else if (style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0) {
+      const scale =
+        style.vectorEffect === "non-scaling-stroke"
+          ? 1
+          : Math.hypot(mark.getScreenCTM()?.a ?? 1, mark.getScreenCTM()?.b ?? 0);
+      add(
+        mark,
+        style,
+        style.stroke,
+        Number(style.strokeOpacity),
+        (Number.parseFloat(style.strokeWidth) * scale) / 2,
+      );
+    }
   }
   for (const element of document.querySelectorAll<HTMLElement>("body *")) {
     if (element.closest("svg")) continue;
     const style = getComputedStyle(element);
     if (parseColor(style.backgroundColor)[3] === 0 || hidden(element)) continue;
-    add(element, style, style.backgroundColor, 1);
+    add(element, style, style.backgroundColor, 1, 0);
   }
   return found;
 }
@@ -682,13 +720,14 @@ export async function markContrast(list: Mark[], png: string): Promise<Finding[]
     const ratio = contrastRatio(over(mark.color, ground), ground);
     if (ratio >= 3 - 0.005) continue;
     const key = `${mark.label} on ${hex(ground)}`;
-    if (!seen.has(key)) {
+    if ((seen.get(key)?.measure ?? Number.POSITIVE_INFINITY) > ratio) {
       seen.set(key, {
         rule: "contrast",
         text: mark.label,
         box: mark.box,
         detail: `${ratio.toFixed(2)}:1 against ${hex(ground)}, needs 3:1`,
         measure: ratio,
+        scope: mark.scope,
       });
     }
   }
@@ -707,6 +746,7 @@ export function hideMarks(): void {
 }
 
 export interface Ring {
+  id: string;
   name: string;
   box: Box;
   band: Box;
@@ -721,6 +761,12 @@ export function focusRing(): Ring | undefined {
   if (style.outlineStyle === "none" || !(width > 0)) return undefined;
   const offset = Number.parseFloat(style.outlineOffset) || 0;
   const box = page(element.getBoundingClientRect());
+  if (!element.hasAttribute("data-hm-qa-focus")) {
+    element.setAttribute(
+      "data-hm-qa-focus",
+      String(document.querySelectorAll("[data-hm-qa-focus]").length),
+    );
+  }
   const grow = (b: Box, by: number): Box => ({
     left: b.left - by,
     top: b.top - by,
@@ -731,6 +777,7 @@ export function focusRing(): Ring | undefined {
     .trim()
     .slice(0, 60);
   return {
+    id: element.getAttribute("data-hm-qa-focus") as string,
     name: `focus ring on ${name || element.tagName.toLowerCase()}`,
     box: grow(box, offset + width),
     band: {
@@ -756,6 +803,7 @@ export async function ringContrast(rings: Ring[], png: string): Promise<Finding[
         box: ring.box,
         detail: `${ratio.toFixed(2)}:1 against ${hex(ground)}, needs 3:1`,
         measure: ratio,
+        scope: "focus",
       });
     }
   }

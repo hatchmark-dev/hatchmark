@@ -28,6 +28,7 @@ interface Known {
   page: RegExp;
   viewports: string[];
   rule: Rule;
+  scope: RegExp;
   text: RegExp;
   atLeast: number;
   reason: string;
@@ -40,6 +41,7 @@ const KNOWN: Known[] = [
     page: /^gallery\/bar-horizontal-grouped$/,
     viewports: ["390"],
     rule: "collision",
+    scope: /^svg hm-card hm-bar$/,
     text: VALUE_PAIR,
     atLeast: 1,
     reason:
@@ -49,6 +51,7 @@ const KNOWN: Known[] = [
     page: /^fixture\/crowded-grouped-bars$/,
     viewports: ["1440", "390"],
     rule: "collision",
+    scope: /^svg hm-card hm-bar$/,
     text: VALUE_PAIR,
     atLeast: 1,
     reason:
@@ -58,6 +61,7 @@ const KNOWN: Known[] = [
     page: /^gallery\/map-us-tiles-square$/,
     viewports: ["1440"],
     rule: "small",
+    scope: /^svg hm-card hm-map-card$/,
     text: /^[A-Z]{2}$/,
     atLeast: 9,
     reason: "square tiles scale the state abbreviations to about 9px when the map card is narrow",
@@ -66,6 +70,7 @@ const KNOWN: Known[] = [
     page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/(grid-report|harbor-hotels|meridian-pay|ridgeline-freight|the-ledger)\/.*)$/,
     viewports: ["1440", "390"],
     rule: "small",
+    scope: /^svg hm-card hm-map-card$/,
     text: /^\S.{0,40}$/,
     atLeast: 11,
     reason: "map labels scale with the map's view box and fall to 11.1-11.6px",
@@ -74,6 +79,7 @@ const KNOWN: Known[] = [
     page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
     viewports: ["1440", "390"],
     rule: "contrast",
+    scope: /^(svg|html) hm-card hm-scatter$/,
     text: /^series colour c[2357] #[0-9a-f]{6}$/,
     atLeast: 2.1,
     reason: "categorical colours c2 (dark), c3, c5 and c7 sit at 2.2-2.8:1 against the card",
@@ -84,6 +90,7 @@ const tolerated = (k: Known, page: string, viewport: string, f: Finding) =>
   k.page.test(page) &&
   k.viewports.includes(viewport) &&
   k.rule === f.rule &&
+  k.scope.test(f.scope ?? "") &&
   k.text.test(f.text) &&
   (f.measure ?? Number.NEGATIVE_INFINITY) >= k.atLeast;
 
@@ -276,7 +283,7 @@ async function scan(page: Page): Promise<{ findings: Finding[]; shot: string }> 
     const ring = await page.evaluate(() =>
       (globalThis as unknown as { hmQa: Qa }).hmQa.focusRing(),
     );
-    if (ring && !rings.some((r) => r.name === ring.name)) rings.push(ring);
+    if (ring && !rings.some((r) => r.id === ring.id)) rings.push(ring);
   }
   const unseen = await page.evaluate(
     ([all, png]) =>
@@ -411,22 +418,66 @@ const SAMPLES = `<style>:root{--hm-c1:#2563eb;--hm-c2:#d4d4d8}body{margin:20px;f
 </svg>`;
 
 describe("the checker itself", () => {
-  it("tolerates a known finding only for its own labels, widths and severity", () => {
-    const at = (text: string, measure: number): Finding => ({
-      rule: "collision",
+  it("tolerates a known finding only for its own labels, elements, widths and severity", () => {
+    const at = (rule: Rule, text: string, measure: number, scope: string): Finding => ({
+      rule,
       text,
       box: { left: 0, top: 0, right: 1, bottom: 1 },
       detail: "",
       measure,
+      scope,
     });
+    const bars = "svg hm-card hm-bar";
     const fixture = KNOWN[1] as Known;
     const page = "fixture/crowded-grouped-bars";
-    expect(tolerated(fixture, page, "1440", at("€269 / €328", 1.3))).toBe(true);
-    expect(tolerated(fixture, page, "1440", at("€269 / €328", -0.5))).toBe(false);
-    expect(tolerated(fixture, page, "1440", at("BAD1 / BAD2", 1.3))).toBe(false);
+    expect(tolerated(fixture, page, "1440", at("collision", "€269 / €328", 1.3, bars))).toBe(true);
+    expect(tolerated(fixture, page, "1440", at("collision", "€269 / €328", -0.5, bars))).toBe(
+      false,
+    );
+    expect(tolerated(fixture, page, "1440", at("collision", "BAD1 / BAD2", 1.3, bars))).toBe(false);
     expect(
-      tolerated(KNOWN[0] as Known, "gallery/bar-horizontal-grouped", "1440", at("413 / 888", 1.3)),
+      tolerated(
+        KNOWN[0] as Known,
+        "gallery/bar-horizontal-grouped",
+        "1440",
+        at("collision", "413 / 888", 1.3, bars),
+      ),
     ).toBe(false);
+    const maps = KNOWN[3] as Known;
+    const grid = "examples/grid-report/index.html";
+    expect(tolerated(maps, grid, "390", at("small", "CT", 11.6, "svg hm-card hm-map-card"))).toBe(
+      true,
+    );
+    expect(
+      tolerated(maps, grid, "390", at("small", "Unrelated small HTML caption", 11.5, "html page")),
+    ).toBe(false);
+    expect(
+      tolerated(maps, grid, "390", at("small", "Axis label", 11.5, "svg hm-card hm-line")),
+    ).toBe(false);
+  });
+
+  it("measures straight series strokes, keeps the worst mark and checks every focus stop", async () => {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    try {
+      await page.setContent(
+        `<style>:root{--hm-c1:#5d7bdc;--hm-c2:#cccccc;--hm-c3:#c8c8c8}body{margin:20px;background:#fff;font:12px sans-serif}button{font:inherit;border:0;background:none;margin-right:12px}button:focus-visible{outline:2px solid #222;outline-offset:2px}button.pale:focus-visible{outline-color:#ccc}</style>
+<div><button>Focus</button><button class="pale">Focus</button></div>
+<svg width="200" height="100" style="display:block"><path d="M20 20 H140" fill="none" stroke="var(--hm-c2)" stroke-width="2"/></svg>
+<svg width="200" height="100" style="display:block"><path d="M20 10 V80" fill="none" stroke="var(--hm-c3)" stroke-width="2"/></svg>
+<svg width="200" height="60" style="display:block"><rect x="10" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.8"/><rect x="80" y="10" width="40" height="30" fill="var(--hm-c1)" opacity="0.5"/></svg>`,
+      );
+      await page.addScriptTag({ content: script });
+      const { findings } = await scan(page);
+      expect(findings.filter((f) => f.text === "series colour c2 #cccccc")).toHaveLength(1);
+      expect(findings.filter((f) => f.text === "series colour c3 #c8c8c8")).toHaveLength(1);
+      const blue = findings.find((f) => f.text === "series colour c1 #5d7bdc");
+      expect(blue?.measure).toBeLessThan(2);
+      expect(
+        findings.filter((f) => f.text === "focus ring on Focus").map((f) => f.measure),
+      ).toHaveLength(1);
+    } finally {
+      await page.close();
+    }
   });
 
   it("flags each kind of problem and passes the clean controls", async () => {
