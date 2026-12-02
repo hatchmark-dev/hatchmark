@@ -145,7 +145,8 @@ an offline host, install Chrome or Chromium from your own package source and set
   or `data-theme="dark"` on the `<html>` element, overrides it.
 - Layout: charts are drawn at the exact width of each layout (1392, 1232, 976, 720, 552, 358 and
   328 px of content) and the page shows the one that fits, so chart text is never scaled. Below
-  1024 px every block takes the full width; on phones KPIs sit two per row.
+  1024 px every block takes the full width; on phones each KPI is a full-width row of its strip,
+  with its sparkline on the right.
 - Charts carry a text description and a hidden data table for screen readers, and can be stepped
   through with the arrow keys after focusing them (Tab).
 

@@ -64,7 +64,7 @@ An inner group takes `direction`, `span` and `blocks`, and draws no card of its 
   its minimum; when it would, the row is drawn as a column at that page width.
 - A group is as tall as the tallest card in its grid row, so a rail matches the map beside it.
   [Heights](../reference/dashboards.md#heights) has the rules.
-- On phones, a row group stacks its blocks and KPIs sit two per row.
+- On phones, a row group stacks its blocks and each KPI is a full-width row.
 - Block ids count the blocks inside groups in the order they are written.
 
 ## Checks

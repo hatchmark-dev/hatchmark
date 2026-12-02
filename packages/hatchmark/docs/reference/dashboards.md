@@ -36,13 +36,13 @@ blocks:
     span: 4
 ```
 
-| Field         | Type   | Required | Description                                                  |
-| ------------- | ------ | -------- | ------------------------------------------------------------ |
-| `title`       | string | yes      | The page heading.                                            |
-| `description` | string | no       | A line under the title.                                      |
-| `period`      | object | no       | The window every block reads. See [Period](#period).         |
-| `filters`     | list   | no       | Controls readers change. See [Filters](#filters).            |
-| `blocks`      | list   | yes      | One or more blocks, in reading order. See [Blocks](#blocks). |
+| Field         | Type   | Required | Description                                                                      |
+| ------------- | ------ | -------- | -------------------------------------------------------------------------------- |
+| `title`       | string | yes      | The page heading.                                                                |
+| `description` | string | no       | A line under the title, and the page's description for search and link previews. |
+| `period`      | object | no       | The window every block reads. See [Period](#period).                             |
+| `filters`     | list   | no       | Controls readers change. See [Filters](#filters).                                |
+| `blocks`      | list   | yes      | One or more blocks, in reading order. See [Blocks](#blocks).                     |
 
 ## Period
 
