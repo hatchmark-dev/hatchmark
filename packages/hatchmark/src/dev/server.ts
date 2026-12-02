@@ -254,12 +254,7 @@ export async function startDevServer(
   let watcherReady: Promise<void> | undefined;
   let version = 0;
 
-  const trace = (m: string) => {
-    if (process.env.HM_DEV_TRACE) process.stderr.write(`[trace ${new Date().toISOString()} ${path.basename(root)}] ${m}
-`);
-  };
   const send = (message: DevEvent) => {
-    trace(`send ${message.event} ${JSON.stringify((message.data as { dashboard?: string }).dashboard)}`);
     version++;
     options.onEvent?.(message);
     vite?.ws.send({ type: "custom", event: message.event, data: message.data });
@@ -313,7 +308,6 @@ export async function startDevServer(
 
   const rebuild = async (changed: ReadonlySet<string> | "all"): Promise<void> => {
     const started = performance.now();
-    trace(`rebuild start ${changed === "all" ? "all" : [...changed].map((f) => path.relative(root, f)).join(",")}`);
     for (const file of changed === "all" ? [] : changed) stamps.set(file, await stamp(file));
     const loaded = await loadProject(host);
     const next = loaded.project;
@@ -468,7 +462,6 @@ export async function startDevServer(
       }
       indexKey = key;
     }
-    trace(`rebuild end ${Math.round(performance.now() - started)} ms`);
     report(
       dedupe([...projectDiagnostics, ...[...runDiagnostics.values()].flat()]),
       updates,
@@ -604,17 +597,13 @@ export async function startDevServer(
     configureServer(server) {
       watcherReady = waitForWatcher(server.watcher, WATCH_READY_MS);
       watcherReady.catch(() => undefined);
-      server.watcher.on("all", (_event, file) => {
-        trace(`watch ${_event} ${path.relative(root, path.resolve(file))}`);
-        onFile(path.resolve(file));
-      });
+      server.watcher.on("all", (_event, file) => onFile(path.resolve(file)));
       server.ws.on("hatchmark:ready", (data: { version?: number }, client) => {
         client.send(data.version === version ? "hatchmark:live" : "hatchmark:reload", {});
       });
       server.middlewares.use((req, res, next) => {
         const handle = async () => {
           const url = new URL(req.url ?? "/", "http://localhost");
-          trace(`request ${url.pathname}`);
           const pathname = decodeURIComponent(url.pathname);
           const asset = assets.files.get(pathname.slice(1)) ?? icons.files.get(pathname.slice(1));
           if (asset) {
