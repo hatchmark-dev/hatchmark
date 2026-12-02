@@ -74,6 +74,27 @@ async function tree(dir: string): Promise<Record<string, string>> {
 }
 
 describe("hatchmark build", () => {
+  it("reports the local day each page's data runs through, as the page header shows it", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: { ...structuredClone(SALES), name, asOfTime: "2026-10-30T02:00:00.000000Z" },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "2026-10-29",
+    );
+    const html = await readFile(path.join(root, "dist/sales/index.html"), "utf8");
+    expect(html).toContain("Data through Oct 29, 2026");
+  });
+
   it("writes one page per dashboard plus hashed assets, with relative URLs only", async () => {
     const root = await project();
     const result = await build(ctx(root), {}, deps);
@@ -86,7 +107,7 @@ describe("hatchmark build", () => {
         {
           dashboard: "sales",
           path: "dist/sales/index.html",
-          as_of: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          data_through: "2026-10-31",
         },
       ],
     });
