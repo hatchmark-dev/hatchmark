@@ -169,6 +169,57 @@ describe("heatmap", () => {
     }
   });
 
+  it("pins the column names below a phone's navigation bar and to the top beside the sidebar", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "hm-hx-nav-"));
+    try {
+      await cp(
+        new URL("../../assets/runtime/hatchmark.js", import.meta.url),
+        path.join(dir, "hatchmark.js"),
+      );
+      const file = path.join(dir, "index.html");
+      await writeFile(
+        file,
+        renderDashboardPage(variant("heatmap-category"), {
+          assets: { runtime: "hatchmark.js", fonts: {} },
+          nav: {
+            current: "grid",
+            groups: [
+              {
+                links: [
+                  { name: "grid", label: "Grid" },
+                  { name: "other", label: "Other" },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      for (const width of [390, 1280]) {
+        const tab = await browser.newPage({ viewport: { width, height: 240 } });
+        await tab.goto(`file://${file}`);
+        const table = tab.locator("table.hm-hx-t").first();
+        const top = await table.evaluate((t) => t.getBoundingClientRect().top + window.scrollY);
+        await tab.evaluate((y) => window.scrollTo(0, y), top + 30);
+        const bar =
+          width < 600
+            ? await tab.locator(".hm-nav").evaluate((n) => n.getBoundingClientRect().bottom)
+            : 0;
+        if (width < 600) expect(bar).toBeGreaterThan(40);
+        const gap = () =>
+          table
+            .locator("thead th")
+            .first()
+            .evaluate((th) => th.getBoundingClientRect().top)
+            .then((y) => y - bar);
+        await expect.poll(gap).toBeGreaterThanOrEqual(0);
+        expect(await gap()).toBeLessThanOrEqual(2.5);
+        await tab.close();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("picks a row by its name and filters the page's other blocks to it", async () => {
     const html = await readFile(path.join(root, "dist", "picks", "index.html"), "utf8");
     const segments: SegmentData = readSegments(

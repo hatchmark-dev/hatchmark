@@ -70,7 +70,8 @@ other: true
 A table past 15 rows keeps its header and total in view:
 
 - **`page`**, the default for a table alone in its grid row: the card grows with its rows and the
-  page scrolls, with the header pinned to the top of the window and the total to the bottom.
+  page scrolls, with the header pinned to the top of the window (below the page's bar on a phone) and
+  the total to the bottom.
 - **`scroll`**, the default for a table that shares its row: the card keeps about 16 rows and scrolls
   inside, so the cards in the row stay level.
 

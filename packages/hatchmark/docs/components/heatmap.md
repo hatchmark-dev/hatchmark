@@ -96,8 +96,9 @@ colour of its status, with a key of statuses below.
   cells. On a narrow card the tooltip sits above the grid instead.
 - Picking a row name filters the page's other blocks to that value, as on a bar list or table.
 - The grid is a table, so screen readers read each cell with its row and column names. The row names
-  stay in view while the grid scrolls sideways, and the header row while it scrolls down. On a phone,
-  column names longer than four characters turn upright.
+  stay in view while the grid scrolls sideways. The card shows every row, and the header row stays at
+  the top of the window, below the page's bar on a phone, while the page scrolls past a tall grid. On
+  a phone, column names longer than four characters turn upright.
 - Light and dark themes use the theme's sequential, diverging and categorical colours, with the
   number in each cell drawn in the ink that reads on its fill.
 

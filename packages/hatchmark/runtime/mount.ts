@@ -8,7 +8,7 @@ import { attachMap } from "./map.js";
 import { attachMarks, scatterPoints } from "./marks.js";
 import { writeParam } from "./period-control.js";
 import { canPick, listenForPicks, paintPicks, tagPicks } from "./picks.js";
-import { wireTable } from "./table.js";
+import { pinToViewport, wireTable } from "./table.js";
 import { attachZoom, type Lifetime, prepareZoom, resetZoom, zoomLabel, zoomTo } from "./zoom.js";
 
 interface RuntimeSeries {
@@ -938,8 +938,11 @@ export function mount(root: ParentNode, parent?: AbortSignal): () => void {
   for (const [card, own] of claim("zoom")) attachZoom(card, { signal: own, remount });
   for (const [figure, own] of claim("map")) attachMap(figure, own);
   for (const [grid, own] of claim("cohort")) attachGrid(grid, "hm-co", "Retained", own);
-  for (const [grid, own] of claim("heatmap"))
+  for (const [grid, own] of claim("heatmap")) {
     attachGrid(grid, "hm-hx", grid.dataset.hmM ?? "", own);
+    const table = grid.querySelector<HTMLTableElement>("table.hm-hx-t");
+    if (table) pinToViewport(table, own);
+  }
   for (const [card, own] of claim("table")) wireTable(card, own);
   for (const [host, own] of claim("picks")) listenForPicks(host, own);
   for (const [kpi, own] of claim("kpi")) ownKpi(kpi, own);

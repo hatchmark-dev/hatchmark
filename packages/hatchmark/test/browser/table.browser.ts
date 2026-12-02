@@ -212,6 +212,24 @@ beforeAll(async () => {
     );
     urls[name] = `file://${path.join(dir, `${name}.html`)}`;
   }
+  await writeFile(
+    path.join(dir, "tall-nav.html"),
+    renderDashboardPage(pages.tall as DashboardData, {
+      assets: { runtime: "hatchmark.js", fonts },
+      nav: {
+        current: "tall",
+        groups: [
+          {
+            links: [
+              { name: "tall", label: "Tall" },
+              { name: "other", label: "Other" },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  urls.tallNav = `file://${path.join(dir, "tall-nav.html")}`;
 });
 
 afterAll(async () => {
@@ -841,6 +859,16 @@ describe("overflow: page or scroll, by layout", () => {
       await page.close();
     });
   }
+
+  it("pins the header below a phone's navigation bar", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 } });
+    await page.goto(urls.tallNav ?? "");
+    const p = await probe(page, 700);
+    const bar = await page.locator(".hm-nav").evaluate((n) => n.getBoundingClientRect().bottom);
+    expect(bar).toBeGreaterThan(40);
+    expect(Math.abs(p.head - bar)).toBeLessThan(1);
+    await page.close();
+  });
 
   it("prints a scrolled page-mode table with the header and total in place", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 600 } });

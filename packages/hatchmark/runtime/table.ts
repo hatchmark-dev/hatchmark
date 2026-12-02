@@ -153,9 +153,19 @@ function revealFocus(wrap: HTMLElement, table: HTMLTableElement, signal: AbortSi
 
 // CSS sticky cannot pin to the viewport here: on a phone the card scrolls sideways, so it
 // becomes the sticky container.
-function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
+export function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
   const head = [...(table.tHead?.rows[0]?.cells ?? [])];
   const foot = [...(table.tFoot?.rows[0]?.cells ?? [])];
+  const bars = document.querySelectorAll<HTMLElement>(".hm-nav,.hm-band-controls");
+  const coveredTop = (box: DOMRect) => {
+    let top = 0;
+    for (const bar of bars) {
+      const r = bar.getBoundingClientRect();
+      if (r.bottom > top && r.top <= Number.parseFloat(getComputedStyle(bar).top) + 0.5)
+        if (r.left < box.right && r.right > box.left) top = r.bottom;
+    }
+    return top;
+  };
   let queued = false;
   const update = () => {
     queued = false;
@@ -167,7 +177,7 @@ function pinToViewport(table: HTMLTableElement, signal: AbortSignal): void {
         (table.tHead?.getBoundingClientRect().height ?? 0) -
         (table.tFoot?.getBoundingClientRect().height ?? 0),
     );
-    const down = Math.min(room, Math.max(0, -box.top));
+    const down = Math.min(room, Math.max(0, coveredTop(box) - box.top));
     const up = Math.min(room, Math.max(0, box.bottom - window.innerHeight));
     for (const cell of head) cell.style.transform = down > 0 ? `translateY(${down}px)` : "";
     for (const cell of foot) cell.style.transform = up > 0 ? `translateY(${-up}px)` : "";
