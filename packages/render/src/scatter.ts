@@ -252,7 +252,7 @@ export function renderScatter(
     pts,
   };
   if (standalone !== undefined || placed.length < CANVAS_FROM) {
-    const outlined = markDensity(placed, scatterOrder(block), plotWidth * plotHeight).edge;
+    const outlined = markCoverage(placed, plotWidth * plotHeight) <= DENSE_COVERAGE;
     const marks = placed
       .map((c) => {
         const color = scatterColor(block, c.p);
@@ -284,13 +284,17 @@ const DENSE_COVERAGE = 0.2;
 const MARK_FILL = 0.7;
 const MIN_DENSE_FILL = 0.35;
 
+function markCoverage(placed: Placed[], plotArea: number): number {
+  const covered = placed.reduce((sum, c) => sum + Math.PI * c.r * c.r, 0);
+  return plotArea > 0 ? covered / plotArea : 0;
+}
+
 function markDensity(
   placed: Placed[],
   order: number[],
   plotArea: number,
 ): { fill: number; solo: number[]; edge: boolean } {
-  const covered = placed.reduce((sum, c) => sum + Math.PI * c.r * c.r, 0);
-  const coverage = plotArea > 0 ? covered / plotArea : 0;
+  const coverage = markCoverage(placed, plotArea);
   if (coverage <= DENSE_COVERAGE) return { fill: MARK_FILL, solo: [], edge: true };
   const faded = MARK_FILL * Math.sqrt(DENSE_COVERAGE / coverage);
   const fill = Math.round(Math.min(MARK_FILL, Math.max(MIN_DENSE_FILL, faded)) * 100) / 100;
