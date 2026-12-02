@@ -5,6 +5,14 @@ import type { PagePeriods, PageSegments, SpecFilter } from "../../src/render/pag
 import type * as Render from "../../src/render/spec-types.js";
 import type * as Spec from "../../src/spec/index.js";
 
+type SelectOption = NonNullable<
+  Extract<Spec.DashboardFilter, { type: "select" }>["options"]
+>[number];
+type MapGeography = Extract<Spec.LeafBlock, { type: "map" }>["geo"];
+type ConfigAnchors = {
+  [K in keyof Render.Anchors]-?: NonNullable<NonNullable<Spec.ProjectConfig["anchors"]>[K]>;
+};
+
 describe("the render model's spec types", () => {
   it("accept exactly what the spec's schemas accept", () => {
     expectTypeOf<Spec.TimeGrain>().toExtend<Render.TimeGrain>();
@@ -21,6 +29,12 @@ describe("the render model's spec types", () => {
     expectTypeOf<Render.Format>().toExtend<Spec.Format>();
     expectTypeOf<Spec.NavConfig>().toExtend<Render.NavConfig>();
     expectTypeOf<Render.NavConfig>().toExtend<Spec.NavConfig>();
+    expectTypeOf<SelectOption>().toExtend<Render.SelectValue>();
+    expectTypeOf<Render.SelectValue>().toExtend<SelectOption>();
+    expectTypeOf<MapGeography>().toExtend<Render.GeographyId>();
+    expectTypeOf<Render.GeographyId>().toExtend<MapGeography>();
+    expectTypeOf<ConfigAnchors>().toExtend<Render.Anchors>();
+    expectTypeOf<Render.Anchors>().toExtend<ConfigAnchors>();
   });
 
   it("take what the engine builds for a page", () => {
