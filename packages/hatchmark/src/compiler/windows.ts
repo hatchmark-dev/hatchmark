@@ -151,8 +151,8 @@ function anchored(unit: TimeGrain, anchors: Anchors): ResolvedGrain {
  *   A window of whole months (start and end on the 1st) shifted by months, quarters or years moves
  *   both ends and stays whole months. Any other window moves its first and last day, each keeping
  *   its day of the month clamped to the target month (Mar 31 minus a month is Feb 28/29), so it is
- *   never empty, and a {shift} by months or quarters moves a last day at a month's end to the
- *   target month's end (Feb 29 minus a month is Jan 31); day and week shifts keep its day count
+ *   never empty, and a {shift} by months or quarters moves a first or last day at a month's end
+ *   to the target month's end (Feb 29 minus a month is Jan 31); day and week shifts keep its day count
  *   exactly, and a to-date range covers the same elapsed days of its bucket.
  * - all_time is unbounded and has no comparison: undefined for any shift but "none".
  * - Throws a RangeError for a window that reaches outside SUPPORTED_DATES, current or shifted.
