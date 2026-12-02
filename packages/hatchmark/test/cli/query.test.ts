@@ -1,4 +1,4 @@
-import { appendFile, copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -67,6 +67,16 @@ describe("hatchmark query", () => {
     await rm(path.join(root, "dashboards/sales-overview.yaml"));
     expect(hyphenated.code).toBe(0);
     expect(hyphenated.json().values).toEqual(answer.values);
+
+    await mkdir(path.join(root, "dashboards/finance"));
+    await copyFile(
+      path.join(root, "dashboards/sales.yaml"),
+      path.join(root, "dashboards/finance/close.yaml"),
+    );
+    const nested = await cli(["query", "revenue", "orders", "--dashboard", "finance/close"]);
+    await rm(path.join(root, "dashboards/finance"), { recursive: true });
+    expect(nested.code).toBe(0);
+    expect(nested.json().values).toEqual(answer.values);
     expect((await cli(["query", "revenue", "--dashboard", "Sales Overview"])).json()).toMatchObject(
       {
         ok: false,

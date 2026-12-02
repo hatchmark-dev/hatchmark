@@ -78,7 +78,7 @@ import {
   rowWidths,
   stripFits,
 } from "./spec/layout.js";
-import type { NavGroup } from "./spec/nav.js";
+import { type NavGroup, pageHref, pageRoot } from "./spec/nav.js";
 import type { FaviconFile, GeographyId } from "./spec-types.js";
 import { esc, scriptJson } from "./svg.js";
 import { renderWaterfall, waterfallHeight } from "./waterfall.js";
@@ -1757,7 +1757,7 @@ export function pageLinksScript(pages: readonly PageLink[], current: string | un
       page.filters.filter((f) => shared.has(f)).map((f) => f.split(":")[1]),
     ]),
   );
-  return `<script type="application/json" data-hm-pages data-hm-base="${current === undefined ? "./" : "../"}">${scriptJson(keep)}</script>`;
+  return `<script type="application/json" data-hm-pages data-hm-base="${current === undefined ? "./" : pageRoot(current)}">${scriptJson(keep)}</script>`;
 }
 
 function logoHtml(svg: string | undefined): string {
@@ -1770,7 +1770,7 @@ function logoHtml(svg: string | undefined): string {
  * static host and under any sub-path.
  */
 export function renderRootPage(project: string, first: { name: string; title: string }): string {
-  const href = `./${encodeURIComponent(first.name)}/`;
+  const href = `./${pageHref(first.name)}`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1801,7 +1801,7 @@ function navList(nav: PageNav, id: string): string {
       const links = g.links
         .map(
           (l) =>
-            `<li><a href="../${esc(encodeURIComponent(l.name))}/" title="${esc(l.label)}"${l.name === nav.current ? ' aria-current="page"' : ""}>${esc(l.label)}</a></li>`,
+            `<li><a href="${esc(pageRoot(nav.current) + pageHref(l.name))}" title="${esc(l.label)}"${l.name === nav.current ? ' aria-current="page"' : ""}>${esc(l.label)}</a></li>`,
         )
         .join("");
       return g.label === undefined
@@ -1815,7 +1815,7 @@ function navHtml(nav: PageNav, project: string, logo: string | undefined): strin
   const first = nav.groups[0]?.links[0]?.name ?? nav.current;
   const current = nav.groups.flatMap((g) => g.links).find((l) => l.name === nav.current);
   const brand = `${logo === undefined ? "" : logoHtml(logo)}<span class="hm-nav-name">${esc(project)}</span><span class="hm-nav-here" aria-hidden="true">${esc(current?.label ?? "")}</span>`;
-  const name = `<a class="hm-nav-project" href="../${esc(encodeURIComponent(first))}/">${brand}</a>`;
+  const name = `<a class="hm-nav-project" href="${esc(pageRoot(nav.current) + pageHref(first))}">${brand}</a>`;
   const find = `<button type="button" class="hm-find" aria-haspopup="dialog" data-hm-find>${FIND_ICON}<span>Find a page</span><kbd hidden></kbd></button>`;
   const search = `<button type="button" class="hm-nav-menu" aria-label="Find a page" aria-haspopup="dialog" data-hm-find>${SEARCH_ICON}</button>`;
   const menu = `<button type="button" class="hm-nav-menu" aria-label="Pages" aria-controls="hm-sheet" aria-expanded="false" data-hm-sheet-open>${MENU_ICON}</button>`;

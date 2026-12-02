@@ -428,6 +428,35 @@ describe("hatchmark dev", { timeout: 30_000 }, () => {
       expect(await href()).toBeUndefined();
     });
   });
+
+  it("serves a page added in a folder at its path, and drops it when the file goes", async () => {
+    hmr.clear();
+    await mkdir(path.join(dir, "dashboards/finance"), { recursive: true });
+    await writeFile(
+      path.join(dir, "dashboards/finance/close.yaml"),
+      await readFile(path.join(dir, "dashboards/sales.yaml"), "utf8"),
+    );
+    await hmr.next("hatchmark:reload", 15_000, "finance/close");
+    await server.idle();
+    const response = await fetch(new URL("/finance/close/", server.url));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toMatch(/="\.\.\/\.\.\/_hatchmark\//);
+    expect(html).not.toMatch(/="\.\.\/_hatchmark\//);
+    expect(html).toContain('href="../../sales/"');
+    const redirect = await fetch(new URL("/finance/close", server.url), { redirect: "manual" });
+    expect(redirect.headers.get("location")).toBe("/finance/close/");
+    const sales = await (await fetch(new URL("/sales/", server.url))).text();
+    expect(sales).toContain('href="../finance/close/"');
+
+    hmr.clear();
+    await rm(path.join(dir, "dashboards/finance"), { recursive: true });
+    await hmr.next("hatchmark:reload", 15_000, "finance/close");
+    await server.idle();
+    const gone = await fetch(new URL("/finance/close/", server.url));
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain("dashboards/finance/close.yaml does not exist");
+  });
 });
 
 const quietIO = {

@@ -18,7 +18,8 @@ export {
 export const IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /** Dashboard and report names: the file name without .yaml, so lowercase letters, digits, _ and -. */
-export const DASHBOARD_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+/** A page's name with its folders, such as finance/close for dashboards/finance/close.yaml. */
+export const DASHBOARD_PATH_PATTERN = /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/;
 
 export const identifier = z
   .string()

@@ -3,7 +3,7 @@ import {
   columnName,
   comparison,
   customIssue,
-  DASHBOARD_NAME_PATTERN,
+  DASHBOARD_PATH_PATTERN,
   grainSchema,
   identifier,
   rangeSchema,
@@ -70,8 +70,9 @@ export const metricQuerySchema = z
       }),
     dashboard: z
       .string()
-      .regex(DASHBOARD_NAME_PATTERN, {
-        error: "dashboard names are lowercase letters, digits, _ and -, such as sales-overview",
+      .regex(DASHBOARD_PATH_PATTERN, {
+        error:
+          "dashboard names are lowercase letters, digits, _ and -, such as sales-overview, with any folders before them, such as finance/close",
       })
       .optional()
       .meta({

@@ -8,7 +8,7 @@ import {
   type SpecNode,
 } from "../diagnostics/index.js";
 import {
-  DASHBOARD_NAME_PATTERN,
+  DASHBOARD_PATH_PATTERN,
   GLOB_CHARACTERS,
   hasColumn,
   IDENTIFIER_PATTERN,
@@ -71,7 +71,10 @@ export const SPEC_SCHEMAS = schemas;
 /** One parsed spec file. spec is set only when the file parsed and passed its schema. */
 export interface SpecFile<K extends SpecKind = SpecKind> {
   kind: K;
-  /** Metric or dashboard name: the file name without .yaml. */
+  /**
+   * Metric or dashboard name: the file name without .yaml. A dashboard or report in a folder under
+   * its directory is named by its path, such as finance/close for dashboards/finance/close.yaml.
+   */
   name: string;
   /** Project-relative path with forward slashes. */
   file: string;
@@ -132,14 +135,15 @@ export function parseSpecFile<K extends SpecKind>(
   kind: K,
   file: string,
   text: string,
+  path?: string,
 ): SpecFile<K> {
-  const base = file.slice(file.lastIndexOf("/") + 1);
+  const base = path ?? file.slice(file.lastIndexOf("/") + 1);
   const name = base.endsWith(SPEC_EXTENSION) ? base.slice(0, -SPEC_EXTENSION.length) : base;
   const { document, diagnostics } = parseYamlFile(file, text);
   diagnostics.push(...commentedValues(document));
   const result: SpecFile<K> = { kind, name, file, document, diagnostics };
   if (kind !== "project") {
-    const pattern = kind === "dashboard" ? DASHBOARD_NAME_PATTERN : IDENTIFIER_PATTERN;
+    const pattern = kind === "dashboard" ? DASHBOARD_PATH_PATTERN : IDENTIFIER_PATTERN;
     const keyword = kind === "metric" && KEYWORDS.has(name);
     if (!pattern.test(name) || keyword) {
       diagnostics.push({
@@ -153,7 +157,9 @@ export function parseSpecFile<K extends SpecKind>(
           ? `and, or, not and null are operators in expressions; rename the file, such as ${name}_count.yaml`
           : kind !== "dashboard"
             ? `${kind} names are lowercase snake_case, such as ${kind === "metric" ? "net_revenue" : "external_customers"}.yaml`
-            : "dashboard names are lowercase letters, digits, _ and -, such as sales-overview.yaml",
+            : name.includes("/")
+              ? "dashboard and folder names are lowercase letters, digits, _ and -, such as finance/sales-overview.yaml"
+              : "dashboard names are lowercase letters, digits, _ and -, such as sales-overview.yaml",
         docs: docsCommand("HM1004"),
       });
     }
@@ -181,8 +187,8 @@ export function parseSpecFile<K extends SpecKind>(
 export const REPORTS_DIR = "reports";
 
 /** One Markdown report, read as the dashboard its frontmatter, prose and block fences describe. */
-export function parseReportFile(file: string, text: string): SpecFile<"dashboard"> {
-  const base = file.slice(file.lastIndexOf("/") + 1);
+export function parseReportFile(file: string, text: string, path?: string): SpecFile<"dashboard"> {
+  const base = path ?? file.slice(file.lastIndexOf("/") + 1);
   const name = base.slice(0, -REPORT_EXTENSION.length);
   const { document, diagnostics, breaks } = readReport(file, text);
   const result: SpecFile<"dashboard"> = {
@@ -193,13 +199,15 @@ export function parseReportFile(file: string, text: string): SpecFile<"dashboard
     diagnostics,
     report: { breaks },
   };
-  if (!DASHBOARD_NAME_PATTERN.test(name)) {
+  if (!DASHBOARD_PATH_PATTERN.test(name)) {
     diagnostics.push({
       code: "HM1004",
       severity: "error",
       message: `invalid report file name "${base}"`,
       file,
-      help: "report names are lowercase letters, digits, _ and -, such as 2026-10.md",
+      help: name.includes("/")
+        ? "report and folder names are lowercase letters, digits, _ and -, such as finance/2026-10.md"
+        : "report names are lowercase letters, digits, _ and -, such as 2026-10.md",
       docs: docsCommand("HM1004"),
     });
   }
@@ -248,6 +256,12 @@ export interface ProjectHost {
   readText(file: string): Promise<string | undefined>;
   /** Names of the files (not directories) directly inside a directory; empty when it is missing. */
   listFiles(dir: string): Promise<string[]>;
+  /**
+   * Optional: names of the directories directly inside a directory, links excluded; empty when it
+   * is missing. Dashboards and reports in these folders are read too. Hosts without it read only
+   * the files directly inside the dashboards and reports directories.
+   */
+  listDirs?(dir: string): Promise<string[]>;
   /**
    * Optional: the name of every entry in a directory of the project, links included, spelled as the
    * directory stores it. Hosts without it fall back to listFiles.
@@ -363,8 +377,20 @@ function dirSetting(
   return typeof raw === "string" ? raw : fallback;
 }
 
+async function listTree(host: ProjectHost, dir: string): Promise<string[]> {
+  const folders = (await host.listDirs?.(dir)) ?? [];
+  const nested = await Promise.all(
+    folders
+      .filter((name) => !name.startsWith("."))
+      .map(async (folder) =>
+        (await listTree(host, `${dir}/${folder}`)).map((name) => `${folder}/${name}`),
+      ),
+  );
+  return [...(await host.listFiles(dir)), ...nested.flat()];
+}
+
 /**
- * Reads hatchmark.yaml, every metric and dashboard file, and checks that each source's data file
+ * Reads hatchmark.yaml, every metric and dashboard file (dashboards and reports in folders too), and checks that each source's data file
  * exists. Returns undefined for the project when there is no config file. A spec file with another
  * extension (a .json or .yml file) is not read; each one gets HM1007 naming the .yaml file expected.
  */
@@ -418,8 +444,10 @@ export async function loadProject(
     ["segment", "segmentsDir", project.segments],
   ] as const) {
     const dir = normalizePath(dirSetting(config, key));
-    const listed = (await host.listFiles(dir)).sort();
     const root = dir === "" || dir === ".";
+    const listed =
+      kind === "dashboard" && !root ? await listTree(host, dir) : await host.listFiles(dir);
+    listed.sort();
     const inDir = (name: string): string => (root ? name : `${dir}/${name}`);
     if (!root)
       for (const name of listed)
@@ -428,18 +456,18 @@ export async function loadProject(
       const file = inDir(name);
       const text = await host.readText(file);
       if (text === undefined) continue;
-      const spec = parseSpecFile(kind, file, text);
+      const spec = parseSpecFile(kind, file, text, name);
       (target as Map<string, SpecFile>).set(spec.name, spec);
     }
   }
 
   const reported: Diagnostic[] = [];
-  for (const name of (await host.listFiles(REPORTS_DIR)).sort()) {
+  for (const name of (await listTree(host, REPORTS_DIR)).sort()) {
     if (!name.endsWith(REPORT_EXTENSION)) continue;
     const file = `${REPORTS_DIR}/${name}`;
     const text = await host.readText(file);
     if (text === undefined) continue;
-    const report = parseReportFile(file, text);
+    const report = parseReportFile(file, text, name);
     const taken = project.dashboards.get(report.name);
     if (taken !== undefined) {
       reported.push({

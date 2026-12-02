@@ -68,6 +68,7 @@ import {
   type NavGroup,
   type Project,
   type ProjectConfig,
+  pageRoot,
   parseDiagnostics,
   projectNav,
 } from "../../spec/index.js";
@@ -323,12 +324,12 @@ export async function build(
   const nav = siteNav(project);
   for (const { data, periods, segments } of pages) {
     const html = renderDashboardPage(data, {
-      assets: assetsFrom("../"),
+      assets: assetsFrom(pageRoot(data.name)),
       ...look,
       ...(links ? { pages: links } : {}),
       ...(pages.length > 1 ? { nav: { groups: nav.groups, current: data.name } } : {}),
       sources,
-      ...(flags.freshness ? { status: `../${STATUS}` } : {}),
+      ...(flags.freshness ? { status: `${pageRoot(data.name)}${STATUS}` } : {}),
       geographies: usedGeographies(data.blocks),
       ...(periods ? { periods } : {}),
       ...(segments ? { segments } : {}),
@@ -490,12 +491,12 @@ export async function writeOutput(
   try {
     for (const [file, content] of ordered) {
       const target = path.join(outDir, ...file.split("/"));
-      await mkdir(path.dirname(target), { recursive: true });
       const unsafe = await unsafeTarget(outDir, file);
       if (unsafe !== undefined) {
         await discard();
         return refuse(unsafe);
       }
+      await mkdir(path.dirname(target), { recursive: true });
       const fresh = await openFresh(target);
       if (fresh === undefined) {
         await discard();

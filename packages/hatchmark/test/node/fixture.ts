@@ -62,7 +62,9 @@ export async function writeExample(
   const base = fromYaml(await readFile(path.join(EXAMPLE, "hatchmark.yaml"), "utf8"));
   await writeFile(path.join(root, "hatchmark.yaml"), toYaml({ ...base, ...config }));
   for (const [name, d] of Object.entries(dashboards)) {
-    await writeFile(path.join(root, "dashboards", `${name}.yaml`), toYaml(d));
+    const file = path.join(root, "dashboards", `${name}.yaml`);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, toYaml(d));
   }
   return root;
 }
