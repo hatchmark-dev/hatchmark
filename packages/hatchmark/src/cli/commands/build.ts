@@ -27,6 +27,7 @@ import {
 } from "@hatchmark/render/index.js";
 import { zoomable } from "@hatchmark/render/zoom.js";
 import {
+  blockReach,
   type CombineData,
   type DashboardData,
   type DashboardExecutor,
@@ -62,8 +63,6 @@ import {
 } from "../../node/index.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
-  blockMetricSets,
-  blockSources,
   checkReferences,
   type FaviconFile,
   type GeographyId,
@@ -345,12 +344,7 @@ export async function build(
   const manifest: SplitManifest = { format_version: "1", pages: [] };
   for (const page of pages) {
     const { data } = page;
-    const split = flags.split
-      ? splitPage(page, {
-          metrics: blockMetricSets(project, data.name),
-          sources: blockSources(project, data.name),
-        })
-      : undefined;
+    const split = flags.split ? splitPage(page, blockReach(project, data.name)) : undefined;
     const shown = split?.shell.page ?? page;
     const { periods, segments } = shown;
     const rendered = renderDashboardPage(shown.data, {

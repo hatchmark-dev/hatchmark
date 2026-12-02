@@ -1,4 +1,5 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { blockMetricSets, blockSources, type Project } from "../spec/index.js";
 import { textComparer } from "./assemble.js";
 import type { PageData } from "./page-state.js";
 import type {
@@ -9,12 +10,12 @@ import type {
   PeriodData,
 } from "./period-data.js";
 import type { BlockPlan, PlannedQuery, QueryPlan, QueryResult } from "./plan.js";
+import { planDashboard } from "./planner.js";
 import {
   type CrossfilterChoices,
   compareOptions,
   crossKey,
   type PickState,
-  type SegmentData,
   type SegmentState,
 } from "./segment-build.js";
 
@@ -48,6 +49,44 @@ export interface SplitPart {
 export interface BlockReach {
   metrics: ReadonlyMap<string, readonly string[]>;
   sources: ReadonlyMap<string, readonly string[]>;
+  /** The crossfilter columns whose picks change the block's data, each with the blocks drawing it. */
+  picks: ReadonlyMap<string, readonly BlockPick[]>;
+}
+
+export interface BlockPick {
+  column: string;
+  drawnBy: readonly string[];
+}
+
+/** What each block of a dashboard reaches, from its spec alone. */
+export function blockReach(project: Project, dashboard: string): BlockReach {
+  const { plan } = planDashboard({ ...project, crossfilter: true }, dashboard);
+  return {
+    metrics: blockMetricSets(project, dashboard),
+    sources: blockSources(project, dashboard),
+    picks: plan ? blockPicks(plan) : new Map(),
+  };
+}
+
+/** The crossfilter columns each block of a plan follows or draws (BlockReach.picks). */
+export function blockPicks(plan: QueryPlan): Map<string, BlockPick[]> {
+  const queries = new Map(plan.queries.map((q) => [q.id, q]));
+  const picks = new Map<string, BlockPick[]>();
+  for (const param of plan.params) {
+    if (param.kind !== "select" || param.crossfilter === undefined) continue;
+    const drawnBy = param.crossfilter;
+    for (const block of plan.blocks) {
+      const follows = block.queryIds.some((id) =>
+        queries.get(id)?.params.some((p) => p.id === param.id),
+      );
+      if (!follows && !drawnBy.includes(block.blockId)) continue;
+      picks.set(block.blockId, [
+        ...(picks.get(block.blockId) ?? []),
+        { column: param.id, drawnBy },
+      ]);
+    }
+  }
+  return picks;
 }
 
 /** A page without its blocks, and the order joinPage puts the parts' pieces back in. */
@@ -528,27 +567,33 @@ export function splitPage(page: PageData, reach: BlockReach): SplitPage {
           }
         : own,
     };
-    const pickParts = choices.flatMap((c): SplitPart[] => {
+    const pickParts = (reach.picks.get(block) ?? []).map(({ column, drawnBy }): SplitPart => {
       const held = Object.fromEntries(
-        Object.entries(picks).filter((entry) => columnOf(entry[0]) === c.id && !mine(entry)),
+        Object.entries(picks).filter((entry) => columnOf(entry[0]) === column && !mine(entry)),
       );
-      if (!Object.values(held).some(holdsData)) return [];
       const keys = new Set(Object.keys(held).map(optionOf));
-      return [
-        {
-          block,
-          pick: c.id,
-          metrics: [...new Set([...setOf(block), ...c.blocks.flatMap(setOf)])].sort(),
-          page: {
-            ...shell,
-            segments: {
-              ...(shell.segments as SegmentData),
-              crossfilter: [{ ...c, options: c.options.filter((o) => keys.has(o.key)) }],
-              picks: held,
-            },
-          },
-        },
-      ];
+      const choice = choices.find((c) => c.id === column);
+      return {
+        block,
+        pick: column,
+        metrics: [...new Set([...setOf(block), ...drawnBy.flatMap(setOf)])].sort(),
+        page: shell.segments
+          ? {
+              ...shell,
+              segments: {
+                ...shell.segments,
+                ...(shell.segments.crossfilter
+                  ? {
+                      crossfilter: choice
+                        ? [{ ...choice, options: choice.options.filter((o) => keys.has(o.key)) }]
+                        : [],
+                    }
+                  : {}),
+                ...(shell.segments.picks ? { picks: held } : {}),
+              },
+            }
+          : shell,
+      };
     });
     return [main, ...pickParts];
   });
@@ -571,14 +616,6 @@ function shownKeys(page: PageData, block: string): Set<string> {
   for (const [header, state] of Object.entries(states))
     walk(header, { data: state.data, periods: state.periods });
   return shown;
-}
-
-function holdsData(pick: PickState): boolean {
-  return (
-    Object.values(pick.blocks).some((list) => list.length > 0) ||
-    Object.keys(pick.custom?.queries ?? {}).length > 0 ||
-    (pick.custom?.plan?.blocks.length ?? 0) > 0
-  );
 }
 
 function ordered<T>(items: T[], key: (item: T) => string, order: readonly string[]): T[] {

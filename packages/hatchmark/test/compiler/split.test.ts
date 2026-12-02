@@ -4,9 +4,9 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { build } from "../../src/cli/commands/build.js";
 import type { CommandContext } from "../../src/cli/io.js";
-import { joinPage, splitPage } from "../../src/compiler/index.js";
+import { blockReach, joinPage, splitPage } from "../../src/compiler/index.js";
 import type { PageData } from "../../src/compiler/page-state.js";
-import { blockMetricSets, blockSources, type Project } from "../../src/spec/index.js";
+import { blockMetricSets, type Project } from "../../src/spec/index.js";
 import { EXAMPLE, loadAt, removeProjects, writeProject } from "../node/fixture.js";
 
 const REPO_EXAMPLES = path.resolve(EXAMPLE, "../../../../examples");
@@ -124,10 +124,7 @@ describe("splitPage and joinPage", { timeout: 120_000 }, async () => {
       const { project, pages } = await builtPages(example);
       expect(pages.size).toBeGreaterThan(0);
       for (const [name, page] of pages) {
-        const reach = {
-          metrics: blockMetricSets(project, name),
-          sources: blockSources(project, name),
-        };
+        const reach = blockReach(project, name);
         const { shell, parts } = splitPage(page, reach);
         const joined = joinPage(
           shell,
@@ -261,10 +258,7 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
         await readFile(path.join(root, "dist/_hatchmark/api/dashboards/margins.json"), "utf8"),
       );
       const sets = blockMetricSets(project, "margins");
-      const split = splitPage(page as PageData, {
-        metrics: sets,
-        sources: blockSources(project, "margins"),
-      });
+      const split = splitPage(page as PageData, blockReach(project, "margins"));
       const byKey = new Map(
         split.parts.map((p) => [p.pick === undefined ? p.block : `${p.block}@${p.pick}`, p]),
       );
