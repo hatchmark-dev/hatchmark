@@ -34,29 +34,7 @@ interface Known {
   reason: string;
 }
 
-const VALUE_PAIR = /^[€$]?\d[\d,.]*[KMB%]? \/ [€$]?\d[\d,.]*[KMB%]?$/;
-
 const KNOWN: Known[] = [
-  {
-    page: /^gallery\/bar-horizontal-grouped$/,
-    viewports: ["390"],
-    rule: "collision",
-    scope: /^svg hm-card hm-bar$/,
-    text: VALUE_PAIR,
-    atLeast: 1,
-    reason:
-      "the value labels of a grouped horizontal bar sit 10px apart, so their figures almost touch",
-  },
-  {
-    page: /^fixture\/crowded-grouped-bars$/,
-    viewports: ["1440", "390"],
-    rule: "collision",
-    scope: /^svg hm-card hm-bar$/,
-    text: VALUE_PAIR,
-    atLeast: 1,
-    reason:
-      "the value labels of a grouped horizontal bar sit 10px apart, so their figures almost touch",
-  },
   {
     page: /^gallery\/map-us-tiles-square$/,
     viewports: ["1440"],
@@ -427,32 +405,30 @@ describe("the checker itself", () => {
       measure,
       scope,
     });
-    const bars = "svg hm-card hm-bar";
-    const fixture = KNOWN[1] as Known;
-    const page = "fixture/crowded-grouped-bars";
-    expect(tolerated(fixture, page, "1440", at("collision", "€269 / €328", 1.3, bars))).toBe(true);
-    expect(tolerated(fixture, page, "1440", at("collision", "€269 / €328", -0.5, bars))).toBe(
-      false,
-    );
-    expect(tolerated(fixture, page, "1440", at("collision", "BAD1 / BAD2", 1.3, bars))).toBe(false);
-    expect(
-      tolerated(
-        KNOWN[0] as Known,
-        "gallery/bar-horizontal-grouped",
-        "1440",
-        at("collision", "413 / 888", 1.3, bars),
-      ),
-    ).toBe(false);
-    const maps = KNOWN[3] as Known;
+    const map = "svg hm-card hm-map-card";
+    const [square, maps, palette] = KNOWN as [Known, Known, Known];
+    const tiles = "gallery/map-us-tiles-square";
+    expect(tolerated(square, tiles, "1440", at("small", "AK", 9.2, map))).toBe(true);
+    expect(tolerated(square, tiles, "1440", at("small", "AK", 8.5, map))).toBe(false);
+    expect(tolerated(square, tiles, "1440", at("small", "Alaska", 9.2, map))).toBe(false);
     const grid = "examples/grid-report/index.html";
-    expect(tolerated(maps, grid, "390", at("small", "CT", 11.6, "svg hm-card hm-map-card"))).toBe(
-      true,
-    );
+    expect(tolerated(maps, grid, "390", at("small", "CT", 11.6, map))).toBe(true);
     expect(
       tolerated(maps, grid, "390", at("small", "Unrelated small HTML caption", 11.5, "html page")),
     ).toBe(false);
     expect(
       tolerated(maps, grid, "390", at("small", "Axis label", 11.5, "svg hm-card hm-line")),
+    ).toBe(false);
+    const scatter = "gallery/scatter-color-other";
+    const dots = "svg hm-card hm-scatter";
+    expect(
+      tolerated(palette, scatter, "1440", at("contrast", "series colour c3 #06848d", 2.75, dots)),
+    ).toBe(true);
+    expect(
+      tolerated(palette, scatter, "1440", at("contrast", "series colour c3 #06848d", 1.8, dots)),
+    ).toBe(false);
+    expect(
+      tolerated(palette, scatter, "1440", at("contrast", "series colour c1 #2f5fd0", 2.75, dots)),
     ).toBe(false);
   });
 
