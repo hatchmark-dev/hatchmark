@@ -120,6 +120,31 @@ describe("hatchmark build", () => {
     );
   });
 
+  it("keeps a two-digit year when the data stops at a midnight", async () => {
+    const root = await project();
+    const result = await build(
+      ctx(root),
+      {},
+      {
+        ...deps,
+        runDashboard: async (_project, name) => ({
+          data: {
+            ...structuredClone(SALES),
+            name,
+            asOf: "0099-10-31",
+            asOfTime: "0099-10-30T00:00:00.000000Z",
+            timezone: "UTC",
+          },
+          diagnostics: [],
+        }),
+      },
+    );
+    expect(result.exitCode).toBe(0);
+    expect((result.json as { pages: { data_through: string }[] }).pages[0]?.data_through).toBe(
+      "0099-10-29",
+    );
+  });
+
   it("writes one page per dashboard plus hashed assets, with relative URLs only", async () => {
     const root = await project();
     const result = await build(ctx(root), {}, deps);
