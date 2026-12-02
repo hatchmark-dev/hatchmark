@@ -286,6 +286,9 @@ tests:
 | `data`      | source → file             | Fixture files that replace sources, to pin the definition.           |
 | `name`      | string                    | A label in the results.                                              |
 
+A `window` that reaches past the newest data reads up to the data's horizon, the partial last day
+included, as a dashboard does, and warns HM4031.
+
 ## Checks
 
 | Code   | When                                                                          |

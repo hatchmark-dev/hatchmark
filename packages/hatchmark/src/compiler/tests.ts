@@ -282,7 +282,8 @@ function failure(
 
 /**
  * Runs test index of a metric through the same planner and executor as build: a one-block
- * dashboard over the test's window (flow), or ending with the day of at (point-in-time), a kpi block, or a table
+ * dashboard over the test's window (flow), read like a page's last N days so a window past the
+ * data reads up to its horizon, or ending with the day of at (point-in-time), a kpi block, or a table
  * block by the test's column. where and segments are added to every metric the tested metric
  * reads rows through, so both sides of a ratio or formula see them. The project and the executor
  * must read the test's data as withTestData(project, testData(...)) returns it.
@@ -317,7 +318,14 @@ export async function runMetricTest(
   const filtered = testProject(project, metric, test.where ?? [], test.segments ?? []);
   const run = withDashboard(filtered, {
     title: metric,
-    period: { asOf: end, range: { start, end: nextDay(end) }, compare: "none" },
+    period: {
+      asOf: end,
+      range:
+        test.window === undefined
+          ? { start, end: nextDay(end) }
+          : { last: daysThrough(start, end), unit: "day" },
+      compare: "none",
+    },
     blocks,
   });
   const read = await readBlock(run, executor, now);
@@ -437,6 +445,10 @@ export async function runMetricTest(
       ...notes,
     ],
   };
+}
+
+function daysThrough(start: string, end: string): number {
+  return Math.round((Date.parse(nextDay(end)) - Date.parse(start)) / 86_400_000);
 }
 
 function freeMetricName(project: Project): string {
