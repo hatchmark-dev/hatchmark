@@ -1,3 +1,4 @@
+import type { ParamBindings } from "../compiler/plan.js";
 import { closestMatch, type Diagnostic, docsCommand } from "../diagnostics/index.js";
 import {
   blockId,
@@ -14,7 +15,6 @@ import {
   metricSources,
   type Project,
   parseSpecFile,
-  type RangeSpec,
   type SpecFile,
   titleMetrics,
 } from "../spec/index.js";
@@ -36,6 +36,8 @@ export interface QueryDashboard {
   blocks: string[];
   /** The metrics the answer shows: the query's, or on a block question the block's. */
   metrics?: string[];
+  /** The page's filter state the query reads: its period filter set to the query's range when a reader could pick it. */
+  bindings?: ParamBindings;
   /**
    * The blocks of the query's dashboard, run beside the query's own so that its filters and map
    * geographies apply exactly as on the page; only they decide a latest_data or latest_common_data
@@ -168,17 +170,21 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
   const period = spec?.period ?? DEFAULT_PERIOD;
   const own = spec?.filters ?? [];
   const segmentFilter = own.find((f) => f.type === "segment");
-  const preset =
-    query.range === undefined
+  const picker = own.find((f) => f.type === "period");
+  const range = query.range;
+  const picked =
+    range === undefined || picker?.type !== "period"
       ? undefined
-      : own
-          .flatMap((f) => (f.type === "period" ? f.options : []))
-          .find((o) => rangeKey(o) === rangeKey(query.range as RangeSpec));
-  const filters: DashboardFilter[] = own.flatMap((f): DashboardFilter[] => {
-    if (f.type === "segment") return [];
-    if (f.type !== "period" || query.range === undefined) return [f];
-    return preset === undefined ? [] : [{ ...f, default: preset }];
-  });
+      : (picker.options.find((o) => rangeKey(o) === rangeKey(range)) ??
+        (picker.custom !== false && typeof range === "object" && "start" in range
+          ? range
+          : undefined));
+  const bindings: ParamBindings =
+    picker === undefined || picked === undefined ? {} : { [picker.id]: picked };
+  const filters: DashboardFilter[] = own.filter(
+    (f) =>
+      f.type !== "segment" && (f.type !== "period" || range === undefined || picked !== undefined),
+  );
   const compare =
     query.compare ?? (shape === "series" || shape === "rows" ? "none" : period.compare);
   const citable =
@@ -308,7 +314,7 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
     title: query.metrics.join(", ") || (asked.block ?? QUERY_DASHBOARD),
     period: {
       asOf: query.as_of ?? period.asOf,
-      range: preset === undefined ? (query.range ?? period.range) : period.range,
+      range: picked === undefined ? (query.range ?? period.range) : period.range,
       compare: spec !== undefined && citable ? period.compare : compare,
     },
     ...(filters.length > 0 ? { filters } : {}),
@@ -328,6 +334,7 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
     shape,
     blocks: blocks.map((b) => String(b.id)),
     metrics: query.metrics,
+    bindings,
     page,
     citable,
     ...(lowest !== undefined ? { lowest } : {}),

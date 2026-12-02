@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { runDashboard } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { answerQuery, parseMetricQuery } from "../../src/query/index.js";
 import { fromYaml, toYaml } from "../yaml.js";
@@ -230,6 +231,8 @@ const KITCHEN: Page = {
     { type: "funnel", steps: ["placed_orders", "orders"] },
     { type: "cohort", metric: "customers", grain: "quarter" },
     { type: "map", geo: "world-countries", region: "country", value: "orders" },
+    { type: "map", id: "catmap", geo: "world-countries", region: "country", value: "category" },
+    { type: "heatmap", id: "catheat", x: "region", y: "channel", value: "status" },
     { type: "text", markdown: "Plain prose with no numbers." },
     {
       type: "text",
@@ -287,7 +290,39 @@ describe("every block type answers as its page shows it", () => {
   for (const variant of FULL ? KITCHEN_VARIANTS : KITCHEN_VARIANTS.slice(0, 5)) {
     it(variant.name, async () => {
       const oracle = await kitchen(variant.page(KITCHEN));
-      expect(await expectSameBlocks(await root, "kitchen", variant.question, oracle)).toBe(21);
+      expect(await expectSameBlocks(await root, "kitchen", variant.question, oracle)).toBe(23);
+    }, 300_000);
+  }
+});
+
+describe("a range a reader picks on a page that offers the calendar", () => {
+  for (const range of [{ start: "2026-01-01", end: "2026-07-01" }, { to_date: "quarter" }]) {
+    it(JSON.stringify(range), async () => {
+      const calendar: Page = withFilter(KITCHEN, "period", { custom: true });
+      const root = await kitchen(calendar);
+      const { project } = await loadAt(root);
+      const config = project.config.spec;
+      if (config === undefined) throw new Error("invalid hatchmark.yaml");
+      const executor = await createDuckDbExecutor({ root, config });
+      try {
+        const shown = await runDashboard(project, "kitchen", executor, undefined, {
+          period: range,
+        });
+        expect(shown.data?.blocks.length).toBe(23);
+        for (const block of shown.data?.blocks ?? []) {
+          const parsed = parseMetricQuery({ dashboard: "kitchen", block: block.id, range });
+          if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+          const result = await answerQuery(project, parsed.query, executor);
+          expect(
+            result.diagnostics.filter((d) => d.severity === "error"),
+            block.id,
+          ).toEqual([]);
+          expect(result.answer?.block?.data, block.id).toEqual(block);
+          expect(result.answer?.window.range, block.id).toEqual(range);
+        }
+      } finally {
+        await executor.close();
+      }
     }, 300_000);
   }
 });

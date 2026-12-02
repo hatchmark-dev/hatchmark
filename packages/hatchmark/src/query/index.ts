@@ -98,7 +98,7 @@ async function answerUnfiltered(
     QUERY_DASHBOARD,
     executor,
     now,
-    {},
+    built.bindings ?? {},
     page === undefined ? {} : { voting: page.horizons.filter((h) => h.votes), geographies },
   );
   const diagnostics = local(run.diagnostics);
