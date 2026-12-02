@@ -449,7 +449,10 @@ export function toAnswer(
     format_version: ANSWER_FORMAT_VERSION,
     kind: shape,
     metrics,
-    window: { range: data.period.range, compare: data.period.compare },
+    window: {
+      range: data.period.range,
+      compare: shape === "series" || shape === "rows" ? "none" : data.period.compare,
+    },
     provenance: provenance(queried, data, plan, query.metrics, blocks),
     matches: answerMatches(query.dashboard, plan, data, blocks, page),
   };

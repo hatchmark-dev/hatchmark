@@ -40,8 +40,8 @@ export interface QueryDashboard {
   lowest?: Record<string, string>;
   /**
    * Whether the page's blocks show what a reader of the page sees, so a match may cite them: the
-   * query reads the page at its defaults, with no range, as-of, comparison, filter or segment of its
-   * own.
+   * query reads the page at its defaults, with no range, as-of, filter or segment of its own, and no
+   * comparison of its own on a single value.
    */
   citable: boolean;
   /** The segment file that holds the query's filters, when it has any. */
@@ -123,7 +123,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
   const citable =
     query.range === undefined &&
     query.as_of === undefined &&
-    query.compare === undefined &&
+    (query.compare === undefined || shape !== "value") &&
     query.filters === undefined &&
     query.segments === undefined;
 
@@ -245,7 +245,7 @@ export function queryDashboard(project: Project, query: MetricQuery): QueryDashb
     period: {
       asOf: query.as_of ?? period.asOf,
       range: query.range ?? period.range,
-      compare,
+      compare: spec !== undefined && citable ? period.compare : compare,
     },
     ...(filters.length > 0 ? { filters } : {}),
     blocks: [...pageBlocks, ...blocks, ...extra],
