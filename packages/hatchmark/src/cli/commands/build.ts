@@ -62,6 +62,7 @@ import {
   createDuckDbExecutor,
   type DatabaseStore,
   nodeProjectHost,
+  stateDir,
 } from "../../node/index.js";
 import { apiFiles } from "../../serve/api-files.js";
 import {
@@ -113,6 +114,7 @@ const ELEMENTS = "hatchmark-elements.js";
 const MANIFEST = `${ASSET_DIR}/manifest.json`;
 const STATUS = `${ASSET_DIR}/status.json`;
 const BLOCKS_DIR = "_blocks";
+const SPLIT_MANIFEST = "split.json";
 
 export interface BuildDeps {
   createExecutor(options: {
@@ -132,7 +134,10 @@ export interface Page {
   segments?: SegmentData;
 }
 
-/** The file --split-manifest names in a build with --split: every page's block files, in page order. */
+/**
+ * split.json in the engine's state directory after a build with --split, outside the output
+ * directory so publishing the site never serves it: every page's block files, in page order.
+ */
 export interface SplitManifest {
   format_version: "1";
   pages: {
@@ -275,13 +280,7 @@ function isOwnPath(file: string): boolean {
 
 export async function build(
   ctx: CommandContext,
-  flags: {
-    out?: string;
-    cache?: boolean;
-    freshness?: boolean;
-    split?: boolean;
-    splitManifest?: string;
-  },
+  flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
   deps: BuildDeps = defaultDeps,
 ): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env });
@@ -300,17 +299,6 @@ export async function build(
   const outDir = path.resolve(ctx.root, flags.out ?? config.outDir);
   const pending = await checkOutDir(ctx.root, outDir, new Set());
   if ("refused" in pending) return usageError("HM0004", pending.refused);
-  const splitManifest =
-    flags.splitManifest === undefined ? undefined : path.resolve(ctx.root, flags.splitManifest);
-  if (splitManifest !== undefined) {
-    if (!flags.split) return usageError("HM0002", "--split-manifest needs --split");
-    const inside = path.relative(outDir, splitManifest);
-    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside)))
-      return usageError(
-        "HM0004",
-        "the split manifest must be written outside the output directory",
-      );
-  }
 
   const { pages, diagnostics, distinct, cache } = await runAll(
     ctx.root,
@@ -433,9 +421,10 @@ export async function build(
   const generation = flags.freshness ? stampGeneration(files) : undefined;
   const refused = await writeOutput(ctx.root, outDir, files);
   if (refused !== undefined) return refused;
-  if (splitManifest !== undefined) {
-    await mkdir(path.dirname(splitManifest), { recursive: true });
-    await writeFile(splitManifest, `${JSON.stringify(manifest, null, 2)}\n`);
+  if (flags.split) {
+    const state = stateDir(ctx.root, ctx.io.env);
+    await mkdir(state, { recursive: true });
+    await writeFile(path.join(state, SPLIT_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
   }
 
   const report = createReport(diagnostics);

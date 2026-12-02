@@ -105,12 +105,11 @@ async function attackProject(
 
 async function splitBuild(root: string) {
   const ctx: CommandContext = { io, root, mode: "json", color: false, quiet: false };
-  const splitManifest = path.join(root, "split.json");
-  const result = await build(ctx, { split: true, splitManifest, cache: false });
+  const result = await build(ctx, { split: true, cache: false });
   expect(result.json, JSON.stringify(result.json).slice(0, 2000)).toMatchObject({ ok: true });
   const dist = path.join(root, "dist");
   const read = (file: string) => readFile(path.join(dist, file), "utf8");
-  const manifest = JSON.parse(await readFile(splitManifest, "utf8"));
+  const manifest = JSON.parse(await readFile(path.join(root, ".hatchmark", "split.json"), "utf8"));
   return { read, manifest, files: (await readdir(dist, { recursive: true })).sort() };
 }
 

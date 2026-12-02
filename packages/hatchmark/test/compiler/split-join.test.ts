@@ -51,17 +51,11 @@ async function built(root: string, split = false) {
     color: false,
     quiet: false,
   };
-  const manifest = path.join(root, "split.json");
-  const result = await build(ctx, {
-    freshness: true,
-    split,
-    cache: false,
-    ...(split ? { splitManifest: manifest } : {}),
-  });
+  const result = await build(ctx, { freshness: true, split, cache: false });
   expect(result.json).toMatchObject({ ok: true });
   const read = async (file: string) =>
     JSON.parse(await readFile(path.join(root, "dist", file), "utf8"));
-  if (split) return JSON.parse(await readFile(manifest, "utf8"));
+  if (split) return JSON.parse(await readFile(path.join(root, ".hatchmark", "split.json"), "utf8"));
   const { positional: _, ...page } = await read("_hatchmark/api/dashboards/sales.json");
   return page as PageData;
 }
