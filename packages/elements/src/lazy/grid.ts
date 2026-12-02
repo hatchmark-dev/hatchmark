@@ -1,10 +1,10 @@
-import type * as Grid from "../../../hatchmark/runtime/cohort.js";
+import type * as Grid from "../../../render/src/interact/cohort.js";
 
 let real: typeof Grid | undefined;
 let loading: Promise<void> | undefined;
 
 export function loadGrid(): Promise<void> {
-  loading ??= import("../../../hatchmark/runtime/cohort.js").then((m) => {
+  loading ??= import("../../../render/src/interact/cohort.js").then((m) => {
     real = m;
   });
   return loading;

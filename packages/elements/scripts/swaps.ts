@@ -21,8 +21,8 @@ export const LAZY: Swap[] = [
     "/render/src/page.ts",
     path.join(LAZY_DIR, "map.ts"),
   ],
-  [/^\.\/map\.js$/, "/runtime/mount.ts", path.join(LAZY_DIR, "map.ts")],
-  [/^\.\/cohort\.js$/, "/runtime/mount.ts", path.join(LAZY_DIR, "grid.ts")],
+  [/^\.\/map\.js$/, "/render/src/interact/mount.ts", path.join(LAZY_DIR, "map.ts")],
+  [/^\.\/cohort\.js$/, "/render/src/interact/mount.ts", path.join(LAZY_DIR, "grid.ts")],
 ];
 
 export function swapping(swaps: Swap[]): Plugin {

@@ -10,6 +10,11 @@
   },
   "type": "module",
   "exports": {
+    "./interact": {
+      "hatchmark-source": "./src/interact/mount.ts",
+      "types": "./src/interact/mount.ts",
+      "default": "./dist/interact/mount.js"
+    },
     "./*.js": {
       "hatchmark-source": "./src/*.ts",
       "types": "./src/*.ts",
@@ -29,6 +34,10 @@
   "publishConfig": {
     "access": "public",
     "exports": {
+      "./interact": {
+        "types": "./dist/interact/mount.d.ts",
+        "default": "./dist/interact/mount.js"
+      },
       "./*.js": {
         "types": "./dist/*.d.ts",
         "default": "./dist/*.js"
@@ -41,7 +50,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p src/interact/tsconfig.json --noEmit",
     "prepack": "node -e \"for (const f of ['LICENSE', 'NOTICE']) require('fs').copyFileSync('../../' + f, f)\""
   },
   "dependencies": {
