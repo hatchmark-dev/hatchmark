@@ -9,6 +9,7 @@ interface CardUpdate {
 
 const state = JSON.parse(document.getElementById("hm-dev")?.textContent ?? "{}") as {
   dashboard?: string;
+  version?: number;
 };
 
 const fragment = (html: string): Element | null => {
@@ -75,4 +76,8 @@ if (hot) {
   hot.on("hatchmark:ok", () => {
     document.getElementById("hm-dev-overlay")?.remove();
   });
+  hot.on("hatchmark:live", () => {
+    console.debug("[hatchmark] connected.");
+  });
+  hot.send("hatchmark:ready", { version: state.version });
 }

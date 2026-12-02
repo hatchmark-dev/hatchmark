@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type DevServer, startDevServer } from "../../src/dev/server.js";
+import { type DevEvent, type DevServer, startDevServer } from "../../src/dev/server.js";
 
 const EXAMPLE = fileURLToPath(new URL("../../examples/global-sales/", import.meta.url));
 const F = "```";
@@ -67,7 +67,7 @@ const edit = async (file: string, change: (text: string) => string) => {
 };
 
 async function open(page: Page, dashboard = "sales"): Promise<void> {
-  const connected = page.waitForEvent("console", (m) => m.text().includes("[vite] connected"));
+  const connected = page.waitForEvent("console", (m) => m.text().includes("[hatchmark] connected"));
   await page.goto(new URL(`/${dashboard}/`, server.url).href);
   await connected;
 }
@@ -198,10 +198,18 @@ async function ownServer(change?: (dir: string) => Promise<void>) {
     filter: (src) => !src.split(path.sep).includes("dist"),
   });
   await change?.(root);
-  const started = await startDevServer({ root, port: 0, host: "127.0.0.1", log: () => {} });
+  const events: DevEvent[] = [];
+  const started = await startDevServer({
+    root,
+    port: 0,
+    host: "127.0.0.1",
+    log: () => {},
+    onEvent: (event) => events.push(event),
+  });
   if ("report" in started) throw new Error(JSON.stringify(started.report));
   return {
     root,
+    events,
     server: started.server,
     close: async () => {
       await started.server.close();
@@ -212,7 +220,7 @@ async function ownServer(change?: (dir: string) => Promise<void>) {
 
 const connected = (page: Page) =>
   page.waitForEvent("console", {
-    predicate: (m) => m.text().includes("[vite] connected"),
+    predicate: (m) => m.text().includes("[hatchmark] connected"),
     timeout: 15_000,
   });
 
@@ -292,6 +300,43 @@ describe("an open dev tab whose dashboard comes and goes", () => {
         .toBe("Dashboard removed");
       await removed;
       await expectLiveAgain(page, own.root, () => rename(hold, file));
+    } finally {
+      await page.close();
+      await own.close();
+    }
+  });
+
+  it("reloads a removed tab whose dev client loaded only after the file came back", async () => {
+    const own = await ownServer();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    try {
+      const ready = connected(page);
+      await page.goto(new URL("/sales/", own.server.url).href);
+      await ready;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/hatchmark-dev-client/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      const file = path.join(own.root, "dashboards/sales.yaml");
+      const hold = path.join(own.root, "sales.hold");
+      await rename(file, hold);
+      await expect
+        .poll(() => page.locator("h1").textContent(), { timeout: 15_000 })
+        .toBe("Dashboard removed");
+      const sent = own.events.length;
+      await rename(hold, file);
+      await expect
+        .poll(() => own.events.slice(sent).some((e) => e.event === "hatchmark:reload"), {
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await own.server.idle();
+      expect(await page.locator("h1").textContent()).toBe("Dashboard removed");
+      await expectLiveAgain(page, own.root, async () => release());
     } finally {
       await page.close();
       await own.close();

@@ -252,8 +252,10 @@ export async function startDevServer(
   let vite: ViteDevServer | undefined;
   let booted = false;
   let watcherReady: Promise<void> | undefined;
+  let version = 0;
 
   const send = (message: DevEvent) => {
+    version++;
     options.onEvent?.(message);
     vite?.ws.send({ type: "custom", event: message.event, data: message.data });
   };
@@ -562,7 +564,7 @@ export async function startDevServer(
 
   const page = (name: string | undefined, removed = false): string => {
     const gone = name === undefined ? undefined : removedFiles.get(name);
-    const state = `<script type="application/json" id="hm-dev">${scriptJson({ dashboard: name ?? INDEX })}</script>`;
+    const state = `<script type="application/json" id="hm-dev">${scriptJson({ dashboard: name ?? INDEX, version })}</script>`;
     const client = `${state}<script type="module" src="/@vite/client"></script><script type="module" src="/@id/${CLIENT_ID}"></script>`;
     let html: string;
     const rendered = name === undefined ? undefined : pages.get(name);
@@ -596,6 +598,9 @@ export async function startDevServer(
       watcherReady = waitForWatcher(server.watcher, WATCH_READY_MS);
       watcherReady.catch(() => undefined);
       server.watcher.on("all", (_event, file) => onFile(path.resolve(file)));
+      server.ws.on("hatchmark:ready", (data: { version?: number }, client) => {
+        client.send(data.version === version ? "hatchmark:live" : "hatchmark:reload", {});
+      });
       server.middlewares.use((req, res, next) => {
         const handle = async () => {
           const url = new URL(req.url ?? "/", "http://localhost");
