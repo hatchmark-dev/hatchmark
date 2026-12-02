@@ -259,11 +259,43 @@ export class HatchmarkChart extends Base {
     const measured = this.#width ?? Math.floor(this.getBoundingClientRect().width);
     const width = measured > 0 ? measured : "tiers";
     const phone = phoneViewport?.matches ?? false;
+    const refocus = this.#keepFocus(root);
     this.#paint(
       `<style>${blockStyles(payload, width, phone)}</style>${lateNotice(payload)}${renderBlock(payload, { width, phone, geographies: this.#geographies })}`,
     );
     this.#wirePicks(payload, root);
     this.#unmount = mount(root);
+    refocus();
+  }
+
+  #keepFocus(root: ShadowRoot): () => void {
+    const held = root.activeElement;
+    if (held === null) return () => {};
+    const tabIndex = held.getAttribute("tabindex");
+    const key = held.closest<HTMLElement>("[data-hm-k]")?.dataset.hmK;
+    const kind = held.getAttribute("data-hm-kind");
+    const figure = held.closest("figure");
+    const figureAt = figure === null ? -1 : [...root.querySelectorAll("figure")].indexOf(figure);
+    const find = (): HTMLElement | SVGElement | null => {
+      if (key !== undefined)
+        return root.querySelector<HTMLElement>(`[data-hm-k="${CSS.escape(key)}"] .hm-pick-b`);
+      if (held.id) return root.getElementById(held.id);
+      if (kind === null || figureAt < 0) return null;
+      const marks = root
+        .querySelectorAll("figure")
+        [figureAt]?.querySelectorAll<SVGElement>(`svg[data-hm-kind="${CSS.escape(kind)}"]`);
+      return [...(marks ?? [])].find((svg) => svg.getBoundingClientRect().width > 0) ?? null;
+    };
+    return () => {
+      const outside = document.activeElement;
+      if (root.activeElement !== null) return;
+      if (outside !== null && outside !== document.body && outside !== this) return;
+      const target = find();
+      if (target === null) return;
+      if (tabIndex !== null && !target.hasAttribute("tabindex"))
+        target.setAttribute("tabindex", tabIndex);
+      target.focus({ preventScroll: true });
+    };
   }
 
   #paint(html: string): void {

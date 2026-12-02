@@ -98,7 +98,7 @@ const inWindow = (r: { date: string }, start: string, end: string) =>
 describe.each([
   ["Chromium", chromium],
   ["WebKit", webkit],
-] as [string, BrowserType][])("picks on embedded charts in %s", (_, type) => {
+] as [string, BrowserType][])("picks on embedded charts in %s", (engine, type) => {
   let browser: Browser;
   beforeAll(async () => {
     browser = await type.launch();
@@ -230,6 +230,15 @@ describe.each([
         await page.evaluate(() => (document.querySelector("hatchmark-scope") as Scope).picks),
       ).toEqual({});
       await expect.poll(() => focused(page)).toBe("ranges.top_countries hm-top_countries-t");
+      await page.locator('hatchmark-chart[block="ranges.top_countries"]').evaluate(
+        (el) =>
+          new Promise((redrawn) => {
+            new MutationObserver(redrawn).observe(el.shadowRoot as ShadowRoot, { childList: true });
+            (el.closest("hatchmark-scope") as HTMLElement).style.cssText =
+              "display:block;width:1000px";
+          }),
+      );
+      expect(await focused(page)).toBe("ranges.top_countries hm-top_countries-t");
       await page.close();
     });
 
@@ -246,6 +255,129 @@ describe.each([
     await page.keyboard.press("Enter");
     await expect.poll(() => chips(page)).toEqual([]);
     await expect.poll(() => focused(page)).toMatch(/^global_payments\.top_countries /);
+    await page.close();
+  });
+
+  it("keeps a keyboard reader's focus on the pick when the chart redraws before its picked rows arrive", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/Germany/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${served.origin}/two`);
+    const list = page.locator('hatchmark-chart[block="global_payments.top_countries"]');
+    const button = pickButton(page, "global_payments.top_countries", "Germany");
+    await expect.poll(() => button.count()).toBe(1);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => {
+      (document.querySelector("hatchmark-scope") as HTMLElement).style.cssText =
+        "display:block;width:1000px";
+    });
+    await expect.poll(() => button.getAttribute("aria-pressed")).toBe("true");
+    expect(await focused(page)).toBe("global_payments.top_countries hm-pick-b");
+    release();
+    await expect
+      .poll(() => list.evaluate((el) => (el as Chart).payload?.state.picks))
+      .toEqual({ country: "Germany" });
+    expect(await focused(page)).toBe("global_payments.top_countries hm-pick-b");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => chips(page)).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves focus where the page moved it while a chart redraws", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(`${served.origin}/two`);
+    const button = pickButton(page, "global_payments.top_countries", "Germany");
+    await expect.poll(() => button.count()).toBe(1);
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.id = "outside";
+      outside.textContent = "Outside";
+      document.body.prepend(outside);
+    });
+    await button.focus();
+    await page.locator('hatchmark-chart[block="global_payments.top_countries"]').evaluate(
+      (el) =>
+        new Promise((redrawn) => {
+          const root = el.shadowRoot as ShadowRoot;
+          root.addEventListener("focusout", () => document.getElementById("outside")?.focus(), {
+            once: true,
+          });
+          new MutationObserver(redrawn).observe(root, { childList: true });
+          (el.closest("hatchmark-scope") as HTMLElement).style.cssText =
+            "display:block;width:1000px";
+        }),
+    );
+    const blurred = await page.evaluate(() => document.activeElement?.id === "outside");
+    if (engine === "Chromium") expect(blurred).toBe(true);
+    expect(await focused(page)).toBe(
+      blurred ? "button -" : "global_payments.top_countries hm-pick-b",
+    );
+    await page.close();
+  });
+
+  it("leaves focus on a control the reader moved to while a pick was loading", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/Germany/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${served.origin}/two`);
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.id = "outside";
+      outside.textContent = "Outside";
+      document.body.prepend(outside);
+    });
+    const list = page.locator('hatchmark-chart[block="global_payments.top_countries"]');
+    const button = pickButton(page, "global_payments.top_countries", "Germany");
+    await expect.poll(() => button.count()).toBe(1);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => chips(page)).toEqual(["Country: Germany"]);
+    await page.locator("#outside").focus();
+    release();
+    await expect
+      .poll(() => list.evaluate((el) => (el as Chart).payload?.state.picks))
+      .toEqual({ country: "Germany" });
+    expect(await focused(page)).toBe("button -");
+    await page.close();
+  });
+
+  it("keeps focus on a chart's keyboard-pickable marks when the chart redraws", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
+    await page.goto(`${served.origin}/picks`);
+    const bars = page.locator('hatchmark-chart[block="picks.auth_by_region"]');
+    const marks = bars.locator("figure[data-hm-pick] svg[data-hm-kind][tabindex]:visible");
+    await expect.poll(() => marks.count()).toBe(1);
+    const kind = await marks.getAttribute("data-hm-kind");
+    await marks.focus();
+    await bars.evaluate(
+      (el) =>
+        new Promise((redrawn) => {
+          new MutationObserver(redrawn).observe(el.shadowRoot as ShadowRoot, { childList: true });
+          (el.closest("hatchmark-scope") as HTMLElement).style.cssText =
+            "display:block;width:1000px";
+        }),
+    );
+    expect(
+      await bars.evaluate((el) => {
+        const inner = el.shadowRoot?.activeElement;
+        return document.activeElement === el && inner?.matches("figure[data-hm-pick] svg")
+          ? [inner.getAttribute("data-hm-kind"), inner.getBoundingClientRect().width > 0]
+          : null;
+      }),
+    ).toEqual([kind, true]);
     await page.close();
   });
 
