@@ -1,5 +1,5 @@
+import type { DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { DashboardData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { createDuckDbExecutor } from "../../src/node/index.js";
 import { metric, Oracle, removeProjects, writeProject } from "./fixture.js";
