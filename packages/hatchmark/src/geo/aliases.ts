@@ -5,10 +5,10 @@ import {
   US_RETIRED_COUNTIES,
   US_STATE_ENTRIES,
 } from "@hatchmark/render/geo/aliases-us.js";
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
 import { editDistance } from "../diagnostics/suggest.js";
 import { ADMIN1, type Admin1GeoId } from "./aliases-admin1.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "./aliases-world.js";
-import { US_COUNTIES } from "./us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "./world-codes.js";
 
 export type GeoId = "us-states" | "us-counties" | "world-countries" | Admin1GeoId;

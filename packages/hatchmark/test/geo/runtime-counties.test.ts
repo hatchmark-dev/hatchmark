@@ -1,6 +1,6 @@
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { US_COUNTIES as STAND_IN } from "../../runtime/us-counties.js";
-import { US_COUNTIES } from "../../src/geo/us-counties.js";
 
 const scope = globalThis as { hatchmarkGeo?: Record<string, unknown> };
 

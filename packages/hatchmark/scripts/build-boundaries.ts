@@ -1,5 +1,4 @@
-// Generates src/geo/us-states.ts, src/geo/us-counties.ts, src/geo/world-countries.ts and
-// src/geo/world-codes.ts from pinned public-domain boundary files:
+// Generates the boundary modules in packages/render/src/geo and src/geo/world-codes.ts from pinned public-domain boundary files:
 // U.S. Census Bureau cartographic boundaries (states via us-atlas, counties from the Census
 // Bureau's own file), and Natural Earth admin 0 countries. Downloads are cached in HATCHMARK_GEO_CACHE (default: a
 // directory under the system temp dir) and checked against their SHA-256. Run: pnpm gen:boundaries
@@ -71,7 +70,8 @@ const SOURCES = {
 };
 
 const CACHE = process.env.HATCHMARK_GEO_CACHE ?? join(tmpdir(), "hatchmark-geo-cache");
-const OUT = new URL("../src/geo/", import.meta.url);
+const ENGINE_GEO = new URL("../src/geo/", import.meta.url);
+const RENDER_GEO = new URL("../../render/src/geo/", import.meta.url);
 const BUDGET = 40 * 1024;
 const COUNTY_BUDGET = 210 * 1024;
 
@@ -1625,7 +1625,7 @@ function geographyModule(name: string, from: string, g: Geography): string {
     );
     return [
       ...HEADER(from),
-      'import type { Geography, GeoRegion } from "@hatchmark/render/geo/types.js";',
+      'import type { Geography, GeoRegion } from "./types.js";',
       "",
       ...chunks.flatMap((chunk, i) => [
         `const REGIONS_${i}: GeoRegion[] = [`,
@@ -1642,7 +1642,7 @@ function geographyModule(name: string, from: string, g: Geography): string {
   }
   return [
     ...HEADER(from),
-    'import type { Geography } from "@hatchmark/render/geo/types.js";',
+    'import type { Geography } from "./types.js";',
     "",
     `export const ${name}: Geography = {`,
     ...geographyFields(g),
@@ -1694,7 +1694,7 @@ function codesModule(countries: Country[]): string {
 }
 
 function write(file: string, text: string): void {
-  writeFileSync(new URL(file, OUT), text);
+  writeFileSync(new URL(file, file === "world-codes.ts" ? ENGINE_GEO : RENDER_GEO), text);
   const raw = Buffer.byteLength(text);
   const gz = gzipSync(text, { level: 9 }).length;
   console.log(`${file}: ${(raw / 1024).toFixed(1)} KB, ${(gz / 1024).toFixed(1)} KB gzipped`);

@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
         entry === ENTRIES.periods.entry
           ? [
               {
-                find: /^\.\/us-counties\.js$/,
+                find: /^@hatchmark\/render\/geo\/us-counties\.js$/,
                 replacement: path.join(import.meta.dirname, "runtime/us-counties.ts"),
               },
             ]

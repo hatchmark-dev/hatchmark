@@ -1,6 +1,6 @@
+import { US_STATES } from "@hatchmark/render/geo/us-states.js";
 import { describe, expect, it } from "vitest";
 import { tileGeography } from "../../src/geo/index.js";
-import { US_STATES } from "../../src/geo/us-states.js";
 
 describe.each(["square", "hex"] as const)("%s tile grid", (shape) => {
   const tiles = tileGeography(shape);

@@ -1,5 +1,6 @@
 import type { MapData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { tileGeography } from "@hatchmark/render/geo/us-tiles.js";
+import { WORLD_COUNTRIES } from "@hatchmark/render/geo/world-countries.js";
 import {
   cssPaint,
   DEFAULT_THEME,
@@ -10,7 +11,6 @@ import { breakLabels, classColors, mapBody, renderMapSvg } from "@hatchmark/rend
 import { describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import { GEOGRAPHY_DATA, usedGeographies } from "../../src/geo/index.js";
-import { WORLD_COUNTRIES } from "../../src/geo/world-countries.js";
 
 const variant = GALLERY.find((v) => v.variant === "map-us-rate");
 if (variant === undefined) throw new Error("map-us-rate gallery variant missing");

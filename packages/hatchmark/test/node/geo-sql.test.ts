@@ -5,6 +5,7 @@ import {
   US_RETIRED_COUNTIES,
   US_STATE_ENTRIES,
 } from "@hatchmark/render/geo/aliases-us.js";
+import { US_COUNTIES } from "@hatchmark/render/geo/us-counties.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type GeoId,
@@ -16,7 +17,6 @@ import {
 } from "../../src/geo/aliases.js";
 import { ADMIN1, type Admin1GeoId } from "../../src/geo/aliases-admin1.js";
 import { WORLD_ALIASES, WORLD_AMBIGUOUS } from "../../src/geo/aliases-world.js";
-import { US_COUNTIES } from "../../src/geo/us-counties.js";
 import { WORLD_COUNTRY_ENTRIES } from "../../src/geo/world-codes.js";
 
 const GEOS: GeoId[] = [
