@@ -486,7 +486,7 @@ describe.skipIf(URL === undefined)("sqlserver adversarial", () => {
     ];
     const leaks: string[] = [];
     const { secretsOf } = await import("../../src/node/database.js");
-    for (const f of forms) console.log("A5 secretsOf " + JSON.stringify(secretsOf(f)));
+    for (const f of forms) console.log("A5 secretsOf " + JSON.stringify(secretsOf(f, "sqlserver")));
     for (const [i, url] of forms.entries()) {
       const root = await project({ table: "hm_adv_w" }, { revenue: metric("sum", "amount") }, [
         { type: "kpi", id: "r", metric: "revenue" },

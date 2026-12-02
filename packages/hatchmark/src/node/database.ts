@@ -175,8 +175,13 @@ const maxAgeMs = (source: DatabaseSource): number | undefined => {
   return age.days * 86_400_000;
 };
 
-const PASSWORD_PARAM =
-  /\b((?:password|passwd|pwd)\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)/gi;
+const PARAM_VALUE = String.raw`\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"(?=[\s;]|$)|(?:\\.|\S)+)`;
+const PASSWORD_PARAM = new RegExp(`\\b((?:password|passwd|pwd)${PARAM_VALUE}`, "gi");
+const SECRET_QUERY_KEYS = new Set(["password", "sslpassword", "oauth_client_secret"]);
+const SECRET_PARAM = new RegExp(
+  `\\b((?:password|passwd|pwd|sslpassword|oauth_client_secret)${PARAM_VALUE}`,
+  "gi",
+);
 
 function urlPassword(connection: string): string | undefined {
   const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(connection);
@@ -249,9 +254,10 @@ const LIBPQ_NEXT_KEYWORD = new RegExp(
 
 /**
  * The secret parts of a connection string: the whole string and any password in it, as the driver of
- * the source type reads it, or as any of them when the type is not given.
+ * the source type reads it.
  */
-export function secretsOf(connection: string, type?: DatabaseSource["type"]): string[] {
+export function secretsOf(connection: string, type: DatabaseSource["type"]): string[] {
+  if (type === undefined) throw new TypeError("secretsOf needs the database source type");
   const out = new Set<string>([connection]);
   const raw = urlPassword(connection);
   if (raw !== undefined) {
@@ -273,7 +279,8 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
       out.add(url.password);
       out.add(decodeURIComponent(url.password));
     }
-    for (const param of url.searchParams.getAll("password")) out.add(param);
+    for (const [key, param] of url.searchParams)
+      if (SECRET_QUERY_KEYS.has(key.toLowerCase())) out.add(param);
   } catch {}
   for (const pair of (/\?([^#]*)/.exec(connection)?.[1] ?? "").split("&")) {
     const equals = pair.indexOf("=");
@@ -281,7 +288,7 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
     try {
       key = decodeURIComponent(key);
     } catch {}
-    if (key.toLowerCase() !== "password") continue;
+    if (!SECRET_QUERY_KEYS.has(key.toLowerCase())) continue;
     const value = pair.slice(equals + 1);
     out.add(value);
     try {
@@ -302,11 +309,8 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
       out.add(value.slice(1, -1).replaceAll(q + q, q));
     }
   }
-  const semicolonDelimited =
-    type === "sqlserver" ||
-    (type === undefined &&
-      connection.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "").includes(";"));
-  for (const match of connection.matchAll(PASSWORD_PARAM)) {
+  const semicolonDelimited = type === "sqlserver";
+  for (const match of connection.matchAll(SECRET_PARAM)) {
     const value = match[2] ?? "";
     const whole = semicolonValues.get((match.index ?? 0) + (match[1] ?? "").length);
     const firstWordOfSpacedPassword =
@@ -321,7 +325,7 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
       semicolonDelimited && whole !== undefined && !/\s[A-Za-z_][\w.-]*\s*=/.test(whole);
     if (semicolonEntry) continue;
     out.add((quoted ? value.slice(1, -1) : value).replace(/\\(.)/g, "$1"));
-    if (type !== undefined && type !== "postgres") continue;
+    if (type !== "postgres") continue;
     const start = (match.index ?? 0) + (match[1] ?? "").length;
     const malformedForLibpq =
       value.startsWith('"') || !LIBPQ_NEXT_KEYWORD.test(connection.slice(start + value.length));
@@ -331,17 +335,21 @@ export function secretsOf(connection: string, type?: DatabaseSource["type"]): st
   return [...out].filter((s) => s.length > 0).sort((a, b) => b.length - a.length);
 }
 
-/** Replaces the connection string and every password in a message with "***". */
+/**
+ * Replaces the connection string and every password in a message with "***", reading the connection
+ * string as the driver of the given source type does.
+ */
 export function redact(
   message: string,
   connection: string | undefined,
-  type?: DatabaseSource["type"],
+  type: DatabaseSource["type"],
 ): string {
+  if (type === undefined) throw new TypeError("redact needs the database source type");
   let out = message;
   if (connection !== undefined) {
     for (const secret of secretsOf(connection, type)) out = out.split(secret).join("***");
   }
-  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(PASSWORD_PARAM, "$1***");
+  return out.replace(/(\w+:\/\/[^:/@\s]*:)[^\s"']*@/g, "$1***@").replace(SECRET_PARAM, "$1***");
 }
 
 /**
@@ -1158,13 +1166,13 @@ async function withPosthog<T>(
     if (error instanceof DatabaseError) {
       throw new DatabaseError(
         error.code,
-        redact(error.message, secret).trim(),
-        error.help === undefined ? undefined : redact(error.help, secret).trim(),
+        redact(error.message, secret, source.type).trim(),
+        error.help === undefined ? undefined : redact(error.help, secret, source.type).trim(),
       );
     }
     throw new DatabaseError(
       "HM2015",
-      redact(`database source "${name}": ${message(error)}`, secret).trim(),
+      redact(`database source "${name}": ${message(error)}`, secret, source.type).trim(),
     );
   } finally {
     connection.closeSync();
