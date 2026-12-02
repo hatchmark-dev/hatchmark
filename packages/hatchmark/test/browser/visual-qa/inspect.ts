@@ -14,6 +14,7 @@ export interface Finding {
   box: Box;
   other?: Box;
   detail: string;
+  measure?: number;
 }
 
 export interface Limits {
@@ -312,6 +313,7 @@ function clipped(item: TextItem, slack: number): Finding | undefined {
     const x = style.overflowX;
     const y = style.overflowY;
     const scrolls = (v: string) => v === "auto" || v === "scroll";
+    if (scrolls(x) || scrolls(y)) break;
     const clipX = x !== "visible" && !scrolls(x);
     const clipY = y !== "visible" && !scrolls(y);
     if (!clipX && !clipY) continue;
@@ -401,6 +403,7 @@ function textCollisions(items: TextItem[], limits: Limits): Finding[] {
         detail: overlapping
           ? `labels overlap by ${x.toFixed(1)}x${y.toFixed(1)}px`
           : `labels ${(-y).toFixed(1)}px apart`,
+        measure: overlapping ? -Math.min(x, y) : -y,
       });
     }
   }
@@ -470,15 +473,15 @@ export function inspect(limits: Limits): { items: TextItem[]; findings: Finding[
   const items = collect();
   const findings: Finding[] = [];
   for (const item of items) {
-    if (!item.visible) continue;
     const clip = clipped(item, limits.clipSlack);
     if (clip) findings.push(clip);
-    if (item.size < limits.minSize - 0.01) {
+    if (item.visible && item.size < limits.minSize - 0.01) {
       findings.push({
         rule: "small",
         text: item.text,
         box: item.ink,
         detail: `${item.size.toFixed(1)}px type`,
+        measure: item.size,
       });
     }
   }
@@ -540,6 +543,7 @@ export async function contrast(items: TextItem[], png: string): Promise<Finding[
         text: item.text,
         box: item.ink,
         detail: `${median.toFixed(2)}:1, needs ${needed}:1`,
+        measure: median,
       });
     }
   }
@@ -576,11 +580,193 @@ export async function crops(png: string, findings: Finding[], pad: number): Prom
   });
 }
 
+export interface Mark {
+  box: Box;
+  color: [number, number, number, number];
+  label: string;
+}
+
+const hex = ([r, g, b]: number[]) =>
+  `#${[r, g, b]
+    .map((v) =>
+      Math.round(v as number)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+
+const palettes = new Map<string, Map<string, string>>();
+
+function series(style: CSSStyleDeclaration): Map<string, string> {
+  const values: string[] = [];
+  for (let i = 1; i <= 24; i++) values.push(style.getPropertyValue(`--hm-c${i}`).trim());
+  const id = values.join("|");
+  let colors = palettes.get(id);
+  if (!colors) {
+    colors = new Map();
+    for (const [i, value] of values.entries()) {
+      if (value) colors.set(hex(parseColor(value)), `c${i + 1}`);
+    }
+    palettes.set(id, colors);
+  }
+  return colors;
+}
+
+export function marks(): Mark[] {
+  const found: Mark[] = [];
+  const add = (element: Element, style: CSSStyleDeclaration, value: string, alpha: number) => {
+    const color = parseColor(value);
+    color[3] *= alpha * opacity(element);
+    const key = series(style).get(hex(color));
+    if (!key || color[3] < 0.5) return;
+    const r = element.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return;
+    element.classList.add("hm-qa-mark");
+    found.push({ box: page(r), color, label: `series colour ${key} ${hex(color)}` });
+  };
+  for (const mark of document.querySelectorAll<SVGGeometryElement>(MARKS)) {
+    if (mark.closest("defs,clipPath,mask,pattern,marker,symbol,text") || hidden(mark)) continue;
+    const style = getComputedStyle(mark);
+    if (style.fill !== "none" && !style.fill.startsWith("url"))
+      add(mark, style, style.fill, Number(style.fillOpacity));
+    else if (style.stroke !== "none" && Number.parseFloat(style.strokeWidth) > 0)
+      add(mark, style, style.stroke, Number(style.strokeOpacity));
+  }
+  for (const element of document.querySelectorAll<HTMLElement>("body *")) {
+    if (element.closest("svg")) continue;
+    const style = getComputedStyle(element);
+    if (parseColor(style.backgroundColor)[3] === 0 || hidden(element)) continue;
+    add(element, style, style.backgroundColor, 1);
+  }
+  return found;
+}
+
+function median(ctx: CanvasRenderingContext2D, box: Box): number[] | undefined {
+  const left = Math.max(0, Math.floor(box.left));
+  const top = Math.max(0, Math.floor(box.top));
+  const right = Math.min(ctx.canvas.width, Math.ceil(box.right));
+  const bottom = Math.min(ctx.canvas.height, Math.ceil(box.bottom));
+  if (right <= left || bottom <= top) return undefined;
+  const { data } = ctx.getImageData(left, top, right - left, bottom - top);
+  const pixels: number[][] = [];
+  for (let i = 0; i < data.length; i += 4)
+    pixels.push([data[i] as number, data[i + 1] as number, data[i + 2] as number]);
+  pixels.sort((a, b) => luminance(a) - luminance(b));
+  return pixels[Math.floor(pixels.length / 2)];
+}
+
+async function surface(png: string): Promise<CanvasRenderingContext2D> {
+  const image = new Image();
+  image.src = `data:image/png;base64,${png}`;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  ctx.drawImage(image, 0, 0);
+  return ctx;
+}
+
+const over = ([r, g, b, a]: number[], bg: number[]) => [
+  (r as number) * (a as number) + (bg[0] as number) * (1 - (a as number)),
+  (g as number) * (a as number) + (bg[1] as number) * (1 - (a as number)),
+  (b as number) * (a as number) + (bg[2] as number) * (1 - (a as number)),
+];
+
+export async function markContrast(list: Mark[], png: string): Promise<Finding[]> {
+  const ctx = await surface(png);
+  const seen = new Map<string, Finding>();
+  for (const mark of list) {
+    const ground = median(ctx, mark.box);
+    if (!ground) continue;
+    const ratio = contrastRatio(over(mark.color, ground), ground);
+    if (ratio >= 3 - 0.005) continue;
+    const key = `${mark.label} on ${hex(ground)}`;
+    if (!seen.has(key)) {
+      seen.set(key, {
+        rule: "contrast",
+        text: mark.label,
+        box: mark.box,
+        detail: `${ratio.toFixed(2)}:1 against ${hex(ground)}, needs 3:1`,
+        measure: ratio,
+      });
+    }
+  }
+  return [...seen.values()];
+}
+
+export function showMarks(): void {
+  document.getElementById("hm-qa-marks")?.remove();
+}
+
+export function hideMarks(): void {
+  const style = document.createElement("style");
+  style.id = "hm-qa-marks";
+  style.textContent = ".hm-qa-mark{visibility:hidden!important}";
+  document.head.append(style);
+}
+
+export interface Ring {
+  name: string;
+  box: Box;
+  band: Box;
+  color: [number, number, number, number];
+}
+
+export function focusRing(): Ring | undefined {
+  const element = document.activeElement;
+  if (!element || element === document.body) return undefined;
+  const style = getComputedStyle(element);
+  const width = Number.parseFloat(style.outlineWidth);
+  if (style.outlineStyle === "none" || !(width > 0)) return undefined;
+  const offset = Number.parseFloat(style.outlineOffset) || 0;
+  const box = page(element.getBoundingClientRect());
+  const grow = (b: Box, by: number): Box => ({
+    left: b.left - by,
+    top: b.top - by,
+    right: b.right + by,
+    bottom: b.bottom + by,
+  });
+  const name = (element.getAttribute("aria-label") ?? element.textContent ?? element.tagName)
+    .trim()
+    .slice(0, 60);
+  return {
+    name: `focus ring on ${name || element.tagName.toLowerCase()}`,
+    box: grow(box, offset + width),
+    band: {
+      ...grow(box, offset + width + 2),
+      top: box.top - offset - width - 2,
+      bottom: box.top - offset - width,
+    },
+    color: parseColor(style.outlineColor),
+  };
+}
+
+export async function ringContrast(rings: Ring[], png: string): Promise<Finding[]> {
+  const ctx = await surface(png);
+  const found: Finding[] = [];
+  for (const ring of rings) {
+    const ground = median(ctx, ring.band);
+    if (!ground) continue;
+    const ratio = contrastRatio(over(ring.color, ground), ground);
+    if (ratio < 3 - 0.005) {
+      found.push({
+        rule: "contrast",
+        text: ring.name,
+        box: ring.box,
+        detail: `${ratio.toFixed(2)}:1 against ${hex(ground)}, needs 3:1`,
+        measure: ratio,
+      });
+    }
+  }
+  return found;
+}
+
 export function hideText(): void {
   const style = document.createElement("style");
   style.id = "hm-qa-hide";
   style.textContent =
-    "*,*::before,*::after,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;caret-color:transparent!important}svg text,svg tspan{fill:transparent!important}";
+    "*,*::before,*::after{-webkit-text-fill-color:transparent!important;caret-color:transparent!important}*::placeholder{color:transparent!important}svg text,svg tspan{fill:transparent!important}";
   document.head.append(style);
 }
 

@@ -12,31 +12,79 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GALLERY } from "../../gallery/variants.js";
 import { buildProject, copyProject, removeProjects } from "../node/fixture.js";
 import { CROWDED_GROUPED_BARS } from "./visual-qa/fixtures.js";
-import type { Finding, Limits, Rule, TextItem } from "./visual-qa/inspect.js";
+import type { Finding, Limits, Mark, Ring, Rule, TextItem } from "./visual-qa/inspect.js";
 
-const LIMITS: Limits = { minSize: 11, clipSlack: 1, overlap: 1, labelGap: 2.5 };
+const LIMITS: Limits = { minSize: 12, clipSlack: 1, overlap: 1, labelGap: 2.5 };
 
 const VIEWPORTS = [
   { name: "1440", width: 1440, height: 900 },
   { name: "390", width: 390, height: 844 },
 ] as const;
 const THEMES = ["light", "dark"] as const;
+const FOCUS_STOPS = 6;
 
-const KNOWN: { page: RegExp; rule: Rule; text: RegExp; reason: string }[] = [
+interface Known {
+  page: RegExp;
+  viewports: string[];
+  rule: Rule;
+  text: RegExp;
+  atLeast: number;
+  reason: string;
+}
+
+const VALUE_PAIR = /^[€$]?\d[\d,.]*[KMB%]? \/ [€$]?\d[\d,.]*[KMB%]?$/;
+
+const KNOWN: Known[] = [
   {
-    page: /^(gallery\/bar-horizontal-grouped|fixture\/crowded-grouped-bars)$/,
+    page: /^gallery\/bar-horizontal-grouped$/,
+    viewports: ["390"],
     rule: "collision",
-    text: /^\S+ \/ \S+$/,
+    text: VALUE_PAIR,
+    atLeast: 1,
+    reason:
+      "the value labels of a grouped horizontal bar sit 10px apart, so their figures almost touch",
+  },
+  {
+    page: /^fixture\/crowded-grouped-bars$/,
+    viewports: ["1440", "390"],
+    rule: "collision",
+    text: VALUE_PAIR,
+    atLeast: 1,
     reason:
       "the value labels of a grouped horizontal bar sit 10px apart, so their figures almost touch",
   },
   {
     page: /^gallery\/map-us-tiles-square$/,
+    viewports: ["1440"],
     rule: "small",
     text: /^[A-Z]{2}$/,
-    reason: "square tiles scale the state abbreviations below 11px when the map card is narrow",
+    atLeast: 9,
+    reason: "square tiles scale the state abbreviations to about 9px when the map card is narrow",
+  },
+  {
+    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/(grid-report|harbor-hotels|meridian-pay|ridgeline-freight|the-ledger)\/.*)$/,
+    viewports: ["1440", "390"],
+    rule: "small",
+    text: /^\S.{0,40}$/,
+    atLeast: 11,
+    reason: "map labels scale with the map's view box and fall to 11.1-11.6px",
+  },
+  {
+    page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
+    viewports: ["1440", "390"],
+    rule: "contrast",
+    text: /^series colour c[2357] #[0-9a-f]{6}$/,
+    atLeast: 2.1,
+    reason: "categorical colours c2 (dark), c3, c5 and c7 sit at 2.2-2.8:1 against the card",
   },
 ];
+
+const tolerated = (k: Known, page: string, viewport: string, f: Finding) =>
+  k.page.test(page) &&
+  k.viewports.includes(viewport) &&
+  k.rule === f.rule &&
+  k.text.test(f.text) &&
+  (f.measure ?? Number.NEGATIVE_INFINITY) >= k.atLeast;
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const OUT = path.join(ROOT, "test-results", "visual-qa");
@@ -68,6 +116,7 @@ let server: Server;
 let origin: string;
 let dir: string;
 let script: string;
+const copies: string[] = [];
 const exampleTargets = new Map<string, Target[]>();
 const flags: Flag[] = [];
 
@@ -114,6 +163,7 @@ beforeAll(async () => {
   );
   for (const name of exampleNames) {
     const root = await copyProject(path.join(EXAMPLES, name), `hatchmark-qa-${name}-`);
+    copies.push(root);
     expect((await buildProject(root)).code, name).toBe(0);
     const target = path.join(dir, "examples", name);
     await cp(path.join(root, "dist"), target, { recursive: true });
@@ -156,6 +206,7 @@ afterAll(async () => {
   await browser?.close();
   await new Promise((resolve) => server?.close(resolve));
   await rm(dir, { recursive: true, force: true });
+  for (const root of copies) await rm(root, { recursive: true, force: true });
   await removeProjects();
 }, 120_000);
 
@@ -180,7 +231,7 @@ async function open(
 
 function stale(target: Target, found: Flag[]): string[] {
   return KNOWN.filter(
-    (k) => k.page.test(target.name) && !found.some((f) => f.rule === k.rule && k.text.test(f.text)),
+    (k) => k.page.test(target.name) && !found.some((f) => tolerated(k, target.name, f.viewport, f)),
   ).map(
     (k) =>
       target.name +
@@ -192,27 +243,56 @@ function stale(target: Target, found: Flag[]): string[] {
   );
 }
 
+async function scan(page: Page): Promise<{ findings: Finding[]; shot: string }> {
+  const capture = async () => (await page.screenshot({ fullPage: true })).toString("base64");
+  const { items, findings } = await page.evaluate(
+    (limits) => (globalThis as unknown as { hmQa: Qa }).hmQa.inspect(limits),
+    LIMITS,
+  );
+  const marks = await page.evaluate(() => (globalThis as unknown as { hmQa: Qa }).hmQa.marks());
+  await page.evaluate(() => (globalThis as unknown as { hmQa: Qa }).hmQa.hideText());
+  const blank = await capture();
+  const low = await page.evaluate(
+    ([all, png]) =>
+      (globalThis as unknown as { hmQa: Qa }).hmQa.contrast(all as TextItem[], png as string),
+    [items, blank] as const,
+  );
+  await page.evaluate(() => (globalThis as unknown as { hmQa: Qa }).hmQa.hideMarks());
+  const ground = await capture();
+  const faint = await page.evaluate(
+    ([all, png]) =>
+      (globalThis as unknown as { hmQa: Qa }).hmQa.markContrast(all as Mark[], png as string),
+    [marks, ground] as const,
+  );
+  await page.evaluate(() => {
+    (globalThis as unknown as { hmQa: Qa }).hmQa.showMarks();
+    (globalThis as unknown as { hmQa: Qa }).hmQa.showText();
+  });
+  const shot = await capture();
+  const rings: Ring[] = [];
+  for (let i = 0; i < FOCUS_STOPS; i++) {
+    await page.keyboard.press("Tab");
+    const ring = await page.evaluate(() =>
+      (globalThis as unknown as { hmQa: Qa }).hmQa.focusRing(),
+    );
+    if (ring && !rings.some((r) => r.name === ring.name)) rings.push(ring);
+  }
+  const unseen = await page.evaluate(
+    ([all, png]) =>
+      (globalThis as unknown as { hmQa: Qa }).hmQa.ringContrast(all as Ring[], png as string),
+    [rings, blank] as const,
+  );
+  return { findings: [...findings, ...low, ...faint, ...unseen], shot };
+}
+
 async function check(target: Target): Promise<Flag[]> {
   const found: Flag[] = [];
   for (const viewport of VIEWPORTS) {
     for (const theme of THEMES) {
       const page = await open(target, viewport, theme);
       try {
-        const { items, findings } = await page.evaluate(
-          (limits) => (globalThis as unknown as { hmQa: Qa }).hmQa.inspect(limits),
-          LIMITS,
-        );
-        await page.evaluate(() => (globalThis as unknown as { hmQa: Qa }).hmQa.hideText());
-        const blank = (await page.screenshot({ fullPage: true })).toString("base64");
-        const low = await page.evaluate(
-          ([all, png]) =>
-            (globalThis as unknown as { hmQa: Qa }).hmQa.contrast(all as TextItem[], png as string),
-          [items, blank] as const,
-        );
-        await page.evaluate(() => (globalThis as unknown as { hmQa: Qa }).hmQa.showText());
-        const all = [...findings, ...low];
+        const { findings: all, shot } = await scan(page);
         if (all.length === 0) continue;
-        const shot = (await page.screenshot({ fullPage: true })).toString("base64");
         const tiles = await page.evaluate(
           ([png, list]) =>
             (globalThis as unknown as { hmQa: Qa }).hmQa.crops(
@@ -223,9 +303,7 @@ async function check(target: Target): Promise<Flag[]> {
           [shot, all] as const,
         );
         all.forEach((f, i) => {
-          const known = KNOWN.some(
-            (k) => k.page.test(target.name) && k.rule === f.rule && k.text.test(f.text),
-          );
+          const known = KNOWN.some((k) => tolerated(k, target.name, viewport.name, f));
           found.push({
             ...f,
             page: target.name,
@@ -302,18 +380,28 @@ describe.concurrent("rendered pages read cleanly at 1440 and 390 px, light and d
     const targets = exampleTargets.get(name) ?? [];
     expect(targets.length, name).toBeGreaterThan(0);
     const found: Flag[] = [];
-    for (const target of targets) found.push(...(await check(target)));
+    const missing: string[] = [];
+    for (const target of targets) {
+      const flagged = await check(target);
+      found.push(...flagged);
+      missing.push(...stale(target, flagged));
+    }
     expect(found.filter((f) => !f.known).map((f) => `${f.page} ${summary(f)}`)).toEqual([]);
+    expect(missing).toEqual([]);
   });
 });
 
-const SAMPLES = `<style>body{margin:20px;font:12px/16px sans-serif;color:#18181b;background:#fff}div{margin:8px 0}</style>
+const SAMPLES = `<style>:root{--hm-c1:#2563eb;--hm-c2:#d4d4d8}body{margin:20px;font:12px/16px sans-serif;color:#18181b;background:#fff}div{margin:8px 0}button{font:inherit;border:0;background:none;margin-right:12px}button:focus-visible{outline:2px solid #2563eb;outline-offset:2px}button.pale:focus-visible{outline-color:#d4d4d8}</style>
+<div><button>Strong ring</button><button class="pale">Pale ring</button></div>
 <div id="clip" style="width:60px;overflow:hidden;white-space:nowrap">Quarterly revenue by region</div>
 <div id="ellipsis" style="width:60px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Quarterly revenue by region</div>
 <div id="small" style="font-size:10px">Ten pixel note</div>
 <div id="eleven" style="font-size:11px">Eleven pixel note</div>
+<div id="twelve" style="font-size:12px">Twelve pixel note</div>
 <div id="faint" style="color:#999">Faint caption</div>
 <div id="passing" style="color:#767676">Passing caption</div>
+<div style="color:#000;background:currentColor"><span style="color:#fff">White on a currentColor ground</span></div>
+<div style="color:#000;background:currentColor"><span style="color:#111">Near black on a currentColor ground</span></div>
 <svg width="300" height="190" style="display:block" font-family="sans-serif" font-size="12">
   <text x="270" y="20" fill="#18181b">Cut off</text>
   <text x="10" y="50" fill="#18181b">$1,204</text>
@@ -330,26 +418,38 @@ const SAMPLES = `<style>body{margin:20px;font:12px/16px sans-serif;color:#18181b
   <text x="20" y="164" fill="#18181b">Crossed</text>
   <text x="150" y="164" fill="#18181b" stroke="#fff" stroke-width="3" paint-order="stroke">Haloed</text>
   <path d="M140 160 L260 160" stroke="#2563eb" stroke-width="2" fill="none"/>
+  <rect x="10" y="175" width="60" height="10" fill="#d4d4d8"/>
+</svg>
+<svg width="100" height="30" style="display:block;overflow:hidden" font-family="sans-serif" font-size="12">
+  <text x="9000" y="20" fill="#18181b">Out of frame</text>
 </svg>`;
 
 describe("the checker itself", () => {
+  it("tolerates a known finding only for its own labels, widths and severity", () => {
+    const at = (text: string, measure: number): Finding => ({
+      rule: "collision",
+      text,
+      box: { left: 0, top: 0, right: 1, bottom: 1 },
+      detail: "",
+      measure,
+    });
+    const fixture = KNOWN[1] as Known;
+    const page = "fixture/crowded-grouped-bars";
+    expect(tolerated(fixture, page, "1440", at("€269 / €328", 1.3))).toBe(true);
+    expect(tolerated(fixture, page, "1440", at("€269 / €328", -0.5))).toBe(false);
+    expect(tolerated(fixture, page, "1440", at("BAD1 / BAD2", 1.3))).toBe(false);
+    expect(
+      tolerated(KNOWN[0] as Known, "gallery/bar-horizontal-grouped", "1440", at("413 / 888", 1.3)),
+    ).toBe(false);
+  });
+
   it("flags each kind of problem and passes the clean controls", async () => {
     const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
     try {
       await page.setContent(SAMPLES);
       await page.addScriptTag({ content: script });
-      const { items, findings } = await page.evaluate(
-        (limits) => (globalThis as unknown as { hmQa: Qa }).hmQa.inspect(limits),
-        { ...LIMITS, minSize: 11 },
-      );
-      await page.evaluate(() => (globalThis as unknown as { hmQa: Qa }).hmQa.hideText());
-      const blank = (await page.screenshot({ fullPage: true })).toString("base64");
-      const low = await page.evaluate(
-        ([all, png]) =>
-          (globalThis as unknown as { hmQa: Qa }).hmQa.contrast(all as TextItem[], png as string),
-        [items, blank] as const,
-      );
-      const got = [...findings, ...low].map((f) => `${f.rule}: ${f.text}`).sort();
+      const { findings } = await scan(page);
+      const got = findings.map((f) => `${f.rule}: ${f.text}`).sort();
       expect(got).toEqual(
         [
           "collision: $1,204 / $988",
@@ -357,8 +457,13 @@ describe("the checker itself", () => {
           "collision: Straddle",
           "collision: €269 / €328",
           "contrast: Faint caption",
+          "contrast: Near black on a currentColor ground",
+          "contrast: focus ring on Pale ring",
+          "contrast: series colour c2 #d4d4d8",
           "overflow: Cut off",
+          "overflow: Out of frame",
           "overflow: Quarterly revenue by region",
+          "small: Eleven pixel note",
           "small: Ten pixel note",
         ].sort(),
       );
