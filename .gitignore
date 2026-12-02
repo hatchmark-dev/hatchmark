@@ -31,3 +31,6 @@ bench/.work/
 
 # Downloaded CI test results (pnpm test:durations)
 .durations/
+
+# Rendered-page checks: contact sheet and findings
+test-results/
