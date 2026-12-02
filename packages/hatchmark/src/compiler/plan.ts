@@ -363,6 +363,12 @@ export interface BlockPlan {
   /** A KPI's metric by month over the current window, when the block asks for a sparkline. */
   sparkline?: Record<string, MeasureExpression>;
   /**
+   * A waterfall's metric and steps by local day over its window. When the metric has no value at
+   * the window's start, the bridge opens at the first day that has one and the steps cover the
+   * days after it.
+   */
+  daily?: Record<string, MeasureExpression>;
+  /**
    * The metrics the block's title references, as a text block reads them: one row under the page's
    * filters, and over the comparison window for those a field compares: a KPI's own compare when it
    * sets one, else the page's.

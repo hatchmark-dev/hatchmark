@@ -209,6 +209,7 @@ const RANGES: Record<string, unknown> = {
   ytd: "year_to_date",
   rolling: "last_90_days",
   dst: { start: "2026-03-08", end: "2026-04-05" },
+  before_data: { start: "2025-06-01", end: "2025-09-01" },
   all: "all_time",
 };
 const DASHBOARDS: Record<string, unknown> = {
@@ -317,22 +318,37 @@ async function expected(proj: string, range: unknown, where: string) {
     );
   const arr = `coalesce(sum(arr) FILTER (WHERE ${where}), 0)`;
   const logos = `count(*) FILTER (WHERE ${where})`;
+  const before = all ? 0 : await last("DATE '1900-01-01'", startT, arr);
+  const [first] =
+    before === null
+      ? await oracle.rows(
+          `SELECT strftime(min(snapshot_date), '%Y-%m-%d') d FROM ${S}
+           WHERE ${where} AND snapshot_date >= ${startT} AND snapshot_date < ${endT}`,
+        )
+      : [];
+  const firstDay = first?.d as string | null | undefined;
+  const opensAt = firstDay ? `DATE '${firstDay}'` : undefined;
+  const stepsFrom = firstDay ? `TIMESTAMP '${addDay(firstDay, 1)} 00:00:00'` : startT;
+  const at = (value: string) =>
+    opensAt === undefined
+      ? last("DATE '1900-01-01'", startT, value)
+      : last(opensAt, `${opensAt} + 1`, value);
   const kinds = new Map(
     (
       await oracle.rows(
         `SELECT kind, CAST(sum(amount) AS DOUBLE) v, CAST(count(*) AS DOUBLE) n FROM ${C}
-         WHERE ${where} AND ${local("changed_at")} >= ${startT} AND ${local("changed_at")} < ${endT}
+         WHERE ${where} AND ${local("changed_at")} >= ${stepsFrom} AND ${local("changed_at")} < ${endT}
          GROUP BY kind`,
       )
     ).map((r) => [r.kind as string, r]),
   );
   return {
-    start: w?.[0],
-    opening: all ? 0 : await last("DATE '1900-01-01'", startT, arr),
+    start: firstDay ? addDay(firstDay, 1) : w?.[0],
+    opening: all ? 0 : await at(arr),
     closing: await last(startT, endT, arr),
     steps: KINDS.map((k) => (kinds.get(k)?.v as number | undefined) ?? 0),
     logos: [
-      all ? 0 : await last("DATE '1900-01-01'", startT, logos),
+      all ? 0 : await at(logos),
       (kinds.get("new")?.n as number | undefined) ?? 0,
       -((kinds.get("churn")?.n as number | undefined) ?? 0),
       await last(startT, endT, logos),

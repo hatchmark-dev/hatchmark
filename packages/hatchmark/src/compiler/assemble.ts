@@ -236,6 +236,19 @@ function exactDecimal(value: number): { unscaled: bigint; scale: number } | unde
     : { unscaled: unscaled * 10n ** BigInt(-scale), scale: 0 };
 }
 
+function withoutDays(total: Value, days: readonly Value[]): Value {
+  if (total === null) return null;
+  const terms = [total, ...days.filter((d): d is number => d !== null).map((d) => -d)];
+  const exact = terms.map(exactDecimal);
+  if (exact.some((e) => e === undefined)) return terms.reduce((sum, t) => sum + t, 0);
+  const parts = exact as { unscaled: bigint; scale: number }[];
+  const scale = Math.max(...parts.map((e) => e.scale));
+  return decimalNumber(
+    parts.reduce((sum, e) => sum + e.unscaled * 10n ** BigInt(scale - e.scale), 0n),
+    scale,
+  );
+}
+
 function divide(a: Value, b: Value): Value {
   return a === null || b === null || b === 0 ? null : a / b;
 }
@@ -2042,6 +2055,30 @@ class Assembler {
     return Math.abs(gap) > Math.max(balance * 1e-9, gross * 1e-14) ? gap : undefined;
   }
 
+  private firstDay(
+    block: Block & { type: "waterfall" },
+    daily: BlockPlan["daily"],
+  ): { opening: number; start: string; before: Record<string, (number | null)[]> } | undefined {
+    const balance = daily?.[block.metric];
+    if (daily === undefined || balance === undefined) return undefined;
+    const days = this.timeAxis([balance], { unit: "day" }).buckets;
+    const at = days.findIndex((d) => this.evaluate(balance, 0, [d]) !== null);
+    const day = days[at];
+    const opening = day === undefined ? null : this.evaluate(balance, 0, [day]);
+    if (day === undefined || opening === null) return undefined;
+    const before = days.slice(0, at + 1);
+    return {
+      opening,
+      start: nextDay(day),
+      before: Object.fromEntries(
+        block.steps.map((metric) => [
+          metric,
+          before.map((d) => this.evaluate(daily[metric], 0, [d])),
+        ]),
+      ),
+    };
+  }
+
   waterfall(block: Block & { type: "waterfall" }, plan: BlockPlan, common: Common): WaterfallData {
     const closingExpression = plan.measures[block.metric];
     const openingExpression = plan.previous?.[block.metric];
@@ -2049,9 +2086,18 @@ class Assembler {
     const emptyWindow = this.empty(closingExpression);
     const read = (expression: MeasureExpression | undefined) =>
       emptyWindow || this.empty(expression) ? null : this.evaluate(expression, 0, []);
-    const opening = bounds?.kind === "unbounded" ? 0 : read(openingExpression);
     const closing = read(closingExpression);
-    const steps = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const whole = block.steps.map((metric) => ({ metric, value: read(plan.measures[metric]) }));
+    const late =
+      bounds?.kind === "bounded" && closing !== null && read(openingExpression) === null
+        ? this.firstDay(block, plan.daily)
+        : undefined;
+    const opening = bounds?.kind === "unbounded" ? 0 : (late?.opening ?? read(openingExpression));
+    const startExpression = late ? plan.daily?.[block.metric] : openingExpression;
+    const steps = whole.map((s) => ({
+      metric: s.metric,
+      value: late ? withoutDays(s.value, late.before[s.metric] ?? []) : s.value,
+    }));
     const moved = steps.reduce((sum, s) => sum + (s.value ?? 0), 0);
     const unexplained =
       opening === null || closing === null
@@ -2059,7 +2105,7 @@ class Assembler {
         : this.waterfallGap(
             [
               [closing, closingExpression],
-              [-opening, bounds?.kind === "unbounded" ? undefined : openingExpression],
+              [-opening, bounds?.kind === "unbounded" ? undefined : startExpression],
               ...steps.map((s, i): [number, MeasureExpression | undefined] => [
                 -(s.value ?? 0),
                 plan.measures[block.steps[i] as string],
@@ -2089,7 +2135,8 @@ class Assembler {
         docs: docsCommand("HM4092"),
       });
     }
-    const window = span(bounds, this.context.timezone);
+    const spanned = span(bounds, this.context.timezone);
+    const window = spanned && late ? { ...spanned, start: late.start } : spanned;
     return {
       ...common,
       type: "waterfall",

@@ -535,6 +535,7 @@ interface BlockReadings {
   measures: Reading;
   previous?: Reading;
   sparkline?: Reading;
+  daily?: Reading;
   domain?: Reading;
   report?: Reading;
   rowsOf?: Record<string, string[]>;
@@ -849,6 +850,14 @@ function planBlockAt(
         return {
           measures: planReading(ctx, names, [], [[]], "none", true),
           previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
+          daily: planReading(
+            ctx,
+            names,
+            [{ kind: "time", grain: { unit: "day" } }],
+            [[0]],
+            "none",
+            true,
+          ),
         };
       }
       case "funnel":
@@ -1022,6 +1031,7 @@ function planBlockAt(
     title?.measures,
     title?.previous,
     readings.sparkline,
+    readings.daily,
     readings.domain,
     readings.report,
     readings.insetRows,
@@ -1039,6 +1049,7 @@ function planBlockAt(
       measures: readings.measures.measures,
       ...(readings.previous ? { previous: readings.previous.measures } : {}),
       ...(readings.sparkline ? { sparkline: readings.sparkline.measures } : {}),
+      ...(readings.daily ? { daily: readings.daily.measures } : {}),
       ...(readings.domain ? { domain: readings.domain.measures } : {}),
       ...(readings.report
         ? {

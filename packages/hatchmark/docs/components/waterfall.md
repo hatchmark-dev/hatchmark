@@ -38,6 +38,8 @@ additive: true
   the end, the gap is its own "Unexplained" bar (HM4092). Hatchmark never moves a number to close it.
 - The gap is exact for integer and decimal columns. Float columns allow for rounding.
 - With `range: all_time` the bridge starts at 0.
+- When the data starts inside the period, the bridge starts at the first day that has a value, and
+  the steps cover the days after it, so that day's changes aren't counted twice.
 
 ## Behavior
 
