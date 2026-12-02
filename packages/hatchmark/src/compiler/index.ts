@@ -17,6 +17,7 @@ export * from "./planner.js";
 export * from "./pushdown.js";
 export * from "./run.js";
 export * from "./segment-build.js";
+export * from "./split.js";
 export * from "./sql.js";
 export * from "./targets.js";
 export * from "./tests.js";
