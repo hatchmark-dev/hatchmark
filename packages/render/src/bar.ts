@@ -206,8 +206,12 @@ export function barRowHeight(
   rows: BarRows,
 ): number {
   const n = Math.max(1, barCategories(block, ctx.data.locale).length);
-  if (block.series.length > 1 && !block.stack) {
-    return Math.max(rows.barRow, block.series.length * GROUPED_LANE - GROUPED_GAP + GROUP_GAP);
+  const count = block.series.length;
+  if (count > 1 && !block.stack) {
+    const span = block.percent
+      ? (count + 1) * BAR_THICKNESS
+      : count * GROUPED_LANE - GROUPED_GAP + GROUP_GAP;
+    return Math.max(rows.barRow, span);
   }
   return Math.max(rows.barRow, Math.min(rows.barRowMax, Math.floor(chartHeight / n)));
 }
@@ -291,8 +295,7 @@ function labelledRows(
 
 const ROW_LINE = 16;
 const ROW_NAME_GAP = 4;
-const ROW_BAR = 12;
-const ROW_BAR_GAP = 2;
+const ROW_BAR = GROUPED_THICKNESS;
 const ROW_GAP = 10;
 const EMPTY_BAND = 24;
 
@@ -328,9 +331,7 @@ function rowsLayout(block: BarData, ctx: RenderContext, width: number) {
   });
   const nameLines = Math.max(1, ...wrapped.map((lines) => lines.length));
   const grouped = block.series.length > 1 && !block.stack && !block.percent;
-  const bars = grouped
-    ? block.series.length * ROW_BAR + (block.series.length - 1) * ROW_BAR_GAP
-    : ROW_BAR;
+  const bars = grouped ? block.series.length * GROUPED_LANE - GROUPED_GAP : ROW_BAR;
   const barTop = nameLines * ROW_LINE + ROW_NAME_GAP;
   return {
     names,
@@ -444,13 +445,20 @@ export function renderBar(
     const rows = rowsLayout(block, ctx, size.width);
     const inset = goals && !empty ? goalPad : 0;
     const [lo, hi] = [Math.min(0, ...ends), Math.max(0, ...ends)];
-    const scale = (v: number) =>
-      hi === lo ? inset : inset + fraction(v, lo, hi) * (size.width - 2 * inset);
+    const valueTexts = rows.grouped
+      ? series.map((s) =>
+          s.values.map((v) => (isNumber(v) ? formatValue(v, metric, locale, "compact") : "")),
+        )
+      : [];
+    const valueStyle = { size: CAPTION, weight: 500 } as const;
+    const labelRoom =
+      Math.max(0, ...valueTexts.flat().map((t) => textWidth(t, valueStyle))) + VALUE_GAP + inset;
+    const showValues = rows.grouped && size.width - labelRoom * (lo < 0 ? 2 : 1) >= size.width / 2;
+    const left = showValues && lo < 0 ? labelRoom : inset;
+    const right = size.width - (showValues ? labelRoom : inset);
+    const scale = (v: number) => (hi === lo ? left : left + fraction(v, lo, hi) * (right - left));
     const barY = (i: number, k?: number) =>
-      top +
-      i * rows.rowH +
-      rows.barTop +
-      (rows.grouped && k !== undefined ? k * (ROW_BAR + ROW_BAR_GAP) : 0);
+      top + i * rows.rowH + rows.barTop + (rows.grouped && k !== undefined ? k * GROUPED_LANE : 0);
     parts.push(defs(0, top));
     names.forEach((name, i) => {
       const y0 = top + i * rows.rowH;
@@ -490,6 +498,20 @@ export function renderBar(
         );
         if (markers[k]?.has(i))
           marks.push(hollowPoint(ctx, strokeOf(k), scale(b), y + ROW_BAR / 2));
+        if (showValues) {
+          const neg = b < 0;
+          const { far, pad } = clear(b, goalReach(goals, i, k), neg);
+          const gap = VALUE_GAP + pad;
+          parts.push(
+            svgText(
+              paint,
+              scale(far) + (neg ? -gap : gap),
+              y + ROW_BAR / 2,
+              (valueTexts[k] as string[])[i] as string,
+              { ...valueStyle, anchor: neg ? "end" : "start", color: "textMuted", lang: locale },
+            ),
+          );
+        }
       });
       if (lo < 0) {
         const y = barY(i);

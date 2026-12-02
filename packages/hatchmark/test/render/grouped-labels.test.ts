@@ -44,6 +44,16 @@ const crowded: BarData = {
   })),
 };
 
+const metros = [
+  "New York–Newark–Jersey City Metropolitan Statistical Area",
+  "Los Angeles–Long Beach–Anaheim Metropolitan Statistical Area",
+];
+const longNames: BarData = {
+  ...grouped,
+  axis: { ...grouped.axis, categories: metros } as BarData["axis"],
+  series: grouped.series.slice(0, 2).map((s, k) => ({ ...s, values: [409 + k * 9, -404 - k * 9] })),
+};
+
 const valueRows = (svg: string) =>
   [
     ...svg.matchAll(/<text x="[^"]+" y="([^"]+)" font-size="(\d+)"[^>]*>([^<]*\d[^<]*)<\/text>/g),
@@ -53,6 +63,7 @@ describe("grouped horizontal bar labels", () => {
   for (const [name, block] of [
     ["gallery", grouped],
     ["27 rows", crowded],
+    ["names above the bars, negative values", longNames],
   ] as const) {
     for (const device of ["desktop", "phone"] as const) {
       it(`keeps value labels 16 px apart at 12 px or more (${name}, ${device})`, () => {
@@ -68,4 +79,17 @@ describe("grouped horizontal bar labels", () => {
       });
     }
   }
+
+  it("keeps the height of percent bars drawn without stack", () => {
+    const percentData = GALLERY.find((g) => g.variant === "bar-horizontal-percent")
+      ?.data as DashboardData;
+    const block = percentData.blocks.find((b) => b.type === "bar") as BarData;
+    const height = (b: BarData, device: "desktop" | "phone") =>
+      renderChartSvg(b, percentData, { width: device === "phone" ? 324 : 1160, device }).match(
+        /^<svg[^>]*?\bheight="([^"]+)"/,
+      )?.[1];
+    for (const device of ["desktop", "phone"] as const) {
+      expect(height({ ...block, stack: false, percent: true }, device)).toBe("444");
+    }
+  });
 });
