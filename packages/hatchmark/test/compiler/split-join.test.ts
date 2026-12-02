@@ -1,0 +1,179 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { afterAll, expect, it } from "vitest";
+import { build } from "../../src/cli/commands/build.js";
+import type { CommandContext } from "../../src/cli/io.js";
+import {
+  combinedState,
+  customRangeDashboard,
+  joinPage,
+  planDashboard,
+  splitPage,
+  stateKey,
+} from "../../src/compiler/index.js";
+import type { PageData } from "../../src/compiler/page-state.js";
+import {
+  blockMetricSets,
+  blockSources,
+  PROJECT_DEFAULTS,
+  type Project,
+} from "../../src/spec/index.js";
+import { metric, removeProjects, writeProject } from "../node/fixture.js";
+
+afterAll(removeProjects);
+
+const io = {
+  stdout: () => {},
+  stderr: () => {},
+  cwd: "/",
+  env: {},
+  stdoutIsTTY: false,
+  isAgent: async () => false,
+};
+
+const config = {
+  ...PROJECT_DEFAULTS,
+  name: "Example",
+  timezone: "UTC",
+  telemetry: false,
+  sources: { events: { type: "csv", path: "data/events.csv" } },
+};
+const period = { asOf: "2026-06-30", range: "last_90_days", compare: "none" };
+const periodFilter = {
+  type: "period",
+  id: "period",
+  options: ["last_30_days", "last_90_days"],
+  default: "last_90_days",
+};
+const orders = metric({ type: "aggregate", table: "events", time: "day", aggregate: "count" });
+
+async function built(root: string, split = false) {
+  const ctx: CommandContext = {
+    io: { ...io, cwd: root },
+    root,
+    mode: "json",
+    color: false,
+    quiet: false,
+  };
+  const result = await build(ctx, { freshness: true, split, cache: false });
+  expect(result.json).toMatchObject({ ok: true });
+  const read = async (file: string) =>
+    JSON.parse(await readFile(path.join(root, "dist", file), "utf8"));
+  if (split) return read("_hatchmark/split.json");
+  const { positional: _, ...page } = await read("_hatchmark/api/dashboards/sales.json");
+  return page as PageData;
+}
+
+function cut(project: Project, page: PageData) {
+  return splitPage(page, {
+    metrics: blockMetricSets(project, "sales"),
+    sources: blockSources(project, "sales"),
+  });
+}
+
+it("keeps the keys of a multiple select on exact preset rows, in every part and once joined", async () => {
+  const { root, project } = await writeProject({
+    "hatchmark.yaml": config,
+    "data/events.csv":
+      "day,country,customer\n2026-06-15,US,u1\n2026-06-16,CA,c1\n2026-06-17,MX,m1\n",
+    "metrics/customers.yaml": metric({
+      type: "aggregate",
+      table: "events",
+      time: "day",
+      aggregate: "count_distinct",
+      column: "customer",
+    }),
+    "metrics/orders.yaml": orders,
+    "dashboards/sales.yaml": {
+      title: "Sales",
+      period,
+      filters: [
+        periodFilter,
+        { type: "select", id: "country", column: "country", label: "Country", multiple: true },
+      ],
+      blocks: [
+        { type: "kpi", id: "customers", metric: "customers" },
+        { type: "kpi", id: "orders", metric: "orders" },
+      ],
+    },
+  });
+  const page = (await built(root)) as PageData;
+  const { shell, parts } = cut(project, page);
+  const own = parts.find((p) => p.block === "customers");
+  if (own === undefined) throw new Error("no customers part");
+  const key = stateKey([[]], "");
+  const read = (p: PageData) =>
+    combinedState(
+      p.segments?.combine as never,
+      key,
+      { country: ["US", "CA"] },
+      { country: ["US", "CA"] },
+    )?.periods?.presets.last_30_days?.blocks.find((b) => b.id === "customers");
+  expect(read(page)).toMatchObject({ value: 2 });
+  expect(
+    read(
+      joinPage(
+        shell,
+        parts.map((p) => p.page),
+      ),
+    ),
+  ).toMatchObject({ value: 2 });
+  expect(read(joinPage(shell, [own.page]))).toMatchObject({ value: 2 });
+});
+
+it("gives a text block no query when its id is a query's id", async () => {
+  const fixture = (notes: unknown[] = []) =>
+    writeProject({
+      "hatchmark.yaml": config,
+      "data/events.csv": "day,country\n2026-06-15,US\n2026-06-16,CA\n2026-06-17,MX\n",
+      "metrics/orders.yaml": orders,
+      "dashboards/sales.yaml": {
+        title: "Sales",
+        period,
+        filters: [periodFilter],
+        blocks: [{ type: "kpi", id: "orders", metric: "orders" }, ...notes],
+      },
+    });
+  const first = await fixture();
+  const [query] = planDashboard(first.project, "sales").plan?.blocks[0]?.queryIds ?? [];
+  expect(query).toMatch(/^q_[0-9a-f]+$/);
+  const second = await fixture([{ type: "text", id: query, markdown: "Welcome." }]);
+  const manifest = await built(second.root, true);
+  const entry = manifest.pages[0].parts.find((p: { block: string }) => p.block === query);
+  expect(entry.metrics).toEqual([]);
+  const part = JSON.parse(await readFile(path.join(second.root, "dist", entry.file), "utf8"));
+  expect(part.periods.custom.plan.queries).toEqual([]);
+  expect(part.periods.custom.cubes).toEqual({});
+});
+
+it("joins custom-range text orders in the page's locale order", async () => {
+  const { root, project } = await writeProject({
+    "hatchmark.yaml": config,
+    "data/events.csv":
+      "day,axis_1,axis_2,axis_3\n2026-06-15,Gamma,Alpha,Beta\n2026-06-16,Gamma,Beta,Gamma\n",
+    "metrics/orders.yaml": orders,
+    "dashboards/sales.yaml": {
+      title: "Sales",
+      period,
+      filters: [periodFilter],
+      blocks: [1, 2, 3].map((n) => ({
+        type: "table",
+        id: `table_${n}`,
+        by: [`axis_${n}`],
+        metrics: ["orders"],
+      })),
+    },
+  });
+  const page = (await built(root)) as PageData;
+  const { shell, parts } = cut(project, page);
+  const joined = joinPage(
+    shell,
+    parts.map((p) => p.page),
+  );
+  expect(joined.periods?.custom?.textOrder).toEqual(page.periods?.custom?.textOrder);
+  const range = { start: "2026-06-15", end: "2026-06-17" };
+  const custom = (p: PageData) => p.periods?.custom as NonNullable<PageData["periods"]>["custom"];
+  expect(customRangeDashboard(custom(joined) as never, "period", range).blocks).toEqual(
+    customRangeDashboard(custom(page) as never, "period", range).blocks,
+  );
+});

@@ -1,4 +1,5 @@
 import type { BlockData, DashboardData } from "@hatchmark/render/compiler/dashboard-data.js";
+import { textComparer } from "./assemble.js";
 import type { PageData } from "./page-state.js";
 import type {
   CombineData,
@@ -183,10 +184,8 @@ const pickKeys = <T>(record: Record<string, T>, keep: (key: string) => boolean) 
 
 /** The metrics each query of a block plan is read for; a query named only by id maps to none. */
 function blockReads(plan: BlockPlan, into: Map<string, Set<string>>): void {
-  const ids: string[] = [];
   const walk = (value: unknown): void => {
-    if (typeof value === "string") ids.push(value);
-    else if (Array.isArray(value)) for (const item of value) walk(item);
+    if (Array.isArray(value)) for (const item of value) walk(item);
     else if (typeof value === "object" && value !== null) {
       const node = value as Record<string, unknown>;
       if (
@@ -201,6 +200,19 @@ function blockReads(plan: BlockPlan, into: Map<string, Set<string>>): void {
     }
   };
   walk(plan);
+  const { report } = plan;
+  const ids = [
+    ...plan.queryIds,
+    ...(report
+      ? [...report.queryIds, ...report.rows, ...Object.values(report.rowsOf ?? {}).flat()]
+      : []),
+    ...(plan.insetRows ?? []),
+    ...(plan.facet?.queryIds ?? []),
+    ...(plan.grains ?? []).flatMap((g) => g.queryIds),
+    ...Object.values(plan.targets ?? {}).flatMap((t) =>
+      "queryId" in t.values ? [t.values.queryId] : [],
+    ),
+  ];
   for (const id of ids) if (!into.has(id)) into.set(id, new Set());
 }
 
@@ -218,11 +230,12 @@ interface Cut {
 
 function cutResult<R extends QueryResult>(id: string, result: R, cut: Cut): R {
   const keep = (name: string) => cut.component(id, name);
+  const width = result.columns.length;
   const kept = result.columns.flatMap((c, i) => (keep(c.name) ? [i] : []));
   const out: R = {
     ...result,
     columns: kept.map((i) => result.columns[i] as R["columns"][number]),
-    rows: result.rows.map((row) => kept.map((i) => row[i])),
+    rows: result.rows.map((row) => [...kept.map((i) => row[i]), ...row.slice(width)]),
   };
   if (result.large) out.large = result.large.filter((l) => cut.measure(id, l.metric));
   if (result.floats) out.floats = result.floats.filter(keep);
@@ -231,6 +244,13 @@ function cutResult<R extends QueryResult>(id: string, result: R, cut: Cut): R {
   if (result.unrounded) out.unrounded = pickKeys(result.unrounded, keep);
   const keyed = out as R & Partial<KeyedResult>;
   if (keyed.adds) keyed.adds = keyed.adds.filter(keep);
+  if (keyed.keys)
+    keyed.keys = Object.fromEntries(
+      Object.entries(keyed.keys).map(([id, i]) => [
+        id,
+        i < width ? kept.indexOf(i) : kept.length + i - width,
+      ]),
+    );
   return out;
 }
 
@@ -524,33 +544,6 @@ function holdsData(pick: PickState): boolean {
   );
 }
 
-/**
- * One list holding every item of the lists, in an order each of them keeps: the parts' textOrder
- * lists are cuts of one sorted list.
- */
-function mergeOrders(lists: readonly (readonly string[])[]): string[] {
-  return lists.reduce<string[]>((merged, next) => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    const push = (item: string) => {
-      if (seen.has(item)) return;
-      seen.add(item);
-      out.push(item);
-    };
-    let from = 0;
-    for (const item of merged) {
-      const at = next.indexOf(item, from);
-      if (at >= from) {
-        for (const before of next.slice(from, at)) push(before);
-        from = at + 1;
-      }
-      push(item);
-    }
-    for (const rest of next.slice(from)) push(rest);
-    return out;
-  }, []);
-}
-
 function ordered<T>(items: T[], key: (item: T) => string, order: readonly string[]): T[] {
   const rank = new Map(order.map((k, i) => [k, i]));
   const seen = new Set<string>();
@@ -576,10 +569,14 @@ function joinResult<R extends QueryResult>(list: R[], columns: readonly string[]
     }
     return [];
   });
+  const width = first.columns.length;
   const out: R = {
     ...first,
     columns: sources.map(({ result, i }) => result.columns[i] as R["columns"][number]),
-    rows: first.rows.map((_, r) => sources.map(({ result, i }) => result.rows[r]?.[i])),
+    rows: first.rows.map((row, r) => [
+      ...sources.map(({ result, i }) => result.rows[r]?.[i]),
+      ...row.slice(width),
+    ]),
   };
   const inOrder = (names: Iterable<string>) => {
     const has = new Set(names);
@@ -596,6 +593,16 @@ function joinResult<R extends QueryResult>(list: R[], columns: readonly string[]
   const keyed = list as (R & Partial<KeyedResult>)[];
   if (keyed[0]?.adds)
     (out as R & Partial<KeyedResult>).adds = inOrder(keyed.flatMap((r) => r.adds ?? []));
+  const keys = keyed[0]?.keys;
+  if (keys) {
+    const names = out.columns.map((c) => c.name);
+    (out as R & Partial<KeyedResult>).keys = Object.fromEntries(
+      Object.entries(keys).map(([id, i]) => [
+        id,
+        i < width ? names.indexOf(first.columns[i]?.name ?? "") : names.length + i - width,
+      ]),
+    );
+  }
   return out;
 }
 
@@ -616,6 +623,9 @@ function joinCube(list: DayCube[]): DayCube {
  */
 export function joinPage(shell: PageShell, parts: readonly PageData[]): PageData {
   const { blocks, queries } = shell.order;
+  const compareText = textComparer(shell.page.data.locale);
+  const mergeOrders = (lists: readonly (readonly string[])[]) =>
+    [...new Set(lists.flat())].sort((a, b) => compareText(a, b) || (a < b ? -1 : 1));
   const measuresOf = (id: string) => queries[id]?.measures ?? [];
   const columnsOf = (id: string) => queries[id]?.columns ?? [];
   const joinPlan = (list: QueryPlan[]): QueryPlan => {
