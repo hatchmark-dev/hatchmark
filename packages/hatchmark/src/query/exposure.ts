@@ -4,6 +4,7 @@ import {
   type Filter,
   foldColumn,
   hasColumn,
+  heatmapCategorySources,
   leafBlocks,
   mapCategory,
   metricSources,
@@ -25,7 +26,7 @@ const names = (value: unknown): string[] =>
 
 /**
  * The columns a project shows, per source: every column a dashboard block groups, splits, facets,
- * maps or colours by (a category map's value column included), every column a dashboard select, a segment or a metric filters on, and the columns
+ * maps or colours by (a category map's or heatmap's value column included), every column a dashboard select, a segment or a metric filters on, and the columns
  * query.columns in hatchmark.yaml adds. A query may group and filter only by these, so an agent
  * reaches no column the project's own pages don't already show.
  */
@@ -59,6 +60,7 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
   }
   for (const file of project.dashboards.values()) {
     const every: string[] = [];
+    const categories: string[] = [];
     for (const { block: leaf } of leafBlocks(file.spec?.blocks ?? [])) {
       const block = leaf as unknown as Record<string, unknown>;
       const metrics = leaf.type === "text" ? [] : blockMetricNames(leaf);
@@ -70,12 +72,24 @@ export function exposedColumns(project: Project): Map<string, Exposed> {
       const category = mapCategory(project, leaf);
       if (category !== undefined && leaf.type === "map") {
         add([category.source], [leaf.region, category.column]);
+        categories.push(category.source);
+      }
+      if (leaf.type === "heatmap") {
+        add(sourcesOf(metrics), [leaf.x, leaf.y]);
+        const sources = heatmapCategorySources(
+          leaf,
+          project.metrics,
+          project.config.spec?.sources ?? {},
+          project.columns,
+        );
+        add(sources, [leaf.x, leaf.y, leaf.value]);
+        categories.push(...sources);
       }
     }
     const selects = (file.spec?.filters ?? []).flatMap((f) =>
       f.type === "select" ? [f.column] : [],
     );
-    add(sourcesOf(every), selects);
+    add([...sourcesOf(every), ...categories], selects);
   }
   for (const [source, columns] of Object.entries(project.config.spec?.query?.columns ?? {})) {
     if (columns === "all") out.set(source, "all");
@@ -154,9 +168,22 @@ export function queryableColumns(
  * The query's by, filter and sort columns that a queried metric's source has but doesn't expose, or
  * that no source of the queried metrics exposes. The message never says whether the column exists.
  */
-export function unexposedColumns(project: Project, query: MetricQuery): Diagnostic[] {
+export function unexposedColumns(
+  project: Project,
+  query: MetricQuery,
+  categorySources: readonly string[] = [],
+): Diagnostic[] {
   const exposed = exposedColumns(project);
-  const sources = [...new Set(query.metrics.flatMap((m) => [...metricSources(project, m)]))].sort();
+  const sources = [
+    ...new Set([
+      ...query.metrics.flatMap((m) => [...metricSources(project, m)]),
+      ...categorySources,
+    ]),
+  ].sort();
+  const asking =
+    query.block !== undefined
+      ? `a question about block "${query.block}"`
+      : `queries of ${query.metrics.map((m) => `"${m}"`).join(", ")}`;
   const sortColumn =
     query.sort !== undefined && !query.metrics.includes(query.sort.by) ? [query.sort.by] : [];
   const asked = [
@@ -170,7 +197,7 @@ export function unexposedColumns(project: Project, query: MetricQuery): Diagnost
     out.push({
       code: "HM2052",
       severity: "error",
-      message: `column "${column}" is not one queries of ${query.metrics.map((m) => `"${m}"`).join(", ")} can group or filter by`,
+      message: `column "${column}" is not one ${asking} can group or filter by`,
       pointer,
       expected: queryableColumns(project, sources, exposed),
       help: "use a column the project's dashboards, segments or metric filters already show, or add it to query.columns in hatchmark.yaml",
