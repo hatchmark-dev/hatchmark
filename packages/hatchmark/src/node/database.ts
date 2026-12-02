@@ -14,6 +14,7 @@ import {
 import { installExtension, networkSettings, operatorEnvironment } from "./network.js";
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
+import { locate, shownPath, stateDir } from "./state.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -131,6 +132,8 @@ export interface DatabaseStore {
    * session sees one snapshot. Closed by its owner, or with the store.
    */
   session(name: string, source: DatabaseSource): Promise<DatabaseSession>;
+  /** The directory that stands in for .hatchmark in the project: HATCHMARK_STATE_DIR when set. */
+  readonly state: string;
   close(): Promise<void>;
 }
 
@@ -1621,7 +1624,10 @@ async function readHeader(file: string): Promise<Header | undefined> {
   }
 }
 
-/** A store of database copies for one project directory. env holds the connection strings. */
+/**
+ * A store of database copies for one project directory. env holds the connection strings and
+ * HATCHMARK_STATE_DIR, where the copies are kept when it is set.
+ */
 export function createDatabaseStore(options: {
   root: string;
   env: Readonly<Record<string, string | undefined>>;
@@ -1630,10 +1636,11 @@ export function createDatabaseStore(options: {
   now?: () => Date;
 }): DatabaseStore {
   const { root } = options;
+  const state = stateDir(root, options.env);
   const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
   const fetched = new Map<string, Promise<DatabaseCopy>>();
-  const remote = createRemoteStore(options);
+  const remote = createRemoteStore({ ...options, state });
   const sessions = new Set<DatabaseSession>();
   const openSession = (name: string, source: DatabaseSource) =>
     new Promise<DatabaseSession>((resolve, reject) => {
@@ -1685,8 +1692,8 @@ export function createDatabaseStore(options: {
     });
   const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
   let wroteTemporary = false;
-  const dir = path.join(root, ...DATABASE_DIR.split("/"));
-  const absolute = (relative: string) => path.join(root, ...relative.split("/"));
+  const absolute = (relative: string) => locate(root, state, relative);
+  const dir = absolute(DATABASE_DIR);
 
   const copiesOf = async (name: string) =>
     (await readdir(dir).catch(() => [] as string[])).filter(
@@ -1707,15 +1714,16 @@ export function createDatabaseStore(options: {
   };
 
   let secret: Promise<string> | undefined;
-  const keyFile = path.join(root, ".hatchmark", "copy-key");
+  const keyFile = path.join(state, "copy-key");
+  const shownKey = shownPath(root, keyFile);
   const readKey = async (): Promise<string | undefined> => {
     const text = await readFile(keyFile, "utf8").catch(() => undefined);
     if (text === undefined) return undefined;
     if (/^[0-9a-f]{64}$/.test(text)) return text;
     throw new DatabaseError(
       "HM2015",
-      "the key that names database copies, .hatchmark/copy-key, is damaged",
-      "delete .hatchmark/copy-key and .hatchmark/cache; the next command creates them again",
+      `the key that names database copies, ${shownKey}, is damaged`,
+      `delete ${shownKey} and ${shownPath(root, path.join(state, "cache"))}; the next command creates them again`,
     );
   };
   const keySecret = (): Promise<string> =>
@@ -1962,6 +1970,7 @@ export function createDatabaseStore(options: {
     session(name, source) {
       return openSession(name, source);
     },
+    state,
     async close() {
       for (const session of [...sessions]) await session.close();
       await remote.close();

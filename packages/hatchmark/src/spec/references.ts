@@ -2566,7 +2566,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
           const known = columnsOf(project, source);
           return known === undefined ? undefined : columns.every((c) => known.has(foldColumn(c)));
         };
-        const unknown = list.filter((src) => has(src) === undefined);
+        const unknown = list.filter(
+          (src) => has(src) === undefined && !project.missingData.has(src),
+        );
         const lacking = list.filter((src) => has(src) === false);
         if (unknown.length === 0 && (lacking.length === 0 || lacking.length === list.length))
           continue;
@@ -2585,7 +2587,9 @@ function checkDashboard(project: Project, file: SpecFile<"dashboard">, out: Diag
     for (const filter of dashboard.filters ?? []) {
       if (filter.type !== "select") continue;
       const list = [...sources].sort();
-      const unknown = list.filter((s) => columnsOf(project, s) === undefined);
+      const unknown = list.filter(
+        (s) => columnsOf(project, s) === undefined && !project.missingData.has(s),
+      );
       const lacking = list.filter(
         (s) => columnsOf(project, s)?.has(foldColumn(filter.column)) === false,
       );

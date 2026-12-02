@@ -66,6 +66,7 @@ import {
   type TextUse,
 } from "./database.js";
 import { installExtension, networkSettings } from "./network.js";
+import { locate } from "./state.js";
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -153,6 +154,8 @@ export async function createDuckDbExecutor(options: {
    * process.env when absent.
    */
   databases?: DatabaseStore;
+  /** The directory that stands in for root's .hatchmark; the database store's when absent. */
+  state?: string;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
     options.databases === undefined &&
@@ -205,7 +208,7 @@ export async function createDuckDbExecutor(options: {
                 path: copy.file,
                 ...(source.timezone ? { timezone: source.timezone } : {}),
               },
-              path.join(options.root, ...copy.file.split("/")),
+              locate(options.root, options.state ?? (databases as DatabaseStore).state, copy.file),
             );
           })
         : loadSource(
