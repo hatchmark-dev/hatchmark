@@ -65,6 +65,55 @@ const CASES: Case[] = [
     ],
   },
   {
+    name: "a real gap of 1 beside 1e12 flows that cancel exactly",
+    snapshots: [
+      ["2025-01-02", 100],
+      ["2025-01-06", 101],
+    ],
+    flows: [
+      ["2025-01-04", 1e12],
+      ["2025-01-05", -1e12],
+    ],
+  },
+  {
+    name: "a real gap of 1.5 beside 5e11 flows that cancel over four days",
+    snapshots: [
+      ["2025-01-02", 100],
+      ["2025-01-06", 101.5],
+    ],
+    flows: [
+      ["2025-01-03", 5e11],
+      ["2025-01-04", -5e11],
+      ["2025-01-05", 5e11],
+      ["2025-01-06", -5e11],
+    ],
+  },
+  {
+    name: "a real gap of 0.03 beside 1e10 flows that cancel over four days",
+    snapshots: [
+      ["2025-01-02", 1000],
+      ["2025-01-06", 1000.03],
+    ],
+    flows: [
+      ["2025-01-03", 1e10],
+      ["2025-01-04", -1e10],
+      ["2025-01-05", 1e10],
+      ["2025-01-06", -1e10],
+    ],
+  },
+  {
+    name: "a real gap of 1000 beside 9e14 flows that cancel around a net flow",
+    snapshots: [
+      ["2025-01-02", 0],
+      ["2025-01-06", 1500],
+    ],
+    flows: [
+      ["2025-01-03", 9e14],
+      ["2025-01-04", 500],
+      ["2025-01-05", -9e14],
+    ],
+  },
+  {
     name: "a real gap of 0.5 on 1e9",
     snapshots: [
       ["2025-01-02", 1e9],

@@ -259,11 +259,11 @@ function exactColumns(
   members: readonly number[][],
   rows: readonly unknown[][],
   width: number,
-): Pick<QueryResult, "decimals" | "scaled" | "unrounded" | "magnitudes"> {
+): Pick<QueryResult, "decimals" | "scaled" | "unrounded" | "rounding"> {
   const decimals: Record<string, number> = {};
   const scaled: Record<string, (string | null)[]> = {};
   const unrounded: Record<string, (number | null)[]> = {};
-  const magnitudes: Record<string, (number | null)[]> = {};
+  const rounding: Record<string, (number | null)[]> = {};
   components.forEach((c, k) => {
     if (c.reaggregate !== "sum") return;
     const cell = (r: number) => rows[r]?.[width + k];
@@ -287,31 +287,37 @@ function exactColumns(
       return sum === null || sum === cell(r) ? null : sum;
     });
     if (sums.some((v) => v !== null)) unrounded[c.id] = sums;
-    const added = members.map((group) => {
-      const terms = floatTerms(source, c, group);
-      return terms.length === 0 ? null : terms.reduce((total, v) => total + Math.abs(v), 0);
+    const values = source.values[c.id] ?? [];
+    const raw = source.unrounded?.[c.id];
+    const bounds = members.map((group) => {
+      const bound = group.reduce((total, i) => {
+        const v = values[i] ?? null;
+        return (raw?.[i] ?? null) !== null || v === null ? total : total + halfDigit(v);
+      }, 0);
+      return bound > 0 ? bound : null;
     });
-    if (added.some((v) => v !== null)) magnitudes[c.id] = added;
+    if (bounds.some((v) => v !== null)) rounding[c.id] = bounds;
   });
   return {
     ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
     ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
     ...(Object.keys(unrounded).length > 0 ? { unrounded } : {}),
-    ...(Object.keys(magnitudes).length > 0 ? { magnitudes } : {}),
+    ...(Object.keys(rounding).length > 0 ? { rounding } : {}),
   };
 }
 
-function floatTerms(source: Aggregates, c: MeasureComponent, rows: number[]): number[] {
-  const values = source.values[c.id] ?? [];
-  const raw = source.unrounded?.[c.id];
-  return rows.flatMap((i) => {
-    const v = raw?.[i] ?? values[i] ?? null;
-    return v === null ? [] : [v];
-  });
+function halfDigit(value: number): number {
+  if (value === 0 || !Number.isFinite(value)) return 0;
+  return 0.5 * 10 ** (Number(value.toExponential(14).split("e")[1]) - 14);
 }
 
 function rawSum(source: Aggregates, c: MeasureComponent, rows: number[]): number | null {
-  const terms = floatTerms(source, c, rows);
+  const values = source.values[c.id] ?? [];
+  const raw = source.unrounded?.[c.id];
+  const terms = rows.flatMap((i) => {
+    const v = raw?.[i] ?? values[i] ?? null;
+    return v === null ? [] : [v];
+  });
   return terms.length === 0 ? null : floatSum(terms);
 }
 

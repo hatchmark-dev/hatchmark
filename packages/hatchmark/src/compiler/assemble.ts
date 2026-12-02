@@ -171,7 +171,7 @@ interface IndexedQuery {
   floats: Set<string>;
   exact: Map<string, Exact>;
   unrounded: Map<string, number>;
-  magnitudes: Map<string, number>;
+  rounding: Map<string, number>;
 }
 
 function rowKey(set: number, keys: readonly Key[]): string {
@@ -253,7 +253,7 @@ function index(query: PlannedQuery, result: QueryResult): IndexedQuery {
     floats: new Set(result.floats),
     exact,
     unrounded: byCell(result.unrounded),
-    magnitudes: byCell(result.magnitudes),
+    rounding: byCell(result.rounding),
   };
 }
 
@@ -2086,6 +2086,7 @@ class Assembler {
   private waterfallGap(
     terms: [number, MeasureExpression | undefined, Exact | undefined][],
     magnitude: number,
+    rounding: number,
   ): number | undefined {
     const exact = terms.map(([value, expression, known]) => {
       if (known !== undefined) return known;
@@ -2106,7 +2107,7 @@ class Assembler {
     }
     const gap = terms.reduce((sum, [value]) => sum + value, 0);
     const gross = terms.reduce((sum, [value]) => sum + Math.abs(value), magnitude);
-    return Math.abs(gap) > gross * 1e-12 ? gap : undefined;
+    return Math.abs(gap) > gross * 1e-12 + rounding ? gap : undefined;
   }
 
   private exactCell(
@@ -2125,9 +2126,9 @@ class Assembler {
     return cell?.indexed.unrounded.get(cell.id);
   }
 
-  private magnitudeCell(expression: MeasureExpression | undefined): number {
+  private roundingCell(expression: MeasureExpression | undefined): number {
     const cell = this.componentCell(expression, []);
-    return cell?.indexed.magnitudes.get(cell.id) ?? 0;
+    return cell?.indexed.rounding.get(cell.id) ?? 0;
   }
 
   private componentCell(
@@ -2226,10 +2227,11 @@ class Assembler {
                 ];
               }),
             ],
+            late?.steps.reduce((total, s) => total + s.magnitude, 0) ?? 0,
             late
-              ? late.steps.reduce((total, s) => total + s.magnitude, 0)
+              ? 0
               : block.steps.reduce(
-                  (total, metric) => total + this.magnitudeCell(plan.measures[metric]),
+                  (total, metric) => total + this.roundingCell(plan.measures[metric]),
                   0,
                 ),
           );

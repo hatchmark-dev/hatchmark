@@ -557,11 +557,12 @@ export interface QueryResult {
    */
   unrounded?: Record<string, (number | null)[]>;
   /**
-   * Floating measure columns whose cells were added up from smaller sums, such as a custom range's
-   * days: the sum of those sums' absolute values, aligned with rows, null where nothing was added.
-   * It bounds what the 15-digit rule on each smaller sum can have moved the cell.
+   * Floating measure columns whose cells were added up from smaller sums that kept 15 significant
+   * digits, such as a custom range's days: the most that rounding can have moved each cell (half a
+   * unit in the 15th digit of each such sum, added up), aligned with rows, null where none was
+   * rounded.
    */
-  magnitudes?: Record<string, (number | null)[]>;
+  rounding?: Record<string, (number | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
    * dimension keeps its value for PlannedQuery.among, and a measure marks a group whose value is
