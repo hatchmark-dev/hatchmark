@@ -17,6 +17,7 @@
     },
     "./themes/*.json": {
       "hatchmark-source": "./src/themes/*.json",
+      "types": "./src/themes/*.json",
       "default": "./dist/themes/*.json"
     }
   },
