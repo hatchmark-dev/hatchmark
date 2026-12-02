@@ -76,6 +76,17 @@ const CASES: Case[] = [
     ],
   },
   {
+    name: "a real gap of 0.01 beside 5e12 flows that cancel",
+    snapshots: [
+      ["2025-01-02", 100],
+      ["2025-01-06", 100.01],
+    ],
+    flows: [
+      ["2025-01-04", 5e12],
+      ["2025-01-05", -5e12],
+    ],
+  },
+  {
     name: "a real gap of 1.5 beside 5e11 flows that cancel over four days",
     snapshots: [
       ["2025-01-02", 100],

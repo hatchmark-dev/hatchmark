@@ -867,7 +867,19 @@ function planBlockAt(
         const read = counted === ctx ? [block.metric] : [block.metric, rows];
         const opening = planReading(ctx, [block.metric], [], [[]], "opening", names);
         return {
-          measures: planReading(ctx, names, [], [[]], "none", true),
+          measures: planReading(
+            ctx,
+            names,
+            [],
+            [[]],
+            "none",
+            true,
+            undefined,
+            false,
+            false,
+            false,
+            true,
+          ),
           previous:
             counted === ctx
               ? opening

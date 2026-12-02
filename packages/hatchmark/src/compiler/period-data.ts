@@ -259,11 +259,11 @@ function exactColumns(
   members: readonly number[][],
   rows: readonly unknown[][],
   width: number,
-): Pick<QueryResult, "decimals" | "scaled" | "unrounded" | "rounding"> {
+): Pick<QueryResult, "decimals" | "scaled" | "unrounded" | "magnitudes"> {
   const decimals: Record<string, number> = {};
   const scaled: Record<string, (string | null)[]> = {};
   const unrounded: Record<string, (number | null)[]> = {};
-  const rounding: Record<string, (number | null)[]> = {};
+  const magnitudes: Record<string, (number | null)[]> = {};
   components.forEach((c, k) => {
     if (c.reaggregate !== "sum") return;
     const cell = (r: number) => rows[r]?.[width + k];
@@ -289,26 +289,19 @@ function exactColumns(
     if (sums.some((v) => v !== null)) unrounded[c.id] = sums;
     const values = source.values[c.id] ?? [];
     const raw = source.unrounded?.[c.id];
-    const bounds = members.map((group) => {
-      const bound = group.reduce((total, i) => {
-        const v = values[i] ?? null;
-        return (raw?.[i] ?? null) !== null || v === null ? total : total + halfDigit(v);
-      }, 0);
-      return bound > 0 ? bound : null;
-    });
-    if (bounds.some((v) => v !== null)) rounding[c.id] = bounds;
+    const added = members.map((group) =>
+      group.some((i) => (raw?.[i] ?? null) !== null)
+        ? group.reduce((total, i) => total + Math.abs(raw?.[i] ?? values[i] ?? 0), 0)
+        : null,
+    );
+    if (added.some((v) => v !== null)) magnitudes[c.id] = added;
   });
   return {
     ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
     ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
     ...(Object.keys(unrounded).length > 0 ? { unrounded } : {}),
-    ...(Object.keys(rounding).length > 0 ? { rounding } : {}),
+    ...(Object.keys(magnitudes).length > 0 ? { magnitudes } : {}),
   };
-}
-
-function halfDigit(value: number): number {
-  if (value === 0 || !Number.isFinite(value)) return 0;
-  return 0.5 * 10 ** (Number(value.toExponential(14).split("e")[1]) - 14);
 }
 
 function rawSum(source: Aggregates, c: MeasureComponent, rows: number[]): number | null {
