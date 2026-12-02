@@ -96,6 +96,7 @@ const COMMANDS: Record<string, Command> = {
       out: { type: "string" },
       "no-cache": { type: "boolean" },
       split: { type: "boolean" },
+      "split-manifest": { type: "string" },
     },
     run: (ctx, positionals, flags) =>
       positionals.length > 0
@@ -106,6 +107,9 @@ const COMMANDS: Record<string, Command> = {
             ...(typeof flags.out === "string" ? { out: flags.out } : {}),
             cache: flags["no-cache"] !== true,
             ...(flags.split === true ? { split: true } : {}),
+            ...(typeof flags["split-manifest"] === "string"
+              ? { splitManifest: flags["split-manifest"] }
+              : {}),
           }),
   },
   render: {

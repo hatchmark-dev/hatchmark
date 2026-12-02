@@ -296,17 +296,21 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
     const built = async (scale: number) => {
       const root = await costProject(scale);
       const ctx: CommandContext = { io, root, mode: "json", color: false, quiet: false };
-      expect((await build(ctx, { split: true, cache: false })).json).toMatchObject({ ok: true });
+      const splitManifest = path.join(root, "split.json");
+      expect((await build(ctx, { split: true, splitManifest, cache: false })).json).toMatchObject({
+        ok: true,
+      });
       const dist = path.join(root, "dist");
       const read = (file: string) => readFile(path.join(dist, file), "utf8");
       const files = (await readdir(dist, { recursive: true })).sort();
-      return { read, files };
+      return { read, files, manifest: () => readFile(splitManifest, "utf8") };
     };
     const before = await built(1);
     const after = await built(3);
     expect(after.files).toEqual(before.files);
     expect(before.files.filter((f) => f.startsWith("_hatchmark/api"))).toEqual([]);
-    const manifest = JSON.parse(await before.read("_hatchmark/split.json"));
+    expect(before.files.filter((f) => f.endsWith("split.json"))).toEqual([]);
+    const manifest = JSON.parse(await before.manifest());
     expect(manifest).toEqual({
       format_version: "1",
       pages: [
@@ -336,5 +340,19 @@ describe("split output against a changed metric", { timeout: 120_000 }, () => {
       const same = (await after.read(file)) === (await before.read(file));
       expect(same, file).toBe(!metrics.includes("cost"));
     }
+  });
+
+  it("refuses a split manifest inside the output directory or without --split", async () => {
+    const root = await costProject(1);
+    const ctx: CommandContext = { io, root, mode: "json", color: false, quiet: false };
+    for (const flags of [
+      { split: true, splitManifest: "dist/_hatchmark/split.json" },
+      { split: true, splitManifest: "dist" },
+      { splitManifest: "split.json" },
+    ])
+      expect((await build(ctx, { ...flags, cache: false })).exitCode, flags.splitManifest).not.toBe(
+        0,
+      );
+    await expect(readdir(path.join(root, "dist"))).rejects.toThrow();
   });
 });

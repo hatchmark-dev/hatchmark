@@ -10,6 +10,7 @@ import {
   rename,
   rm,
   rmdir,
+  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,7 +113,6 @@ const ELEMENTS = "hatchmark-elements.js";
 const MANIFEST = `${ASSET_DIR}/manifest.json`;
 const STATUS = `${ASSET_DIR}/status.json`;
 const BLOCKS_DIR = "_blocks";
-const SPLIT_MANIFEST = `${ASSET_DIR}/split.json`;
 
 export interface BuildDeps {
   createExecutor(options: {
@@ -132,7 +132,7 @@ export interface Page {
   segments?: SegmentData;
 }
 
-/** _hatchmark/split.json of a build with --split: every page's block files, in page order. */
+/** The file --split-manifest names in a build with --split: every page's block files, in page order. */
 export interface SplitManifest {
   format_version: "1";
   pages: {
@@ -275,7 +275,13 @@ function isOwnPath(file: string): boolean {
 
 export async function build(
   ctx: CommandContext,
-  flags: { out?: string; cache?: boolean; freshness?: boolean; split?: boolean },
+  flags: {
+    out?: string;
+    cache?: boolean;
+    freshness?: boolean;
+    split?: boolean;
+    splitManifest?: string;
+  },
   deps: BuildDeps = defaultDeps,
 ): Promise<CommandResult> {
   const databases = createDatabaseStore({ root: ctx.root, env: ctx.io.env });
@@ -294,6 +300,17 @@ export async function build(
   const outDir = path.resolve(ctx.root, flags.out ?? config.outDir);
   const pending = await checkOutDir(ctx.root, outDir, new Set());
   if ("refused" in pending) return usageError("HM0004", pending.refused);
+  const splitManifest =
+    flags.splitManifest === undefined ? undefined : path.resolve(ctx.root, flags.splitManifest);
+  if (splitManifest !== undefined) {
+    if (!flags.split) return usageError("HM0002", "--split-manifest needs --split");
+    const inside = path.relative(outDir, splitManifest);
+    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside)))
+      return usageError(
+        "HM0004",
+        "the split manifest must be written outside the output directory",
+      );
+  }
 
   const { pages, diagnostics, distinct, cache } = await runAll(
     ctx.root,
@@ -409,7 +426,6 @@ export async function build(
     const heavy = pageWeight(project, data.name, html, periods, segments);
     if (heavy) diagnostics.push(heavy);
   }
-  if (flags.split) files.set(SPLIT_MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
   if (nav.first !== undefined) files.set("index.html", renderRootPage(config.name, nav.first));
   if (flags.freshness && !flags.split)
     for (const [file, json] of apiFiles(project, pages)) files.set(file, json);
@@ -417,6 +433,10 @@ export async function build(
   const generation = flags.freshness ? stampGeneration(files) : undefined;
   const refused = await writeOutput(ctx.root, outDir, files);
   if (refused !== undefined) return refused;
+  if (splitManifest !== undefined) {
+    await mkdir(path.dirname(splitManifest), { recursive: true });
+    await writeFile(splitManifest, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
 
   const report = createReport(diagnostics);
   const maps = pages.flatMap(({ data: p }) => matchReports(p));
