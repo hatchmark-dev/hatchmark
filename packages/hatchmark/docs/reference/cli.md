@@ -165,10 +165,10 @@ hatchmark query revenue orders --by country --where channel=Direct,Partner --sor
   both offer.
 - `--where` passes each value as written, so a number column compares exactly. `!=` keeps rows
   where the column is empty, as the `neq` filter does.
-- A question with no single answer, such as `--compare` with `--by` or `--limit` on a series, is
-  HM3007.
-- With `--dashboard`, a series or rows answer reads the page at its own comparison, so it gives the
-  numbers the page's charts and tables show. Charts and tables show no comparison, so neither does
+- A question with no single answer, such as `--compare previous_period` with `--by` or `--limit`
+  on a series, is HM3007. `--compare none` with `--grain` or `--by` changes nothing.
+- With `--dashboard` and nothing else that changes the page, a series or rows answer reads the
+  page at its own comparison, so it gives the numbers the page's charts and tables show. Charts and tables show no comparison, so neither does
   the answer: its `window.compare` is `none`.
 - Diagnostics about the data give only their code and title, since their text can quote data;
   `check` and `build` print the details.
