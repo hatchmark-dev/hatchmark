@@ -71,7 +71,7 @@ export function blockShownMetrics(project: Project, dashboard: string): Map<stri
   return new Map(
     leafBlocks(spec?.blocks ?? []).map(({ block, index }) => [
       blockId(block, index),
-      [...new Set(blockMetricRefs(project, block))],
+      [...new Set(blockMetricRefs(project, block))].filter((name) => project.metrics.has(name)),
     ]),
   );
 }

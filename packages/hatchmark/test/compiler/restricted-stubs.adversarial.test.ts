@@ -19,7 +19,7 @@ const io = {
 };
 
 function orders(variant: number, year = 2026): string {
-  const lines = ["ordered_at,region,channel,amount,cost"];
+  const lines = ["ordered_at,region,channel,tier,amount,cost"];
   const regions =
     variant === 1
       ? ["US", "Europe", "Asia Pacific"]
@@ -31,7 +31,9 @@ function orders(variant: number, year = 2026): string {
       for (const [c, channel] of channels.entries()) {
         const amount = 100 + ((day * 7 + r * 13 + c * 5) % 50);
         const weight = variant === 1 ? r + 2 : regions.length - r + 7;
-        lines.push(`${date},${region},${channel},${amount},${(amount * weight) / 10}`);
+        lines.push(
+          `${date},${region},${channel},${r % 2 ? "enterprise" : "standard"},${amount},${(amount * weight) / 10}`,
+        );
       }
   }
   return `${lines.join("\n")}\n`;
@@ -119,6 +121,7 @@ async function stubsOf(variant: number, year = 2026) {
         { type: "line", id: "split_cost", metrics: ["cost"], grain: "week", split: "region" },
         { type: "area", id: "split_rev", metrics: ["revenue"], grain: "week", split: "channel" },
         { type: "bar", id: "share", metrics: ["cost"], split: "region" },
+        { type: "heatmap", id: "tiers", x: "region", y: "channel", value: "tier" },
       ],
     },
   });
@@ -161,6 +164,7 @@ describe("restricted stubs", { timeout: 120_000 }, () => {
     expect(metrics.trend).toEqual(["Revenue", "Cost"]);
     expect(metrics.split_cost).toEqual(["Cost"]);
     expect(metrics.split_rev).toEqual(["Revenue"]);
+    expect(metrics.tiers).toEqual([]);
     expect(metrics.regions).toEqual(["Cost", "Revenue"]);
   });
 });
