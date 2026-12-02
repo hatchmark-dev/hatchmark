@@ -9,7 +9,7 @@ export function stateDir(root: string, env: Readonly<Record<string, string | und
   return dir === undefined || dir === "" ? path.join(root, ".hatchmark") : path.resolve(dir);
 }
 
-export function locate(root: string, state: string, file: string): string {
+export function copyPath(root: string, state: string, file: string): string {
   const [head = "", ...rest] = file.split("/");
   return head === ".hatchmark" ? path.join(state, ...rest) : path.join(root, head, ...rest);
 }

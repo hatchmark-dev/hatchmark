@@ -1004,7 +1004,14 @@ export async function runAll(
         databases,
       })
     : undefined;
-  const executor = cached ?? (await deps.createExecutor({ root, config, databases }));
+  const executor =
+    cached ??
+    (await deps.createExecutor({
+      root,
+      config,
+      databases,
+      ...(databases.state === undefined ? {} : { state: databases.state }),
+    }));
   const crossed: Project = { ...project, crossfilter: true };
   try {
     for (const name of only === undefined ? [...project.dashboards.keys()].sort() : [only]) {

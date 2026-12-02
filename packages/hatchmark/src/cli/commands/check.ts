@@ -131,7 +131,12 @@ export async function check(
     config !== undefined &&
     !diagnostics.some((d) => d.severity === "error")
   ) {
-    const executor = await createExecutor({ root: ctx.root, config, databases });
+    const executor = await createExecutor({
+      root: ctx.root,
+      config,
+      databases,
+      state: databases.state,
+    });
     try {
       for (const [name, file] of [...project.dashboards].sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (!selected(file.file)) continue;
@@ -185,7 +190,12 @@ export async function check(
     config !== undefined &&
     !diagnostics.some((d) => d.severity === "error")
   ) {
-    const executor = await createExecutor({ root: ctx.root, config, databases });
+    const executor = await createExecutor({
+      root: ctx.root,
+      config,
+      databases,
+      state: databases.state,
+    });
     try {
       for (const [name] of mapped.sort(([a], [b]) => (a < b ? -1 : 1))) {
         const run = await runDashboard(project, name, executor, new Date());
@@ -215,7 +225,12 @@ export async function check(
     config !== undefined &&
     !diagnostics.some((d) => d.severity === "error")
   ) {
-    const executor = await createExecutor({ root: ctx.root, config, databases });
+    const executor = await createExecutor({
+      root: ctx.root,
+      config,
+      databases,
+      state: databases.state,
+    });
     try {
       for (const [name] of multiple.sort(([a], [b]) => (a < b ? -1 : 1))) {
         const run = await distinctChecks(project, name, executor, new Date());

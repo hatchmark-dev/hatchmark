@@ -33,7 +33,7 @@ import {
   planningSources,
 } from "../spec/index.js";
 import { createDatabaseStore, type DatabaseStore } from "./database.js";
-import { locate, shownPath, stateDir } from "./state.js";
+import { copyPath, shownPath, stateDir } from "./state.js";
 
 const readSources = (query: PlannedQuery): string[] => [
   query.source,
@@ -288,14 +288,16 @@ export async function createCachedExecutor(options: {
   );
 
   const fingerprints = new Map<string, Promise<DataFile>>();
-  const fingerprint = (source: string, file: string): Promise<DataFile> => {
+  const fingerprint = (source: string, file: string, generated = false): Promise<DataFile> => {
     let found = fingerprints.get(file);
     if (found === undefined) {
       found = (async () => {
         if (file.startsWith("../") || path.posix.isAbsolute(file)) {
           throw new Error(`${file} is outside the project`);
         }
-        const original = locate(root, state, file);
+        const original = generated
+          ? copyPath(root, state, file)
+          : path.join(root, ...file.split("/"));
         if (!snapshotting) return { source, file, ...(await hashFile(original)) };
         await stat(original);
         const copy = path.join(snapshot, ...file.split("/"));
@@ -328,7 +330,7 @@ export async function createCachedExecutor(options: {
             return undefined;
           }
           const copy = await databases.copy(name, s);
-          out.push({ ...(await fingerprint(name, copy.file)), fetched_at: copy.stored_at });
+          out.push({ ...(await fingerprint(name, copy.file, true)), fetched_at: copy.stored_at });
           continue;
         }
         out.push(await fingerprint(name, normalizePath(s.path)));
@@ -336,7 +338,7 @@ export async function createCachedExecutor(options: {
           s.type === "duckdb" ? [".wal"] : s.type === "sqlite" ? ["-wal", "-shm", "-journal"] : [];
         for (const companion of companions) {
           const file = `${normalizePath(s.path)}${companion}`;
-          const present = await stat(locate(root, state, file)).then(
+          const present = await stat(path.join(root, ...file.split("/"))).then(
             () => true,
             () => false,
           );

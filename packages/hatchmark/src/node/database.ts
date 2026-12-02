@@ -14,7 +14,7 @@ import {
 import { installExtension, networkSettings, operatorEnvironment } from "./network.js";
 import { loadPosthog, POSTHOG_TABLE, type PosthogSource, posthogOrigin } from "./posthog.js";
 import { createRemoteStore } from "./remote.js";
-import { locate, shownPath, stateDir } from "./state.js";
+import { copyPath, shownPath, stateDir } from "./state.js";
 
 export const DATABASE_DIR = ".hatchmark/cache/v1/s";
 
@@ -132,8 +132,11 @@ export interface DatabaseStore {
    * session sees one snapshot. Closed by its owner, or with the store.
    */
   session(name: string, source: DatabaseSource): Promise<DatabaseSession>;
-  /** The directory that stands in for .hatchmark in the project: HATCHMARK_STATE_DIR when set. */
-  readonly state: string;
+  /**
+   * The directory that holds the store's copies in place of .hatchmark in the project:
+   * HATCHMARK_STATE_DIR when set.
+   */
+  readonly state?: string;
   close(): Promise<void>;
 }
 
@@ -1634,7 +1637,7 @@ export function createDatabaseStore(options: {
   /** Fetch into .hatchmark/tmp and remove the copies on close, leaving the cache as it was. */
   readOnly?: boolean;
   now?: () => Date;
-}): DatabaseStore {
+}): DatabaseStore & { state: string } {
   const { root } = options;
   const state = stateDir(root, options.env);
   const env = operatorEnvironment(options.env);
@@ -1692,7 +1695,7 @@ export function createDatabaseStore(options: {
     });
   const temporary = `.hatchmark/tmp/db-${randomUUID()}`;
   let wroteTemporary = false;
-  const absolute = (relative: string) => locate(root, state, relative);
+  const absolute = (relative: string) => copyPath(root, state, relative);
   const dir = absolute(DATABASE_DIR);
 
   const copiesOf = async (name: string) =>
@@ -1873,7 +1876,7 @@ export function createDatabaseStore(options: {
     return loaded;
   };
 
-  const store: DatabaseStore = {
+  const store: DatabaseStore & { state: string } = {
     project(columns) {
       projection = columns;
     },

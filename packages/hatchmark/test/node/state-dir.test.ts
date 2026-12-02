@@ -1,11 +1,17 @@
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run as cli } from "../../src/cli/main.js";
+import {
+  createCachedExecutor,
+  createDatabaseStore,
+  createDuckDbExecutor,
+  DATABASE_DIR,
+} from "../../src/node/index.js";
 import { PROJECT_DEFAULTS } from "../../src/spec/index.js";
-import { toYaml } from "../yaml.js";
+import { fromYaml, toYaml } from "../yaml.js";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
@@ -192,6 +198,153 @@ describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR with a database source", 
     expect(built.codes).not.toContain("HM2013");
     expect(built.codes).toContain("HM2015");
     for (const d of built.report.diagnostics ?? []) expect(d.message).toContain("EACCES");
+    expect(await readdir(root)).not.toContain(".hatchmark");
+  });
+});
+
+describe("HATCHMARK_STATE_DIR boundaries", () => {
+  it("keeps authored .hatchmark input rooted at the project", async () => {
+    const root = await temporary("hm-state-project-");
+    const state = await temporary("hm-state-dir-");
+    await mkdir(path.join(root, ".hatchmark"));
+    await writeFile(path.join(root, ".hatchmark/events.csv"), "at\n2025-01-01\n");
+    await writeFile(path.join(state, "events.csv"), "at\n2025-03-01\n");
+    const config = {
+      ...PROJECT_DEFAULTS,
+      name: "Shop",
+      sources: { events: { type: "csv", path: ".hatchmark/events.csv" } },
+    } as never;
+    const databases = createDatabaseStore({ root, env: { HATCHMARK_STATE_DIR: state } });
+    const baseline = await createDuckDbExecutor({ root, config, databases });
+    const executor = await createCachedExecutor({
+      root,
+      config,
+      databases,
+      createInner: (root, _, state) => createDuckDbExecutor({ root, config, databases, state }),
+    });
+    try {
+      const column = { source: "events", column: "at" };
+      expect(await executor.horizon(column)).toEqual(await baseline.horizon(column));
+    } finally {
+      await executor.close();
+      await baseline.close();
+      await databases.close();
+    }
+  });
+
+  it("only treats an unavailable source as unknown, not as covering a filter column", async () => {
+    const root = await project(true);
+    await writeFile(path.join(root, "data/targets.csv"), "segment,target,at\nWest,12,2025-01-01\n");
+    const dashboard = path.join(root, "dashboards/totals.yaml");
+    const contents = fromYaml(await readFile(dashboard, "utf8"));
+    contents.blocks[0].by = ["segment"];
+    await writeFile(dashboard, toYaml(contents));
+    const checked = await hatchmark(root, ["check"], {});
+    expect(
+      checked.report.diagnostics?.filter((d) => ["HM2040", "HM2013"].includes(d.code)),
+    ).toEqual([expect.objectContaining({ code: "HM2040" })]);
+  });
+
+  it("keeps working with a pre-existing two-argument snapshot executor", async () => {
+    const root = await temporary("hm-state-project-");
+    const file = path.posix.join(DATABASE_DIR, "events.parquet");
+    const live = path.join(root, file);
+    await mkdir(path.dirname(live), { recursive: true });
+    const instance = await DuckDBInstance.create(":memory:");
+    const conn = await instance.connect();
+    const writeParquet = async (date: string) => {
+      await conn.run(`COPY (SELECT DATE '${date}' AS at) TO '${live}' (FORMAT PARQUET)`);
+    };
+    const config = {
+      ...PROJECT_DEFAULTS,
+      name: "Shop",
+      sources: {
+        events: { type: "postgres", env: "HM_DB_URL", table: "events", read: "copy" },
+      },
+    } as never;
+    const store = createDatabaseStore({ root, env: {} });
+    const databases = {
+      ...store,
+      copy: async () => ({
+        file,
+        stored_at: "2025-04-01",
+        origin: "copy" as const,
+        columns: [{ name: "at", type: "DATE" }],
+      }),
+    } as never;
+    await writeParquet("2025-01-01");
+    const executor = await createCachedExecutor({
+      root,
+      config,
+      databases,
+      createInner: async (root) => {
+        await writeParquet("2025-03-01");
+        return createDuckDbExecutor({ root, config, databases });
+      },
+    });
+    try {
+      expect((await executor.horizon({ source: "events", column: "at" })).latest).toBe(
+        "2025-01-01",
+      );
+    } finally {
+      await executor.close();
+      await store.close();
+      conn.closeSync();
+      instance.closeSync();
+    }
+  });
+});
+
+describe.skipIf(PG === undefined)("HATCHMARK_STATE_DIR boundaries with a database source", () => {
+  beforeAll(async () => {
+    await postgres("DROP TABLE IF EXISTS " + table);
+    await postgres(
+      "CREATE TABLE " + table + " (region text, amount numeric(12,2), at timestamptz)",
+    );
+    await postgres("INSERT INTO " + table + " VALUES ('West', 10.50, '2025-01-05')");
+  });
+  afterAll(async () => {
+    await postgres("DROP TABLE IF EXISTS " + table);
+  });
+
+  it("can describe a database source with external state", async () => {
+    const root = await project(true);
+    const state = await temporary("hm-state-dir-");
+    const onRoot = await hatchmark(root, ["data", "describe", "sales"], { HM_DB_URL: PG });
+    expect(onRoot.code, JSON.stringify(onRoot.report)).toBe(0);
+    const relocated = await hatchmark(root, ["data", "describe", "sales"], {
+      HM_DB_URL: PG,
+      HATCHMARK_STATE_DIR: state,
+    });
+    expect(relocated.code, JSON.stringify(relocated.report)).toBe(0);
+  });
+
+  it("reuses the same Postgres copy and query keys after moving the state tree", async () => {
+    const root = await project(true);
+    const config = path.join(root, "hatchmark.yaml");
+    const contents = fromYaml(await readFile(config, "utf8"));
+    contents.sources.sales.max_age = { hours: 1 };
+    await writeFile(config, toYaml(contents));
+    const state = path.join(await temporary("hm-state-dir-"), "moved");
+    const out = await temporary("hm-state-out-");
+    const cold = await hatchmark(root, ["build", "--out", out], { HM_DB_URL: PG });
+    expect(cold.code, JSON.stringify(cold.report)).toBe(0);
+    const old = path.join(root, ".hatchmark");
+    const snapshot = async (at: string) =>
+      Promise.all(
+        ["q", "h", "s"].map(async (kind) =>
+          (await readdir(path.join(at, "cache", "v1", kind)).catch(() => [])).sort(),
+        ),
+      );
+    const before = await snapshot(old);
+    await rename(old, state);
+    const warm = await hatchmark(root, ["build", "--out", out], {
+      HM_DB_URL: PG,
+      HATCHMARK_STATE_DIR: state,
+    });
+    expect(warm.code, JSON.stringify(warm.report)).toBe(0);
+    expect(warm.report.cache).toMatchObject({ enabled: true, misses: 0, written: 0 });
+    expect(await snapshot(state)).toEqual(before);
     expect(await readdir(root)).not.toContain(".hatchmark");
   });
 });

@@ -28,7 +28,7 @@ import {
   networkSettings,
   operatorEnvironment,
 } from "./network.js";
-import { locate, stateDir } from "./state.js";
+import { copyPath, stateDir } from "./state.js";
 
 const FORMAT = 1;
 
@@ -591,7 +591,7 @@ export function createRemoteStore(options: {
   const state = options.state ?? stateDir(root, options.env);
   const env = operatorEnvironment(options.env);
   const now = options.now ?? (() => new Date());
-  const absolute = (relative: string) => locate(root, state, relative);
+  const absolute = (relative: string) => copyPath(root, state, relative);
   const temporary = `.hatchmark/tmp/remote-${randomUUID()}`;
   const fetched = new Map<string, Promise<DatabaseCopy>>();
   let wroteTemporary = false;

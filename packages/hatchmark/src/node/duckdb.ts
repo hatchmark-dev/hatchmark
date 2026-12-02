@@ -66,7 +66,7 @@ import {
   type TextUse,
 } from "./database.js";
 import { installExtension, networkSettings } from "./network.js";
-import { locate } from "./state.js";
+import { copyPath } from "./state.js";
 
 /**
  * The DuckDB executor (build mode): runs planned queries over the project's CSV, Parquet and JSON
@@ -154,7 +154,10 @@ export async function createDuckDbExecutor(options: {
    * process.env when absent.
    */
   databases?: DatabaseStore;
-  /** The directory that stands in for root's .hatchmark; the database store's when absent. */
+  /**
+   * The directory that holds database copies in place of root's .hatchmark: the own store's when
+   * the executor makes one, else root's .hatchmark.
+   */
   state?: string;
 }): Promise<SqlExecutor & { close(): Promise<void> }> {
   const ownStore =
@@ -163,6 +166,7 @@ export async function createDuckDbExecutor(options: {
       ? createDatabaseStore({ root: options.root, env: process.env })
       : undefined;
   const databases = options.databases ?? ownStore;
+  const state = options.state ?? ownStore?.state ?? path.join(options.root, ".hatchmark");
   const instance = await DuckDBInstance.create(":memory:");
   const connection = await instance.connect();
   await connection.run("SET TimeZone = 'UTC'");
@@ -208,7 +212,7 @@ export async function createDuckDbExecutor(options: {
                 path: copy.file,
                 ...(source.timezone ? { timezone: source.timezone } : {}),
               },
-              locate(options.root, options.state ?? (databases as DatabaseStore).state, copy.file),
+              copyPath(options.root, state, copy.file),
             );
           })
         : loadSource(
