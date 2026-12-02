@@ -305,6 +305,26 @@ describe("split equals whole with every part", () => {
   });
 });
 
+async function pickOff(
+  r: Awaited<ReturnType<typeof both>>,
+  query: string,
+  off: string,
+  dash: string,
+) {
+  const params = new URLSearchParams(query);
+  params.delete(off);
+  const rest = params.toString();
+  const base = await both(rest === "" ? "" : `?${rest}`, undefined, dash);
+  expect(r.plain.picks).not.toEqual("");
+  expect(r.split.picks).toEqual("");
+  expect(new URLSearchParams(r.split.url).has(off)).toBe(false);
+  expect(r.split.cards).toEqual(base.plain.cards);
+  expect(pageErrors(r.split.errors)).toEqual([]);
+}
+
+const pageErrors = (errors: string[]) =>
+  errors.filter((e) => !e.startsWith("Failed to load resource"));
+
 const PICK_QUERIES = [
   "",
   "?channel=Social",
@@ -336,17 +356,24 @@ describe("picks page: split equals whole", () => {
 });
 
 describe("picks page: failed parts", () => {
-  const cases: [string, Record<string, Mode>, string][] = [
-    ["follower pick part 404", { "_blocks/revenue@channel.json": "404" }, "?channel=Social"],
+  const cases: [string, Record<string, Mode>, string, string?][] = [
+    [
+      "follower pick part 404",
+      { "_blocks/revenue@channel.json": "404" },
+      "?channel=Social",
+      "channel",
+    ],
     [
       "follower pick part 404 + select + preset",
       { "_blocks/customers@channel.json": "404" },
       "?channel=Social&region=EMEA&period=last_30_days",
+      "channel",
     ],
     [
       "table pick part 404 under a country pick",
       { "_blocks/orders@country.json": "404" },
       "?country=Canada",
+      "country",
     ],
     [
       "drawer refused under its pick",
@@ -359,11 +386,15 @@ describe("picks page: failed parts", () => {
       "?country=Canada",
     ],
   ];
-  for (const [name, set, query] of cases) {
+  for (const [name, set, query, off] of cases) {
     it(name, async () => {
       for (const [k, v] of Object.entries(set)) modes.set("picks/" + k, v);
       try {
         const r = await both(query, undefined, "picks");
+        if (off !== undefined) {
+          await pickOff(r, query, off, "picks");
+          return;
+        }
         const missing = r.split.cards.filter((c) => !r.plain.cards.includes(c));
         expect(r.split.picks).toEqual(r.plain.picks);
         expect(missing).toEqual([]);
@@ -411,6 +442,39 @@ describe("split with failed parts shows a subset of the whole page's cards", () 
         const missing = r.split.cards.filter((c) => !r.plain.cards.includes(c));
         expect(r.split.cards.length).toBeGreaterThan(0);
         expect(missing).toEqual([]);
+      } finally {
+        modes.clear();
+      }
+    });
+  }
+});
+
+describe("a reader without one metric", () => {
+  for (const [query, kept] of [
+    ["", ""],
+    ["?channel=Social", ""],
+    ["?country=Canada&region=Americas", "?country=Canada&region=Americas"],
+  ] as const) {
+    it(`sees every block that doesn't use it (${query || "default"})`, async () => {
+      const manifest = JSON.parse(
+        await readFile(path.join(roots.split ?? "", "_hatchmark", "split.json"), "utf8"),
+      ) as { pages: { page: string; parts: { file: string; metrics: string[] }[] }[] };
+      const parts = manifest.pages.find((p) => p.page === "picks")?.parts ?? [];
+      const denied = parts.filter((p) => p.metrics.includes("orders"));
+      expect(denied.length).toBeGreaterThan(0);
+      for (const part of denied) modes.set(part.file, "403");
+      try {
+        const r = await both(query, undefined, "picks");
+        const { page } = await open("split", query, "picks");
+        const tiles = await page.locator("main [data-hm-restricted]").count();
+        await page.close();
+        const base = await both(kept, undefined, "picks");
+        expect(tiles).toBeGreaterThan(0);
+        expect(r.split.cards.length).toBeGreaterThan(0);
+        expect(r.split.cards.length + tiles).toEqual(base.plain.cards.length);
+        expect(r.split.cards.filter((c) => !base.plain.cards.includes(c))).toEqual([]);
+        expect(r.split.picks).toEqual(base.plain.picks);
+        expect(pageErrors(r.split.errors)).toEqual([]);
       } finally {
         modes.clear();
       }
