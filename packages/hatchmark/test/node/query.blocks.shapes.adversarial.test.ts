@@ -1,7 +1,7 @@
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { DashboardData } from "../../src/compiler/index.js";
+import { type DashboardData, runDashboard } from "../../src/compiler/index.js";
 import { createHatchmarkServer } from "../../src/mcp/index.js";
 import { createDuckDbExecutor, nodeMcpHost } from "../../src/node/index.js";
 import { answerQuery, parseMetricQuery } from "../../src/query/index.js";
@@ -258,6 +258,53 @@ describe("block questions on blocks of every shape", () => {
     } finally {
       await c.close();
       await handle.close();
+    }
+  });
+});
+
+describe("a heatmap coloured by a column", () => {
+  it("takes a filter on a column its page shows, and refuses one it doesn't", async () => {
+    const written = await writeProject({
+      "hatchmark.yaml": {
+        ...PROJECT_DEFAULTS,
+        name: "Membership",
+        sources: { data: { type: "csv", path: "data.csv" } },
+      },
+      "data.csv":
+        "city,team,status,owner\nAustin,Alpha,Active,Ann\nBoston,Alpha,Inactive,Bo\nBoston,Beta,Active,Cy\n",
+      "dashboards/roster.yaml": {
+        title: "Roster",
+        period: { asOf: "2026-05-01", range: "all_time", compare: "none" },
+        filters: [{ type: "select", id: "city", column: "city" }],
+        blocks: [{ type: "heatmap", id: "teams", x: "city", y: "team", value: "status" }],
+      },
+    });
+    const config = written.project.config.spec;
+    if (config === undefined) throw new Error("invalid hatchmark.yaml");
+    const own = await createDuckDbExecutor({ root: written.root, config });
+    try {
+      const built = await runDashboard(written.project, "roster", own, undefined, {
+        city: "Boston",
+      });
+      const grid = built.data?.blocks[0];
+      if (grid?.type !== "heatmap") throw new Error("no heatmap");
+      expect(grid.columns.map((c) => c.key)).toEqual(["Boston"]);
+      const ask = async (column: string, value: string) => {
+        const parsed = parseMetricQuery({
+          dashboard: "roster",
+          block: "teams",
+          filters: [{ column, op: "eq", value }],
+        });
+        if (parsed.query === undefined) throw new Error(JSON.stringify(parsed.diagnostics));
+        return answerQuery(written.project, parsed.query, own);
+      };
+      const shown = await ask("city", "Boston");
+      expect(errors(shown)).toEqual([]);
+      expect(shown.answer?.block?.data).toEqual(grid);
+      const hidden = await ask("owner", "Bo");
+      expect(hidden.diagnostics.map((d) => d.code)).toEqual(["HM2052"]);
+    } finally {
+      await own.close();
     }
   });
 });
