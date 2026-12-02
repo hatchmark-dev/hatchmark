@@ -155,9 +155,10 @@ export interface PlannedWindow {
    * the executable definition; KPI and text comparisons use it with each block's compare override.
    * "opening" reads the window that ends where the range's own window starts, as many days long, so
    * a point-in-time metric over it is its value when the range starts (a waterfall's first bar);
-   * all_time has none.
+   * all_time has none. "before" reads every row before the range's own window starts (a
+   * waterfall's test for whether a group has any row before the period).
    */
-  shift: Comparison | "opening";
+  shift: Comparison | "opening" | "before";
   /** The metric's time column that places rows in the window. Absent only for "all_time". */
   column?: string;
   /**
@@ -218,6 +219,11 @@ export interface PlannedQuery {
    * SQL metric shows for a group, bucket or range without rows (emptyValues in run.ts).
    */
   noRows?: true;
+  /**
+   * Asks the executor for QueryResult.unrounded: a waterfall's day reading, whose steps add the
+   * days after the bridge opens and apply the 15-digit rule once.
+   */
+  unrounded?: true;
   /**
    * Reads only the rows passing these filters, so a group none of them pass has no row. Set only
    * where every component already carries exactly these filters, so the values of the groups that
@@ -347,6 +353,14 @@ export interface PlannedTarget {
   segments?: string[];
 }
 
+/**
+ * The measure name under which a waterfall's plan reads the rows of its metric (a count with the
+ * metric's own filters), in BlockPlan.previous and BlockPlan.daily. Never a metric file name.
+ */
+export function waterfallRows(metric: string): string {
+  return `${metric} rows`;
+}
+
 export interface BlockPlan {
   /** blockId(block, index) from the spec. */
   blockId: string;
@@ -362,6 +376,12 @@ export interface BlockPlan {
   previous?: Record<string, MeasureExpression>;
   /** A KPI's metric by month over the current window, when the block asks for a sparkline. */
   sparkline?: Record<string, MeasureExpression>;
+  /**
+   * A waterfall's metric, its row count (waterfallRows) and its steps by local day over its window.
+   * When the metric's own rows hold none before the window starts, the bridge opens at the first
+   * day that has them and the steps cover the days after it.
+   */
+  daily?: Record<string, MeasureExpression>;
   /**
    * The metrics the block's title references, as a text block reads them: one row under the page's
    * filters, and over the comparison window for those a field compares: a KPI's own compare when it
@@ -530,6 +550,12 @@ export interface QueryResult {
    * number spells it exactly (cellUnscaled) or the cell is null.
    */
   scaled?: Record<string, (string | null)[]>;
+  /**
+   * Floating measure columns whose 15-digit cells differ from the sum DuckDB returned: that sum,
+   * aligned with rows, null where the cell already equals it or is null. Sums over several cells
+   * add these and apply the 15-digit rule once.
+   */
+  unrounded?: Record<string, (number | null)[]>;
   /**
    * The cells (row and column indexes) whose DOUBLE value is not finite, which rows hold as null: a
    * dimension keeps its value for PlannedQuery.among, and a measure marks a group whose value is

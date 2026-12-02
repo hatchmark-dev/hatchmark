@@ -22,6 +22,36 @@ export function numberUnscaled(value: number, scale: number): bigint | undefined
 }
 
 /**
+ * The sum of finite numbers rounded once to the nearest number, whatever their order, as an exact
+ * fsum gives it: each number is an integer times a power of two, so they add up as integers.
+ */
+export function floatSum(values: readonly number[]): number {
+  if (values.some((v) => !Number.isFinite(v))) return values.reduce((sum, v) => sum + v, 0);
+  const view = new DataView(new ArrayBuffer(8));
+  const parts = values.map((value) => {
+    view.setFloat64(0, value);
+    const high = view.getUint32(0);
+    const biased = (high >>> 20) & 0x7ff;
+    const fraction = (BigInt(high & 0xfffff) << 32n) | BigInt(view.getUint32(4));
+    const mantissa = biased === 0 ? fraction : fraction | (1n << 52n);
+    return {
+      mantissa: high >>> 31 === 1 ? -mantissa : mantissa,
+      exponent: biased === 0 ? -1074 : biased - 1075,
+    };
+  });
+  const terms = parts.filter((p) => p.mantissa !== 0n);
+  if (terms.length === 0) return 0;
+  const lowest = Math.min(...terms.map((p) => p.exponent));
+  const total = terms.reduce((sum, p) => sum + (p.mantissa << BigInt(p.exponent - lowest)), 0n);
+  const magnitude = total < 0n ? -total : total;
+  const size = magnitude.toString(2).length;
+  if (size <= 55) return Number(total) * 2 ** lowest;
+  const shift = BigInt(size - 55);
+  const kept = (magnitude >> shift) | ((magnitude & ((1n << shift) - 1n)) === 0n ? 0n : 1n);
+  return (total < 0n ? -1 : 1) * Number(kept) * 2 ** (lowest + Number(shift));
+}
+
+/**
  * A DECIMAL cell's unscaled integer: its text when one was sent (QueryResult.scaled), else the
  * one its number spells, which is exact whenever no text was needed. Null for a null cell.
  */

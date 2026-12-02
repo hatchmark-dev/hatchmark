@@ -1358,6 +1358,18 @@ function resultOf(
       return texts.some((t) => t !== null) ? [[c.id, texts]] : [];
     }),
   );
+  const unrounded = Object.fromEntries(
+    components.flatMap((c, j) => {
+      if (!query.unrounded || c.reaggregate !== "sum" || !floats.includes(c.id)) return [];
+      const sums = all.map((row, r) => {
+        const raw = row[dimCount + j];
+        return typeof raw === "number" && Number.isFinite(raw) && raw !== rows[r]?.[dimCount + j]
+          ? raw
+          : null;
+      });
+      return sums.some((v) => v !== null) ? [[c.id, sums]] : [];
+    }),
+  );
   return {
     columns: [
       ...query.dimensions.map((d, i) => ({
@@ -1374,6 +1386,7 @@ function resultOf(
     ...(floats.length > 0 ? { floats } : {}),
     ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
     ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
+    ...(Object.keys(unrounded).length > 0 ? { unrounded } : {}),
   };
 }
 

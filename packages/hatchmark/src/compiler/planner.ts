@@ -59,6 +59,7 @@ import {
   type PlanResult,
   type QueryPlan,
   type SnapshotPick,
+  waterfallRows,
 } from "./plan.js";
 
 /** Block types the planner builds in phase 1; the others get an HM4002 warning and no plan. */
@@ -308,6 +309,7 @@ function planReading(
   allPeriods = false,
   rows = false,
   matchedRowsOnly = false,
+  unrounded = false,
 ): Reading {
   const groups = new Map<
     string,
@@ -424,6 +426,7 @@ function planReading(
       ...(group.pick === undefined || group.time === undefined
         ? {}
         : { evaluation: { kind: "snapshot" as const, column: group.time, pick: group.pick } }),
+      ...(unrounded ? { unrounded: true as const } : {}),
     };
     const id = queryId(shape);
     ids.set(key, id);
@@ -535,6 +538,7 @@ interface BlockReadings {
   measures: Reading;
   previous?: Reading;
   sparkline?: Reading;
+  daily?: Reading;
   domain?: Reading;
   report?: Reading;
   rowsOf?: Record<string, string[]>;
@@ -846,9 +850,41 @@ function planBlockAt(
         };
       case "waterfall": {
         const names = [block.metric, ...block.steps];
+        const balance = ctx.metrics.get(block.metric);
+        const rows = waterfallRows(block.metric);
+        const counted =
+          balance?.type === "aggregate"
+            ? {
+                ...ctx,
+                metrics: new Map(ctx.metrics).set(rows, {
+                  ...balance,
+                  aggregate: "count",
+                  column: undefined,
+                  over_time: undefined,
+                } as Metric),
+              }
+            : ctx;
+        const read = counted === ctx ? [block.metric] : [block.metric, rows];
+        const opening = planReading(ctx, [block.metric], [], [[]], "opening", names);
         return {
           measures: planReading(ctx, names, [], [[]], "none", true),
-          previous: planReading(ctx, [block.metric], [], [[]], "opening", names),
+          previous:
+            counted === ctx
+              ? opening
+              : mergeReadings([opening, planReading(counted, [rows], [], [[]], "before", names)]),
+          daily: planReading(
+            counted,
+            [...read, ...block.steps],
+            [{ kind: "time", grain: { unit: "day" } }],
+            [[0]],
+            "none",
+            names,
+            undefined,
+            false,
+            false,
+            false,
+            true,
+          ),
         };
       }
       case "funnel":
@@ -1022,6 +1058,7 @@ function planBlockAt(
     title?.measures,
     title?.previous,
     readings.sparkline,
+    readings.daily,
     readings.domain,
     readings.report,
     readings.insetRows,
@@ -1039,6 +1076,7 @@ function planBlockAt(
       measures: readings.measures.measures,
       ...(readings.previous ? { previous: readings.previous.measures } : {}),
       ...(readings.sparkline ? { sparkline: readings.sparkline.measures } : {}),
+      ...(readings.daily ? { daily: readings.daily.measures } : {}),
       ...(readings.domain ? { domain: readings.domain.measures } : {}),
       ...(readings.report
         ? {

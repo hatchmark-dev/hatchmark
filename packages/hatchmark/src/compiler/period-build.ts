@@ -162,6 +162,7 @@ export function dayCubeQuery(
       ...(query.window.horizons ? { horizons: query.window.horizons } : {}),
     },
     params,
+    ...(query.unrounded ? { unrounded: true as const } : {}),
   };
   return { id: queryId(shape), ...shape };
 }
@@ -219,6 +220,9 @@ function snapshotCubeFrom(
     ...(result.scaled
       ? { scaled: Object.fromEntries(Object.keys(result.scaled).map((id) => [id, []])) }
       : {}),
+    ...(result.unrounded
+      ? { unrounded: Object.fromEntries(Object.keys(result.unrounded).map((id) => [id, []])) }
+      : {}),
   };
   const markers = query.groupingSets.length - 1;
   result.rows.forEach((row, r) => {
@@ -238,6 +242,7 @@ function snapshotCubeFrom(
       const raw = row[at.get(id) ?? -1];
       cube.values[id]?.push(typeof raw === "number" ? raw : null);
       cube.scaled?.[id]?.push(result.scaled?.[id]?.[r] ?? null);
+      cube.unrounded?.[id]?.push(result.unrounded?.[id]?.[r] ?? null);
     }
   });
   return cube;
@@ -260,6 +265,9 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
     ...(result.scaled
       ? { scaled: Object.fromEntries(Object.keys(result.scaled).map((id) => [id, []])) }
       : {}),
+    ...(result.unrounded
+      ? { unrounded: Object.fromEntries(Object.keys(result.unrounded).map((id) => [id, []])) }
+      : {}),
   };
   for (const [r, row] of result.rows.entries()) {
     const days = row
@@ -274,6 +282,7 @@ function cubeFrom(query: PlannedQuery, result: QueryResult, start: number, last:
       const raw = row[at.get(id) ?? -1];
       cube.values[id]?.push(typeof raw === "number" ? raw : null);
       cube.scaled?.[id]?.push(result.scaled?.[id]?.[r] ?? null);
+      cube.unrounded?.[id]?.push(result.unrounded?.[id]?.[r] ?? null);
     }
   }
   return cube;

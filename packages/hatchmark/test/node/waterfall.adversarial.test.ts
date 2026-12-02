@@ -209,6 +209,7 @@ const RANGES: Record<string, unknown> = {
   ytd: "year_to_date",
   rolling: "last_90_days",
   dst: { start: "2026-03-08", end: "2026-04-05" },
+  before_data: { start: "2025-06-01", end: "2025-09-01" },
   all: "all_time",
 };
 const DASHBOARDS: Record<string, unknown> = {
@@ -221,6 +222,12 @@ const DASHBOARDS: Record<string, unknown> = {
     { last_complete: "quarter" },
     { filters: [{ type: "segment", id: "seg", segments: ["east", "big"] }] },
   ),
+  east_before_data: dash(RANGES.before_data, {
+    filters: [{ type: "select", id: "region", column: "region", default: "East" }],
+  }),
+  seg_before_data: dash(RANGES.before_data, {
+    filters: [{ type: "segment", id: "seg", segments: ["east", "big"] }],
+  }),
   picker: dash(
     { last_complete: "quarter" },
     {
@@ -317,22 +324,37 @@ async function expected(proj: string, range: unknown, where: string) {
     );
   const arr = `coalesce(sum(arr) FILTER (WHERE ${where}), 0)`;
   const logos = `count(*) FILTER (WHERE ${where})`;
+  const before = all ? 0 : await last("DATE '1900-01-01'", startT, arr);
+  const [first] =
+    before === null
+      ? await oracle.rows(
+          `SELECT strftime(min(snapshot_date), '%Y-%m-%d') d FROM ${S}
+           WHERE ${where} AND snapshot_date >= ${startT} AND snapshot_date < ${endT}`,
+        )
+      : [];
+  const firstDay = first?.d as string | null | undefined;
+  const opensAt = firstDay ? `DATE '${firstDay}'` : undefined;
+  const stepsFrom = firstDay ? `TIMESTAMP '${addDay(firstDay, 1)} 00:00:00'` : startT;
+  const at = (value: string) =>
+    opensAt === undefined
+      ? last("DATE '1900-01-01'", startT, value)
+      : last(opensAt, `${opensAt} + 1`, value);
   const kinds = new Map(
     (
       await oracle.rows(
         `SELECT kind, CAST(sum(amount) AS DOUBLE) v, CAST(count(*) AS DOUBLE) n FROM ${C}
-         WHERE ${where} AND ${local("changed_at")} >= ${startT} AND ${local("changed_at")} < ${endT}
+         WHERE ${where} AND ${local("changed_at")} >= ${stepsFrom} AND ${local("changed_at")} < ${endT}
          GROUP BY kind`,
       )
     ).map((r) => [r.kind as string, r]),
   );
   return {
-    start: w?.[0],
-    opening: all ? 0 : await last("DATE '1900-01-01'", startT, arr),
+    start: firstDay ? addDay(firstDay, 1) : w?.[0],
+    opening: all ? 0 : await at(arr),
     closing: await last(startT, endT, arr),
     steps: KINDS.map((k) => (kinds.get(k)?.v as number | undefined) ?? 0),
     logos: [
-      all ? 0 : await last("DATE '1900-01-01'", startT, logos),
+      all ? 0 : await at(logos),
       (kinds.get("new")?.n as number | undefined) ?? 0,
       -((kinds.get("churn")?.n as number | undefined) ?? 0),
       await last(startT, endT, logos),
@@ -425,36 +447,46 @@ describe("waterfall against a SQL oracle on generated SaaS data", () => {
     120_000,
   );
 
-  it("draws a missed change as Unexplained, and not a change below the tolerance", async () => {
+  it("draws a missed change as Unexplained, down to a tenth of a cent", async () => {
     for (const [proj, unexplained] of [
       ["fx_big", 1],
-      ["fx_small", undefined],
+      ["fx_small", 0.001],
     ] as const) {
       const p = projects[proj]?.p as P;
       const out = await run(p.root, p.project, "last_quarter");
-      const gap = blockOf(out.data, "bridge").unexplained;
-      if (unexplained === undefined) expect(gap).toBeUndefined();
-      else expect(gap).toBeCloseTo(unexplained, 6);
+      expect(blockOf(out.data, "bridge").unexplained).toBeCloseTo(unexplained, 6);
     }
   }, 60_000);
 
   it("matches SQL under a select filter and every segment state", async () => {
     const p = projects.aligned?.p as P;
-    const east = await run(p.root, p.project, "east");
-    const bad = await audit("aligned", QUARTER, east.data, east.diagnostics, "region = 'East'");
+    const bad: string[] = [];
+    for (const [name, range] of [
+      ["east", QUARTER],
+      ["east_before_data", RANGES.before_data],
+    ] as const) {
+      const east = await run(p.root, p.project, name);
+      for (const b of await audit("aligned", range, east.data, east.diagnostics, "region = 'East'"))
+        bad.push(`${name}: ${b}`);
+    }
     const config = p.project.config.spec;
     if (config === undefined) throw new Error("no config");
-    const base = (await run(p.root, p.project, "seg")).data as DashboardData;
     const executor = await createDuckDbExecutor({ root: p.root, config });
     try {
-      const seg = await runSegmentData(p.project, "seg", executor, base);
-      for (const [key, state] of Object.entries(seg.data?.states ?? {})) {
-        const conds: string[] = [];
-        if (state.selected.includes("east")) conds.push("region = 'East'");
-        if (state.selected.includes("big")) conds.push("region IN ('East','West')");
-        const where = conds.join(" AND ") || "TRUE";
-        for (const b of await audit("aligned", QUARTER, state.data, undefined, where))
-          bad.push(`${key}: ${b}`);
+      for (const [name, range] of [
+        ["seg", QUARTER],
+        ["seg_before_data", RANGES.before_data],
+      ] as const) {
+        const base = (await run(p.root, p.project, name)).data as DashboardData;
+        const seg = await runSegmentData(p.project, name, executor, base);
+        for (const [key, state] of Object.entries(seg.data?.states ?? {})) {
+          const conds: string[] = [];
+          if (state.selected.includes("east")) conds.push("region = 'East'");
+          if (state.selected.includes("big")) conds.push("region IN ('East','West')");
+          const where = conds.join(" AND ") || "TRUE";
+          for (const b of await audit("aligned", range, state.data, undefined, where))
+            bad.push(`${name} ${key}: ${b}`);
+        }
       }
     } finally {
       await executor.close();

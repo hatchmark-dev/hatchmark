@@ -201,6 +201,9 @@ const DASHBOARDS = {
   ytd: bridge("year_to_date"),
   rolling: bridge("last_90_days"),
   dates: bridge({ start: "2025-11-15", end: "2026-02-10" }),
+  late: bridge({ start: "2025-06-01", end: "2025-09-01" }),
+  first_day: bridge({ start: "2025-07-01", end: "2025-08-01" }),
+  before: bridge({ start: "2025-05-01", end: "2025-06-01" }),
   all: bridge("all_time"),
   missing: {
     ...bridge({ last_complete: "quarter" }),
@@ -566,6 +569,55 @@ describe("waterfall blocks against a SQL oracle", () => {
       { start: "2025-11-15", end: "2026-02-10" },
       days("2025-11-15", "2026-02-10"),
     );
+  });
+
+  it("opens at the first day with data when the period starts before the data", async () => {
+    for (const name of ["late", "first_day"] as const) {
+      const out = await run(project.root, project.project, name);
+      const b = block(out.data);
+      const end = name === "late" ? "2025-09-01" : "2025-08-01";
+      expect(b.window).toEqual({ start: "2025-07-02", end });
+      close(b.opening, await arrIn("2025-07-01", "2025-07-02"));
+      close(b.closing, await arrIn("2025-07-01", end));
+      const kinds = await changesIn("2025-07-02", end);
+      b.steps.forEach((s, i) => {
+        close(s.value, kinds.get(KINDS[i] as string) ?? 0);
+      });
+      expect(b.unexplained, name).toBeUndefined();
+      expect(out.diagnostics.filter((d) => d.code === "HM4092")).toEqual([]);
+    }
+  });
+
+  it("still has no bars for a period that ends before the data starts", async () => {
+    const b = block((await run(project.root, project.project, "before")).data);
+    expect([b.opening, b.closing]).toEqual([null, null]);
+  });
+
+  it("opens a custom range that starts with the data at its first day", async () => {
+    const preset = (await run(project.root, project.project, "picker")).data;
+    const config = project.project.config.spec;
+    if (preset === undefined || config === undefined) throw new Error("no data");
+    const executor = await createDuckDbExecutor({ root: project.root, config });
+    let custom: DashboardData;
+    try {
+      const periods = (await runPeriodData(project.project, "picker", executor, preset)).data;
+      if (periods?.custom === undefined) throw new Error("no custom range data");
+      custom = customRangeDashboard(periods.custom, periods.filter, {
+        start: "2025-07-01",
+        end: "2025-08-10",
+      });
+    } finally {
+      await executor.close();
+    }
+    const b = block(custom);
+    expect(b.window).toEqual({ start: "2025-07-02", end: "2025-08-10" });
+    close(b.opening, await arrIn("2025-07-01", "2025-07-02"));
+    close(b.closing, await arrIn("2025-07-01", "2025-08-10"));
+    const kinds = await changesIn("2025-07-02", "2025-08-10");
+    b.steps.forEach((s, i) => {
+      close(s.value, kinds.get(KINDS[i] as string) ?? 0);
+    });
+    expect(b.unexplained).toBeUndefined();
   });
 
   it("starts all time at zero, before the first change", async () => {

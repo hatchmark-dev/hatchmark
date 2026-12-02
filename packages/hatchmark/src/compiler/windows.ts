@@ -269,7 +269,12 @@ function wholeDays(
   if (horizon === undefined || tz === undefined || query.window.column === undefined)
     return horizon;
   const range = queryRange(query, context);
-  if (typeof range !== "object" || !("start" in range) || query.window.shift === "opening")
+  if (
+    typeof range !== "object" ||
+    !("start" in range) ||
+    query.window.shift === "opening" ||
+    query.window.shift === "before"
+  )
     return horizon;
   const own = resolveRange(range, query.window.shift, context.asOf, context.anchors);
   if (own?.kind !== "bounded" || horizon >= boundInstant(own.end, tz)) return horizon;
@@ -475,6 +480,10 @@ function endedWindow(
   const { window } = query;
   if (window.column === undefined) return { kind: "unbounded" };
   if (window.shift === "opening") return openingWindow(query, context, horizon);
+  if (window.shift === "before") {
+    const own = endedWindow({ ...query, window: { ...window, shift: "none" } }, context, horizon);
+    return own?.kind === "bounded" ? { kind: "unbounded", end: own.start } : undefined;
+  }
   const range = queryRange(query, context);
   const time = query.dimensions.find((d) => d.kind === "time");
   const grain = time?.kind === "time" && window.edges !== "clip" ? time.grain : undefined;
