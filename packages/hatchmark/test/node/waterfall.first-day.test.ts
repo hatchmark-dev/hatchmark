@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import type { DashboardData, WaterfallData } from "@hatchmark/render/compiler/dashboard-data.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { DashboardData, WaterfallData } from "../../src/compiler/dashboard-data.js";
 import { runDashboard } from "../../src/compiler/index.js";
 import { runPeriodData } from "../../src/compiler/period-build.js";
 import { customRangeDashboard } from "../../src/compiler/period-data.js";
