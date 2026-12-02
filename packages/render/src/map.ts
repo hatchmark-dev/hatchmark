@@ -897,7 +897,7 @@ function symbolKey(
   const labels = keys.map(
     (k, i) => `<span style="top:${r(((ys[i] as number) / height) * 100)}%">${esc(k.label)}</span>`,
   );
-  const frame = Math.floor((geography.width * MAX_HEIGHT) / geography.height);
+  const frame = Math.ceil((geography.width * MAX_HEIGHT) / geography.height);
   const scale =
     Math.round((width / (mapScaleAt(geography, mapWidth) * geography.width)) * 1e6) / 1e6;
   const svg = `<div class="hm-map-keyset"><svg class="hm-map-key" viewBox="0 0 ${width} ${height}" style="width:calc(min(100cqw,${frame}px)*${scale})" aria-hidden="true">${marks.join("")}</svg><span class="hm-map-keylabels" style="width:${labelWidth}px"${langAttr(ctx.data.locale)}>${labels.join("")}</span></div>`;
@@ -1226,7 +1226,7 @@ export function mapBody(
       .join("");
   const cropped = geography.context !== undefined;
   const crop = cropped ? ";overflow:hidden" : "";
-  const plot = `<div class="hm-map-frame${cropped ? " hm-map-crop" : ""}" style="max-width:${Math.floor((geography.width * MAX_HEIGHT) / geography.height)}px${crop}">${layer("under")}${renderMapSvg(block, ctx, geography)}${layer("over")}</div>`;
+  const plot = `<div class="hm-map-frame${cropped ? " hm-map-crop" : ""}" style="max-width:${Math.ceil((geography.width * MAX_HEIGHT) / geography.height)}px${crop}">${layer("under")}${renderMapSvg(block, ctx, geography)}${layer("over")}</div>`;
   const tiles = block.shape === "tiles";
   const empty =
     block.regions.length === 0

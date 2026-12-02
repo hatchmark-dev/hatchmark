@@ -36,24 +36,6 @@ interface Known {
 
 const KNOWN: Known[] = [
   {
-    page: /^gallery\/map-us-tiles-square$/,
-    viewports: ["1440"],
-    rule: "small",
-    scope: /^svg hm-card hm-map-card$/,
-    text: /^[A-Z]{2}$/,
-    atLeast: 9,
-    reason: "square tiles scale the state abbreviations to about 9px when the map card is narrow",
-  },
-  {
-    page: /^(gallery\/map-us-tiles-(hex|narrow|square)|examples\/(grid-report|harbor-hotels|meridian-pay|ridgeline-freight|the-ledger)\/.*)$/,
-    viewports: ["1440", "390"],
-    rule: "small",
-    scope: /^svg hm-card hm-map-card$/,
-    text: /^\S.{0,40}$/,
-    atLeast: 11,
-    reason: "map labels scale with the map's view box and fall to 11.1-11.6px",
-  },
-  {
     page: /^gallery\/scatter-color-(long-labels|narrow|other|regions)$/,
     viewports: ["1440", "390"],
     rule: "contrast",
@@ -393,6 +375,10 @@ const SAMPLES = `<style>:root{--hm-c1:#2563eb;--hm-c2:#d4d4d8}body{margin:20px;f
 </svg>
 <svg width="100" height="30" style="display:block;overflow:hidden" font-family="sans-serif" font-size="12">
   <text x="9000" y="20" fill="#18181b">Out of frame</text>
+</svg>
+<svg width="300" height="60" viewBox="0 0 30 6" style="display:block" font-family="sans-serif">
+  <text x="1" y="2" font-size="1.2" fill="#18181b">Scaled to twelve</text>
+  <text x="1" y="5" font-size="1" fill="#18181b">Scaled to ten</text>
 </svg>`;
 
 describe("the checker itself", () => {
@@ -405,20 +391,7 @@ describe("the checker itself", () => {
       measure,
       scope,
     });
-    const map = "svg hm-card hm-map-card";
-    const [square, maps, palette] = KNOWN as [Known, Known, Known];
-    const tiles = "gallery/map-us-tiles-square";
-    expect(tolerated(square, tiles, "1440", at("small", "AK", 9.2, map))).toBe(true);
-    expect(tolerated(square, tiles, "1440", at("small", "AK", 8.5, map))).toBe(false);
-    expect(tolerated(square, tiles, "1440", at("small", "Alaska", 9.2, map))).toBe(false);
-    const grid = "examples/grid-report/index.html";
-    expect(tolerated(maps, grid, "390", at("small", "CT", 11.6, map))).toBe(true);
-    expect(
-      tolerated(maps, grid, "390", at("small", "Unrelated small HTML caption", 11.5, "html page")),
-    ).toBe(false);
-    expect(
-      tolerated(maps, grid, "390", at("small", "Axis label", 11.5, "svg hm-card hm-line")),
-    ).toBe(false);
+    const [palette] = KNOWN as [Known];
     const scatter = "gallery/scatter-color-other";
     const dots = "svg hm-card hm-scatter";
     expect(
@@ -477,6 +450,7 @@ describe("the checker itself", () => {
           "overflow: Out of frame",
           "overflow: Quarterly revenue by region",
           "small: Eleven pixel note",
+          "small: Scaled to ten",
           "small: Ten pixel note",
         ].sort(),
       );
