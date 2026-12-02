@@ -154,9 +154,22 @@ export function queryableColumns(
  * The query's by, filter and sort columns that a queried metric's source has but doesn't expose, or
  * that no source of the queried metrics exposes. The message never says whether the column exists.
  */
-export function unexposedColumns(project: Project, query: MetricQuery): Diagnostic[] {
+export function unexposedColumns(
+  project: Project,
+  query: MetricQuery,
+  categorySources: readonly string[] = [],
+): Diagnostic[] {
   const exposed = exposedColumns(project);
-  const sources = [...new Set(query.metrics.flatMap((m) => [...metricSources(project, m)]))].sort();
+  const sources = [
+    ...new Set([
+      ...query.metrics.flatMap((m) => [...metricSources(project, m)]),
+      ...categorySources,
+    ]),
+  ].sort();
+  const asking =
+    query.block !== undefined
+      ? `a question about block "${query.block}"`
+      : `queries of ${query.metrics.map((m) => `"${m}"`).join(", ")}`;
   const sortColumn =
     query.sort !== undefined && !query.metrics.includes(query.sort.by) ? [query.sort.by] : [];
   const asked = [
@@ -170,7 +183,7 @@ export function unexposedColumns(project: Project, query: MetricQuery): Diagnost
     out.push({
       code: "HM2052",
       severity: "error",
-      message: `column "${column}" is not one queries of ${query.metrics.map((m) => `"${m}"`).join(", ")} can group or filter by`,
+      message: `column "${column}" is not one ${asking} can group or filter by`,
       pointer,
       expected: queryableColumns(project, sources, exposed),
       help: "use a column the project's dashboards, segments or metric filters already show, or add it to query.columns in hatchmark.yaml",

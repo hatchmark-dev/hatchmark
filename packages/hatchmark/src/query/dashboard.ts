@@ -7,13 +7,18 @@ import {
   type Filter,
   groupAdditive,
   hasColumn,
+  heatmapCategorySources,
+  type LeafBlock,
   leafBlocks,
+  mapCategorySources,
   metricSources,
   type Project,
   parseSpecFile,
+  type RangeSpec,
   type SpecFile,
   titleMetrics,
 } from "../spec/index.js";
+import { rangeKey } from "../spec/units.js";
 import { exposedColumns, exposedOf, unexposedColumns } from "./exposure.js";
 import { type MetricQuery, QUERY_DEFAULT_LIMIT, type QueryShape, queryShape } from "./schema.js";
 
@@ -55,6 +60,17 @@ export interface QueryDashboard {
 
 function usage(message: string, extra: Partial<Diagnostic> = {}): Diagnostic {
   return { code: "HM0002", severity: "error", message, ...extra, docs: docsCommand("HM0002") };
+}
+
+function categorySources(project: Project, block: LeafBlock): string[] {
+  if (block.type === "map") return mapCategorySources(project, block);
+  if (block.type !== "heatmap") return [];
+  return heatmapCategorySources(
+    block,
+    project.metrics,
+    project.config.spec?.sources ?? {},
+    project.columns,
+  );
 }
 
 function freeName(base: string, taken: (name: string) => boolean): string {
@@ -147,20 +163,28 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
               ...blockMetricNames(target[0]),
               ...titleMetrics("title" in target[0] ? target[0].title : undefined),
             ]),
-          ],
+          ].filter((m) => project.metrics.has(m)),
         };
   const period = spec?.period ?? DEFAULT_PERIOD;
   const own = spec?.filters ?? [];
   const segmentFilter = own.find((f) => f.type === "segment");
-  const filters: DashboardFilter[] = own.filter(
-    (f) => f.type !== "segment" && (f.type !== "period" || query.range === undefined),
-  );
+  const preset =
+    query.range === undefined
+      ? undefined
+      : own
+          .flatMap((f) => (f.type === "period" ? f.options : []))
+          .find((o) => rangeKey(o) === rangeKey(query.range as RangeSpec));
+  const filters: DashboardFilter[] = own.flatMap((f): DashboardFilter[] => {
+    if (f.type === "segment") return [];
+    if (f.type !== "period" || query.range === undefined) return [f];
+    return preset === undefined ? [] : [{ ...f, default: preset }];
+  });
   const compare =
     query.compare ?? (shape === "series" || shape === "rows" ? "none" : period.compare);
   const citable =
     query.range === undefined &&
     query.as_of === undefined &&
-    (query.compare === undefined || shape !== "value") &&
+    (query.compare === undefined || shape === "series" || shape === "rows") &&
     query.filters === undefined &&
     query.segments === undefined;
 
@@ -168,7 +192,10 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
   const querySegments = (query.segments ?? []).flatMap(
     (name) => project.segments.get(name)?.spec?.filters ?? [],
   );
-  const hidden = unexposedColumns(project, query);
+  const categories = target === undefined ? [] : categorySources(project, target[0]);
+  const readsNothing =
+    target !== undefined && query.metrics.length === 0 && categories.length === 0;
+  const hidden = readsNothing ? [] : unexposedColumns(project, query, categories);
   if (hidden.length > 0)
     return { shape, blocks: [], page: [], citable: false, diagnostics: hidden };
   const missing = filterColumnsMissingFromMetricSources(project, query, [
@@ -278,10 +305,10 @@ export function queryDashboard(project: Project, asked: MetricQuery): QueryDashb
   }
 
   const dashboard = {
-    title: query.metrics.join(", "),
+    title: query.metrics.join(", ") || (asked.block ?? QUERY_DASHBOARD),
     period: {
       asOf: query.as_of ?? period.asOf,
-      range: query.range ?? period.range,
+      range: preset === undefined ? (query.range ?? period.range) : period.range,
       compare: spec !== undefined && citable ? period.compare : compare,
     },
     ...(filters.length > 0 ? { filters } : {}),

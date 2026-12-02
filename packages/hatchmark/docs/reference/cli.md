@@ -242,7 +242,7 @@ The block brings its own metrics, grain and groups, so `metrics`, `grain`, `by`,
 block as the page would under them.
 
 ```sh
-hatchmark query --query '{"dashboard":"revenue","block":"waterfall_2"}'
+hatchmark query --query '{"dashboard":"revenue","block":"waterfall_5"}'
 ```
 
 The answer has `kind: "block"` and `block`: the dashboard, the block's id and type, and `data`,

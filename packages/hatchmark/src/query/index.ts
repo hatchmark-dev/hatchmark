@@ -73,13 +73,16 @@ async function answerUnfiltered(
   const exposed = exposedColumns(project);
   const open = (column: string) =>
     [...exposed.keys()].some((source) => isExposed(exposed, source, column));
-  const local = (list: Diagnostic[]) =>
-    list.map((d) => {
-      const shown = d.file !== undefined && own.has(d.file) ? located(d) : d;
-      return shown.code === "HM2018" && shown.expected !== undefined
-        ? { ...shown, expected: shown.expected.filter(open) }
-        : shown;
+  const local = (list: Diagnostic[]) => {
+    const shown = list.map((d) => {
+      const at = d.file !== undefined && own.has(d.file) ? located(d) : d;
+      return at.code === "HM2018" && at.expected !== undefined
+        ? { ...at, expected: at.expected.filter(open) }
+        : at;
     });
+    const texts = shown.map((d) => JSON.stringify(d));
+    return shown.filter((_, i) => texts.indexOf(texts[i] as string) === i);
+  };
   const page =
     query.dashboard === undefined ? undefined : planDashboard(project, query.dashboard).plan;
   const geographies =

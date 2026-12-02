@@ -472,8 +472,21 @@ export function toAnswer(
       ];
     }
     if (block.type === "kpi") answer.values = [valueAnswer(block, data)];
-    if (isTimeSeries(block) && block.type !== "bar") answer.series = seriesAnswer(block, data);
-    if (block.type === "table") answer.rows = rowsAnswer(block, data);
+    if (
+      isTimeSeries(block) &&
+      block.type !== "bar" &&
+      block.facet === undefined &&
+      block.percent === undefined
+    ) {
+      answer.series = seriesAnswer(block, data);
+    }
+    if (
+      block.type === "table" &&
+      block.rows.every((r) => r.kind !== "subtotal") &&
+      block.rows.filter((r) => r.kind === "other").length <= 1
+    ) {
+      answer.rows = rowsAnswer(block, data);
+    }
   } else if (shape === "value") {
     answer.values = shown.flatMap((b) => (b.type === "kpi" ? [valueAnswer(b, data)] : []));
   } else if (shape === "series") {
