@@ -1,11 +1,31 @@
 import type { DashboardData } from "../compiler/dashboard-data.js";
-import type { SelectChoices } from "../compiler/segment-build.js";
 import { LAYOUTS } from "../spec/layout.js";
 import { textWidth } from "./measure.js";
+import type { SelectValue } from "./spec-types.js";
 import { esc } from "./svg.js";
 import { DEFAULT_THEME, sizeCss, type Theme, typeCss } from "./theme.js";
 
 type SelectFilter = NonNullable<DashboardData["selectFilters"]>[number];
+
+/** One choice of a select filter: its key (also its text) and the value bound for it. */
+export interface SelectOption {
+  key: string;
+  value: SelectValue;
+}
+
+/** A select filter's choices: every value its column holds in the sources it filters. */
+export interface SelectChoices {
+  id: string;
+  multiple: boolean;
+  options: SelectOption[];
+  /**
+   * Some rows hold no option (null or empty text): "All" keeps them, every value checked leaves them
+   * out. Without them, every value of a multiple select is "All".
+   */
+  blanks?: true;
+  /** The options are the filter's own list, in its order, and there is no "All". */
+  listed?: true;
+}
 
 /** Above this many options the list opens with a search field. */
 export const SELECT_SEARCH_FROM = 9;

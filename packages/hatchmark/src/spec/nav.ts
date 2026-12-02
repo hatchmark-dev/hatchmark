@@ -1,5 +1,4 @@
-import type { NavConfig } from "./config.js";
-import type { Project } from "./project.js";
+import type { NavConfig } from "../render/spec-types.js";
 
 export interface NavPage {
   name: string;
@@ -64,6 +63,6 @@ export function projectNav(config: NavConfig | undefined, pages: readonly NavPag
 }
 
 /** Whether the project's pages carry the navigation: when it has two or more pages. */
-export function hasNav(project: Pick<Project, "dashboards">): boolean {
+export function hasNav(project: { dashboards: { size: number } }): boolean {
   return project.dashboards.size > 1;
 }

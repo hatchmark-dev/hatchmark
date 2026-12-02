@@ -1,10 +1,10 @@
 import type { BlockData, DashboardData, MetricInfo } from "../compiler/dashboard-data.js";
-import type { PaletteName } from "../spec/config.js";
 import { VERSION } from "../version.js";
 import type { Geographies } from "./chart.js";
 import { recordRanges } from "./format.js";
 import { gridItems, renderedHeading } from "./page.js";
 import { readTitle } from "./text.js";
+import type { PaletteName } from "./theme.js";
 import { cssPaint, themeFor } from "./theme.js";
 
 export const BLOCK_SCHEMA = "hatchmark.block/1";

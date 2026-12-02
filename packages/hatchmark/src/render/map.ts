@@ -1,6 +1,5 @@
 import type { MapData, MapMatch, MapRegion, MapScale, Value } from "../compiler/dashboard-data.js";
 import type { Geography, GeoRegion } from "../geo/types.js";
-import type { Format } from "../spec/index.js";
 import { rankedListStyles, rankedRow } from "./bar-list.js";
 import { CAPTION, isNumber, lowerFirst, metricOf, type RenderContext, SHARE } from "./chart.js";
 import {
@@ -11,6 +10,7 @@ import {
   type NumberStyle,
 } from "./format.js";
 import { textWidth } from "./measure.js";
+import type { Format } from "./spec-types.js";
 import { esc, langAttr, r, scriptJson, svgText } from "./svg.js";
 import {
   CATEGORY_MAP_COLORS,

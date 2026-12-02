@@ -1,5 +1,8 @@
 import { z } from "zod";
+import type { Anchors } from "../render/spec-types.js";
 import { PERIOD_RANGES, TIME_GRAINS, WEEKDAYS } from "./units.js";
+
+export type { Anchors, ResolvedGrain } from "../render/spec-types.js";
 
 export { foldColumn, hasColumn, sameColumn } from "./columns.js";
 export {
@@ -59,19 +62,7 @@ export const monthDay = z
   })
   .meta({ description: 'Where a quarter or year bucket begins, such as "02-01".' });
 
-/** Where week, quarter and year buckets begin. */
-export interface Anchors {
-  week: Weekday;
-  quarter: string;
-  year: string;
-}
 export const DEFAULT_ANCHORS: Anchors = { week: "monday", quarter: "01-01", year: "01-01" };
-
-/** A grain with its anchor resolved: weeks by a weekday, quarters and years by a month-day. */
-export type ResolvedGrain =
-  | { unit: "day" | "month" }
-  | { unit: "week"; anchor: Weekday }
-  | { unit: "quarter" | "year"; anchor: string };
 
 export const grainSchema = z
   .union([

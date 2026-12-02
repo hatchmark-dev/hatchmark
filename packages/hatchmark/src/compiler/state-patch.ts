@@ -1,4 +1,4 @@
-import type { PickState, SegmentData, SegmentState } from "./segment-build.js";
+import type { SelectValue } from "../render/spec-types.js";
 
 /**
  * A JSON value written as its changes from a reference value: [value] replaces it, a patch with
@@ -88,21 +88,34 @@ export function applyJson(ref: unknown, patch: JsonPatch | undefined): unknown {
   );
 }
 
+/** A combination of a page's filters: the segments on and the values bound to each select. */
+export interface Selection {
+  selected: string[];
+  select?: Record<string, SelectValue[]>;
+}
+
+/** A page's built filter states and picks (SegmentData), as far as embedding reads them. */
+export interface BuiltSegments {
+  states: Record<string, Selection & { data: unknown }>;
+  picks?: Record<string, Selection>;
+}
+
 /**
  * A pick as a page embeds it: whole, or as another pick of the same value whose blocks it shares,
  * with its own combination's segments and select values.
  */
-export type EmbeddedPick = PickState | { like: string };
+export type EmbeddedPick = Selection | { like: string };
 
 /** A built state as a page embeds it: whole, or as its patch from another state written whole. */
-export type EmbeddedState = SegmentState | { from: string; patch: JsonPatch };
+export type EmbeddedState = BuiltSegments["states"][string] | { from: string; patch: JsonPatch };
 
-export interface EmbeddedSegmentData extends Omit<SegmentData, "states" | "picks"> {
+/** BuiltSegments as a page embeds them; their other fields are kept as they are. */
+export interface EmbeddedSegments {
   states: Record<string, EmbeddedState>;
   picks?: Record<string, EmbeddedPick>;
 }
 
-function likePick(states: SegmentData["states"], key: string, like: PickState): PickState {
+function likePick(states: Record<string, Selection>, key: string, like: Selection): Selection {
   const [header = "", id = ""] = JSON.parse(key) as string[];
   const state = Object.hasOwn(states, header) ? states[header] : undefined;
   return {
@@ -113,8 +126,8 @@ function likePick(states: SegmentData["states"], key: string, like: PickState): 
 }
 
 function embedPicks(
-  states: SegmentData["states"],
-  picks: Record<string, PickState>,
+  states: Record<string, Selection>,
+  picks: Record<string, Selection>,
 ): Record<string, EmbeddedPick> {
   const whole = new Map<string, string[]>();
   return Object.fromEntries(
@@ -123,7 +136,7 @@ function embedPicks(
       const value = JSON.stringify([id, option]);
       const text = JSON.stringify(pick);
       const like = (whole.get(value) ?? []).find(
-        (other) => JSON.stringify(likePick(states, key, picks[other] as PickState)) === text,
+        (other) => JSON.stringify(likePick(states, key, picks[other] as Selection)) === text,
       );
       if (like !== undefined) return [key, { like }];
       whole.set(value, [...(whole.get(value) ?? []), key]);
@@ -137,7 +150,7 @@ function embedPicks(
  * written whole and every other state as its patch from that one, so a block no filter changes is
  * written once. readSegments gives back states equal to the built ones.
  */
-export function embedSegments(segments: SegmentData, data?: unknown): EmbeddedSegmentData {
+export function embedSegments(segments: BuiltSegments, data?: unknown): EmbeddedSegments {
   const entries = Object.entries(segments.states);
   const shown = data === undefined ? undefined : JSON.stringify(data);
   const from =
@@ -194,7 +207,7 @@ export function readSegments<T>(embedded: T): T {
         return [];
       }
     }),
-  ) as SegmentData["states"];
+  ) as Record<string, Selection>;
   const picks = isObject(embedded.picks) ? embedded.picks : undefined;
   return {
     ...embedded,
@@ -209,7 +222,7 @@ export function readSegments<T>(embedded: T): T {
                   ? picks[pick.like]
                   : undefined;
               if (!isObject(like) || Object.hasOwn(like, "like")) return [];
-              return [[key, likePick(states, key, like as unknown as PickState)]];
+              return [[key, likePick(states, key, like as unknown as Selection)]];
             }),
           ),
         }
