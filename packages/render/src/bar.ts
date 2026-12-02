@@ -51,7 +51,11 @@ import {
 import { type ColorKey, type Paint, type SeriesPaint, seriesPaints, type Theme } from "./theme.js";
 
 const BAR_THICKNESS = 10;
-const GROUPED_THICKNESS = 8;
+const GROUPED_LANE = LABEL_LINE;
+const GROUPED_GAP = 4;
+const GROUPED_THICKNESS = GROUPED_LANE - GROUPED_GAP;
+const GROUP_GAP = 12;
+const laneOffset = (k: number, count: number) => (k - (count - 1) / 2) * GROUPED_LANE;
 const VALUE_GAP = 6;
 const KEY_GAP = 16;
 
@@ -203,8 +207,7 @@ export function barRowHeight(
 ): number {
   const n = Math.max(1, barCategories(block, ctx.data.locale).length);
   if (block.series.length > 1 && !block.stack) {
-    const thick = block.series.length * GROUPED_THICKNESS + (block.series.length - 1) * 2;
-    return Math.max(rows.barRow, thick + 12);
+    return Math.max(rows.barRow, block.series.length * GROUPED_LANE - GROUPED_GAP + GROUP_GAP);
   }
   return Math.max(rows.barRow, Math.min(rows.barRowMax, Math.floor(chartHeight / n)));
 }
@@ -593,7 +596,7 @@ export function renderBar(
         const [a, b] = (ext[k] as [number, number][])[i] as [number, number];
         if (a === b) return;
         const thick = grouped ? GROUPED_THICKNESS : BAR_THICKNESS;
-        const offset = grouped ? (k - (series.length - 1) / 2) * (GROUPED_THICKNESS + 2) : 0;
+        const offset = grouped ? laneOffset(k, series.length) : 0;
         const x0 = Math.min(scale(a), scale(b));
         const w = Math.max(1, Math.abs(scale(b) - scale(a)));
         parts.push(
@@ -658,10 +661,7 @@ export function renderBar(
           across: (i, k) => {
             const thick = grouped ? GROUPED_THICKNESS : BAR_THICKNESS;
             const cy = top + i * rowH + rowH / 2;
-            const offset =
-              k === undefined || !grouped
-                ? 0
-                : (k - (series.length - 1) / 2) * (GROUPED_THICKNESS + 2);
+            const offset = k === undefined || !grouped ? 0 : laneOffset(k, series.length);
             return [cy + offset - thick / 2, cy + offset + thick / 2];
           },
           spans: [[top, top + n * rowH]],
