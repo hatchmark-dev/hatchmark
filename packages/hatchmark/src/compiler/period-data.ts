@@ -259,10 +259,11 @@ function exactColumns(
   members: readonly number[][],
   rows: readonly unknown[][],
   width: number,
-): Pick<QueryResult, "decimals" | "scaled" | "unrounded"> {
+): Pick<QueryResult, "decimals" | "scaled" | "unrounded" | "magnitudes"> {
   const decimals: Record<string, number> = {};
   const scaled: Record<string, (string | null)[]> = {};
   const unrounded: Record<string, (number | null)[]> = {};
+  const magnitudes: Record<string, (number | null)[]> = {};
   components.forEach((c, k) => {
     if (c.reaggregate !== "sum") return;
     const cell = (r: number) => rows[r]?.[width + k];
@@ -286,21 +287,31 @@ function exactColumns(
       return sum === null || sum === cell(r) ? null : sum;
     });
     if (sums.some((v) => v !== null)) unrounded[c.id] = sums;
+    const added = members.map((group) => {
+      const terms = floatTerms(source, c, group);
+      return terms.length === 0 ? null : terms.reduce((total, v) => total + Math.abs(v), 0);
+    });
+    if (added.some((v) => v !== null)) magnitudes[c.id] = added;
   });
   return {
     ...(Object.keys(decimals).length > 0 ? { decimals } : {}),
     ...(Object.keys(scaled).length > 0 ? { scaled } : {}),
     ...(Object.keys(unrounded).length > 0 ? { unrounded } : {}),
+    ...(Object.keys(magnitudes).length > 0 ? { magnitudes } : {}),
   };
 }
 
-function rawSum(source: Aggregates, c: MeasureComponent, rows: number[]): number | null {
+function floatTerms(source: Aggregates, c: MeasureComponent, rows: number[]): number[] {
   const values = source.values[c.id] ?? [];
   const raw = source.unrounded?.[c.id];
-  const terms = rows.flatMap((i) => {
+  return rows.flatMap((i) => {
     const v = raw?.[i] ?? values[i] ?? null;
     return v === null ? [] : [v];
   });
+}
+
+function rawSum(source: Aggregates, c: MeasureComponent, rows: number[]): number | null {
+  const terms = floatTerms(source, c, rows);
   return terms.length === 0 ? null : floatSum(terms);
 }
 
