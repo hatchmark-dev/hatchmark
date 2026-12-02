@@ -384,6 +384,7 @@ export async function build(
           href: name,
         })),
         engine: pageAssets.periods,
+        palette: look.theme.palette,
         geo: (Object.keys(geographies) as GeographyId[]).flatMap(
           (id) => pageAssets.geo?.[id] ?? [],
         ),

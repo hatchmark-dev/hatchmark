@@ -1,0 +1,320 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { buildProject, removeProjects, writeExample } from "../node/fixture.js";
+
+const dashboard = {
+  title: "Orders",
+  period: { asOf: "latest_data", range: "last_12_months", compare: "previous_period" },
+  filters: [
+    {
+      type: "period",
+      id: "period",
+      options: ["last_30_days", "last_12_months"],
+      default: "last_12_months",
+    },
+    { type: "select", id: "region", label: "Region", column: "region" },
+  ],
+  blocks: [
+    { type: "kpi", id: "revenue", metric: "revenue", sparkline: true },
+    { type: "kpi", id: "orders", metric: "orders" },
+    { type: "bar", id: "by_channel", metrics: ["revenue"], by: "channel" },
+    { type: "line", id: "trend", metrics: ["revenue"], grain: "month" },
+    {
+      type: "line",
+      id: "grouped_trend",
+      metrics: ["revenue"],
+      grain: "month",
+      split: "channel",
+      groups: [{ label: "Acquisition", series: ["Social", "Organic search"] }],
+    },
+    { type: "map", id: "countries", geo: "world-countries", region: "country", value: "revenue" },
+    { type: "text", id: "note", markdown: "Revenue was {{revenue}}." },
+  ],
+};
+
+const fence = "```";
+const report = [
+  "---",
+  "title: By region",
+  "period: { asOf: latest_data, range: last_12_months, compare: previous_period }",
+  "filters:",
+  "  - type: select",
+  "    id: region",
+  "    label: Region",
+  "    column: region",
+  "    options: [Americas, EMEA, APAC]",
+  "---",
+  "Every number below follows the region picked.",
+  "",
+  fence + "hatchmark",
+  "type: kpi",
+  "id: revenue",
+  "metric: revenue",
+  fence,
+  "",
+  fence + "hatchmark",
+  "type: line",
+  "id: months",
+  "metrics: [revenue]",
+  "grain: month",
+  fence,
+].join("\n");
+
+const roots = new Map<string, string>();
+let treatment = "";
+let releaseSlow = () => {};
+let completedFast = false;
+let browser: Browser;
+let origin: string;
+const types: Record<string, string> = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+};
+const server = createServer(async (req, res) => {
+  const [, site, ...rest] = new URL(req.url ?? "/", "http://localhost").pathname.split("/");
+  const tail = rest.join("/");
+  const target = path.join(
+    roots.get(site ?? "") ?? "/nonexistent",
+    tail.endsWith("/") || tail === "" ? tail + "index.html" : tail,
+  );
+  if (site === "split" && tail === "orders/_blocks/revenue.json") {
+    if (treatment === "403" || treatment === "404")
+      return void res.writeHead(Number(treatment)).end();
+    if (treatment === "network") return void res.destroy();
+    if (treatment === "truncated") {
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": 2048 });
+      res.write("{");
+      setTimeout(() => res.destroy(), 100);
+      return;
+    }
+    if (treatment === "slow")
+      await new Promise<void>((resolve) => {
+        releaseSlow = resolve;
+      });
+  }
+  try {
+    const body = await readFile(target);
+    res
+      .writeHead(200, { "Content-Type": types[path.extname(target)] ?? "application/octet-stream" })
+      .end(body);
+    if (site === "split" && tail === "orders/_blocks/orders.json") completedFast = true;
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+
+beforeAll(async () => {
+  for (const site of ["plain", "split"]) {
+    const project = await writeExample({ palette: "berry" }, { orders: dashboard });
+    await mkdir(path.join(project, "reports"));
+    await writeFile(path.join(project, "reports", "by-region.md"), report);
+    const result = await buildProject(project, site === "split" ? ["--split"] : []);
+    expect(result.code, JSON.stringify(result.report)).toBe(0);
+    roots.set(site, path.join(project, "dist"));
+  }
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  releaseSlow();
+  await browser?.close();
+  if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+  await removeProjects();
+});
+
+async function open(site: string, route = "orders/") {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.setDefaultTimeout(3500);
+  const pageErrors: string[] = [];
+  const jsConsoleErrors: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(String(e)));
+  page.on("console", (e) => {
+    if (e.type() === "error" && e.location().url.endsWith(".js")) jsConsoleErrors.push(e.text());
+  });
+  await page.goto(`${origin}/${site}/${route}`, { waitUntil: "domcontentloaded" });
+  return { page, pageErrors, jsConsoleErrors };
+}
+
+const block = (p: Page, id: string) => p.locator(`section[aria-labelledby="hm-${id}-t"]`);
+const reading = (p: Page) => p.locator(".hm-kpi-value").allTextContents();
+const caption = (p: Page) => p.locator("[data-hm-caption]").textContent();
+const map = (p: Page) => p.locator("svg[data-hm-kind=map] path[data-hm-r][d]").first();
+const region = (p: Page, key: string) =>
+  p.locator(`[data-hm-select="region"] [data-hm-option="${key}"]`);
+const sortedQuery = (search: string) => [...new URLSearchParams(search)].sort();
+
+for (const query of [
+  "",
+  "?region=EMEA",
+  "?period=last_30_days",
+  "?channel=Social",
+  "?region=EMEA&channel=Social&period=2026-08-01..2026-09-30",
+  "?zoom.trend=2026-02-01..2026-07-31",
+]) {
+  it(`matches KPI, map and period/zoom state (${query || "default"})`, async () => {
+    treatment = "";
+    const a = await open("plain", "orders/" + query);
+    const b = await open("split", "orders/" + query);
+    try {
+      for (const { page } of [a, b]) {
+        await page.waitForLoadState("networkidle");
+        await block(page, "trend").waitFor({ timeout: 3000 });
+      }
+      expect(await reading(b.page)).toEqual(await reading(a.page));
+      expect(await caption(b.page)).toEqual(await caption(a.page));
+      expect(await block(b.page, "trend").getAttribute("data-hm-zoomed")).toEqual(
+        await block(a.page, "trend").getAttribute("data-hm-zoomed"),
+      );
+      if (query.includes("zoom"))
+        expect(await block(a.page, "trend").getAttribute("data-hm-zoomed")).toBeTruthy();
+      expect(new URL(b.page.url()).search).toEqual(new URL(a.page.url()).search);
+      expect(sortedQuery(new URL(a.page.url()).search)).toEqual(sortedQuery(query));
+      expect(await map(b.page).getAttribute("d")).toEqual(await map(a.page).getAttribute("d"));
+      expect(b.pageErrors).toEqual([]);
+    } finally {
+      await a.page.close();
+      await b.page.close();
+    }
+  });
+}
+
+it("retains the nondefault palette in the initial split chart", async () => {
+  treatment = "";
+  const a = await open("plain");
+  const b = await open("split");
+  try {
+    const palette = (p: Page) =>
+      p
+        .locator('section[data-hm-zoom="trend"] script[data-hm-zoom]')
+        .textContent({ timeout: 3000 })
+        .then((text) => JSON.parse(text ?? "{}").palette);
+    const colors = (p: Page) =>
+      block(p, "grouped_trend")
+        .locator('svg[data-hm-kind]:visible path[stroke-linecap="round"][stroke-linejoin="round"]')
+        .evaluateAll((paths) =>
+          paths.map((node) => ({
+            token: node.getAttribute("class"),
+            stroke: getComputedStyle(node).stroke,
+          })),
+        );
+    await block(b.page, "grouped_trend").waitFor();
+    const whole = { palette: await palette(a.page), colors: await colors(a.page) };
+    expect(whole.palette).toBe("berry");
+    expect(whole.colors.length).toBeGreaterThan(2);
+    expect({ palette: await palette(b.page), colors: await colors(b.page) }).toEqual(whole);
+  } finally {
+    await a.page.close();
+    await b.page.close();
+  }
+});
+
+it("renders and mounts the scoped select in a report", async () => {
+  treatment = "";
+  const a = await open("plain", "by-region/");
+  const b = await open("split", "by-region/");
+  try {
+    await b.page.locator(".hm-kpi-value").first().waitFor({ timeout: 3000 });
+    expect(await reading(b.page)).toEqual(await reading(a.page));
+    expect(
+      await a.page.locator('main [data-hm-filter-band] [data-hm-select="region"]').count(),
+    ).toBe(1);
+    await region(a.page, "APAC").click();
+    await a.page.waitForURL(/region=APAC/);
+    expect(
+      await b.page.locator('main [data-hm-filter-band] [data-hm-select="region"]').count(),
+    ).toBe(1);
+    await region(b.page, "APAC").click();
+    await b.page.waitForURL(/region=APAC/);
+    expect(await reading(b.page)).toEqual(await reading(a.page));
+  } finally {
+    await a.page.close();
+    await b.page.close();
+  }
+});
+
+for (const mode of ["403", "404", "network", "truncated"]) {
+  it(`omits only the failed part (${mode})`, async () => {
+    treatment = mode;
+    const { page, pageErrors, jsConsoleErrors } = await open("split");
+    try {
+      await page.waitForLoadState("networkidle");
+      expect({
+        count: await page.locator(".hm-kpi-value").count(),
+        pageErrors,
+        jsConsoleErrors,
+      }).toEqual({ count: 1, pageErrors: [], jsConsoleErrors: [] });
+      await block(page, "trend").waitFor({ timeout: 2500 });
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+it("joins completed parts before controls mount, including a slow part", async () => {
+  treatment = "slow";
+  completedFast = false;
+  const { page, pageErrors } = await open("split");
+  try {
+    await expect.poll(() => completedFast).toBe(true);
+    const btn = page.locator(".hm-period-button");
+    const panel = page.locator(".hm-period-panel");
+    await btn.click();
+    expect(await panel.isHidden()).toBe(true);
+    expect(await page.locator(".hm-kpi-value").count()).toBe(0);
+    const select = region(page, "EMEA");
+    await select.click();
+    expect(await select.getAttribute("aria-checked")).toBe("false");
+    releaseSlow();
+    await expect.poll(() => page.locator(".hm-kpi-value").count()).toBe(2);
+    await btn.click();
+    await panel.waitFor({ timeout: 2000 });
+    await page.locator('[data-hm-preset="last_30_days"]').click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("period")).toBe("last_30_days");
+    expect(await page.locator(".hm-kpi-value").count()).toBe(2);
+    await select.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("region")).toBe("EMEA");
+    expect(pageErrors).toEqual([]);
+  } finally {
+    releaseSlow();
+    await page.close();
+  }
+});
+
+it("changes the same KPI values via live selects and keyboard crossfilter picks", async () => {
+  treatment = "";
+  const snapshots = [];
+  for (const site of ["plain", "split"]) {
+    const { page, pageErrors } = await open(site);
+    try {
+      await page.locator(".hm-kpi-value").first().waitFor();
+      const initial = await reading(page);
+      await region(page, "EMEA").click();
+      await page.waitForURL(/region=EMEA/);
+      await expect.poll(() => reading(page)).not.toEqual(initial);
+      const filtered = await reading(page);
+      await page.locator('figure[data-hm-chart="by_channel"] svg[data-hm-kind]:visible').focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/channel=/);
+      await expect.poll(() => reading(page)).not.toEqual(filtered);
+      snapshots.push({
+        initial,
+        filtered,
+        picked: await reading(page),
+        params: sortedQuery(new URL(page.url()).search),
+      });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  }
+  expect(snapshots[1]).toEqual(snapshots[0]);
+});

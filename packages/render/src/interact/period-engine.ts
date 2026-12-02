@@ -24,6 +24,7 @@ export interface Engine {
     shell: { page: unknown; order: unknown },
     parts: unknown[],
   ): { data: unknown; periods?: unknown; segments?: unknown };
+  look(palette: string): void;
 }
 
 let engine: Promise<Engine> | undefined;

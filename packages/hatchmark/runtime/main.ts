@@ -476,6 +476,7 @@ interface SplitPage {
   parts: { href: string }[];
   engine: string;
   geo: string[];
+  palette: string;
 }
 
 async function loadParts(): Promise<void> {
@@ -492,13 +493,13 @@ async function loadParts(): Promise<void> {
   };
   const fetched = Promise.all(
     split.parts.map((part) =>
-      fetch(part.href).then(
-        (response) => (response.ok ? (response.json() as Promise<unknown>) : undefined),
-        () => undefined,
-      ),
+      fetch(part.href)
+        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+        .catch(() => undefined),
     ),
   );
   const engine = await loadEngine(split.engine, split.geo);
+  engine.look(split.palette);
   const parts = (await fetched).filter((part) => part !== undefined);
   const joined = engine.join({ page, order: split.order }, parts);
   if (periods && joined.periods) periods.textContent = JSON.stringify(joined.periods);
