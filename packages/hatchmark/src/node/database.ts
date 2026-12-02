@@ -1000,6 +1000,7 @@ async function openDatabase<T>(
       `set ${source.env} to ${CONNECTION_EXAMPLES[source.type]}`,
     );
   }
+  const writable = output?.();
   if (source.type === "posthog") return withPosthog(env, name, source, secret, use, rows);
   if (source.type === "postgres" && keywordParameters(secret).has("service")) {
     throw new DatabaseError(
@@ -1095,8 +1096,8 @@ async function openDatabase<T>(
     } finally {
       clearTimeout(timer);
     }
-    if (output !== undefined)
-      await connection.run(`SET allowed_paths = [${stringLiteral(output())}]`);
+    if (writable !== undefined)
+      await connection.run(`SET allowed_paths = [${stringLiteral(writable)}]`);
     await connection.run("SET autoinstall_known_extensions = false");
     await connection.run("SET autoload_known_extensions = false");
     await connection.run("SET allow_community_extensions = false");
